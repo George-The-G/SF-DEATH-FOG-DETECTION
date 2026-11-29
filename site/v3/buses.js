@@ -68,7 +68,8 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
 
   /* a bus that first shows up within 40 m of the district's street polyline is tied to it (PathTrack: follows corners, dwells at the stop);
      any other bus uses the free-space filter, which needs no map of the line */
-  for (const o of D) { o.path = new PathTrack(o.R.poly); o.stopS = o.path.proj(o.sx, o.sz).s; if (RP) o.rp = new BusReplay(o.path, { stopsS: [o.stopS] }); }
+  const routeVisibility = typeof window !== 'undefined' && !!(window.__featOn && window.__featOn('bus_route_visibility'));
+  for (const o of D) { o.path = new PathTrack(o.R.poly); o.stopS = o.path.proj(o.sx, o.sz).s; if (RP) o.rp = new BusReplay(o.path, { stopsS: [o.stopS], stopXZ: { x: o.sx, z: o.sz }, routeVisibility }); }
   const newTrack = (o, p) => (o.path.proj(p.x, p.z).d < 40 ? new PathTrack(o.R.poly, { stopsS: [o.stopS] }) : new BusTrack({ stops: o.stopsXZ }));
   /// Returns true when scene point p lies within radius_m of the full route polyline (or bottom stop).
   const inRouteCorridor = (o, p) => { const m = o.d.radius_m || 1000; return o.path.proj(p.x, p.z).d <= m || Math.hypot(p.x - o.sx, p.z - o.sz) <= m; };

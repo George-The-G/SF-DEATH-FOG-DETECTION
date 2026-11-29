@@ -61,4 +61,39 @@ const trip = (id, t0, sBase = 0) => ({ id, p: [0, 250, 500, 750, 1000, 1250, 150
   const u = R.track('upv'); rep(u, 30, 0, 180); rep(u, 90, 250, 180); R.sync();
   assert.equal(u.trip.id, 'up', 'uphill bus claims the uphill trip');
 }
+// 6. routeVisibility: parallel bus street (400 m off skate polyline), multi-trip vehicle matching, 2D fallback, and no turnaround bridging
+{
+  const llAt = (x, s) => { const g = sceneToLL(x, s); return [g.lat, g.lon]; };
+  const tripAt = (id, x, t0) => ({ id, p: [0, 250, 500, 750, 1000, 1250, 1500].map((s, i) => [T0 + t0 + i * 60, ...llAt(x, s)]) });
+  const R = new BusReplay(path, { routeVisibility: true, stopXZ: { x: 500, z: 1000 } });
+  R.setSchedule([tripAt('t1', 500, 0), tripAt('t2', 500, 3600)]);
+  assert.equal(R.ghosts.size, 2, 'both trips start as ghosts on the real bus street');
+  const g1 = R.ghosts.get('t1').step(T0 + 120);
+  near(g1.x, 500, 5, 'ghost stays on parallel bus street x=500 instead of skate polyline x=100');
+  near(g1.z, 500, 10, 'ghost progresses along parallel bus street');
+
+  const v = R.track('veh_multi');
+  v.report(500, 0, T0 + 60, T0 + 60, 180);
+  v.report(500, 250, T0 + 120, T0 + 120, 180);
+  v.report(500, 0, T0 + 3660, T0 + 3660, 180);
+  v.report(500, 250, T0 + 3720, T0 + 3720, 180);
+  R.sync();
+  assert.equal(R.ghosts.size, 0, 'same vehicle claims both Trip 1 and Trip 2 across separate bursts');
+  const s1 = v.step(T0 + 240), s2 = v.step(T0 + 3840), midGap = v.step(T0 + 1800);
+  near(s1.x, 500, 5, 'Trip 1 stays on parallel bus street');
+  near(s2.x, 500, 5, 'Trip 2 stays on parallel bus street');
+  assert.equal(midGap, null, 'does not bridge across 1-hour gap between trips');
+  const arr = R.arrivalsAt(0, T0 + 3600);
+  assert.equal(arr.length, 1, 'arrivalsAt projects stopXZ onto trip.path');
+  near(arr[0], T0 + 3600 + 60 + 240, 15, 'delayed arrival on Trip 2');
+
+  const u = R.track('unmatched');
+  u.report(400, 100, T0 + 5000, T0 + 5000, 180);
+  u.report(400, 400, T0 + 5060, T0 + 5060, 180);
+  R.sync();
+  const su = u.step(T0 + 5030);
+  near(su.x, 400, 2, 'unmatched burst interpolates in 2D instead of snapping to skate polyline');
+  near(su.z, 250, 2, 'unmatched burst interpolates z smoothly');
+  assert.equal(u.step(T0 + 5300), null, 'unmatched burst fades out after 180 s');
+}
 console.log('bustimeline tests passed');
