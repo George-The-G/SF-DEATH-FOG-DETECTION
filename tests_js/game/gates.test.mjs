@@ -60,6 +60,12 @@ test('every hill: posts stand on the street, and a scripted rider links most gat
     const r = skate(R); assert.ok(r.done, def.id); assert.ok(r.hits >= r.n * 0.75 && r.best >= 5 && r.bails <= 2, `${def.id} ${JSON.stringify(r)}`);
   }
 });
+test('two-way streets: gates keep to your own side, gold ones across it pay double and can be skipped without losing the chain', () => {
+  const { c, got } = setup(), g = c.gates, gold = g.gold.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); assert.ok(gold.length >= 2 && gold[0] === 3);
+  for (let i = 0; i < g.n; i++) { const q = world.surface(g.x[i], g.z[i], Math.cos(g.h[i]), Math.sin(g.h[i]), {}); assert.equal(q.lat < -0.5, g.gold[i], `gate ${i} at ${q.lat}`); }
+  for (let i = 0; i < 3; i++) ride(c, i); ride(c, 3, STATE.SLIDE, 9); assert.equal(g.state[3], GATE.MISSED); assert.equal(c.chain, 3); assert.equal(got.at(-1)[0], 'gate');
+  for (let i = 4; i <= gold[1]; i++) ride(c, i); assert.deepEqual(got.at(-1), ['gate', 200 * 7 * 2, 7]);
+});
 test('a jump along the route pays only the gate being crossed, and a bail ends the slide', () => {
   const { c, score } = setup(), g = c.gates; c.step({ x: g.x[2], z: g.z[2], state: STATE.SLIDE }, g.s[2] + 0.1); assert.deepEqual(g.state.slice(0, 4), [2, 2, 1, 0]); assert.equal(score.total, 200);
   c.step({ x: 0, z: 0, state: STATE.SLIDE }, 0); c.step({ x: 0, z: 0, state: STATE.BAIL }, 0); ride(c, 3, STATE.RIDE); assert.equal(g.state[3], GATE.MISSED);
