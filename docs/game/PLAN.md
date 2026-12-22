@@ -48,7 +48,7 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 3. The cars seen from above are the ones met on the street.
 4. Without street life switched on, the weather app loads and works as before.
 
-**Game shell.** The integrator splits `main.js` so the game can start inside the app. `game.html` keeps working.
+**Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. The joining work builds on this.
 
 ## 3. Next, in order
 
@@ -73,7 +73,7 @@ Later: players from outside the home network, looks for the rest of the city, be
 | What | For |
 |---|---|
 | A phone try, and which phone it is | Tuning; nobody has played it by hand for us yet |
-| Approval of PR 89 | Bumper car |
+| Approval of PR 89 | Bumper car, and starting the game inside another page |
 | One command run on the Pi 5: `bash server/relay/install.sh` | Real multiplayer |
 | How players reach the Pi from outside, if they should | Play beyond his home |
 | An OK before anything goes on the live site | Release |

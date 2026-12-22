@@ -305,7 +305,11 @@ One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered even
 
 Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer` plus blocking), and call `p.block.fill(status)` last. Bus and car modes use `createPlayer(ctx, kind)`. A car about to hit a skater emits `HORN` with its id.
 
-## 11. New levels
+## 11. Tests
+
+`node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
+
+## 12. New levels
 
 Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every level must:
 
@@ -314,7 +318,3 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 - have a bus that brings skaters from the finish back to the start.
 
 `tests_js/game/levels.test.mjs` checks the first two on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The bus is checked by hand.
-
-## 12. Tests
-
-`node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
