@@ -54,7 +54,7 @@ export function create(ctx) {
     finish() {
       const home = pack.riders.filter((r) => route.length - r.s < 60).length, bonus = home * HOME; H.p.score.add(bonus);
       const score = H.p.score.total, share = Math.round(100 * inPack / Math.max(1, H.endT));
-      return { title: home === SLOTS.length ? 'The whole crew made it' : 'Run finished', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1],
+      return { title: home === SLOTS.length ? 'The whole crew made it' : 'Run finished', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]),
         rows: [['In the pack', `${share}%`], ['Pack points', earned], ['Drifts together', together], ['Drift bonus', togetherPts], ['Let through', H.block.stats.let], ['Crew home', `${home} of ${SLOTS.length}`]] };
     },
     save: () => [fill, near, inPack, together, togetherPts, slid, side, note, notePts, earned, frac],

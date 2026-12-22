@@ -112,6 +112,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     },
     /* k = the mode's kind, 'skater' when left out; it picks the touch buttons */
     show(v, k = 'skater') {
+      if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only
       if (v && k !== kind) { kind = k; touch?.show(on, kind); }
       if (on === !!v) return;
       on = !!v;
