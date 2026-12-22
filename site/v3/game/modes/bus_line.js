@@ -12,7 +12,7 @@ const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ,
   ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long. PACE: the real timetable tightened to this share
   PACE = 0.7, EARLY = 10, ON_TIME = 20, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
   EARLY_COST = 200, COMFORT_PTS = 300, MISS_AFTER = 70,            // leaving early; comfort bonus per stop; this close to the stop after: the one before is missed
-  NOTE = 2 * TICK_HZ;
+  NOTE = 2 * TICK_HZ, GIVE_UP = 75;                               // a stop this many seconds overdue is dropped, so a shift always ends
 const RANKS = [[0.85, 'S'], [0.7, 'A'], [0.5, 'B'], [0.3, 'C'], [0, 'D']]; // share of the points on offer
 const dist = (ax, az, bx, bz) => Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
 const mmss = (s) => `${s < 0 ? '-' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`;
@@ -57,6 +57,10 @@ export function create(ctx) {
 
   function stopStep() {
     const s = p.body.s, st = stops[next], here = dist(s.x, s.z, st.x, st.z) < ZONE && Math.abs(s.y - st.y) < ZONE_H, sec = t / TICK_HZ;
+    if (sec > st.t + GIVE_UP && (arrived >= 0 ? doors === 0 : !here)) { // parked, lost or wandered off: on to the next stop
+      if (!paid) { missed++; comfort = Math.max(0, comfort - 10); say('Missed a stop'); }
+      advance(); return;
+    }
     if (arrived < 0) {
       if (here && s.speed < STOP_SPEED) { // doors open
         arrived = t; doors = DOORS;
