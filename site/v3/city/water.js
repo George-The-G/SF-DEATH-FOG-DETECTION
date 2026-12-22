@@ -11,8 +11,9 @@ export const WATER_GLSL = `
   float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(wHash(i), wHash(i + vec2(1., 0.)), f.x), mix(wHash(i + vec2(0., 1.)), wHash(i + vec2(1., 1.)), f.x), f.y); }
   vec3 waterShade(vec3 col, vec3 wp, float h, float time, float night){
     float wh = max(fwidth(h), .02);
-    float sea = 1. - smoothstep(.55 - wh, .55 + wh, h);
-    float shore = (1. - smoothstep(wh * .8, wh * 2.2, abs(h - .7))) * (1. - smoothstep(.6, 2., wh));
+    float edge = h + (wNoise(wp.xz / 23.) - .5) * .3 * (1. - smoothstep(4., 16., length(fwidth(wp.xz)))); // the shore is not the terrain's straight triangles
+    float sea = 1. - smoothstep(.55 - wh, .55 + wh, edge);
+    float shore = (1. - smoothstep(wh * .8, wh * 2.2, abs(edge - .7))) * (1. - smoothstep(.6, 2., wh));
     float dist = distance(wp, cameraPosition);
     vec3 view = (cameraPosition - wp) / max(dist, 1.);
     // ripples fade out where a wave is smaller than a few pixels, or they would sparkle
@@ -30,5 +31,5 @@ export const WATER_GLSL = `
     water += mix(vec3(.55, .5, .4), vec3(.09, .11, .17), night) * glint;
     vec3 surf = mix(vec3(.45, .5, .52), vec3(.075, .1, .14), night);
     col = mix(col, water, sea);
-    return mix(col, surf, shore * .8);
+    return mix(col, surf, shore * .45);
   }`;
