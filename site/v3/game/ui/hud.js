@@ -1,0 +1,54 @@
+/* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
+import { formatTime } from './menu.js';
+
+export const MPH = 2.236936;
+
+export function createHud({ doc = document, root = doc.body } = {}) {
+  const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
+  el.innerHTML = '<div class="df-progress"><i></i></div>' +
+    '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
+    '<div class="df-score"><b></b><div class="df-combo"></div><div class="df-trick"></div><div class="df-goal"></div></div>' +
+    '<div class="df-wrong" hidden>WRONG WAY</div><div class="df-toast" role="status" aria-live="polite"></div>';
+  root.appendChild(el);
+  const q = (s) => el.querySelector(s);
+  const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
+    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong') };
+  const cache = new Map();
+  let toastTimer = 0;
+  const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
+  const scale = (node, v) => { node.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
+  const toast = (text, kind = '') => {
+    n.toast.textContent = text; n.toast.className = `df-toast ${kind}`; void n.toast.offsetWidth; n.toast.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => n.toast.classList.remove('on'), 1600);
+  };
+
+  return {
+    update(s = {}) {
+      set(n.speed, String(Math.round((s.speed || 0) * MPH)));
+      const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
+      set(n.time, left != null ? formatTime(left) : s.timeMs == null ? '' : formatTime(s.timeMs));
+      n.time.classList.toggle('low', left != null && left < 10000);
+      n.wrong.hidden = !s.wrongWay;
+      set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
+      set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
+      set(n.trick, s.trick || '');
+      set(n.goal, s.goal || '');
+      n.pbar.hidden = s.progress == null; if (s.progress != null) scale(n.prog, s.progress);
+      n.boost.hidden = s.boost == null; if (s.boost != null) scale(n.bfill, s.boost);
+    },
+    toast,
+    /* type is an EV name from core/const.js */
+    event(type, a, b) {
+      const pts = (v) => Math.round(v).toLocaleString('en-US');
+      if (type === 'bail') toast('BAIL', 'bad');
+      else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
+      else if (type === 'combo_lost' && a > 0) toast(`LOST ${pts(a)}`, 'bad');
+      else if (type === 'block_score') toast(`BLOCK +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
+      else if (type === 'pass_score') toast(`PASS +${pts(a)}`, 'good');
+      else if (type === 'checkpoint') toast('CHECKPOINT');
+      else if (type === 'start') toast('GO', 'good');
+    },
+    show(v) { el.hidden = !v; if (!v) { clearTimeout(toastTimer); n.toast.classList.remove('on'); } },
+    destroy() { clearTimeout(toastTimer); el.remove(); },
+  };
+}
