@@ -107,3 +107,15 @@ test('the board points along s.yaw, not the direction of travel', { skip }, () =
   deck.getMatrixAt(0, mx); fwd.transformDirection(mx);
   assert.ok(fwd.z > 0.99, `board axis ${fwd.toArray()}`);
 });
+
+test('a drifting car throws smoke and sparks that die away', { skip }, () => {
+  const scene = new THREE.Scene(), ents = createEntities({ THREE, scene });
+  const car = { id: 1, x: 0, y: 0, z: 0, h: 0, yaw: 0.6, slide: 0.6, chargeLvl: 2, speed: 15, kind: KIND.CAR };
+  const frame = (p) => { ents.begin(); if (p) ents.vehicle(p); ents.end(1 / 60); return ents.stats().drawCalls; };
+  for (let i = 0; i < 10; i++) frame(car);
+  const busy = frame(car);
+  for (let i = 0; i < 60; i++) frame(null);
+  assert.ok(busy > frame({ ...car, slide: 0, chargeLvl: 0 }));
+  assert.ok(finite(ents.group));
+  assert.equal(poseName(body({ speed: 8, slide: -1 }), 8), 'slide');
+});

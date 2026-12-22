@@ -1,7 +1,8 @@
 /** Instanced people and vehicles. Immediate mode, once per frame:
       ents.begin(); ents.skater(p); ents.vehicle(p); ... ents.end(dt);
     skater(p): a body.s. y = ground height (true metres), h = direction of travel, yaw = which way the board and rider point.
-      Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture.
+      Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture,
+      and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
       Optional from the caller: id, color, aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
@@ -18,6 +19,7 @@ const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16
 
 /* turns of the board over one flip trick (roll, yaw, pitch), indexed by s.trick */
 export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
+export const SPARKS = [0x4fc3ff, 0xffa62b, 0xd66bff]; // drift charge levels 1, 2, 3
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
 
 const set3 = (q, i, x, y, z) => { q[i] = x; q[i + 1] = y; q[i + 2] = z; };
@@ -32,6 +34,7 @@ export function poseName(p, prevSpeed) {
     case STATE.BLOCKING: return 'block';
     case STATE.STOPPED: return gestureOf(p) ? 'block' : 'stopped';
     default:
+      if (Math.abs(p.slide || 0) > 0.7) return 'slide';
       if (p.pose) return p.pose;
       if (p.kick != null) return p.kick > 0 ? 'push' : p.tuck > 0.5 ? 'tuck' : 'ride';
       if (p.speed > 11) return 'tuck';
@@ -153,6 +156,43 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const shadows = inst(flat, shadowMat, maxSkaters + maxVehicles * 4);
   const beams = inst(flat, beamMat, maxVehicles);
 
+  /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
+  const smokeMat = own(new THREE.MeshBasicMaterial({ color: 0xb9c2cf, transparent: true, opacity: 0.16, depthWrite: false }));
+  const PUFFS = 240;
+  const fx = { smoke: inst(ball, smokeMat, PUFFS), spark: inst(cube, glow, PUFFS) };
+  const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
+  let next = 0, seq = 0;
+  const jitter = () => { const x = Math.sin(++seq * 91.17) * 43758.5453; return x - Math.floor(x) - 0.5; }; // cheap scatter, drawing only
+  function emit(x, y, z, vx, vy, vz, life, spark, hex) {
+    const o = pool[next]; next = (next + 1) % PUFFS;
+    o.t = 0; o.life = life; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.spark = spark; o.hex = hex;
+  }
+  /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels */
+  function drift(p, tail, width) {
+    const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
+    if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
+    const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.12;
+    const at = (side, hex, spark, life, up) => {
+      const x = p.x - c * tail - sn * side, z = p.z - sn * tail + c * side;
+      emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex);
+    };
+    const rate = dtLast * 60;
+    if (amount >= 1.5) for (let k = Math.min(2, amount / 9) * rate + jitter(); k > 0.5; k--) at(jitter() * width, 0xffffff, false, 0.55, 0.9);
+    if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
+    if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
+  }
+  function drawFx() {
+    for (const o of pool) {
+      if (o.t >= o.life) continue;
+      o.t += dtLast; if (o.t >= o.life) continue;
+      o.x += o.vx * dtLast; o.y += o.vy * dtLast; o.z += o.vz * dtLast;
+      if (o.spark) o.vy -= 9 * dtLast;
+      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : 0.16 + 0.75 * u01;
+      local.compose(pos.set(o.x, o.y, o.z), q.identity(), scl.setScalar(size));
+      push(o.spark ? fx.spark : fx.smoke, null, local, o.hex);
+    }
+  }
+
   /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
   const v = () => new THREE.Vector3();
   const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), turnM = new THREE.Matrix4();
@@ -260,6 +300,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade, 1, 0.9 * fade));
     push(shadows, null, local, 0xffffff);
+    drift(p, 0.35, 0.3);
   }
   function vehicle(p) {
     const kind = V[p.kind] ? p.kind : KIND.CAR, set = V[kind], k = set.k;
@@ -284,6 +325,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     push(shadows, root, local, 0xffffff);
     local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
     push(beams, root, local, 0x8a7a52);
+    drift(p, k.len * 0.4, k.width);
   }
 
   return {
@@ -293,6 +335,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     skater, vehicle,
     end(dt = 1 / 60) {
       dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
+      drawFx();
       for (const x of meshes) {
         x.count = x.userData.n; x.visible = x.count > 0;
         x.instanceMatrix.needsUpdate = true; x.instanceColor.needsUpdate = true;
