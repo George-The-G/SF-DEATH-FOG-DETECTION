@@ -22,3 +22,9 @@ export function minuteAt(session, tick) {
   const m = session.todStartMin + (tick / TICK_HZ / 60) * session.todRate;
   return m - 1440 * Math.floor(m / 1440);
 }
+
+/// Minutes since the wetness file starts, which is what world.wetAt and world.minute count in. Without a file, the time of day.
+export function wetMinute(world, session, tick) {
+  const m = minuteAt(session, tick) - ((world.wet && world.wet.startMin) || 0);
+  return m < 0 ? m + 1440 : m;
+}

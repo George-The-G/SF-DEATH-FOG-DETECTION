@@ -33,6 +33,8 @@ export const EV = Object.freeze({
   BLOCK_SCORE: 'block_score',    // a = points, b = multiplier
   PASS_SCORE: 'pass_score',     // a = points
   MANUAL_ON: 'manual_on', MANUAL_OFF: 'manual_off',
+  GATE: 'gate',             // drift gate scored: a = points, b = chain
+  GATE_MISS: 'gate_miss',   // a = length of the chain that broke
   PICKUP: 'pickup', DROPOFF: 'dropoff', // bus modes: a = passengers, b = points
 });
 
