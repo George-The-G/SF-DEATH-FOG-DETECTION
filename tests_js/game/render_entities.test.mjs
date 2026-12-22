@@ -208,5 +208,10 @@ test('the camera is never left inside a building, however the rider meets the wa
     const p = camera.position;
     if (p.y < roofAt(p.x, p.z)) worst++;
   }
+  // hard against a wall and heading straight away from it: the whole way back is inside the building
+  for (const [z, h] of [[3.8, -Math.PI / 2], [-8.8, Math.PI / 2], [3.95, -1.2]]) {
+    const t = body({ x: 30, z, h }); cam.reset(t);
+    for (let i = 0; i < 60; i++) { cam.update(t, 1 / 60); const p = camera.position; if (p.y < roofAt(p.x, p.z)) worst++; }
+  }
   assert.equal(worst, 0);
 });
