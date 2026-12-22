@@ -41,6 +41,12 @@
 .df-blurb { display: none; margin: 0; color: #cfe0f5; font-size: 13px; }
 @media (min-width: 900px) { .df-panel { width: min(760px, 100%); } }
 
+.df-card small { color: #f2c230; font-weight: 700; font-size: 12px; }
+.df-goals { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #9db0c9; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 14px; }
+.df-goals .done { color: #f2c230; font-weight: 700; }
+.df-goals em { color: #5ef2ff; font-style: normal; font-weight: 800; }
+.df-chase { margin: 0; font-size: 18px; font-weight: 800; color: #5ef2ff; }
+
 /* ---------- in-run display */
 .df-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); font-variant-numeric: tabular-nums; }
 .df-progress { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 4px; background: rgba(140, 170, 210, .2); }
@@ -75,6 +81,8 @@
   .df-drift b { font-size: 22px; }
   .df-charge { margin: 3px 0 0; width: 140px; }
 }
+/* first-run drift lesson */
+.df-coach { width: fit-content; max-width: min(340px, 90%); margin: 4px auto 0; padding: 8px 16px; border-radius: 14px; background: #5ef2ff; color: #04131c; text-shadow: none; font-size: 18px; line-height: 22px; font-weight: 900; text-wrap: balance; }
 /* pop-ups sit just under the score and goal, so the road and its gates stay clear */
 .df-toast { font-size: 20px; line-height: 26px; font-weight: 900; font-style: italic; opacity: 0; transform: translateY(8px); transition: opacity .15s, transform .15s; }
 .df-toast.on { opacity: 1; transform: none; }
@@ -99,7 +107,7 @@
 .df-b-grab, .df-b-horn { right: 134px; bottom: 88px; }
 .df-corner { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
 .df-small { position: static; width: 44px; height: 44px; font-size: 15px; }
-@media (max-height: 460px) { .df-pad { transform: scale(.85); transform-origin: 100% 100%; } .df-score b { font-size: 22px; } .df-goal { font-size: 16px; line-height: 20px; } }
+@media (max-height: 460px) { .df-pad { transform: scale(.85); transform-origin: 100% 100%; } .df-score b { font-size: 22px; } .df-goal { font-size: 16px; line-height: 20px; } .df-coach { font-size: 15px; line-height: 19px; padding: 5px 12px; } }
 @media (max-height: 460px) { .df-wrong { position: absolute; margin: 0; top: 42%; left: 0; right: 0; }
   /* sideways: the right side, under pause */
   .df-toast { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; } }

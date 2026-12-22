@@ -178,7 +178,7 @@ export function create(ctx) {
   };
   function finish() {
     m.done = true; p.score.bank(); const score = p.score.total, ms = Math.round(t * 1000 / TICK_HZ);
-    m.result = { title: 'Shift over', timeMs: 0, score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0])[1],
+    m.result = { title: 'Shift over', timeMs: 0, score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0])[1], ranks: RANKS,
       rows: [['Drop-offs', fares], ['Riders', riders], ['Fares', fareTotal], ['Tips from driving', score - fareTotal], ['Drifts', p.stats.drifts], ['Crashes with riders', crashes], ['Shift length', `${Math.round(ms / 1000)} s`]] };
     ctx.emit(EV.FINISH, score, ms);
   }

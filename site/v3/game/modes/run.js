@@ -43,7 +43,8 @@ export function create(ctx) {
     m.done = true; endT = t; s = route.length;
     const c = p.score; c.bank(); const trick = c.total; // an open combo counts when you cross the line
     const bonus = Math.max(0, Math.round((route.length / PAR_SPEED - t / TICK_HZ) * TIME_PTS)), score = trick + bonus;
-    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], rows: [['Gates', `${gates.hits} of ${gates.gates.n}`], ['Longest chain', gates.best], ['Drifts', p.stats.drifts], ['Tricks', p.stats.tricks], ...(p.block.stats.let ? [['Skaters let through', p.block.stats.let]] : []), ['Style points', trick], ['Time bonus', bonus]] };
+    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1],
+      ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]), stats: { gates: gates.gates.n, chain: gates.best, drifts: p.stats.drifts }, rows: [['Gates', `${gates.hits} of ${gates.gates.n}`], ['Longest chain', gates.best], ['Drifts', p.stats.drifts], ['Tricks', p.stats.tricks], ...(p.block.stats.let ? [['Skaters let through', p.block.stats.let]] : []), ['Style points', trick], ['Time bonus', bonus]] };
     ctx.emit(EV.FINISH, score, m.result.timeMs);
   }
   function fill() {

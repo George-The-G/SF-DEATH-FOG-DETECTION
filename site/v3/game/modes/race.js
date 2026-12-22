@@ -33,7 +33,7 @@ export function create(ctx) {
       const c = H.p.score, style = c.total, prize = PRIZE[place - 1], ends = pack.riders.filter((r) => r.end).map((r) => r.end), best = pack.riders.reduce((a, r) => (r.end && (!a || r.end < a.end) ? r : a), null);
       const chase = pack.riders.filter((r) => !r.end).reduce((a, r) => (!a || r.s > a.s ? r : a), null);
       const gap = place > 1 ? [`Behind ${best.name}`, `${((H.endT - Math.min(...ends)) / TICK_HZ).toFixed(1)} s`] : [`Ahead of ${chase.name}`, `${Math.round(route.length - chase.s)} m`];
-      return { title: place === 1 ? 'You won' : `${ordinal(place)} place`, timeMs: ms(H.endT), score: style + prize, bestCombo: H.p.stats.best, rank: RANKS[place - 1],
+      return { title: place === 1 ? 'You won' : `${ordinal(place)} place`, timeMs: ms(H.endT), score: style + prize, bestCombo: H.p.stats.best, rank: RANKS[place - 1], next: place > 1 ? `Finish ${ordinal(place - 1)} for rank ${RANKS[place - 2]}` : 'You won. Beat your best score.',
         rows: [['Place', `${place} of ${RIVALS + 1}`], gap, ['Overtakes', passes], ['Slingshots', H.slings], ['Drifts', H.p.stats.drifts], ['Style points', style], ['Prize', prize]] };
     },
     save: () => [place, passes], load(o) { [place, passes] = o; },

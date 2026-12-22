@@ -142,7 +142,7 @@ export function create(ctx) {
   function finish(tick) {
     m.done = true; endScene(); p.score.bank();
     const score = p.score.total, ms = Math.round(t * 1000 / TICK_HZ);
-    m.result = { title: 'That is a wrap', timeMs: ms, score, bestCombo: bestTake, rank: RANKS.find((r) => score >= r[0])[1],
+    m.result = { title: 'That is a wrap', timeMs: ms, score, bestCombo: bestTake, rank: RANKS.find((r) => score >= r[0])[1], ranks: RANKS,
       rows: [['In the shot', `${Math.round(shotTicks * 100 / SHOOT)}%`], ['Takes', takes], ['Full scenes', scenes], ['Skaters bumped', bumps]] };
     ctx.emit(EV.FINISH, score, ms);
   }
