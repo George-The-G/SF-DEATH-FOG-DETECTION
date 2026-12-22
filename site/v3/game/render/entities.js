@@ -324,7 +324,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     drift(p, 0.35, 0.3);
   }
   function vehicle(p) {
-    const kind = V[p.kind] ? p.kind : KIND.CAR, set = V[kind], k = set.k;
+    const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
+    const kind = V[wanted] ? wanted : KIND.CAR, set = V[kind], k = set.k;
     if (set.paint.userData.n >= maxVehicles) return;
     const id = typeof p.id === 'number' ? Math.abs(p.id | 0) : nV; nV++;
     let pitch = p.pitch != null ? drawnPitch(p.pitch) : 0;
@@ -359,7 +360,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       drawFx();
       for (const x of meshes) {
         x.count = x.userData.n; x.visible = x.count > 0;
-        x.instanceMatrix.needsUpdate = true; x.instanceColor.needsUpdate = true;
+        for (const at of [x.instanceMatrix, x.instanceColor]) { // send only the used part of each buffer
+          at.clearUpdateRanges(); at.addUpdateRange(0, x.count * at.itemSize); at.needsUpdate = x.count > 0;
+        }
       }
       if (frame % 120 === 0) for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
     },

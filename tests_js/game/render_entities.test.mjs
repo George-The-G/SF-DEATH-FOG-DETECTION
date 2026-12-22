@@ -132,3 +132,18 @@ test('the slide pose drags a hand near the road, uphill, whichever way the board
     assert.ok(low[0] * -Math.cos(slide) + low[2] * Math.sin(slide) > 0.2, `hand is uphill at ${slide}`);
   }
 });
+
+test('a driven body names its kind with a string, and only the used buffer part is sent', { skip }, () => {
+  const scene = new THREE.Scene(), ents = createEntities({ THREE, scene });
+  const drawn = (kind) => {
+    ents.begin(); ents.vehicle({ x: 0, y: 0, z: 0, h: 0, speed: 0, kind }); ents.end();
+    return ents.group.children.filter((m) => m.count && m.geometry.attributes.color)[0];
+  };
+  const geo = (kind) => drawn(kind).geometry;
+  assert.equal(geo('bus'), geo(KIND.BUS));
+  assert.equal(geo('car'), geo(KIND.CAR));
+  assert.notEqual(geo('bus'), geo('car'));
+  const mesh = drawn('bus');
+  assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 16 }]);
+  assert.deepEqual(mesh.instanceColor.updateRanges, [{ start: 0, count: 3 }]);
+});
