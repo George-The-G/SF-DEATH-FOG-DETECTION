@@ -25,9 +25,9 @@ site/v3/game/modes/          one file per mode                       (no DOM, no
 site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
-site/v3/game/net/            protocol.js client.js loopback.js
+site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js
 site/v3/game/data/           generated data, written by tools/game/
-server/relay/                relay.mjs validate.mjs README.md
+server/relay/                relay.mjs room.mjs validate.mjs world.mjs bots.mjs install.sh README.md
 tools/game/                  data builders (Python or Node)
 tests_js/game/               node --test files, one per package
 ```
@@ -244,7 +244,10 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 - The relay stamps `seq` and `tick = now + 12` (200 ms). Everyone applies the event at that tick.
 - Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
-- Runs are checked on demand by replaying the input log and event log in Node.
+- Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
+- `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.
+- Runs are checked by replaying the input log and event log in Node. This only works if a mode's `result` and `hash()` come from inputs, ticks, ordered events, traffic and NPCs, and never from `net.peers`.
+- Details, message formats and limits: [NETWORK.md](NETWORK.md).
 
 ## 10. Factories, events and frame data (owner P1-A)
 
