@@ -30,7 +30,7 @@ export const TUNE = {
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
   vMax: 33,                                          // hard cap (m/s), about 74 mph
   brake: 4.2, brakeWet: 2.4,
-  carve: 8.5, carveWet: 5.8, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
+  carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
   spinRate: 8, spinAcc: 0.12,                        // air spin (rad/s) and how fast it follows the stick
@@ -232,11 +232,11 @@ export function createBody(world, kind = 'skater') {
     // carve: the lean follows the stick, the turn follows the lean, and grip caps it
     const grip = (TUNE.carve + (TUNE.carveWet - TUNE.carve) * wet) * (s.onRoad ? 1 : 0.6) * (manual ? 0.5 : 1);
     const curve = steer * (0.45 + 0.55 * Math.abs(steer));
-    s.carve += (curve - s.carve) * TUNE.leanRate;
+    s.carve += ((sliding ? 0 : curve) - s.carve) * TUNE.leanRate;
     const sp = Math.max(along, 0.1);
     let turn = s.carve * Math.min(TUNE.turnMax, grip / sp);
     let scrub = 0;
-    if (sliding) { const d = holdDrift(s, steer, thr, along, wet); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s) / DT;
+    if (sliding) { const d = holdDrift(s, steer, thr, along, wet); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s, along) / DT;
     if (s.onRoad && s.node < 0 && along > 1) { // stick near centre: ease onto the street's direction. In a drift this works while you countersteer, so a held drift follows the street
       const free = sliding ? clamp(-steer * s.slideDir, 0, 1) : 1 - Math.min(1, Math.abs(steer) * 3), side = dx * u.tx + dz * u.tz < 0 ? -1 : 1, cross = (dx * u.tz - dz * u.tx) * side;
       turn += clamp(cross, -0.5, 0.5) * TUNE.assist * free;

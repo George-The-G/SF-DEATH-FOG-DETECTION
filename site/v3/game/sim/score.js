@@ -1,15 +1,17 @@
 /* Trick score and combos. Fed by the events a body emits; integer points only. No DOM, no three.js, deterministic.
-   Combo rules: every landed trick joins the open combo. A drift round a corner, or one worth GOOD_DRIFT points or more, adds 1 to the multiplier (up to 10)
-   every time. Any other trick, small drifts included, adds 1 the first time only, and each repeat is worth half the last. The combo banks after 1.8 s of plain riding. Air, drifts and
+   Combo rules: every landed trick joins the open combo. A drift round a corner or through a drift gate adds 1 to the multiplier (up to 10) every time, so
+   the multiplier comes from taking a line and not from sliding about. Any other trick adds 1 the first time only. Each repeat is worth
+   half the last, except for corner drifts and drifts worth GOOD_DRIFT points or more, which always pay in full. The combo banks after 1.8 s of plain riding
+   (4 s after a gate, enough to reach the next one). Drifts under GOOD_DRIFT join a combo but do not restart its clock. Air, drifts and
    manuals hold the clock, so they link tricks together. A bail or a respawn
    loses the multiplier, so the combo pays its bare points once; banked points are never lost. */
 import { STATE, EV } from '../core/const.js';
 import { HASH0, hashArray } from '../core/hash.js';
-import { T, TRICK_MAX, TRICKS } from './tricks.js';
+import { T, TRICK_MAX, TRICKS, GOOD_DRIFT } from './tricks.js';
 
 export const COMBO_TICKS = 108;
+export const GATE_TICKS = 240;
 export const MULT_MAX = 10;
-export const GOOD_DRIFT = 350; // about 0.9 s of drift at 12 m/s, or 3 s at 6 m/s
 
 /** createScore(emit?): emits COMBO_BANK (points, multiplier) when a combo pays out and COMBO_LOST (points) when it is lost. */
 export function createScore(emit = () => {}) {
@@ -35,18 +37,20 @@ export function createScore(emit = () => {}) {
     /** Tricks landed in the whole run. */
     get tricks() { return s.landed; },
     /** Name of the last trick while its combo is open; two landed at once are joined. */
-    get label() { return s.tricks ? (s.alsoTrick ? TRICKS[s.alsoTrick].name + ' + ' : '') + TRICKS[s.lastTrick].name : ''; },
+    get label() { return s.tricks && s.lastTrick ? (s.alsoTrick ? TRICKS[s.alsoTrick].name + ' + ' : '') + TRICKS[s.lastTrick].name : ''; },
     /** 1..0, time left before the open combo banks. */
-    get clock() { return s.clock / COMBO_TICKS; },
+    get clock() { return Math.min(1, s.clock / COMBO_TICKS); },
     /** Pass every event the body emits. */
     on(type, a, b) {
       if (type === EV.TRICK) {
         const rep = used[a]++, drift = a === T.CORNER || ((a === T.DRIFT || a === T.LONG_DRIFT || a === T.MONSTER) && b >= GOOD_DRIFT);
-        if ((rep === 0 || drift) && s.mult < MULT_MAX) s.mult++;
+        if ((rep === 0 || a === T.CORNER) && s.mult < MULT_MAX) s.mult++;
         const pts = drift ? b : rep > 5 ? 0 : Math.floor(b / (1 << rep));
-        s.base += pts; s.tricks++; s.clock = COMBO_TICKS; s.landed++;
+        s.base += pts; s.tricks++;
+        if (s.tricks === 1 || drift || TRICKS[a].kind !== 'drift') s.clock = Math.max(s.clock, COMBO_TICKS); s.landed++;
         s.alsoTrick = s.fresh ? s.lastTrick : 0; s.lastTrick = a; s.lastPoints = pts; s.fresh = 1;
-      } else if (type === EV.BAIL) { s.bails++; drop(); } else if (type === EV.RESPAWN) drop();
+      } else if (type === EV.GATE) { s.tricks++; s.clock = GATE_TICKS; if (s.mult < MULT_MAX) s.mult++; } // a drift gate opens the combo or keeps it open; the mode pays its points
+      else if (type === EV.BAIL) { s.bails++; drop(); } else if (type === EV.RESPAWN) drop();
     },
     /** Once per tick, after the body's step. */
     step(body) {

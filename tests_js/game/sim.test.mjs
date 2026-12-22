@@ -134,8 +134,9 @@ test('drift: wiggling on the spot earns a small fraction of drifting down a hill
 });
 test('drift: straight down a street by countersteering, without leaving it', () => {
   const b = start(plane({ grade: 0.1, halfW: 5 }), 12); let off = 0;
-  run(b, 300, (i, s) => { if (!s.onRoad) off++; return { steer: i < 10 ? 127 : -127, thr: 0, btn: BTN.SLIDE }; });
+  run(b, 300, (i, s) => { if (!s.onRoad) off++; return { steer: i < 10 ? 127 : -67, thr: 0, btn: BTN.SLIDE }; });
   assert.equal(off, 0); assert.equal(b.s.state, STATE.SLIDE); assert.ok(b.s.driftPts > 500);
+  const z = b.s.z; run(b, 60, { steer: -127, thr: 0, btn: BTN.SLIDE }); assert.ok(b.s.z < z - 0.8 && slip(b.s) > 12, `full countersteer eases back across: ${z} ${b.s.z}`);
 });
 
 // @sec: air
