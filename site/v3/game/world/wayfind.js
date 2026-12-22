@@ -4,7 +4,10 @@ const CLIMB = 80;                      // each metre pushed uphill counts as thi
 const AGAINST = 1.3;                   // and a one-way street the wrong way as this many times its length
 const RIDE = 250, ACROSS = 1500;       // what a bus counts as (m): up its own hill, and to a hill in another part of town
 const KEEP = 6, SOON = 60;             // stay on the way while this near its kerb (m), looking this far along it: where streets lie almost on top of each other the nearest one flips
+const BACK = 25;                       // but look for a better way after rolling this far back along it (m)
 const FLAT = 1.5;                      // rises smaller than this in one leg are not worth telling (m)
+
+const far = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
 
 /** buses = [{ line, zone, stops: [{ x, z }], top: { x, z } }]: line can be boarded at any of stops, and gets off at top. Any stop leads to any top, a far one by changing buses.
     Returns { aim(q), clear(), from(x, z), get goal() }. */
@@ -67,13 +70,13 @@ export function createWayfinder({ world, buses = [] }) {
       for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) {
         const dx = g.px[p + 1] - g.px[p], dz = g.pz[p + 1] - g.pz[p], u = Math.min(1, Math.max(0, ((x - g.px[p]) * dx + (z - g.pz[p]) * dz) / (dx * dx + dz * dz || 1e-9))), s = g.ps[p] + u * (g.ps[p + 1] - g.ps[p]);
         if (s < lo - 0.01 || s > hi + 0.01) continue;
-        const d = Math.hypot(g.px[p] + u * dx - x, g.pz[p] + u * dz - z) - g.edgeHalfW[e]; if (d < near) { near = d; here = s; }
+        const d = far(g.px[p] + u * dx - x, g.pz[p] + u * dz - z) - g.edgeHalfW[e]; if (d < near) { near = d; here = s; }
       }
       if (near < off || near < 0) { off = near; best = i; at = here; }
       run += Math.abs(s1 - s0);
     }
     if (off > KEEP) return null;
-    const legs = kept.legs.slice(best); legs[0] = [legs[0][0], at, legs[0][2]]; return { legs, end: kept.end };
+    const legs = kept.legs.slice(best); legs[0] = [legs[0][0], at, legs[0][2]]; return { legs, end: kept.end, low: kept.low };
   }
 
   /** The way from here to the goal, or to the bus that leads there: { points: [[x, y, z, tx, tz]...], head, dist, climb, down, line }, or null when there is none.
@@ -88,9 +91,11 @@ export function createWayfinder({ world, buses = [] }) {
       while (next <= dist + q.len && next <= ahead) { world.road.along(e, s0 + dir * (next - dist), dir * Math.min(2, g.edgeHalfW[e] * 0.4), o); points.push([o.x, o.y, o.z, o.tx * dir, o.tz * dir]); next += step; } // on the right-hand side
       dist += q.len;
     }
+    if (dist > way.low + BACK) { kept = null; return from(x, z, ahead, step); }
+    way.low = Math.min(way.low ?? dist, dist); // the nearest the player has been on this way
     const [e, f, s] = legs[legs.length - 1], dir = s >= f ? 1 : -1; world.road.along(e, s, 0, o); const y1 = o.y; if (dist <= ahead) points.push([o.x, o.y, o.z, o.tx * dir, o.tz * dir]);
     world.road.along(legs[0][0], legs[0][1], 0, o);
-    const head = points.find((p, i) => (i > 0 || points.length === 1) && Math.hypot(p[0] - x, p[2] - z) > step / 2) || points[points.length - 1] || null; // round a hairpin the way comes back past the player
+    const head = points.find((p, i) => (i > 0 || points.length === 1) && far(p[0] - x, p[2] - z) > step / 2) || points[points.length - 1] || null; // round a hairpin the way comes back past the player
     return { points, head, dist, climb: climb < FLAT ? 0 : climb, down: o.y - y1, line: end.line };
   }
   return { aim, from, clear() { goal = kept = null; }, get goal() { return goal; } };

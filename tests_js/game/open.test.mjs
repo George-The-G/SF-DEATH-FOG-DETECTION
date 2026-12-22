@@ -118,3 +118,14 @@ test('a hill above you is reached by bus, a place below you by rolling', () => {
   }
   way.aim(find('run:ggh-green')); assert.ok(way.from(routes[0].start.x, routes[0].start.z).line >= 0, 'across town by bus');
 });
+
+test('rolling the wrong way along a street soon brings a fresh way', () => {
+  const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), buses = busesOf(list, traffic.lines), way = createWayfinder({ world, buses }), fresh = createWayfinder({ world, buses }), to = list.find((a) => a.id === 'run:potrero'), g = data.graph, o = {}; let n = 0;
+  way.aim(to);
+  for (let e = 3; e < g.nEdges; e += 97) {
+    const L = g.edgeLen[e]; if (L < 80) continue; n++; way.clear(); way.aim(to); fresh.aim(to);
+    world.road.along(e, L / 2, 0, o); const w0 = way.from(o.x, o.z); if (!w0) continue; world.road.along(e, L / 2 + 5, 0, o); const back = way.from(o.x, o.z).dist > w0.dist ? 1 : -1;
+    for (let d = 0; d < L / 2 - 8; d += 3) { world.road.along(e, L / 2 + back * d, 0, o); const w = way.from(o.x, o.z); if (d > 30) { fresh.aim(to); assert.ok(w.climb < fresh.from(o.x, o.z).climb + 25, `street ${e}`); } }
+  }
+  assert.ok(n > 50);
+});
