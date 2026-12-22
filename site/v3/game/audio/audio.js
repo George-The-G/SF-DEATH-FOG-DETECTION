@@ -1,12 +1,17 @@
 /* All sound is generated with WebAudio, so there is nothing to download. Silent until unlock() runs inside a tap or key press.
-   update() drives the rolling, wind and slide loops; event() plays one-shots for the EV names in core/const.js. */
+   update() drives the rolling, wind and slide loops, the beat (music.js), the street (street.js) and the count-in beeps;
+   event() plays one-shots for the EV names in core/const.js. */
+import { createMusic, levelFor } from './music.js';
+import { createStreet } from './street.js';
+
 const AIR = 1, SLIDE = 2, BAIL = 4; // body.s.state, STATE in core/const.js
-const KEY = 'deathfog.muted';
+const KEY = 'deathfog.muted', MUSIC_KEY = 'deathfog.music';
 
 export function createAudio({ win = window } = {}) {
   const Ctx = win.AudioContext || win.webkitAudioContext;
   let ac = null, out = null, noise = null, loops = null, muted = false, level = 0;
-  try { muted = win.localStorage.getItem(KEY) === '1'; } catch { /* blocked */ }
+  let music = null, street = null, musicOn = true, count = '';
+  try { muted = win.localStorage.getItem(KEY) === '1'; musicOn = win.localStorage.getItem(MUSIC_KEY) !== '0'; } catch { /* blocked */ }
 
   const clamp01 = (v) => (v > 1 ? 1 : v > 0 ? v : 0);
   const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -55,19 +60,24 @@ export function createAudio({ win = window } = {}) {
     horn: () => { tone(415, 415, 0.4, 0.2, 'sawtooth'); tone(330, 330, 0.4, 0.2, 'sawtooth'); },
     boost: () => { burst('bandpass', 900, 0.5, 0.4); tone(160, 520, 0.4, 0.12, 'sawtooth'); },
     ui: () => tone(700, 500, 0.05, 0.12, 'triangle'),
+    count: () => tone(587, 587, 0.16, 0.5, 'square'), // 3, 2, 1; "go" is the higher, rising start sound
+    // doors, then three notes going up for riders getting on
+    pickup: () => { burst('highpass', 2500, 0.3, 0.18); [392, 494, 587].forEach((f, i) => tone(f, f, 0.14, 0.2, 'triangle', 0.08 + i * 0.07)); },
+    // a till bell for a fare delivered, after the pickup notes if both happen at one stop
+    dropoff: () => [1319, 1760, 1319, 2093].forEach((f, i) => tone(f, f, 0.2, 0.14, 'sine', 0.3 + i * 0.06)),
   };
   /* EV name to [sound, strength from the event's a and b] */
   const EVENTS = {
     jump: ['pop'], land: ['land', (a) => clamp01(a / 8)], bail: ['bail'], trick: ['trick'], combo_bank: ['bank'], combo_lost: ['lost'], finish: ['finish'],
     block_on: ['block'], block_score: ['bank'], pass_score: ['bank'], checkpoint: ['bank'], start: ['start'], horn: ['horn'], boost_on: ['boost'],
     gate: ['gate', (a, b) => b], gate_miss: ['lost'],
-    wall_hit: ['thud', (a) => clamp01(a / 8)], car_hit: ['thud', (a) => clamp01(a / 8)], respawn: ['ui'], push: ['push'],
+    wall_hit: ['thud', (a) => clamp01(a / 8)], pickup: ['pickup'], dropoff: ['dropoff'], car_hit: ['thud', (a) => clamp01(a / 8)], respawn: ['ui'], push: ['push'],
   };
 
   const ready = () => !!ac && ac.state === 'running';
   const to = (param, v) => param.setTargetAtTime(v, ac.currentTime, 0.05);
   const play = (name, k) => { if (ready() && !muted && Object.hasOwn(SOUNDS, name)) SOUNDS[name](k); };
-  const quiet = () => { if (loops) for (const l of Object.values(loops)) to(l.g.gain, 0); };
+  const quiet = () => { if (loops) for (const l of Object.values(loops)) to(l.g.gain, 0); street?.quiet(); music?.stop(); };
 
   return {
     unlock() {
@@ -75,8 +85,9 @@ export function createAudio({ win = window } = {}) {
       if (!ac) { ac = new Ctx(); build(); }
       if (ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch(() => {}); // iOS also reports 'interrupted'
     },
-    /* once per frame with the rider's speed m/s, state, onRoad, wet 0..100, and slide (drift angle, rad) and chargeLvl 0..3 */
-    update(s = {}) {
+    /* once per frame with the rider's speed m/s, state, onRoad, wet 0..100, slide (drift angle, rad), chargeLvl 0..3 and x, y, z, yaw;
+       the mode's HUD status (goal, combo, pot) for the count-in beeps and the beat; and traffic for passing cars */
+    update(s = {}, status = null, traffic = null) {
       if (!ready()) return;
       const v = Math.abs(s.speed || 0), state = s.state | 0, airborne = state === AIR, down = !airborne && state !== BAIL;
       const roll = down ? clamp01(v / 18) : 0, wet = clamp01((s.wet || 0) / 100);
@@ -90,6 +101,14 @@ export function createAudio({ win = window } = {}) {
       const next = state === SLIDE ? s.chargeLvl | 0 : 0;
       if (next > level) play('charge', next); // one chime per charge colour
       level = next;
+      const digit = /^[1-3]$/.test(status?.goal) ? status.goal : '';
+      if (digit && digit !== count) play('count');
+      count = digit;
+      if (!muted) {
+        (street ||= createStreet({ ac, out, noise })).update(s, traffic);
+        if (musicOn) (music ||= createMusic({ ac, out, noise })).pump(digit ? 0 : levelFor(status?.pot > 0 ? status.combo : 0, state === SLIDE));
+        else music?.stop();
+      } else music?.stop();
     },
     event(type, a, b) { if (Object.hasOwn(EVENTS, type)) { const [name, k] = EVENTS[type]; play(name, k?.(a || 0, b || 0)); } },
     play,
@@ -98,10 +117,18 @@ export function createAudio({ win = window } = {}) {
       muted = !!m;
       try { win.localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* blocked */ }
       if (out) out.gain.value = muted ? 0 : 0.8;
+      if (muted) { street?.quiet(); music?.stop(); }
+    },
+    /* the music setting; muted() silences the music too */
+    musicMuted: () => !musicOn,
+    setMusicMuted(m) {
+      musicOn = !m;
+      try { win.localStorage.setItem(MUSIC_KEY, musicOn ? '1' : '0'); } catch { /* blocked */ }
+      if (!musicOn) music?.stop();
     },
     /* pause: stop the running loops but keep menu sounds */
     suspend() { if (ac) quiet(); },
-    resume() { this.unlock(); },
-    destroy() { ac?.close().catch(() => {}); ac = null; loops = null; },
+    resume() { count = ''; this.unlock(); },
+    destroy() { ac?.close().catch(() => {}); ac = null; loops = null; music = null; street = null; },
   };
 }
