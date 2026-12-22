@@ -14,7 +14,8 @@ Last verified: 2026-12-22
 
 ```
 site/v3/game.html            integrator
-site/v3/game/main.js         integrator: loop, wiring, mode switching
+site/v3/game/app.js          integrator: the game as a part a page can hold: loading, scene, mode switching, frame
+site/v3/game/main.js         integrator: game.html's page: address options, frame loop, test hook
 site/v3/game/core/           const.js dmath.js hash.js rng.js clock.js events.js session.js inputlog.js game.js
 site/v3/game/wire.js, stubs/ integrator: which factories are real, and stand-ins
 site/v3/game/world/          index.js roads.js walls.js terrain.js   (no DOM, no three.js)
@@ -251,7 +252,7 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 
 ## 10. Factories, events and frame data (owner P1-A)
 
-`main.js` and `wire.js` call these and nothing else. A stand-in for each lives in `site/v3/game/stubs/`, so the page always boots. Open `game.html?real=city,hud` to try your own file before it is wired, and `?stub=city` to go back to the stand-in.
+`app.js` and `wire.js` call these and nothing else. A stand-in for each lives in `site/v3/game/stubs/`, so the page always boots. Open `game.html?real=city,hud` to try your own file before it is wired, and `?stub=city` to go back to the stand-in.
 
 Constants come from `core/const.js` (`TICK_HZ`, `BTN`, `STATE`, `KIND`, `EV`, `NET`, `STREAM`, `DENSITY`). `VIEW_EX`, `ENTITY_SCALE` and `drawY(y, air)` come from `render/scale.js` (integrator).
 
@@ -304,6 +305,8 @@ In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere 
 One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
 
 Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer` plus blocking), and call `p.block.fill(status)` last. Bus and car modes use `createPlayer(ctx, kind)`. A car about to hit a skater emits `HORN` with its id.
+
+**Holding the game in another page.** `createGameApp(options)` in `app.js` gives `{ start, title, pause, resume, stop, dispose, frame, draw, resize, phase, body, game, camera, scene }`; the options are listed at the top of that file. The page calls `frame(now)` itself. Parts that are passed in (`renderer`, `F`, `data`, `world`, `buildings`, `meta`, `session`) are used as they are and never freed by the game. `start` takes a `routeId` or a ready `route` from `makeRoute`. A passed-in `session` has `start({ mode, route })` and `pump(active)` like `net/online.js`, so a city that is already running carries on at street level. `stop()` hides everything and goes silent until the next `start`. With `onExit`, "Main menu" stops the game and calls it.
 
 ## 11. Tests
 

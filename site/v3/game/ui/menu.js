@@ -91,7 +91,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     start: () => { hide(); onStart({ modeId, routeId }); },
     resume: () => { hide(); onResume(); },
     restart: () => { hide(); onRestart(); },
-    quit: () => { onQuit(); title(); },
+    quit: () => { if (onQuit() !== false) title(); },
   };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
