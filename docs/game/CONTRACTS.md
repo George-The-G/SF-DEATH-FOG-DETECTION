@@ -190,6 +190,8 @@ Players never touch traffic state directly. They change it only through these or
 
 `OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
 
+`modes/block.js` sends these for every skating player. `PASS {node, player, at}` is one more ordered event that traffic ignores: `player` rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
+
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
 ## 8. Blocking rule
@@ -199,6 +201,19 @@ A hit between a player and a car is resolved on that player's device only and ch
 - While active, cars on every arm hold at the line. A normal car waits up to 12 s and then creeps and honks. A Waymo waits as long as the blocker stands there.
 - **Scores only when another skater** (player or NPC) enters the junction above 3 m/s, leaves by a different edge, and at least one car was held at that moment. Blocker gets 500 x multiplier, passer gets 150. Waymo held adds 1 to the multiplier, each further passer in the same block adds 0.5, cap 5.
 - The same passer counts once per junction per 20 s. Blocking alone scores nothing.
+- "Held at that moment" means at any moment of the ride through, so a driver who runs out of patience behind the passer still counts. The block must have started before the passer entered. A fall inside, a respawn into it, or riding a bus through does not count. A junction needs three streets.
+- The hand stays up for 3 s after the last car, and comes down when the skater pushes off or turns.
+
+```js
+const block = createBlock(ctx, player)   // modes/block.js; ctx as for a mode, player from createPlayer; skaters only
+block.step(tick, input)                  // every tick after the body's step, also after a finish
+block.fill(status)                       // "Holding 3 cars, next skater ×1.5" in status.goal when the mode leaves it empty
+block.gesture; block.stats               // 0, 1 palm, 2 finger; { let, passes, points } for a finish panel
+block.save(); block.load(o); block.hash(h)
+```
+
+- The passer's device sends `PASS`, and every device judges it at the same tick from the ordered events and traffic alone. NPC skaters send nothing: the blocker's device watches them with `npc.near` and `npc.view`, which must set `riding` for anyone on a bus.
+- `BLOCK_ON` is emitted again when the gesture changes. `body.s.aim` is the heading to the car, for drawing only.
 
 ## 9. Events and network (owner P4-A; loopback from P1-A)
 
