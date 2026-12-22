@@ -9,7 +9,7 @@ export const WISPS = { low: 14, med: 32, high: 60 };
 const AREA = 140, SPARKS = 240;
 export const BANK_PUFFS = { low: 12, med: 18, high: 26 };
 const BANKS_DRAWN = 3, BANK_REACH = 420, ROLL = 70, STEP = 10; // nearest banks drawn, how far (m), length a puff rolls (m), route sampling (m)
-const TITLE_FOG = 0.55, START_FOG = 0.48, END_FOG = 0.62, BANK_FOG = 0.22, MAX_FOG = 0.76; // the gates, about 65 m apart, stay clear at MAX_FOG
+const TITLE_FOG = 0.55, START_FOG = 0.6, END_FOG = 0.66, BANK_FOG = 0.22, MAX_FOG = 0.76; // the gates, about 65 m apart, stay clear at MAX_FOG
 
 /**
  * Where the banks sit on a route, as distances along it: on the crests (where the street bends down most), a few hundred metres apart,
