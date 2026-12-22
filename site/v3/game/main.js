@@ -8,8 +8,8 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
-import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
+import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
 import { createGateView } from './render/gates.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
@@ -23,8 +23,6 @@ async function getData(path, as) {
   const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r[as]();
 }
-/* the fog night the streets are wet from: real wetness for both districts, every 10 minutes from 18:00 */
-const NIGHT = { id: '2026-09-20', file: 'replay/2026-09-20/streets_r.u8', frames: 97, cols: 19444, stepMin: 10, startMin: 1080 };
 const FIRST_HILL = 'ggh-orange'; // the twistiest run, so the best first drift
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
@@ -40,8 +38,8 @@ async function boot() {
   ]);
   const world = F.createWorld(data), routes = (routeFile || data).routes.map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
-  const weatherId = night ? `${NIGHT.id}-${hashBytes(night)}` : 'none';
-  if (night) world.setWet({ data: new Uint8Array(night), frames: NIGHT.frames, cols: NIGHT.cols, stepMin: NIGHT.stepMin, startMin: NIGHT.startMin });
+  const weatherId = weatherIdOf(night);
+  if (night) world.setWet(wetOf(night));
   say('Building the city');
 
   // @sec: renderer and scene
@@ -85,16 +83,26 @@ async function boot() {
     keepAll(); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
   };
   const ticker = createTicker(tick);
+  /* multiplayer, only when the page is opened with ?online=1 (served by the relay) or ?online=ws://host:port/relay. Without an answer the game stays single player. */
+  let online = null; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
+  if (Q.has('online')) {
+    say('Joining the others'); const { join, relayUrl } = await import('./net/online.js');
+    online = await optional(join({ url: relayUrl(Q.get('online'), location), F, data, world, weatherId, name: Q.get('name') || '', onToast: (t) => hud.toast(t), onReset: () => { if (choice) { const was = phase; start(choice); if (was !== 'play') pause(); } },
+      onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }));
+  }
 
   function start(c) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = routes.find((r) => r.id === c.routeId) || routes[0];
     if (game) game.dispose(); if (tview) tview.dispose(); choice = { modeId: m.meta.id, routeId: route.id };
+    if (online) game = online.start({ mode: m, route }); else {
     const seed = c.seed !== undefined ? c.seed >>> 0 : Q.has('seed') ? Number(Q.get('seed')) >>> 0 : (Math.random() * 4294967296) >>> 0;
     const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density: Math.min(3, Math.max(0, Number(Q.get('density') ?? m.meta.density ?? 2) | 0)), todStartMin: Q.has('tod') ? Number(Q.get('tod')) : 1290 });
     const parts = { world, graph: data.graph, session, net: createLoopback() };
     parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
-    parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
-    game = createGame({ parts, mode: m, route }); if (fx.setRun) fx.setRun({ route, groundAt }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
+    parts.createBody = F.createBody; parts.createScore = F.createScore;
+    game = createGame({ parts, mode: m, route }); }
+    if (fx.setRun) fx.setRun({ route, groundAt });
+    log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
   function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
@@ -111,7 +119,8 @@ async function boot() {
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
   function frame(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
-    if (phase === 'play' || phase === 'finish') { alpha = ticker.advance(dt * 1000); pump(); }
+    const live = phase === 'play' || phase === 'finish', rate = online ? online.pump(live) : 1; // rate: a touch faster or slower to stay with the others
+    if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
     draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
@@ -150,7 +159,7 @@ async function boot() {
     let forced = null, auto = true;
     readInput = () => forced || input.read();
     window.__game = {
-      ready: true, from: F.from, renderer, camera, scene, world, routes, session: null, events: seen,
+      ready: true, online, from: F.from, renderer, camera, scene, world, routes, session: null, events: seen,
       state: () => (phase === 'play' ? 'run' : phase), start, pause, resume,
       get body() { return game && game.mode.body; }, get score() { return game && game.mode.score; }, get status() { return game && game.mode.status; }, get result() { return game && game.mode.result; },
       get route() { return game && game.route; }, get tick() { return game ? game.tick : 0; }, get game() { return game; },

@@ -1,0 +1,1 @@
+{ "type": "module", "private": true, "description": "Lets Node.js before 22.7 load the game files; browsers ignore it" }
