@@ -12,10 +12,12 @@ const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you in the
   PICK_MIN = 70, PICK_MAX = 420, DROP_MIN = 160, DROP_MAX = 650,
   ZONE = 11, STOP_SPEED = 3, ZONE_H = 4,       // stop within this many metres, this slow (m/s), on the same level
   MAX_GRADE = 0.16, MIN_LEN = 24,              // streets a 12 m bus can pull up on
-  RIDER_PTS = 100, METRE_PTS = 4, EARLY_PTS = 40, CRASH_CUT = 0.2, // fare: per rider, per metre, per second early; share of the tip lost per crash
+  RIDER_PTS = 300, METRE_PTS = 12, EARLY_PTS = 120, CRASH_CUT = 0.2, // fare: per rider, per metre, per second early; share of the tip lost per crash
   NOTE = 2 * TICK_HZ, LINGER = 3 * TICK_HZ, STUCK = 2.5 * TICK_HZ; // on the gas this long without getting 2 m: put the bus back on the street
 const PUNCH = 2.2, PUNCH_TOP = 17, HILL = 7, TURN = 0.4; // arcade help on top of the bus's own physics: extra pull (m/s2) fading out by PUNCH_TOP, per unit of uphill pitch, and turn rate (rad/s)
-const RANKS = [[40000, 'S'], [24000, 'A'], [12000, 'B'], [5000, 'C'], [0, 'D']];
+const RANKS = [[60000, 'S'], [36000, 'A'], [22000, 'B'], [8000, 'C'], [0, 'D']];
+const FIRST_DROP = 150;                        // the first fare goes this far on down the route, so the loop is learnt going straight
+const thinner = (fares) => Math.max(0.6, 1 - 0.06 * fares); // each drop-off buys less time, so a good shift still ends
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']; // clockwise from dead ahead
 
 /// Places a bus can stop: the middle of each gentle, drivable street within AREA of the route. The same on every device.
@@ -52,6 +54,13 @@ export function cabAssist(s, input) {
   if (turn !== 0) { const c = cos(turn), n = sin(turn), vx = s.vx; s.h = wrap(s.h + turn); s.yaw = wrap(s.yaw + turn); s.vx = vx * c - s.vz * n; s.vz = vx * n + s.vz * c; }
 }
 
+/// A long bus can jam itself between buildings: after a while on the gas going nowhere, it wants putting back. jam = { t, x, z }, kept by the mode.
+export function wedged(jam, s, input) {
+  if ((input.thr < 40 && input.thr > -40) || dist(s.x, s.z, jam.x, jam.z) > 2) { jam.t = 0; jam.x = s.x; jam.z = s.z; return false; }
+  if (++jam.t < STUCK) return false;
+  jam.t = 0; return true;
+}
+
 export function create(ctx) {
   let crashes = 0, carrying = null; // carrying = { size, dest, dist, got, tip }
   const p = createPlayer({ ...ctx, emit: (type, a, b) => { // crashes cost the riders' tip
@@ -62,7 +71,7 @@ export function create(ctx) {
   const markers = { n: 0, x: [], z: [], h: [], state: [] }; // drawn like drift gates: cyan posts for pickups, pink for the drop-off
   let t = -COUNT_IN, limit = START_TIME, draws = 0, fares = 0, riders = 0, fareTotal = 0, noteT = 0, note = '', leaving = null;
   let groups = []; // waiting: { site, size }
-  let wedgeT = 0, wedgeX = 0, wedgeZ = 0; // unsticking
+  const jam = { t: 0, x: 0, z: 0 };
   if (sites.length < 2) throw new Error('bus_crazy: no streets to stop on near this route');
 
   /* a random site between lo and hi metres from (x, z) that no group is using; the closest fit if there is none */
@@ -74,10 +83,10 @@ export function create(ctx) {
     }
     return fit.length ? r.pick(fit) : near >= 0 ? near : r.int(sites.length);
   }
-  /* the first riders wait just down the route, so a shift starts straight ahead */
-  function downTheHill() {
+  /* a stop just down the route from `from` metres along it: the first riders wait there and want to go on down, so a shift starts straight ahead */
+  function downTheHill(from) {
     const a = {};
-    for (let d = PICK_MIN; d < 250; d += 10) {
+    for (let d = from; d < from + 180 && d < route.length; d += 10) {
       route.at(d, a);
       for (let i = 0; i < sites.length; i++) if (dist(a.x, a.z, sites[i].x, sites[i].z) < ZONE * 2) return i;
     }
@@ -86,7 +95,7 @@ export function create(ctx) {
   function addGroups() {
     const s = p.body.s;
     while (groups.length < GROUPS) {
-      const r = ctx.rng(session.seed, STREAM.MODE, draws++), ahead = draws === 1 ? downTheHill() : -1;
+      const r = ctx.rng(session.seed, STREAM.MODE, draws++), ahead = draws === 1 ? downTheHill(PICK_MIN) : -1;
       groups.push({ site: ahead >= 0 ? ahead : pickSite(r, s.x, s.z, PICK_MIN, PICK_MAX), size: 1 + r.int(SIZE_MAX) });
     }
   }
@@ -116,30 +125,24 @@ export function create(ctx) {
   const addTime = (ticks) => { limit = Math.min(limit + ticks, t + TIME_CAP); };
   const say = (text) => { note = text; noteT = NOTE; };
 
-  /* a long bus can jam itself between buildings: after a while on the gas going nowhere, help it out */
-  function wedged(input) {
-    const s = p.body.s;
-    if ((input.thr < 40 && input.thr > -40) || dist(s.x, s.z, wedgeX, wedgeZ) > 2) { wedgeT = 0; wedgeX = s.x; wedgeZ = s.z; return false; }
-    if (++wedgeT < STUCK) return false;
-    wedgeT = 0; return true;
-  }
   function fareStep() {
     const s = p.body.s, slow = s.speed < STOP_SPEED && s.state !== STATE.AIR;
     if (carrying) {
       if (!slow || !inZone(s, carrying.dest)) return false;
       const c = carrying, early = Math.max(0, c.dist * 1.4 / 9 - (t - c.got) / TICK_HZ);
       const pts = Math.round(c.size * RIDER_PTS + c.dist * METRE_PTS + early * EARLY_PTS * c.tip);
-      p.score.bank(); p.score.add(pts); fares++; riders += c.size; fareTotal += pts; p.body.addBoost(0.35); addTime(DROP_TIME);
+      p.score.bank(); p.score.add(pts); fares++; riders += c.size; fareTotal += pts; p.body.addBoost(0.35); const extra = Math.max(2 * TICK_HZ, DROP_TIME - (fares - 1) * TICK_HZ); addTime(extra);
       leaving = { site: c.dest, size: c.size, ticks: LINGER }; carrying = null; addGroups(); nearestFirst();
-      ctx.emit(EV.DROPOFF, c.size, pts); say(`Dropped off! +${pts} · +${DROP_TIME / TICK_HZ} s`); return true;
+      ctx.emit(EV.DROPOFF, c.size, pts); say(`Dropped off! +${pts} · +${extra / TICK_HZ} s`); return true;
     }
     if (!slow) return false;
     for (let k = 0; k < groups.length; k++) {
       const g = groups[k]; if (!inZone(s, g.site)) continue;
       const from = sites[g.site]; groups.splice(k, 1);
-      const r = ctx.rng(session.seed, STREAM.MODE, draws++), dest = pickSite(r, from.x, from.z, DROP_MIN, DROP_MAX), d = dist(from.x, from.z, sites[dest].x, sites[dest].z);
+      const r = ctx.rng(session.seed, STREAM.MODE, draws++), on = fares === 0 ? downTheHill(route.project(from.x, from.z).s + FIRST_DROP) : -1,
+        dest = on >= 0 && on !== g.site ? on : pickSite(r, from.x, from.z, DROP_MIN, DROP_MAX), d = dist(from.x, from.z, sites[dest].x, sites[dest].z);
       carrying = { size: g.size, dest, dist: d, got: t, tip: 1 }; leaving = null;
-      const bonus = Math.round(d / 8 + 8) * TICK_HZ; addTime(bonus);
+      const bonus = Math.round((d / 8 + 8) * thinner(fares)) * TICK_HZ; addTime(bonus);
       ctx.emit(EV.PICKUP, g.size, 0); say(`${g.size} aboard! +${bonus / TICK_HZ} s`); return true;
     }
     return false;
@@ -152,7 +155,7 @@ export function create(ctx) {
       if (noteT > 0) noteT--;
       if (m.done) { inp.steer = 0; inp.btn = 0; inp.thr = p.body.s.along > 0.6 ? -127 : 0; p.step(tick, inp); fill(); return; } // brake, without backing up
       if (t < 0) { p.step(tick, { steer: 0, thr: 0, btn: 0 }, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
-      t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(input) ? BTN.RESPAWN : 0);
+      t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(jam, p.body.s, input) ? BTN.RESPAWN : 0);
       p.step(tick, inp, t < GHOST); cabAssist(p.body.s, inp);
       let changed = fareStep();
       if (leaving && --leaving.ticks <= 0) { leaving = null; changed = true; }
@@ -161,13 +164,13 @@ export function create(ctx) {
       if (t >= limit) finish();
       fill();
     },
-    save: () => ({ ...p.save(), own: [t, limit, draws, fares, riders, fareTotal, noteT, crashes, m.done ? 1 : 0, wedgeT, wedgeX, wedgeZ], note, groups: groups.map((g) => ({ ...g })), carrying: carrying && { ...carrying }, leaving: leaving && { ...leaving }, result: m.result }),
+    save: () => ({ ...p.save(), own: [t, limit, draws, fares, riders, fareTotal, noteT, crashes, m.done ? 1 : 0, jam.t, jam.x, jam.z], note, groups: groups.map((g) => ({ ...g })), carrying: carrying && { ...carrying }, leaving: leaving && { ...leaving }, result: m.result }),
     load(o) {
-      p.load(o); [t, limit, draws, fares, riders, fareTotal, noteT, crashes] = o.own; m.done = o.own[8] === 1; [wedgeT, wedgeX, wedgeZ] = o.own.slice(9); note = o.note;
+      p.load(o); [t, limit, draws, fares, riders, fareTotal, noteT, crashes] = o.own; m.done = o.own[8] === 1; [jam.t, jam.x, jam.z] = o.own.slice(9); note = o.note;
       groups = o.groups.map((g) => ({ ...g })); carrying = o.carrying && { ...o.carrying }; leaving = o.leaving && { ...o.leaving }; m.result = o.result; refresh(); fill();
     },
     hash() {
-      let h = hashFields(p.hash(), t, limit, draws, fares, riders, fareTotal, noteT, crashes, m.done ? 1 : 0, wedgeT, wedgeX, wedgeZ);
+      let h = hashFields(p.hash(), t, limit, draws, fares, riders, fareTotal, noteT, crashes, m.done ? 1 : 0, jam.t, jam.x, jam.z);
       for (const g of groups) h = hashFields(h, g.site, g.size);
       if (carrying) h = hashFields(h, carrying.size, carrying.dest, carrying.dist, carrying.got, carrying.tip);
       return leaving ? hashFields(h, leaving.site, leaving.size, leaving.ticks) : h;
