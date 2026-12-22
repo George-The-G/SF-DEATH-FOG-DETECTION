@@ -1,0 +1,503 @@
+/* City look for the game (P1-D): terrain, buildings with lit windows, street lamps. Render only: nothing here feeds the simulation.
+   Cost design: terrain = one coarse city mesh (terrain.glb) with a hole, plus small fine chunks around the player that bed the roads in;
+   buildings = one instanced mesh per 250 m tile, built when first needed, small ones dropped beyond the detail distance;
+   lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
+import { VIEW_EX } from './scale.js';
+
+export const QUALITY = {
+  low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
+  med: { draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
+  high: { draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
+};
+
+const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
+const TILE = 250;         // m, building tile
+const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
+const BED = 0.12;         // m the terrain sits under the road surface
+const SIDEWALK = 3.5;     // m of pavement drawn beside the road edge
+const LAMP_STEP = 32, LAMP_H = 7.5, SEG_CELL = 60;
+
+// @sec: data parsing (no three.js, testable in Node)
+/** Positions and indices of the first mesh in a .glb (the viewer's data/terrain.glb layout). */
+export function parseGlb(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('bad glb');
+  const jsonLen = dv.getUint32(12, true);
+  const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+  const bin = 20 + jsonLen + 8, prim = j.meshes[0].primitives[0];
+  const read = (i) => {
+    const a = j.accessors[i], v = j.bufferViews[a.bufferView], off = bin + (v.byteOffset || 0) + (a.byteOffset || 0);
+    const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array }[a.componentType], n = a.count * (a.type === 'VEC3' ? 3 : 1);
+    return new T(buf.slice(off, off + n * T.BYTES_PER_ELEMENT));
+  };
+  return { position: read(prim.attributes.POSITION), index: read(prim.indices) };
+}
+
+/** Bilinear height lookup (true metres) over the regular grid of a terrain mesh. */
+export function gridHeight(position, step) {
+  let ni = 0, nj = 0;
+  for (let k = 0; k < position.length; k += 3) { ni = Math.max(ni, Math.round(position[k] / step) + 1); nj = Math.max(nj, Math.round(-position[k + 2] / step) + 1); }
+  const h = new Float32Array(ni * nj);
+  for (let k = 0; k < position.length; k += 3) h[Math.round(position[k] / step) * nj + Math.round(-position[k + 2] / step)] = position[k + 1];
+  const clamp = (v, hi) => (v < 0 ? 0 : v > hi ? hi : v);
+  return (x, z) => {
+    const fi = clamp(x / step, ni - 1.001), fj = clamp(-z / step, nj - 1.001), i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const g = (ii, jj) => h[ii * nj + jj];
+    return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
+  };
+}
+
+/** data/buildings.bin (BLD1, see microclimate/meshes.py) split into TILE squares: boxes by index, polygons with their ring. */
+export function parseBuildings(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x31444c42) throw new Error('bad buildings.bin');
+  const nb = dv.getUint32(4, true), np = dv.getUint32(8, true), nvt = dv.getUint32(12, true);
+  const xyQ = dv.getFloat32(16, true), hQ = dv.getFloat32(20, true), wdQ = dv.getFloat32(24, true);
+  let o = 28;
+  const take = (T, n) => { const a = new T(buf, o, n); o += Math.ceil(n * T.BYTES_PER_ELEMENT / 4) * 4; return a; };
+  const cx = take(Uint16Array, nb), cn = take(Uint16Array, nb), bb = take(Uint16Array, nb), bh = take(Uint16Array, nb);
+  const bw = take(Uint8Array, nb), bd = take(Uint8Array, nb), ba = take(Uint8Array, nb);
+  const pnv = take(Uint8Array, np), pb = take(Uint16Array, np), ph = take(Uint16Array, np), pv = take(Uint16Array, nvt * 2);
+  const tiles = new Map();
+  const tile = (x, z) => {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE), key = i * 4096 + j;
+    let t = tiles.get(key); if (!t) tiles.set(key, t = { cx: (i + 0.5) * TILE, cz: (j + 0.5) * TILE, boxes: [], polys: [] });
+    return t;
+  };
+  const box = (k) => ({ x: cx[k] * xyQ, z: -cn[k] * xyQ, base: bb[k] * hQ, h: bh[k] * hQ, w: bw[k] * wdQ, d: bd[k] * wdQ, a: ba[k] * Math.PI / 256 });
+  for (let k = 0; k < nb; k++) { const b = box(k); tile(b.x, b.z).boxes.push(k); }
+  let vi = 0;
+  for (let k = 0; k < np; k++) {
+    const ring = [];
+    let sx = 0, sz = 0;
+    for (let i = 0; i < pnv[k]; i++) { const x = pv[(vi + i) * 2] * xyQ, z = -pv[(vi + i) * 2 + 1] * xyQ; ring.push([x, z]); sx += x; sz += z; }
+    vi += pnv[k];
+    tile(sx / ring.length, sz / ring.length).polys.push({ ring, base: pb[k] * hQ, h: ph[k] * hQ, id: nb + k });
+  }
+  return { tiles, box, boxes: nb, polygons: np };
+}
+
+/** Road segments of a CONTRACTS.md graph bucketed for "how far is this point from a road". */
+export function roadIndex(graph) {
+  const cells = new Map();
+  if (graph) for (let e = 0; e < graph.nEdges; e++) {
+    for (let p = graph.polyOff[e]; p < graph.polyOff[e + 1] - 1; p++) {
+      const seg = { ax: graph.px[p], ay: graph.py[p], az: graph.pz[p], bx: graph.px[p + 1], by: graph.py[p + 1], bz: graph.pz[p + 1], w: graph.edgeHalfW[e] };
+      const i0 = Math.floor((Math.min(seg.ax, seg.bx) - 30) / SEG_CELL), i1 = Math.floor((Math.max(seg.ax, seg.bx) + 30) / SEG_CELL);
+      const j0 = Math.floor((Math.min(seg.az, seg.bz) - 30) / SEG_CELL), j1 = Math.floor((Math.max(seg.az, seg.bz) + 30) / SEG_CELL);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const key = i * 65536 + j; let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(seg);
+      }
+    }
+  }
+  /** out.edge = distance outside the road edge (negative on the road), out.bed = height the ground should have under roads within `reach`, else null. */
+  return (x, z, reach, out) => {
+    out.edge = 99; out.bed = null;
+    const a = cells.get(Math.floor(x / SEG_CELL) * 65536 + Math.floor(z / SEG_CELL));
+    if (a) for (const s of a) {
+      const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz;
+      let t = L2 > 0 ? ((x - s.ax) * dx + (z - s.az) * dz) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = x - s.ax - t * dx, ez = z - s.az - t * dz, d = Math.sqrt(ex * ex + ez * ez) - s.w;
+      if (d < out.edge) out.edge = d;
+      // the lowest road wins, but one further off may sit higher (a bank of 1 in 5), so a hill street is not dug out by the block below
+      if (d < reach) { const y = s.ay + t * (s.by - s.ay) + (d > 0 ? d * 0.2 : 0); if (out.bed === null || y < out.bed) out.bed = y; }
+    }
+    return out;
+  };
+}
+
+/** Lamp posts along the graph: one every LAMP_STEP metres, alternating sides, none inside a junction. */
+export function lampPosts(graph) {
+  const out = [];
+  if (!graph) return out;
+  for (let e = 0; e < graph.nEdges; e++) {
+    const a = graph.polyOff[e], b = graph.polyOff[e + 1], len = graph.ps[b - 1];
+    const r0 = (graph.nodeR ? graph.nodeR[graph.edgeA[e]] : 6) + 4, r1 = (graph.nodeR ? graph.nodeR[graph.edgeB[e]] : 6) + 4;
+    let p = a, side = e & 1 ? 1 : -1;
+    for (let s = r0; s <= len - r1; s += LAMP_STEP, side = -side) {
+      while (p < b - 2 && graph.ps[p + 1] < s) p++;
+      const sl = graph.ps[p + 1] - graph.ps[p] || 1, t = (s - graph.ps[p]) / sl;
+      const tx = (graph.px[p + 1] - graph.px[p]) / sl, tz = (graph.pz[p + 1] - graph.pz[p]) / sl, off = (graph.edgeHalfW[e] + 0.6) * side;
+      out.push({
+        x: graph.px[p] + t * (graph.px[p + 1] - graph.px[p]) - tz * off, z: graph.pz[p] + t * (graph.pz[p + 1] - graph.pz[p]) + tx * off,
+        y: graph.py[p] + t * (graph.py[p + 1] - graph.py[p]), tx, tz, grade: (graph.py[p + 1] - graph.py[p]) / sl, side, half: graph.edgeHalfW[e],
+      });
+    }
+  }
+  return out;
+}
+
+// @sec: shaders
+const HEAD = `#include <common>
+#include <fog_pars_vertex>`;
+
+const BLD_VS = `${HEAD}
+  attribute vec3 aCol; attribute float aSeed;
+  varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
+  #ifndef BOX
+  attribute vec2 aUv; attribute float aTop;
+  #endif
+  void main(){
+    vec3 p = position, n = normal;
+    #ifdef BOX
+      vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
+      n = normalize(mat3(instanceMatrix) * (n / sc));
+      vec3 cc = instanceColor; float seed = aSeed;
+      float along = abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x;
+      vTop = sc.y / ${VIEW_EX.toFixed(1)} - ${SINK.toFixed(1)};
+      vUv = vec2(along + seed * 17., p.y * sc.y / ${VIEW_EX.toFixed(1)} - ${SINK.toFixed(1)});
+    #else
+      vec4 wp = modelMatrix * vec4(p, 1.);
+      vec3 cc = aCol; float seed = aSeed;
+      vUv = aUv; vTop = aTop;
+    #endif
+    vRoof = step(.7, normal.y); vCol = cc; vSeed = seed; vN = n; vW = wp.xyz;
+    vec4 mvPosition = viewMatrix * wp;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+const BLD_FS = `#include <common>
+  #include <fog_pars_fragment>
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uLit, uDetail;
+  varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
+  float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  void main(){
+    float camD = distance(vW, cameraPosition);
+    if (camD < 7. && h12(gl_FragCoord.xy) > smoothstep(2.5, 7., camD)) discard; // a wall between the camera and the rider fades out
+    vec3 n = normalize(vN);
+    float key = max(dot(n, uKeyDir), 0.);
+    vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * key;
+    vec3 col = vCol * light * (vRoof > .5 ? .55 : 1.);
+    vec3 glow = vec3(0.);
+    if (vRoof < .5) {
+      float floorH = 3.1, winW = 2.2 + 1.4 * fract(vSeed * 7.31);
+      vec2 g = vec2(vUv.x / winW, vUv.y / floorH), id = floor(g), f = fract(g);
+      vec2 aa = clamp(fwidth(g), .001, 1.);
+      float wx = smoothstep(.2 - aa.x, .2 + aa.x, f.x) - smoothstep(.8 - aa.x, .8 + aa.x, f.x);
+      float wy = smoothstep(.3 - aa.y, .3 + aa.y, f.y) - smoothstep(.82 - aa.y, .82 + aa.y, f.y);
+      float inWall = step(0., vUv.y) * step(vUv.y, vTop - .6);
+      float win = wx * wy * inWall * uDetail;
+      float r = h12(id + vSeed * 91.7);
+      float on = step(1. - uLit, r);
+      vec3 warm = mix(vec3(1., .55, .2), vec3(1., .82, .5), h12(id.yx + 3.1));
+      vec3 lamp = mix(warm, vec3(.5, .7, 1.), step(.88, h12(id + 7.7)));
+      // beyond a window per pixel the grid would shimmer: blend to its average
+      float far = clamp(max(aa.x, aa.y) * 1.6 - .3, 0., 1.);
+      win = mix(win, .31 * inWall * uDetail, far); on = mix(on, uLit, far);
+      vec3 glass = mix(uSkyLight * mix(.07, .24, f.y), vec3(.015, .02, .035), uNight);
+      col = mix(col, glass, win);
+      float frame = 1. - (1. - smoothstep(.012, .012 + aa.x, abs(f.x - .5))) * (1. - far);      // window bar, close up only
+      float room = mix(.62 + .55 * smoothstep(.3, .82, f.y), 1., far);                           // lit from the ceiling
+      glow += lamp * on * win * frame * room * uNight * (.5 + .4 * h12(id + 1.3));
+      col *= 1. - .22 * (1. - smoothstep(.02, .02 + aa.y, f.y)) * (1. - far) * inWall;          // a shadow line at each floor
+      // ground floor: a shopfront on some buildings, and the warm spill of the street lights up the wall
+      float shop = step(.72, fract(vSeed * 3.77)) * step(.5, vUv.y) * step(vUv.y, 2.6) * step(.12, fract(vUv.x / 4.));
+      glow += mix(vec3(1., .72, .4), vec3(.25, .9, .85), step(.9, fract(vSeed * 13.3))) * shop * uNight * .45;
+      glow += vec3(.16, .085, .03) * uNight * (1. - smoothstep(0., 7., vUv.y));
+      col *= 1. - .35 * (1. - smoothstep(0., 2.5, vUv.y));                     // contact shade
+      col *= 1. + .5 * step(vTop - .35, vUv.y);                                // parapet edge
+    }
+    gl_FragColor = vec4(col + glow, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+const GND_VS = `${HEAD}
+  attribute float aRoad;
+  varying vec3 vN, vW; varying float vRoad;
+  void main(){
+    vec4 wp = modelMatrix * vec4(position, 1.);
+    vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vRoad = aRoad;
+    vec4 mvPosition = viewMatrix * wp;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+
+const GND_FS = `#include <common>
+  #include <fog_pars_fragment>
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
+  varying vec3 vN, vW; varying float vRoad;
+  float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  void main(){
+    if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard; // the fine chunks cover this square
+    vec3 n = normalize(vN); if (n.y < 0.) n = -n;
+    float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
+    float h = vW.y / ${VIEW_EX.toFixed(1)};
+    vec3 base = mix(vec3(.055, .085, .06), vec3(.11, .12, .09), speck);        // yards and parks
+    base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
+    base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
+    vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
+    vec3 col = base * light + vec3(.018, .012, .006) * uNight;
+    gl_FragColor = vec4(col, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+const GLOW_VS = `${HEAD}
+  varying vec2 vUv;
+  void main(){
+    vUv = uv * 2. - 1.;
+    #ifdef SPRITE
+      vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
+      mvPosition.xy += position.xy;
+    #else
+      vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.);
+    #endif
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+const GLOW_FS = `#include <common>
+  #include <fog_pars_fragment>
+  uniform vec3 uColor; uniform float uStrength;
+  varying vec2 vUv;
+  void main(){
+    float r = length(vUv), a = pow(max(1. - r, 0.), 2.);
+    #ifdef FOG_EXP2
+      a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth * .35); // lights carry further through the haze than walls
+    #endif
+    gl_FragColor = vec4(uColor * a * uStrength, 1.);
+    #include <colorspace_fragment>
+  }`;
+
+// @sec: factory
+const PALETTE = [0xb9a48c, 0x8fa3ad, 0xc4b7a0, 0x9c7f74, 0x7f93a8, 0xd2cabc, 0x8d9b82, 0xa88f9d, 0x6f7f95, 0xc29a78];
+
+const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ': http ' + r.status); return r.arrayBuffer(); };
+
+/**
+ * opts (CONTRACTS.md section 10): THREE, scene, world, assets { buildings, terrain } as ArrayBuffers (fetched from `base` when missing),
+ * quality 'low' | 'med' | 'high'. The road graph is opts.graph or world.graph; without one there is no road bedding, pavement or lamps.
+ * Returns at once; `ready` resolves when the city can be drawn. Lighting comes from scene.userData.gameLight (render/sky.js).
+ */
+export function createCity(opts) {
+  const { assets = {}, base = './' } = opts;
+  let city = null, gone = false, quality = opts.quality || 'med';
+  const ready = Promise.all([
+    assets.buildings || get(base + 'data/buildings.bin'),
+    assets.terrain || get(base + 'data/terrain.glb'),
+  ]).then(([buildings, terrain]) => { if (!gone) city = buildCity({ ...opts, quality, assets: { buildings, terrain } }); });
+  return {
+    ready,
+    update(focus) { if (city) city.update(focus); },
+    setQuality(name) { quality = name; if (city) city.setQuality(name); },
+    stats() { return city ? city.stats() : {}; },
+    dispose() { gone = true; if (city) city.dispose(); city = null; },
+  };
+}
+
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med' }) {
+  const group = new THREE.Group(); group.name = 'city'; scene.add(group);
+  let Q = QUALITY[quality] || QUALITY.med;
+  const terr = parseGlb(assets.terrain);
+  const coarse = gridHeight(terr.position, 60), surf = {};
+  // the world's own surface where there is one, so the drawn ground is the ground the rider is on
+  // loadWorld's terrain is already pressed under the road surface (and roads.js draws pavement and kerbs), so it is drawn as it is
+  const pressed = world && world.terrain && world.terrain.at ? world.terrain : null;
+  const hAt = pressed ? (x, z) => pressed.at(x, z)
+    : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
+  const mod = (v, m) => ((v % m) + m) % m;
+  const data = parseBuildings(assets.buildings);
+  const nearRoad = roadIndex(pressed ? null : graph), posts = lampPosts(graph), rq = { edge: 99, bed: null };
+
+  const shared = {
+    uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
+    uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
+    uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
+  };
+  const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
+  });
+  const boxMat = material(BLD_VS, BLD_FS, shared, { defines: { BOX: 1 } });
+  // pushed back a hair: footprints that overlap a box would otherwise flicker
+  const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const farHole = { value: new THREE.Vector4(1, 1, 0, 0) }, noHole = { value: new THREE.Vector4(1, 1, 0, 0) };
+  const gndMat = material(GND_VS, GND_FS, { ...shared, uHole: noHole }, { side: THREE.DoubleSide });
+  const farMat = material(GND_VS, GND_FS, { ...shared, uHole: farHole }, { side: THREE.DoubleSide });
+
+  // @sec: far terrain
+  {
+    const g = new THREE.BufferGeometry(), p = terr.position.slice();
+    for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - 1.5) * VIEW_EX; // a little low: it must not cover roads far away
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(terr.index, 1));
+    g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
+    g.computeVertexNormals();
+    const far = new THREE.Mesh(g, farMat); far.name = 'terrain-far'; group.add(far);
+  }
+
+  // @sec: near terrain chunks
+  const chunks = new Map(); // key -> mesh
+  function buildChunk(i, j) {
+    // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
+    const cell = pressed ? pressed.cell : Q.cell, n = Math.round(CHUNK / cell), m = n + 1, reach = cell * 1.45;
+    const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
+    const pos = new Float32Array(m * m * 3 + m * 4 * 3), road = new Float32Array(m * m + m * 4), idx = [];
+    for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
+      const x = ox + i * CHUNK + a * cell, z = oz + j * CHUNK + b * cell, v = b * m + a;
+      if (pressed) { rq.edge = 99; rq.bed = null; } else nearRoad(x, z, reach, rq);
+      const y = rq.bed === null ? hAt(x, z) : rq.bed - BED;
+      pos[v * 3] = x; pos[v * 3 + 1] = y * VIEW_EX; pos[v * 3 + 2] = z; road[v] = rq.edge;
+    }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
+    // skirt: a short wall down each side hides the crack against the coarse mesh
+    let w = m * m;
+    for (const [start, step] of [[0, 1], [m * n, 1], [0, m], [n, m]]) {
+      for (let a = 0; a < m; a++, w++) {
+        const v = start + a * step;
+        pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v];
+        if (a) idx.push(v - step, v, w, v - step, w, w - 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
+    g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, gndMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    return mesh;
+  }
+  let chunkAt = null;
+  function updateChunks(x, z) {
+    const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), key = ci + ':' + cj;
+    if (key === chunkAt) return;
+    chunkAt = key;
+    const want = new Set();
+    for (let i = ci - Q.ring; i <= ci + Q.ring; i++) for (let j = cj - Q.ring; j <= cj + Q.ring; j++) {
+      const k = i + ':' + j; want.add(k);
+      if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
+    }
+    for (const [k, mesh] of chunks) if (!want.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+    const ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
+    farHole.value.set(ox + (ci - Q.ring) * CHUNK, oz + (cj - Q.ring) * CHUNK, ox + (ci + Q.ring + 1) * CHUNK, oz + (cj + Q.ring + 1) * CHUNK);
+  }
+
+  // @sec: buildings
+  const unit = (() => { // unit box without a bottom: x, z in [-.5, .5], y in [0, 1]
+    const P = [], N = [];
+    const quad = (a, b, c, d, n) => { for (const v of [a, b, c, a, c, d]) { P.push(...v); N.push(...n); } };
+    quad([-.5, 0, .5], [.5, 0, .5], [.5, 1, .5], [-.5, 1, .5], [0, 0, 1]);
+    quad([.5, 0, -.5], [-.5, 0, -.5], [-.5, 1, -.5], [.5, 1, -.5], [0, 0, -1]);
+    quad([.5, 0, .5], [.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5], [1, 0, 0]);
+    quad([-.5, 0, -.5], [-.5, 0, .5], [-.5, 1, .5], [-.5, 1, -.5], [-1, 0, 0]);
+    quad([-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5], [-.5, 1, -.5], [0, 1, 0]);
+    return { pos: new THREE.Float32BufferAttribute(P, 3), nor: new THREE.Float32BufferAttribute(N, 3) };
+  })();
+  const col = new THREE.Color(), dummy = new THREE.Object3D();
+  const tint = (id, h) => col.setHex(PALETTE[((id * 2654435761) >>> 16) % PALETTE.length]).multiplyScalar(0.55 + 0.25 * Math.min(1, h / 60));
+  const seedOf = (id) => (((id * 2246822519) >>> 8) % 1000) / 1000;
+
+  function boxMesh(ids) {
+    if (!ids.length) return null;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', unit.pos); g.setAttribute('normal', unit.nor);
+    const seed = new Float32Array(ids.length), im = new THREE.InstancedMesh(g, boxMat, ids.length);
+    ids.forEach((k, n) => {
+      const b = data.box(k);
+      dummy.position.set(b.x, (b.base - SINK) * VIEW_EX, b.z); dummy.rotation.set(0, b.a, 0); dummy.scale.set(b.w, (b.h + SINK) * VIEW_EX, b.d);
+      dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(k, b.h)); seed[n] = seedOf(k);
+    });
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
+    im.computeBoundingSphere(); im.matrixAutoUpdate = false; group.add(im);
+    return im;
+  }
+  function polyMesh(polys) {
+    if (!polys.length) return null;
+    const P = [], N = [], C = [], S = [], U = [], T = [];
+    for (const poly of polys) {
+      const c = tint(poly.id, poly.h).clone(), seed = seedOf(poly.id), y0 = (poly.base - SINK) * VIEW_EX, y1 = (poly.base + poly.h) * VIEW_EX;
+      const vert = (x, y, z, nx, ny, nz, u, v) => { P.push(x, y, z); N.push(nx, ny, nz); C.push(c.r, c.g, c.b); S.push(seed); U.push(u, v); T.push(poly.h); };
+      let run = seed * 17;
+      for (let i = 0; i < poly.ring.length; i++) {
+        const [ax, az] = poly.ring[i], [bx, bz] = poly.ring[(i + 1) % poly.ring.length], L = Math.hypot(bx - ax, bz - az) || 1;
+        const nx = (bz - az) / L, nz = -(bx - ax) / L, u0 = run, u1 = run += L;
+        vert(ax, y0, az, nx, 0, nz, u0, -SINK); vert(bx, y0, bz, nx, 0, nz, u1, -SINK); vert(bx, y1, bz, nx, 0, nz, u1, poly.h);
+        vert(ax, y0, az, nx, 0, nz, u0, -SINK); vert(bx, y1, bz, nx, 0, nz, u1, poly.h); vert(ax, y1, az, nx, 0, nz, u0, poly.h);
+      }
+      const ring = poly.ring.map(([x, z]) => new THREE.Vector2(x, z));
+      for (const t of THREE.ShapeUtils.triangulateShape(ring, [])) for (const i of t) vert(ring[i].x, y1, ring[i].y, 0, 1, 0, 0, 0);
+    }
+    const g = new THREE.BufferGeometry(), attr = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    attr('position', P, 3); attr('normal', N, 3); attr('aCol', C, 3); attr('aSeed', S, 1); attr('aUv', U, 2); attr('aTop', T, 1);
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, polyMat); mesh.matrixAutoUpdate = false; group.add(mesh);
+    return mesh;
+  }
+  const built = new Map(); // tile key -> { big, small, poly }
+  function updateTiles(x, z) {
+    let budget = built.size ? 3 : Infinity; // the first view is built at once, later tiles a few a frame
+    for (const [key, t] of data.tiles) {
+      const dx = t.cx - x, dz = t.cz - z, d = Math.sqrt(dx * dx + dz * dz) - TILE * 0.7;
+      let b = built.get(key);
+      if (d > Q.draw) {
+        if (b) for (const m of [b.big, b.small, b.poly]) if (m) m.visible = false;
+        continue;
+      }
+      if (!b) {
+        if (budget <= 0) continue;
+        budget--;
+        const big = [], small = [];
+        for (const k of t.boxes) { const bx = data.box(k); (bx.h >= 9 || bx.w * bx.d >= 220 ? big : small).push(k); }
+        built.set(key, b = { big: boxMesh(big), small: null, smallIds: small, poly: polyMesh(t.polys) });
+      }
+      if (b.big) b.big.visible = true;
+      if (b.poly) b.poly.visible = true;
+      if (d <= Q.detail) { if (!b.small && b.smallIds.length) b.small = boxMesh(b.smallIds); if (b.small) b.small.visible = true; }
+      else if (b.small) b.small.visible = false;
+    }
+  }
+
+  // @sec: street lamps
+  const glowMat = (color, strength, sprite) => material(GLOW_VS, GLOW_FS, { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
+    { defines: sprite ? { SPRITE: 1 } : {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: !sprite, polygonOffsetFactor: -4 });
+  const MAX_LAMPS = QUALITY.high.lamps;
+  const poleGeo = new THREE.BoxGeometry(0.16, LAMP_H, 0.16); poleGeo.translate(0, LAMP_H / 2, 0);
+  const poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2);
+  const haloMat = glowMat(0xffb45a, 0.9, true), poolMat = glowMat(0xff9a3c, 0.3, false);
+  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS);
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), haloMat, MAX_LAMPS);
+  const pools = new THREE.InstancedMesh(poolGeo, poolMat, MAX_LAMPS);
+  for (const m of [poles, halos, pools]) { m.count = 0; m.frustumCulled = false; group.add(m); }
+  halos.renderOrder = pools.renderOrder = 5;
+  let lampX = Infinity, lampZ = Infinity;
+  const fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), mat4 = new THREE.Matrix4();
+  function updateLamps(x, z) {
+    if (Math.abs(x - lampX) + Math.abs(z - lampZ) < 40) return;
+    lampX = x; lampZ = z;
+    const near = [], R = Q.detail * Q.detail;
+    for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < R) near.push([d, p]); }
+    near.sort((a, b) => a[0] - b[0]);
+    const n = Math.min(Q.lamps, near.length);
+    for (let i = 0; i < n; i++) {
+      const p = near[i][1], y = p.y * VIEW_EX;
+      poles.setMatrixAt(i, mat4.makeTranslation(p.x, y - 0.3, p.z));
+      halos.setMatrixAt(i, mat4.makeTranslation(p.x, y + LAMP_H - 0.3, p.z));
+      // light pool: on the road under the head, tilted with the grade
+      fwd.set(p.tx, p.grade * VIEW_EX, p.tz).normalize(); side.set(-p.tz, 0, p.tx); up.crossVectors(side, fwd).normalize();
+      const inX = p.tz * p.side * Math.min(p.half, 3), inZ = -p.tx * p.side * Math.min(p.half, 3), R2 = Math.max(6, p.half * 1.8);
+      mat4.makeBasis(fwd.multiplyScalar(R2), up, side.multiplyScalar(Math.min(R2, p.half + 1))).setPosition(p.x + inX, y + 0.06, p.z + inZ);
+      pools.setMatrixAt(i, mat4);
+    }
+    for (const m of [poles, halos, pools]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+  }
+
+  function setLight(L) { // L: createSky().light, for window, lamp and wall lighting by time of day
+    if (!L) return;
+    shared.uNight.value = L.night; shared.uLit.value = L.litFraction;
+    shared.uKey.value.copy(L.key); shared.uKeyDir.value.copy(L.keyDir); shared.uSkyLight.value.copy(L.sky); shared.uGround.value.copy(L.ground);
+    haloMat.uniforms.uStrength.value = 0.9 * L.night; poolMat.uniforms.uStrength.value = 0.3 * L.night;
+  }
+
+  return {
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); },
+    setQuality(name) {
+      Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
+      for (const [k, mesh] of chunks) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
+    },
+    stats() { return { chunks: chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw }; },
+    dispose() {
+      scene.remove(group);
+      group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+      for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
+    },
+  };
+}
