@@ -7,7 +7,7 @@ export const poseOf = (c) => ({ p: c.position.clone(), q: c.quaternion.clone(), 
 export const tripTime = (h0) => Math.min(4.2, Math.max(1.3, 1.2 + 0.42 * Math.log(Math.max(1, h0 / 4))));
 
 export function createTrips({ THREE, camera, heightAt }) {
-  const q = new THREE.Quaternion(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), LOW = 2;
+  const q = new THREE.Quaternion(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), LOW = 12;
   let blend = null;
   /* the pose at share r of the way up from `low` (0) to `high` (1) */
   function set(high, low, r, k) {
@@ -25,7 +25,7 @@ export function createTrips({ THREE, camera, heightAt }) {
       return {
         sec,
         step(dt) {
-          t = Math.min(1, t + dt / sec); const e = ease(down ? t : 1 - t), k = down ? 1 - e : e; // k: 1 high, 0 low
+          t = Math.min(1, t + dt / sec); const e = ease(t), k = down ? 1 - e : e; // k: 1 high, 0 low
           look.copy(low.p).addScaledVector(f, 7);
           set(high, low, (Math.pow((h0 + LOW) / LOW, k) - 1) * LOW / h0, k); return t >= 1;
         },

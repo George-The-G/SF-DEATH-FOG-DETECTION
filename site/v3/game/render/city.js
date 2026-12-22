@@ -158,6 +158,9 @@ const HEAD = `#include <common>
 const BLD_VS = `${HEAD}
   #ifdef HOSTED
   uniform vec3 uPal[10]; varying vec3 vMapCol;
+  #ifdef BOX
+  varying vec2 vRoofAt; varying vec3 vSize;
+  #endif
   float hs(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 paint(float seed, float h){ return uPal[int(fract(seed * 7.77) * 9.99)] * (.55 + .25 * min(1., h / 60.)); }
   #else
@@ -173,6 +176,7 @@ const BLD_VS = `${HEAD}
     vec3 p = position, n = normal;
     #if defined(HOSTED) && defined(BOX) // the app's own instances: true metres, stretched by the group they are in
       vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vRoofAt = p.xz * sc.xz; vSize = sc.xzy;
       if (p.y < .5) p.y = ${(-SINK).toFixed(1)} / sc.y;
       vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
       n = normalize(mat3(instanceMatrix) * (n / sc));
@@ -209,6 +213,10 @@ const BLD_FS = `#include <common>
   ${MAP_GLSL}
   #ifdef HOSTED
   varying vec3 vMapCol;
+  #ifdef BOX
+  varying vec2 vRoofAt; varying vec3 vSize;
+  /*ROOF*/
+  #endif
   #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -222,7 +230,14 @@ const BLD_FS = `#include <common>
     #endif
     float key = max(dot(n, uKeyDir), 0.);
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * key;
-    vec3 col = vCol * light * (vRoof > .5 ? .55 : 1.);
+    vec3 own = vCol;
+    #ifdef HOSTED
+    vec3 onMap = vMapCol;
+    #ifdef ROOFS
+    if (vRoof > .5) { vec3 size = floor(vSize * 10. + .5) / 10.; own = roofDetail(own, vRoofAt, size, seed); onMap = roofDetail(onMap, vRoofAt, size, seed); }
+    #endif
+    #endif
+    vec3 col = own * light * (vRoof > .5 ? mix(.55, .85, uMap) : 1.);
     vec3 glow = vec3(0.);
     if (vRoof < .5) {
       float floorH = 3.1, winW = 2.2 + 1.4 * fract(seed * 7.31);
@@ -254,7 +269,7 @@ const BLD_FS = `#include <common>
     }
     col += glow;
     #ifdef HOSTED
-    col = mix(col, vMapCol * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
+    col = mix(col, onMap * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
     #endif
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
@@ -277,6 +292,7 @@ const GND_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
   ${MAP_GLSL}
+  /*WATER*/
   varying vec3 vN, vW; varying float vRoad;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -290,6 +306,9 @@ const GND_FS = `#include <common>
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
     vec3 col = base * light + vec3(.018, .012, .006) * uNight;
     if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
+    #ifdef WATER
+    if (h < 4.) col = waterShade(col, vW, h, uTime, uNight);
+    #endif
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -354,7 +373,7 @@ export function createCity(opts) {
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false }) {
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {} }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -376,16 +395,17 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
-  const boxMat = material(BLD_VS, BLD_FS, shared, { defines: hosted ? { BOX: 1, HOSTED: 1 } : { BOX: 1 } });
+  const boxMat = material(BLD_VS, BLD_FS.replace('/*ROOF*/', glsl.roof || ''), shared, { defines: hosted ? { BOX: 1, HOSTED: 1, ...(glsl.roof ? { ROOFS: 1 } : {}) } : { BOX: 1 } });
   // pushed back a hair: footprints that overlap a box would otherwise flicker
   const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, ...(hosted ? { defines: { HOSTED: 1 }, vertexColors: true } : {}) });
   const farHole = { value: new THREE.Vector4(1, 1, 0, 0) }, noHole = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const gndMat = material(GND_VS, GND_FS, { ...groundLook, uHole: noHole }, { side: THREE.DoubleSide });
-  const farMat = material(GND_VS, GND_FS, { ...groundLook, uHole: farHole }, { side: THREE.DoubleSide });
+  const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS, sided = { side: THREE.DoubleSide, defines: glsl.water ? { WATER: 1 } : {} };
+  const gndMat = material(GND_VS, GND, { ...groundLook, uHole: noHole }, sided);
+  const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
   if (!hosted) {
@@ -607,7 +627,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, world, quality }) : null;
 
   return {
-    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, look: shared, hole: farHole, group, glsl: MAP_GLSL },
+    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
     setQuality(name) {
       if (dress) dress.setQuality(name);

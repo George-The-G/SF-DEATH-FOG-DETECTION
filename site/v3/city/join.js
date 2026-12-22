@@ -148,6 +148,7 @@ export async function createStreetLife(host, onStep = () => {}) {
     host.calm(); host.take(); ui.hidden = true; document.body.classList.add('cl-going');
     const a = activity && all.find((q) => q.id === activity), kind = VEHICLE[a ? a.modeId : modeId] || 'skater';
     const body = { x: at.x, z: at.z, h: at.h, y: groundAt(at.x, at.z), speed: 0, vx: 0, vz: 0, air: 0, kind };
+    if (app) { body.color = app.me.color; body.deck = app.me.deck; }
     landing = { x: at.x, z: at.z, body }; trip = trips.trip(poseOf(camera), landingPose(body), true);
     try {
       await Promise.all([ensureApp(), new Promise((ok) => { trip.done = ok; })]); // the city goes on moving below while you come down

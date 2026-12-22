@@ -17,4 +17,4 @@
 .cl-street > * { pointer-events: auto; }
 .cl-back { position: fixed; z-index: 29; right: max(12px, var(--sar)); top: calc(64px + var(--sat)); min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .8); font-size: 13px; font-weight: 600; }
 body.cl-on-street > :not(#mid):not(.cl-street), body.cl-on-street #stage > :not(#gl) { display: none !important; }
-body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }
+body.cl-going > :not(#mid):not(.cl-street), body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }

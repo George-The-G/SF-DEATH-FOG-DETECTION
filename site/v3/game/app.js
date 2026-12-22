@@ -220,7 +220,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
 
   return {
     start, title, pause, resume, stop, dispose, frame, draw, resize,
-    get phase() { return phase; }, get focus() { return focus; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; },
+    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; },
     from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,
     /// For scripted play: read(f) takes the controls from f(input) instead of the player, step(n) runs n ticks at once.
     read(f) { readInput = () => f(input); },
