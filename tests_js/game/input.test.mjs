@@ -128,3 +128,29 @@ test('audio resumes from any stopped state, such as the iOS "interrupted"', asyn
   createAudio({ win: { AudioContext: Ctx } }).unlock();
   assert.equal(resumed, 1);
 });
+
+test('music setting is kept, and the count-in beeps once per digit', async () => {
+  const { createAudio } = await import('../../site/v3/game/audio/audio.js');
+  const store = new Map(), localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const beeps = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), pan: param(), Q: param(), connect() {}, disconnect() {}, start() {}, stop() {} });
+  class Ctx {
+    state = 'running'; sampleRate = 10; destination = {}; currentTime = 0;
+    createDynamicsCompressor = node; createGain = node; createBiquadFilter = node; createBufferSource = node; createStereoPanner = node;
+    createOscillator = () => { const o = node(); o.frequency.setValueAtTime = (f) => { if (f === 587) beeps.push(f); }; return o; };
+    createBuffer = () => ({ getChannelData: () => new Float32Array(20) });
+  }
+  const win = { AudioContext: Ctx, localStorage }, a = createAudio({ win });
+  a.unlock(); a.setMusicMuted(true);
+  for (const goal of ['3', '3', '2', '2', '1', '1', '']) a.update({ speed: 0, state: 5 }, { goal });
+  assert.equal(beeps.length, 3);
+  assert.equal(createAudio({ win }).musicMuted(), true);
+  assert.equal(createAudio({ win: {} }).musicMuted(), false);
+});
+
+test('the beat adds layers as the combo grows', async () => {
+  const { levelFor } = await import('../../site/v3/game/audio/music.js');
+  assert.deepEqual([0, 1, 2, 4, 6, 10].map((c) => levelFor(c, false)), [0, 1, 2, 3, 4, 4]);
+  assert.equal(levelFor(0, true), 1);
+});
