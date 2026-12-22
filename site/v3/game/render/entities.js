@@ -53,7 +53,7 @@ export function poseName(p, prevSpeed) {
 /** The powerslide, deeper as the drift angle grows: hips down and back, body hung away from the direction of travel,
     the uphill hand brushing the road and the other arm reaching down the hill. */
 export function slidePose(q, slide) {
-  const a = Math.min(1, 0.25 + Math.abs(slide) / 0.9), yaw = 1.25 - 0.45 * a;
+  const a = Math.min(1, 0.2 + Math.abs(slide) / 1.4), yaw = 1.25 - 0.45 * a;
   const lx = -Math.cos(slide), lz = Math.sin(slide);        // uphill (against travel), in the board's frame
   const ux = Math.sin(yaw), uz = -Math.cos(yaw), fx = Math.cos(yaw), fz = Math.sin(yaw); // shoulders and chest of the stance
   q[YAW] = yaw;
@@ -207,7 +207,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* wheels: [along, across] offsets from the body centre, along the way it points */
   function mark(key, p, yaw, wheels, half) {
-    if (Math.abs(p.slide || 0) < 0.12 || (p.speed || 0) < 2 || (p.air || 0) > 0.05) return;
+    // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
+    if ((p.state != null && p.state !== STATE.SLIDE) || Math.abs(p.slide || 0) < 0.25 || (p.speed || 0) < 3 || (p.air || 0) > 0.05) return;
     let t = tracks.get(key);
     const c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.06, fresh = !t || frame - t.frame > 2;
     if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
@@ -318,7 +319,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
     // in a drift the rider (not the board) hangs into the turn, about the direction of travel: this is what reads from behind
-    const hang = name === 'bail' ? 0 : Math.max(-0.35, Math.min(0.35, (p.slide || 0) * 0.45));
+    const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, (p.slide || 0) * 0.3));
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
     body.copy(root).multiply(turnM.makeRotationAxis(dir, hang)).multiply(leanM.makeRotationY(s[TURN]));
 
