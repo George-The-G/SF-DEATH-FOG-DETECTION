@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="robots" content="noindex">
+<title>Death Fog: The Game</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:#e9eefb;font:16px/1.4 system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:fixed;inset:0;pointer-events:none}
+#ui>*{pointer-events:auto}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:8px;text-align:center;background:#0b1020;padding:24px}
+#load[hidden]{display:none}
+#load h1{margin:0;font-size:32px}
+#load p{margin:0;color:#a9b6d3}
+#load.bad #loadmsg{color:#ff9d8a}
+</style>
+<link rel="stylesheet" href="game/ui/game.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Game view"></canvas>
+<div id="ui"></div>
+<div id="load" role="status"><h1>Death Fog</h1><p id="loadmsg">Loading</p><p id="loaderr"></p></div>
+<script type="module" src="game/main.js"></script>
+</body>
+</html>
