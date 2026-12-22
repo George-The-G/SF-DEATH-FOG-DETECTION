@@ -63,3 +63,14 @@ test('route points run in travel order whichever way each edge was drawn', () =>
   const path = createPath(routePoints(graph, [0, 1])); assert.equal(path.length, 20);
   assert.equal(createRider('idle', path).next({ x: 0, z: 0, speed: 0, vx: 0, vz: 0, h: 0 }).thr, 0);
 });
+
+test('the gate rider slides through gates on alternate sides of a straight', () => {
+  const pts = [{ x: 0, z: 0 }, { x: 400, z: 0 }], path = createPath(pts), gates = { n: 4, s: [70, 135, 200, 265], x: [70, 135, 200, 265], z: [2, -2, 2, -2], side: [1, -1, 1, -1], state: [0, 0, 0, 0] };
+  const b = standIn({ collide: () => ({ hits: 0 }), surface: () => ({ y: 0, onRoad: true }) }), bot = createRider('gater', path, 1, gates); b.place(2, 0, 0, 6);
+  const at = []; let slide = false;
+  for (let i = 0; i < 3000 && at.length < 4; i++) {
+    const c = bot.next(b.s); slide = !!(c.btn & BTN.SLIDE); b.step(c, {}, () => {});
+    const k = at.length; if (b.s.x >= gates.s[k]) { at.push([b.s.z - gates.z[k], slide]); gates.state[k] = 1; }
+  }
+  assert.equal(at.length, 4); for (const [off, sl] of at) assert.ok(sl && Math.abs(off) < 2, `off by ${off}, sliding ${sl}`);
+});

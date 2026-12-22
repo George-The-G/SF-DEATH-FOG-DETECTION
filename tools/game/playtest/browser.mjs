@@ -1,5 +1,5 @@
 /* Plays the real game page in headless Chromium: real keys or real touches first, then a scripted rider down a whole route.
-     node tools/game/playtest/browser.mjs [--site site/v3] [--size desktop|phone|both] [--route id|all] [--rider drifter] [--out dir] [--shots 6] [--clip start:secs] [--query "stub=city"]
+     node tools/game/playtest/browser.mjs [--site site/v3] [--size desktop|phone|both] [--route id|all] [--rider gater] [--out dir] [--shots 6] [--clip start:secs] [--query "stub=city"]
    Needs game.html?test=1 (window.__game). Prints a short report and writes report.json, a contact sheet per ride, and clips when asked.
    Drawing here is done by the processor, so nothing this prints says how fast a phone will run it. */
 import { execFileSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 const site = resolve(arg('site', 'site/v3')), out = resolve(arg('out', join(tmpdir(), 'deathfog-playtest'))), here = fileURLToPath(new URL('.', import.meta.url));
-const riderName = arg('rider', 'drifter'), nShots = Number(arg('shots', 6)), clip = arg('clip') ? arg('clip').split(':').map(Number) : null, extra = arg('query', '');
+const riderName = arg('rider', 'gater'), nShots = Number(arg('shots', 6)), clip = arg('clip') ? arg('clip').split(':').map(Number) : null, extra = arg('query', '');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary' };
 const SIZES = {
   desktop: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
@@ -44,7 +44,7 @@ function playwright() { const req = createRequire(import.meta.url); try { return
 /** Installed in the page: rides with a scripted rider through the same tick as normal play. */
 async function installRider({ rider }) {
   const { createPath, createRider } = await import('/__playtest/bots.mjs'), M = await import('/__playtest/metrics.mjs'), G = window.__game;
-  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = createRider(rider, path, 1), T = [], prog = [], real = G.renderer.render;
+  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = createRider(rider, path, 1, G.game?.mode.gates), T = [], prog = [], real = G.renderer.render;
   const one = () => { G.setInput(bot.next(G.body.s)); G.stepTicks(1); T.push(M.sample(G.body.s)); prog.push(bot.progress); };
   window.__ride = {
     path, T,

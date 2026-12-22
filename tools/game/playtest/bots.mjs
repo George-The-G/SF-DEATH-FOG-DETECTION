@@ -46,6 +46,8 @@ export function routePoints(graph, edges) {
 export const RIDERS = {
   grip: { slide: false, delay: 0, shake: 0 },
   drifter: { slide: true, delay: 0, shake: 0 },
+  gater: { slide: true, gates: true, delay: 0, shake: 0 }, // the drifter, also lining up drift gates (modes/gates.js)
+  casualgater: { slide: true, gates: true, delay: 12, shake: 0.25, digital: true },
   casual: { slide: true, delay: 12, shake: 0.25, digital: true },
   circler: { circle: true, delay: 0, shake: 0 },  // drifts round and round at the top: should earn little
   wiggler: { wiggle: true, delay: 0, shake: 0 },  // flicks left and right down a straight street: should not out-score good corners
@@ -53,11 +55,12 @@ export const RIDERS = {
   idle: { idle: true, delay: 0, shake: 0 },
 };
 
-export function createRider(name, path, seed = 1) {
+/** gates = mode.gates, { n, s, x, z, side, state }: only riders marked `gates` look at them. */
+export function createRider(name, path, seed = 1, gates = null) {
   const R = RIDERS[name]; if (!R) throw new Error('no rider called ' + name);
   let q = (seed * 2654435761) >>> 0 || 1;
   const rnd = () => { q ^= q << 13; q >>>= 0; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q / 4294967296; };
-  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0;
+  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0, slid = 0, exit = -1, dir0 = 0;
 
   function decide(s) {
     if (R.idle) return { steer: 0, thr: 0, btn: 0 };
@@ -68,7 +71,13 @@ export function createRider(name, path, seed = 1) {
     }
     const v = s.speed, now = v > 1 ? Math.atan2(s.vz, s.vx) : s.h;
     const rate = n > 1 ? wrap(now - last) : 0, dir = now + clamp(rate * R.delay * 0.8, -0.6, 0.6); last = now; // people steer for where they will be, a little short
-    const aim = path.pos(prog + 5 + v * 0.55), err = wrap(Math.atan2(aim.z - s.z, aim.x - s.x) - dir);
+    const aim = path.pos(prog + 5 + v * 0.55);
+    let g = -1; if (R.gates && gates) { g = gates.state.indexOf(0); if (g >= 0 && gates.s[g] - prog > 45) g = -1; }
+    if (g >= 0) { // hold the gate's line until through it
+      const c = path.pos(gates.s[g]), off = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h);
+      if (gates.s[g] - prog < 5 + v * 0.55) { aim.x = gates.x[g] + Math.cos(c.h) * 3; aim.z = gates.z[g] + Math.sin(c.h) * 3; } else { aim.x -= Math.sin(aim.h) * off; aim.z += Math.cos(aim.h) * off; }
+    }
+    const err = wrap(Math.atan2(aim.z - s.z, aim.x - s.x) - dir);
     const near = path.pos(prog + 2).h, turn = wrap(path.pos(prog + 6 + v * 0.9).h - near), soon = Math.abs(turn) > 0.6;
     let steer = clamp(err * 2.2, -1, 1), thr = 1, btn = 0;
     if (R.wiggle && !soon) {
@@ -77,6 +86,11 @@ export function createRider(name, path, seed = 1) {
     if (R.slide) {
       if (!sliding && v > 5 && Math.abs(err) > (R.digital ? 0.4 : 0.3)) sliding = true;
       else if (sliding && (Math.abs(err) < 0.12 || v < 3)) sliding = false;
+      if (g >= 0 && exit < 0 && v > 4 && gates.s[g] - prog < 3 + v * 0.3) { exit = gates.s[g] + 1.5; dir0 = -gates.side[g]; slid = 0; } // nose toward the far side, where the next gate is
+      if (exit >= 0) {
+        slid++; btn |= BTN.SLIDE; if (slid < 4 + R.delay / 4 && !sliding) steer = dir0 * 0.4;
+        if ((prog > exit && slid > 28) || slid > 120) exit = -1;
+      }
       if (sliding) btn |= BTN.SLIDE;
       if (soon && v > 13) thr = -0.6;
     } else if (soon && v > 6.5) thr = -1;
