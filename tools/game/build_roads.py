@@ -289,7 +289,20 @@ def match_routes(edges, nodes, pos, src):
         ys = [np.interp(s, arc_len(edges[i]["pts"][:, :2]), edges[i]["pts"][:, 2]) for i, s in ((path[0][0], s0), (path[-1][0], s1))]
         L = sum(lines[i].length for i, _ in path) - (s0 if path[0][1] > 0 else lines[path[0][0]].length - s0) - (lines[path[-1][0]].length - s1 if path[-1][1] > 0 else s1)
         off = max(ln.distance(shapely.Point(v)) for i, _ in path[1:-1] for v in edges[i]["pts"][:, :2]) if len(path) > 2 else 0
-        out.append({"id": r["id"], "name": r["name"], "color": r["color"], "district": r["zone"], "edges": path, "s0": round(float(s0), 2), "s1": round(float(s1), 2),
+        line = []
+        for k, (i, d) in enumerate(path):
+            q = edges[i]["pts"][:, :3]
+            a = arc_len(q[:, :2])
+            lo, hi = 0.0, a[-1]
+            if k == 0:
+                lo, hi = (s0, hi) if d > 0 else (lo, s0)
+            if k == len(path) - 1:
+                lo, hi = (lo, s1) if d > 0 else (s1, hi)
+            s = np.unique(np.concatenate([[lo], a[(a > lo) & (a < hi)], [hi]]))
+            v = np.column_stack([np.interp(s, a, q[:, c]) for c in range(3)])
+            line += (v if d > 0 else v[::-1]).tolist()
+        poly = [[round(v, 2) for v in (p[0], p[2], p[1])] for p in line]
+        out.append({"poly": poly, "zone": r["zone"], "drop_m": round(float(ys[0] - ys[1]), 1), "id": r["id"], "name": r["name"], "color": r["color"], "district": r["zone"], "edges": path, "s0": round(float(s0), 2), "s1": round(float(s1), 2),
                     "start": r["start"]["label"], "end": r["end"]["label"], "length": round(float(L), 1), "drop": round(float(ys[0] - ys[1]), 1)})
         print(r["id"], len(path), "edges", round(L), "m, was", r["length_m"], "; furthest from the old line", round(off, 1), "m")
     return out
@@ -424,7 +437,7 @@ def main():
     routes = match_routes(edges, nodes, pos, sd / "routes.json")
     for r in routes:
         r["edges"] = [[new[i], k] for i, k in r["edges"]]
-    (out / "routes.json").write_text(json.dumps(routes, separators=(",", ":")))
+    (out / "routes.json").write_text(json.dumps({"routes": routes}, separators=(",", ":")))
 
     for n, dn in nodes.items():
         dn["span"] = all(edges[i]["flags"] & 3 for i in arms[n])

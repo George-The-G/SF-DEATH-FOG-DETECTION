@@ -105,15 +105,47 @@ function buildGrid(g) {
   return { x0, z0, nx, nz, off, items, nP, segEdge };
 }
 
+// @sec: junction outline
+/// Test of how far a point is inside a junction. The pad is a disc, cut back to the kerb on sides where no street joins (the flat side of a T).
+export function createPads(g) {
+  const { nNodes, nodeOff, nodeEdge, nodeX, nodeZ, nodeR, edgeA, edgeHalfW, polyOff, px, pz, ps } = g, first = new Int32Array(nNodes + 1), cuts = [];
+  for (let n = 0; n < nNodes; n++) {
+    first[n] = cuts.length / 6; const k0 = nodeOff[n], m = nodeOff[n + 1] - k0, D = [];
+    for (let k = 0; k < m; k++) { // direction of each arm about 9 m out
+      const e = nodeEdge[k0 + k], a = edgeA[e] === n, s = Math.min(9, g.edgeLen[e]); let i = a ? polyOff[e] : polyOff[e + 1] - 1; const d = a ? 1 : -1, o = i;
+      while (Math.abs(ps[i] - ps[o]) < s && i + d >= polyOff[e] && i + d < polyOff[e + 1]) i += d;
+      const x = px[i] - nodeX[n], z = pz[i] - nodeZ[n], l = Math.sqrt(x * x + z * z) || 1; D.push([x / l, z / l, edgeHalfW[e]]);
+    }
+    if (m < 2) continue;
+    for (let k = 0; k < m; k++) { // arms run counter-clockwise from above, which is falling angle in (x, z)
+      const a = D[k], b = D[(k + 1) % m], cr = a[0] * b[1] - a[1] * b[0], dt = a[0] * b[0] + a[1] * b[1];
+      if (dt < -0.87 || cr > 0) cuts.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+    }
+  }
+  first[nNodes] = cuts.length / 6; const C = Float32Array.from(cuts);
+  /// Metres inside the pad's edge (negative outside) for an offset from node n.
+  const inside = (n, dx, dz) => {
+    const r = Math.sqrt(dx * dx + dz * dz); let q = nodeR[n] - r;
+    for (let c = first[n] * 6; c < first[n + 1] * 6; c += 6) {
+      const ax = C[c], az = C[c + 1], bx = C[c + 3], bz = C[c + 4], ca = ax * dz - az * dx, cb = bx * dz - bz * dx, ab = ax * bz - az * bx;
+      const within = ab <= 0 ? ca <= 0 && cb >= 0 : ca <= 0 || cb >= 0; if (!within) continue; // between arm a and arm b
+      const da = ax * dx + az * dz > 0 ? Math.abs(ca) : r, db = bx * dx + bz * dz > 0 ? Math.abs(cb) : r;
+      q = Math.min(q, Math.max(C[c + 2] - da, C[c + 5] - db));
+    }
+    return q;
+  };
+  return { inside, open: (n, dx, dz) => inside(n, dx, dz) >= nodeR[n] - Math.sqrt(dx * dx + dz * dz) - 1e-6 };
+}
+
 // @sec: surface
 const MAXC = 64;
 /// Street queries over a parsed graph.
 export function createRoadSurface(graph) {
   const g = graph, { polyOff, px, py, pz, ps, pbank, edgeHalfW, edgeLen, edgeA, edgeB, nodeX, nodeY, nodeZ, nodeR, nodeGx, nodeGz } = g;
-  const { mx, mz } = miters(g), grid = buildGrid(g), { x0, z0, nx, nz, off, items, nP, segEdge } = grid;
+  const { mx, mz } = miters(g), grid = buildGrid(g), pads = createPads(g), { x0, z0, nx, nz, off, items, nP, segEdge } = grid;
   // candidates of the current query: edge or -1 - node, position, height, its slope, distance inside the kerb, end taper
   const cE = new Int32Array(MAXC), cS = new Float64Array(MAXC), cL = new Float64Array(MAXC), cY = new Float64Array(MAXC), cGx = new Float64Array(MAXC), cGz = new Float64Array(MAXC);
-  const cQ = new Float64Array(MAXC), cT = new Float64Array(MAXC), cTx = new Float64Array(MAXC), cTz = new Float64Array(MAXC), cG = new Float64Array(MAXC);
+  const cQ = new Float64Array(MAXC), cT = new Float64Array(MAXC), cTx = new Float64Array(MAXC), cTz = new Float64Array(MAXC);
   let n = 0;
 
   function collect(x, z) {
@@ -121,11 +153,11 @@ export function createRoadSurface(graph) {
     const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL);
     if (ci < 0 || cj < 0 || ci >= nx || cj >= nz) return;
     const c = cj * nx + ci;
-    let lastE = -1, lastAt = -1;
+    let lastE = -1, lastAt = -1, lastLoose = false;
     for (let k = off[c], k1 = off[c + 1]; k < k1; k++) {
       const p = items[k];
       if (p >= nP) {
-        const v = p - nP, dx = x - nodeX[v], dz = z - nodeZ[v], q = nodeR[v] - Math.sqrt(dx * dx + dz * dz);
+        const v = p - nP, dx = x - nodeX[v], dz = z - nodeZ[v], q = pads.inside(v, dx, dz);
         if (q <= -REACH || n >= MAXC) continue;
         cE[n] = -1 - v; cY[n] = nodeY[v] + nodeGx[v] * dx + nodeGz[v] * dz; cGx[n] = nodeGx[v]; cGz[n] = nodeGz[v]; cQ[n] = q; cT[n] = 1; n++;
         continue;
@@ -134,23 +166,26 @@ export function createRoadSurface(graph) {
       const ex = mx[p + 1] - mx[p], ez = mz[p + 1] - mz[p];
       // the point lies on the kerb-to-kerb line at u: cross(w - u d, m + u e) = 0
       const A = dz * ex - dx * ez, B = wx * ez - wz * ex - (dx * mz[p] - dz * mx[p]), C = wx * mz[p] - wz * mx[p];
-      let u;
+      let u = -1;
       if (Math.abs(A) < 1e-9 * Math.abs(B)) u = -C / B;
-      else {
-        const D = B * B - 4 * A * C; if (D < 0) continue;
-        const r = Math.sqrt(D), h = B < 0 ? B - r : B + r; u = -2 * C / h;
+      else { const D = B * B - 4 * A * C; if (D >= 0) { const r = Math.sqrt(D), h = B < 0 ? B - r : B + r; u = -2 * C / h; } }
+      let lat, al, loose = false;
+      if (u >= -1e-7 && u <= 1 + 1e-7) {
+        u = Math.min(1, Math.max(0, u));
+        const kx = mx[p] + u * ex, kz = mz[p] + u * ez; lat = ((wx - u * dx) * kx + (wz - u * dz) * kz) / (kx * kx + kz * kz); al = Math.abs(lat);
+        if (al >= lim) continue;
+      } else { // inside of a tight bend, where the kerb line folds over itself: plain closest point, used only if no ribbon quad of this street covers us
+        const L2 = dx * dx + dz * dz; u = Math.min(1, Math.max(0, (wx * dx + wz * dz) / L2));
+        const qx = wx - u * dx, qz = wz - u * dz; al = Math.sqrt(qx * qx + qz * qz); if (al >= edgeHalfW[e]) continue;
+        lat = dx * wz - dz * wx < 0 ? -al : al; loose = true;
       }
-      if (!(u >= -1e-7 && u <= 1 + 1e-7)) continue;
-      u = Math.min(1, Math.max(0, u));
-      const kx = mx[p] + u * ex, kz = mz[p] + u * ez, lat = ((wx - u * dx) * kx + (wz - u * dz) * kz) / (kx * kx + kz * kz), al = Math.abs(lat);
-      if (al >= lim) continue;
       let at = n;
-      if (e === lastE) { if (al >= Math.abs(cL[lastAt])) continue; at = lastAt; } else if (n >= MAXC) continue; else n++;
-      lastE = e; lastAt = at;
+      if (e === lastE) { if (loose !== lastLoose ? loose : al >= Math.abs(cL[lastAt])) continue; at = lastAt; } else if (n >= MAXC) continue; else n++;
+      lastE = e; lastAt = at; lastLoose = loose;
       const s0 = ps[p], L = ps[p + 1] - s0 || 1e-6, s = s0 + u * L, bank = pbank[p] + u * (pbank[p + 1] - pbank[p]);
       const tx = dx / L, tz = dz / L, gr = (py[p + 1] - py[p] + lat * (pbank[p + 1] - pbank[p])) / L;
       cE[at] = e; cS[at] = s; cL[at] = lat; cY[at] = py[p] + u * (py[p + 1] - py[p]) + lat * bank;
-      cG[at] = gr; cTx[at] = tx; cTz[at] = tz; cGx[at] = tx * gr - tz * bank; cGz[at] = tz * gr + tx * bank;
+      cTx[at] = tx; cTz[at] = tz; cGx[at] = tx * gr - tz * bank; cGz[at] = tz * gr + tx * bank;
       cQ[at] = edgeHalfW[e] - al;
       // an arm fades out toward its node, where the pad takes over
       const ra = Math.min(2, nodeR[edgeA[e]]), rb = Math.min(2, nodeR[edgeB[e]]);
@@ -238,5 +273,5 @@ export function createRoadSurface(graph) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { at, nearest, along, mx, mz, grid };
+  return { at, nearest, along, mx, mz, grid, pads };
 }

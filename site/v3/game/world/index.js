@@ -16,7 +16,7 @@ export async function loadWorld({ base = './', district = 'potrero', onProgress 
   graph.streets = meta.streets; graph.tiles = meta.tiles;
   const terrain = fine ? makeTerrain(parseTerrain(fine), cityT.at) : cityT;
   terrain.city = cityT;
-  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes: routes.routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
