@@ -57,7 +57,7 @@ export const RIDERS = {
 
 /** gates = mode.gates, { n, s, x, z, side, state }: only riders marked `gates` look at them.
     cars(s) = cars near the rider as [{ x, z, h, speed }], or null for a rider who does not see traffic. */
-export function createRider(name, path, seed = 1, gates = null, cars = null) {
+export function createRider(name, path, seed = 1, gates = null, cars = null, side = 0) { // side = metres right of the route line to ride when nothing else decides
   const R = RIDERS[name]; if (!R) throw new Error('no rider called ' + name);
   let q = (seed * 2654435761) >>> 0 || 1;
   const rnd = () => { q ^= q << 13; q >>>= 0; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q / 4294967296; };
@@ -100,9 +100,9 @@ export function createRider(name, path, seed = 1, gates = null, cars = null) {
     }
     let see = null;
     if (cars && prog < path.length - 5) {
-      let wish = 0; if (g >= 0) { const c = path.pos(gates.s[g]); wish = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h); }
+      let wish = side; if (g >= 0) { const c = path.pos(gates.s[g]); wish = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h); }
       see = pickLine(s, v, wish);
-      if (see.line !== wish) { const q = path.pos(prog + 4 + v * 0.45); aim.x = q.x - Math.sin(q.h) * see.line; aim.z = q.z + Math.cos(q.h) * see.line; g = -1; }
+      if (see.line !== wish || (g < 0 && side)) { const q = path.pos(prog + 4 + v * 0.45); aim.x = q.x - Math.sin(q.h) * see.line; aim.z = q.z + Math.cos(q.h) * see.line; g = -1; }
     }
     const err = wrap(Math.atan2(aim.z - s.z, aim.x - s.x) - dir);
     const near = path.pos(prog + 2).h, turn = wrap(path.pos(prog + 6 + v * 0.9).h - near), soon = Math.abs(turn) > 0.6;

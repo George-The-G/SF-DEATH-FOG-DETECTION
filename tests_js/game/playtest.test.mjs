@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BTN, createPath, createRider, routePoints } from '../../tools/game/playtest/bots.mjs';
+import { playerFor, streetWay } from '../../tools/game/playtest/players.mjs';
 import { drifts, seams, slipDeg } from '../../tools/game/playtest/metrics.mjs';
 import { drills, ride } from '../../tools/game/playtest/feel.mjs';
 import { staircase } from '../../tools/game/playtest/course.mjs';
@@ -73,4 +74,32 @@ test('the gate rider slides through gates on alternate sides of a straight', () 
     const k = at.length; if (b.s.x >= gates.s[k]) { at.push([b.s.z - gates.z[k], slide]); gates.state[k] = 1; }
   }
   assert.equal(at.length, 4); for (const [off, sl] of at) assert.ok(sl && Math.abs(off) < 2, `off by ${off}, sliding ${sl}`);
+});
+
+/* A 100 m square block, corners 0 (0,0), 1 (100,0), 2 (100,100), 3 (0,100). The street from 0 to 1 is one way, toward 0. */
+function block() {
+  const C = [[0, 0], [100, 0], [100, 100], [0, 100]], E = [[0, 1], [1, 2], [2, 3], [3, 0]], g = { nNodes: 4, edgeA: E.map((e) => e[0]), edgeB: E.map((e) => e[1]), edgeLen: [100, 100, 100, 100], edgeLanesF: [0, 1, 1, 1], edgeLanesB: [1, 1, 1, 1], edgeFlags: [0, 0, 0, 0], edgeClass: [1, 1, 1, 1], polyOff: [0, 2, 4, 6, 8], px: [], pz: [], ps: [], nodeOff: [0, 2, 4, 6, 8], nodeEdge: [0, 3, 0, 1, 1, 2, 2, 3] };
+  for (const [a, b] of E) { g.px.push(C[a][0], C[b][0]); g.pz.push(C[a][1], C[b][1]); g.ps.push(0, 100); }
+  const nearestRoad = (x, z) => { let best = null; E.forEach(([a, b], edge) => { const dx = (C[b][0] - C[a][0]) / 100, dz = (C[b][1] - C[a][1]) / 100, s = Math.min(100, Math.max(0, (x - C[a][0]) * dx + (z - C[a][1]) * dz)), px = C[a][0] + dx * s, pz = C[a][1] + dz * s, d = Math.hypot(x - px, z - pz); if (!best || d < best.d) best = { edge, s, x: px, z: pz, d }; }); return best; };
+  return { graph: g, world: { nearestRoad } };
+}
+const wayLength = (w) => w.slice(1).reduce((a, p, i) => a + Math.hypot(p.x - w[i].x, p.z - w[i].z), 0);
+
+test('a driver goes round a one-way street, and a wild one goes straight up it', () => {
+  const { graph, world } = block(), from = { x: 0, z: 30, h: -Math.PI / 2 }, to = { x: 100, z: 30 };
+  assert.equal(Math.round(wayLength(streetWay(graph, world, from, to, { wild: true }))), 160);
+  assert.equal(Math.round(wayLength(streetWay(graph, world, from, to))), 240);
+});
+
+test('drivers reach the marked spot and stop on it, a new player as well', () => {
+  const { graph, world } = block();
+  for (const rider of ['gater', 'casual']) {
+    const gates = { n: 1, x: [100], z: [50], h: [0] }, route = { px: [0, 100], pz: [0, 0] }, s = { x: 0, z: 60, h: -Math.PI / 2, speed: 0, vx: 0, vz: 0 };
+    const bot = playerFor({ modeId: 'bus_crazy', mode: { gates }, route, graph, world, traffic: null, rider }); let best = Infinity;
+    for (let i = 0; i < 60 * 60 && !(best < 11 && s.speed < 1); i++) {
+      const c = bot.next(s); s.speed = Math.max(-3, Math.min(17, s.speed + (c.thr / 127) * (c.thr < 0 && s.speed > 0 ? 6 : 3) / 60)); s.h += (c.steer / 127) * Math.sign(s.speed) * Math.min(1, Math.abs(s.speed) / 4) * 0.9 / 60;
+      s.vx = Math.cos(s.h) * s.speed; s.vz = Math.sin(s.h) * s.speed; s.x += s.vx / 60; s.z += s.vz / 60; best = Math.hypot(s.x - 100, s.z - 50);
+    }
+    assert.ok(best < 11 && s.speed < 1, `${rider} ended ${best.toFixed(0)} m away at ${s.speed.toFixed(1)} m/s`);
+  }
 });
