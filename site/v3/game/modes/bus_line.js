@@ -35,7 +35,7 @@ export function create(ctx) {
   } }, 'bus');
   const { route, session, world } = ctx, { line, stops } = lineFor(world, route), status = {}, inp = { steer: 0, thr: 0, btn: 0 };
   const markers = { n: 0, x: [], z: [], h: [], state: [] };
-  let t = -COUNT_IN, next = 0, doors = 0, arrived = -1, draws = 0, aboard = 0, waiting = 0, onTime = 0, missed = 0, early = 0, earned = 0, noteT = 0, note = '', endT = 0, lastV = 0;
+  let t = -COUNT_IN, next = 0, doors = 0, arrived = -1, draws = 0, aboard = 0, waiting = 0, onTime = 0, missed = 0, early = 0, earned = 0, noteT = 0, note = '', endT = 0, lastV = 0, paid = 0; // paid: this stop's points and riders are settled, once
 
   const say = (text) => { note = text; noteT = NOTE; };
   const riders = () => { const r = ctx.rng(session.seed, STREAM.MODE, draws++); return next === 0 ? 2 + r.int(4) : r.int(5); };
@@ -52,19 +52,24 @@ export function create(ctx) {
       m.actors.push({ id: 2100000 + next * 8 + k, x, z, y: world.surface(x, z, st.tx, st.tz, {}, st.y).y, h: face, yaw: face, speed: 0, vx: 0, vz: 0, air: 0, state: STATE.STOPPED, slide: 0, kick: 0, tuck: 0, crouch: 0 });
     }
   }
-  function advance() { next++; doors = 0; arrived = -1; if (next >= stops.length) finish(); else { waiting = riders(); } refresh(); }
+  function advance() { next++; doors = 0; arrived = -1; paid = 0; if (next >= stops.length) finish(); else { waiting = riders(); } refresh(); }
 
   function stopStep() {
     const s = p.body.s, st = stops[next], here = dist(s.x, s.z, st.x, st.z) < ZONE && Math.abs(s.y - st.y) < ZONE_H, sec = t / TICK_HZ;
     if (arrived < 0) {
       if (here && s.speed < STOP_SPEED) { // doors open
-        arrived = t; doors = DOORS; const late = sec - st.t; let pts = 0;
+        arrived = t; doors = DOORS;
+        if (paid) return; // back after pulling out with the doors open: just the doors again
+        paid = 1; const late = sec - st.t; let pts = 0;
         if (next > 0) { pts = late <= ON_TIME ? STOP_PTS : Math.max(0, STOP_PTS - Math.round((late - ON_TIME) * LATE_PTS)); if (late <= ON_TIME) onTime++; pts += Math.round(COMFORT_PTS * comfort / 100); }
         const off = next === 0 ? 0 : next === stops.length - 1 ? aboard : ctx.rng(session.seed, STREAM.MODE, draws++).int(Math.min(aboard, 4) + 1);
         aboard += waiting - off; p.score.add(pts); earned += pts;
         if (off) ctx.emit(EV.DROPOFF, off, 0); if (waiting) ctx.emit(EV.PICKUP, waiting, pts); waiting = 0; refresh();
         say(next === 0 ? 'Doors open' : `${late > ON_TIME ? `${Math.round(late)} s late` : 'On time'} · +${pts}`);
-      } else if (next + 1 < stops.length && dist(s.x, s.z, stops[next + 1].x, stops[next + 1].z) < MISS_AFTER) { missed++; comfort = Math.max(0, comfort - 10); say('Missed a stop'); advance(); }
+      } else if (!here && next + 1 < stops.length) { // gone past: out of this stop's zone and nearer the one after
+        const ahead = dist(s.x, s.z, stops[next + 1].x, stops[next + 1].z);
+        if (ahead < MISS_AFTER && ahead < dist(s.x, s.z, st.x, st.z)) { if (!paid) { missed++; comfort = Math.max(0, comfort - 10); say('Missed a stop'); } advance(); }
+      }
       return;
     }
     if (doors > 0) { if (here) doors--; else arrived = -1; return; } // pulled away with the doors open: stop again
@@ -95,11 +100,11 @@ export function create(ctx) {
       stopStep();
       fill();
     },
-    save: () => ({ ...p.save(), own: [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0], note, result: m.result }),
+    save: () => ({ ...p.save(), own: [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0, paid], note, result: m.result }),
     load(o) {
-      p.load(o); [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort] = o.own; m.done = o.own[15] === 1; note = o.note; m.result = o.result; refresh(); fill();
+      p.load(o); [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort] = o.own; m.done = o.own[15] === 1; paid = o.own[16]; note = o.note; m.result = o.result; refresh(); fill();
     },
-    hash: () => hashFields(p.hash(), t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0),
+    hash: () => hashFields(p.hash(), t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0, paid),
   };
   function finish() {
     m.done = true; endT = t; p.score.bank();
