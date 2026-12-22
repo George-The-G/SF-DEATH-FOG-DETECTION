@@ -6,7 +6,7 @@ Last verified: 2026-12-22 17:50 UTC, at cfebc44
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
-**Main goal (George, 2026-12-22):** one city that is both the weather app and a sim you zoom into and join, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high and end low, and the bus takes you back up.
+**Main goal (George, 2026-12-22):** one city that is both the weather app and a sim you zoom into and join, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high, end low and roll on momentum, and the bus takes you back up.
 
 ## 1. Where it stands
 
@@ -21,7 +21,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Seven modes: hill run, race, group run, free skate, crazy bus, bus line, film car | landed | scripted players; the six with a finish reach it |
 | Menu, touch controls, drift lesson, ranks, goals, sound and music | landed | headless browser; sound has not been listened to by a person |
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
-| Gravity check: a level that does not run downhill fails the tests | in the pull request with this update | tests |
+| Gravity check: a level fails the tests if it ends high or momentum runs out | in the pull request with this update | tests |
 | Bumper car | PR 89, reviewed, waits for George's approval | tests, headless browser |
 | Game inside the weather app, runs as levels on the map | started | nothing yet |
 
@@ -49,6 +49,8 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 4. Without street life switched on, the weather app loads and works as before.
 
 **Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. The joining work builds on this.
+
+**Uphill cue.** Players are shown when the route goes over a flat or short uphill stretch. With the skating thread.
 
 ## 3. Next, in order
 

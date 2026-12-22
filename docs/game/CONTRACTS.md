@@ -315,6 +315,8 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 
 - finish lower than it starts;
 - never rise more than 4 m above its start, and finish within 4 m of its lowest point;
+- keep a tucked rider rolling from start to finish without pushing again, so a flat or uphill stretch must be short enough for the speed gained before it;
+- show the player that the route goes over such a stretch;
 - have a bus that brings skaters from the finish back to the start.
 
-`tests_js/game/levels.test.mjs` checks the first two on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The bus is checked by hand.
+`tests_js/game/levels.test.mjs` checks the first three on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The cue and the bus are checked by hand. Two runs from the weather app need some pushing (`PUSHED` in the test); do not add new levels to that list.

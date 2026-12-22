@@ -10,9 +10,18 @@ Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [
 
 **(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill, so nothing in the game should ask for it.
 
-- A new level that ends no lower than it starts, climbs well above its start, or finishes well above its lowest point fails the tests.
+- Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. That cue is not built yet; it is with the skating thread.
+- A new level fails the tests if it does not start high and end low, or if a rider's momentum runs out on the way.
 - When choosing between two streets for a new level, take the one that keeps falling.
-- All six levels pass. Two still climb for short stretches on the way down: 14th Ave (24 m of climb in total, the longest about 8 m) and 12th and 11th Ave (15 m in total, the longest about 6 m). They follow the real runs, so whether to reroute them is George's choice.
+
+Four of today's six levels roll all the way. In a worked-out best case (tucked, no boost, no turns), a rider who never pushes stops on the other two:
+
+| Level | Where | Climb |
+|---|---|---|
+| 12th and 11th Ave | Rockridge Drive, 190 m after the start | 6 m over 105 m, after a drop of only 4 m |
+| 14th Ave | 14th Avenue, at 365 m and again at 620 m | 7 m and 8 m |
+
+These follow the runs in the weather app, so they stay until George decides whether to keep the push, give riders help there, or move the line.
 
 ## 2. Vision
 
