@@ -5,7 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
-import { landMap } from '../../city/land.js';
+import { landMap, LAND_CELL } from '../../city/land.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -450,7 +450,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     const m = landMap({ graph, roofAt: world.roofAt, x0: t.x0, z0: t.z0, width, depth });
     landTex = new THREE.DataTexture(m.data, m.nx, m.nz, THREE.RGFormat);
     landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
-    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / width, 1 / depth) };
+    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / (m.nx * LAND_CELL), 1 / (m.nz * LAND_CELL)) };
   }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
