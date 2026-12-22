@@ -87,6 +87,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `tx, tz` agree with `hx, hz` when given, `lat` is to the right of `tx, tz`, `grade` is along them (positive uphill), and `s` is always measured from `edgeA`.
 - The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m.
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
+- `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
 - `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
 Graph (typed arrays, identical in browser and Node):

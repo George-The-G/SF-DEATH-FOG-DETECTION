@@ -7,7 +7,7 @@ import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 
 const base = new URL('../../site/v3/', import.meta.url);
 const read = async (u) => { const b = await readFile(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const data = await loadWorld({ base, district: 'potrero', read });
+const data = await loadWorld({ base, read });
 const world = createWorld(data), g = data.graph;
 const P = {}, Q = {};
 /// Small repeatable random numbers for picking test points.
@@ -132,8 +132,8 @@ test('walls: streets are clear, buildings are solid, roofAt sees them', () => {
   assert.ok(solid > 490);
 });
 
-test('ground stays under the pavement in the played district and the city', () => {
-  let bad = 0, n = 0; const d = data.districts.potrero, T = data.terrain;
+for (const id of ['potrero', 'ggh']) test(`ground stays under the pavement: ${id}`, () => {
+  let bad = 0, n = 0; const d = data.districts[id], T = data.terrain;
   for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue;
     for (let s = 1; s < g.edgeLen[e]; s += 4) for (const f of [-1, 0, 1]) { world.along(e, s, f * g.edgeHalfW[e], P); if (P.x < d.x0 || P.z < d.z0 || P.x > d.x0 + d.size || P.z > d.z0 + d.size) continue; n++; world.surface(P.x, P.z, P.tx, P.tz, Q, P.y); if (T.at(P.x, P.z) > Q.y - 0.02) bad++; } }
   assert.ok(n > 10000 && bad / n < 0.002, `${bad} of ${n} points poke through`);
@@ -146,7 +146,10 @@ test('signals, stops, homes and wetness are filled in', () => {
   for (let e = 0; e < g.nEdges; e++) for (let h = g.homeOff[e]; h < g.homeOff[e + 1]; h++) assert.ok(g.homeS[h] >= 0 && g.homeS[h] <= g.edgeLen[e]);
   const cols = g.nWet, u = new Uint8Array(cols * 2); u.fill(20, 0, cols); u.fill(60, cols);
   world.setWet({ data: u, frames: 2, cols, stepMin: 60 });
-  assert.ok(Math.abs(world.wetAt(5, 10, 30) - 40) < 1e-9); world.minute = 60; world.along(5, 10, 0, P); assert.ok(Math.abs(world.surface(P.x, P.z, 0, 0, {}).wet - 60) < 1e-9); world.minute = 0; world.setWet(null);
+  assert.ok(Math.abs(world.wetAt(5, 10, 30) - 40) < 1e-9); world.minute = 60; world.along(5, 10, 0, P); assert.ok(Math.abs(world.surface(P.x, P.z, 0, 0, {}).wet - 60) < 1e-9); world.minute = 0;
+  let far = 0; while (g.wetCol[g.wetOff[far]] < 19444 || g.wetCol[g.wetOff[far] + 1] < 19444) far++;
+  world.setWet({ data: new Uint8Array(19444 * 2).fill(50), frames: 2, cols: 19444, stepMin: 10 }); assert.equal(world.wetAt(far, 0, 0), 0); // a file for the two districts only
+  const [r] = data.routes[0].edges[1]; assert.equal(world.wetAt(r, 5, 5), 50); world.setWet(null);
 });
 
 test('nearestRoad snaps back and gives up beyond its radius', () => {

@@ -26,3 +26,11 @@ export function makeTerrain(t, outside = null) {
   };
   return { ...t, at };
 }
+
+/// One ground for the whole city: fine patches where there are any, the city grid elsewhere. Described as a grid of the fine cell size.
+/// Heights come from at() only (no h array: a 10 m array of the city would be 11 MB). Grids line up, so at() at the grid's points is exact.
+export function patchwork(city, patches) {
+  const cell = patches[0].cell, k = city.cell / cell;
+  const at = (x, z) => { for (let i = 0; i < patches.length; i++) { const y = patches[i].at(x, z); if (y === y) return y; } return city.at(x, z); };
+  return { x0: city.x0, z0: city.z0, cell, nx: (city.nx - 1) * k + 1, nz: (city.nz - 1) * k + 1, h: null, patches, at };
+}

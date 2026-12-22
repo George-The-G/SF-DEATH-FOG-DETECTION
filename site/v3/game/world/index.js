@@ -1,20 +1,20 @@
 /* The world every simulation asks about: street surface, walls, ground and wetness. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
 import { parseRoads, createRoadSurface } from './roads.js';
-import { parseTerrain, makeTerrain } from './terrain.js';
+import { parseTerrain, makeTerrain, patchwork } from './terrain.js';
 import { parseWalls, createWalls } from './walls.js';
 
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 const text = (b) => JSON.parse(new TextDecoder().decode(b));
 
-/// Load the city. base is the URL of site/v3/. read(url) may replace fetch (Node). district picks the fine ground ('potrero' | 'ggh' | null).
-export async function loadWorld({ base = './', district = 'potrero', onProgress = null, read = fetchRead } = {}) {
+/// Load the city. base is the URL of site/v3/. read(url) may replace fetch (Node). district picks the fine ground: 'all', 'potrero', 'ggh' or null.
+export async function loadWorld({ base = './', district = 'all', onProgress = null, read = fetchRead } = {}) {
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
-  let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 6)); return b; };
-  const metaP = get('game/data/roads.json').then(text), fineP = metaP.then((m) => (m.districts[district] ? get('game/data/' + m.districts[district].terrain) : null));
+  let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 7)); return b; };
+  const metaP = get('game/data/roads.json').then(text), fineP = metaP.then((m) => Promise.all(Object.keys(m.districts).filter((k) => district === 'all' || k === district).map((k) => get('game/data/' + m.districts[k].terrain))));
   const [meta, roads, routes, city, fine, walls] = await Promise.all([metaP, get('game/data/roads.bin'), get('game/data/routes.json').then(text), get('game/data/terrain_city.bin'), fineP, get('data/buildings.bin')]);
   const cityT = parseTerrain(city), graph = parseRoads(roads);
   graph.streets = meta.streets; graph.tiles = meta.tiles;
-  const terrain = fine ? makeTerrain(parseTerrain(fine), cityT.at) : cityT;
+  const patches = fine.map(parseTerrain), terrain = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   terrain.city = cityT;
   return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes: routes.routes, districts: meta.districts, stats: meta.stats };
 }
@@ -35,7 +35,8 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
     let sum = 0, w = 0;
     for (let i = 0; i < 4; i++) {
       const k = (i & 1 ? u : 1 - u) * (i & 2 ? v : 1 - v); if (k <= 0) continue;
-      const d = data[(i & 2 ? t1 : t0) * cols + g.wetCol[o + (i & 1 ? b : a)]]; if (d === 255 || d === undefined) continue;
+      const col = g.wetCol[o + (i & 1 ? b : a)]; if (col >= cols) continue; // the file may cover the two districts only
+      const d = data[(i & 2 ? t1 : t0) * cols + col]; if (d === 255 || d === undefined) continue;
       sum += k * d; w += k;
     }
     return w > 0 ? Math.min(100, sum / w) : 0;
