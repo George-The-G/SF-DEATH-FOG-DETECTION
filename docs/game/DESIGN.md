@@ -77,9 +77,17 @@ The first version is built. These choices are ours **(us)**:
 - **Free roam first.** The game opens in the city, not on a list of modes.
 - **Activities are places, each marked by a light.** At the top of each run: Hill run, Race and Group run. Parked just below: Film car and Bumper car. At the bottom stop: ride the bus up, or drive one (Bus line, Crazy bus). Runs that start together share a place.
 - **Finishing keeps you in the world.** You are back on the street where you ended, facing downhill, in the same running city.
-- **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time. The pause menu can also jump to any hilltop, as a shortcut.
+- **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time.
 - **Stars.** Each activity on each hill gives 1 star for rank D up to 5 for S, and each hill goal gives 1. Stars unlock jacket and board colors and nothing else.
 - **Low traffic everywhere** in free roam and activities, the setting the hill modes were tuned at.
+
+### Finding your way
+
+Built in PR 96, in review. These choices are ours **(us)**:
+
+- You pick a destination on the map from above. Arrows on the road and a tall light then lead you there.
+- The way there avoids climbing: one metre up counts as 80 m of street. Hills above you are reached by bus, also across town.
+- The pause menu no longer jumps to hilltops.
 
 ### From the sky to the street
 

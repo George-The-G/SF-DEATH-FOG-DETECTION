@@ -51,7 +51,7 @@ George tried the joined page on 2026-12-22: closer to what he wants, but the gam
 3. Without street life, the weather app looks, loads and works as before.
 4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work.
 
-**Getting to activities.** You find them on the map and on the street, and travel there. Done when:
+**Getting to activities.** You find them on the map and on the street, and travel there. First version in PR 96, in review. Done when:
 
 1. A player can see from the street which way an activity is, and skate or ride there.
 2. The runs already listed at the top of the app are the only list of runs.
