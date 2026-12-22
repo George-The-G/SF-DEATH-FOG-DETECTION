@@ -135,7 +135,7 @@ How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tight
 
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
-Score: every drift adds 1 to the multiplier (up to 10), any other trick only its first time in a combo, and its repeats halve. A combo banks after 1.8 s of plain riding. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+Score: a drift round a crossing, or one worth 350 points or more, adds 1 to the multiplier (up to 10) each time. Everything else, small drifts included, adds 1 only its first time in a combo, and its repeats halve. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
 
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
 

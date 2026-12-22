@@ -30,13 +30,13 @@ export const TUNE = {
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
   vMax: 33,                                          // hard cap (m/s), about 74 mph
   brake: 4.2, brakeWet: 2.4,
-  carve: 8.5, carveWet: 4.6, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
+  carve: 8.5, carveWet: 5.8, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
   spinRate: 8, spinAcc: 0.12,                        // air spin (rad/s) and how fast it follows the stick
   wob: 19, wobWet: 12, wobTuck: 5,                   // speed where wobble starts, dry and soaked, and what a tuck adds
   boostAcc: 4.5, boostUse: 0.4, boostRegen: 0.012,   // m/s2, meter per second
-  bailWall: 6.5, bailCar: 4, bailDrop: 9.5,          // closing speed (m/s) that knocks you down
+  bailWall: 7.5, bailCar: 4, bailDrop: 9.5,          // closing speed (m/s) that knocks you down
   bailTicks: 100, bailSkip: 45,                      // time on the ground, and the soonest JUMP gets you up
 };
 
@@ -258,7 +258,7 @@ export function createBody(world, kind = 'skater') {
     s.lean = atan(turn * along / G);
     s.h = wrap(s.h + turn * DT);
     // the wheels carry most of the speed round with the board; the rest is left as sideways slip (more of it in the wet), which then fades
-    const slip = sliding ? 0 : s.onRoad ? 0.15 + 0.5 * wet : 0.5, keep = s.onRoad ? 0.84 + 0.1 * wet : 0.9;
+    const slip = sliding ? 0 : s.onRoad ? 0.15 + 0.3 * wet : 0.5, keep = s.onRoad ? 0.84 + 0.06 * wet : 0.9;
     const side = (-s.vx * dz + s.vz * dx - along * turn * DT * slip) * keep; // + to the right
     dx = cos(s.h); dz = sin(s.h);
 
