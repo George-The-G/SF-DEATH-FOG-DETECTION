@@ -15,13 +15,14 @@ Last verified: 2026-12-22
 ```
 site/v3/game.html            integrator
 site/v3/game/main.js         integrator: loop, wiring, mode switching
-site/v3/game/core/           dmath.js rng.js clock.js events.js session.js
+site/v3/game/core/           const.js dmath.js hash.js rng.js clock.js events.js session.js inputlog.js game.js
+site/v3/game/wire.js, stubs/ integrator: which factories are real, and stand-ins
 site/v3/game/world/          index.js roads.js walls.js terrain.js   (no DOM, no three.js)
 site/v3/game/sim/            rider.js tricks.js vehicle.js score.js  (no DOM, no three.js)
 site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, no three.js)
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
-site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js
+site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
 site/v3/game/net/            protocol.js client.js loopback.js
@@ -156,6 +157,54 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Runs are checked on demand by replaying the input log and event log in Node.
 
-## 10. Tests
+## 10. Factories, events and frame data (owner P1-A)
+
+`main.js` and `wire.js` call these and nothing else. A stand-in for each lives in `site/v3/game/stubs/`, so the page always boots. Open `game.html?real=city,hud` to try your own file before it is wired, and `?stub=city` to go back to the stand-in.
+
+Constants come from `core/const.js` (`TICK_HZ`, `BTN`, `STATE`, `KIND`, `EV`, `NET`, `STREAM`, `DENSITY`). `VIEW_EX`, `ENTITY_SCALE` and `drawY(y, air)` come from `render/scale.js` (integrator).
+
+**`body.s.y` is the ground height under the entity and `air` is the height above it**, both true metres. Drawn height is `drawY(s.y, s.air)`.
+
+Local events are `emit(type, a, b)` with a string `type` from `EV`. They drive HUD, sound and effects, and never change another simulation. Add new ones to `EV`.
+
+Simulation side (no DOM, no three.js):
+
+```js
+loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
+createBody(world, kind)                    // sim/rider.js
+createScore()                              // sim/score.js -> { on(type, a, b), step(s, tick), total, combo, multiplier, save, load, hash }
+createTraffic({ graph, session, world })   // traffic/cars.js
+createNpc({ graph, session, world, traffic }) // npc/skaters.js -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
+// every modes/*.js
+export const meta = { id, name, blurb, kind, needsRoute, order }          // kind: 'skater' | 'bus' | 'car'
+export function create(ctx)                // ctx = { world, graph, session, net, traffic, npc, route, rng, emit, createBody, createScore }
+  // -> { start(), step(tick, input), body, status, actors, done, result, save(), load(), hash() }
+```
+
+Browser side (`base` is the URL of `site/v3/`; every factory may return `ready`, a promise, and `setQuality('low' | 'med' | 'high')`):
+
+```js
+createCity({ THREE, scene, meta, world, assets: { buildings, terrain }, quality, base })  // render/city.js -> { update(focus, timeSec), dispose, stats }
+createSky({ THREE, scene, camera, renderer, starsUrl, quality })    // render/sky.js -> { setTime(epochMs), update(), light, dispose, render?() }
+createFx({ THREE, scene, camera, renderer, quality })               // render/fx.js -> { update(focus, dt, wet), setFog(0..1), event?(type, a, b, s), dispose, render?() }
+createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
+createEntities({ THREE, scene, groundAt })                          // render/entities.js -> { begin(), skater(p), vehicle(p), end(dt), dispose }
+createTrafficView({ THREE, scene, traffic, entities, quality })     // render/traffic.js -> { update(focus, alpha, dt), dispose }
+createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
+createInput({ win, doc, root, isTouch, onPause })                   // ui/input.js -> { read(), show(on), reset(), destroy() }
+createMenu({ doc, root, modes, routes, onStart, onResume, onRestart, onQuit, audio }) // ui/menu.js -> { showTitle(), showPause(), showFinish(result), hide(), destroy() }
+createHud({ doc, root })                                            // ui/hud.js -> { update(status), event(type, a, b), toast(text), show(on), destroy() }
+createAudio({ win })                                                // audio/audio.js -> { unlock(), update({ speed, air, state, onRoad, wet }), event(type, a, b), play(name), setMuted, muted, suspend, resume, destroy }
+```
+
+- `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.
+- `groundAt(x, z)` is true metres. `focus` is `{ x, y, z }` in drawn space.
+- `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, goal, wrongWay }`. Leave out what a mode does not use.
+- `result = { title, timeMs, score, bestCombo, tricks, rank, rows: [[label, value]] }`. `rows` are extra lines for the finish panel.
+- Objects handed over each frame are reused: copy what you keep.
+
+One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
+
+## 11. Tests
 
 `node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
