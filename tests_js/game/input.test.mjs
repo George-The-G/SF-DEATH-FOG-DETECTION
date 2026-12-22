@@ -158,7 +158,7 @@ test('the beat adds layers as the combo grows', async () => {
 test('audio has every method the menu and the page call', async () => {
   const { createAudio } = await import('../../site/v3/game/audio/audio.js');
   const { readFile } = await import('node:fs/promises');
-  const src = await Promise.all(['ui/menu.js', 'main.js'].map((f) => readFile(new URL(`../../site/v3/game/${f}`, import.meta.url), 'utf8')));
+  const src = await Promise.all(['ui/menu.js', 'app.js'].map((f) => readFile(new URL(`../../site/v3/game/${f}`, import.meta.url), 'utf8')));
   const called = new Set(src.join('\n').match(/\baudio\??\.\w+(?=\()/g).map((m) => m.split('.')[1]));
   const a = createAudio({ win: {} });
   for (const name of called) assert.equal(typeof a[name], 'function', name);

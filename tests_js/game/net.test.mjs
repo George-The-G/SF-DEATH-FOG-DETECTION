@@ -70,7 +70,7 @@ test('events are rebuilt field by field, and names are cleaned', () => {
   assert.equal(relayUrl('1', { protocol: 'http:', host: 'pi:8787' }), 'ws://pi:8787/relay'); assert.equal(relayUrl('ws://a/relay', {}), 'ws://a/relay');
 });
 test('the page and the relay use the same fog night', () => {
-  const m = readFileSync(new URL('../../site/v3/game/main.js', import.meta.url), 'utf8'), own = /const NIGHT = (\{[^}]*\})/.exec(m);
+  const m = readFileSync(new URL('../../site/v3/game/app.js', import.meta.url), 'utf8'), own = /const NIGHT = (\{[^}]*\})/.exec(m);
   if (own) for (const [k, v] of Object.entries(NIGHT)) assert.ok(own[1].includes(`${k}: ${typeof v === 'string' ? `'${v}'` : v}`), k); else assert.match(m, /net\/night\.js/);
 });
 
