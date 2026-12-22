@@ -1,0 +1,70 @@
+/* The world every simulation asks about: street surface, walls, ground and wetness. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
+import { parseRoads, createRoadSurface } from './roads.js';
+import { parseTerrain, makeTerrain } from './terrain.js';
+import { parseWalls, createWalls } from './walls.js';
+
+const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+const text = (b) => JSON.parse(new TextDecoder().decode(b));
+
+/// Load the city. base is the URL of site/v3/. read(url) may replace fetch (Node). district picks the fine ground ('potrero' | 'ggh' | null).
+export async function loadWorld({ base = './', district = 'potrero', onProgress = null, read = fetchRead } = {}) {
+  const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
+  let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 6)); return b; };
+  const metaP = get('game/data/roads.json').then(text), fineP = metaP.then((m) => (m.districts[district] ? get('game/data/' + m.districts[district].terrain) : null));
+  const [meta, roads, routes, city, fine, walls] = await Promise.all([metaP, get('game/data/roads.bin'), get('game/data/routes.json').then(text), get('game/data/terrain_city.bin'), fineP, get('data/buildings.bin')]);
+  const cityT = parseTerrain(city), graph = parseRoads(roads);
+  graph.streets = meta.streets; graph.tiles = meta.tiles;
+  const terrain = fine ? makeTerrain(parseTerrain(fine), cityT.at) : cityT;
+  terrain.city = cityT;
+  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+}
+
+/// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
+export function createWorld({ graph, terrain, walls = null, wet = null }) {
+  const road = createRoadSurface(graph), g = graph, hit = walls ? createWalls(walls, g.passages) : null;
+  const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
+
+  const world = { graph, terrain, minute: 0, road, hasWalls: !!hit };
+
+  /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time.
+  world.wetAt = (edge, s, minute) => {
+    if (!world.wet || edge < 0) return 0;
+    const { data, frames, cols, stepMin } = world.wet, o = g.wetOff[edge], n = g.wetOff[edge + 1] - o; if (n < 1) return 0;
+    const f = Math.min(n - 1, Math.max(0, s / g.edgeLen[edge] * (n - 1))), a = Math.floor(f), b = Math.min(n - 1, a + 1), u = f - a;
+    const t = Math.min(frames - 1, Math.max(0, minute / stepMin)), t0 = Math.floor(t), t1 = Math.min(frames - 1, t0 + 1), v = t - t0;
+    let sum = 0, w = 0;
+    for (let i = 0; i < 4; i++) {
+      const k = (i & 1 ? u : 1 - u) * (i & 2 ? v : 1 - v); if (k <= 0) continue;
+      const d = data[(i & 2 ? t1 : t0) * cols + g.wetCol[o + (i & 1 ? b : a)]]; if (d === 255 || d === undefined) continue;
+      sum += k * d; w += k;
+    }
+    return w > 0 ? Math.min(100, sum / w) : 0;
+  };
+  /// Replace the wetness data. Everyone in a session must use the same file (session.weatherId).
+  world.setWet = (w) => { world.wet = w; };
+  world.wet = wet;
+
+  /// Street or ground under a point. See CONTRACTS.md section 4.
+  world.surface = (x, z, hx = 0, hz = 0, out = {}, yHint = undefined) => {
+    const r = road.at(x, z, hx, hz, yHint);
+    let { y, gx, gz } = r;
+    if (r.w < 1) {
+      const w = r.w, e = 0.5, t = ground(x, z), tx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), tz = (ground(x, z + e) - ground(x, z - e)) / (2 * e);
+      y = t + (y - t) * w; gx = tx + (gx - tx) * w; gz = tz + (gz - tz) * w;
+    }
+    const l = Math.sqrt(1 + gx * gx + gz * gz), near = r.found;
+    out.y = y; out.nx = -gx / l; out.ny = 1 / l; out.nz = -gz / l; out.onRoad = r.onRoad; out.edge = near ? r.edge : -1; out.s = r.s; out.lat = r.lat;
+    out.halfW = out.edge >= 0 ? g.edgeHalfW[out.edge] : 0; out.tx = r.tx; out.tz = r.tz; out.grade = gx * r.tx + gz * r.tz; out.node = r.node;
+    out.wet = out.edge >= 0 ? world.wetAt(out.edge, out.s, world.minute) : 0;
+    return out;
+  };
+  world.collide = (x, z, r, out = {}, y = undefined) => {
+    if (hit) return hit.collide(x, z, r, out, y);
+    out.x = x; out.z = z; out.nx = 0; out.nz = 0; out.hits = 0; out.wedged = false; return out;
+  };
+  world.nearestRoad = (x, z, maxR = 400) => road.nearest(x, z, maxR);
+  world.along = road.along;
+  /// Top of the building over a point, true metres, or -Infinity.
+  world.roofAt = (x, z) => (hit ? hit.roof(x, z) : -Infinity);
+  return world;
+}
