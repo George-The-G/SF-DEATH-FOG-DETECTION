@@ -1,5 +1,5 @@
 /* Where cars go: home bases, the way between them, and the shuttle bus loops beside the hill runs. No DOM, no three.js. */
-import { hypot } from '../core/dmath.js';
+import { atan2, hypot } from '../core/dmath.js';
 import { TURN } from './network.js';
 
 const EDGE_ROOM = 13;        // home bases keep this far from the stop lines
@@ -70,10 +70,12 @@ export function createTrips(net, routes) {
     }
     return null;
   }
+  /// Where the run itself begins, a little above the bus stop: { x, z, h }.
+  const startOf = ({ poly: q }, stops) => (q && q.length > 1 ? { x: q[0][0], z: q[0][2], h: atan2(q[1][2] - q[0][2], q[1][0] - q[0][0]) } : stops.find((s) => s.end === 'top'));
   routes.forEach((run, n) => {
     const found = loopFor(run); if (!found) return; const { up, loop } = found, stops = [];
     let gone = 1e9; loop.forEach((r, i) => { const end = i === 0 || i === up.length - 1; if (end || (gone > 320 && roomy(r) && !(i < up.length && i > up.length - 3) && i < loop.length - 2)) { const s = Math.min(roadLen[r] - 9, roadLen[r] * 0.5 + 8), k = lanesOf(r) - 1; net.lanePose(r, k, s, P, g.edgeHalfW[r >> 1] + 1.2); stops.push({ line: lines.length, i, road: r, s, x: P.x, y: P.y, z: P.z, h: P.h, end: i === 0 ? 'low' : end ? 'top' : '' }); gone = 0; } gone += roadLen[r]; });
-    lines.push({ id: run.id ?? String(n), route: n, loop, stops, len: loop.reduce((a, r) => a + roadLen[r] + 18, 0) });
+    lines.push({ id: run.id ?? String(n), route: n, start: startOf(run, stops), loop, stops, len: loop.reduce((a, r) => a + roadLen[r] + 18, 0) });
   });
 
   net.setWide(lines.flatMap((l) => l.loop.map((r, i) => r * nRoads + l.loop[(i + 1) % l.loop.length])));

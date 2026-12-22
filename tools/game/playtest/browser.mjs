@@ -99,7 +99,7 @@ async function session(browser, origin, size) {
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /^game:/.test(m.text()))) errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push('page: ' + String(e.stack || e).slice(0, 400)));
   page.on('response', async (r) => { const u = new URL(r.url()); if (r.status() >= 400) errors.push(`${r.status()} ${u.pathname}`); else if (u.origin === origin && !u.pathname.startsWith('/__')) bytes[u.pathname] = (await r.body().catch(() => '')).length; });
-  const t0 = Date.now(); await page.goto(`${origin}/game.html?test=1&seed=7${extra ? '&' + extra : ''}`);
+  const t0 = Date.now(); await page.goto(`${origin}/game.html?test=1&menu=modes&seed=7${extra ? '&' + extra : ''}`);
   const S = { size, errors, rides: [] };
   try { await page.waitForFunction(() => window.__game?.ready, null, { timeout: 120000 }); }
   catch { S.fail = await page.locator('#loaderr').textContent({ timeout: 1000 }).catch(() => 'no test hook'); await page.screenshot({ path: join(out, `${size}-fail.png`) }); await ctx.close(); return S; }

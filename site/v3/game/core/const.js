@@ -36,6 +36,7 @@ export const EV = Object.freeze({
   GATE: 'gate',             // drift gate scored: a = points, b = chain
   GATE_MISS: 'gate_miss',   // a = length of the chain that broke
   PICKUP: 'pickup', DROPOFF: 'dropoff', // bus modes: a = passengers, b = points
+  BOARD: 'board', ARRIVE: 'arrive', // riding a bus as a passenger: a = index in traffic.lines
 });
 
 /* Ordered events that go through net.send and reach every device at the same tick. */

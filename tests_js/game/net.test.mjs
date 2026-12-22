@@ -87,6 +87,11 @@ const G = city.data.graph, NODE = 4 * 9 + 4, X = G.nodeX[NODE], Z = G.nodeZ[NODE
 /// Put a device's skater in the middle of a junction and wait until its raised hand holds a car.
 async function hold(L, d) { d.game.mode.body.place(X, Z, 0, 0); const h = {}; for (let i = 0; i < 120; i++) { await L.run(0.5); if (d.game.mode.block?.gesture || d.game.mode.body.s.gesture) { d.online.parts.traffic.heldAt(NODE, h); if (h.cars + h.waymos) return h; } } throw new Error('no car came'); }
 
+test('online, going from the open world into a run and back leaves the city the same for everyone', async () => { // the bus needs real streets: open.test.mjs
+  const roam = city.F.modes.find((m) => m.meta.id === 'roam'), L = lab(), a = await L.join('Ann', { mode: roam, drive: rider() }), b = await L.join('Bo'); await L.run(3);
+  assert.equal(b.game.parts.net.peers(b.game.tick, []).length, 1); a.begin(run); await L.run(4); a.begin(roam); await same(L, [a, b]); assert.equal(L.room.stats.resyncs, 0);
+});
+
 test('one player blocks a junction, the other rides through, and both are paid', async () => {
   const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(6); await hold(L, a);
   assert.ok(people(b).some((p) => p.who === a.online.net.player && p.node === NODE), 'Bo sees her there'); b.drive = () => PUSH;
