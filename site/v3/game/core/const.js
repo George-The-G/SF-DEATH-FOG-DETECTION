@@ -15,7 +15,7 @@ export const STREAM = Object.freeze({ TRIPS: 1, LOOKS: 2, NPC: 3, WEATHER: 4, MO
 export const EV = Object.freeze({
   JUMP: 'jump',            // a = take-off speed up (m/s)
   LAND: 'land',            // a = impact (m/s), b = 1 clean, 0 sketchy
-  BAIL: 'bail',            // a = speed
+  BAIL: 'bail',            // a = speed, b = reason: 1 landing, 2 wobble, 3 wall, 4 car
   PUSH: 'push',
   TRICK: 'trick',           // a = trick id, b = points
   COMBO_BANK: 'combo_bank',      // a = points banked, b = multiplier

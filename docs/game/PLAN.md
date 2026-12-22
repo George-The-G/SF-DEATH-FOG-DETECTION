@@ -4,6 +4,8 @@ Purpose: what the beta has today, and the phases and work packages that turn it 
 Status: current
 Last verified: 2026-12-22
 
+**Direction from George, 2026-12-22 11:42 UTC:** fun drift physics are the core of the skating, ahead of ollie tricks. The playable single-player drifting game comes first and multiplayer (phase 4) waits until it works. The integration branch stays playable after every merge. George is away for the window, so an automated playtest thread stands in for his phone try and nothing waits on it.
+
 Read [CONTRACTS.md](CONTRACTS.md) before starting a package. Times are UTC on 2026-12-22 (Pacific is 8 hours earlier). Target for the test build: **19:25 UTC, 11:25 AM Pacific**.
 
 ## 1. What the beta has today
@@ -64,7 +66,7 @@ The road build runs in a cloud container in 40 s with the source files now in `/
 
 ### Phase 1: one run that feels good (target 14:15)
 
-**Goal:** open `game.html`, pick the Potrero run, skate from 20th & Kansas to 15th & Rhode Island at life size, land tricks, see a score, restart.
+**Goal:** open `game.html`, pick the Potrero run, drift from 20th & Kansas to 15th & Rhode Island at life size, link slides into a combo, see a score, restart.
 **Done when:**
 - A scripted rider crosses every junction on all six routes with no height step over 0.05 m and no off-road tick.
 - Two runs from one input log end with the same hash.
@@ -75,7 +77,7 @@ The road build runs in a cloud container in 40 s with the source files now in `/
 |---|---|---|---|---|---|
 | P1-A | **Shell and integration.** First PR within 40 minutes: `core/`, loopback events, fixed-tick loop, `game.html`, a stub for every factory so the page boots, the determinism test. Then wires in each package, owns the run and finish flow, publishes the test page. Stays as integrator for all phases. | `game.html`, `main.js`, `core/`, `net/loopback.js`, `modes/freeskate.js`, `modes/run.js`, `tests_js/game/determinism.test.mjs` | nothing | Opus | L |
 | P1-B | **Roads.** New builder that reuses `roadnet.py` functions: fix every row in the roads table, centre lines node to node, lanes, one-way, inferred signals and stops, home bases from buildings, SF-realistic widths checked against building walls, 500 m tiles in a compact format. World queries. | `tools/game/`, `world/`, `data/`, `render/roads.js`, `tests_js/game/world.test.mjs` | nothing | Opus | L |
-| P1-C | **Skating feel.** Rider physics at life size: carve, push, tuck, powerslide, ollie, spin and grab tricks, manual, bail, speed wobble in the wet, trick scoring and combos. Uses a small made-up world until P1-B lands. | `sim/`, `tests_js/game/sim.test.mjs` | contracts only | Opus | L |
+| P1-C | **Skating feel.** Rider physics at life size, built round drifting: easy to start, steerable, linkable slides that earn points and boost. Then carve, push, tuck, ollie, spin and grab tricks, manual, bail, speed wobble in the wet, trick scoring and combos. Uses a small made-up world until P1-B lands. | `sim/`, `tests_js/game/sim.test.mjs` | contracts only | Opus | L |
 | P1-D | **City look.** Night and fog city at street level: terrain, buildings near you in detail and far ones merged, lit windows, street lamps, the existing sky and fog reused, quality levels. | `render/city.js`, `render/sky.js`, `render/fx.js` | contracts only | Sonnet | M |
 | P1-E | **People, vehicles, camera.** Skater, car, Waymo, van and bus models drawn as instances, poses for push, tuck, air, slide, bail, palm and finger. Chase camera and film camera. | `render/entities.js`, `render/models.js`, `render/camera.js` | contracts only | Sonnet | M |
 | P1-F | **Menu, controls, HUD, sound.** Title screen, mode and route pick, touch, keys and gamepad to the input format, speed, score, combo and finish panels, pause, generated wheel, wind and landing sounds. | `ui/`, `audio/`, `tests_js/game/input.test.mjs` | contracts only | Sonnet | M |
@@ -113,7 +115,7 @@ P2-A can start as soon as P1-A's first PR is in, on a made-up grid graph. P2-D r
 
 All three run in parallel. Menu entries come from a list each mode exports, so no one else edits `ui/`.
 
-### Phase 4: multiplayer, tested without the Pi (starts beside phase 2, target 18:15)
+### Phase 4: multiplayer, tested without the Pi (starts once single player works, target 18:15)
 
 **Goal:** 60 simulated players share one session.
 **Done when:**
@@ -153,7 +155,7 @@ The private test page cannot open network connections to other hosts, so multipl
 |---|---|---|
 | Raspberry Pi 5: a way for an agent to run commands on it, or 10 minutes to run the install command himself | Phase 4 end | Multiplayer is tested only with simulated players in a container |
 | How players reach the Pi from outside his home (a tunnel service or router port), and his upload speed | After the window | Local network play only |
-| Which phone he will test on, and a try after phase 1 | About 14:15 UTC, 6:15 AM Pacific | No real frame-rate numbers |
+| Which phone he will test on | When he is back | No real frame-rate numbers; automated playtests stand in |
 | An OK before anything goes to the live site | After the window | The game stays on the private test page |
 
 ## 6. Main risks
