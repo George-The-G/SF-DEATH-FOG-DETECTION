@@ -2,11 +2,11 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-22 17:50 UTC, at cfebc44
+Last verified: 2026-12-22 19:00 UTC, at dd6b10c
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
-**Main goal (George, 2026-12-22):** one city that is both the weather app and a living open world you zoom into with your own skater, where the game modes are activities, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high, end low and roll on momentum, and the bus takes you back up.
+**Main goal (George, 2026-12-22):** one city that is both the weather app and a living open world you zoom into with your own skater, where the game modes are activities, with the real bus runs as its major levels, at production quality. Core rules: gravity first (levels start high, end low and roll on momentum, and the bus takes you back up), and one seamless world (the game plays in the app's own map).
 
 ## 1. Where it stands
 
@@ -18,18 +18,17 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Traffic, Waymos, shuttle buses | landed | tests, up to 1,800 cars |
 | NPC skaters and their bus loop | landed | tests |
 | Blocking | landed | tests |
-| Seven modes: hill run, race, group run, free skate, crazy bus, bus line, film car | landed | scripted players; the six with a finish reach it |
+| Eight modes: hill run, race, group run, free skate, crazy bus, bus line, film car, bumper car | landed | scripted players; the first six with a finish reach it |
 | Menu, touch controls, drift lesson, ranks, goals, sound and music | landed | headless browser; sound has not been listened to by a person |
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
-| Gravity check: a level fails the tests if it ends high or momentum runs out | in the pull request with this update | tests |
-| Bumper car | PR 89, reviewed, waits for George's approval | tests, headless browser |
-| Open world: own skater, modes as activities, stars, bus back up | PR 93, in review; playable on the private game page | tests, scripted browser run at phone and desktop size |
-| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | PR 92, in review, [test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
-| Warnings before flat and uphill stretches | PR 91, in review | see the PR |
+| Gravity check: a level fails the tests if it ends high or momentum runs out | landed | tests |
+| Open world: own skater, modes as activities, stars, bus back up | landed | tests, scripted browser run at phone and desktop size |
+| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back (two 3D scenes until PR 97 merges) | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
+| Warnings before flat and uphill stretches | landed | tests |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
 
-Checked for this update: of 218 game tests, 200 pass and 18 are skipped where the relay's packages are not installed. The reviewer ran all 218 with none skipped before PR 88 merged. The game downloads 9.0 MB at start, against a limit of 12.
+Checked for this update: of 263 tests (game and viewer), 246 pass, none fail and 17 are skipped in a cloud container. The game downloads 9.0 MB at start, against a limit of 12.
 
 ### What became of the road problems
 
@@ -43,23 +42,29 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 
 ## 2. Work now
 
-**Open world with activities.** Your own skater, saved on the device; free roam as the base; modes as places you ride up to; the bus back up. First version in PR 93, in review. Being done now: dropping in from the weather app's city view (PR 92) lands in this same open world. Owned by the thread "Build open world with activities". It agrees the drop-in from the map with the joining thread. Done when a player can drop in, reach an activity on each of the six runs, finish it, ride the bus up and carry on, without going through the menu.
+George tried the joined page on 2026-12-22: closer to what he wants, but the game and the weather app still feel like two things. Two pieces of work follow, with the threads "Join the game and weather app" and "Build open world with activities".
 
-**Join the game and the weather app.** One page, zoom from sky to street and back, runs as levels, the app's own weather on the street. First version in PR 92, in review; it includes PR 89, so that merges first. Owned by the thread "Join the game and weather app", with new files in `site/v3/city/`. It agrees any change to existing files with the integrator. Done when, from the weather app:
+**One 3D world.** The game plays in the app's own map, with the game's level of detail brought into it. First version in PR 97, in review; it includes PR 95 (water, roofs, night lights) and PR 96. Next is the look from above. Done when:
 
-1. Each of the six runs can be found on the map, entered, played to its finish and left, with the map view as it was.
-2. The street shows the wetness, fog and time the app was showing.
-3. The cars seen from above are the ones met on the street.
-4. Without street life switched on, the weather app loads and works as before.
+1. Going down to the street and back up shows no swap: the same buildings, hills, streets, light and fog, with detail added as you get closer.
+2. All six runs and free roam use that one world.
+3. Without street life, the weather app looks, loads and works as before.
+4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work. In a headless browser PR 97 measures 92 MB and 204 MB; a phone is still to be tried.
 
-**Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. PR 92 builds on this.
+**Getting to activities.** You find them on the map and on the street, and travel there. First version in PR 96, in review. Done when:
 
-**Uphill cue.** Players are shown when the route goes over a flat or short uphill stretch, with arrows on the street and a line on screen. PR 91, from the skating thread.
+1. A player can see from the street which way an activity is, and skate or ride there.
+2. The runs already listed at the top of the app are the only list of runs.
+3. One button lists every mode, as a shortcut.
+
+Both touch `site/v3/app.js`, `site/v3/city/` and `site/v3/game/app.js`, so the two threads agree who edits what before starting, and the integrator settles any clash.
+
+Still to try from the last batch (PRs 89 to 93), which was tested in a headless browser with recorded or mock data: speed, heat and memory on a phone, real live weather and buses, and riding the bus online with others in view.
 
 ## 3. Next, in order
 
-1. **George's phone try**, then tuning of drift, controls, difficulty and speed from what he says. This outranks new features.
-2. **More life in the world:** a map or compass on the street, and activities beyond the six runs if George wants them.
+1. **Tuning** of drift, controls, difficulty and speed, from what George says after playing on a phone.
+2. **More life in the world:** activities beyond the six runs, if George wants them.
 3. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
 4. **Pi relay** with real phones on home Wi-Fi.
 5. **Going live**, on George's word only. It needs a check of the weather app's own tests and of load time on the public page.
@@ -78,13 +83,13 @@ Later: players from outside the home network, looks for the rest of the city, be
 
 | What | For |
 |---|---|
-| A phone try, and which phone it is | Tuning; nobody has played it by hand for us yet |
-| Approval of PR 89 | Bumper car, and starting the game inside another page |
+| A try of the joined test page on a phone, and which phone it is | Tuning; nobody has played it by hand for us yet |
+| Whether there should be activities beyond the six runs | What to build next in the world |
 | One command run on the Pi 5: `bash server/relay/install.sh` | Real multiplayer |
 | How players reach the Pi from outside, if they should | Play beyond his home |
 | An OK before anything goes on the live site | Release |
 
-Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so the joining thread should decide whether to use it before anyone merges or closes it.
+Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.
 
 ## 6. Risks
 
