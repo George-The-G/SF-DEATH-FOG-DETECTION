@@ -53,7 +53,7 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 
 **Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. The joining work builds on this.
 
-**Uphill cue.** Players are shown when the route goes over a flat or short uphill stretch. With the skating thread.
+**Uphill cue.** Players are shown when the route goes over a flat or short uphill stretch, with arrows on the street and a line on screen. PR 91, from the skating thread.
 
 ## 3. Next, in order
 

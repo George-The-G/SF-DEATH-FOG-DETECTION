@@ -10,7 +10,7 @@ Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [
 
 **(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill.
 
-- Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. That cue is not built yet; it is with the skating thread.
+- Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. PR 91 adds it: arrows on the street and a line on screen.
 - A new level fails the tests if it does not start high and end low, or if a rider's momentum runs out on the way.
 - When choosing between two streets for a new level, take the one that keeps falling.
 
@@ -20,6 +20,8 @@ Four of today's six levels roll all the way. In a worked-out best case (tucked, 
 |---|---|---|
 | 12th and 11th Ave | Rockridge Drive, 190 m after the start | 6 m over 105 m, after a drop of only 4 m |
 | 14th Ave | 14th Avenue, at 365 m and again at 620 m | 7 m and 8 m |
+
+The skating thread measured the same with the game's real rider, without boost or drifts: about 110 m of pushing on Rockridge Drive, and about 70 m and 75 m on 14th Ave. The last 290 m of both runs also rises about 3 m and is mostly pushed at that pace. The short climb further down 12th and 11th Ave (4.9 m up, at 945 m) is ridden over on momentum, which is the feel to aim for.
 
 Both stay as they are **(G)**: they follow the real runs, the player sees the climb coming, and the skater pushes over it. New levels do not get this exception.
 
