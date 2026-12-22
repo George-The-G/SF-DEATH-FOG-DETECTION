@@ -28,7 +28,10 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
       set(n.time, left != null ? formatTime(left) : s.timeMs == null ? '' : formatTime(s.timeMs));
       n.time.classList.toggle('low', left != null && left < 10000);
-      n.wrong.hidden = !s.wrongWay;
+      // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
+      const wobble = s.wobble > 0.4;
+      n.wrong.hidden = !wobble && !s.wrongWay;
+      if (!n.wrong.hidden) set(n.wrong, wobble ? 'WOBBLE! Slow down' : 'WRONG WAY');
       set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
@@ -40,7 +43,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     /* type is an EV name from core/const.js */
     event(type, a, b) {
       const pts = (v) => Math.round(v).toLocaleString('en-US');
-      if (type === 'bail') toast('BAIL', 'bad');
+      if (type === 'bail') toast({ 2: 'SPEED WOBBLE', 3: 'WALL', 4: 'CAR' }[b] || 'BAIL', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`LOST ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`BLOCK +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');

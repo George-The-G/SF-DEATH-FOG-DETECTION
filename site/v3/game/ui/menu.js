@@ -3,7 +3,7 @@ const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
   ['Steer', 'A D or arrows', 'Left stick', 'Left thumb'], ['Push / brake', 'W / S', 'Triggers or stick', 'Stick up / down'],
-  ['Ollie', 'Space', 'A', 'JUMP'], ['Spin trick', 'J', 'X', 'TRICK'], ['Grab', 'K', 'Y', 'GRAB'], ['Powerslide', 'L', 'B', 'SLIDE'],
+  ['Ollie (hold, let go)', 'Space', 'A', 'JUMP'], ['Flip in air / manual', 'J', 'X', 'TRICK'], ['Grab (hold)', 'K', 'Y', 'GRAB'], ['Powerslide (hold)', 'L', 'B', 'SLIDE'],
   ['Boost', 'Shift', 'RB', 'BOOST'], ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
 ];
 
