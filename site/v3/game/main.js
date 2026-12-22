@@ -58,13 +58,18 @@ async function boot() {
   const input = F.createInput({ win, doc, root, isTouch, onPause: () => pause() });
   const hud = F.createHud({ doc, root });
   const menu = F.createMenu({ doc, root, modes, routes: routeInfo, audio, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onRestart: () => start(choice), onQuit: () => title() });
-  const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz'];
-  const keep = (s) => { for (const k of SMOOTH) prev[k] = s[k]; prev.h = s.h; };
+  const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
+  const keep = (s) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
   /* the player between two ticks */
   const between = (s, a) => {
     Object.assign(pose, s); const dx = s.x - prev.x, dz = s.z - prev.z; if (dx * dx + dz * dz > 25) return pose; // respawned: do not sweep across the map
     for (const k of SMOOTH) if (typeof s[k] === 'number') pose[k] = prev[k] + (s[k] - prev[k]) * a;
-    let d = s.h - prev.h; d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); pose.h = prev.h + d * a; return pose;
+    for (const k of TURNS) {
+      if (typeof s[k] !== 'number' || typeof prev[k] !== 'number') continue;
+      let d = s[k] - prev[k]; if (k === 'h' || k === 'yaw') d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
+      if (Math.abs(d) < 0.6) pose[k] = prev[k] + d * a; // a bigger step is a restart, not motion
+    }
+    return pose;
   };
   const tick = () => {
     keep(game.mode.body.s); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
@@ -95,7 +100,7 @@ async function boot() {
   function frame(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
     if (phase === 'play' || phase === 'finish') { alpha = ticker.advance(dt * 1000); pump(); }
-    draw(dt, now / 1000);
+    draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
   function pump() {
@@ -106,7 +111,7 @@ async function boot() {
   function draw(dt, t) {
     entities.begin(); let s = orbit, wet = 0, minute = 1290;
     if (game) {
-      const g = game.mode; s = between(g.body.s, alpha); minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = between(g.body.s, alpha); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((game.tick + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y, s.air);
       drawOne(s); for (const p of g.actors) drawOne(p);

@@ -72,6 +72,7 @@ world.surface(x, z, hx, hz, out) // out: { y, nx, ny, nz, onRoad, edge, s, lat, 
 world.collide(x, z, r, out)      // out: { x, z, nx, nz, hits, wedged }
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
+world.roofAt(x, z)               // top of the building there in true metres above sea level, or -Infinity; for the camera
 world.graph                      // the graph below; render/city.js places street lamps from it
 world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
 ```
@@ -205,7 +206,7 @@ createAudio({ win })                                                // audio/aud
 - `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.
 - `groundAt(x, z)` is true metres. `focus` is `{ x, y, z }` in drawn space.
 - `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, wobble, goal, wrongWay }`, where `combo` is the multiplier, `pot` the points not yet banked and `trick` a display string. `drift` is null or `{ angle, pts, charge, level }`. Leave out what a mode does not use.
-- `result = { title, timeMs, score, bestCombo, tricks, rank, rows: [[label, value]], failed? }`. `failed` is true when a run ended without finishing, so it is not saved as a best. `rows` are extra lines for the finish panel.
+- `result = { title, timeMs, score, bestCombo, tricks, rank, rows: [[label, value]], failed? }`. `failed` is true when a run ended without finishing, so it is not saved as a best. `tricks` is an optional list of `{ name, points }`. `rows` are extra lines for the finish panel.
 - Objects handed over each frame are reused: copy what you keep.
 
 `game.html?test=1` exposes `window.__game` for scripted play: `setInput`, `stepTicks(n)`, `render()`, `autoLoop(on)`, `events`, `log()` and more (see `main.js`). `stepTicks` runs the same tick as normal play.
