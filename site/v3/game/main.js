@@ -11,7 +11,7 @@ import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
 import { createGateView } from './render/gates.js';
-import { drawY, VIEW_EX } from './render/scale.js';
+import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean);
 const base = new URL('../', import.meta.url).href, isTouch = matchMedia('(pointer: coarse)').matches;
@@ -105,6 +105,7 @@ async function boot() {
 
   // @sec: frame
   const vehicle = (p) => p.kind === 'bus' || p.kind === 'car';
+  const mark = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ef2ff, toneMapped: false })); mark.visible = false; scene.add(mark); // over the player in the pack view
   const CREW = 14, m2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2; // the pack view keeps only skaters this near in the picture, so one straggler does not pull it far back
   const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
@@ -129,6 +130,7 @@ async function boot() {
       if (!(s.safeT > 0 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
       mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
       const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
+      mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;

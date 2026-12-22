@@ -77,7 +77,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       for (const o of others) { cx += o.x; cz += o.z; }
       cx /= others.length + 1; cz /= others.length + 1;
       for (const o of others) spread = Math.max(spread, Math.min(40, Math.hypot(o.x - s.x, o.z - s.z)));
-      back += spread * 0.6; up += spread * 0.35;
+      back += spread * 0.35; up += spread * 0.15;
       wantLook.x = (wantLook.x + cx) / 2; wantLook.z = (wantLook.z + cz) / 2;
     }
     if (mode === 'film') yaw = hdg + rig.angle;
