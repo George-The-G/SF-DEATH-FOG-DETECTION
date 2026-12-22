@@ -61,3 +61,12 @@ test('lights fade to black in fog, and near cars keep their light when lights ru
   scene.children[0].material.onBeforeCompile(sh);
   assert.ok(sh.fragmentShader.includes('gl_FragColor.rgb *= exp(') && !sh.fragmentShader.includes('#include <fog_fragment>'));
 });
+
+test('a car parked indoors is not drawn, near or far', { skip }, () => {
+  const ents = collect(), xs = [10, 20, 400, 500];
+  const traffic = { n: 4, view(i, a, o) { o.x = xs[i]; o.y = 0; o.z = 0; o.h = 0; o.kind = 0; o.parked = i % 2 === 1; return o; } };
+  const view = createTrafficView({ THREE, scene: new THREE.Scene(), traffic, entities: ents, quality: 'low' });
+  view.update({ x: 0, z: 0 }, 0);
+  assert.deepEqual(ents.got.map((c) => c.id), [0]);
+  assert.equal(view.stats().points, 1);
+});

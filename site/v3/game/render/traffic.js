@@ -46,6 +46,7 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
       const near2 = level.near * level.near, far2 = level.far * level.far;
       for (let i = 0; i < traffic.n; i++) {
         traffic.view(i, alpha, out);
+        if (out.parked) continue; // indoors between trips: not on the street
         const dx = out.x - fx, dz = out.z - fz, d2 = dx * dx + dz * dz;
         if (!(d2 <= far2)) continue;
         if (d2 > near2) { beyond.push(i); continue; }
