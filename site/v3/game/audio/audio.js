@@ -113,6 +113,12 @@ export function createAudio({ win = window } = {}) {
     event(type, a, b) { if (Object.hasOwn(EVENTS, type)) { const [name, k] = EVENTS[type]; play(name, k?.(a || 0, b || 0)); } },
     play,
     muted: () => muted,
+    setMuted(m) {
+      muted = !!m;
+      try { win.localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* blocked */ }
+      if (out) out.gain.value = muted ? 0 : 0.8;
+      if (muted) { street?.quiet(); music?.stop(); }
+    },
     /* the music setting; muted() silences the music too */
     musicMuted: () => !musicOn,
     setMusicMuted(m) {

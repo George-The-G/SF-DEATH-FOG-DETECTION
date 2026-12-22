@@ -154,3 +154,13 @@ test('the beat adds layers as the combo grows', async () => {
   assert.deepEqual([0, 1, 2, 4, 6, 10].map((c) => levelFor(c, false)), [0, 1, 2, 3, 4, 4]);
   assert.equal(levelFor(0, true), 1);
 });
+
+test('audio has every method the menu and the page call', async () => {
+  const { createAudio } = await import('../../site/v3/game/audio/audio.js');
+  const { readFile } = await import('node:fs/promises');
+  const src = await Promise.all(['ui/menu.js', 'main.js'].map((f) => readFile(new URL(`../../site/v3/game/${f}`, import.meta.url), 'utf8')));
+  const called = new Set(src.join('\n').match(/\baudio\??\.\w+(?=\()/g).map((m) => m.split('.')[1]));
+  const a = createAudio({ win: {} });
+  for (const name of called) assert.equal(typeof a[name], 'function', name);
+  a.setMuted(true); assert.equal(a.muted(), true);
+});
