@@ -1,11 +1,11 @@
 /* On-screen controls: a stick that appears where the left thumb lands, action buttons on the right, pause and respawn on top. */
-const BUTTONS = [['drift', 4, 'DRIFT'], ['boost', 8, 'BOOST'], ['jump', 1, 'OLLIE'], ['trick', 2, 'TRICK'], ['grab', 16, 'GRAB']]; // drift first: the big one under the thumb
+const BUTTONS = [['drift', 4, 'DRIFT'], ['boost', 8, 'BOOST'], ['jump', 1, 'OLLIE'], ['trick', 2, 'TRICK'], ['grab', 16, 'GRAB'], ['horn', 64, 'HORN']]; // drift first: the big one under the thumb
 const RADIUS = 60, DEAD = 0.12;
 
 export function createTouch({ doc, root, state, onPause }) {
   const el = doc.createElement('div'); el.className = 'df-touch'; el.hidden = true;
   el.innerHTML = '<div class="df-stickzone" aria-label="Stick: up to push, down to brake, left and right to steer"><div class="df-stick"><i></i></div></div>' +
-    '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}">${label}</button>`).join('') + '</div>' +
+    '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}"${id === 'horn' ? ' hidden' : ''}>${label}</button>`).join('') + '</div>' +
     '<div class="df-corner"><button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' +
     '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>';
   root.appendChild(el);
@@ -52,7 +52,7 @@ export function createTouch({ doc, root, state, onPause }) {
   const setKind = (k = 'skater') => {
     if (k === kind) return;
     kind = k; release();
-    const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : [];
+    const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : ['horn'];
     for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'HOP' : label; }
   };
   return { show(v, k) { setKind(k); el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };

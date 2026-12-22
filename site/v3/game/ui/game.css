@@ -35,6 +35,12 @@
 .df-tricks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 12px; }
 .df-tricks li { padding: 3px 8px; border-radius: 999px; background: rgba(94, 242, 255, .12); }
 
+/* Start, Again and Main menu stay on screen however long the panel gets */
+.df-menu { scroll-padding-bottom: 130px; }
+.df-foot { position: sticky; bottom: calc(-1 * max(16px, env(safe-area-inset-bottom, 0px))); z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 0 max(16px, env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-1 * max(16px, env(safe-area-inset-bottom, 0px))); background: linear-gradient(rgba(6, 10, 20, 0), rgba(6, 10, 20, .97) 10px); }
+.df-blurb { display: none; margin: 0; color: #cfe0f5; font-size: 13px; }
+@media (min-width: 900px) { .df-panel { width: min(760px, 100%); } }
+
 /* ---------- in-run display */
 .df-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); font-variant-numeric: tabular-nums; }
 .df-progress { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 4px; background: rgba(140, 170, 210, .2); }
@@ -87,10 +93,10 @@
 .df-b.on, .df-small:active { background: rgba(94, 242, 255, .45); }
 .df-b-drift { width: 96px; height: 96px; right: 0; bottom: 0; font-size: 16px; border-color: #5ef2ff; background: rgba(24, 90, 110, .65); }
 .df-b-boost { right: 106px; bottom: 6px; width: 72px; height: 72px; border-color: rgba(255, 190, 80, .85); color: #fff1d6; }
-.df-b-jump, .df-b-trick, .df-b-grab { width: 54px; height: 54px; font-size: 10px; }
+.df-b-jump, .df-b-trick, .df-b-grab, .df-b-horn { width: 54px; height: 54px; font-size: 10px; }
 .df-b-jump { right: 6px; bottom: 108px; }
 .df-b-trick { right: 70px; bottom: 100px; }
-.df-b-grab { right: 134px; bottom: 88px; }
+.df-b-grab, .df-b-horn { right: 134px; bottom: 88px; }
 .df-corner { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
 .df-small { position: static; width: 44px; height: 44px; font-size: 15px; }
 @media (max-height: 460px) { .df-pad { transform: scale(.85); transform-origin: 100% 100%; } .df-score b { font-size: 22px; } .df-goal { font-size: 16px; line-height: 20px; } }
@@ -111,10 +117,13 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch) { visibility: hidden; }
 
 /* phones held sideways: keep Start on the first screen */
 @media (max-height: 460px) {
-  .df-panel { width: min(640px, 100%); gap: 6px; }
+  .df-panel { width: min(760px, 100%); gap: 6px; }
   .df-logo { font-size: 34px; }
   .df-menu[data-screen="title"] .df-tag, .df-card span { display: none; }
   .df-panel h2 { margin: 0; }
+  .df-blurb { display: block; }
+  .df-foot { flex-direction: row; justify-content: center; }
+  .df-foot .df-btn { flex: 1; }
   .df-card { padding: 7px 10px; }
   .df-btn { padding: 8px; min-height: 40px; }
   .df-stat { min-width: 100px; padding: 6px; }
