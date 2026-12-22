@@ -10,7 +10,7 @@ Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [
 
 **(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill.
 
-- Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. PR 91 adds it: arrows on the street and a line on screen.
+- Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. The game shows it with arrows on the street and a line on screen.
 - A new level fails the tests if it does not start high and end low, or if a rider's momentum runs out on the way.
 - When choosing between two streets for a new level, take the one that keeps falling.
 
@@ -54,11 +54,11 @@ Three things make it this game and not another skating game:
 
 A level is a place with its bus line, and it hosts the activities in section 5. Between levels is free roam: any street in the city can be skated or driven.
 
-**Today:** all six runs are playable, picked from a menu on a separate page. **Next:** PR 92 puts them on the weather map, and the open world work makes them places you ride up to.
+**Today:** all six runs are on the weather map and are places you ride up to in the open world.
 
 ### Open world and activities
 
-First version built in PR 93, in review. These choices are ours **(us)**:
+The first version is built. These choices are ours **(us)**:
 
 - **Your skater.** Look, best results, stars and last place are kept on the device only. No accounts.
 - **Free roam first.** The game opens in the city, not on a list of modes.
@@ -70,7 +70,7 @@ First version built in PR 93, in review. These choices are ours **(us)**:
 
 ### From the sky to the street
 
-First version built in PR 92, in review, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
+The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
 
 - The weather app is the one page. Game code loads only when you tap **Street life**.
 - From above, the game's cars, buses and skaters move over the weather map.
@@ -79,7 +79,7 @@ First version built in PR 92, in review, with a [private test page](https://clau
 
 ### Weather on the street
 
-Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20. Inside the weather app (PR 92) the street uses the weather and time the app is showing.
+Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20. Inside the weather app the street uses the weather and time the app is showing.
 
 ## 4. How it should feel
 
@@ -97,7 +97,7 @@ Skaters, cars and buses are close to life size **(us)**. The weather app's older
 
 ## 5. Modes
 
-Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. Until PR 93 merges they are started from a menu instead.
+Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. You start one by riding up to its light.
 
 | Mode | You are | Goal | Status |
 |---|---|---|---|
@@ -108,7 +108,7 @@ Each mode is an activity in the open world, tied to a place where it makes sense
 | Crazy bus | a bus | Take waiting skaters where they ask before time runs out **(G)** | in the build |
 | Bus line | a bus | Drive a stretch of the real 19 or 66 to a tightened version of its timetable **(G)** | in the build |
 | Film car | a car | Keep a skater in the shot for two minutes, close and sideways **(G)** | in the build |
-| Bumper car | a car | Crash through traffic for 90 seconds and chain the hits **(G: chaotic physics)** | reviewed, waiting to merge |
+| Bumper car | a car | Crash through traffic for 90 seconds and chain the hits **(G: chaotic physics)** | in the build |
 
 Hill run also has three goals per hill **(us)**: rank B, a chain of a third of the gates, and eight drifts in one run.
 
@@ -123,7 +123,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 ## 7. The living city
 
 **Traffic (G).** Every car starts and ends at a building, so none pops in or out in view. Cars brake for skaters in intersections, taking longer on wet or steep streets. Densities are None, Low, Medium and High.
-**(us)** High is 1,800 cars, 24% of cars are Waymos, and most live near the levels, so the rest of the city is quiet. Each mode sets its own density, and the open world (PR 93) uses Low; there is no player setting yet.
+**(us)** High is 1,800 cars, 24% of cars are Waymos, and most live near the levels, so the rest of the city is quiet. Each mode sets its own density, and the open world uses Low; there is no player setting yet.
 
 **NPC skaters (G).** They skate down, wait at the stop, board the bus, and leave the game when it reaches the top. There are more in the late afternoon and fewer at night or in the wet.
 **(us)** They appear only on the six levels. George's brief has them at various parts of the city.
@@ -149,11 +149,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
-| Your own skater, and modes as activities in the open world | first version in review (PR 93) |
 | Things to find beyond the six runs, and a map or compass on the street | not started |
-| Game inside the weather app, levels on the map, live weather on the street | first version in review (PR 92) |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
-| Player rides the bus back up | in review (PR 93) |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
 | Relay on the Pi | tested in a cloud container only |
