@@ -216,3 +216,17 @@ test('the camera is never left inside a building, however the rider meets the wa
   }
   assert.equal(worst, 0);
 });
+
+test('skid marks of a long vehicle lie on the slope, and ignore a different deck', { skip }, () => {
+  const grade = 0.2, run = (groundAt) => {
+    const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt });
+    for (let i = 0; i < 20; i++) { const x = i * 0.3; ents.begin(); ents.vehicle({ id: 1, x, y: -grade * x, z: 0, h: 0, yaw: 0.5, slide: 0.5, speed: 12, kind: KIND.BUS }); ents.end(1 / 60); }
+    const g = ents.group.children.find((m) => m.name === 'skids').geometry;
+    return { at: g.attributes.position.array, n: g.drawRange.count };
+  };
+  const on = run((x) => -grade * x);
+  assert.ok(on.n > 0);
+  for (let i = 0; i < on.n; i++) assert.ok(Math.abs(on.at[i * 3 + 1] - drawY(-grade * on.at[i * 3]) - 0.06) < 0.15, 'mark on the road');
+  const under = run(() => -40); // the answer is for a street far below the bridge
+  for (let i = 0; i < under.n; i++) assert.ok(under.at[i * 3 + 1] > -3, 'mark stays near the vehicle');
+});
