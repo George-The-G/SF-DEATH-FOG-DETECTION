@@ -1,0 +1,126 @@
+/* Touch, keyboard and gamepad to the input format of docs/game/CONTRACTS.md section 5: one {steer, thr, btn} per tick.
+   createInputState() has no DOM and is tested by tests_js/game/input.test.mjs; createInput() wires it to the page. */
+import { createTouch } from './touch.js';
+
+export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 };
+export const MAX = 127;
+/** Digital steering moves this far per tick toward full lock, so a key tap is a small correction. */
+export const KEY_STEER_STEP = 16;
+const PAD_DEAD = 0.15;
+
+/** KeyboardEvent.code to action. Physical positions, so WASD works on any layout. Drifting (SLIDE) is the main action, so it gets Space, A and RB. */
+export const KEYS = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  Space: BTN.SLIDE, KeyX: BTN.SLIDE, KeyJ: BTN.JUMP, KeyK: BTN.TRICK, KeyL: BTN.GRAB, ShiftLeft: BTN.BOOST, ShiftRight: BTN.BOOST,
+  KeyR: BTN.RESPAWN, KeyH: BTN.HORN,
+};
+export const PAUSE_KEYS = ['Escape', 'KeyP'];
+/** Standard-mapping gamepad button index to bit. 6 and 7 are the analog triggers, 9 pauses. */
+export const PAD_BUTTONS = { 0: BTN.SLIDE, 1: BTN.JUMP, 2: BTN.TRICK, 3: BTN.GRAB, 4: BTN.BOOST, 5: BTN.SLIDE, 8: BTN.RESPAWN, 10: BTN.HORN };
+
+const clampAxis = (v) => (v > 1 ? 1 : v < -1 ? -1 : v || 0);
+const toInt = (v) => Math.round(clampAxis(v) * MAX) || 0; // || 0 turns -0 into 0
+const dead = (v) => { const a = Math.abs(v || 0); return a <= PAD_DEAD ? 0 : Math.sign(v) * (a - PAD_DEAD) / (1 - PAD_DEAD); };
+const strongest = (...v) => v.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+const pressed = (b) => !!b && (b.pressed || b.value > 0.5);
+
+/** Merge of all input sources. read() is called once per tick; a press shorter than a tick is still reported once. */
+export function createInputState() {
+  const keys = new Set(), touchBtn = new Map();
+  let stickX = 0, stickY = 0, latch = 0, keySteer = 0;
+  let pad = { x: 0, y: 0, btn: 0 }, padPrev = 0, padBlock = 0, padStart = false;
+
+  const keyBits = () => { let m = 0; for (const c of keys) if (typeof KEYS[c] === 'number') m |= KEYS[c]; return m; };
+  const has = (a) => { for (const c of keys) if (KEYS[c] === a) return true; return false; };
+
+  return {
+    /** Returns true when the key is one the game uses. */
+    key(code, down) {
+      const a = KEYS[code]; if (a === undefined) return false;
+      if (down) { if (!keys.has(code) && typeof a === 'number') latch |= a; keys.add(code); } else keys.delete(code);
+      return true;
+    },
+    /** Touch stick, each -1..1, up positive. */
+    stick(x, y) { stickX = clampAxis(x); stickY = clampAxis(y); },
+    /** A touch button held by one pointer; several pointers may hold the same bit. */
+    button(bit, pointerId, down) {
+      if (down) { touchBtn.set(pointerId, bit); latch |= bit; } else touchBtn.delete(pointerId);
+    },
+    /** Feed the current Gamepad (or null). Returns true on the tick Start goes down. */
+    gamepad(gp) {
+      if (!gp) { pad = { x: 0, y: 0, btn: 0 }; padPrev = 0; padBlock = 0; padStart = false; return false; }
+      const b = gp.buttons || [], ax = gp.axes || [];
+      let btn = 0; for (const i in PAD_BUTTONS) if (pressed(b[i])) btn |= PAD_BUTTONS[i];
+      padBlock &= btn; // a button blocked by reset() frees once released
+      latch |= btn & ~padPrev & ~padBlock; padPrev = btn;
+      const trig = (i) => (b[i] ? (b[i].value ?? (b[i].pressed ? 1 : 0)) : 0);
+      const trg = trig(7) - trig(6);
+      const dpad = (p, n) => (pressed(b[p]) ? 1 : 0) - (pressed(b[n]) ? 1 : 0);
+      pad = { x: strongest(dead(ax[0]), dpad(15, 14)), y: strongest(-dead(ax[1]), dpad(12, 13), Math.abs(trg) > 0.05 ? trg : 0), btn: btn & ~padBlock };
+      const start = pressed(b[9]), edge = start && !padStart; padStart = start; return edge;
+    },
+    read() {
+      const kx = (has('right') ? 1 : 0) - (has('left') ? 1 : 0), ky = (has('up') ? 1 : 0) - (has('down') ? 1 : 0);
+      if (!kx) keySteer = 0;
+      else {
+        if (keySteer * kx < 0) keySteer = 0; // reversing starts from centre
+        keySteer = kx > 0 ? Math.min(MAX, keySteer + KEY_STEER_STEP) : Math.max(-MAX, keySteer - KEY_STEER_STEP);
+      }
+      const steer = strongest(keySteer, toInt(stickX), toInt(pad.x));
+      const thr = strongest(ky * MAX, toInt(stickY), toInt(pad.y));
+      let btn = keyBits() | pad.btn | latch; for (const bit of touchBtn.values()) btn |= bit;
+      latch = 0;
+      return { steer, thr, btn };
+    },
+    /** Drop everything held. Pad buttons still down stay ignored until released, so a menu press does not jump. */
+    reset() { keys.clear(); touchBtn.clear(); stickX = stickY = keySteer = latch = 0; padBlock = padPrev; pad = { x: 0, y: 0, btn: 0 }; },
+  };
+}
+
+const firstPad = (win) => {
+  try { for (const g of win.navigator.getGamepads?.() || []) if (g && g.connected !== false) return g; } catch { /* no gamepad API */ }
+  return null;
+};
+
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {} } = {}) {
+  const state = createInputState();
+  let on = false, touch = null;
+  const pause = () => { if (on) onPause(); };
+  const ensureTouch = () => {
+    if (touch) return;
+    touch = createTouch({ doc, root, state, onPause: pause });
+    touch.show(on);
+  };
+  const kd = (e) => {
+    if (!on || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (PAUSE_KEYS.includes(e.code)) { e.preventDefault(); if (!e.repeat) pause(); return; }
+    if (state.key(e.code, true)) e.preventDefault();
+  };
+  const ku = (e) => { state.key(e.code, false); };
+  const blur = () => { state.reset(); touch?.release(); };
+  const hidden = () => { if (doc.hidden) { blur(); pause(); } };
+  const firstTouch = (e) => { if (e.pointerType === 'touch') ensureTouch(); };
+  win.addEventListener('keydown', kd); win.addEventListener('keyup', ku); win.addEventListener('blur', blur);
+  win.addEventListener('pointerdown', firstTouch); doc.addEventListener('visibilitychange', hidden);
+  if (isTouch) ensureTouch();
+
+  return {
+    read() {
+      if (!on) return { steer: 0, thr: 0, btn: 0 };
+      if (state.gamepad(firstPad(win))) pause();
+      return state.read();
+    },
+    show(v) {
+      if (on === !!v) return;
+      on = !!v;
+      if (on) state.gamepad(firstPad(win)); // so reset() knows what is already held
+      blur(); touch?.show(on);
+    },
+    reset: blur,
+    destroy() {
+      win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur);
+      win.removeEventListener('pointerdown', firstTouch); doc.removeEventListener('visibilitychange', hidden);
+      touch?.destroy(); touch = null; on = false;
+    },
+  };
+}
