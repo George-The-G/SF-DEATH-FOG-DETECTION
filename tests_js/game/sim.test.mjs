@@ -134,8 +134,9 @@ test('drift: wiggling on the spot earns a small fraction of drifting down a hill
 });
 test('drift: straight down a street by countersteering, without leaving it', () => {
   const b = start(plane({ grade: 0.1, halfW: 5 }), 12); let off = 0;
-  run(b, 300, (i, s) => { if (!s.onRoad) off++; return { steer: i < 10 ? 127 : -127, thr: 0, btn: BTN.SLIDE }; });
+  run(b, 300, (i, s) => { if (!s.onRoad) off++; return { steer: i < 10 ? 127 : -67, thr: 0, btn: BTN.SLIDE }; });
   assert.equal(off, 0); assert.equal(b.s.state, STATE.SLIDE); assert.ok(b.s.driftPts > 500);
+  const z = b.s.z; run(b, 60, { steer: -127, thr: 0, btn: BTN.SLIDE }); assert.ok(b.s.z < z - 0.8 && slip(b.s) > 12, `full countersteer eases back across: ${z} ${b.s.z}`);
 });
 
 // @sec: air
@@ -243,4 +244,14 @@ test('no banned maths in sim/', () => {
     assert.ok(!/Math\.(?!sqrt|abs|min|max|floor|round|imul)\w+|\*\*|Date|performance|document|window|three/.test(src), f);
   }
   for (const t of TRICKS) if (t) assert.ok(t.name && t.kind);
+});
+
+test('scoring: circling the same crossings pays each corner once, also after a save, a load and a respawn', () => {
+  const at = { node: 0 }, flat = plane(), world = { ...flat, surface: (...a) => Object.assign(flat.surface(...a), { node: at.node }) };
+  let b = createBody(world, 'skater'), corners = 0;
+  const lap = (node) => { at.node = node; const env = { tick: 0, wetMinute: 0, cars: { n: 0 } }; b.place(0, 0, 0, 9); for (let i = 0; i < 85; i++) b.step({ steer: 127, thr: 127, btn: i < 70 ? BTN.SLIDE : 0 }, env, (t, id) => { if (id === T.CORNER) corners++; }); };
+  for (let i = 0; i < 12; i++) lap(i % 3);
+  assert.equal(corners, 3);
+  const saved = b.save(), c = createBody(world, 'skater'); c.load(saved); assert.equal(c.hash(), b.hash()); b = c;
+  lap(1); assert.equal(corners, 3); lap(7); assert.equal(corners, 4);
 });
