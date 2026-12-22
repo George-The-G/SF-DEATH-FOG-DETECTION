@@ -18,13 +18,15 @@ export const DRIFT = {
   vMin: 3, vEnd: 1.6,                         // speed to start, speed where it dies (m/s)
   mid: 0.55, into: 0.35, counter: 0.2, check: 1.3, // angle with the stick centred, what full steer in adds, full counter removes, and the speed check (rad)
   spring: 130, damp: 19,                      // how the angle follows (1/s2, 1/s)
-  turn: 14, turnWet: 9.5,                     // peak sideways pull (m/s2)
-  scrub: 4.6, scrubCheck: 9, wetScrub: 0.55,  // braking at 90 degrees: drifting, speed check; share left when soaked
+  turn: 14, turnWet: 12,                      // peak sideways pull (m/s2)
+  scrub: 4.6, scrubCheck: 9, wetScrub: 0.8,   // braking at 90 degrees: drifting, speed check; share left when soaked
   recover: 0.17, swing: 0.35,                 // share of the angle lost per tick after release, and how much of that goes into your travel
   levels: [0.7, 1.6, 2.8], bursts: [0, 30, 54, 84], burstAcc: 6.5, // charge seconds for each level, ticks of burst, m/s2
   link: 30,                                   // ticks after a drift in which one to the other side counts as a switchback
   minTicks: 25,                               // shorter drifts pay nothing
 };
+
+const SWING = 0.5; // rad each way before two drifts count as a switchback, so wiggling on the spot does not
 
 /** Fields this model keeps on s. */
 export const driftState = () => ({
@@ -44,7 +46,7 @@ export function wantsDrift(input, steer, thr, along, lean, D = DRIFT) {
 }
 
 export function startDrift(s, dir) {
-  s.chain = s.linkT > 0 && dir !== s.slideDir;
+  s.chain = s.linkT > 0 && dir !== s.slideDir && Math.abs(s.driftTurn) > SWING;
   s.slideDir = dir; s.holdT = 0; s.driftPts = 0; s.driftTurn = 0; s.driftNode = false; s.charge = 0; s.chargeLvl = 0; s.linkT = 0;
 }
 
@@ -62,8 +64,7 @@ export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   s.holdT++;
   s.driftTurn += res.turn * DT; if (s.node >= 0) s.driftNode = true;
   if (a > 0.2) {
-    const f = Math.min(a, 1) * along;
-    s.driftPts += f * 0.6;
+    s.driftPts += Math.min(a, 1) * along * along * 0.08; // speed squared: a slow wiggle is worth little
     if (!check) s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * Math.min(1.2, a * 1.35) * (1 + 0.25 * wet) * DT / D.levels[2]);
     s.chargeLvl = s.charge >= 1 ? 3 : s.charge * D.levels[2] >= D.levels[1] ? 2 : s.charge * D.levels[2] >= D.levels[0] ? 1 : 0;
   }
@@ -88,7 +89,7 @@ export function endDrift(s, released, trick, D = DRIFT) {
     const id = s.holdT >= 240 ? T.MONSTER : s.holdT >= 120 ? T.LONG_DRIFT : T.DRIFT;
     trick(id, Math.round(s.driftPts));
     if (s.driftNode && Math.abs(s.driftTurn) > 1) trick(T.CORNER, speedPoints(TRICKS[T.CORNER].pts, s.speed));
-    if (s.chain) trick(T.SWITCHBACK, speedPoints(TRICKS[T.SWITCHBACK].pts, s.speed));
+    if (s.chain && Math.abs(s.driftTurn) > SWING) trick(T.SWITCHBACK, speedPoints(TRICKS[T.SWITCHBACK].pts, s.speed));
     s.linkT = D.link;
   }
   if (released) s.burst = Math.max(s.burst, D.bursts[s.chargeLvl]);

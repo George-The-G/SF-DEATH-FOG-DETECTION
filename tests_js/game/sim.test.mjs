@@ -127,6 +127,11 @@ test('drift: linked drifts score far more than ollie spam, and tapping the butto
   const taps = play((i) => ({ steer: i % 20 < 10 ? 127 : -127, thr: 60, btn: i % 10 < 5 ? BTN.SLIDE : 0 }));
   assert.ok(linked > 5 * ollies, `${linked} ${ollies}`); assert.equal(taps, 0);
 });
+test('drift: wiggling on the spot earns a small fraction of drifting down a hill', () => {
+  const play = (grade, on, gap, thr) => { const b = start(plane({ grade }), 6), sc = createScore(); for (let i = 0; i < 3600; i++) { const k = Math.floor(i / (on + gap)); b.step({ steer: k & 1 ? -127 : 127, thr, btn: i % (on + gap) < on ? BTN.SLIDE : 0 }, {}, sc.on); sc.step(b.s, i); } sc.bank(); return sc.total; };
+  const spot = play(0, 45, 6, 127), hill = play(0.1, 90, 30, 127);
+  assert.ok(spot * 8 < hill, `${spot} ${hill}`);
+});
 test('drift: straight down a street by countersteering, without leaving it', () => {
   const b = start(plane({ grade: 0.1, halfW: 5 }), 12); let off = 0;
   run(b, 300, (i, s) => { if (!s.onRoad) off++; return { steer: i < 10 ? 127 : -127, thr: 0, btn: BTN.SLIDE }; });
