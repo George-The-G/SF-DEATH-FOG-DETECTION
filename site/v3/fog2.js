@@ -347,7 +347,7 @@ const ACC_FS = `precision highp float; varying vec2 vUv; uniform sampler2D uPrev
   void main(){ gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNew, vUv), uW); }`;
 
 const COMP_FS = `
-  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet;
+  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;
   float lin(vec2 uv){ float d = texture2D(uDepthC, uv).r; return -(uNearC * uFarC) / ((uFarC - uNearC) * d - uFarC); }
   void main(){
     vec4 s = texture2D(uScene, vUv), f = texture2D(uFog, vUv);
@@ -364,6 +364,8 @@ const COMP_FS = `
     f *= uMix;
     // from the street at night the volume read as bright blue: greyer and darker there, the same thickness (uStreet is 0 on the weather map)
     f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
+    // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
+    f *= 1. - uGlow * smoothstep(.05, .3, dot(s.rgb, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
     gl_FragColor = vec4(s.rgb * (1. - f.a) + f.rgb, 1.);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
@@ -427,7 +429,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   };
   const quad = (fs, uni, defs) => { const m = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: fs, depthTest: false, depthWrite: false, defines: defs }); const s = new THREE.Scene(), me = new THREE.Mesh(quadGeo, m); me.frustumCulled = false; s.add(me); return s; };
   const marchScene = quad(FOG_FS, U), voxScene = quad(VOX_FS, U), voxMRTScene = quad(VOX_FS, U, { MRT: 1 });
-  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 } };
+  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
   const compScene = quad(COMP_FS, CU);
   const AU = { uPrev: { value: null }, uNew: { value: null }, uW: { value: 1 } };
@@ -929,6 +931,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       }
     }
     if (vox) { lastFogTex = CU.uFog.value; lastFogDepth = nextFogDepth; nextFogDepth = null; lastVP.copy(curVP); }
+    CU.uGlow.value = scene.userData.fogGlow || 0;
     renderer.setRenderTarget(prev); renderer.render(compScene, ortho);
   }
 
