@@ -184,7 +184,7 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 ```
 
 - `signal` is -1 left, 1 right, 0 none. `honk` is true for a driver creeping or running out of patience. `held` cars are the ones stopped at the line by a person.
-- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number.
+- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number. For events it is the sender (`from`). The one exception: `OCCUPY` and `VACATE` may name a skater of the sender's own crew (`npc/pack.js`) as `player`, id `2e6 + 16 * from + k` with `k` 0 to 15; any other `player` is ignored. When a player drops out, the relay vacates them and their crew.
 - Junctions close together act as one box: a person in any of its nodes stops cars at every line into the box.
 - `OCCUPY` alone also makes cars wait, with the same 12 s of patience. A car that can no longer stop on that slope and wetness drives on. Send it about a second before the skater reaches the junction for cars to have a fair chance.
 - 78% of cars live within 600 m of the hill runs, so streets there are busy and the rest of the city is quiet.
@@ -193,7 +193,7 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 
 Players never touch traffic state directly. They change it only through these ordered junction events, so all clients stay equal:
 
-`OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
+`OCCUPY {node}`, `VACATE {node}`, `BLOCK_ON {node, edge}`, `BLOCK_OFF {node}`. The player is always the event's sender, `from`.
 
 `modes/block.js` sends these for every skating player. `PASS {node, at}` is one more ordered event that traffic ignores: its sender rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
 

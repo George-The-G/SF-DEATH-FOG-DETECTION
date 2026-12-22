@@ -4,6 +4,7 @@ import { STREAM, NET } from '../core/const.js';
 
 const GREEN = 170, YELLOW = 30, CLEAR = 20, HALF = GREEN + YELLOW + CLEAR; // tenths of a second
 export const LIGHT = { GREEN: 0, YELLOW: 1, RED: 2 };
+export const CREW_ID = 2e6, CREW = 16; // skaters a player brings along (npc/pack.js) are CREW_ID + CREW * player + k, k under CREW
 export const FREE = 0, OCCUPIED = 1, BLOCKED = 2;
 
 export function createJunctions(net, seed) {
@@ -27,8 +28,9 @@ export function createJunctions(net, seed) {
     /// They left. With a node, only if they are still counted there, so a late message cannot undo a newer one.
     vacate(who, node = -1) { const i = people.findIndex((q) => q.who === who); if (i < 0 || (node >= 0 && people[i].node !== node)) return; const old = people[i].node; people.splice(i, 1); relevel(old); },
     event(e) {
-      const p = e.payload || {}, who = p.player ?? e.from;
-      if (e.type === NET.OCCUPY) J.occupy(who, p.node); else if (e.type === NET.BLOCK_ON) J.occupy(who, p.node, true); else if (e.type === NET.VACATE) J.vacate(who, p.node ?? -1);
+      const p = e.payload || {}, who = e.from; // the sender as the relay stamped it, so nobody can move someone else
+      const k = p.player - CREW_ID - CREW * who, one = Number.isInteger(k) && k >= 0 && k < CREW ? p.player : who; // or one of the sender's own crew, who come and go but never block
+      if (e.type === NET.OCCUPY) J.occupy(one, p.node); else if (e.type === NET.BLOCK_ON) J.occupy(who, p.node, true); else if (e.type === NET.VACATE) J.vacate(one, p.node ?? -1);
       else if (e.type === NET.BLOCK_OFF) { const q = people.find((k) => k.who === who); if (q && (p.node === undefined || q.node === p.node)) { q.mode = OCCUPIED; relevel(q.node); } }
     },
     in: (box) => cars[box] || (cars[box] = []),

@@ -49,11 +49,12 @@ test('a race: everyone waits for the start, drifts down and gets a place that ma
   for (let t = 0; t < 120; t++) g.step(IDLE);
 });
 
-test('a race left alone is lost: all five rivals get to the bottom of every hill and stop there', () => {
+test('a race left alone is lost: the front three get to the bottom of every hill and stop there, and the last two hang back', () => {
   for (const def of sf.routes) {
-    const g = make(race, { id: def.id, density: 0 }); let t = 0; while (t++ < 420 * TICK_HZ && !g.mode.pack.riders.every((r) => r.end)) g.step(BRAKE);
-    for (const r of g.mode.pack.riders) { assert.ok(r.end, `${def.id}: ${r.name} stopped at ${Math.round(r.s)} of ${Math.round(g.route.length)} m`); assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); }
-    if (!g.mode.done) assert.equal(g.mode.status.goal, '6th of 6'); for (let k = 0; k < 600; k++) g.step(IDLE); for (const s of g.mode.actors) assert.ok(s.speed < 0.5, 'rolling on past the finish');
+    const g = make(race, { id: def.id, density: 0 }); const front = g.mode.pack.riders.slice(0, 3), back = g.mode.pack.riders.slice(3); let t = 0; while (t++ < 420 * TICK_HZ && !front.every((r) => r.end)) g.step(BRAKE);
+    for (const r of back) { assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); if (!g.mode.done) assert.ok(r.s < Math.max(...front.map((q) => q.s))); }
+    for (const r of front) { assert.ok(r.end, `${def.id}: ${r.name} stopped at ${Math.round(r.s)} of ${Math.round(g.route.length)} m`); assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); }
+    if (!g.mode.done) assert.equal(g.mode.status.goal, '6th of 6'); for (let k = 0; k < 600; k++) g.step(IDLE); for (const r of front) assert.ok(r.body.s.speed < 0.5, 'rolling on past the finish');
   }
 });
 
@@ -78,6 +79,14 @@ test('holding a crossing for the crew pays as they come through', () => {
     g.step(IDLE);
   }
   assert.ok(g.mode.block.stats.let > 0, `nobody let through at ${seen.size} crossings`); assert.ok(g.mode.score.total >= 500);
+});
+
+test('traffic counts each of the crew, and only their own player can move them', () => {
+  const g = make(group), J = g.parts.traffic.junctions, at = (who) => J.people().find((p) => p.who === who)?.node, say = (type, from, player, node) => J.event({ type, from, payload: { node, player } });
+  const seen = new Set(), go = player(g, true); for (let t = 0; t < 30 * TICK_HZ; t++) { g.step(go()); for (const p of J.people()) if (p.who >= PACK_ID) seen.add(p.who); } assert.equal(seen.size, 5, 'cars know about the whole crew');
+  say('OCCUPY', 3, PACK_ID + 16 * 3 + 2, 5); assert.equal(at(PACK_ID + 50), 5); assert.equal(at(3), undefined);
+  say('OCCUPY', 4, PACK_ID + 50, 7); assert.equal(at(PACK_ID + 50), 5); assert.equal(at(4), 7, 'counted as the sender instead'); say('VACATE', 4, PACK_ID + 50, 5); assert.equal(at(PACK_ID + 50), 5);
+  say('OCCUPY', 4, 3, 8); assert.equal(at(3), undefined); say('BLOCK_ON', 3, PACK_ID + 50, 9); assert.equal(at(3), 9, 'crew cannot block'); say('VACATE', 3, PACK_ID + 50, 5); assert.equal(at(PACK_ID + 50), undefined);
 });
 
 test('a tow needs someone close in front, fills the boost and ends in a slingshot', () => {
