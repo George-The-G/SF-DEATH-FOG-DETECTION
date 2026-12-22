@@ -16,7 +16,7 @@ import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the
 import { createGateView } from './render/gates.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
-const FIRST_HILL = 'ggh-orange'; // the twistiest run, so the best first drift
+const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
 /// options, all optional unless marked:
