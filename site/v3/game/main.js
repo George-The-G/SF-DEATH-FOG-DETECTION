@@ -97,7 +97,7 @@ async function boot() {
     game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
-  function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true); audio.resume(); ticker.reset(); last = 0; }
+  function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
   function pause() { if (phase !== 'play') return; phase = 'pause'; input.show(false); input.reset(); audio.suspend(); menu.showPause(); }
   function title() { phase = 'title'; input.show(false); hud.show(false); audio.suspend(); menu.showTitle(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
