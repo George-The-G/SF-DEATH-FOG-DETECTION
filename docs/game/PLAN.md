@@ -6,7 +6,7 @@ Last verified: 2026-12-22 19:00 UTC, at dd6b10c
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
-**Main goal (George, 2026-12-22):** one city that is both the weather app and a living open world you zoom into with your own skater, where the game modes are activities, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high, end low and roll on momentum, and the bus takes you back up.
+**Main goal (George, 2026-12-22):** one city that is both the weather app and a living open world you zoom into with your own skater, where the game modes are activities, with the real bus runs as its major levels, at production quality. Core rules: gravity first (levels start high, end low and roll on momentum, and the bus takes you back up), and one seamless world (the game plays in the app's own map).
 
 ## 1. Where it stands
 
@@ -23,7 +23,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | landed | tests |
 | Open world: own skater, modes as activities, stars, bus back up | landed | tests, scripted browser run at phone and desktop size |
-| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
+| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back (still two 3D scenes) | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
 | Warnings before flat and uphill stretches | landed | tests |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
@@ -42,16 +42,29 @@ Checked for this update: of 263 tests (game and viewer), 246 pass, none fail and
 
 ## 2. Work now
 
-Nothing large is being built. The last batch, PRs 89 to 93, put the open world, the weather app join, bumper car and the uphill warnings on the side branch. They were tested in a headless browser with recorded or mock data. Still to show for them:
+George tried the joined page on 2026-12-22: closer to what he wants, but the game and the weather app still feel like two things. Two pieces of work follow, with the threads "Join the game and weather app" and "Build open world with activities".
 
-- a real phone: speed, heat, memory and feel;
-- real live weather and real live buses, which the test container cannot reach;
-- riding the bus online with other players in view.
+**One 3D world.** The game plays in the app's own map, with the game's level of detail brought into it. Done when:
+
+1. Going down to the street and back up shows no swap: the same buildings, hills, streets, light and fog, with detail added as you get closer.
+2. All six runs and free roam use that one world.
+3. Without street life, the weather app looks, loads and works as before.
+4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work.
+
+**Getting to activities.** You find them on the map and on the street, and travel there. Done when:
+
+1. A player can see from the street which way an activity is, and skate or ride there.
+2. The runs already listed at the top of the app are the only list of runs.
+3. One button lists every mode, as a shortcut.
+
+Both touch `site/v3/app.js`, `site/v3/city/` and `site/v3/game/app.js`, so the two threads agree who edits what before starting, and the integrator settles any clash.
+
+Still to try from the last batch (PRs 89 to 93), which was tested in a headless browser with recorded or mock data: speed, heat and memory on a phone, real live weather and buses, and riding the bus online with others in view.
 
 ## 3. Next, in order
 
-1. **George's phone try**, then tuning of drift, controls, difficulty and speed from what he says. This outranks new features.
-2. **More life in the world:** a map or compass on the street, and activities beyond the six runs if George wants them.
+1. **Tuning** of drift, controls, difficulty and speed, from what George says after playing on a phone.
+2. **More life in the world:** activities beyond the six runs, if George wants them.
 3. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
 4. **Pi relay** with real phones on home Wi-Fi.
 5. **Going live**, on George's word only. It needs a check of the weather app's own tests and of load time on the public page.

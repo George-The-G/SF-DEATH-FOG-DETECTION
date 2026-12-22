@@ -6,7 +6,9 @@ Last verified: 2026-12-22
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
-## 1. Core rule: gravity first
+## 1. Core rules
+
+### Gravity first
 
 **(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill.
 
@@ -24,6 +26,17 @@ Four of today's six levels roll all the way. In a worked-out best case (tucked, 
 The skating thread measured the same with the game's real rider, without boost or drifts: about 110 m of pushing on Rockridge Drive, and about 70 m and 75 m on 14th Ave. The last 290 m of both runs also rises about 3 m and is mostly pushed at that pace. The short climb about 950 m into 12th and 11th Ave (4.9 m up) rolls over at 38 mph, which is the feel to aim for.
 
 Both stay as they are **(G)**: they follow the real runs, the player sees the climb coming, and the skater pushes over it. New levels do not get this exception.
+
+### One seamless world
+
+**(G)** **The game plays in the weather app's own map. The levels and the open world are the same 3D place.** Going from the sky to the street must never feel like loading another world.
+
+- The app's map is the base. The detail made for the game (lit windows, parked cars, trees, wires, crosswalks, fog banks) comes into that map.
+- Extra detail may load as you get close, and things only the game needs may load when you play. The buildings, hills, streets, light and fog you saw from above must still be the ones you land among.
+- **You reach activities by travelling to them.** The map shows where they are, and you skate or ride there. One button that lists every mode is fine as a shortcut, but it is not how the game is meant to be played.
+- No second set of controls for something the app already has. The runs are already listed at the top of the app, so the game must not add another menu for them.
+
+**Today** this is not true yet: the street is a separate 3D scene built from the game's own data, swapped in when you land, and the game brings its own run cards.
 
 ## 2. Vision
 
@@ -64,7 +77,7 @@ The first version is built. These choices are ours **(us)**:
 - **Free roam first.** The game opens in the city, not on a list of modes.
 - **Activities are places, each marked by a light.** At the top of each run: Hill run, Race and Group run. Parked just below: Film car and Bumper car. At the bottom stop: ride the bus up, or drive one (Bus line, Crazy bus). Runs that start together share a place.
 - **Finishing keeps you in the world.** You are back on the street where you ended, facing downhill, in the same running city.
-- **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time, or jump to any hilltop from the pause menu.
+- **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time. The pause menu can also jump to any hilltop, as a shortcut.
 - **Stars.** Each activity on each hill gives 1 star for rank D up to 5 for S, and each hill goal gives 1. Stars unlock jacket and board colors and nothing else.
 - **Low traffic everywhere** in free roam and activities, the setting the hill modes were tuned at.
 
@@ -72,7 +85,7 @@ The first version is built. These choices are ours **(us)**:
 
 The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
 
-- The weather app is the one page. Game code loads only when you tap **Street life**.
+- The weather app is the one page, but the map and the street are still two 3D scenes. Making them one is the current work (section 1). Game code loads only when you tap **Street life**.
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 - The street has the wetness, fog and clock time that the app is showing.
@@ -149,7 +162,9 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
-| Things to find beyond the six runs, and a map or compass on the street | not started |
+| One 3D world for the map and the street | being built; today they are two scenes |
+| Finding your way to activities by travelling | being built; today they are lights near where you land, and cards on the map |
+| Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
