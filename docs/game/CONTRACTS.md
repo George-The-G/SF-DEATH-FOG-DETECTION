@@ -23,10 +23,11 @@ site/v3/game/sim/            rider.js tricks.js vehicle.js score.js  (no DOM, no
 site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, no three.js)
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
+site/v3/game/open/           street.js me.js: the open world's screens, prompts and saved skater (render/places.js draws the markers)
 site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
-site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js
+site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js city.js
 site/v3/game/data/           generated data, written by tools/game/
 server/relay/                relay.mjs room.mjs validate.mjs world.mjs bots.mjs install.sh README.md
 tools/game/                  data builders (Python or Node)
@@ -322,6 +323,39 @@ Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer
 
 **Holding the game in another page.** `createGameApp(options)` in `app.js` gives `{ start, title, pause, resume, stop, dispose, frame, draw, resize, phase, body, game, camera, scene }`; the options are listed at the top of that file. The page calls `frame(now)` itself. Parts that are passed in (`renderer`, `F`, `data`, `world`, `buildings`, `meta`, `session`) are used as they are and never freed by the game. `start` takes a `routeId` or a ready `route` from `makeRoute`. A passed-in `session` has `start({ mode, route })` and `pump(active)` like `net/online.js`, so a city that is already running carries on at street level. `stop()` hides everything and goes silent until the next `start`. With `onExit`, "Main menu" stops the game and calls it.
 
+### The open world
+
+Mode `roam` (`modes/roam.js`) is the base state: your own skater, any street, no clock. Everything else is an activity in the world.
+
+```js
+createActivities({ world, routes, traffic })  // world/activities.js -> [{ id, modeId, name, kind, x, y, z, h, reach, near, route, level, place, line }]
+activitiesAt(list, x, z)                      // what can be joined there: everything at the nearest place in reach
+app.start({ modeId: 'roam', route: spotRoute(x, z, h) })           // land on a street (spotRoute from modes/roam.js)
+app.start({ modeId: 'roam', route, activity: 'race:potrero' })     // go straight into an activity
+mode.board(line); mode.skip(); mode.ride      // roam only: the bus up a hill; ride is 0 on foot, 1 waiting, 2 aboard
+createCitySession({ F, data, world, minute, density, seed })       // net/city.js: one running city, start() and pump() as in net/online.js
+```
+
+- `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one) or `ride` (be a passenger; `modeId` is empty). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
+- An activity started from the street returns to it: finish and pause then offer "Back to the street", which puts the skater where the activity ended, facing downhill. Leaving roam calls `onExit`, or shows the opening screen.
+- Traffic, buses and NPC skaters carry on between games in one city, at Low density unless a session is passed in.
+- `board` takes a bus that is already climbing, so there is seldom a wait. A passenger is not on the street: not drawn, not sent to other players and not in any junction. They get off where the run starts.
+- `board` and `skip` are called by the page, not by inputs. This is allowed because roam has no result and is never replayed.
+- `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
+- `game.html?menu=modes` shows the old list of modes, for tests.
+
 ## 11. Tests
 
 `node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
+
+## 12. The city view (`site/v3/city/`)
+
+The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
+
+- `join.js` runs it all: the cards and pins, taps, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
+- The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
+- Every way down is `start({ modeId: 'roam', route, activity? })`: you land as your own skater, and an activity picked on the map begins on arrival. Pins and cards come from `game/world/activities.js`, one pin per `place`.
+- Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
+- `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
+- `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.
+- `above.js`: traffic, buses and skaters in the viewer's scene. `arrive.js`: the camera between the two.

@@ -300,7 +300,9 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   /* debugging and tests: the buses at simulation time t (epoch s) in replay mode */
   const replayState = (t) => D.map((o) => ({ district: o.d.id, buses: o.rp ? o.rp.active(t).map(([id, tr]) => { const st = tr.step(t); return st ? { id, x: +st.x.toFixed(1), z: +st.z.toFixed(1), est: !!st.est, ghost: !!tr.ghost } : null; }).filter(Boolean) : [] }));
   const debug = () => ({ api: demo ? 'DEMO (no feed address)' : 'set', feedOk, feedErr, lastErr, feedVehicles: feed ? (feed.vehicles || []).length : -1, schedTrips: schN, history: histN.trim() || 'none', districts: D.map((o) => ({ line: o.d.line, buses: o.buses.size, ghosts: o.rp ? o.rp.ghosts.size : -1 })) });
-  return { debug, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
+  /// Close the card and let go of the camera, as the card's own close button does.
+  const unfollow = () => { if (S.b) { S.card.close(); if (S.b) stopFollow(); } };
+  return { debug, unfollow, get following() { return !!S.b; }, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
 }
 
 /* small beta-only selector to try the mock scenarios (only shown when the mock source is in use) */

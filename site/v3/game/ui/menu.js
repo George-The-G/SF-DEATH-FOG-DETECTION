@@ -32,7 +32,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
-  const ordered = [...modes].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const ordered = modes.filter((m) => !m.hidden).sort((a, b) => (a.order || 0) - (b.order || 0));
   let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id, raf = 0, prev = 0;
   let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
 
@@ -47,7 +47,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     return { ...r, note: got };
   }), routeId, 'route');
   const goalList = (list) => `<ul class="df-goals">${list.map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '★' : '☆'} ${esc(g.text)}${g.fresh ? ' <em>New!</em>' : ''}</li>`).join('')}</ul>`;
-  const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b><span>${esc(m.blurb)}</span>${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
+  const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b>${m.blurb ? `<span>${esc(m.blurb)}</span>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
   const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table><tr><th></th><th>Keys</th><th>Gamepad</th><th>Touch</th></tr>' +
     CONTROLS.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + '</table></details>';
 
@@ -68,8 +68,17 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (list.length ? `<h2>Hill</h2><div class="df-cards">${hillCards(list)}</div>` : '') +
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`, focus);
   };
+  let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
+  /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
+  const panel = (p, focus) => {
+    custom = p;
+    open('panel', (p.logo ? '<h1 class="df-logo">DEATH FOG</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
+      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`).join('') +
+      `<div class="df-foot">${(p.buttons || []).map((b) => `<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
+      (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}` : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
+  };
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">Main menu</button><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
     const next = nextRank(r.ranks, r.score || 0);
@@ -84,7 +93,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
       (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>` +
-      '<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button></div>');
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button></div>`);
   };
 
   const acts = {
@@ -96,6 +105,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     audio?.unlock(); audio?.play('ui');
+    if (b.dataset.pick !== undefined) { custom?.onPick?.(b.dataset.pick, b.dataset.id); return; }
+    if (b.dataset.custom !== undefined) { custom?.onButton?.(b.dataset.custom); return; }
     if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
@@ -109,6 +120,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
     else if (screen === 'pause' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.resume(); }
+    else if (screen === 'panel' && custom?.onBack && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); custom.onBack(); }
   };
   win.addEventListener('keydown', key);
 
@@ -133,11 +145,17 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (down & 1) step(1);
     if (down & 2) step(-1);
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && screen === 'pause') acts.resume();
+    if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
 
   return {
-    showTitle: () => title(), showPause: pauseScreen, showFinish: finish, hide,
+    showTitle: () => title(), showPause: pauseScreen, showFinish: finish, showPanel: panel, hide,
+    /// What is being played, for the best scores, when it was not picked on the title screen.
+    select(mode, route) { modeId = mode; routeId = route; },
+    /// What leaving the game is called on the pause and finish panels.
+    setQuit(label) { quitLabel = label; },
+    /// What going again is called on the finish panel.
+    setAgain(label) { againLabel = label; },
     get screen() { return screen; },
     destroy() { hide(); win.removeEventListener('keydown', key); el.remove(); },
   };

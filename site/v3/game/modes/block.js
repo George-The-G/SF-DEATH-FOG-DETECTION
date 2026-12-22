@@ -30,7 +30,7 @@ export const multiplier = (n, waymos) => Math.min(RULE.multMax, 1 + (waymos > 0 
 
 export function createBlock(ctx, p) {
   const { traffic, npc, net, graph, world } = ctx, s = p.body.s, me = net.player || 0, city = traffic.net, J = traffic.junctions;
-  if (!city || !J) return { gesture: 0, stats: { let: 0, passes: 0, points: 0 }, step() {}, fill() {}, save: () => null, load() {}, hash: (h) => h }; // stand-in traffic
+  if (!city || !J) return { gesture: 0, stats: { let: 0, passes: 0, points: 0 }, step() {}, clear() {}, fill() {}, save: () => null, load() {}, hash: (h) => h }; // stand-in traffic
   const { boxOf, inner } = city, arms = new Uint8Array(graph.nNodes);
   for (let e = 0; e < graph.nEdges; e++) if (!inner[e]) { arms[boxOf[graph.edgeA[e]]]++; arms[boxOf[graph.edgeB[e]]]++; }
 
@@ -138,6 +138,8 @@ export function createBlock(ctx, p) {
       const edge = hands(tick, input, node, slow); if (slow) watch(tick);
       tell(node >= 0 ? node : soon(), edge);
     },
+    /// Leave the junction at once: the skater is being taken off the street, for example onto a bus.
+    clear() { if (gesture) lower(toldNode); tell(-1); watched = []; self.fresh = 1; self.box = -1; },
     /// Adds what is being held and what the next skater is worth to a mode's HUD status, when its goal line is free.
     fill(status) {
       if (status.goal && status.goal !== line) return; // the mode has something to say
