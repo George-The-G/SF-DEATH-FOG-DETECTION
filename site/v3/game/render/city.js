@@ -5,7 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
-import { landMap } from '../../city/land.js';
+import { landMap, LAND_CELL } from '../../city/land.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -164,6 +164,17 @@ const BLD_VS = `${HEAD}
   #endif
   float hs(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 paint(float seed, float h){ return uPal[int(fract(seed * 7.77) * 9.99)] * (.55 + .25 * min(1., h / 60.)); }
+  /* the map's one blue, broken up so the far city does not read as a single slab: each block leans to a paint colour and a shade of its own,
+     each building differs a little from its neighbours, and towers stand out lighter. About the same brightness overall. */
+  // 0..1, drifting over half a kilometre: whole neighbourhoods run warmer or cooler
+  float area(vec2 p){ vec2 i = floor(p / 520.), f = smoothstep(0., 1., fract(p / 520.)); return mix(mix(hs(i), hs(i + vec2(1., 0.)), f.x), mix(hs(i + vec2(0., 1.)), hs(i + vec2(1.)), f.x), f.y); }
+  vec3 mapTone(vec3 base, vec2 at, float block, float seed, float h){
+    const vec3 L = vec3(.2126, .7152, .0722);
+    vec3 hue = uPal[int(fract(block * 5.31 + step(.7, seed) * seed) * 9.99)];
+    vec3 c = mix(base, hue * dot(base, L) / max(dot(hue, L), .001), .72);
+    c *= mix(vec3(.88, .98, 1.14), vec3(1.22, 1.0, .8), smoothstep(.3, .7, area(at)));
+    return c * (.66 + .68 * fract(block * 9.17)) * (.88 + .24 * fract(seed * 3.3)) * (1. + .35 * smoothstep(20., 90., h));
+  }
   #else
   attribute vec3 aCol; attribute float aSeed;
   #endif
@@ -182,12 +193,12 @@ const BLD_VS = `${HEAD}
       vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
       n = normalize(mat3(instanceMatrix) * (n / sc));
       float seed = floor(hs(floor(instanceMatrix[3].xz * 4.)) * 1000.) / 1000.;
-      vMapCol = instanceColor; vec3 cc = paint(seed, sc.y);
+      vMapCol = mapTone(instanceColor, instanceMatrix[3].xz, hs(floor(instanceMatrix[3].xz / 110.)), seed, sc.y); vec3 cc = paint(seed, sc.y);
       vTop = sc.y; vUv = vec2((abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x) + seed * 17., p.y * sc.y);
     #elif defined(HOSTED)
       vec4 wp = modelMatrix * vec4(p, 1.);
       float seed = floor(hs(floor(color.rg * 4096.)) * 1000.) / 1000.;
-      vMapCol = color; vec3 cc = paint(seed, aStand.y);
+      vMapCol = mapTone(color, p.xz, seed, seed, aStand.y); vec3 cc = paint(seed, aStand.y); // a large footprint is its own block
       vTop = aStand.y; vUv = vec2(dot(p.xz, vec2(-n.z, n.x)), p.y - aStand.x);
     #elif defined(BOX)
       vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -439,7 +450,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     const m = landMap({ graph, roofAt: world.roofAt, x0: t.x0, z0: t.z0, width, depth });
     landTex = new THREE.DataTexture(m.data, m.nx, m.nz, THREE.RGFormat);
     landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
-    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / width, 1 / depth) };
+    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / (m.nx * LAND_CELL), 1 / (m.nz * LAND_CELL)) };
   }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
