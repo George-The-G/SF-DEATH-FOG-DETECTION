@@ -210,12 +210,15 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
     if ((p.state != null && p.state !== STATE.SLIDE) || Math.abs(p.slide || 0) < 0.25 || (p.speed || 0) < 3 || (p.air || 0) > 0.05) return;
     let t = tracks.get(key);
-    const c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.06, fresh = !t || frame - t.frame > 2;
+    const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
     if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
     t.frame = frame;
     const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : 0x020205;
     for (let w = 0; w < 2; w++) {
       const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
+      // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
+      // body's own height is another deck of a split street or bridge
+      const g = groundAt ? groundAt(x, z) : p.y, y = drawY(Math.abs(g - p.y) < 2.5 ? g : p.y) + 0.06;
       const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]);
       if (!fresh && gap < 0.25) continue;                       // wait until there is something to draw
       if (!fresh && gap < 4) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
