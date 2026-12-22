@@ -134,7 +134,7 @@ async function boot() {
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s, g.status, game.parts.traffic); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
     sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);
