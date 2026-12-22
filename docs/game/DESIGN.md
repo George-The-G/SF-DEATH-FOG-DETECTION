@@ -36,7 +36,10 @@ Both stay as they are **(G)**: they follow the real runs, the player sees the cl
 - **You reach activities by travelling to them.** The map shows where they are, and you skate or ride there. One button that lists every mode is fine as a shortcut, but it is not how the game is meant to be played.
 - No second set of controls for something the app already has. The runs are already listed at the top of the app, so the game must not add another menu for them.
 
-The first version is in PR 97, in review: one scene and one camera from bird's eye to street, on all six runs, with the app's own list of runs. How it works is in CONTRACTS.md section 12. The look from above is being worked on next. Until PR 97 merges, the side branch still swaps in a separate 3D scene when you land.
+- **(G)** The map itself should reach video game quality over time. Improve and reuse what the app has. Do not build copies or parallel worlds.
+- **(G)** The game is found through the 3D city: pins, places and people. Never a giant play button. The app and the game share one look, Bare view, with its rules in [DESIGN_LANGUAGE.md](../DESIGN_LANGUAGE.md).
+
+**Today:** one scene and one camera from bird's eye to street, on all six runs, with the app's own list of runs. How it works is in CONTRACTS.md section 12.
 
 ## 2. Vision
 
@@ -83,7 +86,7 @@ The first version is built. These choices are ours **(us)**:
 
 ### Finding your way
 
-Built in PR 96, in review. These choices are ours **(us)**:
+These choices are ours **(us)**:
 
 - You pick a destination on the map from above. Arrows on the road and a tall light then lead you there.
 - The way there avoids climbing: one metre up counts as 80 m of street. Hills above you are reached by bus, also across town.
@@ -93,14 +96,18 @@ Built in PR 96, in review. These choices are ours **(us)**:
 
 The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
 
-- The weather app is the one page, and with PR 97 the map and the street are one 3D scene (section 1). Game code loads only when you tap **Street life**.
+- The weather app is the one page, and the map and the street are one 3D scene (section 1). Game code loads only when you tap **Street life**.
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
-- The street has the wetness, fog and clock time that the app is showing.
 
 ### Weather on the street
 
-Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20. Inside the weather app the street uses the weather and time the app is showing.
+**(G)** The real weather in the map is also in the game world, and so is the current time of day.
+
+- The street has the map's own fog banks, wind, clouds and rain, and its time of day. Built and on the test page; its pull request comes next. The merged version already takes wetness, fog and time from the app, with a plainer fog.
+- When the map plays back a past night, the street follows it **(us)**.
+
+Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20.
 
 ## 4. How it should feel
 
@@ -170,8 +177,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
-| One 3D world for the map and the street | first version in review (PR 97) |
-| Finding your way to activities by travelling | first version in review (PR 96) |
+| The map's full weather on the street | built, pull request next |
 | Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | NPC skaters around the city | on the six levels only |

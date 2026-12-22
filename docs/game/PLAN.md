@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-22 19:00 UTC, at dd6b10c
+Last verified: 2026-12-22 23:20 UTC, at 0525b99
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -23,12 +23,16 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | landed | tests |
 | Open world: own skater, modes as activities, stars, bus back up | landed | tests, scripted browser run at phone and desktop size |
-| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back (two 3D scenes until PR 97 merges) | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
+| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
 | Warnings before flat and uphill stretches | landed | tests |
+| One 3D world: the game plays in the app's own map, no swap on the way down | landed | headless browser at phone size |
+| Runs picked only at the top of the app; arrows and a light guide you to activities | landed | headless browser at phone size |
+| City look from above: night lights, water, roofs, tone by block and neighbourhood | landed | stills at phone size, day and night |
+| Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
 
-Checked for this update: of 263 tests (game and viewer), 246 pass, none fail and 17 are skipped in a cloud container. The game downloads 9.0 MB at start, against a limit of 12.
+Checked for this update: of 270 tests (game and viewer), 253 pass, none fail and 17 are skipped in a cloud container. The game downloads 9.0 MB at start, against a limit of 12.
 
 ### What became of the road problems
 
@@ -42,24 +46,11 @@ Checked for this update: of 263 tests (game and viewer), 246 pass, none fail and
 
 ## 2. Work now
 
-George tried the joined page on 2026-12-22: closer to what he wants, but the game and the weather app still feel like two things. Two pieces of work follow, with the threads "Join the game and weather app" and "Build open world with activities".
+**Real weather and time of day on the street.** The street gets the map's own fog banks, wind, clouds and rain, and its time of day, also when the map plays a past night. Built and on the test page, with the thread "Join the game and weather app". Done when its pull request is reviewed and merged, and a clear day, a rainy day and a fog night look the same from above and on the street.
 
-**One 3D world.** The game plays in the app's own map, with the game's level of detail brought into it. First version in PR 97, in review; it includes PR 95 (water, roofs, night lights) and PR 96. Next is the look from above. Done when:
+**The look of the map.** George wants the real-time map itself to reach video game quality over time, by improving what the app has. With the thread "Make the live map look like a game".
 
-1. Going down to the street and back up shows no swap: the same buildings, hills, streets, light and fog, with detail added as you get closer.
-2. All six runs and free roam use that one world.
-3. Without street life, the weather app looks, loads and works as before.
-4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work. In a headless browser PR 97 measures 92 MB and 204 MB; a phone is still to be tried.
-
-**Getting to activities.** You find them on the map and on the street, and travel there. First version in PR 96, in review. Done when:
-
-1. A player can see from the street which way an activity is, and skate or ride there.
-2. The runs already listed at the top of the app are the only list of runs.
-3. One button lists every mode, as a shortcut.
-
-Both touch `site/v3/app.js`, `site/v3/city/` and `site/v3/game/app.js`, so the two threads agree who edits what before starting, and the integrator settles any clash.
-
-Still to try from the last batch (PRs 89 to 93), which was tested in a headless browser with recorded or mock data: speed, heat and memory on a phone, real live weather and buses, and riding the bus online with others in view.
+Not tried yet, for everything above: a real phone (speed, heat, memory, reading the lettering over bright fog), real live weather and buses, and riding the bus online with others in view. In a headless browser, JavaScript memory is 92 MB for the weather alone and 204 MB on the street.
 
 ## 3. Next, in order
 
@@ -93,7 +84,7 @@ Outside the game: PR 25, building detail data for the weather app, has been open
 
 ## 6. Risks
 
-- **Phone speed and memory** with the weather app and the game on one page. PR 92 measured 102 MB of JavaScript memory for the weather alone, 177 MB with street life and 216 MB on the street. Only a real phone can show whether that is comfortable.
+- **Phone speed and memory** with the weather app and the game on one page. A headless browser measured 92 MB of JavaScript memory for the weather alone and 204 MB on the street. Graphics memory was not measured. Only a real phone can show whether that is comfortable.
 - **Feel.** Every tuning number comes from scripted riders.
 - **Two kinds of bus** on one map, real and simulated, may confuse people.
 - **Usage limit.** It stalled all work from 16:39 to 17:36 UTC on 2026-12-22.
