@@ -245,3 +245,13 @@ test('no banned maths in sim/', () => {
   }
   for (const t of TRICKS) if (t) assert.ok(t.name && t.kind);
 });
+
+test('scoring: circling the same crossings pays each corner once, also after a save, a load and a respawn', () => {
+  const at = { node: 0 }, flat = plane(), world = { ...flat, surface: (...a) => Object.assign(flat.surface(...a), { node: at.node }) };
+  let b = createBody(world, 'skater'), corners = 0;
+  const lap = (node) => { at.node = node; const env = { tick: 0, wetMinute: 0, cars: { n: 0 } }; b.place(0, 0, 0, 9); for (let i = 0; i < 85; i++) b.step({ steer: 127, thr: 127, btn: i < 70 ? BTN.SLIDE : 0 }, env, (t, id) => { if (id === T.CORNER) corners++; }); };
+  for (let i = 0; i < 12; i++) lap(i % 3);
+  assert.equal(corners, 3);
+  const saved = b.save(), c = createBody(world, 'skater'); c.load(saved); assert.equal(c.hash(), b.hash()); b = c;
+  lap(1); assert.equal(corners, 3); lap(7); assert.equal(corners, 4);
+});

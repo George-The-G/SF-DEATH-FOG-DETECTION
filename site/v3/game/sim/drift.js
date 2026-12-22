@@ -31,12 +31,17 @@ const SWING = 0.5; // rad each way before two drifts count as a switchback, so w
 
 /** Fields this model keeps on s. */
 export const driftState = () => ({
-  slide: 0, slideV: 0, slideDir: 1, holdT: 0, driftPts: 0, driftTurn: 0, driftNode: false, chain: false, linkT: 0,
+  slide: 0, slideV: 0, slideDir: 1, holdT: 0, driftPts: 0, driftTurn: 0, driftNode: 0, chain: false, linkT: 0,
   charge: 0, chargeLvl: 0, burst: 0,
+  // the last crossings that paid a corner drift (node + 1, newest first), so circling a few of them does not pay again; a respawn keeps them
+  paid0: 0, paid1: 0, paid2: 0, paid3: 0, paid4: 0, paid5: 0, paid6: 0, paid7: 0,
 });
+const PAID = ['paid0', 'paid1', 'paid2', 'paid3', 'paid4', 'paid5', 'paid6', 'paid7'];
+const isPaid = (s, id) => { for (let i = 0; i < PAID.length; i++) if (s[PAID[i]] === id) return true; return false; };
+function pay(s, id) { for (let i = PAID.length - 1; i > 0; i--) s[PAID[i]] = s[PAID[i - 1]]; s.paid0 = id; }
 
 export function clearDrift(s) {
-  s.slide = s.slideV = 0; s.holdT = 0; s.driftPts = s.driftTurn = 0; s.driftNode = s.chain = false; s.linkT = 0; s.charge = 0; s.chargeLvl = 0; s.burst = 0;
+  s.slide = s.slideV = 0; s.holdT = 0; s.driftPts = s.driftTurn = 0; s.driftNode = 0; s.chain = false; s.linkT = 0; s.charge = 0; s.chargeLvl = 0; s.burst = 0;
 }
 
 /** Does this tick start a drift? Needs a side: from the stick, or the last lean when pulling back for a speed check. */
@@ -48,7 +53,7 @@ export function wantsDrift(input, steer, thr, along, lean, D = DRIFT) {
 
 export function startDrift(s, dir) {
   s.chain = s.linkT > 0 && dir !== s.slideDir && Math.abs(s.driftTurn) > SWING;
-  s.slideDir = dir; s.holdT = 0; s.driftPts = 0; s.driftTurn = 0; s.driftNode = false; s.charge = 0; s.chargeLvl = 0; s.linkT = 0;
+  s.slideDir = dir; s.holdT = 0; s.driftPts = 0; s.driftTurn = 0; s.driftNode = 0; s.charge = 0; s.chargeLvl = 0; s.linkT = 0;
 }
 
 /** One tick of a held drift. Returns { turn (rad/s), scrub (m/s2) }; the caller moves the body. */
@@ -63,7 +68,7 @@ export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   res.turn = side * Math.min(pull / Math.max(along, 3), 2.6);
   res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet);
   s.holdT++;
-  s.driftTurn += res.turn * DT; if (s.node >= 0) s.driftNode = true;
+  s.driftTurn += res.turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
   if (a > 0.2) {
     s.driftPts += Math.min(a, 1) * along * along * 0.08; // speed squared: a slow wiggle is worth little
     if (!check) s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * Math.min(1.2, a * 1.35) * (1 + 0.25 * wet) * DT / D.levels[2]);
@@ -89,7 +94,7 @@ export function endDrift(s, released, trick, D = DRIFT) {
   if (s.holdT >= D.minTicks) {
     const id = s.holdT >= 240 ? T.MONSTER : s.holdT >= 120 ? T.LONG_DRIFT : T.DRIFT;
     trick(id, Math.round(s.driftPts));
-    if (s.driftNode && Math.abs(s.driftTurn) > CORNER_TURN) trick(T.CORNER, speedPoints(TRICKS[T.CORNER].pts, s.speed));
+    if (s.driftNode && Math.abs(s.driftTurn) > CORNER_TURN) { trick(T.CORNER, speedPoints(TRICKS[T.CORNER].pts, s.speed)); pay(s, s.driftNode); }
     if (s.chain && Math.abs(s.driftTurn) > SWING && s.driftPts >= GOOD_DRIFT) trick(T.SWITCHBACK, speedPoints(TRICKS[T.SWITCHBACK].pts, s.speed));
     s.linkT = D.link;
   }

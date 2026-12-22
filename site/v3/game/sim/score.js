@@ -1,5 +1,5 @@
 /* Trick score and combos. Fed by the events a body emits; integer points only. No DOM, no three.js, deterministic.
-   Combo rules: every landed trick joins the open combo. A drift round a corner or through a drift gate adds 1 to the multiplier (up to 10) every time, so
+   Combo rules: every landed trick joins the open combo. A drift round a corner or through a drift gate adds 1 to the multiplier (up to 10) every time (drift.js will not pay the last 8 crossings again), so
    the multiplier comes from taking a line and not from sliding about. Any other trick adds 1 the first time only. Each repeat is worth
    half the last, except for corner drifts and drifts worth GOOD_DRIFT points or more, which always pay in full. The combo banks after 1.8 s of plain riding
    (4 s after a gate, enough to reach the next one). Drifts under GOOD_DRIFT join a combo but do not restart its clock. Air, drifts and
