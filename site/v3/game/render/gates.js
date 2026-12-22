@@ -15,7 +15,7 @@ export function createGateView({ THREE, scene, groundAt }) {
       let n = 0; const next = g ? g.state.indexOf(0) : -1;
       if (g) for (let i = Math.max(0, next < 0 ? g.n - 2 : next - 2); i < g.n && n < MAX; i++) {
         const dx = g.x[i] - focus.x, dz = g.z[i] - focus.z; if (dx * dx + dz * dz > FAR * FAR) continue;
-        c.setHex(g.state[i] === 1 ? HIT : g.state[i] === 2 ? MISSED : g.gold[i] ? (i === next ? GOLD_NEXT : GOLD_LATER) : i === next ? NEXT : LATER); if (i === next) c.multiplyScalar(0.85 + 0.15 * Math.sin(t * 6));
+        c.setHex(g.state[i] === 1 ? HIT : g.state[i] === 2 ? MISSED : g.gold && g.gold[i] ? (i === next ? GOLD_NEXT : GOLD_LATER) : i === next ? NEXT : LATER); if (i === next) c.multiplyScalar(0.85 + 0.15 * Math.sin(t * 6));
         const cx = Math.cos(g.h[i]), sx = Math.sin(g.h[i]), y = [];
         for (const e of [-1, 1]) {
           const x = g.x[i] - sx * HALF * e, z = g.z[i] + cx * HALF * e, gy = groundAt(x, z); y.push(gy * VIEW_EX);
