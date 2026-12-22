@@ -19,9 +19,13 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
   at.setUsage(THREE.DynamicDrawUsage); col.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', at); geo.setAttribute('color', col); geo.setDrawRange(0, 0);
   const mat = new THREE.PointsMaterial({ size: level.size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+  /* additive light has to fade to black in fog; mixing towards the fog colour would still add that colour (FogExp2, as sky.js uses) */
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#ifdef FOG_EXP2\n  gl_FragColor.rgb *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);\n#endif');
+  };
   const points = new THREE.Points(geo, mat); points.name = 'traffic-far'; points.frustumCulled = false; scene.add(points);
 
-  const poses = [], close = [], out = {};
+  const poses = [], close = [], beyond = [], out = {};
   let nPoints = 0, nModels = 0, fx = 0, fz = 0;
   const byDistance = (a, b) => a.d2 - b.d2;
 
@@ -38,13 +42,13 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
     setQuality(q) { if (LEVELS[q]) { level = LEVELS[q]; mat.size = level.size; } },
     stats: () => ({ models: nModels, points: nPoints }),
     update(focus, alpha) {
-      fx = focus.x; fz = focus.z; nPoints = 0; close.length = 0;
+      fx = focus.x; fz = focus.z; nPoints = 0; close.length = 0; beyond.length = 0;
       const near2 = level.near * level.near, far2 = level.far * level.far;
       for (let i = 0; i < traffic.n; i++) {
         traffic.view(i, alpha, out);
         const dx = out.x - fx, dz = out.z - fz, d2 = dx * dx + dz * dz;
         if (!(d2 <= far2)) continue;
-        if (d2 > near2) { light(out); continue; }
+        if (d2 > near2) { beyond.push(i); continue; }
         const o = poses[close.length] || (poses[close.length] = {}); // reused from frame to frame
         o.x = out.x; o.y = out.y; o.z = out.z; o.h = out.h; o.speed = out.speed; o.braking = out.braking; o.kind = out.kind; o.held = out.held;
         o.id = i; o.d2 = d2; close.push(o);
@@ -55,6 +59,8 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
         for (let i = 0; i < close.length; i++) poses[i] = close[i];
       }
       nModels = Math.min(close.length, level.models);
+      // far lights last, so that when the lights run out it is a distant car that goes without
+      for (let j = 0; j < beyond.length && nPoints < level.points; j++) { traffic.view(beyond[j], alpha, out); light(out); }
       for (let i = 0; i < nModels; i++) entities.vehicle(close[i]);
       geo.setDrawRange(0, nPoints);
       for (const a of [at, col]) { a.clearUpdateRanges(); a.addUpdateRange(0, nPoints * 3); a.needsUpdate = nPoints > 0; }

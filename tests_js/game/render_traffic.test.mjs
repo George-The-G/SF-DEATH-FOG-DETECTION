@@ -46,3 +46,18 @@ test('lights are white coming and red going, and caps hold at 1800 cars', { skip
   view.update({ x: -200, z: 0 }, 0); assert.ok(colour()[1] < 0.3, 'eastbound car east of the player is leaving');
   view.update({ x: 900, z: 0 }, 0); assert.ok(view.stats().points <= LEVELS.low.points);
 });
+
+test('lights fade to black in fog, and near cars keep their light when lights run out', { skip }, () => {
+  const scene = new THREE.Scene();
+  // 600 far cars listed first, then 100 near ones: more than the low level can draw
+  const traffic = { n: 700, view(i, a, o) { o.x = i < 600 ? 300 + (i % 50) : 1 + (i - 600) * 0.5; o.y = 0; o.z = 0; o.h = 0; o.kind = 0; return o; } };
+  const view = createTrafficView({ THREE, scene, traffic, entities: collect(), quality: 'low' });
+  view.update({ x: 0, z: 0 }, 0);
+  const at = scene.children[0].geometry.attributes.position.array;
+  let near = 0; for (let j = 0; j < view.stats().points; j++) if (at[j * 3] < 100) near++;
+  assert.equal(near, 100 - LEVELS.low.models);
+  assert.equal(view.stats().points, LEVELS.low.points);
+  const sh = { fragmentShader: THREE.ShaderLib.points.fragmentShader };
+  scene.children[0].material.onBeforeCompile(sh);
+  assert.ok(sh.fragmentShader.includes('gl_FragColor.rgb *= exp(') && !sh.fragmentShader.includes('#include <fog_fragment>'));
+});

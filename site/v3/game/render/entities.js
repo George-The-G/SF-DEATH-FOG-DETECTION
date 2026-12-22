@@ -332,6 +332,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (p.pitch == null && groundAt) {
       const cx = Math.cos(p.h) * k.len * 0.4, cz = Math.sin(p.h) * k.len * 0.4;
       pitch = Math.atan2(drawY(groundAt(p.x + cx, p.z + cz)) - drawY(groundAt(p.x - cx, p.z - cz)), k.len * 0.8);
+      // groundAt has no height hint, so where streets cross on two levels it can answer for the other one: no street is this steep
+      pitch = Math.max(-0.5, Math.min(0.5, pitch));
     }
     q.setFromEuler(e.set(p.lean || 0, -(p.yaw ?? p.h), pitch, 'YZX'));
     root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
