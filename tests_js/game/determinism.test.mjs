@@ -8,7 +8,7 @@ import { hashArray, HASH0 } from '../../site/v3/game/core/hash.js';
 import { makeSession, sessionHash, mismatch } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createInputLog, cleanInput } from '../../site/v3/game/core/inputlog.js';
-import { createTicker, minuteAt } from '../../site/v3/game/core/clock.js';
+import { createTicker, minuteAt, wetMinute } from '../../site/v3/game/core/clock.js';
 import { createGame } from '../../site/v3/game/core/game.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createLoopback } from '../../site/v3/game/net/loopback.js';
@@ -63,6 +63,9 @@ test('session: checked, hashed, compared', () => {
   assert.equal(mismatch(a, makeSession({ seed: 7, worldId: 'x' })), 'worldId'); assert.notEqual(sessionHash(a), sessionHash(makeSession({ seed: 8, worldId: 'w' })));
   for (const bad of [{ seed: -1 }, { seed: 1.5 }, { density: 4 }, { todStartMin: 1440 }, { todRate: NaN }, { v: 2 }]) assert.throws(() => makeSession(bad));
   const m = makeSession({ todStartMin: 1439, todRate: 60 }); assert.equal(minuteAt(m, 0), 1439); assert.ok(Math.abs(minuteAt(m, 120) - 1) < 1e-9);
+});
+test('wetness minute counts from the start of the file, past midnight too', () => {
+  const s = makeSession({ todStartMin: 1430, todRate: 60 }), w = { wet: { startMin: 1080 } }; assert.equal(wetMinute(w, s, 0), 350); assert.ok(Math.abs(wetMinute(w, s, 1200) - 370) < 1e-9); assert.equal(wetMinute({}, s, 0), 1430);
 });
 test('event queue: tick then seq, whatever the arrival order', () => {
   const q = createEventQueue(), got = []; for (const [seq, tick] of [[3, 20], [1, 10], [2, 10], [0, 30], [2, 10]]) q.push({ seq, tick, payload: {} });

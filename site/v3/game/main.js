@@ -8,6 +8,7 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
+import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
 import { drawY, VIEW_EX } from './render/scale.js';
 
@@ -21,18 +22,23 @@ async function getData(path, as) {
   const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r[as]();
 }
+/* the fog night the streets are wet from: real wetness for both districts, every 10 minutes from 18:00 */
+const NIGHT = { id: '2026-09-20', file: 'replay/2026-09-20/streets_r.u8', frames: 97, cols: 19444, stepMin: 10, startMin: 1080 };
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
 async function boot() {
   const F = await loadParts({ real: list('real'), stub: list('stub') });
   say('Loading the streets');
-  const district = Q.get('district') || 'potrero', realCity = F.from.city === 'real';
-  const [data, routeFile, meta, buildings] = await Promise.all([
+  const district = Q.get('district') || 'all', realCity = F.from.city === 'real';
+  const [data, routeFile, meta, buildings, night] = await Promise.all([
     F.loadWorld({ base, district, onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
-    F.stubRoutes ? { routes: F.stubRoutes } : getData('data/routes.json', 'json'),
+    F.stubRoutes ? { routes: F.stubRoutes } : null,
     optional(getData('data/meta.json', 'json')), realCity ? optional(getData('data/buildings.bin', 'arrayBuffer')) : null,
+    F.stubRoutes ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
-  const world = F.createWorld(data), routes = routeFile.routes.map(makeRoute);
+  const world = F.createWorld(data), routes = (routeFile || data).routes.map(makeRoute);
+  const weatherId = night ? `${NIGHT.id}-${hashBytes(night)}` : 'none';
+  if (night) world.setWet({ data: new Uint8Array(night), frames: NIGHT.frames, cols: NIGHT.cols, stepMin: NIGHT.stepMin, startMin: NIGHT.startMin });
   say('Building the city');
 
   // @sec: renderer and scene
@@ -80,7 +86,7 @@ async function boot() {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = routes.find((r) => r.id === c.routeId) || routes[0];
     if (game) game.dispose(); if (tview) tview.dispose(); choice = { modeId: m.meta.id, routeId: route.id };
     const seed = c.seed !== undefined ? c.seed >>> 0 : Q.has('seed') ? Number(Q.get('seed')) >>> 0 : (Math.random() * 4294967296) >>> 0;
-    const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, density: Math.min(3, Math.max(0, Number(Q.get('density') ?? 2) | 0)), todStartMin: Q.has('tod') ? Number(Q.get('tod')) : 1290 });
+    const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density: Math.min(3, Math.max(0, Number(Q.get('density') ?? 2) | 0)), todStartMin: Q.has('tod') ? Number(Q.get('tod')) : 1290 });
     const parts = { world, graph: data.graph, session, net: createLoopback() };
     parts.traffic = F.createTraffic({ graph: data.graph, session, world }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic });
     parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
@@ -122,7 +128,7 @@ async function boot() {
       cam.update(s, dt, { others: g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
-    sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, minute); fx.update(focus, dt, wet);
+    sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);
     if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
   }
   const loop = (now) => { try { frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
