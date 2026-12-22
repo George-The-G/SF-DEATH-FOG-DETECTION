@@ -5,7 +5,8 @@ import { sin, cos, atan2, wrap, hypot, clamp } from '../core/dmath.js';
 
 const MIN_CLEAR = 8.5;      // shortest street between stop lines that can hold a car
 const BOX_MAX = 48;         // widest group of nodes treated as one junction box
-const LANE_W = 3.3, LANE_MIN = 2.6;
+const LANE_W = 3.3, LANE_MIN = 2.6; // as painted by render/roads.js
+const LANE_WIDE = 4.6;      // plain two-way streets: cars keep right, just inside the parking line, which leaves the middle to skaters
 const STEP = 1.5;           // spacing of points on a curve through a box
 export const TURN = { STRAIGHT: 0, RIGHT: 1, LEFT: 2 };
 
@@ -35,7 +36,7 @@ export function createNetwork(g) {
   for (let e = 0; e < nEdges; e++) {
     let f = g.edgeLanesF[e], b = g.edgeLanesB[e]; const w = 2 * edgeHalfW[e]; closed[e] = g.edgeFlags[e] & 4 ? 1 : 0;
     while (w / (f + b) < LANE_MIN && (f > 1 || b > 1)) { if (f >= b) f--; else b--; } // painted lanes too thin for a car
-    lanesF[e] = f; lanesB[e] = b; laneW[e] = Math.min(LANE_W, w / Math.max(1, f + b));
+    lanesF[e] = f; lanesB[e] = b; laneW[e] = Math.min(f === 1 && b === 1 ? LANE_WIDE : LANE_W, w / Math.max(1, f + b));
   }
   const lanesOf = (r) => (r & 1 ? lanesB[r >> 1] : lanesF[r >> 1]);
   /// Offset of a lane to the right of the centre line, looking along the road. Lane 0 is the leftmost.
@@ -165,7 +166,7 @@ export function createNetwork(g) {
   /// Do two curves come close enough for cars on them to touch?
   function crosses(a, b, wide) {
     const key = b.id * 2 + (wide ? 1 : 0), m = a.hit.get(key); if (m !== undefined) return m;
-    const lim = wide ? 3.7 : 2.7; let hit = false;
+    const lim = wide ? 4.8 : 2.7; let hit = false;
     for (let i = 0; i <= a.n && !hit; i++) for (let j = 0; j <= b.n; j++) { const dx = a.x[i] - b.x[j], dz = a.z[i] - b.z[j]; if (dx * dx + dz * dz < lim * lim) { hit = true; break; } }
     a.hit.set(key, hit); b.hit.set(a.id * 2 + (wide ? 1 : 0), hit); return hit;
   }
