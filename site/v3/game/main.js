@@ -7,7 +7,7 @@ import { makeSession } from './core/session.js';
 import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
-import { SLOW_EVERY, TICK_HZ, EV } from './core/const.js';
+import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
 import { createGateView } from './render/gates.js';
@@ -115,7 +115,6 @@ async function boot() {
   function pump() {
     const s = game.mode.body.s;
     for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); audio.event(e.type, e.a, e.b);
-      if (e.type === EV.GATE) { hud.toast(`GATE +${e.a.toLocaleString('en-US')}${e.b > 1 ? ` × ${e.b}` : ''}`, 'good'); audio.play('charge', Math.min(3, e.b)); } else if (e.type === EV.GATE_MISS) hud.toast('CHAIN LOST', 'bad');
       if (fx.event) fx.event(e.type, e.a, e.b, s); if (testing && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
     if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
   }
