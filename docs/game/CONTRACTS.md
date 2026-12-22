@@ -72,8 +72,11 @@ world.surface(x, z, hx, hz, out) // out: { y, nx, ny, nz, onRoad, edge, s, lat, 
 world.collide(x, z, r, out)      // out: { x, z, nx, nz, hits, wedged }
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
+world.graph                      // the graph below; render/city.js places street lamps from it
+world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
 ```
 
+- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: drawing uses `data/terrain.glb` outside it.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
