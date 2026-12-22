@@ -7,9 +7,10 @@ import { makeSession } from './core/session.js';
 import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
-import { SLOW_EVERY, TICK_HZ } from './core/const.js';
+import { SLOW_EVERY, TICK_HZ, EV } from './core/const.js';
 import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
+import { createGateView } from './render/gates.js';
 import { drawY, VIEW_EX } from './render/scale.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean);
@@ -24,6 +25,7 @@ async function getData(path, as) {
 }
 /* the fog night the streets are wet from: real wetness for both districts, every 10 minutes from 18:00 */
 const NIGHT = { id: '2026-09-20', file: 'replay/2026-09-20/streets_r.u8', frames: 97, cols: 19444, stepMin: 10, startMin: 1080 };
+const FIRST_HILL = 'ggh-orange'; // the twistiest run, so the best first drift
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
 async function boot() {
@@ -37,6 +39,7 @@ async function boot() {
     F.stubRoutes ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   const world = F.createWorld(data), routes = (routeFile || data).routes.map(makeRoute);
+  routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
   const weatherId = night ? `${NIGHT.id}-${hashBytes(night)}` : 'none';
   if (night) world.setWet({ data: new Uint8Array(night), frames: NIGHT.frames, cols: NIGHT.cols, stepMin: NIGHT.stepMin, startMin: NIGHT.startMin });
   say('Building the city');
@@ -52,7 +55,7 @@ async function boot() {
   const city = F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: null }, quality, base });
   const roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base });
   const fx = F.createFx({ THREE, scene, camera, renderer, quality });
-  const entities = F.createEntities({ THREE, scene, groundAt }), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  const entities = F.createEntities({ THREE, scene, groundAt }), gateView = createGateView({ THREE, scene, groundAt }), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
   // @sec: game state
@@ -111,7 +114,9 @@ async function boot() {
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
   function pump() {
     const s = game.mode.body.s;
-    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); audio.event(e.type, e.a, e.b); if (fx.event) fx.event(e.type, e.a, e.b, s); if (testing && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
+    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); audio.event(e.type, e.a, e.b);
+      if (e.type === EV.GATE) { hud.toast(`GATE +${e.a.toLocaleString('en-US')}${e.b > 1 ? ` × ${e.b}` : ''}`, 'good'); audio.play('charge', Math.min(3, e.b)); } else if (e.type === EV.GATE_MISS) hud.toast('CHAIN LOST', 'bad');
+      if (fx.event) fx.event(e.type, e.a, e.b, s); if (testing && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
     if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
   }
   function draw(dt, t) {
@@ -123,7 +128,7 @@ async function boot() {
       drawOne(s); for (const p of g.actors) drawOne(p);
       const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
-      tview.update(focus, a10, dt);
+      tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
       cam.update(s, dt, { others: g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
