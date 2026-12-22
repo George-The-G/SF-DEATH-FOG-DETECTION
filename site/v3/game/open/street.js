@@ -1,8 +1,9 @@
-/* The open world as the player meets it: the opening screen, places to join and what they offer, riding the bus, and your own skater.
+/* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, mode() } from app.js: what a choice does. */
+   go = { roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode() } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
+import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS } from './me.js';
 import { ABOARD } from '../modes/roam.js';
@@ -10,8 +11,10 @@ import { TRICKS } from '../sim/tricks.js';
 import { EV, STATE, KIND } from '../core/const.js';
 
 const SLOW = 7;                    // slower than this you can join in (m/s)
+const LOOK_EVERY = 0.3;            // seconds between looks at the way ahead
 const SAVE_EVERY = 5, CROWD_SEEN = 160; // seconds between saves, and how far away the people at a hilltop are drawn (m)
 const COLORS = { hill: 0xff5ec8, ride: 0x5ef2ff, film: 0xb79bff, bumper: 0xff8a3c };
+const MAIN = new Set(['hill', 'ride']); // the places worth crossing the city for; the parked cars are found beside them
 const CAR = { film: 0x20242c, bumper: 0xff8a3c }, CREW = [0x39c6ff, 0xffc93c, 0x8cf07a], CREW_ID = 4e6, CAR_ID = 5e6; // ids for drawing only, clear of players and NPCs
 
 export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go }) {
@@ -19,14 +22,16 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const ranked = modes.filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id), blurbs = Object.fromEntries(modes.map((m) => [m.id, m.blurb]));
   const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked }), view = createPlaceView({ THREE, scene });
   const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'df-ask'; ask.hidden = true; root.appendChild(ask);
-  let list = [], decor = [], here = [], shown = '', sinceSave = 0, padDown = false, lines = null;
+  const chip = doc.createElement('div'); chip.className = 'df-way'; chip.hidden = true; chip.innerHTML = '<i>▲</i><span><b></b><small></small></span><button type="button" aria-label="Stop guiding me">×</button>';
+  root.appendChild(chip); const [needle, goalName, goalWay] = ['i', 'b', 'small'].map((q) => chip.querySelector(q));
+  let list = [], decor = [], here = [], shown = '', sinceSave = 0, padDown = false, lines = null, places = [], finder = null, goal = '', way = null, sinceLook = 0;
 
   // @sec: places
   /* the list needs the bus lines, which come with the first city */
   function learn(traffic) {
     if (lines === traffic.lines) return; lines = traffic.lines; list = createActivities({ world, routes, traffic });
-    const places = [...new Set(list.map((a) => a.place))].map((id) => list.filter((a) => a.place === id));
-    view.set(places.map((q) => ({ x: q[0].x, y: q[0].y, z: q[0].z, color: COLORS[q[0].kind], text: titleOf(q) })));
+    places = [...new Set(list.map((a) => a.place))].map((id) => list.filter((a) => a.place === id)); finder = null;
+    view.set(places.map((q) => ({ x: q[0].x, y: q[0].y, z: q[0].z, color: COLORS[q[0].kind], text: titleOf(q), big: MAIN.has(q[0].kind) })));
     decor = []; const sf = {};
     places.forEach((q, n) => {
       const a = q[0], c = Math.cos(a.h), s = Math.sin(a.h);
@@ -36,7 +41,33 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
         world.surface(x, z, c, s, sf); decor.push({ skater: { id: CREW_ID + n * 8 + k, color: CREW[k], x, y: sf.y, z, h, yaw: h, speed: 0, vx: 0, vz: 0, air: 0, state: STATE.STOPPED, slide: 0, kick: 0, tuck: 0, crouch: 0 } });
       }
     });
+    if (goal) aim(goal); // a new city: the same place, found again
   }
+
+  // @sec: finding the way
+  /// Be guided to a place (the `place` of an activity), or '' to stop. False when there is no way to it.
+  function aim(id) {
+    const n = places.findIndex((q) => q[0].place === id); goal = ''; way = null; view.setGoal(-1); view.setWay([]); chip.hidden = true; if (n < 0) return false;
+    if (!finder) finder = createWayfinder({ world, buses: busesOf(list, lines) });
+    if (!finder.aim(places[n][0])) return false; goal = id; sinceLook = LOOK_EVERY; view.setGoal(n); return true;
+  }
+  const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  const far = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
+  const slope = (w) => (w.climb > 0 ? `${Math.round(w.climb)} m to climb` : w.down > w.dist * 0.02 ? 'downhill' : 'flat');
+  const busTo = (l) => list.find((a) => a.kind === 'ride' && a.line === l);
+  function guide(s, mode, dt) {
+    if (!goal) return; const q = places.find((p) => p[0].place === goal), on = mode.ride !== 0;
+    if (!on && here.some((a) => a.place === goal)) { hud.toast(titleOf(q), 'good'); aim(''); return; }
+    if ((sinceLook += dt) >= LOOK_EVERY || on) {
+      sinceLook = 0; way = on ? null : finder.from(s.x, s.z); view.setWay(way ? way.points : []);
+      const up = way && way.line >= 0 ? busTo(way.line) : null, stop = up && here.some((a) => a.kind === 'ride');
+      say(goalName, titleOf(q));
+      say(goalWay, on ? `on the ${busNumber(busTo(mode.line).route)} to ${shortName(busTo(mode.line).route.name)}` : !way ? 'no street leads there' : stop ? 'take the bus from here' : up ? `bus stop ${far(way.dist)}, ${slope(way)}` : `${far(way.dist)}, ${slope(way)}`);
+    }
+    chip.hidden = false; const p = way && way.points[Math.min(1, way.points.length - 1)]; needle.hidden = !p;
+    if (p) needle.style.transform = `rotate(${(Math.atan2(p[2] - s.z, p[0] - s.x) - s.h).toFixed(2)}rad)`;
+  }
+  chip.lastElementChild.addEventListener('pointerup', (e) => { e.preventDefault(); aim(''); });
   const hillsOf = (q) => [...new Set(q.map((a) => shortName(a.route.name)))].join(' / ');
   const titleOf = (q) => (q[0].kind === 'hill' ? hillsOf(q) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
 
@@ -46,9 +77,12 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
     if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text);
   }
+  /* at a stop on the way to somewhere: the bus that goes there, without asking which */
+  const nextBus = () => (goal && way && way.line >= 0 && here.some((a) => a.kind === 'ride') ? busTo(way.line) : null);
   function press() {
     if (ask.hidden) return; audio?.unlock(); audio?.play?.('ui'); const m = go.mode();
     if (m && m.ride) { m.skip(); offer(''); return; }
+    const up = nextBus(); if (up) { begin(up); return; }
     const q = here; if (!q.length) return; if (q.length === 1) begin(q[0]); else choose(q);
   }
   const onKey = (e) => { if (e.code === 'KeyE' && !e.repeat && !ask.hidden) { e.preventDefault(); press(); } };
@@ -86,9 +120,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   }
   function pause(focus) {
     offer(''); save();
-    menu.showPanel({ head: 'Paused', tag: summary(), settings: true, sections: [{ title: 'Take a bus to the top of', kind: 'hill', cards: hills() }],
+    const spots = go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
+    menu.showPanel({ head: 'Paused', tag: summary(), settings: true, sections: spots,
       buttons: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'me', label: 'Your skater' }, { id: 'quit', label: go.leaveLabel }],
-      onPick: (_, id) => { menu.hide(); dropAt(id); }, onBack: () => { menu.hide(); go.resume(); },
+      onPick: (_, id) => { menu.hide(); aim(id); go.resume(); }, onBack: () => { menu.hide(); go.resume(); },
       onButton: (id) => { if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else go.resume(); } } }, focus);
   }
   function skater(back, focus) {
@@ -102,10 +137,11 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   // @sec: play
   function save() { const m = go.mode(); if (m && m.ride === 0) me.stand(m.body.s.x, m.body.s.z, m.body.s.h); me.save(); sinceSave = 0; }
   return {
-    me, home, pause, save, learn,
+    me, home, pause, save, learn, aim, titleOf,
+    get goal() { return goal; }, get way() { return way; }, get places() { return places; },
     get list() { return list; },
     find: (id) => list.find((a) => a.id === id),
-    hide() { offer(''); here = []; view.update(false); },
+    hide() { offer(''); chip.hidden = true; here = []; view.update(false); },
     /// A local event from any game; roaming = it came from roam.
     event(type, a, b, roaming) {
       if (type === EV.TRICK && TRICKS[a]?.kind === 'drift') me.add({ drifts: 1 });
@@ -119,12 +155,12 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if (mode) for (const o of decor) { const p = o.vehicle || o.skater; if ((p.x - s.x) ** 2 + (p.z - s.z) ** 2 < CROWD_SEEN * CROWD_SEEN) { if (o.vehicle) entities.vehicle(p); else entities.skater(p); } }
       if (!live) { offer(''); return; }
       if (!mode || mode.ride === 0) { if (s.kind !== 'bus' && s.kind !== 'car') me.add({ metres: s.speed * dt }); }
-      if (!mode) { offer(''); return; }
+      if (!mode) { offer(''); chip.hidden = true; return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();
       if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
-      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; offer(here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
-      pollPad();
+      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(); offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
+      guide(s, mode, dt); pollPad();
     },
-    destroy() { win.removeEventListener('keydown', onKey); ask.remove(); view.dispose(); },
+    destroy() { win.removeEventListener('keydown', onKey); ask.remove(); chip.remove(); view.dispose(); },
   };
 }

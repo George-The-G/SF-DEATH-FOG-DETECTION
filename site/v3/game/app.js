@@ -1,7 +1,8 @@
 /* The game as a part another page can hold: game.html (main.js) and the weather app's city view both start it from here. Importing this file starts nothing.
      const app = await createGameApp({ renderer, canvas, root, base, quality, onExit, ... });
-     app.start({ modeId, routeId | route, seed, activity }); modeId 'roam' is the open world: with activity, the id of one in world/activities.js, that begins at once, on `route` if given, and ends back in the street.
+     app.start({ modeId, routeId | route, seed, activity, goal, street }); modeId 'roam' is the open world: with activity, the id of one in world/activities.js, that begins at once, on `route` if given, and ends back in the street.
      every frame: app.frame(now); then app.stop(), later app.dispose().
+   goal, for 'roam': the `place` of an activity to be guided to ('' for none; left out, the last one stays). street: this game was picked from the open world and ends back in it.
    It never asks for frames itself. Whatever is passed in (renderer, F, data, world, buildings, meta, session) is used as it is and never freed here; what is left out is loaded or made.
    Rendering reads the simulation and never writes it. */
 import * as THREE from 'three';
@@ -93,7 +94,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Back to the city' : 'Main menu', mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
   /* a body between two ticks */
@@ -140,7 +141,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     }
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
-    menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Back to the city' : 'Main menu');
+    if (open && c.goal !== undefined) street.aim(c.goal);
+    menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Map' : 'Main menu');
     menu.setAgain(HILL_MODES.includes(m.meta.id) ? `Take the ${busNumber(route)} back up` : 'Again');
     runFog(open ? nearestRun(route.start) : route);
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
@@ -220,7 +222,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
 
   return {
     start, title, pause, resume, stop, dispose, frame, draw, resize,
-    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; },
+    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,
     /// For scripted play: read(f) takes the controls from f(input) instead of the player, step(n) runs n ticks at once.
     read(f) { readInput = () => f(input); },

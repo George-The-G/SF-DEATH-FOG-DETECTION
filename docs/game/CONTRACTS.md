@@ -23,7 +23,7 @@ site/v3/game/sim/            rider.js tricks.js vehicle.js score.js  (no DOM, no
 site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, no three.js)
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
-site/v3/game/open/           street.js me.js: the open world's screens, prompts and saved skater (render/places.js draws the markers)
+site/v3/game/open/           street.js me.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
 site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
@@ -332,12 +332,17 @@ createActivities({ world, routes, traffic })  // world/activities.js -> [{ id, m
 activitiesAt(list, x, z)                      // what can be joined there: everything at the nearest place in reach
 app.start({ modeId: 'roam', route: spotRoute(x, z, h) })           // land on a street (spotRoute from modes/roam.js)
 app.start({ modeId: 'roam', route, activity: 'race:potrero' })     // go straight into an activity
+app.start({ modeId: 'roam', route, goal: 'top:potrero' })          // be guided to a place (an activity's `place`); '' for none, left out to keep the last one
+app.start({ modeId: 'race', route, street: true })                 // a mode at once, that ends back on the street
+createWayfinder({ world, buses }).aim(q); .from(x, z)              // world/wayfind.js: the way there -> { points, dist, climb, down, line }
 mode.board(line); mode.skip(); mode.ride      // roam only: the bus up a hill; ride is 0 on foot, 1 waiting, 2 aboard
 createCitySession({ F, data, world, minute, density, seed })       // net/city.js: one running city, start() and pump() as in net/online.js
 ```
 
 - `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one) or `ride` (be a passenger; `modeId` is empty). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
 - An activity started from the street returns to it: finish and pause then offer "Back to the street", which puts the skater where the activity ended, facing downhill. Leaving roam calls `onExit`, or shows the opening screen.
+- Finding the way follows the gravity rule: a metre pushed uphill costs as much as 80 m of street, so a hill above you is reached from the nearest bus stop. The way ends at a stop (`line` is the bus to take, also across town) or at the goal. `open/street.js` shows it as arrows on the road, a taller column of light over the goal, and a line at the top with the distance. No simulation reads it.
+- The pause screen no longer jumps to a hilltop. It goes up to the map in the weather app, or lists places to be guided to on `game.html`.
 - Traffic, buses and NPC skaters carry on between games in one city, at Low density unless a session is passed in.
 - `board` takes a bus that is already climbing, so there is seldom a wait. A passenger is not on the street: not drawn, not sent to other players and not in any junction. They get off where the run starts.
 - `board` and `skip` are called by the page, not by inputs. This is allowed because roam has no result and is never replayed.
@@ -352,9 +357,10 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
 
-- `join.js` runs it all: the cards and pins, taps, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
+- `guide.js` is everything you read and tap from above: the bar (Drop in, All modes, off), the pins and the card of a tapped pin. It has no list of runs: the app's route picker is the only place to choose one, and Drop in lands at the top of the chosen run, or in the middle of the map with none. All modes starts a mode at once on that run, as a shortcut for testing. A pin offers Guide me there, from where your skater was left, or Drop in here.
+- `join.js` runs the rest: taps on the map, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
 - The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
-- Every way down is `start({ modeId: 'roam', route, activity? })`: you land as your own skater, and an activity picked on the map begins on arrival. Pins and cards come from `game/world/activities.js`, one pin per `place`.
+- Every way down but All modes is `start({ modeId: 'roam', route, goal? })`: you land as your own skater and travel to what you want to do. Pins come from `game/world/activities.js`, one pin per `place`.
 - Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
 - `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
 - `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.

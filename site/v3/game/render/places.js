@@ -1,8 +1,10 @@
-/* Marks the places where something can be joined: a ring on the ground, a column of light to find it by, and a name when you are near.
-   list = [{ x, y, z, reach, color, text }], y in true metres. Drawn only while update() is given show = true. */
+/* Marks the places where something can be joined: a ring on the ground, a column of light to find it by, and a name once you are in range.
+   The place you are on your way to has a taller column, seen from across the city, and arrows on the road that lead there.
+   list = [{ x, y, z, color, text, big }], y in true metres; big: its name is readable from further away. Drawn only while update() is given show = true. */
 import { drawY } from './scale.js';
 
-const FAR = 700, NEAR = 150, RING = 5, TALL = 60, AT = 14; // column and name draw distance (m), ring radius, column height, and the column is gone once you are this near
+const FAR = 1100, NEAR = 150, NAME = 600, RING = 5, TALL = 60, AT = 14; // draw distance of the columns, of small and of big names (m), ring radius, column height, and the column is gone once you are this near
+const GOAL_TALL = 5, GOAL_WIDE = 1.8, ARROWS = 16, WHITE = 0xf4fbff; // the goal's column against the others, and the most arrows on the road
 
 export function createPlaceView({ THREE, scene }) {
   const ringGeo = new THREE.RingGeometry(RING - 0.5, RING, 40).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, TALL, 8, 1, true).translate(0, TALL / 2, 0);
@@ -10,7 +12,11 @@ export function createPlaceView({ THREE, scene }) {
   beamGeo.setAttribute('color', new THREE.BufferAttribute(shade, 3));
   const look = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false };
   const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.4, side: THREE.DoubleSide, vertexColors: true });
-  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [];
+  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [], goal = -1, way = [];
+  /* an arrow head lying on the road, pointing along +x; long, because it is seen from low down */
+  const arrowGeo = new THREE.BufferGeometry(); arrowGeo.setAttribute('position', new THREE.Float32BufferAttribute([2.4, 0, 0, -1.6, 0, -1.3, -0.5, 0, 0, 2.4, 0, 0, -0.5, 0, 0, -1.6, 0, 1.3], 3));
+  const arrowMat = new THREE.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+  const arrows = new THREE.InstancedMesh(arrowGeo, arrowMat, ARROWS); arrows.frustumCulled = false; arrows.count = 0; group.add(arrows);
   group.visible = false; group.name = 'places'; scene.add(group);
 
   function label(text, color) {
@@ -21,7 +27,8 @@ export function createPlaceView({ THREE, scene }) {
     const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false })); s.userData.w = cv.width / cv.height; return s;
   }
-  function clear() { for (const m of [rings, beams]) if (m) { group.remove(m); m.dispose(); } for (const s of labels) { group.remove(s); s.material.map.dispose(); s.material.dispose(); } rings = beams = null; labels = []; }
+  const paint = () => { if (beams) { places.forEach((p, i) => beams.setColorAt(i, c.setHex(i === goal ? WHITE : p.color))); beams.instanceColor.needsUpdate = true; } };
+  function clear() { goal = -1; way = []; for (const m of [rings, beams]) if (m) { group.remove(m); m.dispose(); } for (const s of labels) { group.remove(s); s.material.map.dispose(); s.material.dispose(); } rings = beams = null; labels = []; }
   return {
     set(list) {
       clear(); places = list; if (!list.length) return;
@@ -29,17 +36,27 @@ export function createPlaceView({ THREE, scene }) {
       for (const m of [rings, beams]) { m.frustumCulled = false; group.add(m); for (let i = 0; i < list.length; i++) m.setColorAt(i, c.setHex(list[i].color)); }
       labels = list.map((p) => { const s = label(p.text, p.color); s.position.set(p.x, drawY(p.y, 4.4), p.z); group.add(s); return s; });
     },
+    /// The place you are on your way to, as its index in the list, or -1.
+    setGoal(i) { if (i !== goal) { goal = i; paint(); } },
+    /// Arrows on the road: [[x, y, z, tx, tz]...] in true metres, t the way to go. Empty for none.
+    setWay(points) { way = points; },
     /// focus is in drawn space, t in seconds.
     update(show, focus, t) {
       group.visible = show && places.length > 0; if (!group.visible) return;
+      arrows.count = Math.min(ARROWS, way.length);
+      for (let i = 0; i < arrows.count; i++) { // each points down the slope to the next one, and a pulse runs along them
+        const p = way[i], q = way[i + 1] || p, y = drawY(p[1], 0.14), flat = Math.hypot(q[0] - p[0], q[2] - p[2]);
+        o.position.set(p[0], y, p[2]); o.rotation.set(0, Math.atan2(-p[4], p[3]), flat > 1 ? Math.atan2(drawY(q[1], 0.14) - y, flat) : 0, 'YZX'); o.scale.setScalar(1 + 0.35 * Math.max(0, Math.sin(t * 5 - i * 0.7))); o.updateMatrix(); arrows.setMatrixAt(i, o.matrix);
+      }
+      arrows.instanceMatrix.needsUpdate = true; o.rotation.set(0, 0, 0, 'XYZ');
       places.forEach((p, i) => {
         const d = Math.hypot(p.x - focus.x, p.z - focus.z), pulse = 1 + 0.06 * Math.sin(t * 3 + i);
         o.position.set(p.x, drawY(p.y, 0.12), p.z); o.scale.setScalar(d < NEAR ? pulse : 0.0001); o.updateMatrix(); rings.setMatrixAt(i, o.matrix);
-        o.scale.set(1, 1, 1).multiplyScalar(d < FAR && d > AT ? 1 : 0.0001); const w = Math.max(1, d / 60); if (d < FAR && d > AT) o.scale.set(w, 1, w); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
-        const h = Math.max(0.7, d * 0.035); labels[i].visible = d < NEAR; labels[i].scale.set(h * labels[i].userData.w, h, 1);
+        const on = i === goal, w = Math.max(1, d / 60) * (on ? GOAL_WIDE : 1); if ((d < FAR || on) && d > AT) o.scale.set(w, on ? GOAL_TALL : 1, w); else o.scale.setScalar(0.0001); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
+        const h = Math.max(0.7, d * 0.035); labels[i].visible = on || d < (p.big ? NAME : NEAR); labels[i].scale.set(h * labels[i].userData.w, h, 1);
       });
       rings.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
     },
-    dispose() { clear(); scene.remove(group); for (const m of [ringGeo, beamGeo, ringMat, beamMat]) m.dispose(); },
+    dispose() { clear(); scene.remove(group); arrows.dispose(); for (const m of [ringGeo, beamGeo, arrowGeo, ringMat, beamMat, arrowMat]) m.dispose(); },
   };
 }
