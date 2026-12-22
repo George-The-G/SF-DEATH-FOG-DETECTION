@@ -171,9 +171,12 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
     const u = m.userData; if (Math.abs(minute - u.wetAt) < WET_EVERY) return false;
     u.wetAt = minute; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = world.wetAt(u.we[i], u.ws[i], minute) * 2.55; w.needsUpdate = true; return true;
   }
-  let started = false, tris = 0;
+  let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
+  const lastAt = { x: 1e9, z: 1e9 };
   function update(focus, minute = world.minute || 0) {
+    if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
+    lastAt.x = focus.x; lastAt.z = focus.z;
     let budget = started ? 1 : 1e9, wets = started ? 2 : 1e9;
     const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
     for (const [d, T] of near) {
@@ -189,7 +192,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
   return {
     group, material: mat, uniforms, update,
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
-    stats() { let draws = 0; tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
+    stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
     dispose() { for (const T of tiles) { drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); },
   };
 }
