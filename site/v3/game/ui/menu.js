@@ -51,8 +51,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
     open('title', '<h1 class="df-logo">DEATH FOG</h1><p class="df-tag">Bomb San Francisco hills before the street dries.</p>' +
       `<h2>Mode</h2><div class="df-cards">${cards(ordered, modeId, 'mode')}</div>` +
+      `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
       (list.length ? `<h2>Hill</h2><div class="df-cards">${cards(list, routeId, 'route')}</div>` : '') +
-      `<button type="button" class="df-btn primary" data-a="start">Start</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`, focus);
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}</div>${controlsTable()}`, focus);
   };
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
     `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">Main menu</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`);
@@ -66,7 +67,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (r.rank != null ? stat('Rank', esc(r.rank)) : '') + (r.rows || []).map(([label, value]) => stat(esc(label), esc(value))).join('') + '</div>' +
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>` +
-      '<button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button>');
+      '<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button></div>');
   };
 
   const acts = {
