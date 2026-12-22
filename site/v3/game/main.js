@@ -62,15 +62,15 @@ async function boot() {
   const audio = F.createAudio({ win }), log = { rec: null };
   let game = null, tview = null, phase = 'title', last = 0, alpha = 0, finishAt = 0, choice = null, frameErr = 0, loopOn = true, readInput = () => input.read();
   const testing = Q.get('test') === '1', seen = [];
-  const prev = {}, pose = {}, focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
+  const prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
   const input = F.createInput({ win, doc, root, isTouch, onPause: () => pause() });
   const hud = F.createHud({ doc, root });
   const menu = F.createMenu({ doc, root, modes, routes: routeInfo, audio, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onRestart: () => start(choice), onQuit: () => title() });
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
-  const keep = (s) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
-  /* the player between two ticks */
-  const between = (s, a) => {
+  const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
+  /* a body between two ticks */
+  const between = (s, a, prev, pose) => {
     Object.assign(pose, s); const dx = s.x - prev.x, dz = s.z - prev.z; if (dx * dx + dz * dz > 25) return pose; // respawned: do not sweep across the map
     for (const k of SMOOTH) if (typeof s[k] === 'number') pose[k] = prev[k] + (s[k] - prev[k]) * a;
     for (const k of TURNS) {
@@ -80,8 +80,9 @@ async function boot() {
     }
     return pose;
   };
+  const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keep(game.mode.body.s); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
+    keepAll(); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
   };
   const ticker = createTicker(tick);
 
@@ -94,7 +95,7 @@ async function boot() {
     parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
     parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
     game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
-    seen.length = 0; keep(game.mode.body.s); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
+    seen.length = 0; keepAll(); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
   function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true); audio.resume(); ticker.reset(); last = 0; }
   function pause() { if (phase !== 'play') return; phase = 'pause'; input.show(false); input.reset(); audio.suspend(); menu.showPause(); }
@@ -104,6 +105,7 @@ async function boot() {
 
   // @sec: frame
   const vehicle = (p) => p.kind === 'bus' || p.kind === 'car';
+  const CREW = 14, m2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2; // the pack view keeps only skaters this near in the picture, so one straggler does not pull it far back
   const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
   function frame(now) {
@@ -121,15 +123,16 @@ async function boot() {
   function draw(dt, t) {
     entities.begin(); let s = orbit, wet = 0, minute = 1290;
     if (game) {
-      const g = game.mode; s = between(g.body.s, alpha); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = between(g.body.s, alpha, prev, pose); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((game.tick + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y, s.air);
-      drawOne(s); for (const p of g.actors) drawOne(p);
+      if (!(s.safeT > 0 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
+      mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
       const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
     sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);
