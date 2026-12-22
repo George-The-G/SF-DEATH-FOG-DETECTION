@@ -176,7 +176,7 @@ function cityHost() {
       if (!LV) return night.fog ? { url: base + night.fog, grid: night.fog_grid, first: 0, every: night.fog_grid.frame_min / night.step_min } : null;
       const k = LV.idx.frame_ranges.findIndex(([a, b]) => f >= a && f < b); return k < 0 ? null : { url: base + LV.idx.fog_files[k] + LV.V, grid: { ...LV.idx.fog_grid, rows: LV.idx.fog_grid.rows[k] }, first: LV.idx.frame_ranges[k][0], every: LV.idx.fog_grid.frame_min / LV.idx.step_min };
     },
-    calm: () => { stopFly(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
+    calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
     keep: () => { flight = null; controls.enabled = false; kept = { pr: renderer.getPixelRatio(), tone: renderer.toneMapping, exp: renderer.toneMappingExposure, auto: renderer.autoClear, col: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha() }; },
     restore: () => { if (kept) { renderer.setRenderTarget(null); renderer.setPixelRatio(kept.pr); renderer.toneMapping = kept.tone; renderer.toneMappingExposure = kept.exp; renderer.autoClear = kept.auto; renderer.setClearColor(kept.col, kept.a); kept = null; } controls.enabled = true; resize(); applyTime(true); invalidate(4); },
   };

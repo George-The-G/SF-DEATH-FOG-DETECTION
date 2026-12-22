@@ -25,8 +25,12 @@ export async function createStreetLife(host, onStep = () => {}) {
   const world = F.createWorld(data); await pause();
   const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0 });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
-  const levels = makeLevels(host.runs(), data.routes, buses), todo = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic }).filter((a) => a.modeId); // riding a bus up starts on the street
-  const places = [...new Set(todo.map((a) => a.place))].map((id) => ({ id, acts: todo.filter((a) => a.place === id) }));
+  const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic }), todo = all.filter((a) => a.modeId); // riding a bus up starts on the street
+  const RANK = { hill: 0, bus: 1, film: 2, bumper: 3 }; // which pin stays when two would cover each other
+  const taken = []; // where the pins on screen are, x and y in turn
+  const places = [...new Set(todo.map((a) => a.place))].map((id) => ({ id, acts: todo.filter((a) => a.place === id) })).sort((a, b) => RANK[a.acts[0].kind] - RANK[b.acts[0].kind]);
+  /* runs that end at the same corner share one bus stop: the bus can be driven down each of them */
+  const stopOf = new Map(all.filter((a) => a.kind === 'ride').map((a) => [a.level, a.place])), actsOf = (L) => todo.filter((a) => a.level === L.id || (a.kind === 'bus' && a.place === stopOf.get(L.id)));
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
@@ -58,7 +62,7 @@ export async function createStreetLife(host, onStep = () => {}) {
   function levelCard(L) {
     feedWeather(); const r = L.route;
     show(`<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, `${esc(L.zone)}. ${Math.round(L.length)} m, ${Math.round(L.drop)} m down${L.bus ? `, ${esc(L.bus)} back up` : ''}. Now: ${conditions(runWet(world, r), r.start.x, r.start.z)}.`,
-      [{ label: 'Drop in at the top', go: () => land(r) }, ...todo.filter((a) => a.level === L.id).map((a) => ({ label: a.name, go: () => land(a.route, a) }))]);
+      [{ label: 'Drop in at the top', go: () => land(r) }, ...actsOf(L).map((a) => ({ label: a.name, go: () => land(r, a) }))]);
   }
   function placeCard(P) {
     const [a] = P.acts, runs = new Set(P.acts.map((q) => q.level)), stop = a.kind === 'bus';
@@ -67,9 +71,9 @@ export async function createStreetLife(host, onStep = () => {}) {
   }
   const nearestLevel = (x, z) => levels.reduce((b, L) => { const p = L.route.project(x, z); return p.d < b.d ? { d: p.d, L } : b; }, { d: Infinity, L: null });
   function thingCard(o) {
-    const { L, d } = nearestLevel(o.x, o.z), near = L && d < 120, all = near ? todo.filter((a) => a.level === L.id) : [], pick = o.type === 'skater' ? ['race', 'film'] : o.type === 'bus' ? ['bus_line', 'bus_crazy'] : ['film', 'car'];
+    const { L, d } = nearestLevel(o.x, o.z), near = L && d < 120, acts = near ? actsOf(L) : [], pick = o.type === 'skater' ? ['race', 'film'] : o.type === 'bus' ? ['bus_line', 'bus_crazy'] : ['film', 'car'];
     show(o.type === 'skater' ? 'Skater' : NAMES[o.kind], near ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.',
-      [{ label: o.type === 'skater' ? 'Skate with them' : 'Drop in here', go: () => beside(o, o.type === 'skater' ? o.h : null) }, ...all.filter((a) => pick.includes(a.modeId)).map((a) => ({ label: a.name, go: () => land(a.route, a) }))]);
+      [{ label: o.type === 'skater' ? 'Skate with them' : 'Drop in here', go: () => beside(o, o.type === 'skater' ? o.h : null) }, ...acts.filter((a) => pick.includes(a.modeId)).map((a) => ({ label: a.name, go: () => land(L.route, a) }))]);
   }
   ui.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -87,13 +91,17 @@ export async function createStreetLife(host, onStep = () => {}) {
   const v = new THREE.Vector3();
   function placePins(dist) {
     const w = innerWidth, h = innerHeight, sel = host.selected();
-    const put = (pin, q, up, seen) => {
+    let n = 0; // pins shown so far; one that would cover an earlier one is left out until you come closer
+    const put = (pin, q, up, seen, lift = 0) => {
       if (seen) { v.set(q.x, host.heightAt(q.x, q.z) + up, q.z).project(camera); seen = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.9; }
-      pin.hidden = !seen; if (seen) pin.style.transform = `translate(-50%,-100%) translate(${(v.x * 0.5 + 0.5) * w}px,${(0.5 - v.y * 0.5) * h}px)`;
+      const x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h - lift;
+      for (let i = 0; seen && lift && i < n; i += 2) if (Math.abs(taken[i] - x) < 66 && Math.abs(taken[i + 1] - y) < 34) seen = false;
+      if (seen) { taken[n++] = x; taken[n++] = y; pin.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`; }
+      pin.hidden = !seen;
     };
     const close = dist < 1900; // from far off the names of the runs, closer in what there is to do
     for (const L of levels) put(L.pin, L.route.start, 12, !close && dist < 7000 && sel < 0);
-    for (const P of places) put(P.pin, P.acts[0], 14, close && dist > 160);
+    for (const P of places) put(P.pin, P.acts[0], 14, close && dist > 160, 26);
   }
 
   // @sec: taps on the map
@@ -154,7 +162,7 @@ export async function createStreetLife(host, onStep = () => {}) {
     /// The street is on screen: app.js hands its frames over.
     get street() { return state === 'street' || state === 'leaving'; },
     get on() { return on; },
-    setOn(v) { on = v; above.setVisible(v); pins.hidden = !v; ui.hidden = !v; if (v) overview(); host.invalidate(); },
+    setOn(v) { if (state !== 'above') return; on = v; above.setVisible(v); pins.hidden = !v; ui.hidden = !v; if (v) overview(); host.invalidate(); },
     openLevel(i) { const L = levels.find((q) => q.index === i); if (L) levelCard(L); },
     streetFrame(ts) {
       const dt = streetT ? Math.min(0.1, (ts - streetT) / 1000) : 0; streetT = ts;
@@ -168,7 +176,8 @@ export async function createStreetLife(host, onStep = () => {}) {
       const dist = camera.position.distanceTo(controls.target); above.update(controls.target, dist, dt); placePins(dist);
       if (ts - tidy > 1500) { tidy = ts; feedWeather(); const c = ui.querySelector('.cl-count'); if (c) c.textContent = people(); }
       const sel = host.selected(); if (sel !== lastSel) { lastSel = sel; if (state === 'above') { if (sel >= 0) api.openLevel(sel); else if (sheetOpen) overview(); } }
-      if (state === 'above' && !host.flying()) { if (dist > REARM) armed = true; else if (armed && dist < DROP) dropIn(); }
+      if (!controls.enabled) armed = false; // something else has the camera (a followed bus, the fly-along): being near the street is not zooming in
+      if (state === 'above' && !host.flying()) { if (dist > REARM && controls.enabled) armed = true; else if (armed && dist < DROP) dropIn(); }
     },
     /// Right after the app has drawn a frame: the only moment its picture can be copied.
     drawn() { if (wantGrab) { const f = wantGrab; wantGrab = null; grab(); f(); } },

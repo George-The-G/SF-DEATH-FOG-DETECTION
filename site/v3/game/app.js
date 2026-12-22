@@ -1,6 +1,6 @@
 /* The game as a part another page can hold: game.html (main.js) and the weather app's city view both start it from here. Importing this file starts nothing.
      const app = await createGameApp({ renderer, canvas, root, base, quality, onExit, ... });
-     app.start({ modeId, routeId | route, seed, activity }); modeId 'roam' is the open world: with activity, the id of one in world/activities.js, that begins at once and ends back in the street.
+     app.start({ modeId, routeId | route, seed, activity }); modeId 'roam' is the open world: with activity, the id of one in world/activities.js, that begins at once, on `route` if given, and ends back in the street.
      every frame: app.frame(now); then app.stop(), later app.dispose().
    It never asks for frames itself. Whatever is passed in (renderer, F, data, world, buildings, meta, session) is used as it is and never freed here; what is left out is loaded or made.
    Rendering reads the simulation and never writes it. */
@@ -137,7 +137,7 @@ async function build({ renderer, canvas, render, root = document.body, base = ne
       game = createGame({ parts, mode: m, route });
     }
     if (open || c.street) street.learn(game.parts.traffic);
-    if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: a.route, street: true }); return; } }
+    if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
     menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Back to the city' : 'Main menu');
     menu.setAgain(HILL_MODES.includes(m.meta.id) ? `Take the ${busNumber(route)} back up` : 'Again');
     runFog(open ? nearestRun(route.start) : route);

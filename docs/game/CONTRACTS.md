@@ -343,6 +343,7 @@ The weather app and the game are one page. `app.js` has a Street life button; un
 - `join.js` runs it all: the cards and pins, taps, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
 - The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
 - Every way down is `start({ modeId: 'roam', route, activity? })`: you land as your own skater, and an activity picked on the map begins on arrival. Pins and cards come from `game/world/activities.js`, one pin per `place`.
+- Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
 - `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
 - `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.
 - `above.js`: traffic, buses and skaters in the viewer's scene. `arrive.js`: the camera between the two.
