@@ -2,20 +2,50 @@
 import { formatTime } from './menu.js';
 
 export const MPH = 2.236936;
+const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
+const GOOD = 100, LEARNED = 'deathfog.drifted';
+/** True when this event is a skater's first real drift. A drift in a bus or the film car teaches nothing. */
+export const passesLesson = (kind, type, id, points) => (kind || 'skater') === 'skater' && type === 'trick' && DRIFT_IDS.has(id) && points >= GOOD;
 
 export function createHud({ doc = document, root = doc.body } = {}) {
   const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
     '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
-    '<div class="df-score"><b></b><div class="df-combo"></div><div class="df-trick"></div><div class="df-goal"></div></div>' +
+    // one column down the middle, so a goal that wraps pushes the rest down instead of covering it
+    '<div class="df-mid"><div class="df-score"><b></b><div class="df-goal"></div><div class="df-combo"></div><div class="df-trick"></div></div>' +
+    '<div class="df-toast" role="status" aria-live="polite"></div>' +
+    '<div class="df-coach" role="status" hidden></div>' +
     '<div class="df-drift" hidden><b></b><span></span><div class="df-charge"><i></i></div></div>' +
-    '<div class="df-wrong" hidden>WRONG WAY</div><div class="df-toast" role="status" aria-live="polite"></div>';
+    '<div class="df-wrong" hidden>WRONG WAY</div></div>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
-    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
+    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
-  let toastTimer = 0;
+  let toastTimer = 0, praiseTimer = 0, praising = false, learned = false;
+  const win = doc.defaultView;
+  try { learned = win.localStorage.getItem(LEARNED) === '1'; } catch { /* blocked */ }
+  /* what the player presses to drift, on whatever they are holding */
+  const driftKey = () => {
+    if (doc.querySelector('.df-touch:not([hidden])')) return 'DRIFT';
+    try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
+    return 'SPACE';
+  };
+  /* until the first good drift, say how to do one */
+  const coach = (s) => {
+    if (praising) return;
+    const off = learned || (doc.body.dataset.dfKind || 'skater') !== 'skater'; // in a bus or the film car a drift costs you
+    n.coach.hidden = off;
+    if (off) return;
+    set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
+      : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
+  };
+  const praise = () => {
+    learned = praising = true;
+    try { win.localStorage.setItem(LEARNED, '1'); } catch { /* blocked */ }
+    n.coach.hidden = false; set(n.coach, 'Nice drift! Link another to multiply');
+    praiseTimer = setTimeout(() => { praising = false; n.coach.hidden = true; }, 3500);
+  };
   const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
   const scale = (node, v) => { node.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
   const toast = (text, kind = '') => {
@@ -25,6 +55,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
 
   return {
     update(s = {}) {
+      coach(s);
       set(n.speed, String(Math.round((s.speed || 0) * MPH)));
       const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
       set(n.time, left != null ? formatTime(left) : s.timeMs == null ? '' : formatTime(s.timeMs));
@@ -52,7 +83,8 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     /* type is an EV name from core/const.js */
     event(type, a, b) {
       const pts = (v) => Math.round(v).toLocaleString('en-US');
-      if (type === 'bail') toast({ 2: 'SPEED WOBBLE', 3: 'WALL', 4: 'CAR' }[b] || 'BAIL', 'bad');
+      if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
+      else if (type === 'bail') toast({ 2: 'SPEED WOBBLE', 3: 'WALL', 4: 'CAR' }[b] || 'BAIL', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`LOST ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`BLOCK +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
@@ -63,6 +95,6 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       else if (type === 'start') toast('GO', 'good');
     },
     show(v) { el.hidden = !v; if (!v) { clearTimeout(toastTimer); n.toast.classList.remove('on'); } },
-    destroy() { clearTimeout(toastTimer); el.remove(); },
+    destroy() { clearTimeout(toastTimer); clearTimeout(praiseTimer); el.remove(); },
   };
 }

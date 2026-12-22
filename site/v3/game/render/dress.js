@@ -1,0 +1,175 @@
+/* Street dressing (P1-D): parked cars, street trees, overhead wires and crosswalks at stop junctions. Scenery only, nothing collides with
+   it. Four draws: cars and trees instanced, wires one line buffer, crossings one mesh. What stands on a street is worked out the first
+   time the player comes near it, from the street's number alone, so it is the same on every device. */
+import { VIEW_EX } from './scale.js';
+
+const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
+const MAX_CARS = 600, MAX_TREES = 500, MAX_WIRE = 5000, MAX_STRIPES = 1800;
+const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13;
+const CAR_OUT = 1.1; // m a parked car's middle stands past the road edge: clear of the kerb-side drift gates and of moving cars
+export const LAMP_OUT = 2.35; // m the lamp posts and pole wires stand past the road edge, behind the cars
+const PAINT = [0xd8d8dc, 0x23262e, 0x8a8f99, 0x8c2f2a, 0x2c4a73, 0x3f5e4b, 0xb09a6a, 0x5a5560];
+
+/** 0..1 from three whole numbers. */
+const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9e3779b9, 2246822519) ^ Math.imul(b + 1, 3266489917) ^ Math.imul(c + 7, 668265263); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+
+/** What stands on edge e: { cars: [x, y, z, tx, grade, tz, colour], trees: [x, y, z, size], wires: [ax, ay, az, bx, by, bz], stripes: [12 numbers] } in drawn space. */
+export function dressEdge(world, e) {
+  const g = world.graph, len = g.edgeLen[e], half = g.edgeHalfW[e], out = { cars: [], trees: [], wires: [], stripes: [] };
+  if (g.edgeFlags[e] & 3) return out; // bridges and tunnels stay bare
+  const a = g.edgeA[e], b = g.edgeB[e], s0 = g.nodeR[a] + 6, s1 = len - g.nodeR[b] - 6, p = {}, q = {}, sf = {}, hit = {};
+  const point = (s, lat, o) => world.road.along(e, s, lat, o);
+  /* nothing may stand in a junction or on another street */
+  const own = (x, z, y) => { world.surface(x, z, 0, 0, sf); return !(sf.onRoad && Math.abs(sf.y - y) < 2 && (sf.node >= 0 || sf.edge !== e)); };
+  for (const side of [-1, 1]) {
+    const k = side < 0 ? 0 : 1;
+    for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
+      if (hash(e, i, k) > 0.55) continue;
+      point(s, side * (half + CAR_OUT), p); // up on the sidewalk, as on many a steep San Francisco block
+      // not through a wall either: try the middle and near both bumpers
+      const walled = world.collide && [-1.6, 0, 1.6].some((d) => world.collide(p.x + p.tx * d, p.z + p.tz * d, 1.0, hit).hits);
+      if (!walled && own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
+    }
+    if (g.edgeClass[e] > 1) continue;
+    for (let i = 0, s = s0 + 5; s <= s1; s += TREE_GAP, i++) {
+      if (hash(e, i, k + 4) > 0.45) continue;
+      point(s, side * (half + 2.55), p);
+      if (!own(p.x, p.z, p.y)) continue;
+      if (world.collide && world.collide(p.x, p.z, 1.2, hit).hits) continue;
+      out.trees.push([p.x, p.y * VIEW_EX + 0.1, p.z, 0.75 + 0.55 * hash(e, i, k + 6)]);
+    }
+  }
+  // wires: along one side with a little sag, across the street now and then, and a pair over the lanes of the bigger streets
+  const run = (lat, h, sag, gap) => {
+    const n = Math.max(1, Math.round((s1 - s0) / gap));
+    for (let i = 0; i < n && s1 > s0; i++) {
+      const u = s0 + (s1 - s0) * i / n, v = s0 + (s1 - s0) * (i + 1) / n;
+      point(u, lat, p); point((u + v) / 2, lat, q); const m = [q.x, q.y * VIEW_EX + h - sag, q.z];
+      out.wires.push([p.x, p.y * VIEW_EX + h, p.z, ...m]); point(v, lat, p); out.wires.push([...m, p.x, p.y * VIEW_EX + h, p.z]);
+    }
+  };
+  const post = (hash(e, 0, 9) < 0.5 ? -1 : 1) * (half + LAMP_OUT);
+  run(post, 8.4, 0.45, 24); run(post, 7.7, 0.55, 24);
+  if (g.edgeClass[e] >= 2) { run(-1.6, 6.6, 0.08, 30); run(1.6, 6.6, 0.08, 30); }
+  for (let i = 0, s = s0 + 9; s <= s1; s += 27, i++) {
+    point(s, -half - LAMP_OUT, p); point(s + (hash(e, i, 10) - 0.5) * 8, half + LAMP_OUT, q);
+    out.wires.push([p.x, p.y * VIEW_EX + 7.4, p.z, q.x, q.y * VIEW_EX + 7.4, q.z]);
+  }
+  // crosswalks where there is a stop sign (roads.js paints the signalled ones)
+  for (const [node, from, dir] of [[a, 0, 1], [b, len, -1]]) {
+    if (g.nodeCtl[node] !== 1 || len < g.nodeR[a] + g.nodeR[b] + 10) continue;
+    const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3);
+    for (let lat = -half + 0.5; lat + 0.55 <= half - 0.4; lat += 1.15) {
+      const v = [];
+      const corners = [[near, lat], [near, lat + 0.55], [far, lat + 0.55], [far, lat]];
+      if (dir < 0) corners.reverse(); // the other end of the street runs the other way: keep every stripe facing up
+      for (const [s, l] of corners) { point(s, l, p); v.push(p.x, p.y * VIEW_EX + 0.035, p.z); }
+      out.stripes.push(v);
+    }
+  }
+  return out;
+}
+
+// @sec: shapes
+/** Boxes merged into one geometry: [w, h, d, x, y, z, grey] each. */
+function boxes(THREE, list) {
+  const P = [], N = [], C = [];
+  for (const [w, h, d, x, y, z, c] of list) {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z);
+    P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) C.push(c[0], c[1], c[2]);
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [n, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3));
+  return g;
+}
+
+function carGeometry(THREE) {
+  const body = [1, 1, 1], glass = [0.12, 0.14, 0.18], tyre = [0.03, 0.03, 0.035], list = [[4.3, 0.76, 1.8, 0, 0.56, 0, body], [2.2, 0.5, 1.68, -0.25, 1.19, 0, glass], [1.9, 0.08, 1.6, -0.3, 1.48, 0, body]];
+  for (const x of [-1.4, 1.4]) for (const z of [-0.82, 0.82]) list.push([0.66, 0.62, 0.24, x, 0.31, z, tyre]);
+  for (const z of [-0.6, 0.6]) list.push([0.05, 0.16, 0.34, -2.16, 0.76, z, [0.9, 0.06, 0.04]]);
+  return boxes(THREE, list);
+}
+
+function treeGeometry(THREE) {
+  const trunk = boxes(THREE, [[0.24, 2.6, 0.24, 0, 1.3, 0, [0.16, 0.11, 0.08]]]);
+  const P = [...trunk.attributes.position.array], N = [...trunk.attributes.normal.array], C = [...trunk.attributes.color.array];
+  for (const [r, x, y, z, c] of [[1.35, 0, 3.4, 0, [0.09, 0.17, 0.11]], [0.95, 0.7, 4.1, 0.3, [0.12, 0.21, 0.13]], [0.9, -0.6, 4.0, -0.4, [0.07, 0.14, 0.1]]]) {
+    const g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed(); g.translate(x, y, z); g.computeVertexNormals();
+    P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) C.push(...c);
+    g.dispose();
+  }
+  trunk.dispose();
+  const g = new THREE.BufferGeometry();
+  for (const [n, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3));
+  return g;
+}
+
+// @sec: factory
+export function createDressing({ THREE, parent, world, quality = 'med' }) {
+  const g = world.graph;
+  let Q = QUALITY[quality] || QUALITY.med;
+  // where each street is, to find the near ones quickly
+  const mid = new Float32Array(g.nEdges * 3);
+  for (let e = 0; e < g.nEdges; e++) {
+    const a = g.polyOff[e], b = g.polyOff[e + 1] - 1, m = (a + b) >> 1;
+    mid[e * 3] = (g.px[a] + g.px[b] + 2 * g.px[m]) / 4; mid[e * 3 + 1] = (g.pz[a] + g.pz[b] + 2 * g.pz[m]) / 4; mid[e * 3 + 2] = g.edgeLen[e] / 2;
+  }
+  const solid = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x05070c });
+  const carMat = solid, carGeo = carGeometry(THREE), treeGeo = treeGeometry(THREE);
+  const cars = new THREE.InstancedMesh(carGeo, carMat, MAX_CARS), trees = new THREE.InstancedMesh(treeGeo, solid, MAX_TREES);
+  const colour = new THREE.Color();
+  for (let i = 0; i < MAX_CARS; i++) cars.setColorAt(i, colour);
+  const wirePos = new THREE.BufferAttribute(new Float32Array(MAX_WIRE * 6), 3), wireGeo = new THREE.BufferGeometry().setAttribute('position', wirePos);
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x07080d }), wires = new THREE.LineSegments(wireGeo, wireMat);
+  const zebraPos = new THREE.BufferAttribute(new Float32Array(MAX_STRIPES * 12), 3), zebraGeo = new THREE.BufferGeometry(), index = [], up = new Float32Array(MAX_STRIPES * 12);
+  for (let i = 0; i < MAX_STRIPES; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  for (let i = 1; i < up.length; i += 3) up[i] = 1;
+  zebraGeo.setAttribute('position', zebraPos); zebraGeo.setAttribute('normal', new THREE.BufferAttribute(up, 3)); zebraGeo.setIndex(index);
+  const zebraMat = new THREE.MeshLambertMaterial({ color: 0x9a9da6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const zebra = new THREE.Mesh(zebraGeo, zebraMat);
+  cars.count = trees.count = 0; wireGeo.setDrawRange(0, 0); zebraGeo.setDrawRange(0, 0);
+  for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
+
+  const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
+  let lastX = Infinity, lastZ = Infinity, stripes = 0;
+  function update(focus) {
+    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30) return;
+    lastX = focus.x; lastZ = focus.z;
+    const near = [];
+    for (let e = 0; e < g.nEdges; e++) {
+      const dx = mid[e * 3] - focus.x, dz = mid[e * 3 + 1] - focus.z, R = Q.reach + mid[e * 3 + 2];
+      if (dx * dx + dz * dz < R * R) near.push([dx * dx + dz * dz, e]);
+    }
+    near.sort((a, b) => a[0] - b[0]); // nearest first: if a buffer fills, the far end goes without
+    let c = 0, t = 0, w = 0; stripes = 0;
+    for (const [, e] of near) {
+      let d = cache.get(e); if (!d) cache.set(e, d = dressEdge(world, e));
+      for (const [x, y, z, tx, grade, tz, paint] of d.cars) {
+        if (c >= MAX_CARS) break;
+        fwd.set(tx, grade * VIEW_EX, tz).normalize(); side.crossVectors(fwd, UP).normalize(); top.crossVectors(side, fwd);
+        m4.makeBasis(fwd, top, side).scale(o.scale.setScalar(CAR_SCALE)).setPosition(x, y, z);
+        cars.setMatrixAt(c, m4); cars.setColorAt(c, colour.setHex(PAINT[paint])); c++;
+      }
+      for (const [x, y, z, size] of d.trees) {
+        if (t >= MAX_TREES) break;
+        o.position.set(x, y, z); o.rotation.set(0, size * 40, 0); o.scale.setScalar(size * 1.15); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix);
+      }
+      for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
+      for (const v of d.stripes) { if (stripes >= MAX_STRIPES) break; zebraPos.array.set(v, stripes++ * 12); }
+    }
+    cars.count = c; trees.count = t; wireGeo.setDrawRange(0, w * 2); zebraGeo.setDrawRange(0, stripes * 6);
+    cars.instanceMatrix.needsUpdate = trees.instanceMatrix.needsUpdate = cars.instanceColor.needsUpdate = wirePos.needsUpdate = zebraPos.needsUpdate = true;
+  }
+  return {
+    update,
+    setQuality(name) { Q = QUALITY[name] || Q; lastX = Infinity; },
+    stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
+    dispose() {
+      for (const m of [cars, trees, wires, zebra]) parent.remove(m);
+      cars.dispose(); trees.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, wireMat, zebraMat]) x.dispose();
+    },
+  };
+}

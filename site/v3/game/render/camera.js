@@ -5,6 +5,8 @@
     roofAt(x, z), optional, is the drawn scene height of a roof at that point, or -Infinity.
     chase: low behind the rider. film: from the front quarter with a long lens (others[0], if given, is where the camera car is).
     pack: chase, pulled back to keep others in frame. orbit: slow circle for menus and finish screens.
+    In chase and pack a drift swings the view a little away from the nose, so the angle shows, and the release burst
+    (s.burst) kicks the lens wider and lets the body pull ahead for a moment.
     While a skater blocks a junction (s.state BLOCKING with s.aim, the heading to the held car), chase and pack swing round towards it. */
 import { drawY } from './scale.js';
 import { STATE } from '../core/const.js';
@@ -22,7 +24,7 @@ const CLEAR = 0.7; // the camera and its sight line stay this far above ground a
 
 export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
-  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0;
+  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, kick = 0, wasBurst = false, lens = 0;
 
   const ground = (x, z) => (groundAt ? drawY(groundAt(x, z)) : -Infinity);
   const roof = (x, z) => (roofAt ? roofAt(x, z) : -Infinity);
@@ -43,6 +45,21 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       if (roof(x, z) + CLEAR * 0.5 > y) return Math.max(0.18, (i - 1) / N);
     }
     return 1;
+  }
+
+  /* is a camera here in, or about to clip into, a building? The four side points stand for the near plane. */
+  const SKIN = 0.45;
+  const inBuilding = (x, y, z) => Math.max(roof(x, z), roof(x + SKIN, z), roof(x - SKIN, z), roof(x, z + SKIN), roof(x, z - SKIN)) + 0.3 > y;
+
+  /* the last word, after all the easing: walk the camera in along its sight line until it is outside; if the rider is
+     hard against the wall and nowhere on the line is free, go over the roof */
+  function keepOut(p, from) {
+    if (!roofAt || !inBuilding(p.x, p.y, p.z)) return;
+    for (let i = 23; i >= 4; i--) {
+      const f = i / 24, x = from.x + (p.x - from.x) * f, y = from.y + (p.y - from.y) * f, z = from.z + (p.z - from.z) * f;
+      if (!inBuilding(x, y, z)) { p.set(x, y, z); return; }
+    }
+    p.y = Math.max(roof(p.x, p.z), roof(p.x + SKIN, p.z), roof(p.x - SKIN, p.z), roof(p.x, p.z + SKIN), roof(p.x, p.z - SKIN)) + 0.6;
   }
 
   /* lowest camera height that sees the target over the ground between them (crests on steep streets) */
@@ -67,17 +84,24 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       turn = blk < 0.01 ? goal : turn + (goal - turn) * (1 - Math.exp(-dt * 3)); // not wrapped: a wrap while blk < 1 would snap the view
     }
     blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
-    const ahead = hdg + turn * blk, reach = rig.look * (1 - 0.6 * blk);
+    const follows = mode === 'chase' || mode === 'pack', slide = follows ? Math.max(-1.3, Math.min(1.3, s.slide || 0)) : 0;
+    swing += (-slide * 0.24 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
+    const firing = follows && s.burst > 0;
+    if (firing && !wasBurst && !snap) kick = 1;
+    wasBurst = firing; kick *= Math.exp(-dt * 3.2);
+    const ahead = hdg + turn * blk + swing, reach = rig.look * (1 - 0.6 * blk);
     let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
     wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
     if (mode === 'chase') { back += Math.min(3, (s.speed || 0) * 0.1); fov += Math.min(12, (s.speed || 0) * 0.45); }
+    up -= Math.min(0.5, Math.abs(slide) * 0.6);      // a little lower while sliding
+    back += kick * 1.4 - Math.min(1.8, Math.abs(slide) * 2.2); fov += Math.min(4, Math.abs(slide) * 6);
     if (mode === 'pack' && others && others.length) {
       let cx = s.x, cz = s.z, spread = 0;
       for (const o of others) { cx += o.x; cz += o.z; }
       cx /= others.length + 1; cz /= others.length + 1;
       for (const o of others) spread = Math.max(spread, Math.min(40, Math.hypot(o.x - s.x, o.z - s.z)));
-      back += spread * 0.6; up += spread * 0.35;
+      back += spread * 0.35; up += spread * 0.15;
       wantLook.x = (wantLook.x + cx) / 2; wantLook.z = (wantLook.z + cz) / 2;
     }
     if (mode === 'film') yaw = hdg + rig.angle;
@@ -97,7 +121,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     get mode() { return mode; },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
-    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; if (s) hdg = travel(s); },
+    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; kick = 0; wasBurst = false; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },
     update(s, dt, { others } = {}) {
@@ -113,15 +137,17 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
         wantPos.y = tgt.y + (wantPos.y - tgt.y) * Math.max(pull, 0.75);
       }
       wantPos.y = Math.max(wantPos.y, floorFor(tgt, wantPos));
-      if (snap) { pos.copy(wantPos); look.copy(wantLook); camera.fov = fov; snap = false; }
+      if (snap) { pos.copy(wantPos); look.copy(wantLook); lens = fov; snap = false; }
       else {
         const k = 1 - Math.exp(-dt * 9);
         // carry the camera along with the body first, so the spring does not stretch with speed
         pos.x += (s.vx || 0) * dt; pos.z += (s.vz || 0) * dt; look.x += (s.vx || 0) * dt; look.z += (s.vz || 0) * dt;
         pos.lerp(wantPos, k); look.lerp(wantLook, 1 - Math.exp(-dt * 12));
-        camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 4));
+        lens += (fov - lens) * (1 - Math.exp(-dt * 4));
       }
+      camera.fov = lens + 9 * kick; // the kick is added after the easing, or it would be smoothed away
       const floor = ground(pos.x, pos.z) + CLEAR * 0.6; if (pos.y < floor) pos.y = floor;
+      keepOut(pos, tgt);
       camera.position.copy(pos); camera.lookAt(look); camera.updateProjectionMatrix();
     },
   };

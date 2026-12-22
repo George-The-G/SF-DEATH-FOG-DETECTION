@@ -116,6 +116,8 @@ export function create(ctx) {
     m.done = true; endT = t; p.score.bank();
     const score = p.score.total, share = earned / ((stops.length - 1) * (STOP_PTS + COMFORT_PTS)), ms = Math.round(t * 1000 / TICK_HZ);
     m.result = { title: `Line ${line} finished`, timeMs: 0, score, bestCombo: p.stats.best, rank: RANKS.find((r) => share >= r[0])[1],
+      // the rank comes from service points (on time and comfort), not the score shown
+      next: (() => { const up = [...RANKS].reverse().find((r) => r[0] > share); return up ? `${Math.ceil(up[0] * (stops.length - 1) * (STOP_PTS + COMFORT_PTS) - earned)} more service points for rank ${up[1]}` : 'Top rank. Beat your best score.'; })(),
       rows: [['Stops on time', `${onTime} of ${stops.length - 1}`], ['Missed stops', missed], ['Left early', early], ['Comfort', `${Math.round(comfort)}%`], ['Trip time', mmss(ms / 1000)], ['Timetable', mmss(stops[stops.length - 1].t)]] };
     ctx.emit(EV.FINISH, score, ms);
   }

@@ -25,9 +25,9 @@ site/v3/game/modes/          one file per mode                       (no DOM, no
 site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
-site/v3/game/net/            protocol.js client.js loopback.js
+site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js
 site/v3/game/data/           generated data, written by tools/game/
-server/relay/                relay.mjs validate.mjs README.md
+server/relay/                relay.mjs room.mjs validate.mjs world.mjs bots.mjs install.sh README.md
 tools/game/                  data builders (Python or Node)
 tests_js/game/               node --test files, one per package
 ```
@@ -176,7 +176,7 @@ traffic.save() / load() / hash()
 traffic.heldAt(node, out)                 // { cars, waymos } stopped at the lines because someone is in the junction
 traffic.approaching(node, 40, 4)          // nearest car within 40 m or 4 s: { id, kind, edge, dist, eta, x, z }, or null
 traffic.light(node, edge)                 // 0 green, 1 yellow, 2 red, -1 no signal, for that street arriving
-traffic.occupy(who, node, blocking) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
+traffic.occupy(who, node, blocking, x, z) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
 
 // shuttle buses, two on a loop beside each hill run
 traffic.lines[l]                          // { id (route id), route, loop, stops: [{ x, y, z, h, road, s, end: 'low' | 'top' | '' }] }; x, z are on the sidewalk
@@ -184,7 +184,8 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 ```
 
 - `signal` is -1 left, 1 right, 0 none. `honk` is true for a driver creeping or running out of patience. `held` cars are the ones stopped at the line by a person.
-- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number.
+- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number. For events it is the sender (`from`). The one exception: `OCCUPY` and `VACATE` may name a skater of the sender's own crew (`npc/pack.js`) as `player`, id `2e6 + 16 * from + k` with `k` 0 to 15; any other `player` is ignored. When a player drops out, the relay vacates them and their crew.
+- `x, z` in `BLOCK_ON` is where the blocker stands; without it, traffic assumes the middle of the junction. A driver who loses patience creeps through only if their path clears that spot, and otherwise waits or finds another way.
 - Junctions close together act as one box: a person in any of its nodes stops cars at every line into the box.
 - `OCCUPY` alone also makes cars wait, with the same 12 s of patience. A car that can no longer stop on that slope and wetness drives on. Send it about a second before the skater reaches the junction for cars to have a fair chance.
 - 78% of cars live within 600 m of the hill runs, so streets there are busy and the rest of the city is quiet.
@@ -193,7 +194,7 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 
 Players never touch traffic state directly. They change it only through these ordered junction events, so all clients stay equal:
 
-`OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
+`OCCUPY {node}`, `VACATE {node}`, `BLOCK_ON {node, edge, x, z}`, `BLOCK_OFF {node}`. The player is always the event's sender, `from`.
 
 `modes/block.js` sends these for every skating player. `PASS {node, at}` is one more ordered event that traffic ignores: its sender rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
 
@@ -243,7 +244,10 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 - The relay stamps `seq` and `tick = now + 12` (200 ms). Everyone applies the event at that tick.
 - Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
-- Runs are checked on demand by replaying the input log and event log in Node.
+- Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
+- `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.
+- Runs are checked by replaying the input log and event log in Node. This only works if a mode's `result` and `hash()` come from inputs, ticks, ordered events, traffic and NPCs, and never from `net.peers`.
+- Details, message formats and limits: [NETWORK.md](NETWORK.md).
 
 ## 10. Factories, events and frame data (owner P1-A)
 
@@ -282,7 +286,7 @@ createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/ca
 createInput({ win, doc, root, isTouch, onPause })                   // ui/input.js -> { read(), show(on), reset(), destroy() }
 createMenu({ doc, root, modes, routes, onStart, onResume, onRestart, onQuit, audio }) // ui/menu.js -> { showTitle(), showPause(), showFinish(result), hide(), destroy() }
 createHud({ doc, root })                                            // ui/hud.js -> { update(status), event(type, a, b), toast(text), show(on), destroy() }
-createAudio({ win })                                                // audio/audio.js -> { unlock(), update({ speed, air, state, onRoad, wet }), event(type, a, b), play(name), setMuted, muted, suspend, resume, destroy }
+createAudio({ win })                                                // audio/audio.js -> { unlock(), update({ speed, air, state, onRoad, wet }, status, traffic), event(type, a, b), play(name), setMuted, muted, suspend, resume, destroy }
 ```
 
 - `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.

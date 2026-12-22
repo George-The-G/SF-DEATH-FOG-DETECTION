@@ -84,12 +84,12 @@ const firstPad = (win) => {
 
 export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {} } = {}) {
   const state = createInputState();
-  let on = false, touch = null;
+  let on = false, touch = null, kind = 'skater';
   const pause = () => { if (on) onPause(); };
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause });
-    touch.show(on);
+    touch.show(on, kind);
   };
   const kd = (e) => {
     if (!on || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -110,11 +110,14 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       if (state.gamepad(firstPad(win))) pause();
       return state.read();
     },
-    show(v) {
+    /* k = the mode's kind, 'skater' when left out; it picks the touch buttons */
+    show(v, k = 'skater') {
+      if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only
+      if (v && k !== kind) { kind = k; touch?.show(on, kind); }
       if (on === !!v) return;
       on = !!v;
       if (on) state.gamepad(firstPad(win)); // so reset() knows what is already held
-      blur(); touch?.show(on);
+      blur(); touch?.show(on, kind);
     },
     reset: blur,
     destroy() {

@@ -1,11 +1,38 @@
-/* Effects (P1-D): drifting fog wisps near the street and short particle bursts (slide spray, landing dust, bail). Render only, so it
-   uses Math.random freely. One instanced draw for the wisps, one points draw for the particles.
+/* Effects (P1-D): the fog of a run (a haze that thickens down the hill, and banks rolling over its crests), drifting wisps near the
+   street, and short particle bursts (slide spray, landing dust, bail). Render only, so it uses Math.random freely. One instanced draw
+   each for wisps and banks, one points draw for the particles.
    setFog also sets the haze of the whole scene: render/sky.js reads scene.userData.fogAmount. */
 import { EV } from '../core/const.js';
 import { drawY } from './scale.js';
 
 export const WISPS = { low: 14, med: 32, high: 60 };
 const AREA = 140, SPARKS = 240;
+export const BANK_PUFFS = { low: 12, med: 18, high: 26 };
+const BANKS_DRAWN = 3, BANK_REACH = 420, ROLL = 70, STEP = 10; // nearest banks drawn, how far (m), length a puff rolls (m), route sampling (m)
+const TITLE_FOG = 0.55, START_FOG = 0.6, END_FOG = 0.66, BANK_FOG = 0.22, MAX_FOG = 0.76; // the gates, about 65 m apart, stay clear at MAX_FOG
+
+/**
+ * Where the banks sit on a route, as distances along it: on the crests (where the street bends down most), a few hundred metres apart,
+ * and in any long stretch without one. heights are true metres every `step` metres of the route.
+ */
+export function bankSpots(heights, step = STEP, gap = 220) {
+  const n = heights.length, w = Math.round(40 / step), from = Math.round(90 / step), to = n - Math.round(60 / step), crests = [], out = [];
+  for (let i = from; i < to; i++) {
+    const bend = heights[i] - (heights[Math.max(0, i - w)] + heights[Math.min(n - 1, i + w)]) / 2;
+    if (bend > 0.6) crests.push([bend, i * step]);
+  }
+  crests.sort((a, b) => b[0] - a[0]);
+  for (const [, s] of crests) if (out.every((o) => Math.abs(o - s) >= gap)) out.push(s);
+  for (let i = from; i < to; i++) if (out.every((o) => Math.abs(o - i * step) >= gap * 1.6)) out.push(i * step);
+  return out.sort((a, b) => a - b);
+}
+
+/** Fog amount 0..1 at distance s of a run of this length. */
+export function runFog(s, length, banks) {
+  let near = 0;
+  for (const b of banks) { const d = (s - b) / 45; near = Math.max(near, Math.exp(-d * d)); }
+  return Math.min(MAX_FOG, START_FOG + (END_FOG - START_FOG) * Math.min(1, Math.max(0, s / length)) + BANK_FOG * near);
+}
 const KINDS = { // count, spread m/s, rise m/s, gravity m/s2, life s, colour
   spray: [8, 2.2, 1.4, 6, 0.45, 0xa8c4e0],
   land: [18, 2.6, 0.9, 3, 0.5, 0xb9b0a4],
@@ -23,13 +50,21 @@ const WISP_VS = `#include <common>
     c.xy += position.xy * s;
     gl_Position = projectionMatrix * c;
   }`;
+const BANK_FS = `precision highp float; uniform vec3 uColor; uniform float uAmt; varying vec2 vUv; varying float vA;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+  void main(){
+    float r = dot(vUv, vUv);
+    float billow = .55 + .9 * vn(vUv * 2.3 + vA * 37.);        // broken edges, a different shape for every puff
+    gl_FragColor = vec4(uColor, clamp(pow(max(1. - r, 0.), 1.5) * billow, 0., 1.) * vA * uAmt);
+  }`;
 const WISP_FS = `precision highp float; uniform vec3 uColor; uniform float uAmt; varying vec2 vUv; varying float vA;
   void main(){
     float r = dot(vUv, vUv);
     gl_FragColor = vec4(uColor, pow(max(1. - r, 0.), 2.) * vA * uAmt);
   }`;
 
-export function createFx({ THREE, scene, quality = 'med' }) {
+export function createFx({ THREE, scene, camera, quality = 'med' }) {
   const max = WISPS.high;
   const geo = new THREE.PlaneGeometry(2, 2), alpha = new Float32Array(max);
   geo.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(alpha, 1));
@@ -54,9 +89,48 @@ export function createFx({ THREE, scene, quality = 'med' }) {
   const m4 = new THREE.Matrix4(), c = new THREE.Color();
   const wrap = (v, centre) => v - Math.round((v - centre) / AREA) * AREA;
 
-  let fog = 0.4, wet = 0, spray = 0, rider = null;
+  // @sec: fog banks
+  const bankMax = BANKS_DRAWN * BANK_PUFFS.high, bankGeo = new THREE.PlaneGeometry(2, 2), bankAlpha = new THREE.InstancedBufferAttribute(new Float32Array(bankMax), 1);
+  bankGeo.setAttribute('aAlpha', bankAlpha);
+  const bankUni = { uColor: { value: new THREE.Color(0.5, 0.5, 0.55) }, uAmt: { value: 0.3 } };
+  const bankMat = new THREE.ShaderMaterial({ uniforms: bankUni, vertexShader: WISP_VS.replace('smoothstep(3., 16., -c.z)', 'smoothstep(6., 28., -c.z)'), fragmentShader: BANK_FS, transparent: true, depthWrite: false });
+  const bankMesh = new THREE.InstancedMesh(bankGeo, bankMat, bankMax);
+  bankMesh.frustumCulled = false; bankMesh.renderOrder = 19; bankMesh.count = 0; scene.add(bankMesh);
+  const puffs = [];
+  for (let i = 0; i < BANK_PUFFS.high; i++) puffs.push({ along: Math.random(), lat: (Math.random() - 0.5) * 50, up: Math.random(), w: 13 + Math.random() * 15, h: 4 + Math.random() * 5, v: 0.6 + Math.random() * 0.8 });
+  let run = null, clock = 0, per = BANK_PUFFS[quality] || BANK_PUFFS.med;
+  const at = {};
+
+  const heightOn = (s) => { const f = Math.min(run.heights.length - 1.001, Math.max(0, s / STEP)), i = f | 0; return run.heights[i] + (run.heights[i + 1] - run.heights[i]) * (f - i); };
+  function drawBanks(here) {
+    const near = run.banks.filter((b) => Math.abs(b - here) < BANK_REACH).sort((a, b) => Math.abs(a - here) - Math.abs(b - here)).slice(0, BANKS_DRAWN);
+    let n = 0;
+    for (const b of near) for (let i = 0; i < per; i++) {
+      const p = puffs[i], u = (p.along + clock * p.v * 4 / ROLL) % 1, s = b + (u - 0.45) * ROLL; // rolls on down over the crest and forms again behind it
+      run.route.at(s, at);
+      // the far side of the crest drops away under the bank, which follows it down
+      m4.makeScale(p.w, p.h, 1).setPosition(at.x - at.tz * p.lat, drawY(heightOn(s)) + p.h * 0.5 + p.up * 6, at.z + at.tx * p.lat);
+      bankMesh.setMatrixAt(n, m4); bankAlpha.array[n] = Math.sin(u * Math.PI) * (0.6 + 0.4 * p.up); n++;
+    }
+    bankMesh.count = n; bankMesh.instanceMatrix.needsUpdate = true; bankAlpha.needsUpdate = true;
+  }
+
+  let fog = TITLE_FOG, wet = 0, spray = 0, rider = null, pinned = false;
+  const haze = (v) => { fog = Math.min(1, Math.max(0, v)); scene.userData.fogAmount = fog; };
+  haze(TITLE_FOG);
   const api = {
-    setFog(v) { fog = Math.min(1, Math.max(0, v)); scene.userData.fogAmount = fog; },
+    /** Holds the fog at v until the next setRun; without a call it follows the run. */
+    setFog(v) { pinned = true; haze(v); },
+    /** At the start of a run: { route (core/routes.js), groundAt(x, z) true metres }. null on the title screen. */
+    setRun(r) {
+      pinned = false; run = null; bankMesh.count = 0;
+      if (!r || !r.route) { haze(TITLE_FOG); return; }
+      const heights = [], p = {};
+      for (let s = 0; s <= r.route.length + STEP; s += STEP) { r.route.at(s, p); heights.push(r.groundAt(p.x, p.z)); }
+      run = { route: r.route, heights, banks: bankSpots(heights), s: 0, near: {} };
+      haze(runFog(0, run.route.length, run.banks));
+    },
+    get fog() { return fog; },
     /** EV events from the player's body; s is its state (true metres). */
     event(type, a, b, s) {
       if (s) rider = { x: s.x, y: s.y, z: s.z, air: s.air }; // s is reused by the caller
@@ -70,10 +144,20 @@ export function createFx({ THREE, scene, quality = 'med' }) {
     },
     /** focus: {x, y, z} of the rider in drawn space; dt seconds; wet 0..100 under the rider. */
     update(focus, dt, wetNow = wet) {
-      wet = wetNow;
+      wet = wetNow; clock += dt;
+      if (run) {
+        // look near the last place first: a route may cross itself
+        let p = run.route.project(focus.x, focus.z, run.s - 60, run.s + 120, run.near);
+        if (p.d > 40) p = run.route.project(focus.x, focus.z, 0, run.route.length, run.near);
+        run.s = p.s;
+        if (!pinned) haze(fog + (runFog(run.s, run.route.length, run.banks) - fog) * Math.min(1, dt * 1.5));
+        drawBanks(run.s);
+      }
       if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
-      uni.uAmt.value = 0.22 * fog; if (color) uni.uColor.value.copy(color).convertLinearToSRGB().multiplyScalar(1.25);
+      uni.uAmt.value = 0.3 * fog;
+      if (color) { uni.uColor.value.copy(color).convertLinearToSRGB(); bankUni.uColor.value.copy(uni.uColor.value).multiplyScalar(2.1); uni.uColor.value.multiplyScalar(1.3); }
+      bankUni.uAmt.value = 0.55 + 0.4 * fog;
       wisps.visible = fog > 0.03; wisps.count = count;
       if (wisps.visible) {
         for (let i = 0; i < count; i++) {
@@ -109,8 +193,8 @@ export function createFx({ THREE, scene, quality = 'med' }) {
       }
       pg.attributes.color.needsUpdate = true; points.visible = true;
     },
-    setQuality(name) { count = WISPS[name] || count; },
-    dispose() { scene.remove(wisps, points); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
+    setQuality(name) { count = WISPS[name] || count; per = BANK_PUFFS[name] || per; },
+    dispose() { scene.remove(wisps, points, bankMesh); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
   };
   return api;
 }

@@ -1,0 +1,64 @@
+# Death Fog game: multiplayer
+
+Purpose: how devices and the relay stay in one city, and what the relay trusts.
+Status: current
+Last verified: 2026-12-22
+
+## Who does what
+
+- Every device runs the whole game: its own rider at 60 Hz with no delay, and the same traffic and NPC skaters as everyone else at 10 Hz from the session's seed.
+- The relay orders events, passes poses on, and keeps its own copy of traffic and NPCs (about 1 ms a step). It never runs players' physics, except to check a finished run.
+- Without a relay, `net/loopback.js` takes its place and nothing else changes.
+
+| File | Job |
+|---|---|
+| `site/v3/game/net/protocol.js` | message formats, shared with the relay |
+| `site/v3/game/net/client.js` | `net` for modes: clock, event queue, remote players |
+| `site/v3/game/net/online.js` | joins a game to a session: `join()`, `start()`, `pump()` |
+| `site/v3/game/net/sync.js` | moves the city without a player; used by devices, relay and checker |
+| `site/v3/game/net/night.js` | the wetness file everyone uses |
+| `server/relay/room.mjs` | the session, without sockets or timers |
+| `server/relay/relay.mjs` | web server, sockets, options |
+| `server/relay/validate.mjs` | replays a run in a worker thread |
+| `server/relay/bots.mjs` | scripted players |
+
+## Time
+
+The relay's tick is the wall clock since the session opened. A device estimates it from the quickest of its last ten pings and runs up to 10% faster or slower to stay on it. More than 2 s off, it fetches the city again.
+
+Events are stamped 12 ticks (200 ms) ahead. If one arrives with under 3 ticks to spare, the device hangs back that much more, up to a second, and eases forward again when all is calm. An event that arrives too late makes the device fetch the city again.
+
+## Messages
+
+JSON text, except poses, snapshots and finished runs.
+
+| From device | Relay's answer |
+|---|---|
+| `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
+| `ping` | `pong` with the tick |
+| `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
+| pose, 24 bytes at 10 Hz | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
+| `sync` | snapshot of traffic and NPCs up to 2 s old, plus the events since |
+| `hash` every 10 s | nothing, or `resync` when it differs |
+| `run_start`, then the run with its inputs | `run`: confirmed, to everyone; not confirmed, to the sender only |
+
+- Player numbers start at 1 and are not reused in a session. The token gives a returning device its number back.
+- A session opens with the first player and is forgotten a minute after the last one leaves. A device that comes back later gets a new session and starts its mode again.
+- Remote players are drawn at least 150 ms behind, more when their poses need longer to arrive.
+- Pausing does not stop the city. After 3 s without a pose the relay takes a player out of every junction (`VACATE` with `away: 1`) and others stop drawing them. The device claims its junction again when it returns.
+
+## What the relay trusts
+
+- `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.
+- Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second. Each player can have one run in the checker at a time, and hand in one every 5 s.
+- A run counts as confirmed when replaying its inputs from the relay's own copy of the city, with the relay's own list of events, gives the same score, time and end state. Its length must match the relay's clock, so it cannot be played in slow motion.
+- A run with a connection gap or a pause in it is shown to its player and not confirmed.
+
+Not covered: poses are only drawn, so a changed client can show itself anywhere and claim junctions there. Scripted play with real inputs passes the check. Mode tricks between friends, such as a false `PASS` near a real blocker, are not caught.
+
+## Limits to know
+
+- The traffic setting belongs to the session (`--density`), not to the mode.
+- Players in the same hill run start on the same spot and pass through each other.
+- A crew or rivals of your own are drawn on your device only, though everyone's traffic stops for them.
+- Everyone needs the same version of the game files, which is why the relay serves the page.

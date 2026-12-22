@@ -1,4 +1,5 @@
-/* Title screen, pause and finish panels. Modes and routes come in from the integrator; nothing here knows a mode by name. */
+/* Title screen, pause and finish panels. Modes and routes come in from the integrator; only the goals (goals.js) name a mode. */
+import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -16,11 +17,13 @@ export function formatTime(ms) {
 }
 
 /** Best score and best time per mode and route. Storage may be missing or blocked; then nothing is kept. */
-export function recordBest(storage, key, { score, timeMs, failed }) {
+export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   if (failed) timeMs = 0; // a run that did not finish sets no best time
   let old = null;
   try { old = JSON.parse(storage.getItem(key)); } catch { /* none */ }
   const best = { score: Math.max(old?.score || 0, score || 0), timeMs: timeMs > 0 ? Math.min(old?.timeMs || Infinity, timeMs) : old?.timeMs || 0 };
+  const top = failed ? old?.rank : betterRank(old?.rank, typeof rank === 'string' && /^[SABCD]$/.test(rank) ? rank : undefined);
+  if (top) best.rank = top;
   try { storage.setItem(key, JSON.stringify(best)); } catch { /* private mode */ }
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
@@ -35,7 +38,16 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
   const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
-  const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b><span>${esc(m.blurb)}</span></button>`).join('');
+  const musicBtn = () => (audio?.setMusicMuted ? `<button type="button" class="df-btn ghost" data-a="music" aria-pressed="${!audio.musicMuted()}">Music: ${audio.musicMuted() ? 'off' : 'on'}</button>` : '');
+  const bestOf = (route) => { try { return JSON.parse(storage.getItem(`deathfog.best.${modeId}.${route}`)); } catch { return null; } };
+  const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
+  /* a hill card also says what you have done there */
+  const hillCards = (list) => cards(list.map((r) => {
+    const rank = bestOf(r.id)?.rank, got = [rank ? `Best rank ${rank}` : '', modeId === GOAL_MODE ? stars(r.id) : ''].filter(Boolean).join(' · ');
+    return { ...r, note: got };
+  }), routeId, 'route');
+  const goalList = (list) => `<ul class="df-goals">${list.map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '★' : '☆'} ${esc(g.text)}${g.fresh ? ' <em>New!</em>' : ''}</li>`).join('')}</ul>`;
+  const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b><span>${esc(m.blurb)}</span>${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
   const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table><tr><th></th><th>Keys</th><th>Gamepad</th><th>Touch</th></tr>' +
     CONTROLS.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + '</table></details>';
 
@@ -51,13 +63,18 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
     open('title', '<h1 class="df-logo">DEATH FOG</h1><p class="df-tag">Bomb San Francisco hills before the street dries.</p>' +
       `<h2>Mode</h2><div class="df-cards">${cards(ordered, modeId, 'mode')}</div>` +
-      (list.length ? `<h2>Hill</h2><div class="df-cards">${cards(list, routeId, 'route')}</div>` : '') +
-      `<button type="button" class="df-btn primary" data-a="start">Start</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`, focus);
+      `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
+      (modeId === GOAL_MODE && routeId ? `<h2>Goals on this hill</h2>${goalList(goals().map((g, i) => ({ text: g.text, done: earned(storage, routeId)[i] })))}` : '') +
+      (list.length ? `<h2>Hill</h2><div class="df-cards">${hillCards(list)}</div>` : '') +
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`, focus);
   };
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">Main menu</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">Main menu</button><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
+    const next = nextRank(r.ranks, r.score || 0);
+    const chase = r.failed ? '' : next ? `${next.need.toLocaleString('en-US')} more points for rank ${next.letter}` : r.ranks ? 'Top rank. Beat your best score.' : r.next || '';
+    const hill = modeId === GOAL_MODE && r.stats ? goalList(recordGoals(storage, routeId, r)) : '';
     const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
     const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
     open('finish', `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
@@ -65,8 +82,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (r.bestCombo ? stat('Best combo', Math.round(r.bestCombo).toLocaleString('en-US')) : '') +
       (r.rank != null ? stat('Rank', esc(r.rank)) : '') + (r.rows || []).map(([label, value]) => stat(esc(label), esc(value))).join('') + '</div>' +
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
+      (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>` +
-      '<button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button>');
+      '<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button></div>');
   };
 
   const acts = {
@@ -80,6 +98,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     audio?.unlock(); audio?.play('ui');
     if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
+    if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });

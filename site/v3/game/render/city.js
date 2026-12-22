@@ -4,6 +4,7 @@
    buildings = one instanced mesh per 250 m tile, built when first needed, small ones dropped beyond the detail distance;
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
+import { createDressing, LAMP_OUT } from './dress.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -118,7 +119,7 @@ export function lampPosts(graph) {
     for (let s = r0; s <= len - r1; s += LAMP_STEP, side = -side) {
       while (p < b - 2 && graph.ps[p + 1] < s) p++;
       const sl = graph.ps[p + 1] - graph.ps[p] || 1, t = (s - graph.ps[p]) / sl;
-      const tx = (graph.px[p + 1] - graph.px[p]) / sl, tz = (graph.pz[p + 1] - graph.pz[p]) / sl, off = (graph.edgeHalfW[e] + 0.6) * side;
+      const tx = (graph.px[p + 1] - graph.px[p]) / sl, tz = (graph.pz[p + 1] - graph.pz[p]) / sl, off = (graph.edgeHalfW[e] + LAMP_OUT) * side; // behind the parked cars (dress.js)
       out.push({
         e, s, lat: off,
         x: graph.px[p] + t * (graph.px[p + 1] - graph.px[p]) - tz * off, z: graph.pz[p] + t * (graph.pz[p + 1] - graph.pz[p]) + tx * off,
@@ -507,6 +508,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     if (p.ok === undefined) {
       p.ok = true;
       if (world && world.surface) { world.surface(p.x, p.z, 0, 0, surf); p.ok = !surf.onRoad; }
+      if (p.ok && world && world.collide && world.collide(p.x, p.z, 0.15, {}).hits) p.ok = false; // inside a wall
       if (world && world.road && world.road.along) p.y = world.road.along(p.e, p.s, p.lat, {}).y;
     }
     return p.ok;
@@ -556,14 +558,18 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     haloMat.uniforms.uStrength.value = 0.9 * L.night; poolMat.uniforms.uStrength.value = 0.3 * L.night;
   }
 
+  const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, world, quality }) : null;
+
   return {
-    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); },
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
     setQuality(name) {
+      if (dress) dress.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
       for (const [k, mesh] of chunks) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
     },
-    stats() { return { chunks: chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw }; },
+    stats() { return { chunks: chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
     dispose() {
+      if (dress) dress.dispose();
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();

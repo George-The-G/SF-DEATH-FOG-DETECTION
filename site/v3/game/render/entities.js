@@ -20,6 +20,13 @@ const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16
 /* turns of the board over one flip trick (roll, yaw, pitch), indexed by s.trick */
 export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
 export const SPARKS = [0x4fc3ff, 0xffa62b, 0xd66bff]; // drift charge levels 1, 2, 3
+const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge colour, so a charging drift reads on a dark road
+/** The drift angle as drawn: the true one is widened so a small drift still reads from behind (25 degrees shows as about 45).
+    Drawing only; the sim's angle is untouched. */
+export function shownSlide(slide = 0, gain = 0.8) {
+  const extra = gain * Math.max(-0.45, Math.min(0.45, slide));
+  return Math.max(-1.6, Math.min(1.6, slide + extra));
+}
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
 
 const set3 = (q, i, x, y, z) => { q[i] = x; q[i + 1] = y; q[i + 2] = z; };
@@ -46,7 +53,7 @@ export function poseName(p, prevSpeed) {
 /** The powerslide, deeper as the drift angle grows: hips down and back, body hung away from the direction of travel,
     the uphill hand brushing the road and the other arm reaching down the hill. */
 export function slidePose(q, slide) {
-  const a = Math.min(1, Math.abs(slide) / 1.2), yaw = 1.25 - 0.45 * a;
+  const a = Math.min(1, 0.2 + Math.abs(slide) / 1.4), yaw = 1.25 - 0.45 * a;
   const lx = -Math.cos(slide), lz = Math.sin(slide);        // uphill (against travel), in the board's frame
   const ux = Math.sin(yaw), uz = -Math.cos(yaw), fx = Math.cos(yaw), fz = Math.sin(yaw); // shoulders and chest of the stance
   q[YAW] = yaw;
@@ -89,7 +96,7 @@ export function poseTarget(q, name, p, phase) {
       q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
       set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
       set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
-    } else slidePose(q, p.slide ?? -1.1);
+    } else slidePose(q, p.slide != null ? shownSlide(p.slide) : -1.1);
   } else if (name === 'manual') {
     q[BPITCH] = 0.28; q[BY] = 0.18; set3(q, HIP, -0.14, 0.86, 0);
     set3(q, FOOTF, 0.24, 0.34, 0); set3(q, FOOTB, -0.24, 0.2, 0);
@@ -177,9 +184,48 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const beams = inst(flat, beamMat, maxVehicles);
 
   /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
-  const smokeMat = own(new THREE.MeshBasicMaterial({ color: 0xb9c2cf, transparent: true, opacity: 0.16, depthWrite: false }));
-  const PUFFS = 240;
-  const fx = { smoke: inst(ball, smokeMat, PUFFS), spark: inst(cube, glow, PUFFS) };
+  const smokeMat = own(new THREE.MeshBasicMaterial({ color: 0xc3ccd9, transparent: true, opacity: 0.17, depthWrite: false }));
+  const puff = own(new THREE.SphereGeometry(0.5, 7, 5)); // few triangles: there are a lot of these
+  const PUFFS = 320;
+  const fx = { smoke: inst(puff, smokeMat, PUFFS), spark: inst(cube, glow, PUFFS) };
+
+  /* skid marks: a ring of flat quads that stay on the road until newer ones replace them; one draw call */
+  const SKIDS = 1600, skidPos = new THREE.BufferAttribute(new Float32Array(SKIDS * 18), 3), skidCol = new THREE.BufferAttribute(new Float32Array(SKIDS * 18), 3);
+  const skidGeo = own(new THREE.BufferGeometry());
+  skidPos.setUsage(THREE.DynamicDrawUsage); skidCol.setUsage(THREE.DynamicDrawUsage);
+  skidGeo.setAttribute('position', skidPos); skidGeo.setAttribute('color', skidCol); skidGeo.setDrawRange(0, 0);
+  const skidMat = own(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const skids = new THREE.Mesh(skidGeo, skidMat); skids.name = 'skids'; skids.frustumCulled = false; skids.renderOrder = 1; group.add(skids);
+  const tracks = new Map(); // body -> where its two marking wheels were last
+  let skidNext = 0, skidUsed = 0, skidNew = 0;
+  function quad(ax, ay, az, bx, by, bz, half, hex) {
+    let dx = bx - ax, dz = bz - az; const len = Math.hypot(dx, dz) || 1; const nx = (-dz / len) * half, nz = (dx / len) * half;
+    const o = skidNext * 18, v6 = [ax + nx, ay, az + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx - nx, by, bz - nz];
+    skidPos.array.set(v6, o); tmpC.setHex(hex);
+    for (let i = 0; i < 18; i += 3) { skidCol.array[o + i] = tmpC.r; skidCol.array[o + i + 1] = tmpC.g; skidCol.array[o + i + 2] = tmpC.b; }
+    skidNext = (skidNext + 1) % SKIDS; skidUsed = Math.min(SKIDS, skidUsed + 1); skidNew = Math.min(SKIDS, skidNew + 1);
+  }
+  /* wheels: [along, across] offsets from the body centre, along the way it points */
+  function mark(key, p, yaw, wheels, half) {
+    // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
+    if ((p.state != null && p.state !== STATE.SLIDE) || Math.abs(p.slide || 0) < 0.25 || (p.speed || 0) < 3 || (p.air || 0) > 0.05) return;
+    let t = tracks.get(key);
+    const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
+    if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
+    t.frame = frame;
+    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : 0x020205;
+    for (let w = 0; w < 2; w++) {
+      const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
+      // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
+      // body's own height is another deck of a split street or bridge
+      const g = groundAt ? groundAt(x, z) : p.y, y = drawY(Math.abs(g - p.y) < 2.5 ? g : p.y) + 0.06;
+      const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]);
+      if (!fresh && gap < 0.25) continue;                       // wait until there is something to draw
+      if (!fresh && gap < 4) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
+      t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z;
+    }
+  }
+  const BOARD_WHEELS = [[0.36, 0], [-0.36, 0]], carWheels = V.map((v) => [[-v.k.len * 0.38, v.k.width * 0.55], [-v.k.len * 0.38, -v.k.width * 0.55]]);
   const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
   let next = 0, seq = 0;
   const jitter = () => { const x = Math.sin(++seq * 91.17) * 43758.5453; return x - Math.floor(x) - 0.5; }; // cheap scatter, drawing only
@@ -197,7 +243,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(2, amount / 9) * rate + jitter(); k > 0.5; k--) at(jitter() * width, 0xffffff, false, 0.55, 0.9);
+    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, 0.75, 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }
@@ -207,7 +253,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       o.t += dtLast; if (o.t >= o.life) continue;
       o.x += o.vx * dtLast; o.y += o.vy * dtLast; o.z += o.vz * dtLast;
       if (o.spark) o.vy -= 9 * dtLast;
-      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : 0.16 + 0.75 * u01;
+      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : (0.35 + 1.3 * u01) * (u01 > 0.7 ? (1 - u01) / 0.3 : 1); // swells, then thins out
       local.compose(pos.set(o.x, o.y, o.z), q.identity(), scl.setScalar(size));
       push(o.spark ? fx.spark : fx.smoke, null, local, o.hex);
     }
@@ -215,7 +261,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
   const v = () => new THREE.Vector3();
-  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), turnM = new THREE.Matrix4();
+  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), turnM = new THREE.Matrix4(), leanM = new THREE.Matrix4();
   const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
   const hip = v(), chest = v(), u = v(), f = v(), footF = v(), footB = v(), handF = v(), handB = v(), shF = v(), shB = v(), joint = v(), bend = v(), a = v(), b = v();
 
@@ -255,6 +301,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const id = p.id ?? `#${nS}`; nS++;
     let mem = memory.get(id);
     let name = poseName(p, mem ? mem.speed : null);
+    const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0);
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && pushHold > 0) name = 'push';
@@ -270,10 +317,14 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
     const gy = drawY(p.y, 0), yy = drawY(p.y, p.air || 0);
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
-    const turnedBy = p.yaw != null ? Math.atan2(Math.sin(p.yaw - p.h), Math.cos(p.yaw - p.h)) : 0;
+    const facing = (p.yaw ?? p.h) + drawnExtra;
+    const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
     q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
-    body.copy(root).multiply(turnM.makeRotationY(s[TURN]));
+    // in a drift the rider (not the board) hangs into the turn, about the direction of travel: this is what reads from behind
+    const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, (p.slide || 0) * 0.3));
+    dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
+    body.copy(root).multiply(turnM.makeRotationAxis(dir, hang)).multiply(leanM.makeRotationY(s[TURN]));
 
     // board
     local.compose(pos.set(s[BX], s[BY], s[BZ]), q.setFromEuler(e.set(s[BROLL], s[BYAW], s[BPITCH], 'YZX')), scl.set(1, 1, 1));
@@ -318,10 +369,11 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     box(P.hat, body, a.x, a.y + 0.025, a.z, 0.255, 0.25, 0.255, 0x1d2b52);
 
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4);
-    q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0, 'YZX'));
+    q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade, 1, 0.9 * fade));
     push(shadows, null, local, 0xffffff);
     drift(p, 0.35, 0.3);
+    mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
@@ -335,7 +387,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       // groundAt has no height hint, so where streets cross on two levels it can answer for the other one: no street is this steep
       pitch = Math.max(-0.5, Math.min(0.5, pitch));
     }
-    q.setFromEuler(e.set(p.lean || 0, -(p.yaw ?? p.h), pitch, 'YZX'));
+    const facing = (p.yaw ?? p.h) + shownSlide(p.slide || 0, 0.35) - (p.slide || 0);
+    q.setFromEuler(e.set(p.lean || 0, -facing, pitch, 'YZX'));
     root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
     const paint = p.color ?? (kind === KIND.WAYMO ? WHITE : kind === KIND.BUS ? BUS_SILVER : kind === KIND.VAN ? VAN_COLORS[id % VAN_COLORS.length] : CAR_COLORS[id % CAR_COLORS.length]);
     const stop = p.braking || p.held;
@@ -350,6 +403,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
     push(beams, root, local, 0x8a7a52);
     drift(p, k.len * 0.4, k.width);
+    if (p.slide) mark(`v${p.id ?? nV}`, p, facing, carWheels[kind], 0.16);
   }
 
   return {
@@ -360,16 +414,28 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     end(dt = 1 / 60) {
       dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
       drawFx();
+      if (skidNew) { // send only what was written, unless the ring wrapped
+        const first = (skidNext - skidNew + SKIDS) % SKIDS;
+        for (const at of [skidPos, skidCol]) {
+          at.clearUpdateRanges();
+          if (first + skidNew <= SKIDS) at.addUpdateRange(first * 18, skidNew * 18);
+          at.needsUpdate = true;
+        }
+        skidGeo.setDrawRange(0, skidUsed * 6); skidNew = 0;
+      }
       for (const x of meshes) {
         x.count = x.userData.n; x.visible = x.count > 0;
         for (const at of [x.instanceMatrix, x.instanceColor]) { // send only the used part of each buffer
           at.clearUpdateRanges(); at.addUpdateRange(0, x.count * at.itemSize); at.needsUpdate = x.count > 0;
         }
       }
-      if (frame % 120 === 0) for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
+      if (frame % 120 === 0) {
+        for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
+        for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
+      }
     },
     dispose() {
-      scene.remove(group); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
+      scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
     },
   };
 }

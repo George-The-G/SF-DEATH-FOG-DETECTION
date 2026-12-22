@@ -10,7 +10,7 @@ const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 /** Colours and levels for a sun elevation (degrees) and fog amount 0..1. Colours are sRGB triples. */
 export function lightFor(sunEl, fog) {
   const night = 1 - smooth(-8, 4, sunEl), dusk = smooth(-10, 0, sunEl) * (1 - smooth(2, 16, sunEl));
-  const day = mix3([0.66, 0.72, 0.79], [0.80, 0.82, 0.84], fog), dark = mix3([0.07, 0.085, 0.15], [0.19, 0.16, 0.17], fog);
+  const day = mix3([0.66, 0.72, 0.79], [0.80, 0.82, 0.84], fog), dark = mix3([0.07, 0.085, 0.15], [0.34, 0.325, 0.37], fog); // lit from below by the city: fog reads as fog at night
   return {
     night,
     fogColor: mix3(mix3(day, dark, night), [0.55, 0.38, 0.34], dusk * 0.6),
@@ -20,8 +20,8 @@ export function lightFor(sunEl, fog) {
   };
 }
 
-/** Exp2 fog density: clear air still ends the world at the draw distance; fog 1 leaves about 180 m of street. */
-export function fogDensity(fog, drawDistance) { return 1.7 / drawDistance + fog * fog * (1.3 / 180); }
+/** Exp2 fog density: clear air still ends the world at the draw distance; fog 1 leaves about 70 m of street. */
+export function fogDensity(fog, drawDistance) { return 1.7 / drawDistance + fog * fog * (3.7 / 180); }
 
 /** Share of windows lit at a local minute of the day (busiest after dusk, quiet in the small hours). */
 export function litFraction(minute) {
@@ -39,7 +39,7 @@ const HAZE_FS = `precision highp float;
     vec4 v = uInvProj * vec4(vNdc, 1., 1.);
     float up = normalize(uCamRot * (v.xyz / v.w)).y;
     float band = 1. - smoothstep(0., .08 + uFogAmt * .7, up);      // fog climbs the sky as it thickens
-    float a = max(band, uFogAmt * uFogAmt * .85);
+    float a = max(band, smoothstep(.12, .75, uFogAmt) * .9);     // thick enough, it takes the stars too
     vec3 col = uFog + uGlow * (1. - smoothstep(0., .3, up)) * (1. - smoothstep(-.1, 0., -up));
     gl_FragColor = vec4(col, a);
   }`;

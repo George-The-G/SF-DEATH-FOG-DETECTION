@@ -1,5 +1,5 @@
-/* Plays the real game page in headless Chromium: real keys or real touches first, then a scripted rider down a whole route.
-     node tools/game/playtest/browser.mjs [--site site/v3] [--size desktop|phone|both] [--route id|all] [--rider drifter] [--out dir] [--shots 6] [--clip start:secs] [--query "stub=city"]
+/* Plays the real game page in headless Chromium: real keys or real touches first, then a scripted player through whole games of one mode or all of them.
+     node tools/game/playtest/browser.mjs [--site site/v3] [--size desktop|phone|both] [--route id|all] [--rider gater] [--mode id,id|all] [--secs 420] [--out dir] [--shots 6] [--clip start:secs] [--query "stub=city"]
    Needs game.html?test=1 (window.__game). Prints a short report and writes report.json, a contact sheet per ride, and clips when asked.
    Drawing here is done by the processor, so nothing this prints says how fast a phone will run it. */
 import { execFileSync } from 'node:child_process';
@@ -9,10 +9,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { missingModes } from './players.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 const site = resolve(arg('site', 'site/v3')), out = resolve(arg('out', join(tmpdir(), 'deathfog-playtest'))), here = fileURLToPath(new URL('.', import.meta.url));
-const riderName = arg('rider', 'drifter'), nShots = Number(arg('shots', 6)), clip = arg('clip') ? arg('clip').split(':').map(Number) : null, extra = arg('query', '');
+const riderName = arg('rider', 'gater'), nShots = Number(arg('shots', 6)), clip = arg('clip') ? arg('clip').split(':').map(Number) : null, extra = arg('query', '');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.glb': 'model/gltf-binary' };
 const SIZES = {
   desktop: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
@@ -43,27 +44,27 @@ function playwright() { const req = createRequire(import.meta.url); try { return
 // @sec: in the page
 /** Installed in the page: rides with a scripted rider through the same tick as normal play. */
 async function installRider({ rider }) {
-  const { createPath, createRider } = await import('/__playtest/bots.mjs'), M = await import('/__playtest/metrics.mjs'), G = window.__game;
-  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = createRider(rider, path, 1), T = [], prog = [], real = G.renderer.render;
-  const one = () => { G.setInput(bot.next(G.body.s)); G.stepTicks(1); T.push(M.sample(G.body.s)); prog.push(bot.progress); };
+  const { createPath } = await import('/__playtest/bots.mjs'), { playerFor } = await import('/__playtest/players.mjs'), M = await import('/__playtest/metrics.mjs'), G = window.__game;
+  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = playerFor({ modeId: window.__modeId, mode: G.game.mode, route: r, graph: G.game.parts.graph, world: G.game.parts.world, traffic: G.game.parts.traffic, rider }), T = [], goals = new Map(), prog = [], real = G.renderer.render;
+  const one = () => { G.setInput(bot.next(G.body.s)); G.stepTicks(1); T.push(M.sample(G.body.s)); prog.push(bot.progress); const g = G.status.goal; if (g && !goals.has(g.replace(/[0-9]+/g, '#'))) goals.set(g.replace(/[0-9]+/g, '#'), g); };
   window.__ride = {
     path, T,
-    advance(n) { const t0 = performance.now(); let k = 0; for (; k < n && !G.result; k++) one(); return { ticks: k, ms: performance.now() - t0, done: !!G.result, progress: bot.progress / path.length }; },
+    advance(n) { const t0 = performance.now(); let k = 0; for (; k < n && !G.result; k++) one(); return { ticks: k, ms: performance.now() - t0, done: !!G.result, progress: window.__modeId === 'run' || window.__modeId === 'race' || window.__modeId === 'group' ? bot.progress / path.length : G.tick / 60 / 120 }; },
     /* ride n ticks moving the camera but not drawing, then draw once */
     view(n) { G.renderer.render = () => {}; try { for (let i = 0; i < n && !G.result; i++) { one(); G.render(); } } finally { G.renderer.render = real; } G.render(); const i = G.renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures }; },
     /* is the skater on screen, or behind the street, a wall or a hill? Draw with and without people and compare the pixels around the skater. */
     seen() {
-      const c = G.renderer.domElement, s = G.body.s, p = G.camera.position.clone().set(s.x, s.y * 1.5 + (s.air || 0) * 1.25 + 1, s.z).project(G.camera), W = 80, people = G.scene.getObjectByName('entities');
-      if (!people) return null; // 1.5, 1.25: render/scale.js
+      const c = G.renderer.domElement, s = G.body.s, p = G.camera.position.clone().set(s.x, s.y * 1.5 + (s.air || 0) * 1.25 + 0.6, s.z).project(G.camera), W = 160, people = G.scene.getObjectByName('entities');
+      if (!people) return null; // 1.5, 1.25: render/scale.js; 160 pixels because a deep slide lays the skater almost flat
       const cv = Object.assign(document.createElement('canvas'), { width: W, height: W }), g = cv.getContext('2d', { willReadFrequently: true });
       const grab = () => { G.render(); g.drawImage(c, (p.x + 1) / 2 * c.width - W / 2, (1 - p.y) / 2 * c.height - W / 2, W, W, 0, 0, W, W); return g.getImageData(0, 0, W, W).data; };
       const a = grab(); people.visible = false; const b = grab(); people.visible = true; G.render();
       let d = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) d++;
-      return d / (W * W);
+      return d;
     },
     report() {
       const s = M.summarize(T, { events: G.events, score: G.result ? G.result.score : G.status.score, finished: !!G.result });
-      return { ...s, routeLength: path.length, progress: bot.progress / path.length, result: G.result, seamList: M.seams(T).slice(0, 12), driftList: M.drifts(T).slice(0, 40), hash: G.log().hash, falls3: T.map((p, i) => (p.state === 4 && T[i - 1]?.state !== 4 ? [Math.round(p.x), Math.round(p.z), +(i / 60).toFixed(1)] : null)).filter(Boolean).slice(0, 20) };
+      return { ...s, routeLength: path.length, progress: bot.progress / path.length, result: G.result, goals: [...goals.values()], seamList: M.seams(T).slice(0, 12), driftList: M.drifts(T).slice(0, 40), hash: G.log().hash, falls3: T.map((p, i) => (p.state === 4 && T[i - 1]?.state !== 4 ? [Math.round(p.x), Math.round(p.z), +(i / 60).toFixed(1)] : null)).filter(Boolean).slice(0, 20) };
     },
   };
 }
@@ -104,6 +105,7 @@ async function session(browser, origin, size) {
   catch { S.fail = await page.locator('#loaderr').textContent({ timeout: 1000 }).catch(() => 'no test hook'); await page.screenshot({ path: join(out, `${size}-fail.png`) }); await ctx.close(); return S; }
   S.bootSecs = (Date.now() - t0) / 1000; S.parts = await page.evaluate(() => window.__game.from);
   await page.screenshot({ path: join(out, `${size}-title.jpg`), type: 'jpeg', quality: 70 });
+  S.modes = await page.locator('[data-mode]').evaluateAll((els) => els.map((e) => e.dataset.mode));
   const start = page.getByRole('button', { name: /^start$/i }).first();
   if (await start.count()) { await (size === 'phone' ? start.tap() : start.click()); S.menuStarts = await page.waitForFunction(() => window.__game.state() === 'run', null, { timeout: 5000 }).then(() => true, () => false); } else S.menuStarts = false;
   if (!S.menuStarts) await page.evaluate(() => window.__game.start({ modeId: 'run' }));
@@ -112,22 +114,24 @@ async function session(browser, origin, size) {
 
   const all = await page.evaluate(() => window.__game.routes.map((r) => r.id)), want = arg('route'), ids = want === 'all' ? all : [want || all[0]];
   await page.evaluate(() => window.__game.autoLoop(false));
-  for (const id of ids) {
-    await page.evaluate((routeId) => window.__game.start({ modeId: 'run', routeId, seed: 7 }), id);
+  const modes = arg('mode', 'run') === 'all' ? ['run', 'race', 'group', 'bus_crazy', 'bus_line', 'film'] : arg('mode', 'run').split(','); // free skate has no finish
+  S.missing = missingModes(modes, S.modes); // the page plays its first mode when it does not know the one asked for
+  for (const mode of modes.filter((m) => !S.missing.includes(m))) for (const id of ids) {
+    await page.evaluate(([modeId, routeId]) => { window.__modeId = modeId; window.__game.start({ modeId, routeId, seed: 7 }); }, [mode, id]);
     await page.evaluate(installRider, { rider: riderName });
-    const files = [], draws = [], lost = [], seenAt = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
-    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); const seen = await page.evaluate(() => window.__ride.seen()); seenAt.push(seen); if (seen !== null && seen < 0.03) lost.push(files.length); };
-    while (!done && ticks < 60 * 300) {
+    const files = [], draws = [], lost = [], seenAt = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${mode}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
+    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); const seen = await page.evaluate(() => window.__ride.seen()); seenAt.push(seen); if (seen !== null && seen < 190) /* pixels */ lost.push(files.length); };
+    while (!done && ticks < 60 * Number(arg('secs', 420))) {
       const a = await page.evaluate((n) => window.__ride.advance(n), 60); ms += a.ms; ticks += a.ticks; done = a.done;
       if (!done && files.length < nShots && a.progress >= next && ticks > 200) { await shoot(); next = files.length / nShots; }
-      if (clip && !clip.done && ticks / 60 >= clip[0]) { clip.done = true; await film(page, id, size, clip[1]); }
+      if (clip && !clip.done && ticks / 60 >= clip[0]) { clip.done = true; await film(page, `${mode}-${id}`, size, clip[1]); }
     }
     /* the finish panel opens a second after the line; it has thrown before, so require it */
     const panel = await page.evaluate(() => { try { window.__game.stepTicks(90); } catch (e) { return String(e); } const el = document.querySelector('.df-menu'); return el && !el.hidden && el.dataset.screen === 'finish' ? 'ok' : 'did not open'; });
-    if (done) await page.screenshot({ path: join(out, `${size}-finish.jpg`), type: 'jpeg', quality: 70 });
+    if (done) await page.screenshot({ path: join(out, `${size}-${mode}-finish.jpg`), type: 'jpeg', quality: 70 });
     const rep = await page.evaluate(() => window.__ride.report());
-    if (files.length) sheet(files, join(out, `${size}-${id}-sheet.jpg`));
-    S.rides.push({ route: id, rider: riderName, panel, lost, seenAt, ...rep, tickMs: ms / Math.max(1, ticks), maxCalls: Math.max(0, ...draws.map((d) => d.calls)), maxTriangles: Math.max(0, ...draws.map((d) => d.triangles)), draws });
+    if (files.length) sheet(files, join(out, `${size}-${mode}-${id}-sheet.jpg`));
+    S.rides.push({ mode, route: id, rider: riderName, panel, lost, seenAt, ...rep, tickMs: ms / Math.max(1, ticks), maxCalls: Math.max(0, ...draws.map((d) => d.calls)), maxTriangles: Math.max(0, ...draws.map((d) => d.triangles)), draws });
   }
   await ctx.close(); return S;
 }
@@ -149,8 +153,9 @@ try {
     const S = await session(browser, origin, size); report.push(S);
     if (S.fail !== undefined) { console.log(`${size}: DID NOT START: ${S.fail}`); bad = true; } else {
       const c = S.controls; console.log(`${size}: started in ${f(S.bootSecs)} s, ${f(S.loadMB)} MB, menu start ${S.menuStarts ? 'ok' : 'FAILED'}, controls ${c.ok ? 'ok' : 'FAILED ' + JSON.stringify(c)}; stand-ins: ${Object.entries(S.parts).filter((p) => p[1] !== 'real').map((p) => p[0]).join(' ') || 'none'}`);
-      bad ||= !S.menuStarts || !c.ok;
-      for (const r of S.rides) { console.log(`  ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles; finish panel ${r.panel}${r.lost.length ? `; SKATER HIDDEN in picture ${r.lost.join(', ')}` : ''}`); bad ||= !r.finished || r.panel !== 'ok' || r.lost.length > 0; }
+      bad ||= !S.menuStarts || !c.ok || S.missing.length > 0;
+      for (const m of S.missing) console.log(`  ${m}: NOT IN THIS BUILD, not played; the menu has ${S.modes.join(', ') || 'no modes'}`);
+      for (const r of S.rides) { console.log(`  ${r.mode} ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles; finish panel ${r.panel}${r.lost.length ? `; SKATER HIDDEN in picture ${r.lost.join(', ')}` : ''}${r.result ? `; rank ${r.result.rank}` : ''}`); console.log(`    goal line said: ${r.goals.join(' | ').slice(0, 600)}`); bad ||= !r.finished || r.panel !== 'ok' || r.lost.length > 0; }
     }
     for (const e of [...new Set(S.errors)].slice(0, 10)) console.log('  error:', e); bad ||= S.errors.length > 0;
   }

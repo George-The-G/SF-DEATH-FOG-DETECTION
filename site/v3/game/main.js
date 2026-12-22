@@ -8,10 +8,10 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
-import { hashBytes } from './core/hash.js';
 import { createLoopback } from './net/loopback.js';
+import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
 import { createGateView } from './render/gates.js';
-import { drawY, VIEW_EX } from './render/scale.js';
+import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean);
 const base = new URL('../', import.meta.url).href, isTouch = matchMedia('(pointer: coarse)').matches;
@@ -23,8 +23,6 @@ async function getData(path, as) {
   const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r[as]();
 }
-/* the fog night the streets are wet from: real wetness for both districts, every 10 minutes from 18:00 */
-const NIGHT = { id: '2026-09-20', file: 'replay/2026-09-20/streets_r.u8', frames: 97, cols: 19444, stepMin: 10, startMin: 1080 };
 const FIRST_HILL = 'ggh-orange'; // the twistiest run, so the best first drift
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
@@ -40,8 +38,8 @@ async function boot() {
   ]);
   const world = F.createWorld(data), routes = (routeFile || data).routes.map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
-  const weatherId = night ? `${NIGHT.id}-${hashBytes(night)}` : 'none';
-  if (night) world.setWet({ data: new Uint8Array(night), frames: NIGHT.frames, cols: NIGHT.cols, stepMin: NIGHT.stepMin, startMin: NIGHT.startMin });
+  const weatherId = weatherIdOf(night);
+  if (night) world.setWet(wetOf(night));
   say('Building the city');
 
   // @sec: renderer and scene
@@ -62,15 +60,15 @@ async function boot() {
   const audio = F.createAudio({ win }), log = { rec: null };
   let game = null, tview = null, phase = 'title', last = 0, alpha = 0, finishAt = 0, choice = null, frameErr = 0, loopOn = true, readInput = () => input.read();
   const testing = Q.get('test') === '1', seen = [];
-  const prev = {}, pose = {}, focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
+  const prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
   const input = F.createInput({ win, doc, root, isTouch, onPause: () => pause() });
   const hud = F.createHud({ doc, root });
   const menu = F.createMenu({ doc, root, modes, routes: routeInfo, audio, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onRestart: () => start(choice), onQuit: () => title() });
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
-  const keep = (s) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
-  /* the player between two ticks */
-  const between = (s, a) => {
+  const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
+  /* a body between two ticks */
+  const between = (s, a, prev, pose) => {
     Object.assign(pose, s); const dx = s.x - prev.x, dz = s.z - prev.z; if (dx * dx + dz * dz > 25) return pose; // respawned: do not sweep across the map
     for (const k of SMOOTH) if (typeof s[k] === 'number') pose[k] = prev[k] + (s[k] - prev[k]) * a;
     for (const k of TURNS) {
@@ -80,35 +78,49 @@ async function boot() {
     }
     return pose;
   };
+  const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keep(game.mode.body.s); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
+    keepAll(); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
   };
   const ticker = createTicker(tick);
+  /* multiplayer, only when the page is opened with ?online=1 (served by the relay) or ?online=ws://host:port/relay. Without an answer the game stays single player. */
+  let online = null; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
+  if (Q.has('online')) {
+    say('Joining the others'); const { join, relayUrl } = await import('./net/online.js');
+    online = await optional(join({ url: relayUrl(Q.get('online'), location), F, data, world, weatherId, name: Q.get('name') || '', onToast: (t) => hud.toast(t), onReset: () => { if (phase !== 'play' && phase !== 'pause') return; const was = phase; start(choice); if (was === 'pause') pause(); },
+      onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }));
+  }
 
   function start(c) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = routes.find((r) => r.id === c.routeId) || routes[0];
     if (game) game.dispose(); if (tview) tview.dispose(); choice = { modeId: m.meta.id, routeId: route.id };
+    if (online) game = online.start({ mode: m, route }); else {
     const seed = c.seed !== undefined ? c.seed >>> 0 : Q.has('seed') ? Number(Q.get('seed')) >>> 0 : (Math.random() * 4294967296) >>> 0;
     const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density: Math.min(3, Math.max(0, Number(Q.get('density') ?? m.meta.density ?? 2) | 0)), todStartMin: Q.has('tod') ? Number(Q.get('tod')) : 1290 });
     const parts = { world, graph: data.graph, session, net: createLoopback() };
     parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
-    parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
-    game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
-    seen.length = 0; keep(game.mode.body.s); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
+    parts.createBody = F.createBody; parts.createScore = F.createScore;
+    game = createGame({ parts, mode: m, route }); }
+    if (fx.setRun) fx.setRun({ route, groundAt });
+    log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
+    seen.length = 0; keepAll(); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
-  function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true); audio.resume(); ticker.reset(); last = 0; }
+  function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
   function pause() { if (phase !== 'play') return; phase = 'pause'; input.show(false); input.reset(); audio.suspend(); menu.showPause(); }
-  function title() { phase = 'title'; input.show(false); hud.show(false); audio.suspend(); menu.showTitle(); }
+  function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); menu.showTitle(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) pause(); });
 
   // @sec: frame
   const vehicle = (p) => p.kind === 'bus' || p.kind === 'car';
+  const mark = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ef2ff, toneMapped: false })); mark.visible = false; scene.add(mark); // over the player in the pack view
+  const CREW = 14, m2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2; // the pack view keeps only skaters this near in the picture, so one straggler does not pull it far back
   const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
   function frame(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
-    if (phase === 'play' || phase === 'finish') { alpha = ticker.advance(dt * 1000); pump(); }
+    const live = phase === 'play' || phase === 'finish', rate = online ? online.pump(live) : 1; // rate: a touch faster or slower to stay with the others
+    if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
     draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
@@ -121,15 +133,17 @@ async function boot() {
   function draw(dt, t) {
     entities.begin(); let s = orbit, wet = 0, minute = 1290;
     if (game) {
-      const g = game.mode; s = between(g.body.s, alpha); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = between(g.body.s, alpha, prev, pose); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((game.tick + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y, s.air);
-      drawOne(s); for (const p of g.actors) drawOne(p);
+      if (!(s.safeT > 0 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
+      mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
       const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
+      mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s, g.status, game.parts.traffic); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
     sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);
@@ -145,7 +159,7 @@ async function boot() {
     let forced = null, auto = true;
     readInput = () => forced || input.read();
     window.__game = {
-      ready: true, from: F.from, renderer, camera, scene, world, routes, session: null, events: seen,
+      ready: true, online, from: F.from, renderer, camera, scene, world, routes, session: null, events: seen,
       state: () => (phase === 'play' ? 'run' : phase), start, pause, resume,
       get body() { return game && game.mode.body; }, get score() { return game && game.mode.score; }, get status() { return game && game.mode.status; }, get result() { return game && game.mode.result; },
       get route() { return game && game.route; }, get tick() { return game ? game.tick : 0; }, get game() { return game; },

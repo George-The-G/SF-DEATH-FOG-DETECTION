@@ -8,13 +8,13 @@ for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) {
 }
 const skip = THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)';
 
-const { createEntities, poseName, poseTarget, slidePose, FLIPS } = await import('../../site/v3/game/render/entities.js');
+const { createEntities, poseName, poseTarget, slidePose, shownSlide, FLIPS } = await import('../../site/v3/game/render/entities.js');
 const { createChaseCamera } = await import('../../site/v3/game/render/camera.js');
 const { STATE, KIND } = await import('../../site/v3/game/core/const.js');
 const { drawY } = await import('../../site/v3/game/render/scale.js');
 
 const body = (o = {}) => ({ x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, lean: 0, pitch: 0, state: STATE.RIDE, trick: 0, ...o });
-const finite = (group) => group.children.every((m) => m.instanceMatrix.array.slice(0, m.count * 16).every(Number.isFinite));
+const finite = (group) => group.children.filter((m) => m.isInstancedMesh).every((m) => m.instanceMatrix.array.slice(0, m.count * 16).every(Number.isFinite));
 
 test('pose names follow the state', () => {
   assert.equal(poseName(body({ state: STATE.AIR }), 0), 'air');
@@ -46,7 +46,7 @@ test('draw calls do not grow with the crowd, and capacity is respected', { skip 
   assert.equal(many.drawCalls, one.drawCalls);
   assert.ok(many.drawCalls <= 35, `draw calls ${many.drawCalls}`);
   assert.ok(finite(ents.group));
-  for (const m of ents.group.children) assert.ok(m.count <= m.instanceMatrix.count);
+  for (const m of ents.group.children) if (m.isInstancedMesh) assert.ok(m.count <= m.instanceMatrix.count);
   draw(200, 0); assert.equal(ents.stats().skaters, 40);
   draw(0, 0); assert.equal(ents.stats().drawCalls, 0);
   ents.dispose(); assert.equal(scene.children.length, 0);
@@ -167,4 +167,66 @@ test('while blocking, the camera swings part way to the car, keeps the skater in
     s.state = STATE.STOPPED; s.aim = undefined;
     assert.ok(Math.abs(run(240)) < 0.02);
   }
+});
+
+test('the drawn drift angle is wider than the true one, and straight stays straight', () => {
+  assert.equal(shownSlide(0), 0);
+  assert.ok(Math.abs(shownSlide(0.44) - 0.79) < 0.01);
+  assert.equal(shownSlide(-0.44), -shownSlide(0.44));
+  assert.ok(Math.abs(shownSlide(1.5)) <= 1.6);
+});
+
+test('a drift leaves marks that stay after it ends; going straight or in the air leaves none', { skip }, () => {
+  const scene = new THREE.Scene(), ents = createEntities({ THREE, scene });
+  const drive = (n, o) => { for (let i = 0; i < n; i++) { ents.begin(); ents.skater(body({ x: (o.x0 || 0) + i * 0.2, yaw: o.slide, speed: 12, ...o })); ents.end(1 / 60); } };
+  const marks = () => ents.group.children.find((m) => m.name === 'skids').geometry.drawRange.count;
+  drive(30, { slide: 0 }); drive(30, { x0: 10, slide: 0.5, air: 1, state: STATE.SLIDE });
+  drive(30, { x0: 10, slide: 0.6 }); drive(30, { x0: 10, slide: 0.15, state: STATE.SLIDE }); assert.equal(marks(), 0, 'rolling at an angle, or barely sliding');
+  drive(30, { x0: 20, slide: 0.5, state: STATE.SLIDE }); const laid = marks(); assert.ok(laid > 100, `marks ${laid}`);
+  drive(120, { x0: 30, slide: 0 }); assert.equal(marks(), laid);
+  drive(2000, { x0: 60, slide: 0.5, state: STATE.SLIDE }); assert.ok(marks() <= 1600 * 6);
+});
+
+test('the camera swings away from the nose in a drift and the lens kicks when the burst fires', { skip }, () => {
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), dir = new THREE.Vector3();
+  const s = body({ vx: 12, speed: 12, slide: 0, burst: 0 });
+  const run = (n) => { for (let i = 0; i < n; i++) { s.x += s.vx / 60; cam.update(s, 1 / 60); } camera.getWorldDirection(dir); return Math.atan2(dir.z, dir.x); };
+  run(200); const fov = camera.fov;
+  s.slide = 0.8; const turned = run(200); assert.ok(turned < -0.12 && turned > -0.3, `turned ${turned}`);
+  s.slide = 0; run(200); s.burst = 30; run(2); assert.ok(camera.fov > fov + 6, `fov ${camera.fov} from ${fov}`);
+  run(200); assert.ok(Math.abs(camera.fov - fov) < 0.2);
+});
+
+test('the camera is never left inside a building, however the rider meets the wall', { skip }, () => {
+  const roofAt = (x, z) => (z > 4 || z < -9 || x > 60 ? 15 : -Infinity);
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0, roofAt });
+  const s = body({ speed: 14 });
+  let worst = 0;
+  for (let i = 0; i < 1500; i++) { // weave across the street, pinned against one wall or the other, sliding
+    s.h = Math.sin(i / 90) * 1.5; s.slide = Math.sin(i / 37); s.vx = Math.cos(s.h) * 8; s.vz = Math.sin(s.h) * 8;
+    s.x = Math.min(59.8, Math.max(0, s.x + s.vx / 60 * (i % 500 < 250 ? 1 : -1))); s.z = Math.min(3.8, Math.max(-8.8, s.z + s.vz / 60));
+    cam.update(s, 1 / 60);
+    const p = camera.position;
+    if (p.y < roofAt(p.x, p.z)) worst++;
+  }
+  // hard against a wall and heading straight away from it: the whole way back is inside the building
+  for (const [z, h] of [[3.8, -Math.PI / 2], [-8.8, Math.PI / 2], [3.95, -1.2]]) {
+    const t = body({ x: 30, z, h }); cam.reset(t);
+    for (let i = 0; i < 60; i++) { cam.update(t, 1 / 60); const p = camera.position; if (p.y < roofAt(p.x, p.z)) worst++; }
+  }
+  assert.equal(worst, 0);
+});
+
+test('skid marks of a long vehicle lie on the slope, and ignore a different deck', { skip }, () => {
+  const grade = 0.2, run = (groundAt) => {
+    const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt });
+    for (let i = 0; i < 20; i++) { const x = i * 0.3; ents.begin(); ents.vehicle({ id: 1, x, y: -grade * x, z: 0, h: 0, yaw: 0.5, slide: 0.5, speed: 12, kind: KIND.BUS }); ents.end(1 / 60); }
+    const g = ents.group.children.find((m) => m.name === 'skids').geometry;
+    return { at: g.attributes.position.array, n: g.drawRange.count };
+  };
+  const on = run((x) => -grade * x);
+  assert.ok(on.n > 0);
+  for (let i = 0; i < on.n; i++) assert.ok(Math.abs(on.at[i * 3 + 1] - drawY(-grade * on.at[i * 3]) - 0.06) < 0.15, 'mark on the road');
+  const under = run(() => -40); // the answer is for a street far below the bridge
+  for (let i = 0; i < under.n; i++) assert.ok(under.at[i * 3 + 1] > -3, 'mark stays near the vehicle');
 });

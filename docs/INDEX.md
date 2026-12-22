@@ -18,6 +18,7 @@ Last verified: 2026-11-18
 ## Game
 - [`game/PLAN.md`](game/PLAN.md) — Beta assessment, phases and work packages for the game.
 - [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
+- [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md).
 
 ## Architecture & Pipeline Atlas
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
