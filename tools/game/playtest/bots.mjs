@@ -61,21 +61,26 @@ export function createRider(name, path, seed = 1, gates = null, cars = null) {
   const R = RIDERS[name]; if (!R) throw new Error('no rider called ' + name);
   let q = (seed * 2654435761) >>> 0 || 1;
   const rnd = () => { q ^= q << 13; q >>>= 0; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q / 4294967296; };
-  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0, slid = 0, exit = -1, dir0 = 0, dodge = 0;
+  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0, slid = 0, exit = -1, dir0 = 0, lane = null;
 
-  /* look 1.6 s ahead: would a car be within 2.4 m of the rider's line? Crossing cars ask for brakes, others for a step to the free side */
-  function traffic(s, v) {
-    let brake = false, want = 0, soonest = 1.7;
-    const here = path.pos(prog), off = (s.z - here.z) * Math.cos(here.h) - (s.x - here.x) * Math.sin(here.h);
-    for (const c of cars(s)) for (let t = 0.1; t < soonest; t += 0.15) {
-      const p = path.pos(prog + v * t + 1), cx = c.x + Math.cos(c.h) * c.speed * t, cz = c.z + Math.sin(c.h) * c.speed * t, along = (cx - p.x) * Math.cos(p.h) + (cz - p.z) * Math.sin(p.h), lat = (cz - p.z) * Math.cos(p.h) - (cx - p.x) * Math.sin(p.h);
-      if (Math.abs(along) > 3.6 || Math.abs(lat - off) > 2.4) continue;
-      soonest = t; const turned = Math.abs(Math.sin(c.h - p.h)) > 0.6;
-      brake = turned; want = turned ? 0 : lat > 0 ? lat - 2.9 : lat + 2.9; // pass on the side with more room
-      if (Math.abs(want) > 4) { want = Math.sign(want) * 4; brake = true; }
-      break;
+  /* Pick a line across the street: the one nearest `wish` (metres right of the route line) with no car on it for the next 2.4 s. If every line
+     has a car, take the one that stays clear longest and brake. Cars are judged by where they are heading, as a person would. */
+  function pickLine(s, v, wish) {
+    const here = path.pos(prog), off = (s.z - here.z) * Math.cos(here.h) - (s.x - here.x) * Math.sin(here.h), list = cars(s); let best = 1e18, line = wish, clear = 9;
+    if (!list.length) { lane = null; return { line: wish, brake: false }; }
+    for (const o of new Set([wish, -3.6, -2.7, -1.8, -0.9, 0, 0.9, 1.8, 2.7, 3.6])) {
+      let hit = 9;
+      for (let t = 0.1; t < 2.5 && hit === 9; t += 0.15) {
+        const p = path.pos(prog + v * t), at = off + Math.sign(o - off) * Math.min(Math.abs(o - off), 3.5 * t), co = Math.cos(p.h), si = Math.sin(p.h);
+        for (const c of list) {
+          const cx = c.x + Math.cos(c.h) * c.speed * t - p.x, cz = c.z + Math.sin(c.h) * c.speed * t - p.z;
+          if (Math.abs(cx * co + cz * si) < 3.8 && Math.abs(cz * co - cx * si - at) < 1.9) { hit = t; break; }
+        }
+      }
+      const cost = (hit < 9 ? 20 + 10 * (2.5 - hit) : 0) + Math.abs(o - wish) * 0.5 + Math.abs(o - (lane ?? off)) * 0.4;
+      if (cost < best) { best = cost; line = o; clear = hit; }
     }
-    dodge += (want - dodge) * 0.2; return { brake, busy: soonest < 1.7 };
+    lane = line; return { line, brake: clear < 1.8 };
   }
 
   function decide(s) {
@@ -93,8 +98,12 @@ export function createRider(name, path, seed = 1, gates = null, cars = null) {
       const c = path.pos(gates.s[g]), off = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h);
       if (gates.s[g] - prog < 5 + v * 0.55) { aim.x = gates.x[g] + Math.cos(c.h) * 3; aim.z = gates.z[g] + Math.sin(c.h) * 3; } else { aim.x -= Math.sin(aim.h) * off; aim.z += Math.cos(aim.h) * off; }
     }
-    const see = cars && prog < path.length - 5 ? traffic(s, v) : null;
-    if (see && Math.abs(dodge) > 0.3) { const q = path.pos(prog + 4 + v * 0.45); aim.x = q.x - Math.sin(q.h) * dodge; aim.z = q.z + Math.cos(q.h) * dodge; g = -1; }
+    let see = null;
+    if (cars && prog < path.length - 5) {
+      let wish = 0; if (g >= 0) { const c = path.pos(gates.s[g]); wish = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h); }
+      see = pickLine(s, v, wish);
+      if (see.line !== wish) { const q = path.pos(prog + 4 + v * 0.45); aim.x = q.x - Math.sin(q.h) * see.line; aim.z = q.z + Math.cos(q.h) * see.line; g = -1; }
+    }
     const err = wrap(Math.atan2(aim.z - s.z, aim.x - s.x) - dir);
     const near = path.pos(prog + 2).h, turn = wrap(path.pos(prog + 6 + v * 0.9).h - near), soon = Math.abs(turn) > 0.6;
     let steer = clamp(err * 2.2, -1, 1), thr = 1, btn = 0;
