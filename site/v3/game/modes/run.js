@@ -3,11 +3,11 @@ import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, EV, BTN } from '../core/const.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 
-export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Speed and tricks both count.', kind: 'skater', needsRoute: true, order: 10 };
+export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Link drifts for points and boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10 };
 
-const COUNT_IN = 3 * TICK_HZ, PAR_SPEED = 8, TIME_PTS = 20; // par is the time at 8 m/s; each second under it is worth 20 points
+const COUNT_IN = 3 * TICK_HZ, PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
 const LOOK_BACK = 25, LOOK_AHEAD = 90, NEAR = 30, END_R = 14; // progress only counts within 30 m of the route line
-const RANKS = [[3000, 'S'], [1800, 'A'], [900, 'B'], [300, 'C'], [0, 'D']];
+const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points per metre of route: about 120,000 for an S on the 930 m Potrero run
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
@@ -37,13 +37,13 @@ export function create(ctx) {
   const ms = (n) => Math.round(n * 1000 / TICK_HZ);
   function finish() {
     m.done = true; endT = t; s = route.length;
-    const c = p.score, trick = c.total + Math.round(c.pending * c.multiplier); // an open combo counts when you cross the line
+    const c = p.score; c.bank(); const trick = c.total; // an open combo counts when you cross the line
     const bonus = Math.max(0, Math.round((route.length / PAR_SPEED - t / TICK_HZ) * TIME_PTS)), score = trick + bonus;
-    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: c.bestCombo || 0, tricks: c.tricks || 0, rank: RANKS.find((r) => score >= r[0])[1], rows: [['Tricks', trick], ['Time bonus', bonus]] };
+    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], rows: [['Drifts', p.stats.drifts], ['Tricks', p.stats.tricks], ['Style points', trick], ['Time bonus', bonus]] };
     ctx.emit(EV.FINISH, score, m.result.timeMs);
   }
   function fill() {
-    fillStatus(status, p.body.s, p.score); if (m.done) status.score = m.result.score;
+    fillStatus(status, p); if (m.done) status.score = m.result.score;
     status.timeMs = Math.max(0, ms(m.done ? endT : t)); status.progress = s / route.length; status.wrongWay = wrong > TICK_HZ;
     status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : t < TICK_HZ ? 'Go' : '';
   }
