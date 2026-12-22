@@ -121,7 +121,7 @@ export function createBlock(ctx, p) {
     if (node < 0) { if (toldNode >= 0) net.send(NET.VACATE, { node: toldNode, player: me }); toldNode = -1; toldBlock = 0; return; }
     const same = toldNode >= 0 && boxOf[toldNode] === boxOf[node]; if (same && block === toldBlock) return;
     if (same) node = toldNode; // one name for a wide junction, so traffic sees one person who stays put
-    if (block) net.send(NET.BLOCK_ON, { node, player: me, edge }); else net.send(same ? NET.BLOCK_OFF : NET.OCCUPY, { node, player: me });
+    if (block) net.send(NET.BLOCK_ON, { node, player: me, edge, x: s.x, z: s.z }); else net.send(same ? NET.BLOCK_OFF : NET.OCCUPY, { node, player: me });
     toldNode = node; toldBlock = block;
   }
 
