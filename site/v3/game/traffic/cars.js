@@ -99,7 +99,8 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
     else if (arm >= 2 && wait[i] < TIRED) { const c = J.light(box, arm, steps); if (c === LIGHT.RED || (c === LIGHT.YELLOW && wait[i] < 20 && v[i] * v[i] < 6 * d)) why = 1; }
     if (!why) {
       const l = pickLane(i), c = net.curve(lane[i], l), wide = kind[i] === KIND.BUS;
-      if (used[l] + due[l] + room[i] > net.lineAt(l) * 10) { why = 1; if (wait[i] > SCARCE && claim[i] < 0 && owed[l] < 0) { owed[l] = i; claim[i] = l; } if (line[i] < 0 && wait[i] % 150 === 149 && !final(i, ri[i] + 1)) detour(i); }
+      if (slow && J.touches(box, c, hl[i], WIDTH[kind[i]] / 2)) { why = 1; if (line[i] < 0 && wait[i] % 150 === 149 && !final(i, ri[i] + 1)) detour(i); } // no way round them: keep waiting
+      else if (used[l] + due[l] + room[i] > net.lineAt(l) * 10) { why = 1; if (wait[i] > SCARCE && claim[i] < 0 && owed[l] < 0) { owed[l] = i; claim[i] = l; } if (line[i] < 0 && wait[i] % 150 === 149 && !final(i, ri[i] + 1)) detour(i); }
       else if (owed[l] >= 0 && owed[l] !== i) why = 1;
       else {
         const list = J.in(box); let clash = false; for (const o of list) if (o.a !== lane[i] && net.crosses(c, o.c, wide || o.wide)) { clash = true; break; }
@@ -221,7 +222,7 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
 
     // @sec: junctions, for blocking and for NPC skaters
     /// Someone simulated the same way on every device (an NPC) is in a junction. Players use the ordered events instead.
-    occupy: (who, node, blocking = false) => J.occupy(who, node, blocking), vacate: (who, node) => J.vacate(who, node),
+    occupy: (who, node, blocking = false, x, z) => J.occupy(who, node, blocking, x, z), vacate: (who, node) => J.vacate(who, node),
     /// Cars stopped at the lines of a junction because someone is in it: { cars, waymos }.
     heldAt(node, out = {}) { out.cars = out.waymos = 0; scan(node, (i) => { if (hold[i] > 0 && v[i] < 0.8) { if (kind[i] === KIND.WAYMO) out.waymos++; else out.cars++; } }); return out; },
     /// The nearest car coming to a junction, or null: { id, kind, edge, dist (m to the line), eta (s), x, z }.
