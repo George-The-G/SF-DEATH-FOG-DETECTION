@@ -6,7 +6,7 @@ import { TUNE } from '../../site/v3/game/sim/rider.js';
 
 const SLACK = 4; // m: a run may crest just after its start and flatten or dip just before its finish
 const G = 9.81, PUSH = 4, TOP = 25; // m/s2; m/s after one push at the start; m/s, as fast as a rider dares
-/// Metres a rider has to push in the runs that came with the weather app. Not for new levels: move the line instead.
+/// Metres a rider has to push in the runs that came with the weather app. George chose to keep them. Not for new levels: move the line instead.
 const PUSHED = { 'ggh-orange': 100, 'ggh-yellow': 80 };
 
 const load = async (f) => JSON.parse(await readFile(new URL(`../../site/v3/${f}`, import.meta.url), 'utf8')).routes;

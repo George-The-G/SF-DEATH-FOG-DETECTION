@@ -6,7 +6,7 @@ Last verified: 2026-12-22 17:50 UTC, at cfebc44
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
-**Main goal (George, 2026-12-22):** one city that is both the weather app and a sim you zoom into and join, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high, end low and roll on momentum, and the bus takes you back up.
+**Main goal (George, 2026-12-22):** one city that is both the weather app and a living open world you zoom into with your own skater, where the game modes are activities, with the real bus runs as its major levels, at production quality. Core rule: gravity first. Levels start high, end low and roll on momentum, and the bus takes you back up.
 
 ## 1. Where it stands
 
@@ -23,6 +23,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | in the pull request with this update | tests |
 | Bumper car | PR 89, reviewed, waits for George's approval | tests, headless browser |
+| Open world: own skater, modes as activities, bus back up | started | nothing yet |
 | Game inside the weather app, runs as levels on the map | started | nothing yet |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
@@ -41,6 +42,8 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 
 ## 2. Work now
 
+**Open world with activities.** Your own skater, saved on the device; free roam as the base; modes as places you ride up to; the bus back up. Owned by the thread "Build open world with activities". It agrees the drop-in from the map with the joining thread. Done when a player can drop in, reach an activity on each of the six runs, finish it, ride the bus up and carry on, without going through the menu.
+
 **Join the game and the weather app.** One page, zoom from sky to street and back, runs as levels, the app's own weather on the street. Owned by the thread "Join the game and weather app", with new files in `site/v3/city/`. It agrees any change to existing files with the integrator. Done when, from the weather app:
 
 1. Each of the six runs can be found on the map, entered, played to its finish and left, with the map view as it was.
@@ -55,8 +58,8 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 ## 3. Next, in order
 
 1. **George's phone try**, then tuning of drift, controls, difficulty and speed from what he says. This outranks new features.
-2. **Levels as places:** a level card with its modes, best rank and goals, and the bus line that belongs to it.
-3. **Gaps in the brief:** ride the bus back up, film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
+2. **More life in the world:** more activities away from the six runs, and reasons to explore between them.
+3. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
 4. **Pi relay** with real phones on home Wi-Fi.
 5. **Going live**, on George's word only. It needs a check of the weather app's own tests and of load time on the public page.
 

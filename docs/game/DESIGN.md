@@ -8,7 +8,7 @@ Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [
 
 ## 1. Core rule: gravity first
 
-**(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill, so nothing in the game should ask for it.
+**(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill.
 
 - Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. That cue is not built yet; it is with the skating thread.
 - A new level fails the tests if it does not start high and end low, or if a rider's momentum runs out on the way.
@@ -21,11 +21,13 @@ Four of today's six levels roll all the way. In a worked-out best case (tucked, 
 | 12th and 11th Ave | Rockridge Drive, 190 m after the start | 6 m over 105 m, after a drop of only 4 m |
 | 14th Ave | 14th Avenue, at 365 m and again at 620 m | 7 m and 8 m |
 
-These follow the runs in the weather app, so they stay until George decides whether to keep the push, give riders help there, or move the line.
+Both stay as they are **(G)**: they follow the real runs, the player sees the climb coming, and the skater pushes over it. New levels do not get this exception.
 
 ## 2. Vision
 
 **(G)** One big San Francisco that is both the weather app and a living sim. From above you see the fog and the streets. You zoom in, land on a street and join what is going on there. The weather app keeps working as it does today.
+
+**(G)** You have **your own skater**, and you drop into **one open world that feels alive**. The game modes are **activities in that world**, as in GTA, Riders Republic or Skate. Free roam is what you do by default, and everything else is something you come across and join.
 
 Three things make it this game and not another skating game:
 
@@ -48,9 +50,18 @@ Three things make it this game and not another skating game:
 | 9th Ave | 9th & Mendosa to 9th & Judah | 1,508 m | 114 m | 66 Quintara |
 | 8th Ave | 9th & Mendosa to 9th & Judah | 1,780 m | 114 m | 66 Quintara |
 
-A level is a place with its bus line, and it hosts the modes in section 5. Between levels is free roam: any street in the city can be skated or driven.
+A level is a place with its bus line, and it hosts the activities in section 5. Between levels is free roam: any street in the city can be skated or driven.
 
-**Today:** all six runs are playable, picked from a menu on a separate page. **Next:** they become places on the weather map that you tap or zoom into.
+**Today:** all six runs are playable, picked from a menu on a separate page. **Next:** they become places in the open world and on the weather map.
+
+### Open world and activities
+
+Being built by the thread "Build open world with activities". The first version starts from Free skate:
+
+- Your skater is yours, and the device remembers it.
+- You roam freely, and start an activity by riding up to it.
+- When an activity ends, you are still in the same world.
+- You ride the bus back up, and can skip the ride.
 
 ### From the sky to the street
 
@@ -81,14 +92,14 @@ Skaters, cars and buses are close to life size **(us)**. The weather app's older
 
 ## 5. Modes
 
-Every timed mode ends with a score, a rank from D to S, and a reason to go again. All modes start from a level.
+Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. **Today** they are started from a menu instead.
 
 | Mode | You are | Goal | Status |
 |---|---|---|---|
 | Hill run | a skater | Drift the gates to the bottom, fast and with style | in the build |
 | Race | a skater | Beat five rivals; tuck in behind them for a tow | in the build |
 | Group run | a skater | Hold the pocket in a crew of five and slide together **(G: pack riding)** | in the build |
-| Free skate | a skater | None. Go anywhere | in the build |
+| Free skate | a skater | None. Go anywhere. This becomes the open world itself | in the build |
 | Crazy bus | a bus | Take waiting skaters where they ask before time runs out **(G)** | in the build |
 | Bus line | a bus | Drive a stretch of the real 19 or 66 to a tightened version of its timetable **(G)** | in the build |
 | Film car | a car | Keep a skater in the shot for two minutes, close and sideways **(G)** | in the build |
@@ -133,10 +144,11 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
+| Your own skater, and modes as activities in the open world | being built; today they are menu entries |
 | Game inside the weather app, levels on the map | being built |
 | Live weather on the street | one recorded night |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
-| Player rides the bus back up | only NPC skaters board |
+| Player rides the bus back up | being built; today only NPC skaters board |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
 | Relay on the Pi | tested in a cloud container only |
@@ -145,7 +157,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 - Is street life on by default in the weather app, or switched on by the player?
 - What does finishing a level give you: just ranks and goals, or something that opens up?
-- The bus is the way back up, but so far only NPC skaters ride it. Should riding it be how you choose the next run?
+- Where do the bus and car activities start, and how do you go from your skater to driving and back?
+- What can you change about your skater, and what do you earn for it?
 - Can multiplayer be joined from inside the weather app?
 
 ## 10. Changing this document
