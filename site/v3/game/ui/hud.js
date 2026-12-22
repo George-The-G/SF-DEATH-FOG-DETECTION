@@ -32,8 +32,9 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   /* until the first good drift, say how to do one */
   const coach = (s) => {
     if (praising) return;
-    n.coach.hidden = learned;
-    if (learned) return;
+    const off = learned || (doc.body.dataset.dfKind || 'skater') !== 'skater'; // in a bus or the film car a drift costs you
+    n.coach.hidden = off;
+    if (off) return;
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
   };

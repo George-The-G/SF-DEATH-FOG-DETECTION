@@ -8,6 +8,11 @@ import { createHill, ms } from './hill.js';
 export const meta = { id: 'race', name: 'Race', blurb: 'Six skaters, one hill. Slide for boost, tuck in for a tow, and be first down.', kind: 'skater', needsRoute: true, order: 14, density: 1 };
 
 const RIVALS = 5, PRIZE = [10000, 6000, 4000, 2500, 1200, 500], RANKS = 'SABCDD'; // points and rank by place
+/* the first place above this one that earns a better rank: 6th and 5th share a D */
+export const nextPlace = (place) => {
+  let p = place - 1; while (p > 0 && RANKS[p - 1] === RANKS[place - 1]) p--;
+  return p > 0 ? `Finish ${ordinal(p)} for rank ${RANKS[p - 1]}` : 'You won. Beat your best score.';
+};
 const PACE = [20, 18, 16.5, 15, 13.5];        // speed each rival is happy at on a clear street (m/s); the best starts at the front
 const LANES = [0.6, 1.8, -0.2, 1.2, 2.2];       // metres right of the middle: this is a street with traffic on it
 const EASE = [0.3, 0.36, 0.42, 0.5, 0.58], REACH = 90; // rivals 90 m ahead ease off by this share, so a slow skater still has someone to chase; those behind push up to 35% harder
@@ -33,7 +38,7 @@ export function create(ctx) {
       const c = H.p.score, style = c.total, prize = PRIZE[place - 1], ends = pack.riders.filter((r) => r.end).map((r) => r.end), best = pack.riders.reduce((a, r) => (r.end && (!a || r.end < a.end) ? r : a), null);
       const chase = pack.riders.filter((r) => !r.end).reduce((a, r) => (!a || r.s > a.s ? r : a), null);
       const gap = place > 1 ? [`Behind ${best.name}`, `${((H.endT - Math.min(...ends)) / TICK_HZ).toFixed(1)} s`] : [`Ahead of ${chase.name}`, `${Math.round(route.length - chase.s)} m`];
-      return { title: place === 1 ? 'You won' : `${ordinal(place)} place`, timeMs: ms(H.endT), score: style + prize, bestCombo: H.p.stats.best, rank: RANKS[place - 1], next: place > 1 ? `Finish ${ordinal(place - 1)} for rank ${RANKS[place - 2]}` : 'You won. Beat your best score.',
+      return { title: place === 1 ? 'You won' : `${ordinal(place)} place`, timeMs: ms(H.endT), score: style + prize, bestCombo: H.p.stats.best, rank: RANKS[place - 1], next: nextPlace(place),
         rows: [['Place', `${place} of ${RIVALS + 1}`], gap, ['Overtakes', passes], ['Slingshots', H.slings], ['Drifts', H.p.stats.drifts], ['Style points', style], ['Prize', prize]] };
     },
     save: () => [place, passes], load(o) { [place, passes] = o; },
