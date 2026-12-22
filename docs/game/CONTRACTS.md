@@ -1,0 +1,161 @@
+# Death Fog game: shared contracts
+
+Purpose: the pieces parallel work relies on. If you need to change one, change it here in the same PR and say so in the PR title.
+Status: current
+Last verified: 2026-12-22
+
+## 1. Branch, folders, ownership
+
+- Integration branch: **`claude/project-thread-3tee9c`** (cut from `v3-dev` at 7260194). Every PR targets it. Nothing goes to `v3-dev` or `main`: the site deploys from those.
+- The game is its own page, `site/v3/game.html`, with its code in `site/v3/game/`. It imports from the viewer's modules but **does not edit them** (`app.js`, `skate.js`, `roadnet.js`, `fog*.js`, `sky.js`, `buses.js`). Need a change there? Copy the function into your own folder.
+- Each package edits only the files it owns. `main.js` and `game.html` belong to the integrator (P1-A). Other packages export a factory and the integrator wires it.
+- Plain ES modules, no bundler. three.js 0.160.0 from the same import map as `index.html`.
+- No file over 5 MB in git. Game data total under 12 MB.
+
+```
+site/v3/game.html            integrator
+site/v3/game/main.js         integrator: loop, wiring, mode switching
+site/v3/game/core/           dmath.js rng.js clock.js events.js session.js
+site/v3/game/world/          index.js roads.js walls.js terrain.js   (no DOM, no three.js)
+site/v3/game/sim/            rider.js tricks.js vehicle.js score.js  (no DOM, no three.js)
+site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, no three.js)
+site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
+site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
+site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js
+site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
+site/v3/game/audio/          audio.js
+site/v3/game/net/            protocol.js client.js loopback.js
+site/v3/game/data/           generated data, written by tools/game/
+server/relay/                relay.mjs validate.mjs README.md
+tools/game/                  data builders (Python or Node)
+tests_js/game/               node --test files, one per package
+```
+
+"No DOM, no three.js" is what lets the same code run in the browser, in tests and on the Raspberry Pi.
+
+## 2. Units and axes
+
+- Metres, seconds, radians. `x` = east, `z` = **minus** north, `y` = up, origin as in `site/v3/data/meta.json`.
+- Heading `h`: forward is `(cos h, sin h)` in `(x, z)`. Right of travel is `(-sin h, cos h)`. Lateral offset `lat` is positive to the right.
+- Simulation heights are **true metres**. The viewer's 1.5x vertical stretch is a drawing choice only: `VIEW_EX = 1.5` lives in `render/` and nowhere else.
+- Entities are life size. `ENTITY_SCALE = 1.25` (render only) makes them read on a phone. The old 7x toy skater is not used.
+- Drawn height = `groundY * VIEW_EX + air * ENTITY_SCALE`.
+
+## 3. Determinism rules (apply to world, sim, traffic, npc, modes)
+
+1. Fixed tick: `TICK_HZ = 60`. Riders and vehicles step every tick. Traffic and NPCs step every 6th tick (10 Hz). Rendering interpolates and never writes sim state.
+2. `Math.sin cos tan atan2 exp log pow hypot` and `**` are banned: browsers may round them differently. Use `core/dmath.js`. `+ - * /`, `Math.sqrt abs min max floor round imul` are allowed.
+3. `Math.random`, `Date`, `performance.now` are banned. Randomness comes from `rng(seed, stream, index)`.
+4. Iterate arrays in index order. No iteration over `Set`, `Map` or object keys that depends on insertion order across clients.
+5. Inputs are integers (section 5). State changes come only from inputs, the tick and ordered events.
+6. Every sim exposes `hash()` (32-bit). `tests_js/game/determinism.test.mjs` runs each twice and compares, and greps these folders for banned calls.
+
+`rng(seed, stream, index)` returns a generator with `u32()`, `f()` in [0,1), `int(n)`, `pick(arr)`. Stream ids: 1 traffic trips, 2 vehicle looks, 3 NPC skaters, 4 weather events, 5 mode layout, 6 signals.
+
+A session is fully described by:
+
+```js
+{ v: 1, seed: u32, epochMs: int,          // tick 0 in wall time
+  weatherId: string,                       // content hash of the pinned weather and wetness files
+  todStartMin: int, todRate: number,       // game clock
+  density: 0|1|2|3, worldId: string }      // worldId = content hash of the road data
+```
+
+Two devices with the same session and the same ordered events produce the same traffic, NPCs, weather and fog. A client whose `worldId` or `weatherId` differs is refused.
+
+## 4. World API (`world/index.js`, owner P1-B)
+
+```js
+const world = createWorld({ graph, terrain, walls, wet })
+world.surface(x, z, hx, hz, out) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
+world.collide(x, z, r, out)      // out: { x, z, nx, nz, hits, wedged }
+world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
+world.wetAt(edge, s, minute)     // 0..100
+```
+
+- `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
+- `hx, hz` (may be 0, 0) prefer the street you are travelling along.
+
+Graph (typed arrays, identical in browser and Node):
+
+```js
+graph = { nNodes, nEdges,
+  nodeX, nodeY, nodeZ, nodeR, nodeCtl,            // nodeR = junction radius; ctl 0 none, 1 stop, 2 signal
+  nodeOff, nodeEdge,                              // incident edges, counter-clockwise, CSR
+  edgeA, edgeB, edgeLen, edgeHalfW, edgeClass,    // class 0 local .. 4 primary
+  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel
+  polyOff, px, py, pz, ps,                        // centre line, ps = distance along
+  homeOff, homeS, homeSide, homeKind }            // home bases per edge, CSR: distance along, side -1/1, kind 0 residential 1 commercial
+```
+
+**The centre line runs from node centre to node centre.** `px[polyOff[e]]` equals `nodeX[edgeA[e]]`, and the same at the far end, in all three axes. (Today's ROAD2 lines stop at the junction edge, which is the hole being fixed.)
+
+## 5. Input
+
+```js
+input = { steer: -127..127, thr: -127..127, btn: bitmask }   // thr < 0 brakes
+BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 }
+```
+
+One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
+
+## 6. Rider and vehicle sim (owner P1-C)
+
+```js
+const body = createBody(world, kind)   // 'skater' | 'bus' | 'car'
+body.place(x, z, h, speed)
+body.step(input, env, emit)            // one tick; env = { tick, wetMinute, cars } ; emit(type, a, b)
+body.s                                 // { x, y, z, h, vx, vz, speed, air, vAir, lean, pitch, onRoad, node, edge, state, trick, boost }
+body.save() / body.load(f64)           // Float64Array, full state
+body.hash()
+```
+
+`state`: 0 ride, 1 air, 2 slide, 3 manual, 4 bail, 5 stopped, 6 blocking.
+
+## 7. Traffic (owner P2-A)
+
+A city-wide 10 Hz car-following simulation stepped identically by everyone, not streamed. Every car always exists somewhere: trips start and end at home bases, so nothing appears or disappears in view.
+
+```js
+const traffic = createTraffic({ graph, session })
+traffic.step(orderedEvents)               // one 10 Hz step
+traffic.n; traffic.view(i, alpha, out)    // out: { x, y, z, h, speed, braking, kind, held }
+traffic.near(x, z, r, outIds)
+traffic.save() / load() / hash()
+```
+
+`kind`: 0 car, 1 Waymo, 2 bus, 3 van. Density: None 0, Low 300, Medium 900, High 1800 cars (starting values, tune by measurement).
+
+Players never touch traffic state directly. They change it only through these ordered junction events, so all clients stay equal:
+
+`OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
+
+A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
+
+## 8. Blocking rule
+
+- **Starts by itself** when a player skater is inside a junction, has been under 0.3 m/s for 0.3 s, and a car on one of its arms is within 40 m or 4 s.
+- Gesture: raised palm for a normal car, middle finger for a Waymo. Mixed queue: whichever car is nearest.
+- While active, cars on every arm hold at the line. A normal car waits up to 12 s and then creeps and honks. A Waymo waits as long as the blocker stands there.
+- **Scores only when another skater** (player or NPC) enters the junction above 3 m/s, leaves by a different edge, and at least one car was held at that moment. Blocker gets 500 x multiplier, passer gets 150. Waymo held adds 1 to the multiplier, each further passer in the same block adds 0.5, cap 5.
+- The same passer counts once per junction per 20 s. Blocking alone scores nothing.
+
+## 9. Events and network (owner P4-A; loopback from P1-A)
+
+All ordered events go through `net`, even in single player (`loopback.js`), so a mode never knows whether it is online.
+
+```js
+net.send(type, payload)      // discrete event
+net.onOrdered(fn)            // fn({ seq, tick, from, type, payload }), same order for everyone
+net.pose(body.s)             // called each tick, sent at 10 Hz
+net.peers(tick, out)         // interpolated remote players, 150 ms behind
+```
+
+- The relay stamps `seq` and `tick = now + 12` (200 ms). Everyone applies the event at that tick.
+- Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
+- Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
+- Runs are checked on demand by replaying the input log and event log in Node.
+
+## 10. Tests
+
+`node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.

@@ -15,6 +15,10 @@ Last verified: 2026-11-18
 - [`PIPELINE_DISCREPANCIES.md`](PIPELINE_DISCREPANCIES.md) — Graded audit (H1–H5, M1–M4, L1–L3) of code and data vs. guides and config.
 - [`../data/MANIFEST.md`](../data/MANIFEST.md) — Inventory of the local `data/` directory (`$DEATHFOG_DATA`), file hashes, and regeneration commands.
 
+## Game
+- [`game/PLAN.md`](game/PLAN.md) — Beta assessment, phases and work packages for the game.
+- [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
+
 ## Architecture & Pipeline Atlas
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
