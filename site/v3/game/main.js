@@ -94,7 +94,7 @@ async function boot() {
     parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
     parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
     game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
-    seen.length = 0; keep(game.mode.body.s); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
+    seen.length = 0; keep(game.mode.body.s); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
   function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true); audio.resume(); ticker.reset(); last = 0; }
   function pause() { if (phase !== 'play') return; phase = 'pause'; input.show(false); input.reset(); audio.suspend(); menu.showPause(); }

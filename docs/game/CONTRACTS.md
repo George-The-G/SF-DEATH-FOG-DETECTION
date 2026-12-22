@@ -261,7 +261,7 @@ createScore(emit)                          // sim/score.js -> { on(type, a, b), 
 createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
 // every modes/*.js
-export const meta = { id, name, blurb, kind, needsRoute, order, density } // kind: 'skater' | 'bus' | 'car'; density 0..3 is the mode's traffic, 2 when left out
+export const meta = { id, name, blurb, kind, needsRoute, order, density, camera } // kind: 'skater' | 'bus' | 'car'; density 0..3 is the mode's traffic, 2 when left out; camera is the view it starts in ('chase' when left out)
 export function create(ctx)                // ctx = { world, graph, session, net, traffic, npc, route, rng, emit, createBody, createScore }
   // -> { start(), step(tick, input), body, score, status, actors, done, result, save(), load(), hash() }
 ```
@@ -275,7 +275,7 @@ createFx({ THREE, scene, camera, renderer, quality })               // render/fx
 createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
 createEntities({ THREE, scene, groundAt })                          // render/entities.js -> { begin(), skater(p), vehicle(p), end(dt), dispose }
 createTrafficView({ THREE, scene, traffic, entities, quality })     // render/traffic.js -> { update(focus, alpha, dt), dispose }
-createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
+createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'tail' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
 createInput({ win, doc, root, isTouch, onPause })                   // ui/input.js -> { read(), show(on), reset(), destroy() }
 createMenu({ doc, root, modes, routes, onStart, onResume, onRestart, onQuit, audio }) // ui/menu.js -> { showTitle(), showPause(), showFinish(result), hide(), destroy() }
 createHud({ doc, root })                                            // ui/hud.js -> { update(status), event(type, a, b), toast(text), show(on), destroy() }
