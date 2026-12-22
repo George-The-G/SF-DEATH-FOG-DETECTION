@@ -47,5 +47,13 @@ export function createTouch({ doc, root, state, onPause }) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const release = () => { end(); held.clear(); for (const b of el.querySelectorAll('.on')) b.classList.remove('on'); };
-  return { show(v) { el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  /* 'skater' (default), 'car' or 'bus': hide what that body ignores. A car hops with the ollie button; a bus cannot. */
+  let kind = 'skater';
+  const setKind = (k = 'skater') => {
+    if (k === kind) return;
+    kind = k; release();
+    const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : [];
+    for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'HOP' : label; }
+  };
+  return { show(v, k) { setKind(k); el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }
