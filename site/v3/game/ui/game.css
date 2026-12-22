@@ -1,7 +1,7 @@
 /* Game UI. Everything is prefixed df- so it cannot collide with the renderer's own elements. */
 .df-menu, .df-hud, .df-touch { font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #e6ecf5; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .df-menu *, .df-hud *, .df-touch * { box-sizing: border-box; }
-.df-menu[hidden], .df-hud[hidden], .df-touch[hidden], .df-hud [hidden] { display: none !important; }
+.df-menu[hidden], .df-hud[hidden], .df-touch[hidden], .df-touch [hidden], .df-hud [hidden] { display: none !important; }
 
 /* ---------- menus */
 .df-menu { position: fixed; inset: 0; z-index: 30; display: flex; overflow: auto; overscroll-behavior: contain; padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
