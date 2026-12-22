@@ -91,7 +91,7 @@ async function boot() {
     const seed = c.seed !== undefined ? c.seed >>> 0 : Q.has('seed') ? Number(Q.get('seed')) >>> 0 : (Math.random() * 4294967296) >>> 0;
     const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density: Math.min(3, Math.max(0, Number(Q.get('density') ?? 2) | 0)), todStartMin: Q.has('tod') ? Number(Q.get('tod')) : 1290 });
     const parts = { world, graph: data.graph, session, net: createLoopback() };
-    parts.traffic = F.createTraffic({ graph: data.graph, session, world }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic });
+    parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic });
     parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
     game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
     seen.length = 0; keep(game.mode.body.s); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
