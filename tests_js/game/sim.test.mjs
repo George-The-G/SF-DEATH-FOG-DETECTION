@@ -179,6 +179,14 @@ test('traffic: a fast car knocks the rider down, a close pass scores, a far car 
   const miss = run(start(plane(), 10), 60, NOBTN, car(5, 1.7, 5)); assert.equal(miss.filter((e) => e.type === 'trick' && e.a === T.NEAR_MISS).length, 1); assert.ok(!types(miss).includes('car_hit'));
   assert.equal(run(start(plane(), 10), 60, NOBTN, car(5, 6, 5)).filter((e) => e.type === 'trick').length, 0);
 });
+test('traffic: a car that knocks you down passes over you, and cannot hit you again until you are up, rolling and clear of it', () => {
+  const b = start(plane(), 8), cars = { n: 1, id: [7], x: [12], z: [0], h: [Math.PI], speed: [8], halfL: [6], halfW: [1.3] }, ev = [], pos = [];
+  for (let i = 0; i < 900; i++) { if (i > 60) cars.x[0] = b.s.x; b.step({ steer: 0, thr: 0, btn: 0 }, { tick: i, wetMinute: 0, cars }, (t) => ev.push(t)); if (b.s.state === STATE.BAIL && b.s.speed < 0.01) pos.push(b.s.x); }
+  assert.equal(ev.filter((t) => t === 'car_hit').length, 1); assert.equal(pos[0], pos.at(-1)); assert.equal(b.s.safeT, 1); // a bus parked on top of you: still safe
+  const c = createBody(plane()); c.load(b.save()); assert.equal(c.hash(), b.hash());
+  cars.x[0] = b.s.x + 60; run(b, 1, NOBTN, { cars }); assert.equal(b.s.safeT, 0);
+  cars.x[0] = b.s.x + 5.5; assert.ok(types(run(b, 60, NOBTN, { cars })).includes('car_hit'));
+});
 test('blocking works only at a standstill and ends when the rider pushes off', () => {
   const b = start(plane(), 5); assert.equal(b.block(1), false);
   b.place(0, 0, 0, 0); assert.equal(b.block(2), true); run(b, 30, NOBTN); assert.equal(b.s.state, STATE.BLOCKING); assert.equal(b.s.gesture, 2);
