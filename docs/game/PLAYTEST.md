@@ -8,7 +8,11 @@ Last verified: 2026-12-22
 
 ```bash
 node tools/game/playtest/feel.mjs                 # rider physics only, about 1 second
+node tools/game/playtest/hills.mjs                # the real hill run on every hill, no drawing, about 3 seconds
+node tools/game/playtest/hills.mjs --density 2 --seeds 3   # the same with cars, and how each car hit happened
+node tools/game/playtest/hills.mjs --mode race --density 1 --riders casual,gater --goals 1   # another mode, with its finish rows and what the goal line said
 node tools/game/playtest/browser.mjs              # the real page, desktop and phone size
+node tools/game/playtest/browser.mjs --mode all   # every mode with a finish, each to its finish panel
 node tools/game/playtest/browser.mjs --route all --size phone --clip 10:12   # every route, plus a 12 s video from second 10
 ```
 
@@ -22,10 +26,23 @@ They see only the rider's state and the street ahead, and answer with the same i
 |---|---|---|
 | `grip` | brakes for corners, never slides | what drifting must beat |
 | `drifter` | slides every corner, straight away | the best line a player can grow into |
+| `gater`, `casualgater` | the same two, lining up the drift gates | whether gates are reachable and worth it |
 | `casual` | 200 ms late, shaky, full lock only, does the same thing | whether a new player stays up |
 | `masher` | random buttons | whether noise is rewarded |
 | `wiggler` | flicks left and right down straights | whether score can be farmed |
 | `circler` | drifts round and round | the same, on the spot |
+
+In the other modes `players.mjs` picks who plays. `casual` is a new player and any other rider name a good one.
+
+| Mode | Player |
+|---|---|
+| race | the rider, on a board |
+| group | the rider, holding 7 m behind the leader |
+| bus_line, bus_crazy | a driver who finds the way to the marked stop; in the crazy bus it ignores one-way streets and passes slow cars |
+| film | a driver who follows the skater at 9 m |
+| freeskate | rides to a junction, stops in the middle and waits there |
+
+The drivers turn round clumsily and never press reset, so read a bad bus run as a lead, not a verdict. `browser.mjs` starts modes past the menu, so the best score on a finish panel can belong to another mode.
 
 ## Targets
 
