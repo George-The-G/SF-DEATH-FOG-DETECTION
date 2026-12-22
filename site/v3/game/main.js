@@ -94,12 +94,12 @@ async function boot() {
     const parts = { world, graph: data.graph, session, net: createLoopback() };
     parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
     parts.createBody = F.createBody; parts.createScore = F.createScore; log.rec = createInputLog();
-    game = createGame({ parts, mode: m, route }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
+    game = createGame({ parts, mode: m, route }); if (fx.setRun) fx.setRun({ route, groundAt }); tview = F.createTrafficView({ THREE, scene, traffic: parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(Q.get('cam') || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
   function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
   function pause() { if (phase !== 'play') return; phase = 'pause'; input.show(false); input.reset(); audio.suspend(); menu.showPause(); }
-  function title() { phase = 'title'; input.show(false); hud.show(false); audio.suspend(); menu.showTitle(); }
+  function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); menu.showTitle(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) pause(); });
 
