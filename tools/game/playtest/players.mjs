@@ -105,3 +105,6 @@ export function playerFor({ modeId, mode, route, graph, world, traffic, seed = 1
     const i = bot.next(s), gap = mode.pack.riders[0].s - 7 - bot.progress; if (gap < -2 && i.thr > 0) return { ...i, thr: gap < -5 ? -100 : 0 }; if (gap > 5) return { ...i, btn: i.btn | BTN.BOOST }; return i;
   } };
 }
+
+/** The asked modes that a page's menu does not offer. */
+export const missingModes = (asked, offered) => asked.filter((m) => !offered.includes(m));

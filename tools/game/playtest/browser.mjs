@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { missingModes } from './players.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 const site = resolve(arg('site', 'site/v3')), out = resolve(arg('out', join(tmpdir(), 'deathfog-playtest'))), here = fileURLToPath(new URL('.', import.meta.url));
@@ -104,6 +105,7 @@ async function session(browser, origin, size) {
   catch { S.fail = await page.locator('#loaderr').textContent({ timeout: 1000 }).catch(() => 'no test hook'); await page.screenshot({ path: join(out, `${size}-fail.png`) }); await ctx.close(); return S; }
   S.bootSecs = (Date.now() - t0) / 1000; S.parts = await page.evaluate(() => window.__game.from);
   await page.screenshot({ path: join(out, `${size}-title.jpg`), type: 'jpeg', quality: 70 });
+  S.modes = await page.locator('[data-mode]').evaluateAll((els) => els.map((e) => e.dataset.mode));
   const start = page.getByRole('button', { name: /^start$/i }).first();
   if (await start.count()) { await (size === 'phone' ? start.tap() : start.click()); S.menuStarts = await page.waitForFunction(() => window.__game.state() === 'run', null, { timeout: 5000 }).then(() => true, () => false); } else S.menuStarts = false;
   if (!S.menuStarts) await page.evaluate(() => window.__game.start({ modeId: 'run' }));
@@ -113,7 +115,8 @@ async function session(browser, origin, size) {
   const all = await page.evaluate(() => window.__game.routes.map((r) => r.id)), want = arg('route'), ids = want === 'all' ? all : [want || all[0]];
   await page.evaluate(() => window.__game.autoLoop(false));
   const modes = arg('mode', 'run') === 'all' ? ['run', 'race', 'group', 'bus_crazy', 'bus_line', 'film'] : arg('mode', 'run').split(','); // free skate has no finish
-  for (const mode of modes) for (const id of ids) {
+  S.missing = missingModes(modes, S.modes); // the page plays its first mode when it does not know the one asked for
+  for (const mode of modes.filter((m) => !S.missing.includes(m))) for (const id of ids) {
     await page.evaluate(([modeId, routeId]) => { window.__modeId = modeId; window.__game.start({ modeId, routeId, seed: 7 }); }, [mode, id]);
     await page.evaluate(installRider, { rider: riderName });
     const files = [], draws = [], lost = [], seenAt = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${mode}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
@@ -150,7 +153,8 @@ try {
     const S = await session(browser, origin, size); report.push(S);
     if (S.fail !== undefined) { console.log(`${size}: DID NOT START: ${S.fail}`); bad = true; } else {
       const c = S.controls; console.log(`${size}: started in ${f(S.bootSecs)} s, ${f(S.loadMB)} MB, menu start ${S.menuStarts ? 'ok' : 'FAILED'}, controls ${c.ok ? 'ok' : 'FAILED ' + JSON.stringify(c)}; stand-ins: ${Object.entries(S.parts).filter((p) => p[1] !== 'real').map((p) => p[0]).join(' ') || 'none'}`);
-      bad ||= !S.menuStarts || !c.ok;
+      bad ||= !S.menuStarts || !c.ok || S.missing.length > 0;
+      for (const m of S.missing) console.log(`  ${m}: NOT IN THIS BUILD, not played; the menu has ${S.modes.join(', ') || 'no modes'}`);
       for (const r of S.rides) { console.log(`  ${r.mode} ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles; finish panel ${r.panel}${r.lost.length ? `; SKATER HIDDEN in picture ${r.lost.join(', ')}` : ''}${r.result ? `; rank ${r.result.rank}` : ''}`); console.log(`    goal line said: ${r.goals.join(' | ').slice(0, 600)}`); bad ||= !r.finished || r.panel !== 'ok' || r.lost.length > 0; }
     }
     for (const e of [...new Set(S.errors)].slice(0, 10)) console.log('  error:', e); bad ||= S.errors.length > 0;

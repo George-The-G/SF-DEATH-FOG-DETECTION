@@ -1,8 +1,9 @@
 /* Checks the playtest tools themselves against a simple stand-in rider with a known drift, so a bad reading of the real game is not the tool's fault. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { BTN, createPath, createRider, routePoints } from '../../tools/game/playtest/bots.mjs';
-import { playerFor, streetWay } from '../../tools/game/playtest/players.mjs';
+import { missingModes, playerFor, streetWay } from '../../tools/game/playtest/players.mjs';
 import { drifts, seams, slipDeg } from '../../tools/game/playtest/metrics.mjs';
 import { drills, ride } from '../../tools/game/playtest/feel.mjs';
 import { staircase } from '../../tools/game/playtest/course.mjs';
@@ -102,4 +103,11 @@ test('drivers reach the marked spot and stop on it, a new player as well', () =>
     }
     assert.ok(best < 11 && s.speed < 1, `${rider} ended ${best.toFixed(0)} m away at ${s.speed.toFixed(1)} m/s`);
   }
+});
+
+test('a mode the build does not have is reported, not played as another one', () => {
+  assert.deepEqual(missingModes(['run', 'nosuchmode'], ['run', 'freeskate']), ['nosuchmode']);
+  assert.deepEqual(missingModes(['race'], []), ['race']);
+  const r = spawnSync(process.execPath, ['tools/game/playtest/hills.mjs', '--mode', 'nosuchmode', '--route', 'potrero'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0); assert.doesNotMatch(r.stdout, /potrero/);
 });
