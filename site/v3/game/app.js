@@ -27,6 +27,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 
 /// options, all optional unless marked:
 ///   canvas (needed without renderer), renderer, render(scene, camera): draws a frame in place of renderer.render
+///   scene, camera: draw into another page's scene through its camera. That page then owns sky, city, streets and size, and draws after frame()
 ///   root: element for the menus and controls. base: URL of site/v3/. quality: 'low' | 'med' | 'high'. say(text): loading progress
 ///   F (wire.js loadParts), data (loadWorld), world (createWorld), buildings (ArrayBuffer), meta: already loaded parts
 ///   session: a running city with start({ mode, route }) -> game and pump(active) -> rate, like net/online.js. Without it each start makes its own
@@ -38,7 +39,7 @@ export async function createGameApp(options) {
   try { return await build(options, undo, dispose); } catch (e) { dispose(); throw e; }
 }
 
-async function build({ renderer, canvas, render, root = document.body, base = new URL('../', import.meta.url).href, quality = 'med', say = () => {}, F, data, world, buildings, meta, session: host = null, sky: outside = {}, onExit = null, setup = {} }, undo, dispose) {
+async function build({ renderer, canvas, render, root = document.body, scene: hostScene = null, camera: hostCamera = null, base = new URL('../', import.meta.url).href, quality = 'med', say = () => {}, F, data, world, buildings, meta, session: host = null, sky: outside = {}, onExit = null, setup = {} }, undo, dispose) {
   const win = window, doc = document, isTouch = matchMedia('(pointer: coarse)').matches, ownRenderer = !renderer;
   const own = (part, free = 'dispose') => { undo.push(() => part[free]()); return part; };
   const on = (target, type, f) => { target.addEventListener(type, f); undo.push(() => target.removeEventListener(type, f)); };
@@ -50,7 +51,7 @@ async function build({ renderer, canvas, render, root = document.body, base = ne
   const ownWorld = !world, realCity = F.from.city === 'real';
   let night; [data, meta, buildings, night] = await Promise.all([
     data || F.loadWorld({ base, district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
-    meta || optional(getData('data/meta.json', 'json')), buildings || (realCity ? optional(getData('data/buildings.bin', 'arrayBuffer')) : null),
+    meta || optional(getData('data/meta.json', 'json')), buildings || (realCity && !hostScene ? optional(getData('data/buildings.bin', 'arrayBuffer')) : null),
     !ownWorld || F.stubRoutes ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   if (ownWorld) world = F.createWorld(data);
@@ -62,9 +63,10 @@ async function build({ renderer, canvas, render, root = document.body, base = ne
 
   // @sec: renderer and scene
   if (ownRenderer) renderer = own(new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' }));
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.3, 12000), size = new THREE.Vector2();
+  const scene = hostScene || new THREE.Scene(), camera = hostCamera || new THREE.PerspectiveCamera(60, 1, 0.3, 12000), size = new THREE.Vector2();
   /* our own renderer fills the window; a renderer that was passed in is sized by its owner, and only the camera follows */
   const resize = () => {
+    if (hostCamera) return;
     if (ownRenderer) { renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1.25 : quality === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight, false); }
     renderer.getSize(size); camera.aspect = size.x / Math.max(1, size.y); camera.updateProjectionMatrix();
   };
@@ -162,7 +164,9 @@ async function build({ renderer, canvas, render, root = document.body, base = ne
   function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
-  function stop() { if (phase === 'idle') return; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); last = 0; }
+  function stop() { if (phase === 'idle') return; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); last = 0; clear(); }
+  /* nothing of a finished game stays in a scene that is still drawn */
+  function clear() { entities.begin(); entities.end(0); mark.visible = false; gateView.update(null, focus, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
   on(doc, 'visibilitychange', () => { if (doc.hidden) { if (roaming()) street.save(); pause(); } });
 
@@ -216,7 +220,7 @@ async function build({ renderer, canvas, render, root = document.body, base = ne
 
   return {
     start, title, pause, resume, stop, dispose, frame, draw, resize,
-    get phase() { return phase; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; },
+    get phase() { return phase; }, get focus() { return focus; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; },
     from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,
     /// For scripted play: read(f) takes the controls from f(input) instead of the player, step(n) runs n ticks at once.
     read(f) { readInput = () => f(input); },

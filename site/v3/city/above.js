@@ -1,5 +1,5 @@
 /* The city's traffic, buses and skaters drawn into the weather app's own scene. Far off each is a dot of a fixed size on screen; close up
-   they are the game's models. Heights follow the weather app's coarser ground, so nothing sinks into it. */
+   they are the game's models. Where the map's flat ribbons still show, things stand a little higher, so nothing sinks into them. */
 import { VIEW_EX } from '../game/render/scale.js';
 import { KIND } from '../game/core/const.js';
 
@@ -11,16 +11,15 @@ const SIZE = { car: 2.6, bus: 8, skater: 7 }; // CSS pixels
 export const kindOf = (k) => (k === KIND.BUS ? 'bus' : 'car');
 export const NAMES = { [KIND.CAR]: 'Car', [KIND.WAYMO]: 'Waymo', [KIND.BUS]: 'Shuttle bus', [KIND.VAN]: 'Van' };
 
-export function createAbove({ THREE, scene, createEntities, city, heightAt, pixelRatio }) {
+export function createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio }) {
   const { traffic, npc } = city.parts, CAP = traffic.n + npc.n, items = [], out = {};
-  const lift = (x, z, y = -1e9) => Math.max(heightAt(x, z) / VIEW_EX, y) + 3 / VIEW_EX; // just above the street ribbons, which rise over the ground beside them
-  const people = createEntities({ THREE, scene, groundAt: (x, z) => lift(x, z), maxSkaters: SKATERS, maxVehicles: MODELS });
+  const lift = (x, z, y = -1e9) => (covered.covered ? y : Math.max(heightAt(x, z) / VIEW_EX, y) + 3 / VIEW_EX); // on the real street, or just above the ribbons, which rise over the ground beside them
   const geo = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), col = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), size = new THREE.BufferAttribute(new Float32Array(CAP), 1);
   for (const [k, a] of [['position', at], ['color', col], ['aSize', size]]) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); }
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uPx: { value: 1 } }, vertexColors: true, transparent: true,
+    uniforms: { uPx: { value: 1 }, uA: { value: 1 } }, vertexColors: true, transparent: true,
     vertexShader: 'attribute float aSize; uniform float uPx; varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = aSize * uPx; }',
-    fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(mix(vC, vC * .25, smoothstep(.62, .8, r)), 1.); }',
+    fragmentShader: 'varying vec3 vC; uniform float uA; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(mix(vC, vC * .25, smoothstep(.62, .8, r)), uA); }',
   });
   const dots = new THREE.Points(geo, mat); dots.name = 'city-dots'; dots.frustumCulled = false; dots.renderOrder = 12; scene.add(dots);
   const count = { car: 0, bus: 0, skater: 0 }, v = new THREE.Vector3(), near = [];
@@ -32,7 +31,7 @@ export function createAbove({ THREE, scene, createEntities, city, heightAt, pixe
   const api = {
     items, count,
     /// Once a frame. focus = the point looked at, dist = how far the camera is from it.
-    update(focus, dist, dt) {
+    update(focus, dist, dt, rider = null) {
       const a = city.alpha; let m = 0; count.car = count.bus = count.skater = 0; near.length = 0;
       const add = (kind, i) => { const o = items[m] || (items[m] = {}); Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
       for (let i = 0; i < traffic.n; i++) { traffic.view(i, a, out); if (!out.parked) add(kindOf(out.kind), i); }
@@ -46,11 +45,12 @@ export function createAbove({ THREE, scene, createEntities, city, heightAt, pixe
         near.sort((p, q) => p.d2 - q.d2); let cars = 0, sk = 0;
         for (const o of near) { if (o.type === 'skater') { if (sk++ < SKATERS) people.skater(o); } else if (cars++ < MODELS) people.vehicle({ ...o, kind: o.kind, speed: o.speed }); else continue; o.model = true; }
       }
+      if (rider) (rider.kind === 'skater' ? people.skater(rider) : people.vehicle(rider)); // you, waiting where you are about to land
       people.end(dt);
       let n = 0;
       // over a model the dot hovers, as a sign that you can tap
       for (const o of items) { if (!o.model || dist > 700) dot(n++, o, o.type); else if (o.type !== 'car') dot(n++, o, o.type, 16); o.model = false; }
-      geo.setDrawRange(0, n); for (const b of [at, col, size]) b.needsUpdate = true;
+      mat.uniforms.uA.value = 1 - covered.air; geo.setDrawRange(0, n); for (const b of [at, col, size]) b.needsUpdate = true;
       mat.uniforms.uPx.value = pixelRatio() * Math.min(1.5, Math.max(1.05, 2200 / Math.max(1, dist)));
     },
     /// The skater, bus or car nearest a spot on the screen, or null. A skater or bus wins over a car a little nearer.
@@ -63,8 +63,8 @@ export function createAbove({ THREE, scene, createEntities, city, heightAt, pixe
       }
       return best;
     },
-    setVisible(on) { dots.visible = on; const g = scene.getObjectByName('entities'); if (g) g.visible = on; },
-    dispose() { scene.remove(dots); geo.dispose(); mat.dispose(); people.dispose(); },
+    setVisible(on) { dots.visible = on; people.begin(); people.end(0); },
+    dispose() { scene.remove(dots); geo.dispose(); mat.dispose(); },
   };
   return api;
 }

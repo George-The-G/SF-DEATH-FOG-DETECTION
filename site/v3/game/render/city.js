@@ -146,18 +146,45 @@ export function sampleGround(t, at, step) {
 }
 
 // @sec: shaders
+/* The weather app draws the same ground and buildings from above. uMap goes from 0 (street look) to 1 (the look of its map), so nothing is swapped on the way down.
+   The map look is what a MeshLambertMaterial makes of the app's three fixed lights: uMapSky and uMapGnd = hemisphere + ambient, uMapKey = moon. */
+const MAP_GLSL = `
+  uniform float uMap; uniform vec3 uMapSky, uMapGnd, uMapKey, uMapKeyDir;
+  vec3 mapLit(vec3 n){ return (mix(uMapGnd, uMapSky, n.y * .5 + .5) + uMapKey * max(dot(n, uMapKeyDir), 0.)) * RECIPROCAL_PI; }
+  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.01850, .05127, .10224), vec3(.11444, .17789, .12477), clamp(h / 260., 0., 1.)); }`;
 const HEAD = `#include <common>
 #include <fog_pars_vertex>`;
 
 const BLD_VS = `${HEAD}
+  #ifdef HOSTED
+  uniform vec3 uPal[10]; varying vec3 vMapCol;
+  float hs(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  vec3 paint(float seed, float h){ return uPal[int(fract(seed * 7.77) * 9.99)] * (.55 + .25 * min(1., h / 60.)); }
+  #else
   attribute vec3 aCol; attribute float aSeed;
+  #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
-  #ifndef BOX
+  #if defined(HOSTED) && !defined(BOX)
+  attribute vec2 aStand; // height of the foot of the wall, height of the building
+  #elif !defined(BOX)
   attribute vec2 aUv; attribute float aTop;
   #endif
   void main(){
     vec3 p = position, n = normal;
-    #ifdef BOX
+    #if defined(HOSTED) && defined(BOX) // the app's own instances: true metres, stretched by the group they are in
+      vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      if (p.y < .5) p.y = ${(-SINK).toFixed(1)} / sc.y;
+      vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
+      n = normalize(mat3(instanceMatrix) * (n / sc));
+      float seed = floor(hs(floor(instanceMatrix[3].xz * 4.)) * 1000.) / 1000.;
+      vMapCol = instanceColor; vec3 cc = paint(seed, sc.y);
+      vTop = sc.y; vUv = vec2((abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x) + seed * 17., p.y * sc.y);
+    #elif defined(HOSTED)
+      vec4 wp = modelMatrix * vec4(p, 1.);
+      float seed = floor(hs(floor(color.rg * 4096.)) * 1000.) / 1000.;
+      vMapCol = color; vec3 cc = paint(seed, aStand.y);
+      vTop = aStand.y; vUv = vec2(dot(p.xz, vec2(-n.z, n.x)), p.y - aStand.x);
+    #elif defined(BOX)
       vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
       n = normalize(mat3(instanceMatrix) * (n / sc));
@@ -170,7 +197,7 @@ const BLD_VS = `${HEAD}
       vec3 cc = aCol; float seed = aSeed;
       vUv = aUv; vTop = aTop;
     #endif
-    vRoof = step(.7, normal.y); vCol = cc; vSeed = seed; vN = n; vW = wp.xyz;
+    vRoof = step(.7, abs(normal.y)); vCol = cc; vSeed = seed; vN = n; vW = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -179,6 +206,10 @@ const BLD_VS = `${HEAD}
 const BLD_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uLit, uDetail;
+  ${MAP_GLSL}
+  #ifdef HOSTED
+  varying vec3 vMapCol;
+  #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -186,6 +217,9 @@ const BLD_FS = `#include <common>
     float camD = distance(vW, cameraPosition);
     if (camD < 7. && h12(gl_FragCoord.xy) > smoothstep(2.5, 7., camD)) discard; // a wall between the camera and the rider fades out
     vec3 n = normalize(vN);
+    #ifdef HOSTED
+    if (!gl_FrontFacing) n = -n;
+    #endif
     float key = max(dot(n, uKeyDir), 0.);
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * key;
     vec3 col = vCol * light * (vRoof > .5 ? .55 : 1.);
@@ -218,7 +252,11 @@ const BLD_FS = `#include <common>
       col *= 1. - .35 * (1. - smoothstep(0., 2.5, vUv.y));                     // contact shade
       col *= 1. + .5 * step(vTop - .35, vUv.y);                                // parapet edge
     }
-    gl_FragColor = vec4(col + glow, 1.);
+    col += glow;
+    #ifdef HOSTED
+    col = mix(col, vMapCol * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
+    #endif
+    gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -238,6 +276,7 @@ const GND_VS = `${HEAD}
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
+  ${MAP_GLSL}
   varying vec3 vN, vW; varying float vRoad;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -250,6 +289,7 @@ const GND_FS = `#include <common>
     base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
     vec3 col = base * light + vec3(.018, .012, .006) * uNight;
+    if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -292,26 +332,29 @@ const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Er
 /**
  * opts (CONTRACTS.md section 10): THREE, scene, world, assets { buildings, terrain } as ArrayBuffers (fetched from `base` when missing),
  * quality 'low' | 'med' | 'high'. The road graph is opts.graph or world.graph; without one there is no road bedding, pavement or lamps.
+ * hosted: the weather app owns the far ground and the buildings. Then only the ground near the player, the lamps and the street dressing are made here, and `parts`
+ * holds { ground, boxes, polys: materials for the app's own meshes, uMap, hole, group }.
  * Returns at once; `ready` resolves when the city can be drawn. Lighting comes from scene.userData.gameLight (render/sky.js).
  */
 export function createCity(opts) {
   const { assets = {}, base = './' } = opts;
-  const pressed = opts.world && opts.world.terrain && opts.world.terrain.at; // then terrain.glb is not needed (2.8 MB)
+  const hosted = !!opts.hosted, pressed = opts.world && opts.world.terrain && opts.world.terrain.at; // then terrain.glb is not needed (2.8 MB)
   let city = null, gone = false, quality = opts.quality || 'med';
   const ready = Promise.all([
-    assets.buildings || get(base + 'data/buildings.bin'),
+    hosted ? null : assets.buildings || get(base + 'data/buildings.bin'),
     pressed ? null : assets.terrain || get(base + 'data/terrain.glb'),
   ]).then(([buildings, terrain]) => { if (!gone) city = buildCity({ ...opts, quality, assets: { buildings, terrain } }); });
   return {
     ready,
     update(focus) { if (city) city.update(focus); },
+    get parts() { return city && city.parts; },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med' }) {
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -323,26 +366,29 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const hAt = pressed ? (x, z) => { const y = pressed.at(x, z); return Number.isFinite(y) ? y : coarse(x, z); }
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
-  const data = parseBuildings(assets.buildings);
+  const data = hosted ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
   const nearRoad = roadIndex(pressed ? null : graph), posts = lampPosts(graph), rq = { edge: 99, bed: null };
 
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
+    uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
+  const groundLook = { ...shared, uMap: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
-  const boxMat = material(BLD_VS, BLD_FS, shared, { defines: { BOX: 1 } });
+  const boxMat = material(BLD_VS, BLD_FS, shared, { defines: hosted ? { BOX: 1, HOSTED: 1 } : { BOX: 1 } });
   // pushed back a hair: footprints that overlap a box would otherwise flicker
-  const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, ...(hosted ? { defines: { HOSTED: 1 }, vertexColors: true } : {}) });
   const farHole = { value: new THREE.Vector4(1, 1, 0, 0) }, noHole = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const gndMat = material(GND_VS, GND_FS, { ...shared, uHole: noHole }, { side: THREE.DoubleSide });
-  const farMat = material(GND_VS, GND_FS, { ...shared, uHole: farHole }, { side: THREE.DoubleSide });
+  const gndMat = material(GND_VS, GND_FS, { ...groundLook, uHole: noHole }, { side: THREE.DoubleSide });
+  const farMat = material(GND_VS, GND_FS, { ...groundLook, uHole: farHole }, { side: THREE.DoubleSide });
 
   // @sec: far terrain
-  {
+  if (!hosted) {
     const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60) : { position: terr.position.slice(), index: terr.index };
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -561,6 +607,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, world, quality }) : null;
 
   return {
+    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
     setQuality(name) {
       if (dress) dress.setQuality(name);

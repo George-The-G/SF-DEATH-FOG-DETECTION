@@ -193,6 +193,8 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       }
       pg.attributes.color.needsUpdate = true; points.visible = true;
     },
+    /// Out of the picture until the next update.
+    hide() { wisps.visible = points.visible = false; bankMesh.count = 0; },
     setQuality(name) { count = WISPS[name] || count; per = BANK_PUFFS[name] || per; },
     dispose() { scene.remove(wisps, points, bankMesh); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
   };

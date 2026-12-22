@@ -51,14 +51,16 @@ const FS_WET = `
   #include <opaque_fragment>`;
 
 /// The street material: a lit three.js material with procedural asphalt, paint and a wet sheen.
-function makeMaterial(THREE, uniforms) {
+/// map: { glsl, uniforms } gives the streets a second look, the wetness colours of the weather app's map (render/city.js MAP_GLSL has the idea).
+function makeMaterial(THREE, uniforms, map) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = aWet; vW = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
-      .replace('#include <opaque_fragment>', FS_WET);
+      .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
+    if (map) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + map.glsl.head);
   };
   return m;
 }
@@ -83,10 +85,10 @@ function builder() {
 const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0];
 
 /// Draw the streets. world must come from world/index.js createWorld (its road surface is used directly).
-export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) {
+export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null }) {
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
-  const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, mat = makeMaterial(THREE, uniforms);
+  const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, mat = makeMaterial(THREE, uniforms, map);
   const P = {}, tiles = [];
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
@@ -201,8 +203,9 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
   let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
   const lastAt = { x: 1e9, z: 1e9 };
-  function update(focus, minute = world.minute || 0) {
-    if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
+  /// patient: never build more than one piece in a call, however far the focus has jumped.
+  function update(focus, minute = world.minute || 0, patient = false) {
+    if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
     lastAt.x = focus.x; lastAt.z = focus.z;
     let budget = started ? 1 : 1e9, wets = started ? 2 : 1e9;
     const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
@@ -216,8 +219,10 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
     }
     started = true;
   }
+  /// Are all the streets within r metres of a point built?
+  const covers = (x, z, r) => tiles.every((T) => T.road || Math.hypot(Math.max(0, Math.abs(x - T.x) - 250), Math.max(0, Math.abs(z - T.z) - 250)) >= r);
   return {
-    group, material: mat, uniforms, update,
+    covers, group, material: mat, uniforms, update,
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
     dispose() { for (const T of tiles) { drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); },
