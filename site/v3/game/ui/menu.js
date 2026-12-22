@@ -2,9 +2,9 @@
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
-  ['Steer', 'A D or arrows', 'Left stick', 'Left thumb'], ['Push / brake', 'W / S', 'Triggers or stick', 'Stick up / down'],
-  ['Ollie (hold, let go)', 'Space', 'A', 'JUMP'], ['Flip in air / manual', 'J', 'X', 'TRICK'], ['Grab (hold)', 'K', 'Y', 'GRAB'], ['Powerslide (hold)', 'L', 'B', 'SLIDE'],
-  ['Boost', 'Shift', 'RB', 'BOOST'], ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
+  ['Drift (hold + steer)', 'Space', 'RB or A', 'DRIFT'], ['Steer', 'A D or arrows', 'Left stick', 'Left thumb'], ['Push / brake', 'W / S', 'Triggers or stick', 'Stick up / down'],
+  ['Boost', 'Shift', 'LB', 'BOOST'], ['Ollie (hold, let go)', 'J', 'B', 'OLLIE'], ['Flip in air / manual', 'K', 'X', 'TRICK'], ['Grab (hold)', 'L', 'Y', 'GRAB'],
+  ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
 ];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -16,7 +16,8 @@ export function formatTime(ms) {
 }
 
 /** Best score and best time per mode and route. Storage may be missing or blocked; then nothing is kept. */
-export function recordBest(storage, key, { score, timeMs }) {
+export function recordBest(storage, key, { score, timeMs, failed }) {
+  if (failed) timeMs = 0; // a run that did not finish sets no best time
   let old = null;
   try { old = JSON.parse(storage.getItem(key)); } catch { /* none */ }
   const best = { score: Math.max(old?.score || 0, score || 0), timeMs: timeMs > 0 ? Math.min(old?.timeMs || Infinity, timeMs) : old?.timeMs || 0 };

@@ -69,7 +69,7 @@ export function createAudio({ win = window } = {}) {
     unlock() {
       if (!Ctx) return;
       if (!ac) { ac = new Ctx(); build(); }
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      if (ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch(() => {}); // iOS also reports 'interrupted'
     },
     /* once per frame with the rider's speed m/s, state, onRoad and wet 0..100 */
     update(s = {}) {

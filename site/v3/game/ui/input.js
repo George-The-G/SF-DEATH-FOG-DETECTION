@@ -8,15 +8,15 @@ export const MAX = 127;
 export const KEY_STEER_STEP = 16;
 const PAD_DEAD = 0.15;
 
-/** KeyboardEvent.code to action. Physical positions, so WASD works on any layout. */
+/** KeyboardEvent.code to action. Physical positions, so WASD works on any layout. Drifting (SLIDE) is the main action, so it gets Space, A and RB. */
 export const KEYS = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  Space: BTN.JUMP, KeyJ: BTN.TRICK, KeyK: BTN.GRAB, KeyL: BTN.SLIDE, KeyX: BTN.SLIDE, ShiftLeft: BTN.BOOST, ShiftRight: BTN.BOOST,
+  Space: BTN.SLIDE, KeyX: BTN.SLIDE, KeyJ: BTN.JUMP, KeyK: BTN.TRICK, KeyL: BTN.GRAB, ShiftLeft: BTN.BOOST, ShiftRight: BTN.BOOST,
   KeyR: BTN.RESPAWN, KeyH: BTN.HORN,
 };
 export const PAUSE_KEYS = ['Escape', 'KeyP'];
 /** Standard-mapping gamepad button index to bit. 6 and 7 are the analog triggers, 9 pauses. */
-export const PAD_BUTTONS = { 0: BTN.JUMP, 1: BTN.SLIDE, 2: BTN.TRICK, 3: BTN.GRAB, 4: BTN.HORN, 5: BTN.BOOST, 8: BTN.RESPAWN };
+export const PAD_BUTTONS = { 0: BTN.SLIDE, 1: BTN.JUMP, 2: BTN.TRICK, 3: BTN.GRAB, 4: BTN.BOOST, 5: BTN.SLIDE, 8: BTN.RESPAWN, 10: BTN.HORN };
 
 const clampAxis = (v) => (v > 1 ? 1 : v < -1 ? -1 : v || 0);
 const toInt = (v) => Math.round(clampAxis(v) * MAX) || 0; // || 0 turns -0 into 0

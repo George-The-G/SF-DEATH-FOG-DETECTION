@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { createInputState, BTN, MAX, KEY_STEER_STEP } from '../../site/v3/game/ui/input.js';
 import { formatTime, recordBest } from '../../site/v3/game/ui/menu.js';
 
@@ -26,7 +27,7 @@ test('keys: throttle is immediate, steering ramps and resets', () => {
 
 test('a tap shorter than a tick is reported exactly once', () => {
   const s = createInputState();
-  s.key('Space', true); s.key('Space', false);
+  s.key('KeyJ', true); s.key('KeyJ', false);
   s.button(BTN.GRAB, 7, true); s.button(0, 7, false);
   assert.equal(s.read().btn, BTN.JUMP | BTN.GRAB);
   assert.equal(s.read().btn, 0);
@@ -55,7 +56,7 @@ test('gamepad: dead zone, triggers, buttons and Start edge', () => {
   const s = createInputState();
   s.gamepad(pad([0.1, -0.1]));
   assert.deepEqual(s.read(), { steer: 0, thr: 0, btn: 0 });
-  s.gamepad(pad([1, 0], { 6: 1, 0: 1 }));
+  s.gamepad(pad([1, 0], { 6: 1, 1: 1 }));
   assert.deepEqual(s.read(), { steer: MAX, thr: -MAX, btn: BTN.JUMP });
   assert.equal(s.gamepad(pad([0, 0], { 9: 1 })), true);
   assert.equal(s.gamepad(pad([0, 0], { 9: 1 })), false);
@@ -65,10 +66,10 @@ test('gamepad: dead zone, triggers, buttons and Start edge', () => {
 
 test('a pad button held through reset is ignored until released', () => {
   const s = createInputState();
-  s.gamepad(pad([0, 0], { 0: 1 })); s.reset();
-  s.gamepad(pad([0, 0], { 0: 1 }));
+  s.gamepad(pad([0, 0], { 1: 1 })); s.reset();
+  s.gamepad(pad([0, 0], { 1: 1 }));
   assert.equal(s.read().btn, 0);
-  s.gamepad(pad()); s.gamepad(pad([0, 0], { 0: 1 }));
+  s.gamepad(pad()); s.gamepad(pad([0, 0], { 1: 1 }));
   assert.equal(s.read().btn, BTN.JUMP);
 });
 
@@ -90,6 +91,7 @@ test('best score and time are kept, and missing storage is fine', () => {
   const b = recordBest(store, 'k', { score: 50, timeMs: 4000 });
   assert.deepEqual(b, { score: 100, timeMs: 4000, newScore: false, newTime: true });
   assert.equal(recordBest(store, 'k', { score: 0 }).timeMs, 4000);
+  assert.equal(recordBest(store, 'k', { score: 0, timeMs: 100, failed: true }).timeMs, 4000);
   assert.equal(recordBest(null, 'k', { score: 7 }).score, 7);
 });
 
@@ -98,4 +100,31 @@ test('audio and HUD load without a browser and audio stays silent', async () => 
   const a = createAudio({ win: {} });
   a.unlock(); a.update({ speed: 10, state: 0 }); a.event('land', 4); a.event('nothing'); a.suspend(); a.destroy();
   assert.equal(a.muted(), false);
+});
+
+test('drift is SLIDE on Space, pad A and pad RB', () => {
+  const s = createInputState();
+  s.key('Space', true);
+  assert.equal(s.read().btn, BTN.SLIDE);
+  s.reset();
+  for (const i of [0, 5]) { s.gamepad(pad([0, 0], { [i]: 1 })); assert.equal(s.read().btn, BTN.SLIDE); s.gamepad(pad()); }
+});
+
+const constUrl = new URL('../../site/v3/game/core/const.js', import.meta.url);
+test('BTN matches core/const.js', { skip: !existsSync(constUrl) && 'core/const.js not merged yet' }, async () => {
+  assert.deepEqual({ ...(await import(constUrl.href)).BTN }, BTN);
+});
+
+test('audio resumes from any stopped state, such as the iOS "interrupted"', async () => {
+  const { createAudio } = await import('../../site/v3/game/audio/audio.js');
+  let resumed = 0;
+  const node = () => new Proxy({ gain: { value: 0 }, frequency: { value: 0 }, Q: {}, connect() {}, start() {} }, {});
+  class Ctx {
+    state = 'interrupted'; sampleRate = 10; destination = {};
+    createDynamicsCompressor = node; createGain = node; createBiquadFilter = node; createBufferSource = node;
+    createBuffer = () => ({ getChannelData: () => new Float32Array(20) });
+    resume() { resumed++; return Promise.resolve(); }
+  }
+  createAudio({ win: { AudioContext: Ctx } }).unlock();
+  assert.equal(resumed, 1);
 });

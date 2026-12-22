@@ -1,5 +1,5 @@
 /* On-screen controls: a stick that appears where the left thumb lands, action buttons on the right, pause and respawn on top. */
-const BUTTONS = [['jump', 1, 'JUMP'], ['trick', 2, 'TRICK'], ['grab', 16, 'GRAB'], ['slide', 4, 'SLIDE'], ['boost', 8, 'BOOST']];
+const BUTTONS = [['drift', 4, 'DRIFT'], ['boost', 8, 'BOOST'], ['jump', 1, 'OLLIE'], ['trick', 2, 'TRICK'], ['grab', 16, 'GRAB']]; // drift first: the big one under the thumb
 const RADIUS = 60, DEAD = 0.12;
 
 export function createTouch({ doc, root, state, onPause }) {
@@ -34,7 +34,12 @@ export function createTouch({ doc, root, state, onPause }) {
   const up = (e) => { const b = held.get(e.pointerId); if (!b) return; held.delete(e.pointerId); state.button(0, e.pointerId, false); if (![...held.values()].includes(b)) b.classList.remove('on'); };
   for (const b of el.querySelectorAll('button[data-b]')) {
     const id = b.dataset.b;
-    if (id === 'pause') { b.addEventListener('click', onPause); continue; }
+    if (id === 'pause') {
+      // not 'click': browsers send none for a second finger while the first is on the stick
+      b.addEventListener('pointerup', onPause);
+      b.addEventListener('touchend', (e) => e.preventDefault()); // and no late click landing on the menu that just opened
+      continue;
+    }
     const bit = id === 'respawn' ? 32 : BUTTONS.find((x) => x[0] === id)[1];
     b.addEventListener('pointerdown', (e) => { capture(b, e.pointerId); held.set(e.pointerId, b); b.classList.add('on'); state.button(bit, e.pointerId, true); e.preventDefault(); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, up);
