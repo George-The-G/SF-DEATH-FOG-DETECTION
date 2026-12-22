@@ -156,6 +156,8 @@ Score: a drift round a crossing or through a drift gate adds 1 to the multiplier
 
 Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, both posts on the street. One-way streets: left and right in turn. Two-way streets: your own side, by the kerb and by the centre line in turn, and every fourth gate is gold: in the oncoming lane, worth double, and skipping it does not break the chain. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, gold, state }`.
 
+Flats and climbs (`modes/climbs.js`): `mode.climbs` is `{ n, s, e, rise, up, marks }`, worked out in `create()` from the route and `world.surface`, so it is not saved. The hill run, race and group run have it, other modes leave it out. `status.cue` is a short line for the HUD ("Uphill ahead: carry your speed"), and `marks` are arrows on the street 40, 30 and 20 m before each stretch.
+
 Cars pass through a skater who is down, and for `safeT` ticks (2.5 s, longer while still inside a car) after getting up, a respawn or a standing `place()`. Drawing code can blink the skater while `s.safeT > 0`.
 
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
