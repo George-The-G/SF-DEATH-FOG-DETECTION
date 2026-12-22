@@ -9,6 +9,7 @@ import math
 from collections import defaultdict
 
 import numpy as np
+import shapely
 from scipy.linalg import solveh_banded
 from shapely import STRtree
 from shapely.geometry import LineString
@@ -121,6 +122,46 @@ def fit_widths(edges, walls, log=print):
         n_cut += e["hw"] < want - 0.05
     log(f"widths: {n_cut} of {len(edges)} streets narrowed to clear buildings")
     return n_cut
+
+
+def part_levels(edges, dem, log=print):
+    """Narrow side-by-side roadways that sit at different heights (split-level streets) so their pavements do not overlap."""
+    lines = [LineString(e["xy"]) for e in edges]
+    tree = STRtree(lines)
+    n = 0
+    room = {}
+    for i, e in enumerate(edges):
+        if e["flags"] & 3:
+            continue
+        L = lines[i].length
+        near = [j for j in tree.query(lines[i], predicate="dwithin", distance=e["hw"] + 9).tolist() if j != i and not edges[j]["flags"] & 3]
+        if not near:
+            continue
+        s = np.arange(3.0, L, 5.0)
+        p = at_arc(e["xy"], arc_len(e["xy"]), s)
+        pts = shapely.points(p)
+        for j in near:
+            o = edges[j]
+            q = shapely.get_coordinates(shapely.line_interpolate_point(lines[j], shapely.line_locate_point(lines[j], pts)))
+            d = np.hypot(*(p - q).T)
+            k = (d > 4.8) & (d < e["hw"] + o["hw"] + 0.4)
+            if not k.any():
+                continue
+            k[k] = np.abs(dem(p[k, 0], p[k, 1]) - dem(q[k, 0], q[k, 1])) > 0.7
+            t = p[1:] - p[:-1] if len(p) > 1 else np.zeros((0, 2))
+            if not k.any() or not len(t):
+                continue
+            t = np.vstack([t, t[-1:]])
+            across = np.abs(((p - q) * t).sum(1)) / np.maximum(np.hypot(*t.T) * d, 1e-6)
+            k &= across < 0.35  # beside us, not ahead of us
+            if k.sum() >= 2:
+                room[i] = min(room.get(i, 99.0), float((d[k] * e["hw"] / (e["hw"] + o["hw"])).min()) - 0.2)
+    for i, r in room.items():
+        if r < edges[i]["hw"]:
+            edges[i]["hw"] = max(2.3, r)
+            n += 1
+    log(f"split-level streets narrowed: {n}")
+    return n
 
 
 # @sec: junction pads

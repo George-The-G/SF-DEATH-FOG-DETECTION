@@ -28,7 +28,7 @@ from microclimate.live.ribbons import read_rib  # noqa: E402
 from microclimate.live.roadnet import X0, Y0, make_dem_sampler  # noqa: E402
 from microclimate.paths import data_dir  # noqa: E402
 from roadgraph import F_NOCAR, build_topology  # noqa: E402
-from roadshape import arc_len, at_arc, fit_widths, miters, shape_roads  # noqa: E402
+from roadshape import arc_len, at_arc, fit_widths, miters, part_levels, shape_roads  # noqa: E402
 
 # @sec: constants
 TILE_M = 500.0
@@ -421,6 +421,7 @@ def main():
     polys, height = load_buildings(sd / "buildings.bin")
     edges, pos, sig, st1 = build_topology(dd / "raw" / "osm_city.json", land)
     cut = fit_widths(edges, polys)
+    part_levels(edges, dem)
     nodes, arms, st2, _ = shape_roads(edges, pos, dem)
     n_sig, n_stop = junction_control(edges, pos, nodes, arms, sig)
     homes = home_bases(edges, polys, height)

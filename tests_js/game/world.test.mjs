@@ -94,6 +94,13 @@ test('city-wide: centre and both lanes of a sample of streets are smooth and on 
   assert.ok(off <= 2, `${off} of ${n} lines leave the road`); // known: twin roadways at different heights drawn on top of each other in the map (5 of 28,614 lines city-wide)
 });
 
+test('all six runs are smooth across the whole width, even without a height hint', () => {
+  for (const r of data.routes) for (const [e] of r.edges) for (const f of [-0.9, -0.6, 0.6, 0.9]) {
+    let py = NaN, pg = 0;
+    for (let s = 0; s <= g.edgeLen[e]; s += 0.25) { world.along(e, s, f * g.edgeHalfW[e], P); world.surface(P.x, P.z, P.tx, P.tz, Q); if (py === py) assert.ok(Math.abs(Q.y - py - 0.125 * (pg + Q.grade)) < 0.05, `${r.id} edge ${e} at ${s}, ${f} of the half width`); py = Q.y; pg = Q.grade; }
+  }
+});
+
 test('slopes stay rideable: almost nothing over 35 percent', () => {
   let n = 0; for (let e = 0; e < g.nEdges; e++) for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) if (Math.abs(g.py[p + 1] - g.py[p]) > 0.35 * (g.ps[p + 1] - g.ps[p])) n++;
   assert.ok(n < 60, `${n} segments`);
