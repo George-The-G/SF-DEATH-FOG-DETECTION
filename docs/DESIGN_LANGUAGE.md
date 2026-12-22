@@ -29,6 +29,7 @@ George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) ar
 
 - Controls and lettering are white (`--ui-ink`); second lines are `--ui-soft`.
 - Colour is only for data and identity: the wetness scale, a run's own colour, and the kind of place a pin marks. A button is never coloured to attract attention.
+- In the 3D city, the place you are being guided to and the arrows on the road share one colour, `0x5ef2ff` (`GOAL` and the arrows in `game/render/places.js`). Change them together. Light in the city is blended, not added: added light turns solid white by day.
 - `--ui-warn` marks a notice, `--ui-bad` a failure or a danger while skating.
 - Never put wetness colours on numbers or words. The dark reds cannot be read; show them as a line beside white lettering.
 - On the street, a drift's charge is the one coloured reading, because it says when to let go.
