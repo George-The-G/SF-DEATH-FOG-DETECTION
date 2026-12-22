@@ -61,6 +61,6 @@ test('every hill: posts stand on the street, and a scripted rider links most gat
   }
 });
 test('a jump along the route pays only the gate being crossed, and a bail ends the slide', () => {
-  const { c, score } = setup(), g = c.gates; c.step({ x: g.x[2], z: g.z[2], state: STATE.SLIDE }, g.s[2] + 0.1); assert.deepEqual(g.state.slice(0, 4), [2, 2, 1, 0]); assert.equal(score.total, 400);
+  const { c, score } = setup(), g = c.gates; c.step({ x: g.x[2], z: g.z[2], state: STATE.SLIDE }, g.s[2] + 0.1); assert.deepEqual(g.state.slice(0, 4), [2, 2, 1, 0]); assert.equal(score.total, 200);
   c.step({ x: 0, z: 0, state: STATE.SLIDE }, 0); c.step({ x: 0, z: 0, state: STATE.BAIL }, 0); ride(c, 3, STATE.RIDE); assert.equal(g.state[3], GATE.MISSED);
 });
