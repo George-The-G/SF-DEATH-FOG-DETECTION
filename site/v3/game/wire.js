@@ -1,13 +1,13 @@
 /* Which factories are real. Integrator only: set `on: true` when a package merges. ?real=a,b and ?stub=a,b override for testing. */
 const S = { world: './stubs/world.js', sim: './stubs/sim.js', render: './stubs/render.js', ui: './stubs/ui.js' };
 export const PARTS = {
-  world: { on: false, real: './world/index.js', stub: S.world, need: ['loadWorld', 'createWorld'] },
+  world: { on: true, real: './world/index.js', stub: S.world, need: ['loadWorld', 'createWorld'] },
   body: { on: true, real: './sim/rider.js', stub: S.sim, need: ['createBody'] },
   score: { on: true, real: './sim/score.js', stub: S.sim, need: ['createScore'] },
   traffic: { on: false, real: './traffic/cars.js', stub: S.sim, need: ['createTraffic'] },
   npc: { on: false, real: './npc/skaters.js', stub: S.sim, need: ['createNpc'] },
   city: { on: true, real: './render/city.js', stub: S.render, need: ['createCity'] },
-  roads: { on: false, real: './render/roads.js', stub: S.render, need: ['createRoads'] },
+  roads: { on: true, real: './render/roads.js', stub: S.render, need: ['createRoads'] },
   sky: { on: true, real: './render/sky.js', stub: S.render, need: ['createSky'] },
   fx: { on: true, real: './render/fx.js', stub: S.render, need: ['createFx'] },
   entities: { on: true, real: './render/entities.js', stub: S.render, need: ['createEntities'] },

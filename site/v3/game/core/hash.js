@@ -13,3 +13,5 @@ export function hashNum(h, v) {
 export function hashArray(h, a, n = a.length) { for (let i = 0; i < n; i++) h = hashNum(h, a[i]); return h; }
 /// Hash a string.
 export function hashStr(h, s) { for (let i = 0; i < s.length; i++) h = hashInt(h, s.charCodeAt(i)); return h; }
+/// Short id of a file's bytes, for session.worldId and weatherId.
+export function hashBytes(buffer) { const a = new Uint8Array(buffer); let h = HASH0; for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 0x01000193); return (h >>> 0).toString(16); }

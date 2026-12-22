@@ -1,6 +1,6 @@
 /* Shared parts of every player mode: the body, its score, nearby cars, and save, load and hash. */
 import { hashInt, hashNum } from '../core/hash.js';
-import { minuteAt } from '../core/clock.js';
+import { wetMinute } from '../core/clock.js';
 import { SLOW_EVERY, STATE, EV } from '../core/const.js';
 import { TRICKS } from '../sim/tricks.js';
 
@@ -19,7 +19,7 @@ export function createPlayer(ctx, kind) {
     body, score, emit, env, stats,
     /// Step the body and score one tick. env.cars lists the cars within 40 m, in the order traffic.near gives.
     step(tick, input) {
-      const s = body.s; env.tick = tick; env.wetMinute = minuteAt(session, tick); cars.n = 0;
+      const s = body.s; env.tick = tick; env.wetMinute = wetMinute(world, session, tick); cars.n = 0;
       traffic.near(s.x, s.z, 40, ids);
       for (let k = 0; k < ids.length; k++) {
         traffic.view(ids[k], (tick % SLOW_EVERY) / SLOW_EVERY, v); const n = cars.n++;
