@@ -46,6 +46,8 @@ export function createAudio({ win = window } = {}) {
     finish: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.45, 0.22, 'triangle', i * 0.12)),
     block: () => [392, 587].forEach((f, i) => tone(f, f, 0.2, 0.2, 'square', i * 0.08)),
     charge: (n = 1) => tone(500 + n * 220, 700 + n * 300, 0.14, 0.22, 'square'),
+    // two notes, a semitone higher for each gate in the chain, up to an octave
+    gate: (chain = 1) => { const f = 660 * 2 ** (Math.max(0, Math.min(12, chain - 1)) / 12); tone(f, f, 0.12, 0.2, 'triangle'); tone(f * 1.5, f * 1.5, 0.22, 0.18, 'triangle', 0.07); },
     lost: () => tone(300, 110, 0.3, 0.2, 'square'),
     start: () => tone(440, 880, 0.25, 0.22, 'triangle'),
     thud: (k = 0.5) => { burst('lowpass', 350, 0.18, 0.2 + 0.6 * k); tone(100, 45, 0.15, 0.15 + 0.35 * k); },
@@ -54,10 +56,11 @@ export function createAudio({ win = window } = {}) {
     boost: () => { burst('bandpass', 900, 0.5, 0.4); tone(160, 520, 0.4, 0.12, 'sawtooth'); },
     ui: () => tone(700, 500, 0.05, 0.12, 'triangle'),
   };
-  /* EV name to [sound, strength from the event's a] */
+  /* EV name to [sound, strength from the event's a and b] */
   const EVENTS = {
     jump: ['pop'], land: ['land', (a) => clamp01(a / 8)], bail: ['bail'], trick: ['trick'], combo_bank: ['bank'], combo_lost: ['lost'], finish: ['finish'],
     block_on: ['block'], block_score: ['bank'], pass_score: ['bank'], checkpoint: ['bank'], start: ['start'], horn: ['horn'], boost_on: ['boost'],
+    gate: ['gate', (a, b) => b], gate_miss: ['lost'],
     wall_hit: ['thud', (a) => clamp01(a / 8)], car_hit: ['thud', (a) => clamp01(a / 8)], respawn: ['ui'], push: ['push'],
   };
 
@@ -88,7 +91,7 @@ export function createAudio({ win = window } = {}) {
       if (next > level) play('charge', next); // one chime per charge colour
       level = next;
     },
-    event(type, a) { if (Object.hasOwn(EVENTS, type)) { const [name, k] = EVENTS[type]; play(name, k?.(a || 0)); } },
+    event(type, a, b) { if (Object.hasOwn(EVENTS, type)) { const [name, k] = EVENTS[type]; play(name, k?.(a || 0, b || 0)); } },
     play,
     muted: () => muted,
     setMuted(m) {

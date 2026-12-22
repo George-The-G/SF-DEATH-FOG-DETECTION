@@ -79,7 +79,7 @@ export function createVehicle(world, kind) {
 
     // turning: a fixed circle when slow, limited by grip when fast; a drift sets its own arc
     let turn = s.steer * Math.min(v / P.turnR, grip / Math.max(v, 1)) * (along < 0 ? -1 : 1), scrub = 0;
-    if (sliding) { const d = holdDrift(s, steer, thr, along, wet, P.drift); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s, P.drift) / DT;
+    if (sliding) { const d = holdDrift(s, steer, thr, along, wet, P.drift); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s, along, P.drift) / DT;
     turn += s.yawV;
     s.yawV *= 0.95; if (Math.abs(s.yawV) < 1e-4) s.yawV = 0;
     s.h = wrap(s.h + turn * DT);

@@ -9,6 +9,7 @@ export const T = {
   DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41,
 };
 export const TRICK_MAX = 48;
+export const GOOD_DRIFT = 350; // points that make a drift a good one: about 0.9 s at 12 m/s, or 3 s at 6 m/s
 
 const flip = (name, pts, ticks, rollTurns, yawTurns, pitchTurns) => ({ name, kind: 'flip', pts, ticks, rollTurns, yawTurns, pitchTurns });
 const plain = (name, kind, pts) => ({ name, kind, pts, ticks: 0, rollTurns: 0, yawTurns: 0, pitchTurns: 0 });

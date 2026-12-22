@@ -68,18 +68,27 @@ Two devices with the same session and the same ordered events produce the same t
 
 ```js
 const world = createWorld({ graph, terrain, walls, wet })
-world.surface(x, z, hx, hz, out) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
-world.collide(x, z, r, out)      // out: { x, z, nx, nz, hits, wedged }
+world.surface(x, z, hx, hz, out, yHint) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
+world.collide(x, z, r, out, y)   // out: { x, z, nx, nz, hits, wedged }; y is optional: buildings starting 3 m above it are passed under
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
+world.setWet({ data, frames, cols, stepMin }) // wetness file, day0.u8 layout; world.minute = minute used for out.wet, set it each tick
+world.along(edge, s, lat, out)   // { x, y, z, tx, tz, grade } on a street, lat to the right of A to B
 world.roofAt(x, z)               // top of the building there in true metres above sea level, or -Infinity; for the camera
 world.graph                      // the graph below; render/city.js places street lamps from it
 world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
 ```
 
-- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: drawing uses `data/terrain.glb` outside it.
+- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
+
+- `yHint` (optional) is the body's current ground height. It picks the level where a bridge or tunnel crosses a street. Leave it out when placing.
+- `tx, tz` agree with `hx, hz` when given, `lat` is to the right of `tx, tz`, `grade` is along them (positive uphill), and `s` is always measured from `edgeA`.
+- The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m.
+- `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
+- `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
+- `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
 Graph (typed arrays, identical in browser and Node):
 
@@ -88,12 +97,18 @@ graph = { nNodes, nEdges,
   nodeX, nodeY, nodeZ, nodeR, nodeCtl,            // nodeR = junction radius; ctl 0 none, 1 stop, 2 signal
   nodeOff, nodeEdge,                              // incident edges, counter-clockwise, CSR
   edgeA, edgeB, edgeLen, edgeHalfW, edgeClass,    // class 0 local .. 4 primary
-  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel
+  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel, 4 closed to cars
+  nodeArm,                                        // beside nodeEdge: how that street meets the junction: 0 free, 1 stops, 2 or 3 signal phase
+  nodeGroup,                                      // junctions that act as one (twin roadways); signals in a group switch together
   polyOff, px, py, pz, ps,                        // centre line, ps = distance along
   homeOff, homeS, homeSide, homeKind }            // home bases per edge, CSR: distance along, side -1/1, kind 0 residential 1 commercial
 ```
 
 **The centre line runs from node centre to node centre.** `px[polyOff[e]]` equals `nodeX[edgeA[e]]`, and the same at the far end, in all three axes. (Today's ROAD2 lines stop at the junction edge, which is the hole being fixed.)
+
+`flags & 4` streets can be skated but not driven: closed to cars, or a one-way trap at the map's edge. The rest is one network where every street can reach every other. Turning round is allowed where there is no other way out. Signals come from mapped signalled crosswalks, stops from street class.
+
+Rebuild with `DEATHFOG_DATA=<folder> python tools/game/build_roads.py` (about 35 s).
 
 ## 5. Input
 
@@ -131,11 +146,13 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 
 `body.block(1 | 2 | 0)` starts and ends the blocking gesture (only works at a standstill). `body.addBoost(v)` fills the meter. `body.kind` is the kind.
 
-How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer to hold it straight down a street, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
+How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer about half way to run straight down a street and all the way to ease back across it, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
 
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
-Score: a drift round a crossing, or one worth 350 points or more, adds 1 to the multiplier (up to 10) each time. Everything else, small drifts included, adds 1 only its first time in a combo, and its repeats halve. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo, and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+
+Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, left and right in turn, both posts on the street. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, state }`.
 
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
 
@@ -146,12 +163,28 @@ Score: a drift round a crossing, or one worth 350 points or more, adds 1 to the 
 A city-wide 10 Hz car-following simulation stepped identically by everyone, not streamed. Every car always exists somewhere: trips start and end at home bases, so nothing appears or disappears in view.
 
 ```js
-const traffic = createTraffic({ graph, session })
+const traffic = createTraffic({ graph, session, world, routes }) // routes = loadWorld().routes; without it there are no buses and cars spread evenly over the city
 traffic.step(orderedEvents)               // one 10 Hz step
-traffic.n; traffic.view(i, alpha, out)    // out: { x, y, z, h, speed, braking, kind, held }
-traffic.near(x, z, r, outIds)
+traffic.n; traffic.view(i, alpha, out)    // out: { id, x, y, z, h, speed, braking, kind, held, honk, signal, parked }
+traffic.near(x, z, r, outIds)             // lowest id first, cars parked indoors left out
 traffic.save() / load() / hash()
+
+// people in junctions, for blocking and NPC skaters
+traffic.heldAt(node, out)                 // { cars, waymos } stopped at the lines because someone is in the junction
+traffic.approaching(node, 40, 4)          // nearest car within 40 m or 4 s: { id, kind, edge, dist, eta, x, z }, or null
+traffic.light(node, edge)                 // 0 green, 1 yellow, 2 red, -1 no signal, for that street arriving
+traffic.occupy(who, node, blocking) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
+
+// shuttle buses, two on a loop beside each hill run
+traffic.lines[l]                          // { id (route id), route, loop, stops: [{ x, y, z, h, road, s, end: 'low' | 'top' | '' }] }; x, z are on the sidewalk
+traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (next, or standing at), open, x, y, z, h }
 ```
+
+- `signal` is -1 left, 1 right, 0 none. `honk` is true for a driver creeping or running out of patience. `held` cars are the ones stopped at the line by a person.
+- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number.
+- Junctions close together act as one box: a person in any of its nodes stops cars at every line into the box.
+- `OCCUPY` alone also makes cars wait, with the same 12 s of patience. A car that can no longer stop on that slope and wetness drives on. Send it about a second before the skater reaches the junction for cars to have a fair chance.
+- 78% of cars live within 600 m of the hill runs, so streets there are busy and the rest of the city is quiet.
 
 `kind`: 0 car, 1 Waymo, 2 bus, 3 van. Density: None 0, Low 300, Medium 900, High 1800 cars (starting values, tune by measurement).
 
@@ -233,7 +266,7 @@ createAudio({ win })                                                // audio/aud
 
 `game.html?test=1` exposes `window.__game` for scripted play: `setInput`, `stepTicks(n)`, `render()`, `autoLoop(on)`, `events`, `log()` and more (see `main.js`). `stepTicks` runs the same tick as normal play.
 
-`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `world.minute` is set before a mode starts and at each tick, so `surface().wet` is current.
+`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `world.minute` counts minutes from the start of the wetness file and is set before a mode starts and at each tick, so `surface().wet` is current.
 
 In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere the body goes to the nearest road. `game.save()` and `load()` cover the tick, waiting events, network queue, traffic, NPCs and mode, which is what a late joiner needs.
 
