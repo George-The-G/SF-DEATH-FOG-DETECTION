@@ -24,13 +24,15 @@ export function persistence(s, keys) {
   };
 }
 
-/** On and off events for slide, manual and boost, from what changed in this tick, so a crash or respawn also ends them. */
-export function announce(emit, s, was, boosted) {
+/** On and off events for slide, manual and boost, from what changed since they were last sent, so a crash, a respawn or place() also ends them. */
+export function announce(emit, s) {
+  const was = s.toldState;
   if (s.state !== was) {
     if (was === STATE.SLIDE) emit(EV.SLIDE_OFF, s.speed, 0); else if (was === STATE.MANUAL) emit(EV.MANUAL_OFF, s.speed, 0);
     if (s.state === STATE.SLIDE) emit(EV.SLIDE_ON, s.speed, 0); else if (s.state === STATE.MANUAL) emit(EV.MANUAL_ON, s.speed, 0);
   }
-  if (s.boosting !== boosted) emit(s.boosting ? EV.BOOST_ON : EV.BOOST_OFF, s.speed, 0);
+  if (s.boosting !== s.toldBoost) emit(s.boosting ? EV.BOOST_ON : EV.BOOST_OFF, s.speed, 0);
+  s.toldState = s.state; s.toldBoost = s.boosting;
 }
 
 export const newSurface = () => ({ y: 0, nx: 0, ny: 1, nz: 0, onRoad: false, edge: -1, s: 0, lat: 0, halfW: 0, tx: 1, tz: 0, grade: 0, node: -1, wet: 0 });

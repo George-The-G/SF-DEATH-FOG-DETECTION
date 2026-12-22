@@ -59,7 +59,7 @@ const newState = () => ({
   gesture: 0,    // while blocking: 1 palm, 2 finger
   boosting: false, meter: false, // boost of any kind; from the meter
   carve: 0,      // the stick after smoothing, -1..1
-  wetness: 0, gvy: 0, btn: 0, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
+  wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
   popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0,
 });
 
@@ -349,9 +349,8 @@ export function createBody(world, kind = 'skater') {
   /** One 60 Hz tick. input and env as in CONTRACTS sections 5 and 6; emitFn(type, a, b) gets the events. */
   function step(input, env, emitFn = none) {
     emit = emitFn;
-    const was = s.state, boosted = s.boosting;
     tick(input, env);
-    announce(emit, s, was, boosted);
+    announce(emit, s);
     emit = none;
   }
 
