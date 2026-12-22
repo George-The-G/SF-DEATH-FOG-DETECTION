@@ -41,6 +41,10 @@ test('skaters go the whole loop: door, run, stop, board, ride, gone at the top, 
   assert.ok(drifting / skating > 0.15, 'they drift');
 });
 
+test('each junction on a run is passed once', () => {
+  for (const { path } of make().npc.debug.runs) assert.equal(new Set(path.juncs.map((j) => j.node)).size, path.juncs.length);
+});
+
 test('what view and near give', () => {
   const g = make(); for (let k = 0; k < 3000; k++) g.step();
   const { C } = g.npc.debug, v = {}, ids = []; let hidden = 0;
@@ -58,6 +62,11 @@ test('fewer skaters at night and in the wet', () => {
   const rolling = (g) => counts(g.npc)[NPC.SKATE], day = make(), night = make({ todStartMin: 180 });
   assert.ok(rolling(day) >= 4 * rolling(night), `${rolling(day)} by day, ${rolling(night)} by night`);
   const wet = city.createWorld(sf); wet.wetAt = () => 100; assert.ok(rolling(make({}, wet)) * 3 <= rolling(day));
+});
+
+test('wetness is read at the minute of the wetness file, not the time of day', () => {
+  const w = city.createWorld(sf), asked = []; w.setWet({ startMin: 1080 }); w.wetAt = (e, s, m) => { asked.push(m); return 0; }; make({ todStartMin: 1290 }, w);
+  assert.ok(asked.length > 0 && asked.every((m) => m === 210), `asked for minute ${asked[0]}`);
 });
 
 test('two devices agree, and a late joiner carries on the same', () => {

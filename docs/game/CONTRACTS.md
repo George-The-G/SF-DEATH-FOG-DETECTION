@@ -79,7 +79,7 @@ world.graph                      // the graph below; render/city.js places stree
 world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
 ```
 
-- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: drawing uses `data/terrain.glb` outside it.
+- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
@@ -192,7 +192,7 @@ Players never touch traffic state directly. They change it only through these or
 
 `OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
 
-`modes/block.js` sends these for every skating player. `PASS {node, player, at}` is one more ordered event that traffic ignores: `player` rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
+`modes/block.js` sends these for every skating player. `PASS {node, at}` is one more ordered event that traffic ignores: its sender rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
@@ -222,6 +222,7 @@ block.gesture; block.stats               // 0, 1 palm, 2 finger; { let, passes, 
 block.save(); block.load(o); block.hash(h)
 ```
 
+- The passer is whoever sent `PASS`: only `from` counts, never an id in the payload. **The relay must set `from` itself from the connection and overwrite anything a device puts there**, or one device could pose as many passers.
 - The passer's device sends `PASS`, and every device judges it at the same tick from the ordered events and traffic alone. NPC skaters send nothing: the blocker's device watches them with `npc.near` and `npc.view`, which must set `riding` for anyone on a bus.
 - `BLOCK_ON` is emitted again when the gesture changes. `body.s.aim` is the heading to the car, for drawing only.
 
@@ -257,10 +258,10 @@ Simulation side (no DOM, no three.js):
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
-createTraffic({ graph, session, world })   // traffic/cars.js
+createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
 // every modes/*.js
-export const meta = { id, name, blurb, kind, needsRoute, order }          // kind: 'skater' | 'bus' | 'car'
+export const meta = { id, name, blurb, kind, needsRoute, order, density, camera } // kind: 'skater' | 'bus' | 'car'; density 0..3 is the mode's traffic, 2 when left out; camera is the view it starts in ('chase' when left out)
 export function create(ctx)                // ctx = { world, graph, session, net, traffic, npc, route, rng, emit, createBody, createScore }
   // -> { start(), step(tick, input), body, score, status, actors, done, result, save(), load(), hash() }
 ```
@@ -274,7 +275,7 @@ createFx({ THREE, scene, camera, renderer, quality })               // render/fx
 createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
 createEntities({ THREE, scene, groundAt })                          // render/entities.js -> { begin(), skater(p), vehicle(p), end(dt), dispose }
 createTrafficView({ THREE, scene, traffic, entities, quality })     // render/traffic.js -> { update(focus, alpha, dt), dispose }
-createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
+createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'tail' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
 createInput({ win, doc, root, isTouch, onPause })                   // ui/input.js -> { read(), show(on), reset(), destroy() }
 createMenu({ doc, root, modes, routes, onStart, onResume, onRestart, onQuit, audio }) // ui/menu.js -> { showTitle(), showPause(), showFinish(result), hide(), destroy() }
 createHud({ doc, root })                                            // ui/hud.js -> { update(status), event(type, a, b), toast(text), show(on), destroy() }
@@ -294,6 +295,8 @@ createAudio({ win })                                                // audio/aud
 In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere the body goes to the nearest road. `game.save()` and `load()` cover the tick, waiting events, network queue, traffic, NPCs and mode, which is what a late joiner needs.
 
 One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
+
+Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer` plus blocking), and call `p.block.fill(status)` last. Bus and car modes use `createPlayer(ctx, kind)`. A car about to hit a skater emits `HORN` with its id.
 
 ## 11. Tests
 

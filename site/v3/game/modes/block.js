@@ -72,7 +72,7 @@ export function createBlock(ctx, p) {
   }
   const pay = (pts) => { stats.points += pts; p.score.add(pts); };
   function arrived(e, tick) {
-    const q = e.payload || {}, who = q.player ?? e.from, { node, at } = q;
+    const { node, at } = e.payload || {}, who = e.from; // the relay's word for who sent it, never the payload's
     if (!Number.isFinite(who) || !Number.isInteger(node) || node < 0 || node >= graph.nNodes || !Number.isInteger(at) || at > tick || tick - at > LONGEST) return;
     judge(who, boxOf[node], at, tick);
   }
@@ -134,7 +134,7 @@ export function createBlock(ctx, p) {
       for (const e of inbox) arrived(e, tick); inbox.length = 0;
       const box = boxAt(s.node, s.edge), node = box < 0 ? -1 : s.node >= 0 ? s.node : box;
       const through = follow(self, s.x, s.z, s.node, s.edge, s.speed, s.state === STATE.BAIL, tick);
-      if (through >= 0 && blocking(through, me, passAt)) net.send(NET.PASS, { node: through, player: me, at: passAt });
+      if (through >= 0 && blocking(through, me, passAt)) net.send(NET.PASS, { node: through, at: passAt });
       const edge = hands(tick, input, node, slow); if (slow) watch(tick);
       tell(node >= 0 ? node : soon(), edge);
     },
