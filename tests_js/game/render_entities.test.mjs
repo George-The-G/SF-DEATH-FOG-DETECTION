@@ -8,7 +8,7 @@ for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) {
 }
 const skip = THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)';
 
-const { createEntities, poseName, poseTarget } = await import('../../site/v3/game/render/entities.js');
+const { createEntities, poseName, poseTarget, FLIPS } = await import('../../site/v3/game/render/entities.js');
 const { createChaseCamera } = await import('../../site/v3/game/render/camera.js');
 const { STATE, KIND } = await import('../../site/v3/game/core/const.js');
 const { drawY } = await import('../../site/v3/game/render/scale.js');
@@ -87,4 +87,23 @@ test('camera does not sink into a crest behind the rider, and every mode stays f
     assert.ok(camera.position.toArray().every(Number.isFinite) && Number.isFinite(camera.fov), mode);
     assert.ok(camera.position.y > drawY(hill(camera.position.x)), mode);
   }
+});
+
+test('sim pose fields are used: push stroke, flip progress, numeric gesture', () => {
+  assert.equal(poseName(body({ speed: 3, kick: 0.4 }), 2), 'push');
+  assert.equal(poseName(body({ speed: 3, kick: 0 }), 2), 'ride');
+  assert.equal(poseName(body({ speed: 15, kick: 0, tuck: 0 }), 15), 'ride');
+  assert.equal(poseName(body({ state: STATE.STOPPED, gesture: 2 }), 0), 'block');
+  const q = poseTarget(new Float32Array(26), 'air', body({ trick: 1, flip: 0.5 }), 0);
+  assert.ok(Math.abs(q[21] - Math.PI) < 1e-5, 'half way through a kickflip the board is upside down');
+  assert.equal(FLIPS.length, 6);
+});
+
+test('the board points along s.yaw, not the direction of travel', { skip }, () => {
+  const scene = new THREE.Scene(), ents = createEntities({ THREE, scene });
+  ents.begin(); ents.skater(body({ id: 1, h: 0, yaw: Math.PI / 2, kick: 0 })); ents.end();
+  const deck = ents.group.children.find((m) => m.count);
+  const mx = new THREE.Matrix4(), fwd = new THREE.Vector3(1, 0, 0);
+  deck.getMatrixAt(0, mx); fwd.transformDirection(mx);
+  assert.ok(fwd.z > 0.99, `board axis ${fwd.toArray()}`);
 });

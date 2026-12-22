@@ -1,8 +1,9 @@
 /** Instanced people and vehicles. Immediate mode, once per frame:
       ents.begin(); ents.skater(p); ents.vehicle(p); ... ents.end(dt);
-    skater(p): a body.s ({x,y,z,h,speed,air,lean,pitch,state,trick}; y = ground height, true metres) plus optional
-      id, color, gesture 'palm'|'finger', aim (heading the gesture faces), pose 'push'|'tuck', grab, flip (board roll), spin (extra yaw).
-    vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional pitch, air.
+    skater(p): a body.s. y = ground height (true metres), h = direction of travel, yaw = which way the board and rider point.
+      Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture.
+      Optional from the caller: id, color, aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
+    vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
 import { STATE } from '../core/const.js';
@@ -15,6 +16,10 @@ const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a,
 const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16, BPITCH = 19, BYAW = 20, BROLL = 21,
   BX = 22, BY = 23, BZ = 24, TURN = 25, N = 26;
 
+/* turns of the board over one flip trick (roll, yaw, pitch), indexed by s.trick */
+export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
+const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
+
 const set3 = (q, i, x, y, z) => { q[i] = x; q[i + 1] = y; q[i + 2] = z; };
 
 /** Which named pose a skater state shows. 'push' and 'tuck' are inferred when the caller does not say. */
@@ -25,9 +30,10 @@ export function poseName(p, prevSpeed) {
     case STATE.MANUAL: return 'manual';
     case STATE.BAIL: return 'bail';
     case STATE.BLOCKING: return 'block';
-    case STATE.STOPPED: return p.gesture ? 'block' : 'stopped';
+    case STATE.STOPPED: return gestureOf(p) ? 'block' : 'stopped';
     default:
       if (p.pose) return p.pose;
+      if (p.kick != null) return p.kick > 0 ? 'push' : p.tuck > 0.5 ? 'tuck' : 'ride';
       if (p.speed > 11) return 'tuck';
       if (p.speed < 6 && prevSpeed != null && p.speed > prevSpeed + 0.003) return 'push';
       return 'ride';
@@ -42,7 +48,7 @@ export function poseTarget(q, name, p, phase) {
   set3(q, HANDF, 0.3, -0.34, 0.1); set3(q, HANDB, -0.3, -0.34, 0.1);
   q[BY] = 0.1;
   if (name === 'push') {
-    const t = phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
+    const t = p.kick != null ? Math.min(0.999, p.kick) : phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
     q[YAW] = 0.3; set3(q, HIP, 0.08, 0.83, 0.03); set3(q, CHEST, 0.12, 0.46, 0);
     set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
     set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);
@@ -53,9 +59,12 @@ export function poseTarget(q, name, p, phase) {
     set3(q, HIP, 0, 0.72, -0.06); set3(q, CHEST, 0.05, 0.45, 0.17);
     set3(q, FOOTF, 0.25, 0.24, 0); set3(q, FOOTB, -0.24, 0.24, 0);
     set3(q, HANDF, 0.5, 0.04, 0.1); set3(q, HANDB, -0.5, 0.02, 0.1); q[BY] = 0.15;
-    if (p.grab) set3(q, HANDF, 0.05, -0.92, 0.02);
+    if (p.grab === 11) set3(q, HANDB, 0.42, -0.9, -0.2);       // melon: back hand, heel edge, front
+    else if (p.grab === 12) set3(q, HANDF, 0.36, -0.92, 0.02);  // nose
+    else if (p.grab === 13) set3(q, HANDB, -0.36, -0.92, 0.02); // tail
+    else if (p.grab) set3(q, HANDF, 0.02, -0.92, 0.12);        // indy
   } else if (name === 'slide') {
-    q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
+    q[TURN] = p.yaw != null ? 0 : -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
     set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
     set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
   } else if (name === 'manual') {
@@ -74,10 +83,17 @@ export function poseTarget(q, name, p, phase) {
   } else if (name === 'block') {
     q[YAW] = 0; set3(q, HIP, 0, 0.93, 0.02); set3(q, CHEST, 0.02, 0.5, 0);
     set3(q, FOOTF, 0.18, 0.19, -0.02); set3(q, FOOTB, -0.08, 0.07, 0.24);
-    set3(q, HANDF, 0.5, p.gesture === 'finger' ? 0.16 : 0.04, -0.14); set3(q, HANDB, 0.02, -0.55, 0.22);
-    if (p.aim != null) q[TURN] = Math.atan2(Math.sin(p.aim - p.h), Math.cos(p.aim - p.h));
+    set3(q, HANDF, 0.5, gestureOf(p) === 'finger' ? 0.16 : 0.04, -0.14); set3(q, HANDB, 0.02, -0.55, 0.22);
+    const facing = p.yaw ?? p.h;
+    if (p.aim != null) q[TURN] = Math.atan2(Math.sin(p.aim - facing), Math.cos(p.aim - facing));
   }
-  q[BROLL] = p.flip || 0; q[BYAW] += p.spin || 0;
+  if (name === 'manual' && p.bal) q[BPITCH] -= p.bal * 0.12;
+  if (p.crouch && (name === 'ride' || name === 'tuck')) { q[HIP + 1] -= 0.2 * p.crouch; q[CHEST] += 0.08 * p.crouch; }
+  const turns = p.trick ? FLIPS[p.trick] : null;
+  if (turns) {
+    const k = 2 * Math.PI * (p.flip || 0);
+    q[BROLL] = turns[0] * k; q[BYAW] += turns[1] * k; q[BPITCH] += turns[2] * k;
+  }
   return q;
 }
 
@@ -184,14 +200,17 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const phase = ((mem ? mem.phase : 0) + dtLast * 1.3) % 1000;
     poseTarget(target, name, p, phase);
     if (!mem) { mem = { pose: Float32Array.from(target), speed: p.speed, phase, seen: frame, pushHold }; memory.set(id, mem); }
+    if (mem.pose[BPITCH] > Math.PI || mem.pose[BPITCH] < -Math.PI) mem.pose[BPITCH] = 0; // left over from an impossible
     const k = 1 - Math.exp(-dtLast * (name === 'bail' ? 16 : 11)), s = mem.pose;
-    for (let i = 0; i < N; i++) s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW ? 1 : k);
+    for (let i = 0; i < N; i++) s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW || (i === BPITCH && p.trick) ? 1 : k);
     mem.speed = p.speed; mem.phase = phase; mem.seen = frame; mem.pushHold = pushHold;
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
     const gy = drawY(p.y, 0), yy = drawY(p.y, p.air || 0);
-    q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX'));
+    // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
+    const turnedBy = p.yaw != null ? Math.atan2(Math.sin(p.yaw - p.h), Math.cos(p.yaw - p.h)) : 0;
+    q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
     body.copy(root).multiply(turnM.makeRotationY(s[TURN]));
 
@@ -205,7 +224,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
     }
 
-    hip.fromArray(s, HIP); chest.fromArray(s, CHEST).add(hip);
+    hip.fromArray(s, HIP);
+    if (p.wobble) hip.z += Math.sin(clock * 15 + n) * 0.09 * p.wobble; chest.fromArray(s, CHEST).add(hip);
     const yaw = s[YAW]; u.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.set(Math.cos(yaw), 0, Math.sin(yaw));
     footF.fromArray(s, FOOTF); footB.fromArray(s, FOOTB);
     box(P.shoes, body, footF.x, footF.y - 0.025, footF.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
@@ -226,7 +246,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     limb(P.arms, body, shF, handF, 0.3, 0.095, hoodie, b);
     b.set(-f.x * 0.6, -1, -f.z * 0.6);
     limb(P.arms, body, shB, handB, 0.3, 0.095, hoodie, b);
-    const gesture = name === 'block' ? p.gesture || 'palm' : null;
+    const gesture = name === 'block' ? gestureOf(p) || 'palm' : null;
     if (gesture === 'palm') box(P.hands, body, handF.x + f.x * 0.04, handF.y + 0.05, handF.z + f.z * 0.04, 0.045, 0.19, 0.15, 0xe2a77a, 0, -yaw, 0);
     else box(P.hands, body, handF.x, handF.y, handF.z, 0.09, 0.09, 0.09, 0xe2a77a);
     box(P.hands, body, handB.x, handB.y, handB.z, 0.09, 0.09, 0.09, 0xe2a77a);
@@ -237,7 +257,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     box(P.hat, body, a.x, a.y + 0.025, a.z, 0.255, 0.25, 0.255, 0x1d2b52);
 
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4);
-    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX'));
+    q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade, 1, 0.9 * fade));
     push(shadows, null, local, 0xffffff);
   }
@@ -250,7 +270,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const cx = Math.cos(p.h) * k.len * 0.4, cz = Math.sin(p.h) * k.len * 0.4;
       pitch = Math.atan2(drawY(groundAt(p.x + cx, p.z + cz)) - drawY(groundAt(p.x - cx, p.z - cz)), k.len * 0.8);
     }
-    q.setFromEuler(e.set(p.lean || 0, -p.h, pitch, 'YZX'));
+    q.setFromEuler(e.set(p.lean || 0, -(p.yaw ?? p.h), pitch, 'YZX'));
     root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
     const paint = p.color ?? (kind === KIND.WAYMO ? WHITE : kind === KIND.BUS ? BUS_SILVER : kind === KIND.VAN ? VAN_COLORS[id % VAN_COLORS.length] : CAR_COLORS[id % CAR_COLORS.length]);
     const stop = p.braking || p.held;
