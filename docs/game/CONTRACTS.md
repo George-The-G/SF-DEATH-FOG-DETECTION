@@ -190,7 +190,7 @@ Players never touch traffic state directly. They change it only through these or
 
 `OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
 
-`modes/block.js` sends these for every skating player. `PASS {node, player, at}` is one more ordered event that traffic ignores: `player` rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
+`modes/block.js` sends these for every skating player. `PASS {node, at}` is one more ordered event that traffic ignores: its sender rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
@@ -212,6 +212,7 @@ block.gesture; block.stats               // 0, 1 palm, 2 finger; { let, passes, 
 block.save(); block.load(o); block.hash(h)
 ```
 
+- The passer is whoever sent `PASS`: only `from` counts, never an id in the payload. **The relay must set `from` itself from the connection and overwrite anything a device puts there**, or one device could pose as many passers.
 - The passer's device sends `PASS`, and every device judges it at the same tick from the ordered events and traffic alone. NPC skaters send nothing: the blocker's device watches them with `npc.near` and `npc.view`, which must set `riding` for anyone on a bus.
 - `BLOCK_ON` is emitted again when the gesture changes. `body.s.aim` is the heading to the car, for drawing only.
 

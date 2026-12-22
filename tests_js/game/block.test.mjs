@@ -42,9 +42,9 @@ function rails() {
     step() { for (const o of L) { o.x += Math.cos(o.h) * o.speed * 0.1; o.z += Math.sin(o.h) * o.speed * 0.1; } }, view(i, a, out) { return Object.assign(out, L[i]); },
     near(x, z, r, out) { out.length = 0; L.forEach((o, i) => { if (Math.hypot(o.x - x, o.z - z) < r) out.push(i); }); return out; }, save: () => Float64Array.from(L.flatMap((o) => [o.x, o.z])), load(a) { L.forEach((o, i) => { o.x = a[2 * i]; o.z = a[2 * i + 1]; }); }, hash: () => 0 };
 }
-function device({ net = hub()(0), seed = 1, density = 2, npc = rails(), traffic: T = createTraffic } = {}) {
+function device({ relay = hub(), net = relay(0), seed = 1, density = 2, npc = rails(), traffic: T = createTraffic } = {}) {
   const world = grid.createWorld(town), session = makeSession({ seed, density }), traffic = T({ graph: town.graph, session, world });
-  const g = createGame({ parts: { world, graph: town.graph, session, net, traffic, npc, createBody, createScore }, mode: skate, route: makeRoute(grid.gridRoutes[0]) }); g.log = [];
+  const g = createGame({ parts: { world, graph: town.graph, session, net, traffic, npc, createBody, createScore }, mode: skate, route: makeRoute(grid.gridRoutes[0]) }); g.log = []; g.relay = relay;
   g.run = (n, input = IDLE, each) => { for (let k = 0; k < n; k++) { g.step(input); for (const e of g.takeEvents()) g.log.push(e); if (each && each(k)) return true; } return false; };
   g.of = (type) => g.log.filter((e) => e.type === type); return g;
 }
@@ -113,9 +113,10 @@ test('two players: the blocker is paid 500 and up, the passer 150, on the word o
   assert.equal(done, 3);
 });
 test('a made-up pass is ignored unless the rules hold', () => {
-  const g = standing({}, (h) => h.waymos > 0), t = g.tick, say = (payload) => { g.parts.net.send(NET.PASS, payload); g.run(20); };
-  for (const bad of [{ node: NODE, player: 0, at: t }, { node: NODE, player: 5, at: 0 }, { node: NODE, player: 5, at: t + 1e4 }, { node: NODE, player: 5 }, { node: -1, player: 5, at: t }, { node: 1e9, player: 5, at: t }, { node: NODE + 2, player: 5, at: t }, { node: NODE, player: 'x', at: t }, { node: NODE, player: 5, at: NaN }]) say(bad);
-  assert.equal(g.mode.score.total, 0); say({ node: NODE, player: 5, at: t }); assert.equal(g.of(EV.BLOCK_SCORE).length, 1);
+  const g = standing({}, (h) => h.waymos > 0), t = g.tick, say = (payload, from = 5) => { const n = g.relay(from); n.step(g.tick); n.send(NET.PASS, payload); g.run(20); };
+  for (const bad of [{ node: NODE, at: 0 }, { node: NODE, at: t + 1e4 }, { node: NODE }, { node: -1, at: t }, { node: 1e9, at: t }, { node: NODE + 2, at: t }, { node: NODE, at: NaN }]) say(bad);
+  for (const from of [0, 'x', null]) say({ node: NODE, at: t }, from); for (let k = 0; k < 20; k++) say({ node: NODE, player: 100 + k, at: t }, 0); // the blocker posing as others
+  assert.equal(g.mode.score.total, 0); for (let k = 0; k < 20; k++) say({ node: NODE, player: 200 + k, at: t }); assert.equal(g.of(EV.BLOCK_SCORE).length, 1, 'one device is one passer');
 });
 test('an NPC can block for the player', () => {
   const g = device({ seed: 3 }); g.mode.body.place(X - 50, Z + 2, 0, 0); g.parts.traffic.occupy(1e6, NODE, true); assert.ok(g.run(1800, IDLE, () => total(g.parts.traffic.heldAt(NODE)) > 0));
