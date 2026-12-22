@@ -526,7 +526,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
         world.road.along(p.e, s, lat, at);
         x = at.x + at.tx * over; z = at.z + at.tz * over; y = at.y + at.grade * over;
         world.surface(x, z, at.tx, at.tz, surf);
-        if (surf.onRoad) y = surf.y;
+        if (surf.onRoad && Math.abs(surf.y - y) < 1.5) y = surf.y; // not a bridge above or a street below
       }
       out[k] = x; out[k + 1] = y * VIEW_EX + 0.24; out[k + 2] = z; // 0.24 clears the sidewalk, drawn 0.11 m (x VIEW_EX) above the street
     }
