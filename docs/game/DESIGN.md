@@ -21,7 +21,7 @@ Four of today's six levels roll all the way. In a worked-out best case (tucked, 
 | 12th and 11th Ave | Rockridge Drive, 190 m after the start | 6 m over 105 m, after a drop of only 4 m |
 | 14th Ave | 14th Avenue, at 365 m and again at 620 m | 7 m and 8 m |
 
-The skating thread measured the same with the game's real rider, without boost or drifts: about 110 m of pushing on Rockridge Drive, and about 70 m and 75 m on 14th Ave. The last 290 m of both runs also rises about 3 m and is mostly pushed at that pace. The short climb further down 12th and 11th Ave (4.9 m up, at 945 m) is ridden over on momentum, which is the feel to aim for.
+The skating thread measured the same with the game's real rider, without boost or drifts: about 110 m of pushing on Rockridge Drive, and about 70 m and 75 m on 14th Ave. The last 290 m of both runs also rises about 3 m and is mostly pushed at that pace. The short climb about 950 m into 12th and 11th Ave (4.9 m up) rolls over at 38 mph, which is the feel to aim for.
 
 Both stay as they are **(G)**: they follow the real runs, the player sees the climb coming, and the skater pushes over it. New levels do not get this exception.
 
@@ -54,7 +54,7 @@ Three things make it this game and not another skating game:
 
 A level is a place with its bus line, and it hosts the activities in section 5. Between levels is free roam: any street in the city can be skated or driven.
 
-**Today:** all six runs are playable, picked from a menu on a separate page. **Next:** they become places in the open world and on the weather map.
+**Today:** all six runs are playable, picked from a menu on a separate page. **Next:** PR 92 puts them on the weather map, and the open world work makes them places you ride up to.
 
 ### Open world and activities
 
@@ -67,16 +67,16 @@ Being built by the thread "Build open world with activities". The first version 
 
 ### From the sky to the street
 
-Planned, not built. Owned by the thread "Join the game and weather app":
+First version built in PR 92, in review, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
 
-- The weather app is the one page. Game code loads only when you ask for street life.
+- The weather app is the one page. Game code loads only when you tap **Street life**.
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 - The street has the wetness, fog and clock time that the app is showing.
 
 ### Weather on the street
 
-Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. **Today** every street uses one recorded fog night, 2026-09-20.
+Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20. Inside the weather app (PR 92) the street uses the weather and time the app is showing.
 
 ## 4. How it should feel
 
@@ -147,8 +147,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Gap | Now |
 |---|---|
 | Your own skater, and modes as activities in the open world | being built; today they are menu entries |
-| Game inside the weather app, levels on the map | being built |
-| Live weather on the street | one recorded night |
+| Game inside the weather app, levels on the map, live weather on the street | first version in review (PR 92) |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | Player rides the bus back up | being built; today only NPC skaters board |
 | NPC skaters around the city | on the six levels only |
@@ -157,7 +156,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Open design questions.**
 
-- Is street life on by default in the weather app, or switched on by the player?
+- Should street life stay behind its button in the weather app, or be on from the start?
 - What does finishing a level give you: just ranks and goals, or something that opens up?
 - Where do the bus and car activities start, and how do you go from your skater to driving and back?
 - What can you change about your skater, and what do you earn for it?

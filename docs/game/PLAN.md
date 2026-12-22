@@ -24,7 +24,8 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Gravity check: a level fails the tests if it ends high or momentum runs out | in the pull request with this update | tests |
 | Bumper car | PR 89, reviewed, waits for George's approval | tests, headless browser |
 | Open world: own skater, modes as activities, bus back up | started | nothing yet |
-| Game inside the weather app, runs as levels on the map | started | nothing yet |
+| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | PR 92, in review, [test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
+| Warnings before flat and uphill stretches | PR 91, in review | see the PR |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
 
@@ -44,14 +45,14 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 
 **Open world with activities.** Your own skater, saved on the device; free roam as the base; modes as places you ride up to; the bus back up. Owned by the thread "Build open world with activities". It agrees the drop-in from the map with the joining thread. Done when a player can drop in, reach an activity on each of the six runs, finish it, ride the bus up and carry on, without going through the menu.
 
-**Join the game and the weather app.** One page, zoom from sky to street and back, runs as levels, the app's own weather on the street. Owned by the thread "Join the game and weather app", with new files in `site/v3/city/`. It agrees any change to existing files with the integrator. Done when, from the weather app:
+**Join the game and the weather app.** One page, zoom from sky to street and back, runs as levels, the app's own weather on the street. First version in PR 92, in review; it includes PR 89, so that merges first. Owned by the thread "Join the game and weather app", with new files in `site/v3/city/`. It agrees any change to existing files with the integrator. Done when, from the weather app:
 
 1. Each of the six runs can be found on the map, entered, played to its finish and left, with the map view as it was.
 2. The street shows the wetness, fog and time the app was showing.
 3. The cars seen from above are the ones met on the street.
 4. Without street life switched on, the weather app loads and works as before.
 
-**Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. The joining work builds on this.
+**Game shell.** PR 89 also splits the game out of `main.js` so that another page can hold it. `game.html` keeps working. PR 92 builds on this.
 
 **Uphill cue.** Players are shown when the route goes over a flat or short uphill stretch, with arrows on the street and a line on screen. PR 91, from the skating thread.
 
@@ -87,7 +88,7 @@ Outside the game: PR 25, building detail data for the weather app, has been open
 
 ## 6. Risks
 
-- **Phone speed and memory** with the weather app and the game on one page. Only a real phone can show it.
+- **Phone speed and memory** with the weather app and the game on one page. PR 92 measured 102 MB of JavaScript memory for the weather alone, 177 MB with street life and 216 MB on the street. Only a real phone can show whether that is comfortable.
 - **Feel.** Every tuning number comes from scripted riders.
 - **Two kinds of bus** on one map, real and simulated, may confuse people.
 - **Usage limit.** It stalled all work from 16:39 to 17:36 UTC on 2026-12-22.
