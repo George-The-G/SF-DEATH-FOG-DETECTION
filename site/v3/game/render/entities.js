@@ -3,7 +3,7 @@
     skater(p): a body.s. y = ground height (true metres), h = direction of travel, yaw = which way the board and rider point.
       Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture,
       and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
-      Optional from the caller: id, color, aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
+      Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
@@ -329,10 +329,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // board
     local.compose(pos.set(s[BX], s[BY], s[BZ]), q.setFromEuler(e.set(s[BROLL], s[BYAW], s[BPITCH], 'YZX')), scl.set(1, 1, 1));
     board.multiplyMatrices(body, local);
-    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, 0xefe6cf);
+    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, p.deck ?? 0xefe6cf);
     box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
     for (const sx of [-1, 1]) {
-      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, 0xefe6cf, 0, 0, sx * 0.35);
+      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, p.deck ?? 0xefe6cf, 0, 0, sx * 0.35);
       for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
     }
 

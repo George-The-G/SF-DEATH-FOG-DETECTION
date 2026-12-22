@@ -1,0 +1,37 @@
+/* Your own skater, kept on this device: how they look, what they have done, and where they last stood.
+   Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
+   No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
+import { earned } from '../ui/goals.js';
+
+const KEY = 'deathfog.me', RANK_STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
+/* [id, name, colour, stars needed] */
+export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
+export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
+
+const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
+const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
+
+/// storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank.
+export function createMe({ storage = null, levels = [], modes = [] }) {
+  const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
+  const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
+  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck) }, metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const api = {
+    get data() { return me; },
+    /// True the first time somebody plays on this device.
+    fresh: !o.v,
+    save() { try { storage.setItem(KEY, JSON.stringify(me)); } catch { /* private mode */ } },
+    /// Add to the counts: { metres, drifts, rides, finished }, and keep the best combo.
+    add(d) { for (const k of ['metres', 'drifts', 'rides', 'finished']) me[k] += count(d[k]); if (d.combo > me.bestCombo) me.bestCombo = d.combo; },
+    stand(x, z, h) { if ([x, z, h].every(Number.isFinite)) me.at = { x, z, h }; },
+    /// The best rank in one activity on one run, or ''.
+    rank(modeId, levelId) { const r = read(`deathfog.best.${modeId}.${levelId}`)?.rank; return RANK_STARS[r] ? r : ''; },
+    /// 1 star for rank D up to 5 for S in every activity on every run, and 1 for each hill goal.
+    stars() { let n = 0; for (const l of levels) { for (const m of modes) n += RANK_STARS[api.rank(m, l)] || 0; n += earned(storage, l).filter(Boolean).length; } return n; },
+    /// Colours for drawing.
+    get color() { return JACKETS.find((q) => q[0] === me.look.jacket)[2]; }, get deck() { return DECKS.find((q) => q[0] === me.look.deck)[2]; },
+    /// Put on a jacket or deck. False when it still needs stars.
+    wear(kind, id) { const q = (kind === 'jacket' ? JACKETS : DECKS).find((r) => r[0] === id); if (!q || api.stars() < q[3]) return false; me.look[kind] = id; api.save(); return true; },
+  };
+  return api;
+}

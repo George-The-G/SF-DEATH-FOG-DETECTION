@@ -18,7 +18,7 @@ export const PARTS = {
   hud: { on: true, real: './ui/hud.js', stub: S.ui, need: ['createHud'] },
   audio: { on: true, real: './audio/audio.js', stub: S.ui, need: ['createAudio'] },
 };
-export const MODES = ['./modes/run.js', './modes/freeskate.js', './modes/race.js', './modes/group.js', './modes/bus_crazy.js', './modes/bus_line.js', './modes/film.js', './modes/car.js'];
+export const MODES = ['./modes/roam.js', './modes/run.js', './modes/freeskate.js', './modes/race.js', './modes/group.js', './modes/bus_crazy.js', './modes/bus_line.js', './modes/film.js', './modes/car.js'];
 
 /// Import every part. Returns one object of factories. A part that fails to load falls back to its stand-in, except in the finished build where that is an error.
 export async function loadParts({ real = [], stub = [] } = {}) {

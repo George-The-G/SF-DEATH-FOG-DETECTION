@@ -136,3 +136,13 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch) { visibility: hidden; }
   .df-btn { padding: 8px; min-height: 40px; }
   .df-stat { min-width: 100px; padding: 6px; }
 }
+
+/* ---------- open world: the button for what is in reach */
+.df-ask { position: fixed; z-index: 14; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); max-width: 46vw; min-height: 52px; padding: 10px 22px; border-radius: 26px; border: 2px solid #5ef2ff; background: rgba(8, 40, 54, .92); color: #eafcff; font: 800 17px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; pointer-events: auto; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.df-ask[hidden] { display: none; }
+.df-ask:active { background: #5ef2ff; color: #04131c; }
+.df-ask kbd { display: inline-block; margin-right: 10px; padding: 2px 8px; border-radius: 6px; background: #5ef2ff; color: #04131c; font: inherit; }
+/* upright phones: above the stick, beside the skater rather than over them */
+@media (max-width: 560px) and (min-height: 461px) { .df-ask { left: 12px; transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 212px); max-width: 38vw; padding: 8px 14px; font-size: 15px; } }
+@media (max-height: 460px) { .df-ask { max-width: 32vw; min-height: 44px; padding: 8px 14px; font-size: 15px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); } }
+body:has(.df-menu:not([hidden])) .df-ask { visibility: hidden; }
