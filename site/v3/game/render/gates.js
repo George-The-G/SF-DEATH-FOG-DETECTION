@@ -1,8 +1,8 @@
-/* Draws the drift gates: two glowing posts and a bar of light on the street between them. The next gate is brightest. */
+/* Draws the drift gates: two glowing posts and a bar of light on the street between them. The next gate is brightest; gold ones stand in the oncoming lane and pay double. */
 import { drawY, VIEW_EX, ENTITY_SCALE } from './scale.js';
 
 const HALF = 2, FAR = 260, MAX = 8; // half gap as in modes/gates.js, draw distance (m), most gates shown at once
-const NEXT = 0x5ef2ff, LATER = 0x2b7f96, HIT = 0xff5ec8, MISSED = 0x4a4f60;
+const NEXT = 0x5ef2ff, LATER = 0x2b7f96, HIT = 0xff5ec8, MISSED = 0x4a4f60, GOLD_NEXT = 0xffc83d, GOLD_LATER = 0x9a7420;
 
 export function createGateView({ THREE, scene, groundAt }) {
   const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false }), glow = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -15,7 +15,7 @@ export function createGateView({ THREE, scene, groundAt }) {
       let n = 0; const next = g ? g.state.indexOf(0) : -1;
       if (g) for (let i = Math.max(0, next < 0 ? g.n - 2 : next - 2); i < g.n && n < MAX; i++) {
         const dx = g.x[i] - focus.x, dz = g.z[i] - focus.z; if (dx * dx + dz * dz > FAR * FAR) continue;
-        c.setHex(g.state[i] === 1 ? HIT : g.state[i] === 2 ? MISSED : i === next ? NEXT : LATER); if (i === next) c.multiplyScalar(0.85 + 0.15 * Math.sin(t * 6));
+        c.setHex(g.state[i] === 1 ? HIT : g.state[i] === 2 ? MISSED : g.gold && g.gold[i] ? (i === next ? GOLD_NEXT : GOLD_LATER) : i === next ? NEXT : LATER); if (i === next) c.multiplyScalar(0.85 + 0.15 * Math.sin(t * 6));
         const cx = Math.cos(g.h[i]), sx = Math.sin(g.h[i]), y = [];
         for (const e of [-1, 1]) {
           const x = g.x[i] - sx * HALF * e, z = g.z[i] + cx * HALF * e, gy = groundAt(x, z); y.push(gy * VIEW_EX);

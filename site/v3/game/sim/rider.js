@@ -37,6 +37,7 @@ export const TUNE = {
   wob: 19, wobWet: 12, wobTuck: 5,                   // speed where wobble starts, dry and soaked, and what a tuck adds
   boostAcc: 4.5, boostUse: 0.4, boostRegen: 0.012,   // m/s2, meter per second
   bailWall: 7.5, bailCar: 4, bailDrop: 9.5,          // closing speed (m/s) that knocks you down
+  safeTicks: 150,                                    // after getting up or a respawn, time in which cars pass through you
   bailTicks: 100, bailSkip: 45,                      // time on the ground, and the soonest JUMP gets you up
 };
 
@@ -61,6 +62,7 @@ const newState = () => ({
   carve: 0,      // the stick after smoothing, -1..1
   wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
   popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0,
+  safeT: 0,      // ticks left in which cars pass through you
 });
 
 // @sec: createBody
@@ -79,7 +81,7 @@ export function createBody(world, kind = 'skater') {
 
   /** Put the rider down at (x, z) facing h, rolling at `speed`. */
   function place(x, z, h, speed = 0) {
-    resetMotion();
+    resetMotion(); s.safeT = speed > 0 ? 0 : TUNE.safeTicks;
     s.x = x; s.z = z; s.h = wrap(h); s.vx = cos(s.h) * speed; s.vz = sin(s.h) * speed; s.speed = speed;
     world.surface(x, z, cos(s.h), sin(s.h), u);
     s.y = u.y; s.onRoad = !!u.onRoad; s.edge = u.edge; s.node = u.node;
@@ -305,7 +307,7 @@ export function createBody(world, kind = 'skater') {
     if (s.downT >= TUNE.bailTicks || (s.downT >= TUNE.bailSkip && (pressed & BTN.JUMP))) {
       if (!s.onRoad) { respawn(); return; }
       const f = cos(s.h) * u.tx + sin(s.h) * u.tz < 0 ? -1 : 1;
-      resetMotion(); s.h = atan2(u.tz * f, u.tx * f); s.vx = s.vz = 0; s.state = STATE.STOPPED;
+      resetMotion(); s.safeT = TUNE.safeTicks; s.h = atan2(u.tz * f, u.tx * f); s.vx = s.vz = 0; s.state = STATE.STOPPED;
     }
   }
 
@@ -328,18 +330,22 @@ export function createBody(world, kind = 'skater') {
   function traffic(cars) {
     if (s.carT > 0) s.carT--;
     if (s.missT > 0) s.missT--;
-    if (!cars || !cars.n || s.air > 1.5) return;
+    if (s.safeT > 1) s.safeT--;
+    if (s.state === STATE.BAIL) return; // cars pass over a rider who is down, so one crash does not become a chain of them
+    if (!cars || !cars.n) { s.safeT = s.safeT > 1 ? s.safeT : 0; return; }
+    if (s.air > 1.5) return;
     nearestCar(cars, s.x, s.z, TUNE.r, s.vx, s.vz, near);
+    if (s.safeT > 0) { if (s.safeT === 1 && (near.i < 0 || near.gap > 0.3)) s.safeT = 0; return; } // never ends inside a car
     if (near.i < 0) return;
     if (near.gap < 0) {
       s.x -= near.nx * near.gap; s.z -= near.nz * near.gap;
-      if (s.state === STATE.BAIL || near.rel <= 0) return;
+      if (near.rel <= 0) return;
       s.vx += near.nx * near.rel * 1.1; s.vz += near.nz * near.rel * 1.1;
       if (s.carT === 0) emit(EV.CAR_HIT, near.rel, cars.id[near.i]);
       s.carT = 30; s.missT = 90;
       if (near.rel > TUNE.bailCar) bail(BAIL.CAR);
       else if (s.state === STATE.STOPPED || s.state === STATE.BLOCKING) { s.state = STATE.RIDE; s.gesture = 0; }
-    } else if (near.gap < 0.9 && s.missT === 0 && s.state !== STATE.BAIL && s.speed > 6) {
+    } else if (near.gap < 0.9 && s.missT === 0 && s.speed > 6) {
       const i = near.i, rvx = s.vx - cars.speed[i] * cos(cars.h[i]), rvz = s.vz - cars.speed[i] * sin(cars.h[i]);
       if (rvx * rvx + rvz * rvz > 36) { s.missT = 90; trick(T.NEAR_MISS, speedPoints(TRICKS[T.NEAR_MISS].pts, s.speed)); }
     }

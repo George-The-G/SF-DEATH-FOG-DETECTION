@@ -153,7 +153,9 @@ Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `
 
 Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo, and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
 
-Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, left and right in turn, both posts on the street. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, state }`.
+Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, both posts on the street. One-way streets: left and right in turn. Two-way streets: your own side, by the kerb and by the centre line in turn, and every fourth gate is gold: in the oncoming lane, worth double, and skipping it does not break the chain. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, gold, state }`.
+
+Cars pass through a skater who is down, and for `safeT` ticks (2.5 s, longer while still inside a car) after getting up, a respawn or a standing `place()`. Drawing code can blink the skater while `s.safeT > 0`.
 
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
 
