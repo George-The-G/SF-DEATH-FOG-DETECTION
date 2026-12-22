@@ -79,7 +79,12 @@ test('people: one junction each, late messages ignored, bad ones harmless', () =
   const t = small(), J = t.junctions, lv = (n) => J.level[t.net.boxOf[n]];
   t.step([say(NET.OCCUPY, 1, 5), say(NET.OCCUPY, 1, 6), say(NET.VACATE, 1, 5)]); assert.deepEqual([lv(5), lv(6)], [0, 1]);
   t.step([say(NET.BLOCK_ON, 1, 6), say(NET.OCCUPY, 2, 6)]); assert.equal(lv(6), 2); t.step([say(NET.BLOCK_OFF, 1, 6)]); assert.equal(lv(6), 1); t.step([say(NET.VACATE, 1, 6)]); assert.equal(lv(6), 1); t.occupy(1e6, 7); t.step([say(NET.VACATE, 2, 6)]); assert.deepEqual([lv(6), lv(7)], [0, 1]); t.vacate(1e6, 7); assert.equal(lv(7), 0);
-  t.step([say(NET.OCCUPY, 1, -4), say(NET.OCCUPY, 1, 1e9), say(NET.OCCUPY, 'x', 3), { seq: 1, tick: 0, from: 0, type: 'BLOCK_ON' }, { type: 'NOPE' }]); assert.equal(J.people().length, 0);
+  t.step([say(NET.OCCUPY, 1, -4), say(NET.OCCUPY, 1, 1e9), say(NET.OCCUPY, 'x', 3), { seq: 1, tick: 0, type: NET.OCCUPY, payload: { node: 3, player: 1 } }, { seq: 1, tick: 0, from: 0, type: 'BLOCK_ON' }, { type: 'NOPE' }]); assert.equal(J.people().length, 0);
+});
+test('a player cannot move someone else by naming them', () => {
+  const t = small(), J = t.junctions, lv = (n) => J.level[t.net.boxOf[n]]; t.occupy(1e6, 7); t.step([say(NET.BLOCK_ON, 1, 6)]);
+  t.step([1, 1e6].flatMap((player) => [NET.VACATE, NET.BLOCK_OFF].map((type) => ({ seq: 1, tick: 0, from: 2, type, payload: { player } })))); assert.deepEqual([lv(6), lv(7)], [2, 1]);
+  t.step([{ seq: 1, tick: 0, from: 2, type: NET.OCCUPY, payload: { node: 5, player: 1 } }]); assert.deepEqual([lv(5), lv(6)], [1, 2]);
 });
 test('buses serve every stop of every hill run', () => {
   const t = big({ density: 0 }); assert.equal(t.lines.length, sf.routes.length); const seen = new Set(), o = {};
