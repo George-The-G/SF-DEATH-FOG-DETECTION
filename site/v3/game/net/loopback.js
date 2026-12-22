@@ -10,6 +10,7 @@ export function createLoopback({ player = 0 } = {}) {
     onOrdered(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
     /// Deliver events due at this tick. Called once per tick, before anything else moves.
     step(tick) { now = tick; q.drain(tick, (e) => { for (const f of fns) f(e); }); },
+    save: () => ({ seq, now, queue: q.save() }), load(o) { seq = o.seq; now = o.now; q.load(o.queue); },
     pose() {},
     peers(tick, out) { out.length = 0; return out; },
   };

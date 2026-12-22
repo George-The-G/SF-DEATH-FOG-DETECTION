@@ -103,14 +103,23 @@ for (const mode of F.modes) {
   });
   test(`${mode.meta.id}: save, load, carry on gives the same end`, () => {
     const a = newGame(mode), s = script(8), ins = []; for (let t = 0; t < 1500; t++) ins.push({ ...s() }); for (let t = 0; t < 600; t++) a.step(ins[t]);
-    const st = JSON.parse(JSON.stringify(a.mode.save())), b = newGame(mode); b.mode.load(st); b.tick = a.tick; b.parts.traffic.load(a.parts.traffic.save()); b.parts.npc.load(a.parts.npc.save());
-    for (let t = 600; t < 1500; t++) { a.step(ins[t]); b.step(ins[t]); } assert.equal(b.hash(), a.hash());
+    a.parts.net.send(NET.OCCUPY, { node: 3 }); for (let t = 600; t < 614; t++) a.step(ins[t]);
+    const b = newGame(mode); b.load(JSON.parse(JSON.stringify(a.save()))); assert.equal(b.hash(), a.hash());
+    for (let t = 614; t < 1500; t++) { a.step(ins[t]); b.step(ins[t]); } assert.equal(b.hash(), a.hash());
   });
 }
 test('a scripted rider finishes the hill run with a time, a score and a rank', () => {
   const g = newGame(F.modes.find((m) => m.meta.id === 'run')), drive = rider(route), ev = []; let t = 0; while (!g.mode.done && t++ < 60 * 240) { g.step(drive(g)); ev.push(...g.takeEvents()); }
   assert.ok(g.mode.done, `stopped at ${Math.round(g.mode.status.progress * 100)}%`); const r = g.mode.result; assert.ok(r.timeMs > 30000 && r.timeMs < 200000, `time ${r.timeMs}`); assert.ok('SABCD'.includes(r.rank));
   assert.equal(ev.filter((e) => e.type === 'checkpoint').length, 3); assert.equal(ev.filter((e) => e.type === 'finish').length, 1); assert.equal(ev.filter((e) => e.type === 'start').length, 1);
+});
+test('leaving the route and pressing reset puts the rider back where they left it', () => {
+  const g = newGame(F.modes.find((m) => m.meta.id === 'run')), drive = rider(route); for (let t = 0; t < 1800; t++) g.step(drive(g)); const p = g.mode.status.progress; assert.ok(p > 0.05);
+  g.mode.body.place(100, 700, 0, 0); for (let t = 0; t < 90; t++) g.step({ steer: 0, thr: 0, btn: 0 }); assert.equal(g.mode.status.progress, p); g.step({ steer: 0, thr: 0, btn: BTN.RESPAWN });
+  const a = route.at(p * route.length), b = g.mode.body.s; assert.ok(D.hypot(a.x - b.x, a.z - b.z) < 1);
+});
+test('the clock is set before a mode starts, also on a second game', () => {
+  let seen = []; const m = { meta: { id: 'x' }, create: (c) => ({ start() { seen.push(c.world.minute); }, step() {}, hash: () => 0 }) }; newGame(m); const g = newGame(m); for (let i = 0; i < 9; i++) g.step({ steer: 0, thr: 0, btn: 0 }); newGame(m); assert.deepEqual(seen, [1260, 1260, 1260]);
 });
 test('the hill run does not finish by riding straight to the end', () => { // cutting across must not skip the route
   const g = newGame(F.modes.find((m) => m.meta.id === 'run')); for (let t = 0; t < 200; t++) g.step({ steer: 0, thr: 0, btn: 0 }); g.mode.body.place(route.end.x, route.end.z, 0, 0); for (let t = 0; t < 120; t++) g.step({ steer: 0, thr: 0, btn: 0 }); assert.equal(g.mode.done, false);

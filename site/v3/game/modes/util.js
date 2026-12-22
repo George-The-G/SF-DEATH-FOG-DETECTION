@@ -1,7 +1,7 @@
 /* Shared parts of every player mode: the body, its score, nearby cars, and save, load and hash. */
 import { hashInt, hashNum } from '../core/hash.js';
 import { minuteAt } from '../core/clock.js';
-import { SLOW_EVERY } from '../core/const.js';
+import { SLOW_EVERY, STATE } from '../core/const.js';
 
 const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05]; // by traffic kind: car, Waymo, bus, van
 
@@ -28,6 +28,11 @@ export function createPlayer(ctx, kind) {
     load(o) { body.load(Float64Array.from(o.body)); score.load(Float64Array.from(o.score)); },
     hash: () => hashInt(body.hash(), score.hash()),
   };
+}
+/// The HUD fields every skating mode shows. Reuses its drift object.
+export function fillStatus(status, s, c) {
+  const d = status.driftBox || (status.driftBox = {}); d.angle = s.slide || 0; d.pts = s.driftPts || 0; d.charge = s.charge || 0; d.level = s.chargeLvl || 0;
+  status.speed = s.speed; status.score = c.total; status.combo = c.multiplier; status.pot = c.pending; status.trick = c.label; status.boost = s.boost; status.wobble = s.wobble; status.drift = s.state === STATE.SLIDE ? d : null;
 }
 /// Mix a mode's own numbers into a hash.
 export function hashFields(h, ...v) { for (const x of v) h = hashNum(h, x); return h; }

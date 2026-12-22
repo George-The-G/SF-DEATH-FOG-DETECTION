@@ -201,13 +201,15 @@ createAudio({ win })                                                // audio/aud
 
 - `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.
 - `groundAt(x, z)` is true metres. `focus` is `{ x, y, z }` in drawn space.
-- `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, wobble, goal, wrongWay }`, where `combo` is the multiplier, `pot` the points not yet banked and `trick` a display string. Leave out what a mode does not use.
+- `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, wobble, goal, wrongWay }`, where `combo` is the multiplier, `pot` the points not yet banked and `trick` a display string. `drift` is null or `{ angle, pts, charge, level }`. Leave out what a mode does not use.
 - `result = { title, timeMs, score, bestCombo, tricks, rank, rows: [[label, value]], failed? }`. `failed` is true when a run ended without finishing, so it is not saved as a best. `rows` are extra lines for the finish panel.
 - Objects handed over each frame are reused: copy what you keep.
 
 `game.html?test=1` exposes `window.__game` for scripted play: `setInput`, `stepTicks(n)`, `render()`, `autoLoop(on)`, `events`, `log()` and more (see `main.js`). `stepTicks` runs the same tick as normal play.
 
-`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `game.js` sets `world.minute` each tick, so `surface().wet` is current.
+`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `world.minute` is set before a mode starts and at each tick, so `surface().wet` is current.
+
+In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere the body goes to the nearest road. `game.save()` and `load()` cover the tick, waiting events, network queue, traffic, NPCs and mode, which is what a late joiner needs.
 
 One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
 

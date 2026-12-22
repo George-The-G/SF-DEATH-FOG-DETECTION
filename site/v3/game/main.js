@@ -43,7 +43,7 @@ async function boot() {
   const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
   const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
   const sky = F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality });
-  const city = F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: data.terrain }, quality, base });
+  const city = F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: null }, quality, base });
   const roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base });
   const fx = F.createFx({ THREE, scene, camera, renderer, quality });
   const entities = F.createEntities({ THREE, scene, groundAt }), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
@@ -114,7 +114,7 @@ async function boot() {
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       tview.update(focus, a10, dt);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: g.actors }); hud.update(g.status); audio.update(s);
+      cam.update(s, dt, { others: g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
     sky.setTime(Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, minute); fx.update(focus, dt, wet);

@@ -27,8 +27,15 @@ export function createGame({ parts, mode, route = null }) {
     /// Local events since the last call. The caller gets its own array.
     takeEvents() { return events.splice(0, events.length); },
     hash() { return hashInt(hashInt(hashInt(hashInt(HASH0, g.tick), traffic.hash()), npc.hash()), g.mode.hash()); },
+    /// Everything needed to carry on from here on another device with the same session, as plain JSON.
+    save: () => ({ tick: g.tick, due: due.map((e) => ({ ...e })), net: net.save ? net.save() : null, traffic: Array.from(traffic.save()), npc: Array.from(npc.save()), mode: g.mode.save() }),
+    load(o) {
+      g.tick = o.tick; world.minute = g.minute; due.length = 0; for (const e of o.due) due.push({ ...e }); if (o.net && net.load) net.load(o.net);
+      traffic.load(Float64Array.from(o.traffic)); npc.load(Float64Array.from(o.npc)); g.mode.load(o.mode); events.length = 0;
+    },
     dispose() { if (off) off(); },
   };
+  world.minute = g.minute;
   g.mode = mode.create({ world, graph, session, net, traffic, npc, route, rng, emit, createBody: parts.createBody, createScore: parts.createScore });
   g.mode.start();
   return g;
