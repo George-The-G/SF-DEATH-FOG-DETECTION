@@ -114,6 +114,28 @@ body.save() / body.load(f64)           // Float64Array, full state
 body.hash()
 ```
 
+Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is the direction of travel and **`yaw` is where the board or vehicle points: draw with `yaw`**.
+
+| Field | Meaning |
+|---|---|
+| `slide` | drift angle in radians, + = nose to the right; up to about 0.9 in a drift, 1.3 in a speed check |
+| `driftPts`, `charge` 0..1, `chargeLvl` 0..3 | points building in this drift, and the boost it has stored |
+| `burst`, `boosting` | ticks left of the release burst; any boost firing |
+| `pitch`, `lean` | radians: nose up, leaning right |
+| `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
+| `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
+| `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
+| `gesture` | while blocking: 1 palm, 2 finger |
+| `fakie` | rolling backwards |
+
+`body.block(1 | 2 | 0)` starts and ends the blocking gesture (only works at a standstill). `body.addBoost(v)` fills the meter. `body.kind` is the kind.
+
+How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer to hold it straight down a street, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
+
+Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
+
+Score: every drift adds 1 to the multiplier (up to 10), any other trick only its first time in a combo, and its repeats halve. A combo banks after 1.8 s of plain riding. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
 
 `state`: 0 ride, 1 air, 2 slide, 3 manual, 4 bail, 5 stopped, 6 blocking.
