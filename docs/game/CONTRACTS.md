@@ -113,6 +113,18 @@ graph = { nNodes, nEdges,
 
 Rebuild with `DEATHFOG_DATA=<folder> python tools/game/build_roads.py` (about 35 s).
 
+### New levels
+
+Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every level must:
+
+- finish lower than it starts;
+- never rise more than 4 m above its start, and finish within 4 m of its lowest point;
+- keep a tucked rider rolling from start to finish without pushing again, so a flat or uphill stretch must be short enough for the speed gained before it;
+- show the player that the route goes over such a stretch;
+- have a bus that brings skaters from the finish back to the start.
+
+`tests_js/game/levels.test.mjs` checks the first three on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The cue and the bus are checked by hand. George chose to keep the two runs from the weather app that need some pushing (`PUSHED` in the test). Do not add new levels to that list.
+
 ## 5. Input
 
 ```js
