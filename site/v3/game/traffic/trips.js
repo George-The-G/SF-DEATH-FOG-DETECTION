@@ -3,6 +3,7 @@ import { hypot } from '../core/dmath.js';
 import { TURN } from './network.js';
 
 const EDGE_ROOM = 13;        // home bases keep this far from the stop lines
+const TIGHT = 2.95;          // on two-way streets narrower than twice this, a car leaving a driveway swings into the oncoming lane
 const NEAR_RUN = 600;        // a home base this close to a hill run belongs to its neighbourhood
 const TURN_COST = [0, 2, 5]; // seconds, by TURN
 const ARM_COST = [0, 4, 9, 9];
@@ -13,7 +14,7 @@ export function createTrips(net, routes) {
   // @sec: home bases a car can really use
   const road = [], at = [], side = [], kind = [], X = [], Z = [], P = {};
   for (let e = 0; e < g.nEdges; e++) for (let i = g.homeOff[e]; i < g.homeOff[e + 1]; i++) {
-    const sd = g.homeSide[i]; let r = sd > 0 ? 2 * e : 2 * e + 1; if (!lanesOf(r)) r ^= 1; if (!main[r]) continue;
+    const sd = g.homeSide[i]; let r = sd > 0 ? 2 * e : 2 * e + 1; if (!lanesOf(r)) r ^= 1; if (!main[r] || (g.edgeHalfW[e] < TIGHT && lanesOf(r ^ 1))) continue;
     const s = (r & 1 ? g.edgeLen[e] - g.homeS[i] : g.homeS[i]) - roadS0[r]; if (s < EDGE_ROOM || s > roadLen[r] - EDGE_ROOM) continue;
     net.lanePose(r, 0, s, P); road.push(r); at.push(s); side.push(r & 1 ? -sd : sd); kind.push(g.homeKind[i]); X.push(P.x); Z.push(P.z);
   }
