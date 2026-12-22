@@ -173,7 +173,7 @@ traffic.save() / load() / hash()
 traffic.heldAt(node, out)                 // { cars, waymos } stopped at the lines because someone is in the junction
 traffic.approaching(node, 40, 4)          // nearest car within 40 m or 4 s: { id, kind, edge, dist, eta, x, z }, or null
 traffic.light(node, edge)                 // 0 green, 1 yellow, 2 red, -1 no signal, for that street arriving
-traffic.occupy(who, node, blocking) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
+traffic.occupy(who, node, blocking, x, z) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
 
 // shuttle buses, two on a loop beside each hill run
 traffic.lines[l]                          // { id (route id), route, loop, stops: [{ x, y, z, h, road, s, end: 'low' | 'top' | '' }] }; x, z are on the sidewalk
@@ -182,6 +182,7 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 
 - `signal` is -1 left, 1 right, 0 none. `honk` is true for a driver creeping or running out of patience. `held` cars are the ones stopped at the line by a person.
 - Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number. For events it is the sender (`from`); a `player` field in the payload is ignored.
+- `x, z` in `BLOCK_ON` is where the blocker stands; without it, traffic assumes the middle of the junction. A driver who loses patience creeps through only if their path clears that spot, and otherwise waits or finds another way.
 - Junctions close together act as one box: a person in any of its nodes stops cars at every line into the box.
 - `OCCUPY` alone also makes cars wait, with the same 12 s of patience. A car that can no longer stop on that slope and wetness drives on. Send it about a second before the skater reaches the junction for cars to have a fair chance.
 - 78% of cars live within 600 m of the hill runs, so streets there are busy and the rest of the city is quiet.
@@ -190,7 +191,7 @@ traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (nex
 
 Players never touch traffic state directly. They change it only through these ordered junction events, so all clients stay equal:
 
-`OCCUPY {node}`, `VACATE {node}`, `BLOCK_ON {node, edge}`, `BLOCK_OFF {node}`. The player is always the event's sender, `from`.
+`OCCUPY {node}`, `VACATE {node}`, `BLOCK_ON {node, edge, x, z}`, `BLOCK_OFF {node}`. The player is always the event's sender, `from`.
 
 `modes/block.js` sends these for every skating player. `PASS {node, at}` is one more ordered event that traffic ignores: its sender rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
 
