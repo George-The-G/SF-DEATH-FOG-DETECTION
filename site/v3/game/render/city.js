@@ -181,6 +181,7 @@ const BLD_FS = `#include <common>
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
+    float seed = floor(vSeed * 1000. + .5) / 1000.; // exact per building: interpolation noise in it would speckle lit windows
     float camD = distance(vW, cameraPosition);
     if (camD < 7. && h12(gl_FragCoord.xy) > smoothstep(2.5, 7., camD)) discard; // a wall between the camera and the rider fades out
     vec3 n = normalize(vN);
@@ -189,14 +190,14 @@ const BLD_FS = `#include <common>
     vec3 col = vCol * light * (vRoof > .5 ? .55 : 1.);
     vec3 glow = vec3(0.);
     if (vRoof < .5) {
-      float floorH = 3.1, winW = 2.2 + 1.4 * fract(vSeed * 7.31);
+      float floorH = 3.1, winW = 2.2 + 1.4 * fract(seed * 7.31);
       vec2 g = vec2(vUv.x / winW, vUv.y / floorH), id = floor(g), f = fract(g);
       vec2 aa = clamp(fwidth(g), .001, 1.);
       float wx = smoothstep(.2 - aa.x, .2 + aa.x, f.x) - smoothstep(.8 - aa.x, .8 + aa.x, f.x);
       float wy = smoothstep(.3 - aa.y, .3 + aa.y, f.y) - smoothstep(.82 - aa.y, .82 + aa.y, f.y);
       float inWall = step(0., vUv.y) * step(vUv.y, vTop - .6);
       float win = wx * wy * inWall * uDetail;
-      float r = h12(id + vSeed * 91.7);
+      float r = h12(id + seed * 91.7);
       float on = step(1. - uLit, r);
       vec3 warm = mix(vec3(1., .55, .2), vec3(1., .82, .5), h12(id.yx + 3.1));
       vec3 lamp = mix(warm, vec3(.5, .7, 1.), step(.88, h12(id + 7.7)));
@@ -210,8 +211,8 @@ const BLD_FS = `#include <common>
       glow += lamp * on * win * frame * room * uNight * (.5 + .4 * h12(id + 1.3));
       col *= 1. - .22 * (1. - smoothstep(.02, .02 + aa.y, f.y)) * (1. - far) * inWall;          // a shadow line at each floor
       // ground floor: a shopfront on some buildings, and the warm spill of the street lights up the wall
-      float shop = step(.72, fract(vSeed * 3.77)) * step(.5, vUv.y) * step(vUv.y, 2.6) * step(.12, fract(vUv.x / 4.));
-      glow += mix(vec3(1., .72, .4), vec3(.25, .9, .85), step(.9, fract(vSeed * 13.3))) * shop * uNight * .45;
+      float shop = step(.72, fract(seed * 3.77)) * step(.5, vUv.y) * step(vUv.y, 2.6) * step(.12, fract(vUv.x / 4.));
+      glow += mix(vec3(1., .72, .4), vec3(.25, .9, .85), step(.9, fract(seed * 13.3))) * shop * uNight * .45;
       glow += vec3(.16, .085, .03) * uNight * (1. - smoothstep(0., 7., vUv.y));
       col *= 1. - .35 * (1. - smoothstep(0., 2.5, vUv.y));                     // contact shade
       col *= 1. + .5 * step(vTop - .35, vUv.y);                                // parapet edge
@@ -258,7 +259,9 @@ const GLOW_VS = `${HEAD}
   varying vec2 vUv;
   void main(){
     vUv = uv * 2. - 1.;
-    #ifdef SPRITE
+    #ifdef MERGED
+      vec4 mvPosition = viewMatrix * modelMatrix * vec4(position, 1.);
+    #elif defined(SPRITE)
       vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
       mvPosition.xy += position.xy;
     #else
@@ -477,15 +480,27 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
 
   // @sec: street lamps
   const glowMat = (color, strength, sprite) => material(GLOW_VS, GLOW_FS, { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
-    { defines: sprite ? { SPRITE: 1 } : {}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: !sprite, polygonOffsetFactor: -4 });
+    { defines: sprite ? { SPRITE: 1 } : { MERGED: 1 }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: !sprite, polygonOffsetFactor: -4 });
   const MAX_LAMPS = QUALITY.high.lamps;
   const poleGeo = new THREE.BoxGeometry(0.16, LAMP_H, 0.16); poleGeo.translate(0, LAMP_H / 2, 0);
-  const poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2);
+  // light pools are one mesh laid point by point on the street, so a crest or a junction cannot cut them off
+  const PG = 5, PV = PG * PG;
+  const poolGeo = new THREE.BufferGeometry(), poolPos = new THREE.BufferAttribute(new Float32Array(MAX_LAMPS * PV * 3), 3);
+  {
+    const uv = new Float32Array(MAX_LAMPS * PV * 2), index = [];
+    for (let k = 0; k < MAX_LAMPS; k++) for (let b = 0; b < PG; b++) for (let a = 0; a < PG; a++) {
+      const v = k * PV + b * PG + a;
+      uv[v * 2] = a / (PG - 1); uv[v * 2 + 1] = b / (PG - 1);
+      if (a < PG - 1 && b < PG - 1) index.push(v, v + PG, v + 1, v + 1, v + PG, v + PG + 1);
+    }
+    poolGeo.setAttribute('position', poolPos); poolGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); poolGeo.setIndex(index);
+  }
   const haloMat = glowMat(0xffb45a, 0.9, true), poolMat = glowMat(0xff9a3c, 0.3, false);
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS);
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), haloMat, MAX_LAMPS);
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, MAX_LAMPS);
-  for (const m of [poles, halos, pools]) { m.count = 0; m.frustumCulled = false; group.add(m); }
+  const pools = new THREE.Mesh(poolGeo, poolMat); poolGeo.setDrawRange(0, 0);
+  for (const m of [poles, halos]) m.count = 0;
+  for (const m of [poles, halos, pools]) { m.frustumCulled = false; group.add(m); }
   halos.renderOrder = pools.renderOrder = 5;
   /** A post whose spot is some other street's asphalt (junctions, slip roads) is left out; its height comes from its own street. */
   function standsClear(p) {
@@ -497,7 +512,26 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     return p.ok;
   }
   let lampX = Infinity, lampZ = Infinity;
-  const fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), mat4 = new THREE.Matrix4();
+  const mat4 = new THREE.Matrix4();
+  /** The pool under one lamp: PG x PG points (world space), along its street and across it, each at the height of what is under it. */
+  function layPool(p) {
+    const R2 = Math.max(6, p.half * 1.8), across = Math.min(R2, p.half + 1), centre = p.lat - p.side * Math.min(p.half, 3);
+    const along = world && world.road && world.road.along, at = {}, out = new Float32Array(PV * 3);
+    const length = along ? graph.ps[graph.polyOff[p.e + 1] - 1] : 0;
+    for (let b = 0, k = 0; b < PG; b++) for (let a = 0; a < PG; a++, k += 3) {
+      const ds = (a / (PG - 1) * 2 - 1) * R2, lat = centre + (b / (PG - 1) * 2 - 1) * across;
+      let x = p.x + p.tx * ds - p.tz * (lat - p.lat), z = p.z + p.tz * ds + p.tx * (lat - p.lat), y = p.y + p.grade * ds;
+      if (along) {
+        const s = p.s + ds, over = s < 0 ? s : s > length ? s - length : 0; // past the end of the street: carry straight on
+        world.road.along(p.e, s, lat, at);
+        x = at.x + at.tx * over; z = at.z + at.tz * over; y = at.y + at.grade * over;
+        world.surface(x, z, at.tx, at.tz, surf);
+        if (surf.onRoad) y = surf.y;
+      }
+      out[k] = x; out[k + 1] = y * VIEW_EX + 0.24; out[k + 2] = z; // 0.24 clears the sidewalk, drawn 0.11 m (x VIEW_EX) above the street
+    }
+    return out;
+  }
   function updateLamps(x, z) {
     if (Math.abs(x - lampX) + Math.abs(z - lampZ) < 40) return;
     lampX = x; lampZ = z;
@@ -509,14 +543,10 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       const p = near[i][1], y = p.y * VIEW_EX;
       poles.setMatrixAt(i, mat4.makeTranslation(p.x, y - 0.3, p.z));
       halos.setMatrixAt(i, mat4.makeTranslation(p.x, y + LAMP_H - 0.3, p.z));
-      // light pool: on the road under the head, tilted with the grade
-      fwd.set(p.tx, p.grade * VIEW_EX, p.tz).normalize(); side.set(-p.tz, 0, p.tx); up.crossVectors(side, fwd).normalize();
-      const inX = p.tz * p.side * Math.min(p.half, 3), inZ = -p.tx * p.side * Math.min(p.half, 3), R2 = Math.max(6, p.half * 1.8);
-      // 0.26 clears the sidewalk, drawn 0.11 m (x VIEW_EX) above the street
-      mat4.makeBasis(fwd.multiplyScalar(R2), up, side.multiplyScalar(Math.min(R2, p.half + 1))).setPosition(p.x + inX, y + 0.26, p.z + inZ);
-      pools.setMatrixAt(i, mat4);
+      poolPos.array.set(p.pool || (p.pool = layPool(p)), i * PV * 3);
     }
-    for (const m of [poles, halos, pools]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    for (const m of [poles, halos]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    poolPos.needsUpdate = true; poolGeo.setDrawRange(0, n * (PG - 1) * (PG - 1) * 6);
   }
 
   function setLight(L) { // L: createSky().light, for window, lamp and wall lighting by time of day
