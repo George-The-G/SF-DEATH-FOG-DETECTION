@@ -121,8 +121,8 @@ export async function createStreetLife(host, onStep = () => {}) {
   backBtn.onclick = leave;
 
   // @sec: detail
-  const look = new THREE.Vector3(), FAR_OFF = { x: 1e6, z: 1e6 }; let hidden = 0;
-  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), fogAt(f.x, f.z) ?? 0.3, onStreet);
+  const look = new THREE.Vector3();
+  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), fogAt(f.x, f.z) ?? 0.3, onStreet, !on && state === 'above');
   guide.show(true); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const api = {
     city, above, levels, world, guide, join, leave, dropIn, get app() { return app; }, get state() { return state; }, fogAt,
@@ -141,7 +141,8 @@ export async function createStreetLife(host, onStep = () => {}) {
     },
     /// Once a frame from above, before the app draws.
     update(ts, focus = controls.target) {
-      if (!on && state === 'above') { if (hidden++ < 2) refine(FAR_OFF); return; } hidden = 0; const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt);
+      if (!on && state === 'above') { refine(focus); return; }
+      const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt);
       const dist = camera.position.distanceTo(state === 'above' ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
       refine(focus); above.update(focus, dist, dt, state === 'going' ? focus.body : null); if (state === 'above') guide.update(dist);
       if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); }

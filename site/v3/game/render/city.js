@@ -5,6 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { landMap } from '../../city/land.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -151,7 +152,7 @@ export function sampleGround(t, at, step) {
 const MAP_GLSL = `
   uniform float uMap; uniform vec3 uMapSky, uMapGnd, uMapKey, uMapKeyDir;
   vec3 mapLit(vec3 n){ return (mix(uMapGnd, uMapSky, n.y * .5 + .5) + uMapKey * max(dot(n, uMapKeyDir), 0.)) * RECIPROCAL_PI; }
-  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.01850, .05127, .10224), vec3(.11444, .17789, .12477), clamp(h / 260., 0., 1.)); }`;
+  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.060, .068, .088), vec3(.11444, .17789, .12477), clamp(h / 260., 0., 1.)); }`;
 const HEAD = `#include <common>
 #include <fog_pars_vertex>`;
 
@@ -239,6 +240,7 @@ const BLD_FS = `#include <common>
     #endif
     vec3 col = own * light * (vRoof > .5 ? mix(.55, .85, uMap) : 1.);
     vec3 glow = vec3(0.);
+    float face = 1.;
     if (vRoof < .5) {
       float floorH = 3.1, winW = 2.2 + 1.4 * fract(seed * 7.31);
       vec2 g = vec2(vUv.x / winW, vUv.y / floorH), id = floor(g), f = fract(g);
@@ -247,6 +249,10 @@ const BLD_FS = `#include <common>
       float wy = smoothstep(.3 - aa.y, .3 + aa.y, f.y) - smoothstep(.82 - aa.y, .82 + aa.y, f.y);
       float inWall = step(0., vUv.y) * step(vUv.y, vTop - .6);
       float win = wx * wy * inWall * uDetail;
+      #ifdef HOSTED
+      // the map's look still shows the building as one: panes, floors, a darker foot and a bright parapet
+      face = (1. - mix(.34, .12, uNight) * win) * (.86 + .24 * smoothstep(0., max(vTop, 4.), vUv.y)) * (1. + .35 * step(vTop - .7, vUv.y));
+      #endif
       float r = h12(id + seed * 91.7);
       float on = step(1. - uLit, r);
       vec3 warm = mix(vec3(1., .55, .2), vec3(1., .82, .5), h12(id.yx + 3.1));
@@ -269,7 +275,10 @@ const BLD_FS = `#include <common>
     }
     col += glow;
     #ifdef HOSTED
-    col = mix(col, onMap * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
+    // that detail and the lit windows stay while a building is near enough to show them: from high up the map is as it was
+    float close = 1. - smoothstep(900., 2600., camD);
+    col = mix(col, onMap * mix(1., face * 1.06, close) * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
+    col += glow * uMap * close;
     #endif
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
@@ -293,6 +302,9 @@ const GND_FS = `#include <common>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
   ${MAP_GLSL}
   /*WATER*/
+  #ifdef LAND
+  uniform sampler2D uLand; uniform vec4 uLandBox; // x0, z0, 1 / width, 1 / depth
+  #endif
   varying vec3 vN, vW; varying float vRoad;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -305,9 +317,24 @@ const GND_FS = `#include <common>
     base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
     vec3 col = base * light + vec3(.018, .012, .006) * uNight;
+    #ifdef LAND
+    vec2 land = texture2D(uLand, (vW.xz - uLandBox.xy) * uLandBox.zw).rg;
+    float green = smoothstep(.35, .85, land.r) * smoothstep(1.5, 5., h);
+    // tree crowns: blotches that fade to their average where they are smaller than a pixel
+    float crown = mix(h12(floor(vW.xz / 11.)), h12(floor(vW.xz / 41.) + 7.), .4);
+    crown = mix(crown, .5, smoothstep(3., 12., length(fwidth(vW.xz))));
+    vec3 park = vec3(.035, .105, .058) * (.6 + .8 * crown);
+    col = mix(col, park * light + vec3(.004, .009, .006), green);
+    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green) * mapLit(n), uMap);
+    #else
     if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
+    #endif
     #ifdef WATER
-    if (h < 4.) col = waterShade(col, vW, h, uTime, uNight);
+    float wet = h;
+    #ifdef LAND
+    wet = max(h, 4. * land.g);                  // a low street is land
+    #endif
+    if (wet < 4.) col = waterShade(col, vW, wet, uTime, uNight);
     #endif
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
@@ -367,6 +394,8 @@ export function createCity(opts) {
     ready,
     update(focus) { if (city) city.update(focus); },
     get parts() { return city && city.parts; },
+    /// How strong the overhead wires are drawn, 0 to 1.
+    wires(k) { if (city) city.wires(k); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
@@ -403,7 +432,17 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   // pushed back a hair: footprints that overlap a box would otherwise flicker
   const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, ...(hosted ? { defines: { HOSTED: 1 }, vertexColors: true } : {}) });
   const farHole = { value: new THREE.Vector4(1, 1, 0, 0) }, noHole = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS, sided = { side: THREE.DoubleSide, defines: glsl.water ? { WATER: 1 } : {} };
+  // what is park and what is a low street, for the map's ground
+  let landTex = null;
+  if (hosted && pressed && world.roofAt) {
+    const t = pressed.city || pressed, width = (t.nx - 1) * t.cell, depth = (t.nz - 1) * t.cell;
+    const m = landMap({ graph, roofAt: world.roofAt, x0: t.x0, z0: t.z0, width, depth });
+    landTex = new THREE.DataTexture(m.data, m.nx, m.nz, THREE.RGFormat);
+    landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
+    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / width, 1 / depth) };
+  }
+  const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
   const gndMat = material(GND_VS, GND, { ...groundLook, uHole: noHole }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
@@ -629,6 +668,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
+    wires(k) { if (dress) dress.setWires(k); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
@@ -640,6 +680,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
+      if (landTex) landTex.dispose();
     },
   };
 }

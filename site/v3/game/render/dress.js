@@ -123,7 +123,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   const colour = new THREE.Color();
   for (let i = 0; i < MAX_CARS; i++) cars.setColorAt(i, colour);
   const wirePos = new THREE.BufferAttribute(new Float32Array(MAX_WIRE * 6), 3), wireGeo = new THREE.BufferGeometry().setAttribute('position', wirePos);
-  const wireMat = new THREE.LineBasicMaterial({ color: 0x07080d }), wires = new THREE.LineSegments(wireGeo, wireMat);
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x07080d, transparent: true }), wires = new THREE.LineSegments(wireGeo, wireMat);
   const zebraPos = new THREE.BufferAttribute(new Float32Array(MAX_STRIPES * 12), 3), zebraGeo = new THREE.BufferGeometry(), index = [], up = new Float32Array(MAX_STRIPES * 12);
   for (let i = 0; i < MAX_STRIPES; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   for (let i = 1; i < up.length; i += 3) up[i] = 1;
@@ -165,6 +165,8 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   }
   return {
     update,
+    /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets.
+    setWires(k) { wireMat.opacity = k; wires.visible = k > 0.01; },
     setQuality(name) { Q = QUALITY[name] || Q; lastX = Infinity; },
     stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
     dispose() {
