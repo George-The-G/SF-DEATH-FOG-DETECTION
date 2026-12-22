@@ -311,3 +311,13 @@ Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer
 ## 11. Tests
 
 `node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
+
+## 12. The city view (`site/v3/city/`)
+
+The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
+
+- `join.js` runs it all: the cards and pins, taps, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
+- `session.js`: `createCitySession({ F, data, world, minute, density, seed })`, one running city with the `start` and `pump` of `net/online.js`, plus `advance(sec)`, `alpha` and `leave()`. Joining and leaving never disturbs traffic or NPC skaters.
+- `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
+- `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.
+- `above.js`: traffic, buses and skaters in the viewer's scene. `arrive.js`: the camera between the two.
