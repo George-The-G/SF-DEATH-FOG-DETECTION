@@ -17,10 +17,10 @@ const city = await loadCity({ town: true }), town = await loadCity({ town: true 
 const IDLE = { steer: 0, thr: 0, btn: 0 }, breathe = () => new Promise((ok) => setImmediate(ok));
 
 /// A pretend world: one clock, messages that take `ms` plus up to `jitter`, in order per direction.
-function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit } = {}) {
+function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit, log } = {}) {
   let t = 1000, n = 0; const jobs = [], r = rng(1, 9, 9), devices = [];
   const at = (when, fn) => { const j = { when, n: n++, fn }; let i = jobs.length; while (i > 0 && (jobs[i - 1].when > when || (jobs[i - 1].when === when && jobs[i - 1].n > j.n))) i--; jobs.splice(i, 0, j); };
-  const room = createRoom({ city, now: () => t, density, checker, seed, limit: { hashEvery: 6, ...limit } });
+  const room = createRoom({ city, now: () => t, density, checker, seed, limit: { hashEvery: 6, ...limit }, log });
   const L = { room, get t() { return t; }, at, down: false, ms, jitter,
     open: (h) => {
       let live = true, me = null, up = 0, dn = 0; const lag = () => L.ms + r.f() * L.jitter, end = () => { if (!live) return; live = false; room.drop(me); at(t, () => h.close()); };
@@ -63,6 +63,7 @@ test('pose survives the trip in 24 bytes', () => {
 });
 test('events are rebuilt field by field, and names are cleaned', () => {
   assert.deepEqual(P.cleanEvent('PASS', { node: 3, at: 9, player: 7, x: 1 }, 10), { node: 3, at: 9 });
+  assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, edge: 2, x: 1.5, z: -4, q: 1 }, 10), { node: 3, edge: 2, x: 1.5, z: -4 }); assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, x: 1, z: null }, 10), { node: 3 }); // where the blocker stands
   for (const [t, p] of [['toString', { node: 1 }], ['OCCUPY', { node: 10 }], ['OCCUPY', { node: 1.5 }], ['OCCUPY', null], ['PASS', { node: 1 }]]) assert.equal(P.cleanEvent(t, p, 10), null);
   assert.equal(P.cleanName('  <b>Al\u202e\n&"x" '), 'bAlx'); assert.equal(P.cleanName('', 'Z'), 'Z'); assert.equal(P.cleanName('x'.repeat(99)).length, P.MAX_NAME);
   assert.ok(P.ownsWho(3, 3) && P.ownsWho(3, 2e6 + 48) && P.ownsWho(3, 2e6 + 63)); assert.ok(!P.ownsWho(3, 2e6 + 64) && !P.ownsWho(3, 4) && !P.ownsWho(3, 1e6));
@@ -104,6 +105,10 @@ test('a lost connection comes back as the same player, in the same city', async 
   const L = lab(), b = await L.join('Bo'), a = await L.join('Ann', { drive: rider() }); await L.run(3); const id = a.online.net.player; L.down = true; L.cut(); await L.run(4); assert.ok(a.toasts.some((x) => /lost/.test(x))); const at = a.game.tick; assert.ok(at > 300, 'still riding');
   L.down = false; await L.run(14); assert.equal(a.online.net.player, id); assert.ok(a.toasts.includes('Back online')); assert.equal(a.resets, 0); await same(L, [a, b]);
 });
+test('a connection that drops twice in quick succession still ends up in the right city', async () => {
+  const L = lab({ ms: 30 }), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(5); // Bo joined last, so L.cut is his line
+  const line = L.cut; L.cut(); await L.run(0.75); assert.equal(b.online.net.up, true); assert.notEqual(L.cut, line); L.cut(); await L.run(8); assert.equal(b.toasts.filter((x) => x === 'Back online').length, 2); assert.equal(b.online.stale, false); await same(L, [a, b]);
+});
 test('late events and a wrong city are repaired from the relay', async () => {
   const L = lab({ ms: 30 }), a = await L.join('Ann', { drive: rider() }), b = await L.join('Bo'); await L.run(6); L.ms = 420; for (let k = 0; k < 6; k++) { a.game.parts.net.send(NET.OCCUPY, { node: a.game.mode.body.s.node >= 0 ? a.game.mode.body.s.node : NODE }); await L.run(1); }
   L.ms = 30; await L.run(12); await same(L, [a, b]);
@@ -144,6 +149,12 @@ test('a run with a pause in it, or played in slow motion, is not confirmed', asy
   for (let i = 0; i < 240 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, null); assert.match(a.results[0].why, /gap/);
   a.results.length = 0; const now = a.online.net.target(); a.online.net.say({ t: 'run_start', tick: now, mode: 'run', route: route.id }); await L.run(20); // claims to have played 5 s in 20 s
   a.online.net.sendRun({ tick: now, mode: 'run', route: route.id, score: 1e6, timeMs: 5000, hash: 1, whole: true }, P.packInputs([300, 0, 0, 0])); await L.run(1); assert.equal(a.results[0].checked, false); assert.match(a.results[0].why, /as long/);
+});
+
+test('one player cannot fill the run checker', async () => {
+  const jobs = [], lines = []; let done; const slow = { waiting: 0, check(j) { jobs.push(j.player); return new Promise((ok) => { done = ok; }); } }, L = lab({ checker: slow, log: (x) => lines.push(x) }), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(3); lines.length = 0;
+  const hand = (d) => { const tick = d.online.net.target(); d.online.net.say({ t: 'run_start', tick, mode: 'run', route: route.id }); d.online.net.sendRun({ tick, mode: 'run', route: route.id, score: 1, timeMs: 1, hash: 1, whole: true }, P.packInputs([1, 0, 0, 0])); };
+  for (let i = 0; i < 2000; i++) hand(a); hand(b); await L.run(1); assert.deepEqual(jobs, [a.online.net.player, b.online.net.player]); assert.equal(lines.length, 0); done({ ok: null, why: 'x' }); await L.run(1); assert.equal(lines.length, 1);
 });
 
 test('over real sockets: the page is served, nothing outside it is, and two devices play', async (t) => {

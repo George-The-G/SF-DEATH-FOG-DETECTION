@@ -81,8 +81,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     /// Call once a frame before stepping. active = the game is being stepped. Returns how fast to run time (about 1) to stay with the others.
     pump(active) {
       if (active !== playing && game) { if (!active) { city.leave(game); playing = false; } }
-      if (net.late) { stale = true; ask(); }
+      if (net.late) stale = true;
       fetchLanded(); if (landed) apply();
+      if (stale && net.up) ask(); // again every 3 s until it comes, whatever happened to the last request
       const to = net.target();
       if (!playing) {
         const gap = to - city.tick; if (net.up && (gap > FAR || gap < -FAR)) { stale = true; ask(); } else if (gap > 0) city.run(to);

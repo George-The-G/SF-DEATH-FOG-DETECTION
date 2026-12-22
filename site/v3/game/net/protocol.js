@@ -85,7 +85,7 @@ export function cleanEvent(type, p, nNodes) {
   if (!Object.hasOwn(NET, type) || !p || typeof p !== 'object') return null;
   const node = p.node; if (!Number.isInteger(node) || node < 0 || node >= nNodes) return null;
   const out = { node };
-  if (type === NET.BLOCK_ON && Number.isInteger(p.edge)) out.edge = p.edge;
+  if (type === NET.BLOCK_ON) { if (Number.isInteger(p.edge)) out.edge = p.edge; if (Number.isFinite(p.x) && Number.isFinite(p.z)) { out.x = p.x; out.z = p.z; } } // where the blocker stands
   if (type === NET.PASS) { if (!Number.isInteger(p.at) || p.at < 0) return null; out.at = p.at; }
   return out;
 }

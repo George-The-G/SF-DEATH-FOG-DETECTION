@@ -50,7 +50,7 @@ JSON text, except poses, snapshots and finished runs.
 ## What the relay trusts
 
 - `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.
-- Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second.
+- Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second. Each player can have one run in the checker at a time, and hand in one every 5 s.
 - A run counts as confirmed when replaying its inputs from the relay's own copy of the city, with the relay's own list of events, gives the same score, time and end state. Its length must match the relay's clock, so it cannot be played in slow motion.
 - A run with a connection gap or a pause in it is shown to its player and not confirmed.
 
