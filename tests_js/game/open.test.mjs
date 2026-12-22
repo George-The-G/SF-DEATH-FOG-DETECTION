@@ -77,22 +77,37 @@ test('a damaged or blocked store starts a fresh skater', () => {
   const none = createMe({ storage: null }); none.save(); assert.equal(none.stars(), 0);
 });
 
-test('the way to every place rolls down or ends at a bus, and following it gets there', () => {
-  const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), way = createWayfinder({ world, buses: busesOf(list, traffic.lines) }), places = [...new Map(list.map((a) => [a.place, a])).values()];
-  assert.equal(way.from(places[0].x, places[0].z), null, 'nowhere to go yet');
-  for (const to of places) {
-    assert.ok(way.aim(to), to.place);
-    for (const at of places) {
-      if (at === to) continue; let { x, z } = at, rides = 0, left = Infinity;
-      for (let n = 0; ; n++) { // follow the arrows, taking the bus where they end at one
-        const w = way.from(x, z), name = `${at.place} to ${to.place}`; assert.ok(w && n < 400, name); assert.ok(w.climb < 25, `${name}: ${w.climb} m to push up`);
-        if (w.points.length) { [x, , z] = w.points[Math.min(4, w.points.length - 1)]; assert.ok(w.dist < left + 1, `${name} gets nearer`); left = w.dist; continue; }
-        if (w.line < 0) { assert.ok(Math.hypot(x - to.x, z - to.z) < 30, `${name}: arrived`); break; }
-        assert.ok(++rides < 3, name); ({ x, z } = traffic.lines[w.line].start); left = Infinity;
-      }
-    }
+/* go where the arrow at the top of the screen points, 3 m at a time, taking the bus when one is offered; how it ended */
+function follow(way, list, lines, to, x, z) {
+  let rides = 0, climb = 0;
+  for (let n = 0; n < 4000; n++) {
+    const here = activitiesAt(list, x, z); if (here.some((a) => a.place === to.place)) return { ok: true, climb };
+    const w = way.from(x, z); if (!w) return { ok: false, why: 'no way', x, z }; if (!n) climb = w.climb;
+    if (w.line >= 0 && here.some((a) => a.kind === 'ride')) { if (++rides > 2) return { ok: false, why: 'riding in circles', x, z }; ({ x, z } = lines[w.line].start); continue; }
+    const p = w.head, d = Math.hypot(p[0] - x, p[2] - z); if (d < 0.5) return { ok: false, why: `the arrows end, bus ${w.line}`, x, z };
+    x += (p[0] - x) / d * Math.min(3, d); z += (p[2] - z) / d * Math.min(3, d);
   }
-  way.clear(); assert.equal(way.from(places[0].x, places[0].z), null);
+  return { ok: false, why: 'going round', x, z };
+}
+
+test('following the arrows gets you from every place to every other, with a bus offered where they end', () => {
+  const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), way = createWayfinder({ world, buses: busesOf(list, traffic.lines) }), places = [...new Map(list.map((a) => [a.place, a])).values()];
+  assert.equal(way.from(places[0].x, places[0].z), null, 'nowhere to go yet'); const bad = [];
+  for (const to of places) for (const at of places) {
+    if (at === to) continue; assert.ok(way.aim(to), to.place); const f = follow(way, list, traffic.lines, to, at.x, at.z);
+    if (!f.ok) bad.push([at.place, to.place, f.why, f.x | 0, f.z | 0].join(' ')); else assert.ok(f.climb < 25, `${at.place} to ${to.place}: ${f.climb} m to push up`);
+  }
+  assert.deepEqual(bad, []); way.clear(); assert.equal(way.from(places[0].x, places[0].z), null);
+});
+
+test('and from streets all over the two districts, where some lie almost on top of each other', () => {
+  const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), way = createWayfinder({ world, buses: busesOf(list, traffic.lines) }), g = data.graph, bad = []; let n = 0;
+  const near = (e) => routes.some((r) => Math.hypot(g.px[g.polyOff[e]] - r.start.x, g.pz[g.polyOff[e]] - r.start.z) < 1800);
+  for (let e = 7; e < g.nEdges; e += 31) {
+    if (!near(e)) continue; const to = list.find((a) => a.id === ['run:potrero', 'run:ggh-green', 'ride:ggh-red'][n++ % 3]), p = (g.polyOff[e] + g.polyOff[e + 1]) >> 1; way.aim(to);
+    const f = follow(way, list, traffic.lines, to, g.px[p], g.pz[p]); if (!f.ok) bad.push([e, to.id, f.why, f.x | 0, f.z | 0].join(' '));
+  }
+  assert.ok(n > 100, `${n} streets`); assert.deepEqual(bad, []);
 });
 
 test('a hill above you is reached by bus, a place below you by rolling', () => {
@@ -102,4 +117,15 @@ test('a hill above you is reached by bus, a place below you by rolling', () => {
     way.aim(find(`ride:${r.id}`)); const down = way.from(r.start.x, r.start.z); assert.equal(down.line, -1, r.id); assert.ok(down.down > 50); assert.ok(down.climb < 12, `${r.id}: ${down.climb}`);
   }
   way.aim(find('run:ggh-green')); assert.ok(way.from(routes[0].start.x, routes[0].start.z).line >= 0, 'across town by bus');
+});
+
+test('rolling the wrong way along a street soon brings a fresh way', () => {
+  const traffic = city().parts.traffic, list = createActivities({ world, routes, traffic }), buses = busesOf(list, traffic.lines), way = createWayfinder({ world, buses }), fresh = createWayfinder({ world, buses }), to = list.find((a) => a.id === 'run:potrero'), g = data.graph, o = {}; let n = 0;
+  way.aim(to);
+  for (let e = 3; e < g.nEdges; e += 97) {
+    const L = g.edgeLen[e]; if (L < 80) continue; n++; way.clear(); way.aim(to); fresh.aim(to);
+    world.road.along(e, L / 2, 0, o); const w0 = way.from(o.x, o.z); if (!w0) continue; world.road.along(e, L / 2 + 5, 0, o); const back = way.from(o.x, o.z).dist > w0.dist ? 1 : -1;
+    for (let d = 0; d < L / 2 - 8; d += 3) { world.road.along(e, L / 2 + back * d, 0, o); const w = way.from(o.x, o.z); if (d > 30) { fresh.aim(to); assert.ok(w.climb < fresh.from(o.x, o.z).climb + 25, `street ${e}`); } }
+  }
+  assert.ok(n > 50);
 });

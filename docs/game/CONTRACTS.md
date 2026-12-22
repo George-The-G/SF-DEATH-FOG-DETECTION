@@ -334,7 +334,7 @@ app.start({ modeId: 'roam', route: spotRoute(x, z, h) })           // land on a 
 app.start({ modeId: 'roam', route, activity: 'race:potrero' })     // go straight into an activity
 app.start({ modeId: 'roam', route, goal: 'top:potrero' })          // be guided to a place (an activity's `place`); '' for none, left out to keep the last one
 app.start({ modeId: 'race', route, street: true })                 // a mode at once, that ends back on the street
-createWayfinder({ world, buses }).aim(q); .from(x, z)              // world/wayfind.js: the way there -> { points, dist, climb, down, line }
+createWayfinder({ world, buses }).aim(q); .from(x, z)              // world/wayfind.js: the way there -> { points, head, dist, climb, down, line }
 mode.board(line); mode.skip(); mode.ride      // roam only: the bus up a hill; ride is 0 on foot, 1 waiting, 2 aboard
 createCitySession({ F, data, world, minute, density, seed })       // net/city.js: one running city, start() and pump() as in net/online.js
 ```
