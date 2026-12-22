@@ -147,3 +147,24 @@ test('a driven body names its kind with a string, and only the used buffer part 
   assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 16 }]);
   assert.deepEqual(mesh.instanceColor.updateRanges, [{ start: 0, count: 3 }]);
 });
+
+test('while blocking, the camera swings part way to the car, keeps the skater in frame, and swings back', { skip }, () => {
+  for (const [aspect, aim] of [[16 / 9, Math.PI / 2], [16 / 9, -2.8], [0.5, 1.2]]) {
+    const camera = new THREE.PerspectiveCamera(60, aspect, 0.5, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 });
+    const s = body({ state: STATE.STOPPED }), ahead = new THREE.Vector3();
+    const run = (n) => { for (let i = 0; i < n; i++) cam.update(s, 1 / 60); camera.updateMatrixWorld(); camera.getWorldDirection(ahead); return Math.atan2(ahead.z, ahead.x); };
+    assert.ok(Math.abs(run(60)) < 1e-3);
+    s.aim = aim; assert.ok(Math.abs(run(60)) < 1e-3, 'aim alone does nothing');
+    s.state = STATE.BLOCKING;
+    const turned = run(240);
+    assert.ok(turned * aim > 0 && Math.abs(turned) > 0.4 * Math.abs(aim) && Math.abs(turned) < Math.abs(aim), `turned ${turned} for ${aim}`);
+    const skater = new THREE.Vector3(0, 1, 0).project(camera);
+    assert.ok(Math.abs(skater.x) < 0.3 && Math.abs(skater.y) < 0.8, `skater at ${skater.x}, ${skater.y}`);
+    if (Math.abs(aim) < 2) { // a car 15 m along the aim is on screen
+      const car = new THREE.Vector3(Math.cos(aim) * 15, 1, Math.sin(aim) * 15).project(camera);
+      assert.ok(Math.abs(car.x) < 1 && car.z < 1, `car at ${car.x}`);
+    }
+    s.state = STATE.STOPPED; s.aim = undefined;
+    assert.ok(Math.abs(run(240)) < 0.02);
+  }
+});

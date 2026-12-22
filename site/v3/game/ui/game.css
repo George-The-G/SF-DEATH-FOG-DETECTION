@@ -52,7 +52,7 @@
 .df-goal { color: #9db0c9; font-size: 12px; }
 .df-time.low { color: #ff6b5e; font-weight: 800; }
 .df-wrong { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 222px); left: 0; right: 0; text-align: center; color: #ff6b5e; font-weight: 900; font-size: 22px; }
-.df-drift { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 134px); left: 0; right: 0; text-align: center; --kart: #e6ecf5; } /* under the score: the skater is below the middle */
+.df-drift { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 138px); left: 0; right: 0; text-align: center; --kart: #e6ecf5; } /* under the score: the skater is below the middle */
 .df-drift[data-level="1"] { --kart: #5ef2ff; }
 .df-drift[data-level="2"] { --kart: #ffaa28; }
 .df-drift[data-level="3"] { --kart: #ff5ec8; }
@@ -66,7 +66,8 @@
   .df-drift b { font-size: 22px; }
   .df-charge { margin: 3px 0 0; width: 140px; }
 }
-.df-toast { position: absolute; top: max(33%, 224px); left: 0; right: 0; text-align: center; font-size: 36px; font-weight: 900; font-style: italic; opacity: 0; transform: translateY(8px); transition: opacity .15s, transform .15s; }
+/* pop-ups sit just under the score, above the drift readout, so the road and its gates stay clear */
+.df-toast { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 108px); left: 0; right: 0; text-align: center; font-size: 20px; line-height: 26px; font-weight: 900; font-style: italic; opacity: 0; transform: translateY(8px); transition: opacity .15s, transform .15s; }
 .df-toast.on { opacity: 1; transform: none; }
 .df-toast.good { color: #5ef2ff; }
 .df-toast.bad { color: #ff6b5e; }
@@ -89,8 +90,10 @@
 .df-b-grab { right: 134px; bottom: 88px; }
 .df-corner { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
 .df-small { position: static; width: 44px; height: 44px; font-size: 15px; }
-@media (max-height: 460px) { .df-pad { transform: scale(.85); transform-origin: 100% 100%; } .df-score b { font-size: 22px; } .df-toast { top: 34%; font-size: 26px; } }
-@media (max-height: 460px) { .df-wrong { top: 30%; } .df-toast { top: 40%; } }
+@media (max-height: 460px) { .df-pad { transform: scale(.85); transform-origin: 100% 100%; } .df-score b { font-size: 22px; }  }
+@media (max-height: 460px) { .df-wrong { top: 30%; }
+  /* sideways: the right side, under pause */
+  .df-toast { top: calc(env(safe-area-inset-top, 0px) + 66px); left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; } }
 @media (prefers-reduced-motion: reduce) { .df-toast { transition: none; } }
 
 /* a menu covers the run display and the touch controls */

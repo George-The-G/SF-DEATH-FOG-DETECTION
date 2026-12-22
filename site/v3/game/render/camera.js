@@ -4,8 +4,10 @@
     s: { x, y, z, h, vx, vz, speed, air } with y = ground height in true metres. groundAt(x, z) is true metres.
     roofAt(x, z), optional, is the drawn scene height of a roof at that point, or -Infinity.
     chase: low behind the rider. film: from the front quarter with a long lens (others[0], if given, is where the camera car is).
-    pack: chase, pulled back to keep others in frame. orbit: slow circle for menus and finish screens. */
+    pack: chase, pulled back to keep others in frame. orbit: slow circle for menus and finish screens.
+    While a skater blocks a junction (s.state BLOCKING with s.aim, the heading to the held car), chase and pack swing round towards it. */
 import { drawY } from './scale.js';
+import { STATE } from '../core/const.js';
 
 export const RIGS = {
   chase: { back: 6.2, up: 2.7, look: 5, lookUp: 1.1, fov: 62, follow: 3.6 },
@@ -18,7 +20,7 @@ const CLEAR = 0.7; // the camera and its sight line stay this far above ground a
 
 export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
-  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0;
+  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0;
 
   const ground = (x, z) => (groundAt ? drawY(groundAt(x, z)) : -Infinity);
   const roof = (x, z) => (roofAt ? roofAt(x, z) : -Infinity);
@@ -55,8 +57,17 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     const rig = RIGS[mode], want = travel(s);
     hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
     tgt.set(s.x, drawY(s.y, s.air || 0) + rig.lookUp, s.z);
-    let back = rig.back * zoom, up = rig.up * zoom, fov = rig.fov, yaw = hdg + Math.PI;
-    wantLook.set(tgt.x + Math.cos(hdg) * rig.look, tgt.y, tgt.z + Math.sin(hdg) * rig.look);
+    /* blocking: turn towards the car, far enough to bring it into the picture, with the skater still in the middle */
+    const blocking = s.state === STATE.BLOCKING && s.aim != null && (mode === 'chase' || mode === 'pack');
+    if (blocking) {
+      const off = wrap(s.aim - hdg), halfWide = Math.atan(Math.tan((rig.fov * Math.PI) / 360) * (camera.aspect || 1));
+      const goal = Math.sign(off) * Math.max(Math.abs(off) * 0.5, Math.abs(off) - 0.75 * halfWide);
+      turn = blk < 0.01 ? goal : wrap(turn + wrap(goal - turn) * (1 - Math.exp(-dt * 3)));
+    }
+    blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
+    const ahead = hdg + turn * blk, reach = rig.look * (1 - 0.6 * blk);
+    let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov, yaw = ahead + Math.PI;
+    wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
     if (mode === 'chase') { back += Math.min(3, (s.speed || 0) * 0.1); fov += Math.min(12, (s.speed || 0) * 0.45); }
     if (mode === 'pack' && others && others.length) {
       let cx = s.x, cz = s.z, spread = 0;
@@ -83,7 +94,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     get mode() { return mode; },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
-    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; if (s) hdg = travel(s); },
+    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },
     update(s, dt, { others } = {}) {
