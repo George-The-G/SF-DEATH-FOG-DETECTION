@@ -1,5 +1,5 @@
 /* On-screen controls: a stick that appears where the left thumb lands, action buttons on the right, pause and respawn on top. */
-const BUTTONS = [['drift', 4, 'DRIFT'], ['boost', 8, 'BOOST'], ['jump', 1, 'OLLIE'], ['trick', 2, 'TRICK'], ['grab', 16, 'GRAB'], ['horn', 64, 'HORN']]; // drift first: the big one under the thumb
+const BUTTONS = [['drift', 4, 'Drift'], ['boost', 8, 'Boost'], ['jump', 1, 'Ollie'], ['trick', 2, 'Trick'], ['grab', 16, 'Grab'], ['horn', 64, 'Horn']]; // drift first: the big one under the thumb
 const RADIUS = 60, DEAD = 0.12;
 
 export function createTouch({ doc, root, state, onPause }) {
@@ -53,7 +53,7 @@ export function createTouch({ doc, root, state, onPause }) {
     if (k === kind) return;
     kind = k; release();
     const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : ['horn'];
-    for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'HOP' : label; }
+    for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'Hop' : label; }
   };
   return { show(v, k) { setKind(k); el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }

@@ -1,0 +1,21 @@
+/* Bare view: the shared values of the design language, used by the weather app and the game. Rules for using them: docs/DESIGN_LANGUAGE.md.
+   No boxes: lettering and thin lines sit straight on the 3D city. Controls are white; colour is kept for data (wetness) and for telling runs apart. */
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 400; font-display: swap; src: url(fonts/barlow-400.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 500; font-display: swap; src: url(fonts/barlow-500.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url(fonts/barlow-600.woff2) format("woff2"); }
+:root {
+  /* colour */
+  --ui-ink: #fff; --ui-soft: rgba(255, 255, 255, .84); --ui-line: rgba(255, 255, 255, .34); --ui-hush: rgba(255, 255, 255, .16);
+  --ui-deep: 9, 15, 30;                          /* the night blue behind everything, as r, g, b */
+  --ui-panel: rgba(var(--ui-deep), .96);         /* a menu or card somebody opened: the only thing that covers the city */
+  --ui-warn: #ffd479; --ui-bad: #ff9d8a;         /* a notice, a failure */
+  /* type */
+  --ui-font: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --ui-t1: 13px; --ui-t2: 15px; --ui-t3: 17px; --ui-t4: 20px; --ui-t5: 28px; --ui-t6: 42px; --ui-t7: 64px; /* small print, second line, button, title, clock, temperature, speed */
+  /* space and touch */
+  --ui-edge: 14px; --ui-gap: 8px; --ui-tap: 44px; --ui-round: 2px;
+  /* lines, and what keeps lettering readable over bright fog */
+  --ui-rule: 1.5px solid var(--ui-ink); --ui-ring: inset 0 0 0 1.5px var(--ui-line); --ui-ring-on: inset 0 0 0 2px var(--ui-ink);
+  --ui-halo: 0 0 2px rgba(var(--ui-deep), .95), 0 1px 6px rgba(var(--ui-deep), .85), 0 0 14px rgba(var(--ui-deep), .6);
+  --ui-halo-icon: drop-shadow(0 0 1.5px rgba(var(--ui-deep), .9)) drop-shadow(0 1px 4px rgba(var(--ui-deep), .8));
+}

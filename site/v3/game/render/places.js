@@ -20,10 +20,12 @@ export function createPlaceView({ THREE, scene }) {
   group.visible = false; group.name = 'places'; scene.add(group);
 
   function label(text, color) {
-    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '800 44px system-ui, sans-serif'; g.font = font;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '600 48px "Barlow Semi Condensed", system-ui, sans-serif'; g.font = font;
     cv.width = Math.min(1024, Math.ceil(g.measureText(text).width) + 56); cv.height = 76;
-    g.font = font; g.fillStyle = 'rgba(5,10,22,.82)'; g.beginPath(); g.roundRect(0, 0, cv.width, cv.height, 34); g.fill();
-    g.fillStyle = `#${c.setHex(color).getHexString()}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, cv.width / 2, cv.height / 2 + 2, cv.width - 40);
+    /* Bare view (ui/tokens.css): white lettering with a dark halo, on a line in the place's colour */
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(9,15,30,.95)'; g.shadowBlur = 9; g.fillStyle = '#fff';
+    g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(9,15,30,.8)'; g.strokeText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40); g.fillText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40);
+    g.fillStyle = `#${c.setHex(color).getHexString()}`; g.fillRect(26, cv.height - 11, cv.width - 52, 4);
     const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false })); s.userData.w = cv.width / cv.height; return s;
   }

@@ -16,7 +16,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     '<div class="df-toast" role="status" aria-live="polite"></div>' +
     '<div class="df-coach" role="status" hidden></div>' +
     '<div class="df-drift" hidden><b></b><span></span><div class="df-charge"><i></i></div></div>' +
-    '<div class="df-wrong" hidden>WRONG WAY</div></div>';
+    '<div class="df-wrong" hidden>Wrong way</div></div>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
@@ -27,9 +27,9 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   try { learned = win.localStorage.getItem(LEARNED) === '1'; } catch { /* blocked */ }
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
-    if (doc.querySelector('.df-touch:not([hidden])')) return 'DRIFT';
+    if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
     try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
-    return 'SPACE';
+    return 'Space';
   };
   /* until the first good drift, say how to do one */
   const coach = (s) => {
@@ -63,7 +63,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
       const wobble = s.wobble > 0.4;
       n.wrong.hidden = !wobble && !s.wrongWay;
-      if (!n.wrong.hidden) set(n.wrong, wobble ? 'WOBBLE! Slow down' : 'WRONG WAY');
+      if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
       set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
@@ -71,7 +71,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       const d = s.drift; // { angle rad (+ right), pts, charge 0..1, level 0..3 } while drifting
       n.drift.hidden = !d;
       if (d) {
-        set(n.dpts, `DRIFT +${Math.round(d.pts || 0).toLocaleString('en-US')}`);
+        set(n.dpts, `Drift +${Math.round(d.pts || 0).toLocaleString('en-US')}`);
         set(n.dang, `${Math.round(Math.abs(d.angle || 0) * 57.2958)}°`);
         n.drift.dataset.level = String(Math.max(0, Math.min(3, d.level | 0)));
         scale(n.charge, d.charge || 0);
@@ -84,10 +84,10 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     event(type, a, b) {
       const pts = (v) => Math.round(v).toLocaleString('en-US');
       if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
-      else if (type === 'bail') toast({ 2: 'SPEED WOBBLE', 3: 'WALL', 4: 'CAR' }[b] || 'BAIL', 'bad');
+      else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car' }[b] || 'Bail', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
-      else if (type === 'combo_lost' && a > 0) toast(`LOST ${pts(a)}`, 'bad');
-      else if (type === 'block_score') toast(`BLOCK +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
+      else if (type === 'combo_lost' && a > 0) toast(`Lost ${pts(a)}`, 'bad');
+      else if (type === 'block_score') toast(`Block +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
       else if (type === 'pass_score') toast(`PASS +${pts(a)}`, 'good');
       else if (type === 'checkpoint') toast('CHECKPOINT');
       else if (type === 'gate') toast(`GATE +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain

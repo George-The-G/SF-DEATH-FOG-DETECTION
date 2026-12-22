@@ -1,32 +1,32 @@
-/* Street life over the weather app. Everything is prefixed cl-. */
-.cl-bar { position: fixed; z-index: 6; left: max(12px, var(--sal)); bottom: calc(var(--cl-dock, 150px) + 34px); max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px; }
-.cl-bar > button { min-height: 48px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .88); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.cl-bar .cl-drop { min-width: 0; padding: 4px 16px; text-align: left; }
-.cl-drop b { display: block; font-size: 14px; line-height: 18px; color: var(--accent); }
-.cl-drop small { display: block; font-size: 12px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-.cl-bar .cl-all { flex: none; min-height: 40px; padding: 0 12px; color: var(--dim); }
-.cl-bar .cl-x { flex: none; width: 40px; min-height: 40px; margin: 0; background: rgba(10, 16, 30, .88); }
-body.cl-live #lifebtn { display: none; }
-.cl-card { position: fixed; z-index: 62; left: max(var(--m), var(--sal)); right: max(var(--m), var(--sar)); bottom: calc(var(--cl-dock, 150px) + 92px); max-width: 620px; margin: 0 auto; padding: 10px 12px 12px; border-radius: 18px; background: rgba(10, 16, 30, .97); border: 1px solid var(--accent); }
+/* Street life over the weather app, in Bare view (ui/tokens.css, docs/DESIGN_LANGUAGE.md). Everything is prefixed cl-. */
+.cl-bar { position: fixed; z-index: 6; left: max(var(--ui-edge), var(--sal)); bottom: calc(var(--cl-dock, 120px) + 14px); max-width: calc(100vw - 90px); display: flex; align-items: flex-end; gap: 18px; text-shadow: var(--ui-halo); }
+.cl-bar > button { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; font-size: var(--ui-t2); }
+.cl-bar .cl-drop { min-width: 0; }
+.cl-drop b { display: inline-block; border-bottom: var(--ui-rule); font-size: var(--ui-t4); line-height: 24px; font-weight: 600; }
+.cl-drop small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; font-size: var(--ui-t2); line-height: 18px; color: var(--ui-soft); }
+.cl-bar .cl-all { flex: none; align-self: flex-start; min-height: 30px; font-size: var(--ui-t3); line-height: 24px; }
+.cl-bar .cl-x { display: none; } /* the Skaters switch on the right turns street life off */
+.cl-card { position: fixed; z-index: 62; left: 0; right: 0; bottom: 0; max-width: 620px; margin: 0 auto; padding: 8px var(--ui-edge) calc(18px + var(--sab)); background: var(--ui-panel); }
 .cl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cl-head b { font-size: 16px; }
-.cl-head i, .cl-pin i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-.cl-x { width: 36px; height: 36px; margin: -6px -6px -6px 0; border: 0; background: none; font-size: 22px; line-height: 1; color: var(--dim); }
-.cl-sub { margin: 4px 0 0; color: var(--dim); font-size: 13px; }
-.cl-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.cl-acts button { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); font-weight: 600; font-size: 13px; }
-.cl-acts button.main { background: var(--accent); border-color: var(--accent); color: #04131c; }
-.cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
-.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .88); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.cl-place { border-color: transparent; color: #04131c; background: #5ef2ff; }
-.cl-place.k-ride { background: #ffb13d; }
-.cl-place.k-film, .cl-place.k-bumper { background: #ff7fc4; }
-.cl-you { background: #fff; color: #04131c; border-color: transparent; }
-.cl-place.to { outline: 3px solid #fff; }
+.cl-head b { font-size: var(--ui-t4); font-weight: 600; }
+.cl-head i, .cl-pin i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: var(--ui-round); }
+.cl-x { width: var(--ui-tap); height: var(--ui-tap); margin-right: -12px; border: 0; background: none; font-size: 34px; line-height: 1; }
+.cl-sub { margin: 2px 0 0; color: var(--ui-soft); font-size: var(--ui-t3); font-weight: 400; }
+.cl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.cl-acts button { min-height: var(--ui-tap); padding: 0 14px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); font-size: var(--ui-t3); font-weight: 600; }
+.cl-acts button.main { box-shadow: var(--ui-ring-on); }
+.cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; clip-path: inset(calc(var(--top-h, 64px) + var(--sat) + 12px) 0 calc(var(--cl-dock, 120px) + 66px) 0); } /* clear of the top row and of Drop in */
+.cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
+.cl-pin::before { content: ""; position: absolute; inset: -9px -8px; } /* a full-size target around small lettering */
+.cl-place { --c: #ff8ad6; }
+.cl-place.k-ride { --c: #5ef2ff; }
+.cl-place.k-film { --c: #c4adff; }
+.cl-place.k-bumper { --c: #ff9d5c; }
+.cl-you { font-size: var(--ui-t4); }
+.cl-place.to { border-bottom-width: 4px; font-size: var(--ui-t4); }
 .cl-street { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
 .cl-street > * { pointer-events: auto; }
-.cl-back { position: fixed; z-index: 29; right: max(12px, var(--sar)); top: calc(64px + var(--sat)); min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .8); font-size: 13px; font-weight: 600; }
+.cl-back { position: fixed; z-index: 29; right: max(var(--ui-edge), var(--sar)); top: calc(62px + var(--sat)); min-height: 36px; padding: 0 1px; border: 0; background: none; font-size: var(--ui-t3); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; text-shadow: var(--ui-halo); }
 body.cl-on-street > :not(#mid):not(.cl-street), body.cl-on-street #stage > :not(#gl) { display: none !important; }
 body.cl-going > :not(#mid):not(.cl-street), body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }
-@media (max-width: 560px) { .cl-bar { bottom: calc(var(--cl-dock, 150px) + 56px); } .cl-card { bottom: calc(var(--cl-dock, 150px) + 114px); } } /* above the map's own round buttons */
-@media (max-height: 460px) { .cl-card { bottom: calc(var(--cl-dock, 150px) + 10px); } } /* over the bar: there is no room above it */
+body:has(#foglab.open) .cl-bar, body:not(.sheet-closed) .cl-bar { visibility: hidden; } /* an open panel needs the room */

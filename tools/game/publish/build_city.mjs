@@ -11,7 +11,7 @@ if (existsSync(out) && !existsSync(join(out, 'city', 'join.js')) && readdirSync(
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'replay'), { recursive: true });
 
 for (const f of readdirSync(V3)) if (/\.(js|css|bin)$/.test(f)) cpSync(join(V3, f), join(out, f));
-for (const d of ['game', 'city', 'data', `replay/${NIGHT}`]) cpSync(join(V3, d), join(out, d), { recursive: true });
+for (const d of ['game', 'city', 'ui', 'data', `replay/${NIGHT}`]) cpSync(join(V3, d), join(out, d), { recursive: true });
 const replay = JSON.parse(readFileSync(join(V3, 'replay/index.json'))); replay.nights = replay.nights.filter((n) => n.id === NIGHT);
 writeFileSync(join(out, 'replay/index.json'), JSON.stringify(replay));
 const html = readFileSync(join(V3, 'index.html'), 'utf8'), mark = '<script type="importmap">'; if (!html.includes(mark)) throw new Error('index.html has changed: no import map');
