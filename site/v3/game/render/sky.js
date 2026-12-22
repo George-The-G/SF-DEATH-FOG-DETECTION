@@ -34,28 +34,31 @@ export function litFraction(minute) {
 const HAZE_VS = `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, .999, 1.); }`;
 const HAZE_FS = `precision highp float;
   varying vec2 vNdc;
-  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt;
+  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt, uMix;
   void main(){
     vec4 v = uInvProj * vec4(vNdc, 1., 1.);
     float up = normalize(uCamRot * (v.xyz / v.w)).y;
     float band = 1. - smoothstep(0., .08 + uFogAmt * .7, up);      // fog climbs the sky as it thickens
-    float a = max(band, smoothstep(.12, .75, uFogAmt) * .9);     // thick enough, it takes the stars too
+    float a = uMix * max(band, smoothstep(.12, .75, uFogAmt) * .9);     // thick enough, it takes the stars too
     vec3 col = uFog + uGlow * (1. - smoothstep(0., .3, up)) * (1. - smoothstep(-.1, 0., -up));
-    gl_FragColor = vec4(col, a);
+    gl_FragColor = vec4(mix(col / 12.92, pow((col + .055) / 1.055, vec3(2.4)), step(.04045, col)), a);
+    #include <colorspace_fragment>
   }`;
 
 const CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 /** Minute of the day in San Francisco. */
 export function localMinute(ms) { const p = CLOCK.formatToParts(ms), n = (t) => +p.find((x) => x.type === t).value; return n('hour') * 60 + n('minute'); }
 
-/** Returns at once; `ready` resolves when the sun, moon and stars are in. setTime takes the game clock in epoch ms. */
-export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bin', quality = 'med' }) {
-  let base = null, gone = false, when = NaN, applied = NaN;
+/** shared: the weather app's own sky object (../../sky.js), which then draws the sun, moon and stars and keeps its own lights. setMix(k) says how much of
+    the street's haze and fog is on, 0 from above to 1 on the street.
+    Returns at once; `ready` resolves when the sun, moon and stars are in. setTime takes the game clock in epoch ms. */
+export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bin', quality = 'med', shared = null }) {
+  let mix = 1, base = null, gone = false, when = NaN, applied = NaN;
   const fog = new THREE.FogExp2(0x202028, 0.001); scene.fog = fog;
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2), key = new THREE.DirectionalLight(0xffffff, 1.6);
-  scene.add(hemi, key);
+  if (!shared) scene.add(hemi, key);
 
-  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 } };
+  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 }, uMix: { value: 1 } };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: HAZE_VS, fragmentShader: HAZE_FS, transparent: true, depthWrite: false, depthTest: true });
   const haze = new THREE.Mesh(geo, mat); haze.frustumCulled = false; haze.renderOrder = -900; scene.add(haze);
@@ -67,7 +70,7 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     const c = lightFor(sunEl, amount), srgb = THREE.SRGBColorSpace;
     L.night = c.night; L.litFraction = litFraction(minute);
     L.fogColor.setRGB(...c.fogColor, srgb); L.sky.setRGB(...c.skyLight, srgb); L.ground.setRGB(...c.ground, srgb); L.key.setRGB(...c.keyColor, srgb);
-    fog.color.copy(L.fogColor); fog.density = fogDensity(amount, draw);
+    fog.color.copy(L.fogColor); fog.density = fogDensity(amount, draw) * mix;
     uni.uFog.value.setRGB(...c.fogColor); // the haze shader writes to the screen directly, so it takes the sRGB values
     uni.uGlow.value.setRGB(0.20 * c.night, 0.10 * c.night, 0.04 * c.night); uni.uFogAmt.value = amount;
     scene.userData.gameLight = L;
@@ -88,8 +91,8 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     minute = localMinute(epochMs);
     apply();
   }
-  const ready = createViewerSky({ THREE, scene, camera, renderer, starsUrl }).then((b) => {
-    if (gone) { b.dispose(); return; }
+  const ready = (shared ? Promise.resolve(shared) : createViewerSky({ THREE, scene, camera, renderer, starsUrl })).then((b) => {
+    if (gone) { if (!shared) b.dispose(); return; }
     base = b;
     // the viewer draws its stars over everything; at street level buildings must hide them
     for (const o of scene.children) if (o.isPoints && o.renderOrder === -999) o.material.depthTest = true;
@@ -98,17 +101,18 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
   const api = {
     ready, light: L, setTime,
     setFog(v) { amount = Math.min(1, Math.max(0, v)); apply(); },
+    setMix(k) { mix = k; uni.uMix.value = k; haze.visible = k > 0.002; fog.density = fogDensity(amount, draw) * mix; },
     setQuality(name) { draw = (QUALITY[name] || QUALITY.med).draw; apply(); },
     get fog() { return amount; },
     /** Once a frame, after the camera has moved. The fog amount is set through render/fx.js (scene.userData.fogAmount). */
     update(now) {
       const f = scene.userData.fogAmount;
       if (f !== undefined && f !== amount) api.setFog(f);
-      if (base) base.update(now === undefined ? performance.now() : now);
+      if (base && !shared) base.update(now === undefined ? performance.now() : now);
       camera.updateMatrixWorld();
       uni.uInvProj.value.copy(camera.projectionMatrixInverse); uni.uCamRot.value.setFromMatrix4(camera.matrixWorld);
     },
-    dispose() { gone = true; if (base) base.dispose(); scene.remove(haze, hemi, key); geo.dispose(); mat.dispose(); scene.fog = null; delete scene.userData.gameLight; },
+    dispose() { gone = true; if (base && !shared) base.dispose(); scene.remove(haze, hemi, key); geo.dispose(); mat.dispose(); scene.fog = null; delete scene.userData.gameLight; },
   };
   apply();
   return api;

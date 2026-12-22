@@ -74,5 +74,5 @@ test('dropping in anywhere faces downhill', () => {
   assert.equal(spotRoute(world, -5000, 5000), null);
 });
 test('the drawing half loads', async () => { // checked in a browser otherwise; this catches a typo
-  for (const [f, name] of [['above', 'createAbove'], ['arrive', 'createArrival'], ['join', 'createStreetLife']]) assert.equal(typeof (await import(`../../site/v3/city/${f}.js`))[name], 'function');
+  for (const [f, name] of [['above', 'createAbove'], ['arrive', 'createTrips'], ['join', 'createStreetLife']]) assert.equal(typeof (await import(`../../site/v3/city/${f}.js`))[name], 'function');
 });

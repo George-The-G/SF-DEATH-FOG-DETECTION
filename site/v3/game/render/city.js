@@ -5,6 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { landMap } from '../../city/land.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -146,18 +147,49 @@ export function sampleGround(t, at, step) {
 }
 
 // @sec: shaders
+/* The weather app draws the same ground and buildings from above. uMap goes from 0 (street look) to 1 (the look of its map), so nothing is swapped on the way down.
+   The map look is what a MeshLambertMaterial makes of the app's three fixed lights: uMapSky and uMapGnd = hemisphere + ambient, uMapKey = moon. */
+const MAP_GLSL = `
+  uniform float uMap; uniform vec3 uMapSky, uMapGnd, uMapKey, uMapKeyDir;
+  vec3 mapLit(vec3 n){ return (mix(uMapGnd, uMapSky, n.y * .5 + .5) + uMapKey * max(dot(n, uMapKeyDir), 0.)) * RECIPROCAL_PI; }
+  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.060, .068, .088), vec3(.11444, .17789, .12477), clamp(h / 260., 0., 1.)); }`;
 const HEAD = `#include <common>
 #include <fog_pars_vertex>`;
 
 const BLD_VS = `${HEAD}
+  #ifdef HOSTED
+  uniform vec3 uPal[10]; varying vec3 vMapCol;
+  #ifdef BOX
+  varying vec2 vRoofAt; varying vec3 vSize;
+  #endif
+  float hs(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  vec3 paint(float seed, float h){ return uPal[int(fract(seed * 7.77) * 9.99)] * (.55 + .25 * min(1., h / 60.)); }
+  #else
   attribute vec3 aCol; attribute float aSeed;
+  #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
-  #ifndef BOX
+  #if defined(HOSTED) && !defined(BOX)
+  attribute vec2 aStand; // height of the foot of the wall, height of the building
+  #elif !defined(BOX)
   attribute vec2 aUv; attribute float aTop;
   #endif
   void main(){
     vec3 p = position, n = normal;
-    #ifdef BOX
+    #if defined(HOSTED) && defined(BOX) // the app's own instances: true metres, stretched by the group they are in
+      vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vRoofAt = p.xz * sc.xz; vSize = sc.xzy;
+      if (p.y < .5) p.y = ${(-SINK).toFixed(1)} / sc.y;
+      vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
+      n = normalize(mat3(instanceMatrix) * (n / sc));
+      float seed = floor(hs(floor(instanceMatrix[3].xz * 4.)) * 1000.) / 1000.;
+      vMapCol = instanceColor; vec3 cc = paint(seed, sc.y);
+      vTop = sc.y; vUv = vec2((abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x) + seed * 17., p.y * sc.y);
+    #elif defined(HOSTED)
+      vec4 wp = modelMatrix * vec4(p, 1.);
+      float seed = floor(hs(floor(color.rg * 4096.)) * 1000.) / 1000.;
+      vMapCol = color; vec3 cc = paint(seed, aStand.y);
+      vTop = aStand.y; vUv = vec2(dot(p.xz, vec2(-n.z, n.x)), p.y - aStand.x);
+    #elif defined(BOX)
       vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.);
       n = normalize(mat3(instanceMatrix) * (n / sc));
@@ -170,7 +202,7 @@ const BLD_VS = `${HEAD}
       vec3 cc = aCol; float seed = aSeed;
       vUv = aUv; vTop = aTop;
     #endif
-    vRoof = step(.7, normal.y); vCol = cc; vSeed = seed; vN = n; vW = wp.xyz;
+    vRoof = step(.7, abs(normal.y)); vCol = cc; vSeed = seed; vN = n; vW = wp.xyz;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -179,6 +211,14 @@ const BLD_VS = `${HEAD}
 const BLD_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uLit, uDetail;
+  ${MAP_GLSL}
+  #ifdef HOSTED
+  varying vec3 vMapCol;
+  #ifdef BOX
+  varying vec2 vRoofAt; varying vec3 vSize;
+  /*ROOF*/
+  #endif
+  #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -186,10 +226,21 @@ const BLD_FS = `#include <common>
     float camD = distance(vW, cameraPosition);
     if (camD < 7. && h12(gl_FragCoord.xy) > smoothstep(2.5, 7., camD)) discard; // a wall between the camera and the rider fades out
     vec3 n = normalize(vN);
+    #ifdef HOSTED
+    if (!gl_FrontFacing) n = -n;
+    #endif
     float key = max(dot(n, uKeyDir), 0.);
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * key;
-    vec3 col = vCol * light * (vRoof > .5 ? .55 : 1.);
+    vec3 own = vCol;
+    #ifdef HOSTED
+    vec3 onMap = vMapCol;
+    #ifdef ROOFS
+    if (vRoof > .5) { vec3 size = floor(vSize * 10. + .5) / 10.; own = roofDetail(own, vRoofAt, size, seed); onMap = roofDetail(onMap, vRoofAt, size, seed); }
+    #endif
+    #endif
+    vec3 col = own * light * (vRoof > .5 ? mix(.55, .85, uMap) : 1.);
     vec3 glow = vec3(0.);
+    float face = 1.;
     if (vRoof < .5) {
       float floorH = 3.1, winW = 2.2 + 1.4 * fract(seed * 7.31);
       vec2 g = vec2(vUv.x / winW, vUv.y / floorH), id = floor(g), f = fract(g);
@@ -198,6 +249,10 @@ const BLD_FS = `#include <common>
       float wy = smoothstep(.3 - aa.y, .3 + aa.y, f.y) - smoothstep(.82 - aa.y, .82 + aa.y, f.y);
       float inWall = step(0., vUv.y) * step(vUv.y, vTop - .6);
       float win = wx * wy * inWall * uDetail;
+      #ifdef HOSTED
+      // the map's look still shows the building as one: panes, floors, a darker foot and a bright parapet
+      face = (1. - mix(.34, .12, uNight) * win) * (.86 + .24 * smoothstep(0., max(vTop, 4.), vUv.y)) * (1. + .35 * step(vTop - .7, vUv.y));
+      #endif
       float r = h12(id + seed * 91.7);
       float on = step(1. - uLit, r);
       vec3 warm = mix(vec3(1., .55, .2), vec3(1., .82, .5), h12(id.yx + 3.1));
@@ -218,7 +273,14 @@ const BLD_FS = `#include <common>
       col *= 1. - .35 * (1. - smoothstep(0., 2.5, vUv.y));                     // contact shade
       col *= 1. + .5 * step(vTop - .35, vUv.y);                                // parapet edge
     }
-    gl_FragColor = vec4(col + glow, 1.);
+    col += glow;
+    #ifdef HOSTED
+    // that detail and the lit windows stay while a building is near enough to show them: from high up the map is as it was
+    float close = 1. - smoothstep(900., 2600., camD);
+    col = mix(col, onMap * mix(1., face * 1.06, close) * mapLit(n) + vec3(.00335, .00605, .01765), uMap);
+    col += glow * uMap * close;
+    #endif
+    gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -238,6 +300,11 @@ const GND_VS = `${HEAD}
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
+  ${MAP_GLSL}
+  /*WATER*/
+  #ifdef LAND
+  uniform sampler2D uLand; uniform vec4 uLandBox; // x0, z0, 1 / width, 1 / depth
+  #endif
   varying vec3 vN, vW; varying float vRoad;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
@@ -250,6 +317,25 @@ const GND_FS = `#include <common>
     base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
     vec3 col = base * light + vec3(.018, .012, .006) * uNight;
+    #ifdef LAND
+    vec2 land = texture2D(uLand, (vW.xz - uLandBox.xy) * uLandBox.zw).rg;
+    float green = smoothstep(.35, .85, land.r) * smoothstep(1.5, 5., h);
+    // tree crowns: blotches that fade to their average where they are smaller than a pixel
+    float crown = mix(h12(floor(vW.xz / 11.)), h12(floor(vW.xz / 41.) + 7.), .4);
+    crown = mix(crown, .5, smoothstep(3., 12., length(fwidth(vW.xz))));
+    vec3 park = vec3(.035, .105, .058) * (.6 + .8 * crown);
+    col = mix(col, park * light + vec3(.004, .009, .006), green);
+    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green) * mapLit(n), uMap);
+    #else
+    if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
+    #endif
+    #ifdef WATER
+    float wet = h;
+    #ifdef LAND
+    wet = max(h, 4. * land.g);                  // a low street is land
+    #endif
+    if (wet < 4.) col = waterShade(col, vW, wet, uTime, uNight);
+    #endif
     gl_FragColor = vec4(col, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -292,26 +378,31 @@ const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Er
 /**
  * opts (CONTRACTS.md section 10): THREE, scene, world, assets { buildings, terrain } as ArrayBuffers (fetched from `base` when missing),
  * quality 'low' | 'med' | 'high'. The road graph is opts.graph or world.graph; without one there is no road bedding, pavement or lamps.
+ * hosted: the weather app owns the far ground and the buildings. Then only the ground near the player, the lamps and the street dressing are made here, and `parts`
+ * holds { ground, boxes, polys: materials for the app's own meshes, uMap, hole, group }.
  * Returns at once; `ready` resolves when the city can be drawn. Lighting comes from scene.userData.gameLight (render/sky.js).
  */
 export function createCity(opts) {
   const { assets = {}, base = './' } = opts;
-  const pressed = opts.world && opts.world.terrain && opts.world.terrain.at; // then terrain.glb is not needed (2.8 MB)
+  const hosted = !!opts.hosted, pressed = opts.world && opts.world.terrain && opts.world.terrain.at; // then terrain.glb is not needed (2.8 MB)
   let city = null, gone = false, quality = opts.quality || 'med';
   const ready = Promise.all([
-    assets.buildings || get(base + 'data/buildings.bin'),
+    hosted ? null : assets.buildings || get(base + 'data/buildings.bin'),
     pressed ? null : assets.terrain || get(base + 'data/terrain.glb'),
   ]).then(([buildings, terrain]) => { if (!gone) city = buildCity({ ...opts, quality, assets: { buildings, terrain } }); });
   return {
     ready,
     update(focus) { if (city) city.update(focus); },
+    get parts() { return city && city.parts; },
+    /// How strong the overhead wires are drawn, 0 to 1.
+    wires(k) { if (city) city.wires(k); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med' }) {
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {} }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -323,26 +414,40 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const hAt = pressed ? (x, z) => { const y = pressed.at(x, z); return Number.isFinite(y) ? y : coarse(x, z); }
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
-  const data = parseBuildings(assets.buildings);
+  const data = hosted ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
   const nearRoad = roadIndex(pressed ? null : graph), posts = lampPosts(graph), rq = { edge: 99, bed: null };
 
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
+    uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
-  const boxMat = material(BLD_VS, BLD_FS, shared, { defines: { BOX: 1 } });
+  const boxMat = material(BLD_VS, BLD_FS.replace('/*ROOF*/', glsl.roof || ''), shared, { defines: hosted ? { BOX: 1, HOSTED: 1, ...(glsl.roof ? { ROOFS: 1 } : {}) } : { BOX: 1 } });
   // pushed back a hair: footprints that overlap a box would otherwise flicker
-  const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const polyMat = material(BLD_VS, BLD_FS, shared, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, ...(hosted ? { defines: { HOSTED: 1 }, vertexColors: true } : {}) });
   const farHole = { value: new THREE.Vector4(1, 1, 0, 0) }, noHole = { value: new THREE.Vector4(1, 1, 0, 0) };
-  const gndMat = material(GND_VS, GND_FS, { ...shared, uHole: noHole }, { side: THREE.DoubleSide });
-  const farMat = material(GND_VS, GND_FS, { ...shared, uHole: farHole }, { side: THREE.DoubleSide });
+  // what is park and what is a low street, for the map's ground
+  let landTex = null;
+  if (hosted && pressed && world.roofAt) {
+    const t = pressed.city || pressed, width = (t.nx - 1) * t.cell, depth = (t.nz - 1) * t.cell;
+    const m = landMap({ graph, roofAt: world.roofAt, x0: t.x0, z0: t.z0, width, depth });
+    landTex = new THREE.DataTexture(m.data, m.nx, m.nz, THREE.RGFormat);
+    landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
+    groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / width, 1 / depth) };
+  }
+  const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
+  const gndMat = material(GND_VS, GND, { ...groundLook, uHole: noHole }, sided);
+  const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
-  {
+  if (!hosted) {
     const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60) : { position: terr.position.slice(), index: terr.index };
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -561,7 +666,9 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, world, quality }) : null;
 
   return {
+    parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
+    wires(k) { if (dress) dress.setWires(k); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
@@ -573,6 +680,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
+      if (landTex) landTex.dispose();
     },
   };
 }

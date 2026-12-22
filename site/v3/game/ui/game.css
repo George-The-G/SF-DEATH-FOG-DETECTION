@@ -147,3 +147,17 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch) { visibility: hidden; }
 @media (max-width: 560px) and (min-height: 461px) { .df-ask { left: 12px; transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 212px); max-width: 38vw; padding: 8px 14px; font-size: 15px; } }
 @media (max-height: 460px) { .df-ask { max-width: 32vw; min-height: 44px; padding: 8px 14px; font-size: 15px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); } }
 body:has(.df-menu:not([hidden])) .df-ask { visibility: hidden; }
+/* ---------- open world: where you are being guided. Above the touch layer, so its button can be pressed; the run display moves down to make room */
+.df-way { position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(320px, 92vw); padding: 5px 4px 5px 12px; border-radius: 14px; background: rgba(5, 10, 22, .82); border: 1px solid rgba(94, 242, 255, .7); color: #e6ecf5; font: 600 13px/16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
+.df-way[hidden] { display: none; }
+.df-way > i { color: #5ef2ff; font-style: normal; font-size: 18px; line-height: 1; }
+.df-way b { display: block; font-size: 15px; line-height: 18px; font-weight: 800; }
+.df-way small { display: block; font-size: inherit; color: #c4d2e6; }
+.df-way button { width: 40px; height: 40px; border: 0; background: none; color: #c4d2e6; font-size: 20px; line-height: 1; touch-action: none; cursor: pointer; }
+body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
+body:has(.df-menu:not([hidden])) .df-way { visibility: hidden; }
+@media (max-width: 560px) and (min-height: 461px) { /* upright phones: below the buttons in the corners, and the score stays above it */
+  .df-way { top: calc(env(safe-area-inset-top, 0px) + 108px); }
+  body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+  body:has(.df-way:not([hidden])) .df-score b { min-height: 154px; }
+}

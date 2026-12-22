@@ -347,7 +347,7 @@ const ACC_FS = `precision highp float; varying vec2 vUv; uniform sampler2D uPrev
   void main(){ gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNew, vUv), uW); }`;
 
 const COMP_FS = `
-  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur;
+  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix;
   float lin(vec2 uv){ float d = texture2D(uDepthC, uv).r; return -(uNearC * uFarC) / ((uFarC - uNearC) * d - uFarC); }
   void main(){
     vec4 s = texture2D(uScene, vUv), f = texture2D(uFog, vUv);
@@ -361,6 +361,7 @@ const COMP_FS = `
       }
       f = acc / ws;
     }
+    f *= uMix;
     gl_FragColor = vec4(s.rgb * (1. - f.a) + f.rgb, 1.);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
@@ -424,7 +425,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   };
   const quad = (fs, uni, defs) => { const m = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: fs, depthTest: false, depthWrite: false, defines: defs }); const s = new THREE.Scene(), me = new THREE.Mesh(quadGeo, m); me.frustumCulled = false; s.add(me); return s; };
   const marchScene = quad(FOG_FS, U), voxScene = quad(VOX_FS, U), voxMRTScene = quad(VOX_FS, U, { MRT: 1 });
-  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 } };
+  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 } };
   const compScene = quad(COMP_FS, CU);
   const AU = { uPrev: { value: null }, uNew: { value: null }, uW: { value: 1 } };
   const TU = { uSmall: { value: null }, uSmallD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uHasD: { value: 0 }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam,
@@ -490,7 +491,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     if (sceneRT && w === rtW && h === rtH && msNow() === rtMs && sc === rtScale) return;
     disposeRT(); rtW = w; rtH = h; rtMs = msNow(); rtScale = sc;
     const dt = new THREE.DepthTexture(w, h); dt.format = THREE.DepthFormat; dt.type = THREE.UnsignedIntType;
-    sceneRT = new THREE.WebGLRenderTarget(w, h, { samples: msNow(), depthTexture: dt, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType });
+    sceneRT = new THREE.WebGLRenderTarget(w, h, { samples: msNow(), depthTexture: dt, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
     const fw = Math.max(2, Math.round(w * sc)), fh = Math.max(2, Math.round(h * sc));
     fogRT = new THREE.WebGLRenderTarget(fw, fh, rtOpts);
     motionRT = new THREE.WebGLRenderTarget(Math.max(2, fw >> 1), Math.max(2, fh >> 1), rtOpts);
@@ -882,7 +883,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   function renderFrame(renderer, scn, camera, plain) { // plain (optional): how app.js wants the scene drawn when the fog pass is not running (beta: through its own multisampled target)
     const draw = plain || (() => renderer.render(scn, camera));
     lastR = renderer; lastScn = scn; lastCam = camera;
-    if (tier === 0 || !ready || !want) { phase = 'off'; draw(); return; }
+    if (tier === 0 || !ready || !want || CU.uMix.value < 0.01) { phase = 'off'; draw(); return; }
     const vox = P.mode === 'voxel', prev = renderer.getRenderTarget(), now = performance.now();
     ensureRT(renderer);
     if (!tvOn()) { const hnow = hoursOf(U.uFrame.value); if (tv.lastH !== null && hnow !== tv.lastH) { const dt = Math.max(0.001, (now - tv.lastT) / 1000); tv.hps = tv.hps * 0.7 + 0.3 * (Math.abs(hnow - tv.lastH) / dt); tv.lastChange = now; } if (now - tv.lastChange > 500) tv.hps = 0; tv.lastH = hnow; tv.lastT = now; }
@@ -961,6 +962,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     /* hooks for render-on-demand and the Performance settings (app.js): busy = the fog still changes without any input */
     busy() { if (!want || !ready) return false; if (tier === 0) return true; return phase !== 'still (fog reused)'; },
     setMsaa(n) { msOver = n; },
+    /// How much of the volume is laid over the picture, 0..1: it hands over to the street's own fog on the way down (city/oneworld.js).
+    setMix(k) { CU.uMix.value = k; },
     clear() { ready = false; sheets.clear(); },
     get ready() { return ready || sheets.ready; },
     get tier() { return tier; },

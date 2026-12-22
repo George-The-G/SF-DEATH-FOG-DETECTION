@@ -1,5 +1,13 @@
 /* Street life over the weather app. Everything is prefixed cl-. */
-.cl-card { position: fixed; z-index: 62; left: max(var(--m), var(--sal)); right: max(var(--m), var(--sar)); bottom: calc(var(--cl-dock, 150px) + 10px); max-width: 620px; margin: 0 auto; padding: 10px 12px 12px; border-radius: 18px; background: rgba(10, 16, 30, .97); border: 1px solid var(--accent); }
+.cl-bar { position: fixed; z-index: 6; left: max(12px, var(--sal)); bottom: calc(var(--cl-dock, 150px) + 34px); max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px; }
+.cl-bar > button { min-height: 48px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .88); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.cl-bar .cl-drop { min-width: 0; padding: 4px 16px; text-align: left; }
+.cl-drop b { display: block; font-size: 14px; line-height: 18px; color: var(--accent); }
+.cl-drop small { display: block; font-size: 12px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.cl-bar .cl-all { flex: none; min-height: 40px; padding: 0 12px; color: var(--dim); }
+.cl-bar .cl-x { flex: none; width: 40px; min-height: 40px; margin: 0; background: rgba(10, 16, 30, .88); }
+body.cl-live #lifebtn { display: none; }
+.cl-card { position: fixed; z-index: 62; left: max(var(--m), var(--sal)); right: max(var(--m), var(--sar)); bottom: calc(var(--cl-dock, 150px) + 92px); max-width: 620px; margin: 0 auto; padding: 10px 12px 12px; border-radius: 18px; background: rgba(10, 16, 30, .97); border: 1px solid var(--accent); }
 .cl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cl-head b { font-size: 16px; }
 .cl-head i, .cl-pin i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
@@ -11,11 +19,14 @@
 .cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
 .cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .88); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .cl-place { border-color: transparent; color: #04131c; background: #5ef2ff; }
-.cl-place.k-bus { background: #ffb13d; }
+.cl-place.k-ride { background: #ffb13d; }
 .cl-place.k-film, .cl-place.k-bumper { background: #ff7fc4; }
+.cl-you { background: #fff; color: #04131c; border-color: transparent; }
+.cl-place.to { outline: 3px solid #fff; }
 .cl-street { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
 .cl-street > * { pointer-events: auto; }
 .cl-back { position: fixed; z-index: 29; right: max(12px, var(--sar)); top: calc(64px + var(--sat)); min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(10, 16, 30, .8); font-size: 13px; font-weight: 600; }
-.cl-fade { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; }
-body.cl-on-street > :not(#mid):not(.cl-street):not(.cl-fade), body.cl-on-street #stage > :not(#gl) { display: none !important; }
-body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }
+body.cl-on-street > :not(#mid):not(.cl-street), body.cl-on-street #stage > :not(#gl) { display: none !important; }
+body.cl-going > :not(#mid):not(.cl-street), body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }
+@media (max-width: 560px) { .cl-bar { bottom: calc(var(--cl-dock, 150px) + 56px); } .cl-card { bottom: calc(var(--cl-dock, 150px) + 114px); } } /* above the map's own round buttons */
+@media (max-height: 460px) { .cl-card { bottom: calc(var(--cl-dock, 150px) + 10px); } } /* over the bar: there is no room above it */

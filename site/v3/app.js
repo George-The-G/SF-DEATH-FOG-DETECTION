@@ -164,9 +164,9 @@ let BUSES = null;
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
 /* Street life (city/join.js): the running city over the map, and joining it at street level. Nothing of it is fetched until its button is tapped; ?street=0 hides the button. */
-let CL = null, clBusy = null, wetRib = null; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
+let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
 function cityHost() {
-  let kept = null; const tq = (f) => Math.min(f, night.n_frames - 1);
+  const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
@@ -177,13 +177,19 @@ function cityHost() {
       const k = LV.idx.frame_ranges.findIndex(([a, b]) => f >= a && f < b); return k < 0 ? null : { url: base + LV.idx.fog_files[k] + LV.V, grid: { ...LV.idx.fog_grid, rows: LV.idx.fog_grid.rows[k] }, first: LV.idx.frame_ranges[k][0], every: LV.idx.fog_grid.frame_min / LV.idx.step_min };
     },
     calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
-    keep: () => { flight = null; controls.enabled = false; kept = { pr: renderer.getPixelRatio(), tone: renderer.toneMapping, exp: renderer.toneMappingExposure, auto: renderer.autoClear, col: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha() }; },
-    restore: () => { if (kept) { renderer.setRenderTarget(null); renderer.setPixelRatio(kept.pr); renderer.toneMapping = kept.tone; renderer.toneMappingExposure = kept.exp; renderer.autoClear = kept.auto; renderer.setClearColor(kept.col, kept.a); kept = null; } controls.enabled = true; resize(); applyTime(true); invalidate(4); },
+    /* city/oneworld.js: the parts of the map that take on street detail */
+    lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
+    setHeight: (x, z, y) => { const t = terrainH; t.h[Math.round(x / t.step) * t.nj + Math.round(-z / t.step)] = y; },
+    restand: (...a) => (buildingsMesh ? buildingsMesh.userData.restand(...a).then(() => invalidate(4)) : null),
+    streetLayers: () => { const a = []; for (const r of [rib, rib2]) if (r && r.mesh) r.mesh.traverse((o) => { if (o.material && o.material.fragmentShader && !a.includes(o.material)) a.push(o.material); }); if (roadnet && roadnet.mesh) roadnet.mesh.traverse((o) => { if (o.material && !a.includes(o.material)) a.push(o.material); }); return a; },
+    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
+    give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };
 }
 function streetLife() { // the button: load, then on and off
   const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
-  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); if (selRoute >= 0) c.openLevel(selRoute); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
+  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
   return clBusy;
 }
 if (UI2 && QP.get('street') !== '0') {
@@ -198,7 +204,6 @@ const CITY = { target: new THREE.Vector3(8300, 0, -8000), pos: new THREE.Vector3
 camera.position.copy(CITY.pos); controls.target.copy(CITY.target);
 
 function resize() {
-  if (CL && CL.street) { CL.resize(); return; }
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.fov = w < h ? 62 : 50; camera.updateProjectionMatrix();
@@ -304,7 +309,7 @@ function buildBuildings(buf) {
   roofGeo.setAttribute('color', new THREE.Float32BufferAttribute([...new Array(6).fill([1, 1, 1]).flat(), ...new Array(6).fill([SH, SH, SH]).flat()], 3));
   const matFar = PERFON ? mat.clone() : null;
   if (matFar) { matFar.color.setScalar(FAR_TINT); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = -1; matFar.polygonOffsetUnits = -1; }
-  const lodTiles = [];
+  const lodTiles = [], boxTiles = [], polyMeshes = [];
   const tileOf = new Map(); // tile key -> { ix, iz, far: [meshes shown only far], near: [meshes shown only near] }
   const tileRec = (key) => { let t = tileOf.get(key); if (!t) { const ix = Math.floor(key / 1000), iz = key - ix * 1000; tileOf.set(key, t = { x0: ix * 1000, x1: ix * 1000 + 1000, z0: -(iz * 1000 + 1000), z1: -iz * 1000, near: [], far: [], isFar: false, hmax: 0 }); lodTiles.push(t); } return t; };
   for (const [key, ids] of tiles) {
@@ -316,7 +321,7 @@ function buildBuildings(buf) {
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(bh[k] * hQ, k));
     });
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.matrixAutoUpdate = false;
-    group.add(im);
+    group.add(im); boxTiles.push([im, ids]);
     if (PERFON) {
       const imF = new THREE.InstancedMesh(roofGeo, matFar, ids.length);
       imF.instanceMatrix = im.instanceMatrix; imF.instanceColor = im.instanceColor;
@@ -328,14 +333,16 @@ function buildBuildings(buf) {
   }
 
   // true polygons: walls + flat roof, non-indexed. Beta: one walls mesh and one roof mesh per km tile (culls when zoomed in, far tiles drop the walls). Public: one mesh, as before.
+  function buildPolys(polyMat, ringMean) { // ringMean: the city view's version, with the foot of the wall below the ground and aStand = [foot, height] on each vertex
   const pw = new Map(); // tile key -> { wp, wc, rp, rc }
   const pos = [], colr = [];
   let vi = 0;
   for (let k = 0; k < np; k++) {
-    const n = pnv[k], y0 = pb[k] * hQ, y1 = y0 + ph[k] * hQ, c = tint(ph[k] * hQ, nb + k), ring = [];
+    const n = pnv[k], c = tint(ph[k] * hQ, nb + k), ring = [];
     let sx = 0, sz = 0;
     for (let i = 0; i < n; i++) { ring.push(new THREE.Vector2(pv[(vi + i) * 2] * xyQ, -pv[(vi + i) * 2 + 1] * xyQ)); sx += pv[(vi + i) * 2]; sz += pv[(vi + i) * 2 + 1]; }
     vi += n;
+    const foot = ringMean ? ringMean(ring) : pb[k] * hQ, y0 = ringMean ? foot - 6 : foot, y1 = foot + ph[k] * hQ;
     let W = null, R = null, Wc = null, Rc = null;
     if (PERFON) {
       const key = Math.floor(sx / n * xyQ / 1000) * 1000 + Math.floor(sz / n * xyQ / 1000);
@@ -343,8 +350,9 @@ function buildBuildings(buf) {
       g.hmax = Math.max(g.hmax, ph[k] * hQ);
       W = g.wp; Wc = g.wc; R = g.rp; Rc = g.rc;
     } else { W = R = pos; Wc = Rc = colr; }
-    const pushW = (x, y, z) => { W.push(x, y, z); Wc.push(c.r, c.g, c.b); };
-    const pushR = (x, y, z) => { R.push(x, y, z); Rc.push(c.r, c.g, c.b); };
+    const Ws = ringMean && (W.stand || (W.stand = [])), Rs = ringMean && (R.stand || (R.stand = []));
+    const pushW = (x, y, z) => { W.push(x, y, z); Wc.push(c.r, c.g, c.b); if (Ws) Ws.push(foot, ph[k] * hQ); };
+    const pushR = (x, y, z) => { R.push(x, y, z); Rc.push(c.r, c.g, c.b); if (Rs) Rs.push(foot, ph[k] * hQ); };
     for (let i = 0; i < n; i++) {
       const a = ring[i], b = ring[(i + 1) % n];
       pushW(a.x, y0, a.y); pushW(b.x, y0, b.y); pushW(b.x, y1, b.y);
@@ -353,13 +361,13 @@ function buildBuildings(buf) {
     const tri = THREE.ShapeUtils.triangulateShape(ring, []);
     for (const t of tri) for (const i of t) pushR(ring[i].x, y1, ring[i].y);
   }
-  const polyMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide });
   const polyMesh = (p, cl, m) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    if (p.stand) g.setAttribute('aStand', new THREE.Float32BufferAttribute(p.stand, 2));
     g.computeVertexNormals(); g.computeBoundingSphere();
-    const me = new THREE.Mesh(g, m); group.add(me); return me;
+    const me = new THREE.Mesh(g, m); group.add(me); polyMeshes.push(me); return me;
   };
   if (PERFON) {
     for (const [key, g] of pw) {
@@ -369,7 +377,22 @@ function buildBuildings(buf) {
       if (g.rp.length) polyMesh(g.rp, g.rc, polyMat); // roofs: always
     }
   } else if (pos.length) polyMesh(pos, colr, polyMat);
+  }
+  buildPolys(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide }));
   group.userData.col = colData;
+  /* City view (city/oneworld.js): stand every building on the finer ground and give the walls their street look. mean(x, z, w, d, a) and ringMean(ring) = true height under one. */
+  group.userData.restand = async (mean, ringMean, boxMat, polyMat2, pause) => {
+    let done = 0; const e = dummy.matrix.elements;
+    for (const [im, ids] of boxTiles) {
+      const m = im.instanceMatrix.array;
+      ids.forEach((k, n) => { m[n * 16 + 13] = mean(cx[k] * xyQ, -cn[k] * xyQ, bw[k] * wdQ, bd[k] * wdQ, ba[k] * Math.PI / 256); });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.material = boxMat; if ((done += ids.length) > 25000) { done = 0; await pause(); }
+    }
+    for (const t of lodTiles) for (let i = 0; i < t.far.length; i++) t.far[i].boundingSphere = t.near[i].boundingSphere;
+    const old = polyMeshes.splice(0); for (const t of lodTiles) t.near = t.near.filter((m) => !old.includes(m));
+    buildPolys(polyMat2, ringMean); for (const m of old) { group.remove(m); m.geometry.dispose(); }
+    for (const t of lodTiles) for (const m of t.near) m.visible = !t.isFar;
+  };
   group.userData.lod = lodTiles;
   return group;
 }
@@ -1018,7 +1041,7 @@ const moving = (ts) => { // the camera moved this frame (orbit, damping, flights
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
 };
 /* Far buildings: a 16 m building under 4 device pixels switches to roofs only. Measured from the full-size buffer, so the lower resolution while moving does not flip it. */
-const LODS = { dFar: 0, nFar: 0, nTiles: 0 };
+const LODS = { cut: Infinity, wasCut: Infinity, dFar: 0, nFar: 0, nTiles: 0 };
 function updateBuildingLod(force) {
   const tiles = buildingsMesh && buildingsMesh.userData.lod; if (!tiles) return;
   const dF = 16 * innerHeight * BASE_PR / (2 * Math.tan(camera.fov * Math.PI / 360) * 4), c = camera.position;
@@ -1029,7 +1052,8 @@ function updateBuildingLod(force) {
        from a steep angle the roofs carry the look, from a low angle the walls are most of what you see (downtown skyline) */
     const sinE = d > 0 ? c.y / d : 1, side = 1 - sinE * sinE, k = clamp(Math.sqrt(t.hmax / 30), 1, 2.5) * (1 + 1.2 * side * side), dk = dF * k;
     const want = PERF.lod && (t.isFar ? d > dk * 0.9 : d > dk * 1.1);
-    if (want !== t.isFar || force) { t.isFar = want; for (const m of t.near) m.visible = !want; for (const m of t.far) m.visible = want; ch = true; }
+    const cut = d > LODS.cut; // on the street the haze ends the view, so what is behind it is not drawn
+    if (want !== t.isFar || force || cut !== !!t.isCut) { t.isFar = want; t.isCut = cut; for (const m of t.near) m.visible = !want && !cut; for (const m of t.far) m.visible = want && !cut; ch = true; }
     if (want) nFar++;
   }
   LODS.dFar = dF; LODS.nFar = nFar; LODS.nTiles = tiles.length;
@@ -1039,7 +1063,7 @@ function updateBuildingLod(force) {
 let slow = [], autoDone = false;
 function dynResTick(ts) {
   const want = PERF.dynres && ts - lastMoveT < 220 ? PERF.scale : 1;
-  const pr = BASE_PR * (PERF.dynres ? want : 1);
+  const pr = CL && CL.street ? CL.ratio() : BASE_PR * (PERF.dynres ? want : 1);
   if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) { renderer.setPixelRatio(pr); invalidate(3); }
   if (!autoDone && !PERF.dynres && PERF.stored.dynres === undefined && QP.get('dynres') === null && ts - lastMoveT < 120 && lastRenderT) {
     const dt = ts - lastRenderT; if (dt > 4 && dt < 250) slow.push(dt);
@@ -1057,7 +1081,7 @@ function aaRender() {
   const gl = renderer.getContext(), sz = renderer.getDrawingBufferSize(_aaSz);
   if (!aaRT || aaRT.width !== sz.x || aaRT.height !== sz.y) {
     if (aaRT) aaRT.dispose();
-    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     if (!aaScene) {
       aaCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); aaScene = new THREE.Scene();
       const m = new THREE.ShaderMaterial({ uniforms: { tex: { value: null } }, depthTest: false, depthWrite: false,
@@ -1114,7 +1138,8 @@ function frame(ts) {
     }
     lastTs = ts; applyTime(false);
   }
-  if (CL && CL.street) { CL.streetFrame(ts); return; }
+  const riding = !!CL && CL.holds; // the city view has the camera: on the street, or on the way
+  if (riding) CL.frame(ts); else {
   if (flight) {
     const t = clamp((performance.now() - flight.t0) / flight.dur, 0, 1), e = ease(t);
     camera.position.lerpVectors(flight.p0, flight.p1, e); controls.target.lerpVectors(flight.t0v, flight.t1, e);
@@ -1124,6 +1149,7 @@ function frame(ts) {
   controls.update();
   keepCameraAboveGround();
   if (CL) CL.update(ts);
+  }
   if (PERFON) { // beta: resolution while moving, far buildings, and (when ondemand) skipping frames where nothing changed
     frameNo++;
     if (moving(ts)) lastMoveT = ts;
@@ -1131,7 +1157,7 @@ function frame(ts) {
     if (PERF.ondemand && !(dirty > 0 || keepDrawing() || ts - lastRenderT > 4000)) return;
     updateBuildingLod(false);
   }
-  const dist = camera.position.distanceTo(controls.target);
+  const dist = riding ? Math.max(60, CL.height) : camera.position.distanceTo(controls.target);
   fog.update(camera, dist, ts / 1000);
   if (pointMat && !useRib) pointMat.uniforms.uScale.value = clamp(dist / 450, 1, 12);
   if (useRib) {
@@ -1139,8 +1165,8 @@ function frame(ts) {
     if (rib2) { rib2.setLod(dist); rib2.uniforms.uDistFade.value = 1; } // live: city streets stay drawn in the whole-city view
     if (roadnet) { roadnet.setLod(dist); roadnet.uniforms.uDistFade.value = 1; }
   }
-  const bs = clamp(dist / 450, 1, 80); beacons.forEach((b) => b.scale.set(bs * 1.5, 1, bs * 1.5));
-  const showLbl = dist < 3500;
+  const bs = clamp(dist / 450, 1, 80); beacons.forEach((b) => { b.scale.set(bs * 1.5, 1, bs * 1.5); b.material.opacity = marks ? .22 : 0; });
+  const showLbl = dist < 3500 && marks;
   const edge = innerWidth < innerHeight ? 0.9 : 1.1;
   for (const L of labelEls) {
     v3.copy(L.p).project(camera);
@@ -1150,10 +1176,9 @@ function frame(ts) {
   }
   if (BX) BX.render(ts);
   if (SKY) SKY.update(ts);
-  if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // beta: buses follow the simulation clock (replay), public: wall clock
+  if (BUSES && !riding) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // beta: buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
-  if (CL) CL.drawn();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 
