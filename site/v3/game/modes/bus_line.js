@@ -1,16 +1,16 @@
 /* Bus line: drive a stretch of the real 19 (Potrero) or 66 (Golden Gate Heights) to its real timetable. Stop at each stop, let
    riders on and off, do not leave early, and drive so they stay comfortable. */
 import { atan2 } from '../core/dmath.js';
-import { TICK_HZ, STATE, STREAM, EV } from '../core/const.js';
+import { TICK_HZ, STATE, STREAM, EV, BTN } from '../core/const.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
-import { cabAssist, arrowTo } from './bus_crazy.js';
+import { cabAssist, arrowTo, wedged } from './bus_crazy.js';
 import { LINES } from './bus_line_data.js';
 
-export const meta = { id: 'bus_line', name: 'Bus line', blurb: 'Drive the real 19 or 66. Keep to the timetable, pick everyone up and drive gently.', kind: 'bus', needsRoute: true, order: 31 };
+export const meta = { id: 'bus_line', name: 'Bus line', blurb: 'Potrero drives the 19, Sunset hills drive the 66. Keep to time, pick everyone up, drive gently.', kind: 'bus', needsRoute: true, order: 31 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ,
-  ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long
-  EARLY = 10, ON_TIME = 30, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
+  ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long. PACE: the real timetable tightened to this share
+  PACE = 0.7, EARLY = 10, ON_TIME = 20, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
   EARLY_COST = 200, COMFORT_PTS = 300, MISS_AFTER = 70,            // leaving early; comfort bonus per stop; this close to the stop after: the one before is missed
   NOTE = 2 * TICK_HZ;
 const RANKS = [[0.85, 'S'], [0.7, 'A'], [0.5, 'B'], [0.3, 'C'], [0, 'D']]; // share of the points on offer
@@ -22,7 +22,7 @@ export function lineFor(world, route) {
   const def = LINES[String(route.zone || route.id).startsWith('potrero') ? 'potrero' : 'ggh'];
   const stops = def.stops.map(([x, z, t]) => {
     const r = world.nearestRoad(x, z, 60), q = r ? world.surface(r.x, r.z, r.tx, r.tz, {}) : world.surface(x, z, 0, 0, {});
-    return { x: r ? r.x : x, z: r ? r.z : z, y: q.y, tx: r ? r.tx : 1, tz: r ? r.tz : 0, halfW: q.halfW || 5, t };
+    return { x: r ? r.x : x, z: r ? r.z : z, y: q.y, tx: r ? r.tx : 1, tz: r ? r.tz : 0, halfW: q.halfW || 5, t: Math.round(t * PACE) };
   });
   return { line: def.line, stops };
 }
@@ -35,12 +35,13 @@ export function create(ctx) {
   } }, 'bus');
   const { route, session, world } = ctx, { line, stops } = lineFor(world, route), status = {}, inp = { steer: 0, thr: 0, btn: 0 };
   const markers = { n: 0, x: [], z: [], h: [], state: [] };
-  let t = -COUNT_IN, next = 0, doors = 0, arrived = -1, draws = 0, aboard = 0, waiting = 0, onTime = 0, missed = 0, early = 0, earned = 0, noteT = 0, note = '', endT = 0, lastV = 0;
+  let t = -COUNT_IN, next = 0, doors = 0, arrived = -1, draws = 0, aboard = 0, waiting = 0, onTime = 0, missed = 0, early = 0, earned = 0, noteT = 0, note = '', endT = 0, lastV = 0, paid = 0; // paid: this stop's points and riders are settled, once
 
   const say = (text) => { note = text; noteT = NOTE; };
   const riders = () => { const r = ctx.rng(session.seed, STREAM.MODE, draws++); return next === 0 ? 2 + r.int(4) : r.int(5); };
   /* boarded and due: the posts move on to the following stop while the bus is still here */
   const free = () => arrived >= 0 && doors === 0 && next < stops.length - 1 && t / TICK_HZ >= stops[next].t - EARLY;
+  const jam = { t: 0, x: 0, z: 0 };
   function refresh() {
     m.actors.length = 0; markers.n = 0;
     const lead = free() ? next + 1 : next;
@@ -52,19 +53,24 @@ export function create(ctx) {
       m.actors.push({ id: 2100000 + next * 8 + k, x, z, y: world.surface(x, z, st.tx, st.tz, {}, st.y).y, h: face, yaw: face, speed: 0, vx: 0, vz: 0, air: 0, state: STATE.STOPPED, slide: 0, kick: 0, tuck: 0, crouch: 0 });
     }
   }
-  function advance() { next++; doors = 0; arrived = -1; if (next >= stops.length) finish(); else { waiting = riders(); } refresh(); }
+  function advance() { next++; doors = 0; arrived = -1; paid = 0; if (next >= stops.length) finish(); else { waiting = riders(); } refresh(); }
 
   function stopStep() {
     const s = p.body.s, st = stops[next], here = dist(s.x, s.z, st.x, st.z) < ZONE && Math.abs(s.y - st.y) < ZONE_H, sec = t / TICK_HZ;
     if (arrived < 0) {
       if (here && s.speed < STOP_SPEED) { // doors open
-        arrived = t; doors = DOORS; const late = sec - st.t; let pts = 0;
+        arrived = t; doors = DOORS;
+        if (paid) return; // back after pulling out with the doors open: just the doors again
+        paid = 1; const late = sec - st.t; let pts = 0;
         if (next > 0) { pts = late <= ON_TIME ? STOP_PTS : Math.max(0, STOP_PTS - Math.round((late - ON_TIME) * LATE_PTS)); if (late <= ON_TIME) onTime++; pts += Math.round(COMFORT_PTS * comfort / 100); }
         const off = next === 0 ? 0 : next === stops.length - 1 ? aboard : ctx.rng(session.seed, STREAM.MODE, draws++).int(Math.min(aboard, 4) + 1);
         aboard += waiting - off; p.score.add(pts); earned += pts;
         if (off) ctx.emit(EV.DROPOFF, off, 0); if (waiting) ctx.emit(EV.PICKUP, waiting, pts); waiting = 0; refresh();
         say(next === 0 ? 'Doors open' : `${late > ON_TIME ? `${Math.round(late)} s late` : 'On time'} · +${pts}`);
-      } else if (next + 1 < stops.length && dist(s.x, s.z, stops[next + 1].x, stops[next + 1].z) < MISS_AFTER) { missed++; comfort = Math.max(0, comfort - 10); say('Missed a stop'); advance(); }
+      } else if (!here && next + 1 < stops.length) { // gone past: out of this stop's zone and nearer the one after
+        const ahead = dist(s.x, s.z, stops[next + 1].x, stops[next + 1].z);
+        if (ahead < MISS_AFTER && ahead < dist(s.x, s.z, st.x, st.z)) { if (!paid) { missed++; comfort = Math.max(0, comfort - 10); say('Missed a stop'); } advance(); }
+      }
       return;
     }
     if (doors > 0) { if (here) doors--; else arrived = -1; return; } // pulled away with the doors open: stop again
@@ -85,7 +91,8 @@ export function create(ctx) {
       if (noteT > 0) noteT--;
       if (m.done) { inp.steer = 0; inp.btn = 0; inp.thr = p.body.s.along > 0.6 ? -127 : 0; p.step(tick, inp); fill(); return; }
       if (t < 0) { p.step(tick, { steer: 0, thr: 0, btn: 0 }, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
-      t++; p.step(tick, input, t < GHOST); cabAssist(p.body.s, input);
+      t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(jam, p.body.s, input) ? BTN.RESPAWN : 0);
+      p.step(tick, inp, t < GHOST); cabAssist(p.body.s, inp);
       if (arrived >= 0 && t % 15 === 0) refresh();
       const s = p.body.s;
       if (s.state === STATE.SLIDE) comfort = Math.max(0, comfort - 6 / TICK_HZ);
@@ -95,11 +102,11 @@ export function create(ctx) {
       stopStep();
       fill();
     },
-    save: () => ({ ...p.save(), own: [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0], note, result: m.result }),
+    save: () => ({ ...p.save(), own: [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0, paid, jam.t, jam.x, jam.z], note, result: m.result }),
     load(o) {
-      p.load(o); [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort] = o.own; m.done = o.own[15] === 1; note = o.note; m.result = o.result; refresh(); fill();
+      p.load(o); [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort] = o.own; m.done = o.own[15] === 1; paid = o.own[16]; [jam.t, jam.x, jam.z] = o.own.slice(17); note = o.note; m.result = o.result; refresh(); fill();
     },
-    hash: () => hashFields(p.hash(), t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0),
+    hash: () => hashFields(p.hash(), t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0, paid, jam.t, jam.x, jam.z),
   };
   function finish() {
     m.done = true; endT = t; p.score.bank();

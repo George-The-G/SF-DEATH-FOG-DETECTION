@@ -46,6 +46,22 @@ test('passing a stop counts it missed', () => {
   const g = newGame(); step(g, 400); park(g, 2); step(g, 2); assert.match(g.mode.status.goal, /Missed/); step(g, 400); assert.equal(g.mode.status.progress >= 0.2, true);
 });
 
+test('a stop pays once, however often the bus creeps out and back', () => {
+  const g = newGame(), m = g.mode; step(g, 400); park(g, 1); const ev = step(g, 2), total = m.score.total, s = m.stops[1];
+  assert.ok(total > 0);
+  for (let k = 0; k < 20; k++) { m.body.place(s.x + 20, s.z, 0, 0); step(g, 3, ev); park(g, 1); step(g, 3, ev); }
+  assert.equal(m.score.total, total); assert.equal(ev.filter((e) => e.type === EV.DROPOFF || e.type === EV.PICKUP).length <= 2, true);
+});
+
+test('pulling up to a stop close behind the next one does not miss it', () => {
+  for (const id of ['potrero', 'ggh-orange']) for (let k = 1; k < 9; k++) {
+    const g = newGame(id), m = g.mode, a = m.stops[k], b = m.stops[k + 1], d = Math.hypot(b.x - a.x, b.z - a.z); step(g, 400);
+    for (let j = 1; j < k; j++) { park(g, j); step(g, 300); m.body.place(m.stops[j].x + (m.stops[j + 1].x - m.stops[j].x) / 2, m.stops[j].z + (m.stops[j + 1].z - m.stops[j].z) / 2, 0, 0); step(g, 2); }
+    m.body.place(a.x + (b.x - a.x) * 12 / d, a.z + (b.z - a.z) * 12 / d, Math.atan2(a.tz, a.tx), 0); step(g, 2); // 12 m past its centre, still in the zone
+    assert.doesNotMatch(m.status.goal, /Missed/, `${id} stop ${k}`);
+  }
+});
+
 test('two devices agree, and a saved trip carries on the same', () => {
   const run = (g, ins, n) => { const d = driver(sf.graph); for (let k = 0; k < n; k++) { const i = d(g); ins.push({ ...i }); g.step(i); } };
   const a = newGame(), ins = []; run(a, ins, 2400);
