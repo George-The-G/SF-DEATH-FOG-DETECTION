@@ -174,7 +174,7 @@ Simulation side (no DOM, no three.js):
 ```js
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
-createScore()                              // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
+createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world })   // traffic/cars.js
 createNpc({ graph, session, world, traffic }) // npc/skaters.js -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
 // every modes/*.js
@@ -207,7 +207,7 @@ createAudio({ win })                                                // audio/aud
 
 `game.html?test=1` exposes `window.__game` for scripted play: `setInput`, `stepTicks(n)`, `render()`, `autoLoop(on)`, `events`, `log()` and more (see `main.js`). `stepTicks` runs the same tick as normal play.
 
-`env.cars` in `body.step` is an array of `{ id, x, y, z, h, speed, kind }` for cars within 40 m. `game.js` sets `world.minute` each tick, so `surface().wet` is current.
+`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `game.js` sets `world.minute` each tick, so `surface().wet` is current.
 
 One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
 

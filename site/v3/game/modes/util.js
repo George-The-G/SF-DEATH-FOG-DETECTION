@@ -1,20 +1,27 @@
 /* Shared parts of every player mode: the body, its score, nearby cars, and save, load and hash. */
 import { hashInt, hashNum } from '../core/hash.js';
 import { minuteAt } from '../core/clock.js';
-import { SLOW_EVERY, EV } from '../core/const.js';
+import { SLOW_EVERY } from '../core/const.js';
+
+const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05]; // by traffic kind: car, Waymo, bus, van
 
 export function createPlayer(ctx, kind) {
   const { world, traffic, net, session } = ctx;
-  const body = ctx.createBody(world, kind), score = ctx.createScore(), ids = [], pool = [], cars = [];
+  const body = ctx.createBody(world, kind), ids = [], v = {};
+  const cars = { n: 0, id: [], x: [], z: [], h: [], speed: [], halfL: [], halfW: [] };
+  const score = ctx.createScore((type, a = 0, b = 0) => ctx.emit(type, a, b));
   const env = { tick: 0, wetMinute: 0, cars };
   const emit = (type, a = 0, b = 0) => { score.on(type, a, b); ctx.emit(type, a, b); };
   return {
     body, score, emit, env,
-    /// Step the body and score one tick. env.cars holds { id, x, y, z, h, speed, kind } for cars within 40 m.
+    /// Step the body and score one tick. env.cars lists the cars within 40 m, in the order traffic.near gives.
     step(tick, input) {
-      const s = body.s; env.tick = tick; env.wetMinute = minuteAt(session, tick); cars.length = 0;
+      const s = body.s; env.tick = tick; env.wetMinute = minuteAt(session, tick); cars.n = 0;
       traffic.near(s.x, s.z, 40, ids);
-      for (let k = 0; k < ids.length; k++) { const c = pool[k] || (pool[k] = {}); traffic.view(ids[k], (tick % SLOW_EVERY) / SLOW_EVERY, c); c.id = ids[k]; cars.push(c); }
+      for (let k = 0; k < ids.length; k++) {
+        traffic.view(ids[k], (tick % SLOW_EVERY) / SLOW_EVERY, v); const n = cars.n++;
+        cars.id[n] = ids[k]; cars.x[n] = v.x; cars.z[n] = v.z; cars.h[n] = v.h; cars.speed[n] = v.speed; cars.halfL[n] = HALF_L[v.kind]; cars.halfW[n] = HALF_W[v.kind];
+      }
       body.step(input, env, emit); score.step(s, tick); net.pose(s);
     },
     save: () => ({ body: Array.from(body.save()), score: Array.from(score.save()) }),
@@ -24,4 +31,3 @@ export function createPlayer(ctx, kind) {
 }
 /// Mix a mode's own numbers into a hash.
 export function hashFields(h, ...v) { for (const x of v) h = hashNum(h, x); return h; }
-export { EV };
