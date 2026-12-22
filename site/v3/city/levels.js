@@ -1,10 +1,9 @@
 /* The levels of the city: each skate run the weather app lists, with the bus line people ride back up. Same ids as data/routes.json. No DOM. */
 import { makeRoute } from '../game/core/routes.js';
 import { cos, sin } from '../game/core/dmath.js';
+import { shortName } from '../game/world/activities.js';
 
 const FALLBACK = { potrero: '19 Polk', ggh: '66 Quintara' }; // by zone, when data/bus_config.json cannot be read
-/// 'Sunset District: 14th Ave' -> '14th Ave'
-export const shortName = (name) => name.replace(/^[^:]+: /, '');
 
 /** One level per run: { id, index, name, zone, color, bus, length, drop, route }. runs = the app's routes.json, routes = loadWorld().routes, buses = bus_config districts. */
 export function makeLevels(runs, routes, buses = []) {

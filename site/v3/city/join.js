@@ -2,7 +2,8 @@
    From above it runs and draws the city's traffic, buses and skaters. Tap one, pick a run, or zoom all the way in, and the camera goes
    down to the street, where the game takes over the same renderer and the same running city. Only one of the two scenes is drawn at a time. */
 import { loadParts } from '../game/wire.js';
-import { createCitySession, WARM_TICKS } from './session.js';
+import { createCitySession, WARM_TICKS } from '../game/net/city.js';
+import { createActivities, shortName } from '../game/world/activities.js';
 import { createAbove, NAMES } from './above.js';
 import { createFogReader, wetWindow, localMinute, CLEAR } from './weather.js';
 import { createArrival } from './arrive.js';
@@ -22,9 +23,10 @@ export async function createStreetLife(host, onStep = () => {}) {
   const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: BASE }))]);
   onStep('Waking up the city'); await pause();
   const world = F.createWorld(data); await pause();
-  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), seed: (Math.random() * 4294967296) >>> 0 });
+  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0 });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
-  const levels = makeLevels(host.runs(), data.routes, buses), modes = F.modes.map((m) => m.meta);
+  const levels = makeLevels(host.runs(), data.routes, buses), todo = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic }).filter((a) => a.modeId); // riding a bus up starts on the street
+  const places = [...new Set(todo.map((a) => a.place))].map((id) => ({ id, acts: todo.filter((a) => a.place === id) }));
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
@@ -40,8 +42,7 @@ export async function createStreetLife(host, onStep = () => {}) {
   const ui = el('div', 'cl-card'), pins = el('div', 'cl-pins'), root = el('div', 'cl-street'), fade = el('canvas', 'cl-fade'), backBtn = el('button', 'cl-back', 'Back to the city');
   root.hidden = true; fade.hidden = true; backBtn.type = 'button'; ui.setAttribute('role', 'region'); ui.setAttribute('aria-label', 'Street life');
   document.body.append(pins, ui, root, fade);
-  const busBtn = el('button', 'cl-bus'); busBtn.type = 'button';
-  let on = true, playing = null, lift = null, streetT = 0, audio = null, state = 'above', card = null, app = null, making = null, home = null, armed = true, lastSel = host.selected(), last = 0, tidy = 0, wantGrab = null, sheetOpen = true;
+  let on = true, lift = null, streetT = 0, audio = null, state = 'above', card = null, app = null, making = null, home = null, armed = true, lastSel = host.selected(), last = 0, tidy = 0, wantGrab = null, sheetOpen = true;
 
   const show = (title, sub, acts, note = '') => {
     card = acts; sheetOpen = true;
@@ -50,20 +51,25 @@ export async function createStreetLife(host, onStep = () => {}) {
   };
   const conditions = (wet, x, z) => [`streets ${wetWord(wet)} (${Math.round(wet)})`, fogWord(fogAt(x, z))].filter(Boolean).join(', ');
   const people = () => `${above.count.skater} skaters, ${above.count.bus} buses and ${above.count.car} cars are out.`;
-  function overview() { show('Street life', `<span class="cl-count">${people()}</span> Tap one to join, pick a run, or zoom all the way in.`, [{ label: 'Skate here', go: () => dropIn() }]); }
+  function overview() { show('Street life', `<span class="cl-count">${people()}</span> Tap one to drop in beside it, pick a run, or zoom all the way in.`, [{ label: 'Drop in here', go: () => dropIn() }]); }
+  /* you always land as your own skater in the open world; an activity picked up here begins as you arrive */
+  const land = (route, a = null) => join({ modeId: 'roam', route, activity: a ? a.id : undefined, at: a ? { x: a.x, z: a.z, h: a.h } : route.start });
+  const beside = (o, h = null) => { const route = spotRoute(world, o.x, o.z, h); if (route) land(route); };
   function levelCard(L) {
     feedWeather(); const r = L.route;
-    const acts = modes.filter((m) => m.needsRoute).map((m) => ({ label: m.name, go: () => join({ modeId: m.id, route: r, at: r.start }) }));
-    show(`<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, `${esc(L.zone)}. ${Math.round(L.length)} m, ${Math.round(L.drop)} m down${L.bus ? `, ${esc(L.bus)} back up` : ''}. Now: ${conditions(runWet(world, r), r.start.x, r.start.z)}.`, acts);
+    show(`<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, `${esc(L.zone)}. ${Math.round(L.length)} m, ${Math.round(L.drop)} m down${L.bus ? `, ${esc(L.bus)} back up` : ''}. Now: ${conditions(runWet(world, r), r.start.x, r.start.z)}.`,
+      [{ label: 'Drop in at the top', go: () => land(r) }, ...todo.filter((a) => a.level === L.id).map((a) => ({ label: a.name, go: () => land(a.route, a) }))]);
+  }
+  function placeCard(P) {
+    const [a] = P.acts, runs = new Set(P.acts.map((q) => q.level)), stop = a.kind === 'bus';
+    show(stop ? 'Bus stop' : a.kind === 'hill' ? 'Hilltop' : esc(a.name), `${stop ? 'The foot of' : 'On'} ${[...runs].map((id) => esc(levels.find((L) => L.id === id).name)).join(' and ')}. ${stop ? 'Drive the bus, or drop in and ride it up.' : 'Drop in and look around, or start right away.'}`,
+      [{ label: 'Drop in here', go: () => beside(a) }, ...P.acts.map((q) => ({ label: runs.size > 1 ? `${q.name}, ${shortName(q.route.name)}` : q.name, go: () => land(q.route, q) }))]);
   }
   const nearestLevel = (x, z) => levels.reduce((b, L) => { const p = L.route.project(x, z); return p.d < b.d ? { d: p.d, L } : b; }, { d: Infinity, L: null });
   function thingCard(o) {
-    const { L, d } = nearestLevel(o.x, o.z), near = L && d < 120, acts = [], here = (h) => () => { const route = spotRoute(world, o.x, o.z, h); if (route) join({ modeId: 'freeskate', route, at: route.start }); };
-    if (o.type === 'skater') { acts.push({ label: 'Skate with them', go: here(o.h) }); if (near) acts.push({ label: 'Race this run', mode: 'race' }, { label: 'Film this run', mode: 'film' }); }
-    else if (o.type === 'bus') { if (near) acts.push({ label: 'Drive this line', mode: 'bus_line' }, { label: 'Crazy bus', mode: 'bus_crazy' }); acts.push({ label: 'Skate here', go: here(null) }); }
-    else { acts.push({ label: 'Skate here', go: here(null) }); if (near) acts.push({ label: 'Film from a car', mode: 'film' }); }
-    for (const a of acts) if (a.mode) a.go = () => join({ modeId: a.mode, route: L.route, at: L.route.start });
-    show(o.type === 'skater' ? 'Skater' : NAMES[o.kind], near ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.', acts.filter((a) => !a.mode || modes.some((m) => m.id === a.mode)));
+    const { L, d } = nearestLevel(o.x, o.z), near = L && d < 120, all = near ? todo.filter((a) => a.level === L.id) : [], pick = o.type === 'skater' ? ['race', 'film'] : o.type === 'bus' ? ['bus_line', 'bus_crazy'] : ['film', 'car'];
+    show(o.type === 'skater' ? 'Skater' : NAMES[o.kind], near ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.',
+      [{ label: o.type === 'skater' ? 'Skate with them' : 'Drop in here', go: () => beside(o, o.type === 'skater' ? o.h : null) }, ...all.filter((a) => pick.includes(a.modeId)).map((a) => ({ label: a.name, go: () => land(a.route, a) }))]);
   }
   ui.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -74,14 +80,20 @@ export async function createStreetLife(host, onStep = () => {}) {
     const b = el('button', 'cl-pin', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`); b.type = 'button'; b.onclick = () => { host.select(L.index); };
     L.pin = b; pins.append(b);
   }
+  for (const P of places) {
+    const [a] = P.acts, b = el('button', `cl-pin cl-place k-${a.kind}`, ''); b.type = 'button'; b.title = { hill: 'Hilltop', bus: 'Bus stop' }[a.kind] || a.name; b.setAttribute('aria-label', b.title); b.textContent = { hill: 'Ride', bus: 'Bus', film: 'Film', bumper: 'Bumper' }[a.kind]; b.onclick = () => placeCard(P);
+    P.pin = b; pins.append(b);
+  }
   const v = new THREE.Vector3();
   function placePins(dist) {
     const w = innerWidth, h = innerHeight, sel = host.selected();
-    for (const L of levels) {
-      const s = L.route.start; v.set(s.x, host.heightAt(s.x, s.z) + 12, s.z).project(camera);
-      const seen = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.9 && dist < 5200 && dist > 160 && sel < 0; // with a run picked, its card is enough
-      L.pin.hidden = !seen; if (seen) L.pin.style.transform = `translate(-50%,-100%) translate(${(v.x * 0.5 + 0.5) * w}px,${(0.5 - v.y * 0.5) * h}px)`;
-    }
+    const put = (pin, q, up, seen) => {
+      if (seen) { v.set(q.x, host.heightAt(q.x, q.z) + up, q.z).project(camera); seen = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.9; }
+      pin.hidden = !seen; if (seen) pin.style.transform = `translate(-50%,-100%) translate(${(v.x * 0.5 + 0.5) * w}px,${(0.5 - v.y * 0.5) * h}px)`;
+    };
+    const close = dist < 1900; // from far off the names of the runs, closer in what there is to do
+    for (const L of levels) put(L.pin, L.route.start, 12, !close && dist < 7000 && sel < 0);
+    for (const P of places) put(P.pin, P.acts[0], 14, close && dist > 160);
   }
 
   // @sec: taps on the map
@@ -109,9 +121,9 @@ export async function createStreetLife(host, onStep = () => {}) {
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   const fit = () => { renderer.setPixelRatio(host.streetRatio()); renderer.setSize(innerWidth, innerHeight, false); app.resize(); };
-  function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) join({ modeId: 'freeskate', route, at: route.start }); else show('No street here', 'Move the map over a street and try again.', []); }
+  function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else show('No street here', 'Move the map over a street and try again.', []); }
 
-  async function join({ modeId, route, at }) {
+  async function join({ modeId, route, at, activity }) {
     if (state !== 'above') return; state = 'going'; armed = false; const c = Math.cos(at.h), s = Math.sin(at.h), y = host.heightAt(at.x, at.z);
     home = { pos: camera.position.clone(), target: controls.target.clone() }; if (home.pos.distanceTo(home.target) < REARM) home.pos.sub(home.target).setLength(700).add(home.target);
     host.calm(); message('Going down to the street'); document.body.classList.add('cl-going');
@@ -120,27 +132,18 @@ export async function createStreetLife(host, onStep = () => {}) {
       await Promise.all([ensureApp(), new Promise((ok) => setTimeout(ok, 1950))]);
       feedWeather(); await new Promise((ok) => { wantGrab = ok; host.invalidate(); });
       host.keep(); above.setVisible(false); pins.hidden = true; ui.hidden = true; root.hidden = false; root.append(backBtn); document.body.classList.remove('cl-going'); document.body.classList.add('cl-on-street');
-      arrival.down(camera); fit(); start({ modeId, route }); state = 'street'; app.frame(performance.now()); reveal();
+      arrival.down(camera); fit(); app.start({ modeId, route, activity }); state = 'street'; app.frame(performance.now()); reveal();
     } catch (e) {
       console.error(e); if (app) app.stop(); city.leave(); back(); show('The street did not open', 'Something went wrong while loading. Try again.', []);
     }
   }
   /// Put the weather app back as it was.
   function back() {
-    playing = null; document.body.classList.remove('cl-on-street', 'cl-going'); root.hidden = true; pins.hidden = false; above.setVisible(on); state = 'above'; host.restore(); last = 0; host.flyTo(home.pos, home.target, 1600);
+    document.body.classList.remove('cl-on-street', 'cl-going'); root.hidden = true; pins.hidden = false; above.setVisible(on); state = 'above'; host.restore(); last = 0; host.flyTo(home.pos, home.target, 1600);
   }
   function leave() {
-    if (state !== 'street') return; state = 'leaving'; backBtn.remove(); busBtn.remove(); app.stop(); city.leave(); lift = arrival.up(app.camera);
+    if (state !== 'street') return; state = 'leaving'; backBtn.remove(); app.stop(); city.leave(); lift = arrival.up(app.camera);
   }
-  /* a gravity sport: from the bottom nobody pushes back up, the bus takes you. Shown while skating freely near the end of a run. */
-  function offerBus() {
-    const b = playing && playing.modeId === 'freeskate' && app.phase === 'play' && app.body ? app.body.s : null; let L = null;
-    if (b) for (const q of levels) { const e = q.route.end; if ((b.x - e.x) ** 2 + (b.z - e.z) ** 2 < 90 * 90 && (!L || q.id === playing.route.id)) L = q; }
-    if (!L) { busBtn.remove(); return; }
-    if (!busBtn.isConnected) root.append(busBtn);
-    busBtn.textContent = `Take the ${L.bus || 'bus'} back up`; busBtn.onclick = () => { busBtn.remove(); start({ modeId: 'freeskate', route: L.route }); };
-  }
-  function start(c) { playing = c; app.start(c); }
   backBtn.onclick = leave;
 
   overview(); host.invalidate();
@@ -153,7 +156,7 @@ export async function createStreetLife(host, onStep = () => {}) {
     openLevel(i) { const L = levels.find((q) => q.index === i); if (L) levelCard(L); },
     streetFrame(ts) {
       const dt = streetT ? Math.min(0.1, (ts - streetT) / 1000) : 0; streetT = ts;
-      if (state === 'street') { app.frame(ts); offerBus(); return; }
+      if (state === 'street') { app.frame(ts); return; }
       const up = lift.step(dt); renderer.render(app.scene, app.camera); if (!up) return;
       grab(); camera.position.copy(app.camera.position); controls.target.copy(lift.look); lift = null; streetT = 0; back(); reveal(); if (host.selected() >= 0) api.openLevel(host.selected()); else overview();
     },

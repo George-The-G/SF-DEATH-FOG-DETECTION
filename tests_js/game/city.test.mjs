@@ -10,7 +10,7 @@ import { createScore } from '../../site/v3/game/sim/score.js';
 import * as freeskate from '../../site/v3/game/modes/freeskate.js';
 import { wetMinute } from '../../site/v3/game/core/clock.js';
 import { NET } from '../../site/v3/game/core/const.js';
-import { createCitySession } from '../../site/v3/city/session.js';
+import { createCitySession } from '../../site/v3/game/net/city.js';
 import { wetWindow, fogSampler, fogAmount, localMinute, createFogReader, CLEAR, THICK } from '../../site/v3/city/weather.js';
 import { makeLevels, spotRoute } from '../../site/v3/city/levels.js';
 
@@ -30,7 +30,7 @@ test('joining and leaving does not disturb the city', () => {
 });
 test('a junction the player stood in is given back when they leave', () => {
   const c = make(); c.clock.run(60); const sent = [], g = c.start({ mode: freeskate, route: levels[0].route }); c.net.onOrdered((e) => sent.push(e.type));
-  c.net.send(NET.OCCUPY, { node: 5 }); g.step(IDLE); c.leave(); c.clock.run(c.tick + 60);
+  c.net.send(NET.OCCUPY, { node: 5 }); g.step(IDLE); c.leave(); c.net.onOrdered((e) => sent.push(e.type)); c.clock.run(c.tick + 60); // a mode's listeners go when it ends
   assert.deepEqual(sent, [NET.OCCUPY, NET.VACATE]);
 });
 test('from above the city moves at real speed, and a hidden tab is not caught up on', () => {
