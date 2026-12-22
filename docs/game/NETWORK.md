@@ -60,4 +60,5 @@ Not covered: poses are only drawn, so a changed client can show itself anywhere 
 
 - The traffic setting belongs to the session (`--density`), not to the mode.
 - Players in the same hill run start on the same spot and pass through each other.
+- A crew or rivals of your own are drawn on your device only, though everyone's traffic stops for them.
 - Everyone needs the same version of the game files, which is why the relay serves the page.
