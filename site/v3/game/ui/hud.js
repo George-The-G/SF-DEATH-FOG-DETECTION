@@ -7,9 +7,11 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
     '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
-    '<div class="df-score"><b></b><div class="df-combo"></div><div class="df-trick"></div><div class="df-goal"></div></div>' +
+    // one column down the middle, so a goal that wraps pushes the rest down instead of covering it
+    '<div class="df-mid"><div class="df-score"><b></b><div class="df-goal"></div><div class="df-combo"></div><div class="df-trick"></div></div>' +
+    '<div class="df-toast" role="status" aria-live="polite"></div>' +
     '<div class="df-drift" hidden><b></b><span></span><div class="df-charge"><i></i></div></div>' +
-    '<div class="df-wrong" hidden>WRONG WAY</div><div class="df-toast" role="status" aria-live="polite"></div>';
+    '<div class="df-wrong" hidden>WRONG WAY</div></div>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
