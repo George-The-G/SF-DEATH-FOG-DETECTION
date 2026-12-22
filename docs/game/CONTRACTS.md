@@ -194,6 +194,14 @@ Players never touch traffic state directly. They change it only through these or
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
+### NPC skaters (`npc/skaters.js`)
+
+One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
+
+- `n` is the pool size and does not change. `view(i, alpha, out)` fills the fields of a `body.s` that drawing needs, plus `id` (1e6 + i), `npc` (the `NPC` phase), `riding` (boarding or aboard a bus) and `hidden` (nobody to draw: free or aboard; `x` and `z` are then 1e9).
+- `near(x, z, r, out)` gives indices for `view`, lowest first, hidden ones left out.
+- A skater calls `traffic.occupy(1e6 + i, node)` shortly before each junction and `vacate` after it.
+
 ## 8. Blocking rule
 
 - **Starts by itself** when a player skater is inside a junction, has been under 0.3 m/s for 0.3 s, and a car on one of its arms is within 40 m or 4 s.
@@ -235,7 +243,7 @@ loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph,
 createBody(world, kind)                    // sim/rider.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world })   // traffic/cars.js
-createNpc({ graph, session, world, traffic }) // npc/skaters.js -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
+createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
 // every modes/*.js
 export const meta = { id, name, blurb, kind, needsRoute, order }          // kind: 'skater' | 'bus' | 'car'
 export function create(ctx)                // ctx = { world, graph, session, net, traffic, npc, route, rng, emit, createBody, createScore }
