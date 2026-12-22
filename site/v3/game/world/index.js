@@ -1,7 +1,7 @@
 /* The world every simulation asks about: street surface, walls, ground and wetness. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
 import { parseRoads, createRoadSurface } from './roads.js';
 import { parseTerrain, makeTerrain, patchwork } from './terrain.js';
-import { parseWalls, createWalls } from './walls.js';
+import { parseWalls, createWalls, groundWalls } from './walls.js';
 
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 const text = (b) => JSON.parse(new TextDecoder().decode(b));
@@ -21,8 +21,9 @@ export async function loadWorld({ base = './', district = 'all', onProgress = nu
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
 export function createWorld({ graph, terrain, walls = null, wet = null }) {
-  const road = createRoadSurface(graph), g = graph, hit = walls ? createWalls(walls, g.passages) : null;
+  const road = createRoadSurface(graph), g = graph;
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
+  const hit = walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
   const world = { graph, terrain, minute: 0, road, hasWalls: !!hit };
 

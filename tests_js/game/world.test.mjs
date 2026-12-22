@@ -139,6 +139,18 @@ test('walls: streets are clear, buildings are solid, roofAt sees them', () => {
   assert.ok(solid > 490);
 });
 
+test('buildings stand on the ground that is drawn, roofs moved with them', () => {
+  const W = data.walls, T = data.terrain, own = new Float32Array(W.base), across = new Set(g.passages); let n = 0;
+  for (let i = 0; i < W.nb; i += 97) {
+    if (across.has(i)) continue; // stands across a street, so it is not solid
+    let sum = 0; for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) sum += T.at(W.x[i] + u * W.hw[i] * W.co[i] + v * W.hd[i] * W.si[i], W.z[i] - u * W.hw[i] * W.si[i] + v * W.hd[i] * W.co[i]);
+    if (!Number.isFinite(sum)) continue;
+    const roof = world.roofAt(W.x[i], W.z[i]), want = sum / 4 + W.top[i] - W.base[i]; n++;
+    assert.ok(roof > want - 0.01, `building ${i}: roof ${roof}, drawn ${want}`); // another building may stand over it, never lower
+  }
+  assert.ok(n > 1000, `${n} buildings`); assert.deepEqual(W.base, own); // the loaded data is left alone
+});
+
 for (const id of ['potrero', 'ggh']) test(`ground stays under the pavement: ${id}`, () => {
   let bad = 0, n = 0; const d = data.districts[id], T = data.terrain;
   for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue;
