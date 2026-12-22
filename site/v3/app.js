@@ -182,7 +182,7 @@ function cityHost() {
     setHeight: (x, z, y) => { const t = terrainH; t.h[Math.round(x / t.step) * t.nj + Math.round(-z / t.step)] = y; },
     restand: (...a) => (buildingsMesh ? buildingsMesh.userData.restand(...a).then(() => invalidate(4)) : null),
     streetLayers: () => { const a = []; for (const r of [rib, rib2]) if (r && r.mesh) r.mesh.traverse((o) => { if (o.material && o.material.fragmentShader && !a.includes(o.material)) a.push(o.material); }); if (roadnet && roadnet.mesh) roadnet.mesh.traverse((o) => { if (o.material && !a.includes(o.material)) a.push(o.material); }); return a; },
-    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };

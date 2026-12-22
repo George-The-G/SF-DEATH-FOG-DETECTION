@@ -92,7 +92,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
       if (!P || !roads) return;
       const c = camera.position; h = off ? 1e5 : Math.max(0, c.y - ground(c.x, c.z) * VIEW_EX); look = mapLook(h); air = streetAir(h);
       P.uMap.value = look.walls; P.uMapGround.value = look.ground; uMap.value = look.streets;
-      P.uTime.value = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.setCut(air > 0.98 ? 2600 : Infinity);
+      P.uTime.value = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.fogStreet(air); host.setCut(air > 0.98 ? 2600 : Infinity);
       const near = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(near - camera.near) > 0.02 * near) { camera.near = near; camera.updateProjectionMatrix(); }
       hole.lines.value = smooth(80, 350, h); host.showMarks(h > 60);
       for (const m of host.streetLayers()) holed(m, hole);
