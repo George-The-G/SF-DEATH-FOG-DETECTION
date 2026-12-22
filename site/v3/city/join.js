@@ -6,7 +6,7 @@ import { createCitySession, WARM_TICKS } from '../game/net/city.js';
 import { wetMinute } from '../game/core/clock.js';
 import { createActivities } from '../game/world/activities.js';
 import { createAbove } from './above.js';
-import { createFogReader, wetWindow, localMinute, CLEAR } from './weather.js';
+import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
 import { createTrips, poseOf } from './arrive.js';
 import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
@@ -32,6 +32,7 @@ export async function createStreetLife(host, onStep = () => {}) {
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
+  const weather = createStreetAir({ host, fogAt });
   function feedWeather() { const w = wetWindow(host.wet(), host.frame(), city.session, city.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
   for (let t = 0; t < WARM_TICKS; t += 600) { city.clock.run(Math.min(WARM_TICKS, t + 600)); if (t % 1800 === 0) await pause(); }
@@ -75,8 +76,8 @@ export async function createStreetLife(host, onStep = () => {}) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city,
-      sky: { epochMs: host.epochMs, fogAt: (x, z) => fogAt(x, z) ?? 0.3 }, onExit: () => leave(),
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city,
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(),
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
@@ -122,7 +123,7 @@ export async function createStreetLife(host, onStep = () => {}) {
 
   // @sec: detail
   const look = new THREE.Vector3();
-  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), fogAt(f.x, f.z) ?? 0.3, onStreet, !on && state === 'above');
+  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), weather.update(f.x, f.z), onStreet, !on && state === 'above');
   guide.show(true); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const api = {
     city, above, levels, world, guide, join, leave, dropIn, get app() { return app; }, get state() { return state; }, fogAt,

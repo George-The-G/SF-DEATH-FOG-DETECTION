@@ -119,7 +119,14 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   }
   const solid = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x05070c });
   const carMat = solid, carGeo = carGeometry(THREE), treeGeo = treeGeometry(THREE);
-  const cars = new THREE.InstancedMesh(carGeo, carMat, MAX_CARS), trees = new THREE.InstancedMesh(treeGeo, solid, MAX_TREES);
+  const sway = { uWind: { value: new THREE.Vector2() }, uSway: { value: 0 } }, treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x05070c });
+  treeMat.onBeforeCompile = (sh) => { // the crown leans with the wind and swings back, each tree in its own time
+    Object.assign(sh.uniforms, sway);
+    sh.vertexShader = 'uniform vec2 uWind; uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 blow = transpose(mat3(instanceMatrix)) * vec3(uWind.x, 0., uWind.y);
+      transformed += blow * .012 * max(0., position.y - 1.2) * (.6 + .4 * sin(uSway * 2.1 + instanceMatrix[3].x + instanceMatrix[3].z) + .15 * sin(uSway * 5.3 + position.x * 3.));`);
+  };
+  const cars = new THREE.InstancedMesh(carGeo, carMat, MAX_CARS), trees = new THREE.InstancedMesh(treeGeo, treeMat, MAX_TREES);
   const colour = new THREE.Color();
   for (let i = 0; i < MAX_CARS; i++) cars.setColorAt(i, colour);
   const wirePos = new THREE.BufferAttribute(new Float32Array(MAX_WIRE * 6), 3), wireGeo = new THREE.BufferGeometry().setAttribute('position', wirePos);
@@ -136,6 +143,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
   let lastX = Infinity, lastZ = Infinity, stripes = 0;
   function update(focus) {
+    sway.uSway.value = performance.now() / 1000 % 10000;
     if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30) return;
     lastX = focus.x; lastZ = focus.z;
     const near = [];
@@ -165,13 +173,13 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   }
   return {
     update,
-    /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets.
-    setWires(k) { wireMat.opacity = k; wires.visible = k > 0.01; },
+    /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets. wind: { wx, wz } in m/s, for the trees.
+    setWires(k, wind) { if (wind) sway.uWind.value.set(wind.wx, wind.wz); wireMat.opacity = k; wires.visible = k > 0.01; },
     setQuality(name) { Q = QUALITY[name] || Q; lastX = Infinity; },
     stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
     dispose() {
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
-      cars.dispose(); trees.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, wireMat, zebraMat]) x.dispose();
+      cars.dispose(); trees.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },
   };
 }

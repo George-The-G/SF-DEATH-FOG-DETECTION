@@ -86,19 +86,19 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
   return {
     ready,
     get air() { return air; }, get height() { return h; }, get covered() { return hole.at.value.z; }, look: () => look,
-    /// focus = the spot looked at, or the player. fog = 0..1 there. onStreet: the player is there, so build at once what is missing.
+    /// focus = the spot looked at, or the player. weather = the weather there (createStreetAir). onStreet: the player is there, so build at once what is missing.
     /// off: street life is off, so the plain look from above, however low the camera is.
-    update(focus, minute, fog, onStreet = false, off = false) {
+    update(focus, minute, weather, onStreet = false, off = false) {
       if (!P || !roads) return;
       const c = camera.position; h = off ? 1e5 : Math.max(0, c.y - ground(c.x, c.z) * VIEW_EX); look = mapLook(h); air = streetAir(h);
       P.uMap.value = look.walls; P.uMapGround.value = look.ground; uMap.value = look.streets;
-      P.uTime.value = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = fog; sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(1 - smooth(0.05, 0.75, air)); host.setCut(air > 0.98 ? 2600 : Infinity);
+      P.uTime.value = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.setCut(air > 0.98 ? 2600 : Infinity);
       const near = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(near - camera.near) > 0.02 * near) { camera.near = near; camera.updateProjectionMatrix(); }
       hole.lines.value = smooth(80, 350, h); host.showMarks(h > 60);
       for (const m of host.streetLayers()) holed(m, hole);
       chunkOn = onStreet || h < REACH; P.group.visible = roads.group.visible = chunkOn;
       if (!chunkOn) { hole.at.value.z = 0; P.hole.value.set(1, 1, 0, 0); return; }
-      city.update({ x: focus.x, y: 0, z: focus.z }); city.wires(1 - smooth(50, 200, h)); roads.update(focus, minute, !onStreet);
+      city.update({ x: focus.x, y: 0, z: focus.z }); city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
       hole.at.value.set(focus.x, focus.z, air > 0.9 ? 1e6 : COVER.find((r) => r === 0 || roads.covers(focus.x, focus.z, r))); // down here no wetness colours at all, not even far off
     },
     dispose() { gone = true; lamps.dispose(); sky.dispose(); city.dispose(); if (roads) roads.dispose(); },

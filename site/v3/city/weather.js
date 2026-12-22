@@ -46,6 +46,39 @@ export function createFogReader({ sheetFor, meta, load = loadPixels }) {
     return e.at ? fogAmount(e.at(x, z, (frame - s.first) / s.every)) : null;
   };
 }
+/** Wind, cloud and rain at frame f of the app's weather series (one value per frame): { wx, wz } is where the wind blows to in m/s (x east, z south),
+    cloud 0..1 is the low cloud cover, rain is mm in the hour. Missing series count as calm and dry. */
+export function airAt(weather, f, out = {}) {
+  const at = (k, i) => (weather && weather[k] && Number.isFinite(weather[k][i]) ? weather[k][i] : 0), i = Math.max(0, Math.floor(f)), u = Math.max(0, f) - i;
+  const last = weather && weather.wind_ms ? weather.wind_ms.length - 1 : i, j = Math.min(last, i + 1), mix = (g) => g(Math.min(last, i)) * (1 - u) + g(j) * u;
+  const rad = (n) => at('wind_dir', n) * Math.PI / 180; // the direction it comes from
+  out.wx = mix((n) => -Math.sin(rad(n)) * at('wind_ms', n)); out.wz = mix((n) => Math.cos(rad(n)) * at('wind_ms', n));
+  out.cloud = Math.min(1, Math.max(0, mix((n) => at('cloud_low_pct', n)) / 100)); out.rain = Math.max(0, mix((n) => at('precip_mm', n)));
+  return out;
+}
+
+const AROUND = [0, 900, 2500, 5000]; // m: how far off a fog bank is still worth drawing from the street
+/** The weather at the street, from what the map shows at this moment. state: wx, wz, cloud, rain (airAt), real = the map's fog here,
+    bank = how much of the map's own fog volume is drawn (0 when there is no fog for kilometres, so that a clear day costs nothing),
+    fog = the plain haze on top of it: all of the fog where the volume cannot be drawn, a little of it where it is. */
+export function createStreetAir({ host, fogAt, now = () => performance.now() }) {
+  const state = { wx: 0, wz: 0, cloud: 0, rain: 0, real: CLEAR, bank: 0, fog: CLEAR }; let looked = -1e9, last = 0, want = 0;
+  return {
+    state,
+    update(x, z) {
+      const t = now(), dt = Math.min(0.25, (t - last) / 1000); last = t;
+      airAt(host.weather(), host.frame(), state); state.real = fogAt(x, z) ?? CLEAR;
+      if (t - looked > 1000) {
+        looked = t; let most = 0;
+        for (const r of AROUND) for (let i = 0; i < (r ? 8 : 1); i++) most = Math.max(most, fogAt(x + r * Math.cos(i * Math.PI / 4), z + r * Math.sin(i * Math.PI / 4)) ?? 0);
+        want = host.fogVolume() && most > CLEAR + 0.03 ? 1 : 0;
+      }
+      state.bank += Math.max(-dt, Math.min(dt, want - state.bank)); // a second to come or go
+      state.fog = CLEAR + (state.real - CLEAR) * (1 - 0.65 * state.bank);
+      return state;
+    },
+  };
+}
 async function loadPixels(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const b = await createImageBitmap(await r.blob()), c = Object.assign(document.createElement('canvas'), { width: b.width, height: b.height }), g = c.getContext('2d', { willReadFrequently: true });

@@ -963,7 +963,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     busy() { if (!want || !ready) return false; if (tier === 0) return true; return phase !== 'still (fog reused)'; },
     setMsaa(n) { msOver = n; },
     /// How much of the volume is laid over the picture, 0..1: it hands over to the street's own fog on the way down (city/oneworld.js).
-    setMix(k) { CU.uMix.value = k; },
+    setMix(k) { CU.uMix.value = k; if (tier === 0) sheets.setVisible(want && k > 0.5); },
     clear() { ready = false; sheets.clear(); },
     get ready() { return ready || sheets.ready; },
     get tier() { return tier; },
