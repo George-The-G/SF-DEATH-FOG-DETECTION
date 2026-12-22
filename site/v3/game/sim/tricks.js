@@ -1,0 +1,72 @@
+/* Trick table and trick picking. No DOM, no three.js, deterministic (docs/game/CONTRACTS.md section 3).
+   Renderers read rollTurns / yawTurns / pitchTurns to spin the board while s.trick is a flip: turns done = s.flip (0..1) * turns. */
+
+/** Trick ids are stable: they go into events, replays and the score's save data. Only add, never renumber. */
+export const T = {
+  NONE: 0, KICKFLIP: 1, HEELFLIP: 2, SHUVIT: 3, TREFLIP: 4, IMPOSSIBLE: 5,
+  INDY: 10, MELON: 11, NOSE: 12, TAIL: 13,
+  S180: 20, S360: 21, S540: 22, S720: 23,
+  DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41,
+};
+export const TRICK_MAX = 48;
+
+const flip = (name, pts, ticks, rollTurns, yawTurns, pitchTurns) => ({ name, kind: 'flip', pts, ticks, rollTurns, yawTurns, pitchTurns });
+const plain = (name, kind, pts) => ({ name, kind, pts, ticks: 0, rollTurns: 0, yawTurns: 0, pitchTurns: 0 });
+
+/** Indexed by trick id. pts = base points; held tricks (grab, manual) also earn by time, see heldPoints. */
+export const TRICKS = new Array(TRICK_MAX).fill(null);
+TRICKS[T.KICKFLIP] = flip('Kickflip', 100, 24, 1, 0, 0);
+TRICKS[T.HEELFLIP] = flip('Heelflip', 100, 24, -1, 0, 0);
+TRICKS[T.SHUVIT] = flip('Pop shove-it', 80, 21, 0, 0.5, 0);
+TRICKS[T.TREFLIP] = flip('360 flip', 200, 34, 1, 1, 0);
+TRICKS[T.IMPOSSIBLE] = flip('Impossible', 180, 31, 0, 0, 1);
+TRICKS[T.INDY] = plain('Indy', 'grab', 60);
+TRICKS[T.MELON] = plain('Melon', 'grab', 60);
+TRICKS[T.NOSE] = plain('Nosegrab', 'grab', 70);
+TRICKS[T.TAIL] = plain('Tailgrab', 'grab', 70);
+TRICKS[T.S180] = plain('180', 'spin', 60);
+TRICKS[T.S360] = plain('360', 'spin', 160);
+TRICKS[T.S540] = plain('540', 'spin', 320);
+TRICKS[T.S720] = plain('720', 'spin', 500);
+TRICKS[T.DRIFT] = plain('Drift', 'drift', 0);           // drifts earn by angle x speed x time, see drift.js
+TRICKS[T.LONG_DRIFT] = plain('Long drift', 'drift', 0);
+TRICKS[T.MONSTER] = plain('Monster drift', 'drift', 0);
+TRICKS[T.CORNER] = plain('Corner drift', 'drift', 400); // one drift that carried you round a crossing
+TRICKS[T.SWITCHBACK] = plain('Switchback', 'drift', 150); // straight into a drift to the other side
+TRICKS[T.MANUAL] = plain('Manual', 'manual', 50);
+TRICKS[T.BIG_AIR] = plain('Hill launch', 'air', 150);
+TRICKS[T.NEAR_MISS] = plain('Near miss', 'risk', 100);
+TRICKS[T.OLLIE] = plain('Ollie', 'air', 20);
+TRICKS[T.CAR_AIR] = plain('Airborne', 'air', 150);
+
+/** Flip chosen by the stick when TRICK is pressed: centre kickflip, left heelflip, right shove-it, forward 360 flip, back impossible. */
+export function pickFlip(steer, thr) {
+  const side = Math.abs(steer), fwd = Math.abs(thr);
+  if (side < 50 && fwd < 50) return T.KICKFLIP;
+  if (side >= fwd) return steer < 0 ? T.HEELFLIP : T.SHUVIT;
+  return thr > 0 ? T.TREFLIP : T.IMPOSSIBLE;
+}
+
+/** Grab chosen by the stick when GRAB is pressed: centre or right indy, left melon, forward nosegrab, back tailgrab. */
+export function pickGrab(steer, thr) {
+  const side = Math.abs(steer), fwd = Math.abs(thr);
+  if (fwd >= 50 && fwd > side) return thr > 0 ? T.NOSE : T.TAIL;
+  return steer < -50 ? T.MELON : T.INDY;
+}
+
+/** Trick id for a landed spin of `halves` half turns (sign ignored), 0 for none. */
+export function spinTrick(halves) {
+  const n = Math.abs(halves);
+  return n < 1 ? 0 : n === 1 ? T.S180 : n === 2 ? T.S360 : n === 3 ? T.S540 : T.S720;
+}
+
+/** Integer points for a trick held for `ticks` at `speed` m/s. Faster is worth more, up to 2x at 30 m/s. Too short earns 0. */
+export function heldPoints(id, ticks, speed) {
+  if (ticks < 12) return 0;
+  return speedPoints(TRICKS[id].pts + Math.min(ticks, 300) * 2, speed);
+}
+
+/** Integer points scaled by speed. */
+export function speedPoints(pts, speed) {
+  return Math.round(pts * (1 + Math.min(Math.max(speed, 0), 30) / 30));
+}
