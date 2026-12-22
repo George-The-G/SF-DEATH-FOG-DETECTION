@@ -16,7 +16,8 @@ Last verified: 2026-11-18
 - [`../data/MANIFEST.md`](../data/MANIFEST.md) — Inventory of the local `data/` directory (`$DEATHFOG_DATA`), file hashes, and regeneration commands.
 
 ## Game
-- [`game/PLAN.md`](game/PLAN.md) — Beta assessment, phases and work packages for the game.
+- [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
+- [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
 - [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md).
 
