@@ -161,12 +161,28 @@ Score: a drift round a crossing, or one worth 350 points or more, adds 1 to the 
 A city-wide 10 Hz car-following simulation stepped identically by everyone, not streamed. Every car always exists somewhere: trips start and end at home bases, so nothing appears or disappears in view.
 
 ```js
-const traffic = createTraffic({ graph, session })
+const traffic = createTraffic({ graph, session, world, routes }) // routes = loadWorld().routes; without it there are no buses and cars spread evenly over the city
 traffic.step(orderedEvents)               // one 10 Hz step
-traffic.n; traffic.view(i, alpha, out)    // out: { x, y, z, h, speed, braking, kind, held }
-traffic.near(x, z, r, outIds)
+traffic.n; traffic.view(i, alpha, out)    // out: { id, x, y, z, h, speed, braking, kind, held, honk, signal, parked }
+traffic.near(x, z, r, outIds)             // lowest id first, cars parked indoors left out
 traffic.save() / load() / hash()
+
+// people in junctions, for blocking and NPC skaters
+traffic.heldAt(node, out)                 // { cars, waymos } stopped at the lines because someone is in the junction
+traffic.approaching(node, 40, 4)          // nearest car within 40 m or 4 s: { id, kind, edge, dist, eta, x, z }, or null
+traffic.light(node, edge)                 // 0 green, 1 yellow, 2 red, -1 no signal, for that street arriving
+traffic.occupy(who, node, blocking) / vacate(who, node)  // only for people simulated the same way everywhere (NPCs, who >= 1e6); players send events
+
+// shuttle buses, two on a loop beside each hill run
+traffic.lines[l]                          // { id (route id), route, loop, stops: [{ x, y, z, h, road, s, end: 'low' | 'top' | '' }] }; x, z are on the sidewalk
+traffic.buses; traffic.bus(b, out)        // out: { id (car id), line, stop (next, or standing at), open, x, y, z, h }
 ```
+
+- `signal` is -1 left, 1 right, 0 none. `honk` is true for a driver creeping or running out of patience. `held` cars are the ones stopped at the line by a person.
+- Someone counts as in one junction at a time. `BLOCK_OFF` leaves them standing there until `VACATE` or the next `OCCUPY`. `who` must be a number.
+- Junctions close together act as one box: a person in any of its nodes stops cars at every line into the box.
+- `OCCUPY` alone also makes cars wait, with the same 12 s of patience. A car that can no longer stop on that slope and wetness drives on. Send it about a second before the skater reaches the junction for cars to have a fair chance.
+- 78% of cars live within 600 m of the hill runs, so streets there are busy and the rest of the city is quiet.
 
 `kind`: 0 car, 1 Waymo, 2 bus, 3 van. Density: None 0, Low 300, Medium 900, High 1800 cars (starting values, tune by measurement).
 
