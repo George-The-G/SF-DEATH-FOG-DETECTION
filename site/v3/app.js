@@ -183,7 +183,7 @@ function cityHost() {
 }
 function streetLife() { // the button: load, then on and off
   const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
-  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); if (selRoute >= 0) c.openLevel(selRoute); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
+  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
   return clBusy;
 }
 if (UI2 && QP.get('street') !== '0') {
