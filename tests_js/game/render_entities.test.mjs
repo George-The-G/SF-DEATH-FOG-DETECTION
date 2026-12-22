@@ -8,7 +8,7 @@ for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) {
 }
 const skip = THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)';
 
-const { createEntities, poseName, poseTarget, FLIPS } = await import('../../site/v3/game/render/entities.js');
+const { createEntities, poseName, poseTarget, slidePose, FLIPS } = await import('../../site/v3/game/render/entities.js');
 const { createChaseCamera } = await import('../../site/v3/game/render/camera.js');
 const { STATE, KIND } = await import('../../site/v3/game/core/const.js');
 const { drawY } = await import('../../site/v3/game/render/scale.js');
@@ -118,4 +118,17 @@ test('a drifting car throws smoke and sparks that die away', { skip }, () => {
   assert.ok(busy > frame({ ...car, slide: 0, chargeLvl: 0 }));
   assert.ok(finite(ents.group));
   assert.equal(poseName(body({ speed: 8, slide: -1 }), 8), 'slide');
+});
+
+test('the slide pose drags a hand near the road, uphill, whichever way the board turns', () => {
+  for (const slide of [-1.3, -0.8, 0.8, 1.3]) {
+    const q = slidePose(new Float32Array(26), slide), yaw = q[6];
+    const world = (i) => { // hand position in the board frame
+      const [a, up, f] = [q[i], q[i + 1], q[i + 2]];
+      return [q[0] + q[3] + a * Math.sin(yaw) + f * Math.cos(yaw), q[1] + q[4] + up, q[2] + q[5] - a * Math.cos(yaw) + f * Math.sin(yaw)];
+    };
+    const low = [world(13), world(16)].sort((x, y) => x[1] - y[1])[0];
+    assert.ok(low[1] < (Math.abs(slide) > 1 ? 0.2 : 0.45), `hand height ${low[1]} at ${slide}`);
+    assert.ok(low[0] * -Math.cos(slide) + low[2] * Math.sin(slide) > 0.2, `hand is uphill at ${slide}`);
+  }
 });

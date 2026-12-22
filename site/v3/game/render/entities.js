@@ -43,6 +43,24 @@ export function poseName(p, prevSpeed) {
   }
 }
 
+/** The powerslide, deeper as the drift angle grows: hips down and back, body hung away from the direction of travel,
+    the uphill hand brushing the road and the other arm reaching down the hill. */
+export function slidePose(q, slide) {
+  const a = Math.min(1, Math.abs(slide) / 1.2), yaw = 1.25 - 0.45 * a;
+  const lx = -Math.cos(slide), lz = Math.sin(slide);        // uphill (against travel), in the board's frame
+  const ux = Math.sin(yaw), uz = -Math.cos(yaw), fx = Math.cos(yaw), fz = Math.sin(yaw); // shoulders and chest of the stance
+  q[YAW] = yaw;
+  set3(q, HIP, lx * 0.14 * a, 0.72 - 0.32 * a, lz * 0.14 * a);
+  set3(q, CHEST, lx * 0.36 * a, 0.44 - 0.16 * a, lz * 0.36 * a + 0.05);
+  set3(q, FOOTF, 0.31, 0.19, 0); set3(q, FOOTB, -0.31, 0.19, 0);
+  // hand targets are given in the board's frame, then turned into (along shoulders, up, forward) from the chest
+  const hand = (slot, x, y, z) => { const dx = x - q[CHEST] - q[HIP], dz = z - q[CHEST + 2] - q[HIP + 2]; set3(q, slot, dx * ux + dz * uz, y - q[CHEST + 1] - q[HIP + 1], dx * fx + dz * fz); };
+  const trailing = lx * ux + lz * uz >= 0 ? HANDF : HANDB, leading = trailing === HANDF ? HANDB : HANDF; // which hand is on the uphill side
+  hand(trailing, lx * (0.5 + 0.12 * a), 0.8 - 0.66 * a, lz * (0.5 + 0.12 * a) + 0.2);
+  hand(leading, -lx * 0.55, 1.05 - 0.1 * a, -lz * 0.55 + 0.2);
+  return q;
+}
+
 /** Fill q with the target pose. Coordinates are model metres: +X travel, +Y up, +Z right. */
 export function poseTarget(q, name, p, phase) {
   q.fill(0);
@@ -67,9 +85,11 @@ export function poseTarget(q, name, p, phase) {
     else if (p.grab === 13) set3(q, HANDB, -0.36, -0.92, 0.02); // tail
     else if (p.grab) set3(q, HANDF, 0.02, -0.92, 0.12);        // indy
   } else if (name === 'slide') {
-    q[TURN] = p.yaw != null ? 0 : -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
-    set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
-    set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
+    if (p.yaw == null) { // no sim fields: a fixed powerslide
+      q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
+      set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
+      set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
+    } else slidePose(q, p.slide ?? -1.1);
   } else if (name === 'manual') {
     q[BPITCH] = 0.28; q[BY] = 0.18; set3(q, HIP, -0.14, 0.86, 0);
     set3(q, FOOTF, 0.24, 0.34, 0); set3(q, FOOTB, -0.24, 0.2, 0);
@@ -218,7 +238,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   };
   /* two equal bones of length L from `from` to `to`; the middle joint bulges towards `bend` */
   const limb = (mesh, parent, from, to, L, w, hex, prefer) => {
-    dir.subVectors(to, from); const d = dir.length() || 1e-4; dir.multiplyScalar(1 / d);
+    dir.subVectors(to, from); let d = dir.length() || 1e-4; dir.multiplyScalar(1 / d);
+    if (d > L * 2.1) { d = L * 2.1; to.copy(from).addScaledVector(dir, d); } // limbs do not stretch far past their length
     bend.copy(prefer).addScaledVector(dir, -prefer.dot(dir)); if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1); bend.normalize();
     joint.addVectors(from, to).multiplyScalar(0.5).addScaledVector(bend, Math.sqrt(Math.max(0, L * L - d * d / 4)));
     a.copy(joint);
