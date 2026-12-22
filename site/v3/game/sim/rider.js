@@ -264,7 +264,7 @@ export function createBody(world, kind = 'skater') {
 
     // forces along the board
     const down = u.ny * (u.nx * dx + u.nz * dz) * G; // gravity along the heading, + downhill
-    const wantTuck = thr > 0.2 && along > TUNE.kickTop * 0.8 && !sliding && !manual && Math.abs(s.carve) < 0.7 ? 1 : 0;
+    const wantTuck = thr > 0.2 && along > TUNE.kickTop * 0.8 && !manual && (sliding || Math.abs(s.carve) < 0.7) ? 1 : 0;
     s.tuck = approach(s.tuck, wantTuck, 0.05);
     let a = down;
     const canKick = thr > 0.05 && along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP);

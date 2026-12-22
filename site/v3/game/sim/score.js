@@ -1,7 +1,8 @@
 /* Trick score and combos. Fed by the events a body emits; integer points only. No DOM, no three.js, deterministic.
    Combo rules: every landed trick joins the open combo. Every drift adds 1 to the multiplier (up to 10), so linking drifts is the way to a big score. Any other
    trick adds 1 the first time only, and each repeat is worth half the last. The combo banks after 1.8 s of plain riding. Air, drifts and
-   manuals hold the clock, so they link tricks together. A bail or a respawn loses the open combo; banked points are never lost. */
+   manuals hold the clock, so they link tricks together. A bail or a respawn
+   loses the multiplier, so the combo pays its bare points once; banked points are never lost. */
 import { STATE, EV } from '../core/const.js';
 import { HASH0, hashArray } from '../core/hash.js';
 import { TRICK_MAX, TRICKS } from './tricks.js';
@@ -16,7 +17,10 @@ export function createScore(emit = () => {}) {
   const KEYS = ['total', 'base', 'mult', 'tricks', 'clock', 'best', 'lastTrick', 'lastPoints', 'bails'];
 
   function close() { s.base = 0; s.mult = 0; s.tricks = 0; s.clock = 0; used.fill(0); }
-  function drop() { if (s.tricks) emit(EV.COMBO_LOST, s.base * s.mult, s.mult); close(); }
+  function drop() {
+    if (s.tricks) { s.total += s.base; emit(EV.COMBO_LOST, s.base * (s.mult - 1), s.mult); }
+    close();
+  }
 
   const api = {
     s,

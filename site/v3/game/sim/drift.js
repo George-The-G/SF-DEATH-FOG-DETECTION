@@ -21,7 +21,7 @@ export const DRIFT = {
   turn: 14, turnWet: 9.5,                     // peak sideways pull (m/s2)
   scrub: 4.6, scrubCheck: 9, wetScrub: 0.55,  // braking at 90 degrees: drifting, speed check; share left when soaked
   recover: 0.17, swing: 0.35,                 // share of the angle lost per tick after release, and how much of that goes into your travel
-  levels: [0.7, 1.6, 2.8], bursts: [0, 30, 54, 84], burstAcc: 5, // charge seconds for each level, ticks of burst, m/s2
+  levels: [0.7, 1.6, 2.8], bursts: [0, 30, 54, 84], burstAcc: 6.5, // charge seconds for each level, ticks of burst, m/s2
   link: 30,                                   // ticks after a drift in which one to the other side counts as a switchback
   minTicks: 25,                               // shorter drifts pay nothing
 };
