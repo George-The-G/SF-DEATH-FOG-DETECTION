@@ -143,6 +143,8 @@ export async function createStreetLife(host, onStep = () => {}) {
   }
   function leave() {
     if (state !== 'street') return; state = 'leaving'; backBtn.remove(); app.stop(); city.leave(); lift = arrival.up(app.camera);
+    /* the map comes back over the place you skated to, from as high as you left it: 'Drop in here' then takes you back to that street */
+    home.pos.sub(home.target); home.target.set(lift.look.x, host.heightAt(lift.look.x, lift.look.z), lift.look.z); home.pos.add(home.target);
   }
   backBtn.onclick = leave;
 

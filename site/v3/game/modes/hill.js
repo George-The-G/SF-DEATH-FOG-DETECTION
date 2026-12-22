@@ -5,6 +5,7 @@ import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, EV, BTN, STATE } from '../core/const.js';
 import { fillStatus, hashFields } from './util.js';
 import { createSkater } from './skater.js';
+import { layClimbs, climbCue } from './climbs.js';
 import { createDraft } from '../npc/pack.js';
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, LOOK_BACK = 25, LOOK_AHEAD = 90, NEAR = 30, END_R = 14, // as in run.js
@@ -14,12 +15,12 @@ export const ms = (n) => Math.round(n * 1000 / TICK_HZ);
 
 /** ctx.emit may be wrapped by the mode. pack from npc/pack.js. */
 export function createHill(ctx, pack, hooks) {
-  const p = createSkater({ ...ctx, npc: pack.withCrowd(ctx.npc) }), { route } = ctx, { block } = p, draft = createDraft(), pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {};
+  const p = createSkater({ ...ctx, npc: pack.withCrowd(ctx.npc) }), { route } = ctx, { block } = p, draft = createDraft(), climbs = layClimbs(route, ctx.world), pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {};
   let t = -COUNT_IN, s = 0, quarter = 0, wrong = 0, endT = 0, held = 0, slings = 0, safe = 0;
   const H = {
     p, pack, block, draft, status, get t() { return t; }, get s() { return s; }, get endT() { return endT; }, get slings() { return slings; },
     m: {
-      body: p.body, score: p.score, actors: pack.actors, pack, block, done: false, result: null, status,
+      body: p.body, score: p.score, actors: pack.actors, climbs, pack, block, done: false, result: null, status,
       start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); fill(); },
       step(tick, input) {
         const ghost = t < GHOST, racing = t >= 0 && !H.m.done; let use = IDLE;
@@ -49,7 +50,7 @@ export function createHill(ctx, pack, hooks) {
   };
   function fill() {
     fillStatus(status, p); status.timeMs = Math.max(0, ms(H.m.done ? endT : t)); status.progress = s / route.length; status.wrongWay = wrong > TICK_HZ;
-    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : ''; hooks.fill(status); if (H.m.done) status.score = H.m.result.score;
+    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : ''; status.cue = t < 0 || H.m.done ? '' : climbCue(climbs, s, p.body.s); hooks.fill(status); if (H.m.done) status.score = H.m.result.score;
   }
   return H;
 }
