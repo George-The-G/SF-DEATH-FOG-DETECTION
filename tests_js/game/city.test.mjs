@@ -1,0 +1,78 @@
+/* Street life (site/v3/city/): the running city under the weather app, joining it and leaving it, its weather, and its levels. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { createTraffic } from '../../site/v3/game/traffic/cars.js';
+import { createNpc } from '../../site/v3/game/npc/skaters.js';
+import { createBody } from '../../site/v3/game/sim/rider.js';
+import { createScore } from '../../site/v3/game/sim/score.js';
+import * as freeskate from '../../site/v3/game/modes/freeskate.js';
+import { wetMinute } from '../../site/v3/game/core/clock.js';
+import { NET } from '../../site/v3/game/core/const.js';
+import { createCitySession } from '../../site/v3/city/session.js';
+import { wetWindow, fogSampler, fogAmount, localMinute, createFogReader, CLEAR, THICK } from '../../site/v3/city/weather.js';
+import { makeLevels, spotRoute } from '../../site/v3/city/levels.js';
+
+const SITE = new URL('../../site/v3/', import.meta.url), json = (f) => JSON.parse(readFileSync(new URL(f, SITE)));
+const read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+const data = await loadWorld({ base: SITE, read }), world = createWorld(data), F = { createTraffic, createNpc, createBody, createScore };
+const make = () => createCitySession({ F, data, world, minute: 1080, density: 1, seed: 7 }), IDLE = { steer: 0, thr: 0, btn: 0 };
+const levels = makeLevels(json('data/routes.json').runs || json('data/routes.json').routes, data.routes, json('data/bus_config.json').districts);
+
+test('joining and leaving does not disturb the city', () => {
+  const a = make(), b = make(); for (const c of [a, b]) c.clock.run(1203); // not on a traffic step
+  const g = a.start({ mode: freeskate, route: levels[0].route }); assert.equal(g.tick, 1203);
+  for (let i = 0; i < 100; i++) g.step(IDLE);
+  a.leave(); a.clock.run(1500); b.clock.run(1500);
+  assert.equal(a.tick, 1500); assert.equal(a.playing, false);
+  assert.equal(a.parts.traffic.hash(), b.parts.traffic.hash()); assert.equal(a.parts.npc.hash(), b.parts.npc.hash());
+});
+test('a junction the player stood in is given back when they leave', () => {
+  const c = make(); c.clock.run(60); const sent = [], g = c.start({ mode: freeskate, route: levels[0].route }); c.net.onOrdered((e) => sent.push(e.type));
+  c.net.send(NET.OCCUPY, { node: 5 }); g.step(IDLE); c.leave(); c.clock.run(c.tick + 60);
+  assert.deepEqual(sent, [NET.OCCUPY, NET.VACATE]);
+});
+test('from above the city moves at real speed, and a hidden tab is not caught up on', () => {
+  const c = make(); for (let i = 0; i < 100; i++) { c.advance(1 / 50); assert.ok(c.alpha >= 0 && c.alpha <= 1); }
+  assert.ok(Math.abs(c.tick - 120) <= 1); const t = c.tick; c.advance(600); assert.ok(c.tick - t <= 16);
+});
+test('the live wetness file has the columns the streets expect', () => {
+  const i = json('live/index.json'); assert.equal(data.graph.nWet, i.ribbons_n + i.ribbons_city_n);
+});
+test('streets are as wet as the app shows, on any day of the file', () => {
+  const c = make(); c.clock.run(600); const cols = data.graph.nWet, frames = 79, u8 = new Uint8Array(frames * cols); for (let f = 0; f < frames; f++) u8.fill(f, f * cols, (f + 1) * cols);
+  const e = data.graph.wetOff.findIndex((o, k) => data.graph.wetOff[k + 1] - o > 2);
+  for (const at of [0, 0.5, 25.25, 60, 78]) { world.setWet(wetWindow({ data: u8, frames, cols, stepMin: 60 }, at, c.session, c.tick)); assert.ok(Math.abs(world.wetAt(e, 5, wetMinute(world, c.session, c.tick)) - at) < 1e-6, `frame ${at}`); }
+  world.setWet(null); assert.equal(wetWindow(null, 0, c.session, 0), null);
+});
+test('fog is read from the right tile, the right way up', () => {
+  const grid = { w: 4, h: 3, cols: 2, rows: 2, cell_m: 80, x0: 1000, y0: 2000, row0: 'north' }, meta = { x0: 900, y0: 1900 }, W = 8, px = new Uint8Array(W * 6);
+  px[(1 * 3 + 0) * W + 4 + 2] = 100; // tile 3, top row (north), third column
+  const at = fogSampler(px, W, grid, meta), x = 100 + 2.5 * 80, z = -(100 + 2.5 * 80);
+  assert.equal(at(x, z, 3), 100); assert.equal(at(x, z, 2.5), 50); assert.equal(at(x, z, 0), 0); assert.equal(at(x, z + 160, 3), 0);
+  assert.equal(fogAmount(0), CLEAR); assert.ok(Math.abs(fogAmount(255) - THICK) < 1e-9);
+});
+test('a fog sheet is loaded once, and its tiles may be further apart than the frames', async () => {
+  let n = 0; const grid = { w: 1, h: 1, cols: 2, rows: 1, cell_m: 80, x0: 0, y0: 0, row0: 'north' };
+  const fog = createFogReader({ sheetFor: () => ({ url: 'a', grid, first: 0, every: 3 }), meta: { x0: 0, y0: 0 }, load: async () => { n++; return { px: Uint8Array.of(0, 255), width: 2 }; } });
+  assert.equal(fog(0, 0, 0), null); await new Promise((r) => setTimeout(r)); assert.equal(fog(0, 0, 0), CLEAR); assert.ok(fog(0, 0, 3) > 0.7); assert.equal(n, 1);
+});
+test('local time of the data, past midnight too', () => { assert.equal(localMinute('2026-11-11T18:00:00-08:00', 7 * 60), 60); });
+
+test('every run in the weather app is a level that starts high, ends low, and has a bus back up', () => {
+  const runs = json('data/routes.json').routes; assert.deepEqual(levels.map((l) => l.id), runs.map((r) => r.id));
+  for (const l of levels) {
+    const y = (p) => world.surface(p.x, p.z, 0, 0, {}).y, top = y(l.route.start), low = y(l.route.end);
+    assert.ok(top - low > 50, `${l.id} drops ${top - low}`); assert.match(l.bus, l.id === 'potrero' ? /^19/ : /^66/);
+  }
+});
+test('dropping in anywhere faces downhill', () => {
+  for (const l of levels) for (const d of [100, 400, 800]) {
+    const p = l.route.at(d), r = spotRoute(world, p.x, p.z), s = world.surface(r.start.x, r.start.z, r.px[1] - r.px[0], r.pz[1] - r.pz[0], {}); assert.ok(s.grade <= 1e-9, `${l.id} at ${d}: ${s.grade}`);
+  }
+  assert.equal(spotRoute(world, -5000, 5000), null);
+});
+test('the drawing half loads', async () => { // checked in a browser otherwise; this catches a typo
+  for (const [f, name] of [['above', 'createAbove'], ['arrive', 'createArrival'], ['join', 'createStreetLife']]) assert.equal(typeof (await import(`../../site/v3/city/${f}.js`))[name], 'function');
+});

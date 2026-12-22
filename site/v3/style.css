@@ -344,3 +344,7 @@ body.ui2 .ab-acc { margin: 10px 0 0; padding: 8px 10px; border: 1px solid rgba(2
 body.ui2 #rngrow .seg { display: flex; width: 100%; }
 body.ui2 #rngrow .seg button { flex: 1; min-width: 0; padding: 0 6px; }
 body.ui2 #rngrow .note { margin-top: 6px; font-size: 11px; color: var(--soft); }
+
+/* Street life button (city/join.js), above the dock on the left */
+#lifebtn { position: fixed; z-index: 6; left: max(12px, var(--sal)); bottom: calc(var(--cl-dock, 150px) + 34px); min-height: 40px; padding: 0 14px 0 10px; display: flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid var(--line); background: rgba(14, 18, 26, .82); font-size: 13px; font-weight: 600; }
+#lifebtn.on { border-color: var(--accent); color: var(--accent); }

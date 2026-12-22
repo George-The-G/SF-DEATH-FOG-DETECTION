@@ -163,6 +163,34 @@ let BUSES = null;
   return import('./buses.js').then((m) => m.createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground: (x, z) => (terrainH ? terrainH.at(x, z) : null), getTerrain: () => terrainH, getCol: () => buildingsMesh && buildingsMesh.userData.col, getG: () => G, getDist: () => camera.position.distanceTo(controls.target), QP, toast, replay: NEWPB }))
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
+/* Street life (city/join.js): the running city over the map, and joining it at street level. Nothing of it is fetched until its button is tapped; ?street=0 hides the button. */
+let CL = null, clBusy = null, wetRib = null; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
+function cityHost() {
+  let kept = null; const tq = (f) => Math.min(f, night.n_frames - 1);
+  return {
+    THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight,
+    heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
+    startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked,
+    wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: rib.samples.S, stepMin: night.step_min } : null),
+    fogSheet: (f) => {
+      if (!LV) return night.fog ? { url: base + night.fog, grid: night.fog_grid, first: 0, every: night.fog_grid.frame_min / night.step_min } : null;
+      const k = LV.idx.frame_ranges.findIndex(([a, b]) => f >= a && f < b); return k < 0 ? null : { url: base + LV.idx.fog_files[k] + LV.V, grid: { ...LV.idx.fog_grid, rows: LV.idx.fog_grid.rows[k] }, first: LV.idx.frame_ranges[k][0], every: LV.idx.fog_grid.frame_min / LV.idx.step_min };
+    },
+    calm: () => { stopFly(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
+    keep: () => { flight = null; controls.enabled = false; kept = { pr: renderer.getPixelRatio(), tone: renderer.toneMapping, exp: renderer.toneMappingExposure, auto: renderer.autoClear, col: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha() }; },
+    restore: () => { if (kept) { renderer.setRenderTarget(null); renderer.setPixelRatio(kept.pr); renderer.toneMapping = kept.tone; renderer.toneMappingExposure = kept.exp; renderer.autoClear = kept.auto; renderer.setClearColor(kept.col, kept.a); kept = null; } controls.enabled = true; resize(); applyTime(true); invalidate(4); },
+  };
+}
+function streetLife() { // the button: load, then on and off
+  const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
+  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); if (selRoute >= 0) c.openLevel(selRoute); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
+  return clBusy;
+}
+if (UI2 && QP.get('street') !== '0') {
+  const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATE_PLAY}<span>Street life</span>`; b.onclick = streetLife; document.body.appendChild(b);
+  new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px')).observe($('dock'));
+}
+function lifeReady() { const b = $('lifebtn'); if (b) b.hidden = false; } // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
 
 let meta = null, pts = null, terrainH = null, T = null;
@@ -170,6 +198,7 @@ const CITY = { target: new THREE.Vector3(8300, 0, -8000), pos: new THREE.Vector3
 camera.position.copy(CITY.pos); controls.target.copy(CITY.target);
 
 function resize() {
+  if (CL && CL.street) { CL.resize(); return; }
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.fov = w < h ? 62 : 50; camera.updateProjectionMatrix();
@@ -804,7 +833,7 @@ async function selectNight(i) {
   }
   setMode(useR);
   night = n; streets = sb ? new Uint8Array(sb) : null; weather = wx; fogGrid = n.fog_grid;
-  if (useR) rib.setNight(ru8, n.n_frames);
+  wetRib = ru8; if (useR) rib.setNight(ru8, n.n_frames);
   wetDirty = true;
   $('slider').max = n.n_frames - 1; $('wx-note').hidden = !n.approx_direction;
   setStatus('Loading fog…');
@@ -983,7 +1012,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (CL && CL.on) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
@@ -1085,6 +1114,7 @@ function frame(ts) {
     }
     lastTs = ts; applyTime(false);
   }
+  if (CL && CL.street) { CL.streetFrame(ts); return; }
   if (flight) {
     const t = clamp((performance.now() - flight.t0) / flight.dur, 0, 1), e = ease(t);
     camera.position.lerpVectors(flight.p0, flight.p1, e); controls.target.lerpVectors(flight.t0v, flight.t1, e);
@@ -1093,6 +1123,7 @@ function frame(ts) {
   flyStep(ts);
   controls.update();
   keepCameraAboveGround();
+  if (CL) CL.update(ts);
   if (PERFON) { // beta: resolution while moving, far buildings, and (when ondemand) skipping frames where nothing changed
     frameNo++;
     if (moving(ts)) lastMoveT = ts;
@@ -1122,6 +1153,7 @@ function frame(ts) {
   if (BUSES) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // beta: buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
+  if (CL) CL.drawn();
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
 }
 
@@ -1462,7 +1494,7 @@ async function initBeta() {
     requestAnimationFrame(frame);
     if (LIVE) {
       initSheet();
-      try { await bootLive(); applyUrlRoute(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
+      try { await bootLive(); applyUrlRoute(); lifeReady(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
         console.warn('live failed, falling back to the replay', e); const q = new URLSearchParams(location.search); q.set('live', '0'); q.set('liveerr', '1'); location.replace('?' + q.toString()); return;
       }
     }
@@ -1486,11 +1518,11 @@ async function initBeta() {
     await selectNight(firstFog);
     await initBeta(); buildPerfUI(); // past night with the beta channel flag: tag and regrouped settings only (no beta data for a replay)
     if (QP.get('liveerr')) toast('Live data is unavailable right now. Showing a past night.');
-    applyUrlRoute();
+    applyUrlRoute(); lifeReady();
     window.__ready = true;
   } catch (e) {
     console.error(e); setStatus('Could not load the 3-D data: ' + e.message, true);
   }
 })();
 
-window.__dbg = { renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get rib2() { return rib2; }, get roadnet() { return roadnet; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { streetLife, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get rib2() { return rib2; }, get roadnet() { return roadnet; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
