@@ -4,6 +4,8 @@ import { formatTime } from './menu.js';
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
 const GOOD = 100, LEARNED = 'deathfog.drifted';
+/** True when this event is a skater's first real drift. A drift in a bus or the film car teaches nothing. */
+export const passesLesson = (kind, type, id, points) => (kind || 'skater') === 'skater' && type === 'trick' && DRIFT_IDS.has(id) && points >= GOOD;
 
 export function createHud({ doc = document, root = doc.body } = {}) {
   const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
@@ -81,7 +83,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     /* type is an EV name from core/const.js */
     event(type, a, b) {
       const pts = (v) => Math.round(v).toLocaleString('en-US');
-      if (type === 'trick' && !learned && DRIFT_IDS.has(a) && b >= GOOD) praise();
+      if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
       else if (type === 'bail') toast({ 2: 'SPEED WOBBLE', 3: 'WALL', 4: 'CAR' }[b] || 'BAIL', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`LOST ${pts(a)}`, 'bad');

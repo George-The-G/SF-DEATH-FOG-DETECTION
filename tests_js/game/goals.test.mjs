@@ -43,3 +43,12 @@ test('a race finish names the first place that gives a better rank', async () =>
   assert.equal(nextPlace(2), 'Finish 1st for rank S');
   assert.equal(nextPlace(1), 'You won. Beat your best score.');
 });
+
+test('only a skater drift passes the lesson', async () => {
+  const { passesLesson } = await import('../../site/v3/game/ui/hud.js');
+  assert.equal(passesLesson('skater', 'trick', 30, 200), true);
+  assert.equal(passesLesson(undefined, 'trick', 30, 200), true);
+  assert.equal(passesLesson('bus', 'trick', 30, 200), false);
+  assert.equal(passesLesson('car', 'trick', 30, 200), false);
+  assert.equal(passesLesson('skater', 'trick', 30, 50), false);
+});
