@@ -146,11 +146,13 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 
 `body.block(1 | 2 | 0)` starts and ends the blocking gesture (only works at a standstill). `body.addBoost(v)` fills the meter. `body.kind` is the kind.
 
-How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer to hold it straight down a street, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
+How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer about half way to run straight down a street and all the way to ease back across it, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
 
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
-Score: a drift round a crossing, or one worth 350 points or more, adds 1 to the multiplier (up to 10) each time. Everything else, small drifts included, adds 1 only its first time in a combo, and its repeats halve. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo, and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+
+Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, left and right in turn, both posts on the street. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, state }`.
 
 **Drifting is the core skill** (George, 2026-12-22): holding `SLIDE` through a corner should be easy to start, fun to hold, steerable, and the main source of points and boost. Angle, speed, duration, linking left to right, and near misses all pay. Ollies, spins and grabs stay as extras.
 
@@ -190,6 +192,8 @@ Players never touch traffic state directly. They change it only through these or
 
 `OCCUPY {node, player}`, `VACATE {node, player}`, `BLOCK_ON {node, player, edge}`, `BLOCK_OFF {node, player}`.
 
+`modes/block.js` sends these for every skating player. `PASS {node, player, at}` is one more ordered event that traffic ignores: `player` rode through a blocked junction they entered at tick `at`. A relay should send `VACATE` for a player who drops out, because a Waymo waits for ever.
+
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
 ### NPC skaters (`npc/skaters.js`)
@@ -207,6 +211,19 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 - While active, cars on every arm hold at the line. A normal car waits up to 12 s and then creeps and honks. A Waymo waits as long as the blocker stands there.
 - **Scores only when another skater** (player or NPC) enters the junction above 3 m/s, leaves by a different edge, and at least one car was held at that moment. Blocker gets 500 x multiplier, passer gets 150. Waymo held adds 1 to the multiplier, each further passer in the same block adds 0.5, cap 5.
 - The same passer counts once per junction per 20 s. Blocking alone scores nothing.
+- "Held at that moment" means at any moment of the ride through, so a driver who runs out of patience behind the passer still counts. The block must have started before the passer entered. A fall inside, a respawn into it, or riding a bus through does not count. A junction needs three streets.
+- The hand stays up for 3 s after the last car, and comes down when the skater pushes off or turns.
+
+```js
+const block = createBlock(ctx, player)   // modes/block.js; ctx as for a mode, player from createPlayer; skaters only
+block.step(tick, input)                  // every tick after the body's step, also after a finish
+block.fill(status)                       // "Holding 3 cars, next skater ×1.5" in status.goal when the mode leaves it empty
+block.gesture; block.stats               // 0, 1 palm, 2 finger; { let, passes, points } for a finish panel
+block.save(); block.load(o); block.hash(h)
+```
+
+- The passer's device sends `PASS`, and every device judges it at the same tick from the ordered events and traffic alone. NPC skaters send nothing: the blocker's device watches them with `npc.near` and `npc.view`, which must set `riding` for anyone on a bus.
+- `BLOCK_ON` is emitted again when the gesture changes. `body.s.aim` is the heading to the car, for drawing only.
 
 ## 9. Events and network (owner P4-A; loopback from P1-A)
 
