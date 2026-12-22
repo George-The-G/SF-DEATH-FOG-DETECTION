@@ -49,11 +49,12 @@ test('a race: everyone waits for the start, drifts down and gets a place that ma
   for (let t = 0; t < 120; t++) g.step(IDLE);
 });
 
-test('a race left alone is lost: all five rivals get to the bottom of every hill and stop there', () => {
+test('a race left alone is lost: the front three get to the bottom of every hill and stop there, and the last two hang back', () => {
   for (const def of sf.routes) {
-    const g = make(race, { id: def.id, density: 0 }); let t = 0; while (t++ < 420 * TICK_HZ && !g.mode.pack.riders.every((r) => r.end)) g.step(BRAKE);
-    for (const r of g.mode.pack.riders) { assert.ok(r.end, `${def.id}: ${r.name} stopped at ${Math.round(r.s)} of ${Math.round(g.route.length)} m`); assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); }
-    if (!g.mode.done) assert.equal(g.mode.status.goal, '6th of 6'); for (let k = 0; k < 600; k++) g.step(IDLE); for (const s of g.mode.actors) assert.ok(s.speed < 0.5, 'rolling on past the finish');
+    const g = make(race, { id: def.id, density: 0 }); const front = g.mode.pack.riders.slice(0, 3), back = g.mode.pack.riders.slice(3); let t = 0; while (t++ < 420 * TICK_HZ && !front.every((r) => r.end)) g.step(BRAKE);
+    for (const r of back) { assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); if (!g.mode.done) assert.ok(r.s < Math.max(...front.map((q) => q.s))); }
+    for (const r of front) { assert.ok(r.end, `${def.id}: ${r.name} stopped at ${Math.round(r.s)} of ${Math.round(g.route.length)} m`); assert.equal(r.lifts, 0, `${def.id}: ${r.name} was stuck`); }
+    if (!g.mode.done) assert.equal(g.mode.status.goal, '6th of 6'); for (let k = 0; k < 600; k++) g.step(IDLE); for (const r of front) assert.ok(r.body.s.speed < 0.5, 'rolling on past the finish');
   }
 });
 

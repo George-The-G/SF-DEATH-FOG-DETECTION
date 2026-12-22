@@ -7,10 +7,11 @@ import { createHill, ms } from './hill.js';
 
 export const meta = { id: 'race', name: 'Race', blurb: 'Six skaters, one hill. Slide for boost, tuck in for a tow, and be first down.', kind: 'skater', needsRoute: true, order: 14, density: 1 };
 
-const RIVALS = 5, PRIZE = [10000, 6000, 4000, 2500, 1200, 0], RANKS = 'SABCDD'; // points and rank by place
+const RIVALS = 5, PRIZE = [10000, 6000, 4000, 2500, 1200, 500], RANKS = 'SABCDD'; // points and rank by place
 const PACE = [20, 18, 16.5, 15, 13.5];        // speed each rival is happy at on a clear street (m/s); the best starts at the front
 const LANES = [0.6, 1.8, -0.2, 1.2, 2.2];       // metres right of the middle: this is a street with traffic on it
 const EASE = [0.3, 0.36, 0.42, 0.5, 0.58], REACH = 90; // rivals 90 m ahead ease off by this share, so a slow skater still has someone to chase; those behind push up to 35% harder
+const WAIT = 22, SLOWEST = 4.5;                 // the last two never get much further ahead of you than this (m), but do not stop for you (m/s)
 export const ordinal = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 export function create(ctx) {
@@ -20,7 +21,8 @@ export function create(ctx) {
     pack(tick, ghost, go) {
       pack.step(tick, ghost, H.p.body.s, (r, k) => {
         const gap = clamp((r.s - H.s) / REACH, -1, 1); // + ahead of the player
-        r.want = !go || r.end ? 0 : PACE[k] * (1 - (gap > 0 ? EASE[k] : 0.35) * gap); r.lane = LANES[k]; r.slide = 0;
+        r.want = !go || r.end ? 0 : PACE[k] * (1 - (gap > 0 ? EASE[k] : 0.35) * gap); if (k > 2 && r.want && r.s - H.s > WAIT) r.want = clamp(H.p.body.s.speed + 1 - (r.s - H.s - WAIT) * 0.15, SLOWEST, r.want);
+        r.lane = LANES[k]; r.slide = 0;
         if (go && gap < -0.4) r.body.addBoost(0.0012);
       });
       for (const r of pack.riders) if (!r.end && route.length - r.s < 14) r.end = H.t; // same line as the player's
