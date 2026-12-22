@@ -6,6 +6,8 @@ import { VIEW_EX } from './scale.js';
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
 const MAX_CARS = 600, MAX_TREES = 500, MAX_WIRE = 5000, MAX_STRIPES = 1800;
 const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13;
+const CAR_OUT = 1.1; // m a parked car's middle stands past the road edge: clear of the kerb-side drift gates and of moving cars
+export const LAMP_OUT = 2.35; // m the lamp posts and pole wires stand past the road edge, behind the cars
 const PAINT = [0xd8d8dc, 0x23262e, 0x8a8f99, 0x8c2f2a, 0x2c4a73, 0x3f5e4b, 0xb09a6a, 0x5a5560];
 
 /** 0..1 from three whole numbers. */
@@ -23,13 +25,15 @@ export function dressEdge(world, e) {
     const k = side < 0 ? 0 : 1;
     for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
       if (hash(e, i, k) > 0.55) continue;
-      point(s, side * (half + 0.25), p); // half up on the kerb, as on a steep San Francisco block
-      if (own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
+      point(s, side * (half + CAR_OUT), p); // up on the sidewalk, as on many a steep San Francisco block
+      // not through a wall either: try the middle and near both bumpers
+      const walled = world.collide && [-1.6, 0, 1.6].some((d) => world.collide(p.x + p.tx * d, p.z + p.tz * d, 1.0, hit).hits);
+      if (!walled && own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
     }
     if (g.edgeClass[e] > 1) continue;
     for (let i = 0, s = s0 + 5; s <= s1; s += TREE_GAP, i++) {
       if (hash(e, i, k + 4) > 0.45) continue;
-      point(s, side * (half + 2.3), p);
+      point(s, side * (half + 2.55), p);
       if (!own(p.x, p.z, p.y)) continue;
       if (world.collide && world.collide(p.x, p.z, 1.2, hit).hits) continue;
       out.trees.push([p.x, p.y * VIEW_EX + 0.1, p.z, 0.75 + 0.55 * hash(e, i, k + 6)]);
@@ -44,11 +48,11 @@ export function dressEdge(world, e) {
       out.wires.push([p.x, p.y * VIEW_EX + h, p.z, ...m]); point(v, lat, p); out.wires.push([...m, p.x, p.y * VIEW_EX + h, p.z]);
     }
   };
-  const post = (hash(e, 0, 9) < 0.5 ? -1 : 1) * (half + 1.4);
+  const post = (hash(e, 0, 9) < 0.5 ? -1 : 1) * (half + LAMP_OUT);
   run(post, 8.4, 0.45, 24); run(post, 7.7, 0.55, 24);
   if (g.edgeClass[e] >= 2) { run(-1.6, 6.6, 0.08, 30); run(1.6, 6.6, 0.08, 30); }
   for (let i = 0, s = s0 + 9; s <= s1; s += 27, i++) {
-    point(s, -half - 1.4, p); point(s + (hash(e, i, 10) - 0.5) * 8, half + 1.4, q);
+    point(s, -half - LAMP_OUT, p); point(s + (hash(e, i, 10) - 0.5) * 8, half + LAMP_OUT, q);
     out.wires.push([p.x, p.y * VIEW_EX + 7.4, p.z, q.x, q.y * VIEW_EX + 7.4, q.z]);
   }
   // crosswalks where there is a stop sign (roads.js paints the signalled ones)
@@ -57,7 +61,9 @@ export function dressEdge(world, e) {
     const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3);
     for (let lat = -half + 0.5; lat + 0.55 <= half - 0.4; lat += 1.15) {
       const v = [];
-      for (const [s, l] of [[near, lat], [near, lat + 0.55], [far, lat + 0.55], [far, lat]]) { point(s, l, p); v.push(p.x, p.y * VIEW_EX + 0.035, p.z); }
+      const corners = [[near, lat], [near, lat + 0.55], [far, lat + 0.55], [far, lat]];
+      if (dir < 0) corners.reverse(); // the other end of the street runs the other way: keep every stripe facing up
+      for (const [s, l] of corners) { point(s, l, p); v.push(p.x, p.y * VIEW_EX + 0.035, p.z); }
       out.stripes.push(v);
     }
   }
