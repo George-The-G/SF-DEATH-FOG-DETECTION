@@ -27,7 +27,7 @@ export function createJunctions(net, seed) {
     /// They left. With a node, only if they are still counted there, so a late message cannot undo a newer one.
     vacate(who, node = -1) { const i = people.findIndex((q) => q.who === who); if (i < 0 || (node >= 0 && people[i].node !== node)) return; const old = people[i].node; people.splice(i, 1); relevel(old); },
     event(e) {
-      const p = e.payload || {}, who = p.player ?? e.from;
+      const p = e.payload || {}, who = e.from; // the sender as the relay stamped it, never a name in the message, so nobody can move someone else
       if (e.type === NET.OCCUPY) J.occupy(who, p.node); else if (e.type === NET.BLOCK_ON) J.occupy(who, p.node, true); else if (e.type === NET.VACATE) J.vacate(who, p.node ?? -1);
       else if (e.type === NET.BLOCK_OFF) { const q = people.find((k) => k.who === who); if (q && (p.node === undefined || q.node === p.node)) { q.mode = OCCUPIED; relevel(q.node); } }
     },
