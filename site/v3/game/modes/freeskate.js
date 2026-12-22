@@ -9,7 +9,7 @@ export function create(ctx) {
     body: p.body, score: p.score, actors: [], done: false, result: null, status,
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); },
     step(tick, input) {
-      p.step(tick, input); fillStatus(status, p);
+      p.step(tick, input, tick < 300); fillStatus(status, p);
     },
     save: p.save, load: p.load, hash: p.hash,
   };
