@@ -62,6 +62,14 @@ test('pulling up to a stop close behind the next one does not miss it', () => {
   }
 });
 
+test('a parked or runaway bus still reaches the finish panel', () => {
+  for (const thr of [0, 127]) {
+    const g = newGame(), due = g.mode.stops[9].t; let k = 0;
+    while (!g.mode.done && k < 60 * (due + 90)) { g.step({ steer: 0, thr, btn: 0 }); g.takeEvents(); k++; }
+    assert.ok(g.mode.done, `thr ${thr}`); assert.equal(g.mode.result.rank, 'D');
+  }
+});
+
 test('two devices agree, and a saved trip carries on the same', () => {
   const run = (g, ins, n) => { const d = driver(sf.graph); for (let k = 0; k < n; k++) { const i = d(g); ins.push({ ...i }); g.step(i); } };
   const a = newGame(), ins = []; run(a, ins, 2400);
