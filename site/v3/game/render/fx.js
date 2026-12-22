@@ -9,7 +9,7 @@ export const WISPS = { low: 14, med: 32, high: 60 };
 const AREA = 140, SPARKS = 240;
 export const BANK_PUFFS = { low: 12, med: 18, high: 26 };
 const BANKS_DRAWN = 3, BANK_REACH = 420, ROLL = 70, STEP = 10; // nearest banks drawn, how far (m), length a puff rolls (m), route sampling (m)
-const TITLE_FOG = 0.55, START_FOG = 0.5, END_FOG = 0.7, BANK_FOG = 0.18, MAX_FOG = 0.82; // the gates, about 65 m apart, stay clear at MAX_FOG
+const TITLE_FOG = 0.55, START_FOG = 0.48, END_FOG = 0.62, BANK_FOG = 0.22, MAX_FOG = 0.76; // the gates, about 65 m apart, stay clear at MAX_FOG
 
 /**
  * Where the banks sit on a route, as distances along it: on the crests (where the street bends down most), a few hundred metres apart,
@@ -93,7 +93,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
   const bankMax = BANKS_DRAWN * BANK_PUFFS.high, bankGeo = new THREE.PlaneGeometry(2, 2), bankAlpha = new THREE.InstancedBufferAttribute(new Float32Array(bankMax), 1);
   bankGeo.setAttribute('aAlpha', bankAlpha);
   const bankUni = { uColor: { value: new THREE.Color(0.5, 0.5, 0.55) }, uAmt: { value: 0.3 } };
-  const bankMat = new THREE.ShaderMaterial({ uniforms: bankUni, vertexShader: WISP_VS.replace('smoothstep(3., 16., -c.z)', 'smoothstep(10., 45., -c.z)'), fragmentShader: BANK_FS, transparent: true, depthWrite: false });
+  const bankMat = new THREE.ShaderMaterial({ uniforms: bankUni, vertexShader: WISP_VS.replace('smoothstep(3., 16., -c.z)', 'smoothstep(6., 28., -c.z)'), fragmentShader: BANK_FS, transparent: true, depthWrite: false });
   const bankMesh = new THREE.InstancedMesh(bankGeo, bankMat, bankMax);
   bankMesh.frustumCulled = false; bankMesh.renderOrder = 19; bankMesh.count = 0; scene.add(bankMesh);
   const puffs = [];
@@ -156,8 +156,8 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
       uni.uAmt.value = 0.3 * fog;
-      if (color) { uni.uColor.value.copy(color).convertLinearToSRGB(); bankUni.uColor.value.copy(uni.uColor.value).multiplyScalar(1.75); uni.uColor.value.multiplyScalar(1.3); }
-      bankUni.uAmt.value = 0.4 + 0.35 * fog;
+      if (color) { uni.uColor.value.copy(color).convertLinearToSRGB(); bankUni.uColor.value.copy(uni.uColor.value).multiplyScalar(2.1); uni.uColor.value.multiplyScalar(1.3); }
+      bankUni.uAmt.value = 0.55 + 0.4 * fog;
       wisps.visible = fog > 0.03; wisps.count = count;
       if (wisps.visible) {
         for (let i = 0; i < count; i++) {

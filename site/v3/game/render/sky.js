@@ -20,8 +20,8 @@ export function lightFor(sunEl, fog) {
   };
 }
 
-/** Exp2 fog density: clear air still ends the world at the draw distance; fog 1 leaves about 100 m of street. */
-export function fogDensity(fog, drawDistance) { return 1.7 / drawDistance + fog * fog * (2.4 / 180); }
+/** Exp2 fog density: clear air still ends the world at the draw distance; fog 1 leaves about 70 m of street. */
+export function fogDensity(fog, drawDistance) { return 1.7 / drawDistance + fog * fog * (3.7 / 180); }
 
 /** Share of windows lit at a local minute of the day (busiest after dusk, quiet in the small hours). */
 export function litFraction(minute) {
