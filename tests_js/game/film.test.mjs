@@ -50,7 +50,7 @@ test('finds talent late at night, and when the skaters do not follow the chosen 
   }
 });
 test('a parked car scores next to nothing', () => {
-  const g = make(routes[0].id), r = run(g, () => ({ steer: 0, thr: -127, btn: 0 }));
+  const g = make(routes[0].id), r = run(g, () => ({ steer: 0, thr: 0, btn: 0 }));
   const busy = run(make(routes[0].id), chase);
   assert.ok(r.score < busy.score / 3, `${r.score} vs ${busy.score}`);
 });

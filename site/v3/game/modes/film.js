@@ -15,7 +15,7 @@ const GRACE = 1.5 * TICK_HZ, LOST = 4 * TICK_HZ, TOO_FAR = 45;       // a take s
 const BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, MULT_MAX = 5, SCENE = 2000;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
 const BUMP_A = 2.6, BUMP_B = 1.3;     // the car's half length and width, plus a little for the skater
 const RANKS = [[220000, 'S'], [140000, 'A'], [70000, 'B'], [25000, 'C'], [0, 'D']];
-const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
+const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
   let crashed = false; // set by the body's own events while it steps
@@ -97,15 +97,17 @@ export function create(ctx) {
   }
   const SHOTS = ['', 'DRIFT SHOT', 'SIDE SHOT', 'CLOSE UP', 'ACTION CAM', 'ROLLING'];
 
+  /* brake while rolling forwards, then leave the pedals alone: held back, a car reverses */
+  const idle = () => (p.body.s.along > 0.5 ? BRAKE : STILL);
   const m = {
     body: p.body, score: p.score, actors: [], gates: mark, lens, done: false, result: null, status,
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); sub = pick(0); if (sub >= 0) follow(0); fill(0); },
     step(tick, input) {
       now = tick;
-      if (m.done) { p.step(tick, IDLE); fill(tick); return; }
+      if (m.done) { p.step(tick, idle()); fill(tick); return; }
       const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn;
       if (t < 0) { // count in: ride along behind the skater until "action"
-        p.step(tick, IDLE, true); t++;
+        p.step(tick, idle(), true); t++;
         if (sub >= 0 && npcState(tick) !== NPC.SKATE) sub = -1;
         if (sub < 0) sub = pick(tick);
         if (sub >= 0) follow(tick);
@@ -117,7 +119,7 @@ export function create(ctx) {
       if (sub < 0) { const i = pick(tick); if (i >= 0) cutTo(i, tick); }
       else if (reset || away > LOST) { wrap(!!reset); cutTo(sub, tick); }
       if (ghost > 0) ghost--;
-      if (cut > 0) { cut--; p.step(tick, IDLE, true); if (sub >= 0) follow(tick); framed = false; }
+      if (cut > 0) { cut--; p.step(tick, idle(), true); if (sub >= 0) follow(tick); framed = false; }
       else {
         inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN;
         crashed = false; p.step(tick, inp, ghost > 0);
