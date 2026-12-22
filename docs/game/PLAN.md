@@ -23,7 +23,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | landed | tests |
 | Open world: own skater, modes as activities, stars, bus back up | landed | tests, scripted browser run at phone and desktop size |
-| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back (still two 3D scenes) | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
+| Game inside the weather app: living city from above, six runs as levels, zoom to the street and back (two 3D scenes until PR 97 merges) | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
 | Warnings before flat and uphill stretches | landed | tests |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
@@ -44,12 +44,12 @@ Checked for this update: of 263 tests (game and viewer), 246 pass, none fail and
 
 George tried the joined page on 2026-12-22: closer to what he wants, but the game and the weather app still feel like two things. Two pieces of work follow, with the threads "Join the game and weather app" and "Build open world with activities".
 
-**One 3D world.** The game plays in the app's own map, with the game's level of detail brought into it. Done when:
+**One 3D world.** The game plays in the app's own map, with the game's level of detail brought into it. First version in PR 97, in review; it includes PR 95 (water, roofs, night lights) and PR 96. Next is the look from above. Done when:
 
 1. Going down to the street and back up shows no swap: the same buildings, hills, streets, light and fog, with detail added as you get closer.
 2. All six runs and free roam use that one world.
 3. Without street life, the weather app looks, loads and works as before.
-4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work.
+4. Phone memory is measured again, against 102 MB for the weather alone and 216 MB on the street before this work. In a headless browser PR 97 measures 92 MB and 204 MB; a phone is still to be tried.
 
 **Getting to activities.** You find them on the map and on the street, and travel there. First version in PR 96, in review. Done when:
 

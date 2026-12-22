@@ -36,7 +36,7 @@ Both stay as they are **(G)**: they follow the real runs, the player sees the cl
 - **You reach activities by travelling to them.** The map shows where they are, and you skate or ride there. One button that lists every mode is fine as a shortcut, but it is not how the game is meant to be played.
 - No second set of controls for something the app already has. The runs are already listed at the top of the app, so the game must not add another menu for them.
 
-**Today** this is not true yet: the street is a separate 3D scene built from the game's own data, swapped in when you land, and the game brings its own run cards.
+The first version is in PR 97, in review: one scene and one camera from bird's eye to street, on all six runs, with the app's own list of runs. How it works is in CONTRACTS.md section 12. The look from above is being worked on next. Until PR 97 merges, the side branch still swaps in a separate 3D scene when you land.
 
 ## 2. Vision
 
@@ -93,7 +93,7 @@ Built in PR 96, in review. These choices are ours **(us)**:
 
 The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
 
-- The weather app is the one page, but the map and the street are still two 3D scenes. Making them one is the current work (section 1). Game code loads only when you tap **Street life**.
+- The weather app is the one page, and with PR 97 the map and the street are one 3D scene (section 1). Game code loads only when you tap **Street life**.
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 - The street has the wetness, fog and clock time that the app is showing.
@@ -170,8 +170,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
-| One 3D world for the map and the street | being built; today they are two scenes |
-| Finding your way to activities by travelling | being built; today they are lights near where you land, and cards on the map |
+| One 3D world for the map and the street | first version in review (PR 97) |
+| Finding your way to activities by travelling | first version in review (PR 96) |
 | Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | NPC skaters around the city | on the six levels only |
