@@ -80,7 +80,7 @@ function boxes(THREE, list) {
 }
 
 function carGeometry(THREE) {
-  const body = [1, 1, 1], glass = [0.12, 0.14, 0.18], tyre = [0.03, 0.03, 0.035], list = [[4.3, 0.62, 1.8, 0, 0.64, 0, body], [2.2, 0.52, 1.68, -0.25, 1.21, 0, glass], [1.9, 0.08, 1.6, -0.3, 1.5, 0, body]];
+  const body = [1, 1, 1], glass = [0.12, 0.14, 0.18], tyre = [0.03, 0.03, 0.035], list = [[4.3, 0.76, 1.8, 0, 0.56, 0, body], [2.2, 0.5, 1.68, -0.25, 1.19, 0, glass], [1.9, 0.08, 1.6, -0.3, 1.48, 0, body]];
   for (const x of [-1.4, 1.4]) for (const z of [-0.82, 0.82]) list.push([0.66, 0.62, 0.24, x, 0.31, z, tyre]);
   for (const z of [-0.6, 0.6]) list.push([0.05, 0.16, 0.34, -2.16, 0.76, z, [0.9, 0.06, 0.04]]);
   return boxes(THREE, list);
