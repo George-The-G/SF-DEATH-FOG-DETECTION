@@ -1,5 +1,6 @@
 /* City look for the game (P1-D): terrain, buildings with lit windows, street lamps. Render only: nothing here feeds the simulation.
-   Cost design: terrain = one coarse city mesh (terrain.glb) with a hole, plus small fine chunks around the player that bed the roads in;
+   Cost design: terrain = one coarse city mesh with a hole, plus small fine chunks around the player, both drawn from world.terrain
+   (without it, from data/terrain.glb with the roads bedded in here);
    buildings = one instanced mesh per 250 m tile, built when first needed, small ones dropped beyond the detail distance;
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
@@ -119,12 +120,28 @@ export function lampPosts(graph) {
       const sl = graph.ps[p + 1] - graph.ps[p] || 1, t = (s - graph.ps[p]) / sl;
       const tx = (graph.px[p + 1] - graph.px[p]) / sl, tz = (graph.pz[p + 1] - graph.pz[p]) / sl, off = (graph.edgeHalfW[e] + 0.6) * side;
       out.push({
+        e, s, lat: off,
         x: graph.px[p] + t * (graph.px[p + 1] - graph.px[p]) - tz * off, z: graph.pz[p] + t * (graph.pz[p + 1] - graph.pz[p]) + tx * off,
         y: graph.py[p] + t * (graph.py[p + 1] - graph.py[p]), tx, tz, grade: (graph.py[p + 1] - graph.py[p]) / sl, side, half: graph.edgeHalfW[e],
       });
     }
   }
   return out;
+}
+
+/** A mesh of the ground over a terrain grid at `step` metres, each vertex the lowest height around it so streets far off stay on top. */
+export function sampleGround(t, at, step) {
+  const nx = Math.ceil((t.nx - 1) * t.cell / step) + 1, nz = Math.ceil((t.nz - 1) * t.cell / step) + 1, r = step / 3;
+  const position = new Float32Array(nx * nz * 3), index = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = t.x0 + i * step, z = t.z0 + j * step;
+    position[k++] = x; position[k++] = Math.min(at(x, z), at(x - r, z), at(x + r, z), at(x, z - r), at(x, z + r)); position[k++] = z;
+  }
+  for (let j = 0, k = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const v = j * nx + i;
+    index.set([v, v + nx, v + 1, v + 1, v + nx, v + nx + 1], k); k += 6;
+  }
+  return { position, index };
 }
 
 // @sec: shaders
@@ -226,7 +243,7 @@ const GND_FS = `#include <common>
     vec3 n = normalize(vN); if (n.y < 0.) n = -n;
     float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
     float h = vW.y / ${VIEW_EX.toFixed(1)};
-    vec3 base = mix(vec3(.055, .085, .06), vec3(.11, .12, .09), speck);        // yards and parks
+    vec3 base = mix(vec3(.12, .135, .12), vec3(.19, .19, .175), speck);       // yards, lots and parks: near the pavement's tone, so its edge is a step, not a hole
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
     base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
@@ -275,10 +292,11 @@ const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Er
  */
 export function createCity(opts) {
   const { assets = {}, base = './' } = opts;
+  const pressed = opts.world && opts.world.terrain && opts.world.terrain.at; // then terrain.glb is not needed (2.8 MB)
   let city = null, gone = false, quality = opts.quality || 'med';
   const ready = Promise.all([
     assets.buildings || get(base + 'data/buildings.bin'),
-    assets.terrain || get(base + 'data/terrain.glb'),
+    pressed ? null : assets.terrain || get(base + 'data/terrain.glb'),
   ]).then(([buildings, terrain]) => { if (!gone) city = buildCity({ ...opts, quality, assets: { buildings, terrain } }); });
   return {
     ready,
@@ -292,14 +310,13 @@ export function createCity(opts) {
 function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med' }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
-  const terr = parseGlb(assets.terrain);
-  const coarse = gridHeight(terr.position, 60), surf = {};
+  const surf = {};
   // the world's own surface where there is one, so the drawn ground is the ground the rider is on
   // loadWorld's terrain is already pressed under the road surface (and roads.js draws pavement and kerbs), so it is drawn as it is
   const pressed = world && world.terrain && world.terrain.at ? world.terrain : null;
-  const inside = (x, z) => !(x < pressed.x0 || z < pressed.z0 || x > pressed.x0 + (pressed.nx - 1) * pressed.cell || z > pressed.z0 + (pressed.nz - 1) * pressed.cell);
-  // outside its grid (it may cover one district only) the coarse city mesh's heights take over
-  const hAt = pressed ? (x, z) => { const y = inside(x, z) ? pressed.at(x, z) : NaN; return Number.isFinite(y) ? y : coarse(x, z); }
+  const terr = pressed ? null : parseGlb(assets.terrain), coarse = pressed ? () => 0 : gridHeight(terr.position, 60);
+  // at() answers beyond its own grid too (the city-wide grid); past the edge of that it says NaN: the sea
+  const hAt = pressed ? (x, z) => { const y = pressed.at(x, z); return Number.isFinite(y) ? y : coarse(x, z); }
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
   const data = parseBuildings(assets.buildings);
@@ -322,9 +339,9 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
 
   // @sec: far terrain
   {
-    const g = new THREE.BufferGeometry(), p = terr.position.slice();
-    for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - 1.5) * VIEW_EX; // a little low: it must not cover roads far away
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(terr.index, 1));
+    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60) : { position: terr.position.slice(), index: terr.index };
+    for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
     g.computeVertexNormals();
     const far = new THREE.Mesh(g, farMat); far.name = 'terrain-far'; group.add(far);
@@ -391,13 +408,20 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const tint = (id, h) => col.setHex(PALETTE[((id * 2654435761) >>> 16) % PALETTE.length]).multiplyScalar(0.55 + 0.25 * Math.min(1, h / 60));
   const seedOf = (id) => (((id * 2246822519) >>> 8) % 1000) / 1000;
 
+  // the stored base comes from a coarser ground than the one drawn: stand each building on the mean of the ground under its corners
+  const standing = (b) => {
+    if (!pressed) return b.base;
+    const c = Math.cos(b.a) / 2, s = Math.sin(b.a) / 2;
+    return (hAt(b.x + c * b.w + s * b.d, b.z - s * b.w + c * b.d) + hAt(b.x - c * b.w + s * b.d, b.z + s * b.w + c * b.d)
+      + hAt(b.x + c * b.w - s * b.d, b.z - s * b.w - c * b.d) + hAt(b.x - c * b.w - s * b.d, b.z + s * b.w - c * b.d)) / 4;
+  };
   function boxMesh(ids) {
     if (!ids.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', unit.pos); g.setAttribute('normal', unit.nor);
     const seed = new Float32Array(ids.length), im = new THREE.InstancedMesh(g, boxMat, ids.length);
     ids.forEach((k, n) => {
       const b = data.box(k);
-      dummy.position.set(b.x, (b.base - SINK) * VIEW_EX, b.z); dummy.rotation.set(0, b.a, 0); dummy.scale.set(b.w, (b.h + SINK) * VIEW_EX, b.d);
+      dummy.position.set(b.x, (standing(b) - SINK) * VIEW_EX, b.z); dummy.rotation.set(0, b.a, 0); dummy.scale.set(b.w, (b.h + SINK) * VIEW_EX, b.d);
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(k, b.h)); seed[n] = seedOf(k);
     });
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
@@ -408,7 +432,8 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     if (!polys.length) return null;
     const P = [], N = [], C = [], S = [], U = [], T = [];
     for (const poly of polys) {
-      const c = tint(poly.id, poly.h).clone(), seed = seedOf(poly.id), y0 = (poly.base - SINK) * VIEW_EX, y1 = (poly.base + poly.h) * VIEW_EX;
+      const base = pressed ? poly.ring.reduce((sum, [x, z]) => sum + hAt(x, z), 0) / poly.ring.length : poly.base;
+      const c = tint(poly.id, poly.h).clone(), seed = seedOf(poly.id), y0 = (base - SINK) * VIEW_EX, y1 = (base + poly.h) * VIEW_EX;
       const vert = (x, y, z, nx, ny, nz, u, v) => { P.push(x, y, z); N.push(nx, ny, nz); C.push(c.r, c.g, c.b); S.push(seed); U.push(u, v); T.push(poly.h); };
       let run = seed * 17;
       for (let i = 0; i < poly.ring.length; i++) {
@@ -462,13 +487,22 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const pools = new THREE.InstancedMesh(poolGeo, poolMat, MAX_LAMPS);
   for (const m of [poles, halos, pools]) { m.count = 0; m.frustumCulled = false; group.add(m); }
   halos.renderOrder = pools.renderOrder = 5;
+  /** A post whose spot is some other street's asphalt (junctions, slip roads) is left out; its height comes from its own street. */
+  function standsClear(p) {
+    if (p.ok === undefined) {
+      p.ok = true;
+      if (world && world.surface) { world.surface(p.x, p.z, 0, 0, surf); p.ok = !surf.onRoad; }
+      if (world && world.road && world.road.along) p.y = world.road.along(p.e, p.s, p.lat, {}).y;
+    }
+    return p.ok;
+  }
   let lampX = Infinity, lampZ = Infinity;
   const fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), mat4 = new THREE.Matrix4();
   function updateLamps(x, z) {
     if (Math.abs(x - lampX) + Math.abs(z - lampZ) < 40) return;
     lampX = x; lampZ = z;
     const near = [], R = Q.detail * Q.detail;
-    for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < R) near.push([d, p]); }
+    for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < R && standsClear(p)) near.push([d, p]); }
     near.sort((a, b) => a[0] - b[0]);
     const n = Math.min(Q.lamps, near.length);
     for (let i = 0; i < n; i++) {
@@ -478,7 +512,8 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       // light pool: on the road under the head, tilted with the grade
       fwd.set(p.tx, p.grade * VIEW_EX, p.tz).normalize(); side.set(-p.tz, 0, p.tx); up.crossVectors(side, fwd).normalize();
       const inX = p.tz * p.side * Math.min(p.half, 3), inZ = -p.tx * p.side * Math.min(p.half, 3), R2 = Math.max(6, p.half * 1.8);
-      mat4.makeBasis(fwd.multiplyScalar(R2), up, side.multiplyScalar(Math.min(R2, p.half + 1))).setPosition(p.x + inX, y + 0.06, p.z + inZ);
+      // 0.26 clears the sidewalk, drawn 0.11 m (x VIEW_EX) above the street
+      mat4.makeBasis(fwd.multiplyScalar(R2), up, side.multiplyScalar(Math.min(R2, p.half + 1))).setPosition(p.x + inX, y + 0.26, p.z + inZ);
       pools.setMatrixAt(i, mat4);
     }
     for (const m of [poles, halos, pools]) { m.count = n; m.instanceMatrix.needsUpdate = true; }

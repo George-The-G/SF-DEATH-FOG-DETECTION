@@ -77,7 +77,7 @@ world.graph                      // the graph below; render/city.js places stree
 world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
 ```
 
-- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: drawing uses `data/terrain.glb` outside it.
+- `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
