@@ -12,7 +12,7 @@ node tools/game/playtest/browser.mjs              # the real page, desktop and p
 node tools/game/playtest/browser.mjs --route all --size phone --clip 10:12   # every route, plus a 12 s video from second 10
 ```
 
-`feel.mjs --game <dir>/site/v3/game` and `browser.mjs --site <dir>/site/v3` test another checkout. The browser run needs Playwright and ffmpeg, and takes three.js from npm once because the page loads it from a CDN. It writes contact sheets, `report.json` and clips to a temporary folder (`--out` to change), and exits with 1 when the page fails to start, a control does not reach the game, a run does not finish or the console has an error.
+`feel.mjs --game <dir>/site/v3/game` and `browser.mjs --site <dir>/site/v3` test another checkout. The browser run needs Playwright and ffmpeg, and takes three.js from npm once because the page loads it from a CDN. It writes contact sheets, `report.json` and clips to a temporary folder (`--out` to change), and exits with 1 when the page fails to start, a control does not reach the game, a run does not finish, the finish panel does not open, the skater is hidden in a picture or the console has an error.
 
 ## The scripted riders
 

@@ -51,6 +51,17 @@ async function installRider({ rider }) {
     advance(n) { const t0 = performance.now(); let k = 0; for (; k < n && !G.result; k++) one(); return { ticks: k, ms: performance.now() - t0, done: !!G.result, progress: bot.progress / path.length }; },
     /* ride n ticks moving the camera but not drawing, then draw once */
     view(n) { G.renderer.render = () => {}; try { for (let i = 0; i < n && !G.result; i++) { one(); G.render(); } } finally { G.renderer.render = real; } G.render(); const i = G.renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures }; },
+    /* is the skater on screen, or behind the street, a wall or a hill? Draw with and without people and compare the pixels around the skater. */
+    seen() {
+      const c = G.renderer.domElement, s = G.body.s, p = G.camera.position.clone().set(s.x, s.y * 1.5 + (s.air || 0) * 1.25 + 1, s.z).project(G.camera), W = 80, hidden = []; // 1.5, 1.25: render/scale.js
+      const cv = Object.assign(document.createElement('canvas'), { width: W, height: W }), g = cv.getContext('2d', { willReadFrequently: true });
+      const grab = () => { G.render(); g.drawImage(c, (p.x + 1) / 2 * c.width - W / 2, (1 - p.y) / 2 * c.height - W / 2, W, W, 0, 0, W, W); return g.getImageData(0, 0, W, W).data; };
+      const a = grab(); G.scene.traverse((m) => { if (m.isInstancedMesh && m.count) { hidden.push([m, m.count]); m.count = 0; } });
+      for (const [m] of hidden) { Object.defineProperty(m, 'count', { configurable: true, get: () => 0, set() {} }); }
+      const b = grab(); for (const [m, n] of hidden) { delete m.count; m.count = n; } G.render();
+      let d = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) d++;
+      return d / (W * W);
+    },
     report() {
       const s = M.summarize(T, { events: G.events, score: G.result ? G.result.score : G.status.score, finished: !!G.result });
       return { ...s, routeLength: path.length, progress: bot.progress / path.length, result: G.result, seamList: M.seams(T).slice(0, 12), driftList: M.drifts(T).slice(0, 40), hash: G.log().hash, falls3: T.map((p, i) => (p.state === 4 && T[i - 1]?.state !== 4 ? [Math.round(p.x), Math.round(p.z), +(i / 60).toFixed(1)] : null)).filter(Boolean).slice(0, 20) };
@@ -105,16 +116,19 @@ async function session(browser, origin, size) {
   for (const id of ids) {
     await page.evaluate((routeId) => window.__game.start({ modeId: 'run', routeId, seed: 7 }), id);
     await page.evaluate(installRider, { rider: riderName });
-    const files = [], draws = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
-    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); };
+    const files = [], draws = [], lost = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
+    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); const seen = await page.evaluate(() => window.__ride.seen()); if (seen < 0.01) lost.push(files.length); };
     while (!done && ticks < 60 * 300) {
       const a = await page.evaluate((n) => window.__ride.advance(n), 60); ms += a.ms; ticks += a.ticks; done = a.done;
       if (!done && files.length < nShots && a.progress >= next && ticks > 200) { await shoot(); next = files.length / nShots; }
       if (clip && !clip.done && ticks / 60 >= clip[0]) { clip.done = true; await film(page, id, size, clip[1]); }
     }
+    /* the finish panel opens a second after the line; it has thrown before, so require it */
+    const panel = await page.evaluate(() => { try { window.__game.stepTicks(90); } catch (e) { return String(e); } const el = document.querySelector('.df-menu'); return el && !el.hidden && el.dataset.screen === 'finish' ? 'ok' : 'did not open'; });
+    if (done) await page.screenshot({ path: join(out, `${size}-finish.jpg`), type: 'jpeg', quality: 70 });
     const rep = await page.evaluate(() => window.__ride.report());
     if (files.length) sheet(files, join(out, `${size}-${id}-sheet.jpg`));
-    S.rides.push({ route: id, rider: riderName, ...rep, tickMs: ms / Math.max(1, ticks), maxCalls: Math.max(0, ...draws.map((d) => d.calls)), maxTriangles: Math.max(0, ...draws.map((d) => d.triangles)), draws });
+    S.rides.push({ route: id, rider: riderName, panel, lost, ...rep, tickMs: ms / Math.max(1, ticks), maxCalls: Math.max(0, ...draws.map((d) => d.calls)), maxTriangles: Math.max(0, ...draws.map((d) => d.triangles)), draws });
   }
   await ctx.close(); return S;
 }
@@ -137,7 +151,7 @@ try {
     if (S.fail !== undefined) { console.log(`${size}: DID NOT START: ${S.fail}`); bad = true; } else {
       const c = S.controls; console.log(`${size}: started in ${f(S.bootSecs)} s, ${f(S.loadMB)} MB, menu start ${S.menuStarts ? 'ok' : 'FAILED'}, controls ${c.ok ? 'ok' : 'FAILED ' + JSON.stringify(c)}; stand-ins: ${Object.entries(S.parts).filter((p) => p[1] !== 'real').map((p) => p[0]).join(' ') || 'none'}`);
       bad ||= !S.menuStarts || !c.ok;
-      for (const r of S.rides) { console.log(`  ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles`); bad ||= !r.finished; }
+      for (const r of S.rides) { console.log(`  ${r.route} (${r.rider}): ${r.finished ? 'finished' : `STOPPED at ${f(r.progress * 100, 0)}%`} ${f(r.secs)} s, mean ${f(r.meanSpeed)} top ${f(r.topSpeed)} m/s, falls ${r.falls}, drifts ${r.drifts} (${f(r.driftSecs)} s, peak ${f(r.driftPeak, 0)} deg, kept ${f(r.driftKept, 2)}), walls ${r.wallHits}, off road ${f(r.offRoad * 100, 0)}%, seams ${r.seams}, score ${f(r.score, 0)}; tick ${f(r.tickMs, 2)} ms, up to ${r.maxCalls} draws, ${f(r.maxTriangles / 1000, 0)}k triangles; finish panel ${r.panel}${r.lost.length ? `; SKATER HIDDEN in picture ${r.lost.join(', ')}` : ''}`); bad ||= !r.finished || r.panel !== 'ok' || r.lost.length > 0; }
     }
     for (const e of [...new Set(S.errors)].slice(0, 10)) console.log('  error:', e); bad ||= S.errors.length > 0;
   }
