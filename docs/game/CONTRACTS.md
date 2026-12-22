@@ -358,10 +358,23 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
 
 - `guide.js` is everything you read and tap from above: the bar (Drop in, All modes, off), the pins and the card of a tapped pin. It has no list of runs: the app's route picker is the only place to choose one, and Drop in lands at the top of the chosen run, or in the middle of the map with none. All modes starts a mode at once on that run, as a shortcut for testing. A pin offers Guide me there, from where your skater was left, or Drop in here.
-- `join.js` runs the rest: taps on the map, the way down and back. `app.js` hands it frames while `CL.street` is true. Both scenes share the viewer's renderer and only one is drawn at a time.
+- `join.js` runs the rest: taps on the map, the way down and back. `app.js` hands it the camera (`CL.frame(ts)`) while `CL.holds` is true, then draws as always. `CL.street` is true only while you play.
 - The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
 - Every way down but All modes is `start({ modeId: 'roam', route, goal? })`: you land as your own skater and travel to what you want to do. Pins come from `game/world/activities.js`, one pin per `place`.
 - Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
 - `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
 - `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.
-- `above.js`: traffic, buses and skaters in the viewer's scene. `arrive.js`: the camera between the two.
+- `above.js`: traffic, buses and skaters seen from above. `arrive.js`: the camera's way down and up.
+
+### One world
+
+There is one scene, one camera and one set of buildings and ground: the map's. The game never makes its own. It is handed the map's `scene` and `camera`, and its sky, city and streets are stood in for by `oneworld.js`, which adds to the map what you see from close by:
+
+- **Buildings** keep the map's instances and boxes and get the game's walls, windows and night lights. Each shader holds the look from above and the look from the street, and `uMap` mixes the two by camera height (1 from above, 0 on the street). To improve how the city looks, change these shaders; do not add a second model.
+- **Ground**: the map's own terrain, pressed down under the street surface where there is one.
+- **Streets**, kerbs, lamps, trees and parked cars (`game/render/roads.js`) are built around the point you look at once the camera is lower than about 1500 m, a little each frame. The map's coloured wetness ribbons have a hole there, only as wide as the streets built so far. On the street there are no ribbons.
+- **Fog**: the map's volume fog fades into the street's distance fog on the way down (`fog.setMix`). It reads the same fog data.
+- **People and vehicles** are one set of models (`entities.js`), from above and on the street.
+- `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.
+
+Nothing here is fetched until Street life is on. With it off, the map draws as it did before.
