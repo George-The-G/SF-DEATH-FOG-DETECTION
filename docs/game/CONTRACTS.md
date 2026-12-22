@@ -68,10 +68,12 @@ Two devices with the same session and the same ordered events produce the same t
 
 ```js
 const world = createWorld({ graph, terrain, walls, wet })
-world.surface(x, z, hx, hz, out) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
-world.collide(x, z, r, out)      // out: { x, z, nx, nz, hits, wedged }
+world.surface(x, z, hx, hz, out, yHint) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
+world.collide(x, z, r, out, y)   // out: { x, z, nx, nz, hits, wedged }; y is optional: buildings starting 3 m above it are passed under
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
+world.setWet({ data, frames, cols, stepMin }) // wetness file, day0.u8 layout; world.minute = minute used for out.wet, set it each tick
+world.along(edge, s, lat, out)   // { x, y, z, tx, tz, grade } on a street, lat to the right of A to B
 world.roofAt(x, z)               // top of the building there in true metres above sea level, or -Infinity; for the camera
 world.graph                      // the graph below; render/city.js places street lamps from it
 world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: ground pressed under the roads, true metres
@@ -81,6 +83,13 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
+- `yHint` (optional) is the body's current ground height. It picks the level where a bridge or tunnel crosses a street. Leave it out when placing.
+- `tx, tz` agree with `hx, hz` when given, `lat` is to the right of `tx, tz`, `grade` is along them (positive uphill), and `s` is always measured from `edgeA`.
+- The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m.
+- `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
+- `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
+- `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
+
 Graph (typed arrays, identical in browser and Node):
 
 ```js
@@ -88,12 +97,18 @@ graph = { nNodes, nEdges,
   nodeX, nodeY, nodeZ, nodeR, nodeCtl,            // nodeR = junction radius; ctl 0 none, 1 stop, 2 signal
   nodeOff, nodeEdge,                              // incident edges, counter-clockwise, CSR
   edgeA, edgeB, edgeLen, edgeHalfW, edgeClass,    // class 0 local .. 4 primary
-  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel
+  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel, 4 closed to cars
+  nodeArm,                                        // beside nodeEdge: how that street meets the junction: 0 free, 1 stops, 2 or 3 signal phase
+  nodeGroup,                                      // junctions that act as one (twin roadways); signals in a group switch together
   polyOff, px, py, pz, ps,                        // centre line, ps = distance along
   homeOff, homeS, homeSide, homeKind }            // home bases per edge, CSR: distance along, side -1/1, kind 0 residential 1 commercial
 ```
 
 **The centre line runs from node centre to node centre.** `px[polyOff[e]]` equals `nodeX[edgeA[e]]`, and the same at the far end, in all three axes. (Today's ROAD2 lines stop at the junction edge, which is the hole being fixed.)
+
+`flags & 4` streets can be skated but not driven: closed to cars, or a one-way trap at the map's edge. The rest is one network where every street can reach every other. Turning round is allowed where there is no other way out. Signals come from mapped signalled crosswalks, stops from street class.
+
+Rebuild with `DEATHFOG_DATA=<folder> python tools/game/build_roads.py` (about 35 s).
 
 ## 5. Input
 
