@@ -41,7 +41,7 @@ const FS_PAINT = `
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
   if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat));                                                   // gutter
-  if (hw < -1.5) col = vec3(.085, .088, .1) * (.9 + .2 * grain);                                                      // skirts and bridge sides
+  if (hw < -1.5) col = vec3(.22, .225, .235) * (.9 + .2 * grain);                                                      // skirts and bridge sides
   else if (hw < 0.) { float j = max(band(mod(vA.y, 1.5), 0., .04, wy), band(mod(lat, 1.5), 0., .04, wx)); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
   float wet = clamp(vWet, 0., 1.); col *= 1. - .42 * wet;
   diffuseColor.rgb = col;`;
@@ -56,7 +56,9 @@ function makeMaterial(THREE, uniforms) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = aWet; vW = position;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT).replace('#include <opaque_fragment>', FS_WET);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
+      .replace('#include <opaque_fragment>', FS_WET);
   };
   return m;
 }
@@ -136,30 +138,39 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
       }
       for (const [i, j] of [[0, 1], [1, 2], [3, 4]]) if (!flipSide) M.idx.push(v[i], v[j], v[i + 5], v[i + 5], v[j], v[j + 5]); else M.idx.push(v[i], v[i + 5], v[j], v[j], v[i + 5], v[j + 5]);
     };
+    /// Close the open end of a sidewalk.
+    const cap = (c, e, s) => {
+      const up = KERB * VIEW_EX, yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
+      const a = q(c[0], yi - SKIRT * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - SKIRT * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
+    };
     const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
     for (let e = T.first; e < T.first + T.count; e++) {
       const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, n = Math.max(1, Math.ceil(len / Q.step));
       if (g.edgeFlags[e] & 2) continue;
       for (const side of [-1, 1]) {
-        let last = null, ls = 0;
+        let last = null, ls = 0, on = false;
         for (let i = 0; i <= n; i++) {
           const s = len * i / n, w = bridge ? 0.8 : W;
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0]; road.along(e, s, side * (hw + w), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; }
           if (last) {
             const mx = (last[0] + c[0]) / 2, mz = (last[1] + c[1]) / 2, ox = (last[3] + c[3]) / 2, oz = (last[4] + c[4]) / 2, my = (last[2] + c[2]) / 2;
-            if (free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my)) strip(last, c, e, ls, s, side < 0);
+            if (free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my)) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) cap(last, e, ls); on = false; }
           }
           last = c; ls = s;
         }
+        if (on) cap(last, e, ls);
       }
     }
     for (const n of T.nodes) { // corners: a ring round the open sides of each junction
-      const x = g.nodeX[n], z = g.nodeZ[n], y = g.nodeY[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], K = 40; let last = null;
+      const x = g.nodeX[n], z = g.nodeZ[n], y = g.nodeY[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], K = 40; let last = null, on = false;
       if (g.edgeFlags[e] & 3) continue;
       for (let i = 0; i <= K; i++) {
         const t = i / K * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = g.nodeR[n], q = pads.open(n, c * r * 0.98, s * r * 0.98) ? [x + c * r, z + s * r, y + (gx * c + gz * s) * r, x + c * (r + W), z + s * (r + W), y + (gx * c + gz * s) * (r + W)] : null;
-        if (q && last) { const f = 0.12, mx = (last[0] + q[0]) / 2, mz = (last[1] + q[1]) / 2, ox = (last[3] + q[3]) / 2, oz = (last[4] + q[4]) / 2; if (free(mx + (ox - mx) * f, mz + (oz - mz) * f, q[2]) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, q[2])) strip(last, q, e, t * r, t * r + r * 6.283 / K, true); }
+        let made = false;
+        if (q && last) { const f = 0.12, mx = (last[0] + q[0]) / 2, mz = (last[1] + q[1]) / 2, ox = (last[3] + q[3]) / 2, oz = (last[4] + q[4]) / 2; if (free(mx + (ox - mx) * f, mz + (oz - mz) * f, q[2]) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, q[2])) { if (!on) cap(last, e, t * r); strip(last, q, e, t * r, t * r + r * 6.283 / K, true); made = true; } }
+        if (on && !made) cap(last, e, t * r);
+        on = made;
         last = q;
       }
     }
