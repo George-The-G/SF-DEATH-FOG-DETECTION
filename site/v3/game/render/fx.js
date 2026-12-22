@@ -59,8 +59,9 @@ export function createFx({ THREE, scene, quality = 'med' }) {
     setFog(v) { fog = Math.min(1, Math.max(0, v)); scene.userData.fogAmount = fog; },
     /** EV events from the player's body; s is its state (true metres). */
     event(type, a, b, s) {
-      if (s) rider = s;
-      if (type === EV.SLIDE_ON) spray = 1; else if (type === EV.SLIDE_OFF || type === EV.BAIL) spray = 0;
+      if (s) rider = { x: s.x, y: s.y, z: s.z, air: s.air }; // s is reused by the caller
+      if (type === EV.SLIDE_ON) spray = 1;
+      else if (type === EV.SLIDE_OFF || type === EV.BAIL || type === EV.RESPAWN || type === EV.START) spray = 0;
       if (!rider) return;
       const y = drawY(rider.y, rider.air) + 0.1;
       if (type === EV.LAND) api.burst('land', rider.x, y, rider.z);
@@ -70,7 +71,7 @@ export function createFx({ THREE, scene, quality = 'med' }) {
     /** focus: {x, y, z} of the rider in drawn space; dt seconds; wet 0..100 under the rider. */
     update(focus, dt, wetNow = wet) {
       wet = wetNow;
-      if (spray && rider) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', rider.x, drawY(rider.y) + 0.1, rider.z); } }
+      if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
       uni.uAmt.value = 0.22 * fog; if (color) uni.uColor.value.copy(color).convertLinearToSRGB().multiplyScalar(1.25);
       wisps.visible = fog > 0.03; wisps.count = count;

@@ -297,7 +297,9 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   // the world's own surface where there is one, so the drawn ground is the ground the rider is on
   // loadWorld's terrain is already pressed under the road surface (and roads.js draws pavement and kerbs), so it is drawn as it is
   const pressed = world && world.terrain && world.terrain.at ? world.terrain : null;
-  const hAt = pressed ? (x, z) => pressed.at(x, z)
+  const inside = (x, z) => !(x < pressed.x0 || z < pressed.z0 || x > pressed.x0 + (pressed.nx - 1) * pressed.cell || z > pressed.z0 + (pressed.nz - 1) * pressed.cell);
+  // outside its grid (it may cover one district only) the coarse city mesh's heights take over
+  const hAt = pressed ? (x, z) => { const y = inside(x, z) ? pressed.at(x, z) : NaN; return Number.isFinite(y) ? y : coarse(x, z); }
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
   const data = parseBuildings(assets.buildings);
@@ -330,13 +332,15 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
 
   // @sec: near terrain chunks
   const chunks = new Map(); // key -> mesh
+  // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
+  const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
   function buildChunk(i, j) {
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
-    const cell = pressed ? pressed.cell : Q.cell, n = Math.round(CHUNK / cell), m = n + 1, reach = cell * 1.45;
+    const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
     const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
     const pos = new Float32Array(m * m * 3 + m * 4 * 3), road = new Float32Array(m * m + m * 4), idx = [];
     for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
-      const x = ox + i * CHUNK + a * cell, z = oz + j * CHUNK + b * cell, v = b * m + a;
+      const x = ox + i * size + a * cell, z = oz + j * size + b * cell, v = b * m + a;
       if (pressed) { rq.edge = 99; rq.bed = null; } else nearRoad(x, z, reach, rq);
       const y = rq.bed === null ? hAt(x, z) : rq.bed - BED;
       pos[v * 3] = x; pos[v * 3 + 1] = y * VIEW_EX; pos[v * 3 + 2] = z; road[v] = rq.edge;
@@ -359,7 +363,8 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   }
   let chunkAt = null;
   function updateChunks(x, z) {
-    const ci = Math.floor(x / CHUNK), cj = Math.floor(z / CHUNK), key = ci + ':' + cj;
+    const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
+    const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
     if (key === chunkAt) return;
     chunkAt = key;
     const want = new Set();
@@ -368,8 +373,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
     }
     for (const [k, mesh] of chunks) if (!want.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
-    const ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
-    farHole.value.set(ox + (ci - Q.ring) * CHUNK, oz + (cj - Q.ring) * CHUNK, ox + (ci + Q.ring + 1) * CHUNK, oz + (cj + Q.ring + 1) * CHUNK);
+    farHole.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size);
   }
 
   // @sec: buildings
