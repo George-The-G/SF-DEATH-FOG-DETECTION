@@ -35,10 +35,10 @@ export function createGates(route, world, score, emit) {
     gates: g, get next() { return next; }, get chain() { return chain; }, get best() { return best; }, get hits() { return hits; },
     /// Once per tick after the body: progress is the distance along the route, near whether the rider is by the route line.
     step(b, progress) {
-      since = b.state === STATE.SLIDE ? 0 : since + 1;
+      since = b.state === STATE.SLIDE ? 0 : b.state === STATE.BAIL ? 1e6 : since + 1;
       while (next < g.n && progress >= g.s[next]) {
-        const i = next++, a = route.at(g.s[i], {}), lat = (b.z - g.z[i]) * a.tx - (b.x - g.x[i]) * a.tz;
-        if (Math.abs(lat) <= GATE_HALF && since <= GRACE) {
+        const i = next++, a = route.at(g.s[i], {}), dx = b.x - g.x[i], dz = b.z - g.z[i], lat = dz * a.tx - dx * a.tz, along = dx * a.tx + dz * a.tz;
+        if (Math.abs(lat) <= GATE_HALF && Math.abs(along) <= 3 && since <= GRACE) {
           g.state[i] = GATE.HIT; hits++; chain = Math.min(CHAIN_MAX, chain + 1); if (chain > best) best = chain;
           const pts = POINTS * chain; score.add(pts); emit(EV.GATE, pts, chain);
           b.boost = Math.min(1, b.boost + BOOST); b.burst = Math.max(b.burst, KICK);
