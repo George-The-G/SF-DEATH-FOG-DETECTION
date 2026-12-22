@@ -29,7 +29,7 @@ test('no tall block of the building data is left standing inside a modelled towe
     ...t.boxes.map((k) => data.box(k)).map((b) => ({ x: b.x, z: b.z, top: b.base + b.h, h: b.h })),
     ...t.polys.map((p) => ({ x: p.ring.reduce((s, q) => s + q[0], 0) / p.ring.length, z: p.ring.reduce((s, q) => s + q[1], 0) / p.ring.length, top: p.base + p.h, h: p.h })),
   ]);
-  const cut = (b) => LANDMARK_CUTS.some(([x, z, r]) => Math.hypot(b.x - x, b.z - z) < r);
+  const cut = (b) => LANDMARK_CUTS.some(([x, z, r, , tall]) => Math.hypot(b.x - x, b.z - z) < r && b.h > tall);
   for (const [x, z, allowed] of towers) {
     const left = all.filter((b) => Math.hypot(b.x - x, b.z - z) < 35 && b.h > 30 && b.top > allowed && !cut(b));
     assert.deepEqual(left, [], `tower at ${x}, ${z}`);
