@@ -58,7 +58,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       else if (type === 'block_score') toast(`BLOCK +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
       else if (type === 'pass_score') toast(`PASS +${pts(a)}`, 'good');
       else if (type === 'checkpoint') toast('CHECKPOINT');
-      else if (type === 'gate') toast(`GATE +${pts(a)}${b > 1 ? ` × ${b}` : ''}`, 'good'); // b = gates in a row
+      else if (type === 'gate') toast(`GATE +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain
       else if (type === 'gate_miss') toast('CHAIN LOST', 'bad');
       else if (type === 'start') toast('GO', 'good');
     },
