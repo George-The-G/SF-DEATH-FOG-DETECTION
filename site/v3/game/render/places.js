@@ -4,14 +4,14 @@
 import { drawY } from './scale.js';
 
 const FAR = 1100, NEAR = 150, NAME = 600, RING = 5, TALL = 60, AT = 14; // draw distance of the columns, of small and of big names (m), ring radius, column height, and the column is gone once you are this near
-const GOAL_TALL = 5, GOAL_WIDE = 1.8, ARROWS = 16, WHITE = 0xf4fbff; // the goal's column against the others, and the most arrows on the road
+const GOAL_TALL = 5, GOAL_WIDE = 1.8, ARROWS = 16, GOAL = 0x5ef2ff; // the goal's column against the others, and the most arrows on the road
 
 export function createPlaceView({ THREE, scene }) {
   const ringGeo = new THREE.RingGeometry(RING - 0.5, RING, 40).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, TALL, 8, 1, true).translate(0, TALL / 2, 0);
-  const fade = beamGeo.attributes.position, shade = new Float32Array(fade.count * 3); for (let i = 0; i < fade.count; i++) shade.fill(fade.getY(i) > 1 ? 0 : 1, i * 3, i * 3 + 3); // bright at the foot, gone at the top
-  beamGeo.setAttribute('color', new THREE.BufferAttribute(shade, 3));
-  const look = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false };
-  const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.4, side: THREE.DoubleSide, vertexColors: true });
+  const fade = beamGeo.attributes.position, shade = new Float32Array(fade.count * 4).fill(1); for (let i = 0; i < fade.count; i++) if (fade.getY(i) > 1) shade[i * 4 + 3] = 0; // full at the foot, gone at the top
+  beamGeo.setAttribute('color', new THREE.BufferAttribute(shade, 4));
+  const look = { transparent: true, depthWrite: false, toneMapped: false, fog: false }; // blended, not added: against a daytime sky added light turns solid white
+  const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.6, side: THREE.DoubleSide, vertexColors: true });
   const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [], goal = -1, way = [];
   /* an arrow head lying on the road, pointing along +x; long, because it is seen from low down */
   const arrowGeo = new THREE.BufferGeometry(); arrowGeo.setAttribute('position', new THREE.Float32BufferAttribute([2.4, 0, 0, -1.6, 0, -1.3, -0.5, 0, 0, 2.4, 0, 0, -0.5, 0, 0, -1.6, 0, 1.3], 3));
@@ -20,14 +20,16 @@ export function createPlaceView({ THREE, scene }) {
   group.visible = false; group.name = 'places'; scene.add(group);
 
   function label(text, color) {
-    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '800 44px system-ui, sans-serif'; g.font = font;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '600 48px "Barlow Semi Condensed", system-ui, sans-serif'; g.font = font;
     cv.width = Math.min(1024, Math.ceil(g.measureText(text).width) + 56); cv.height = 76;
-    g.font = font; g.fillStyle = 'rgba(5,10,22,.82)'; g.beginPath(); g.roundRect(0, 0, cv.width, cv.height, 34); g.fill();
-    g.fillStyle = `#${c.setHex(color).getHexString()}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, cv.width / 2, cv.height / 2 + 2, cv.width - 40);
+    /* Bare view (ui/tokens.css): white lettering with a dark halo, on a line in the place's colour */
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(9,15,30,.95)'; g.shadowBlur = 9; g.fillStyle = '#fff';
+    g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(9,15,30,.8)'; g.strokeText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40); g.fillText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40);
+    g.fillStyle = `#${c.setHex(color).getHexString()}`; g.fillRect(26, cv.height - 11, cv.width - 52, 4);
     const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false })); s.userData.w = cv.width / cv.height; return s;
   }
-  const paint = () => { if (beams) { places.forEach((p, i) => beams.setColorAt(i, c.setHex(i === goal ? WHITE : p.color))); beams.instanceColor.needsUpdate = true; } };
+  const paint = () => { if (beams) { places.forEach((p, i) => beams.setColorAt(i, c.setHex(i === goal ? GOAL : p.color))); beams.instanceColor.needsUpdate = true; } };
   function clear() { goal = -1; way = []; for (const m of [rings, beams]) if (m) { group.remove(m); m.dispose(); } for (const s of labels) { group.remove(s); s.material.map.dispose(); s.material.dispose(); } rings = beams = null; labels = []; }
   return {
     set(list) {
@@ -53,7 +55,8 @@ export function createPlaceView({ THREE, scene }) {
         const d = Math.hypot(p.x - focus.x, p.z - focus.z), pulse = 1 + 0.06 * Math.sin(t * 3 + i);
         o.position.set(p.x, drawY(p.y, 0.12), p.z); o.scale.setScalar(d < NEAR ? pulse : 0.0001); o.updateMatrix(); rings.setMatrixAt(i, o.matrix);
         const on = i === goal, w = Math.max(1, d / 60) * (on ? GOAL_WIDE : 1); if ((d < FAR || on) && d > AT) o.scale.set(w, on ? GOAL_TALL : 1, w); else o.scale.setScalar(0.0001); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
-        const h = Math.max(0.7, d * 0.035); labels[i].visible = on || d < (p.big ? NAME : NEAR); labels[i].scale.set(h * labels[i].userData.w, h, 1);
+        const h = Math.max(0.7, d * 0.035); labels[i].visible = d > AT && (on || d < (p.big ? NAME : NEAR)); // once there, the button says where you are
+        labels[i].scale.set(h * labels[i].userData.w, h, 1);
       });
       rings.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
     },

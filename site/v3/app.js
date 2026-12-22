@@ -7,7 +7,7 @@ import { createRibbons as createRibbonsPublic } from './ribbons.js';
 import { createRibbons as createRibbonsBeta } from './ribbons2.js'; // smoothed, joined, capped, tile-culled streets: beta only (?beta=1)
 import { createRoadnet } from './roadnet.js'; // pre-baked city-wide continuous SF road ribbons (?beta=1&feat=city_roadnet)
 import { createSkater } from './skater.js';
-import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE } from './icons.js';
+import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
 
 /* ------------------------------------------------------------------ config */
 const SRC_Q = new URLSearchParams(location.search).get('src');
@@ -42,7 +42,6 @@ const CATS = ['dry', 'damp', 'slick', 'wet', 'icy-fog'];
 const $ = (id) => document.getElementById(id);
 $('flyhdr').querySelector('.ic').innerHTML = ICON_SKATE_PLAY;
 $('play').querySelector('.ic').innerHTML = ICON_FOG_PLAY;
-const ICON_PAUSE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5v14M15 5v14"/></svg>';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const EX = 1.5; // vertical exaggeration (terrain, buildings, streets, fog all share it)
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -189,12 +188,17 @@ function cityHost() {
 }
 function streetLife() { // the button: load, then on and off
   const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
-  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.lastElementChild.textContent = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; b.lastElementChild.textContent = 'Street life'; }); }
+  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.dataset.note = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; delete b.dataset.note; }); }
   return clBusy;
 }
-if (UI2 && QP.get('street') !== '0') {
-  const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATE_PLAY}<span>Street life</span>`; b.onclick = streetLife; document.body.appendChild(b);
+/* The switches on the right (ui/bare.css): fog (foglab.js adds it), skaters, layers (ui2Build adds it). They stand on the bottom bar, whatever its height. */
+const rail = document.createElement('div'); rail.id = 'rail';
+if (UI2) {
+  document.body.appendChild(rail);
   new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px')).observe($('dock'));
+}
+if (UI2 && QP.get('street') !== '0') {
+  const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
 function lifeReady() { const b = $('lifebtn'); if (b) b.hidden = false; } // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
@@ -756,7 +760,6 @@ if (NEWPB) {
   }
   if (UI2) {
     document.body.classList.add('bx-sp');
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('speed_ui.css', import.meta.url).href; document.head.appendChild(l);
     const NAMES = [['Real time', '1 second per second'], ['Fast', '1 minute per second'], ['Faster', '10 minutes per second'], ['Faster still', '30 minutes per second'], ['Fastest', '2 hours per second']];
     const chev = (n) => '<svg viewBox="0 0 34 12" aria-hidden="true">' + [0, 1, 2, 3].map((k) => `<path class="${k < n ? 'f' : ''}" d="M${1 + k * 8.5} 1L${7.5 + k * 8.5} 6L${1 + k * 8.5} 11Z"/>`).join('') + '</svg>';
     const ctl = document.createElement('div'); ctl.className = 'ctl'; ctl.id = 'ctl';
@@ -770,15 +773,6 @@ if (NEWPB) {
     };
     sb.onclick = () => { spdUser = true; setSpeedIdx((speedIdx() + 1) % BETA_SPEEDS.length); };
     spdSync();
-    // settings button: above the dock, left of the fog (cloud) button when there is one (right edge otherwise)
-    const placeGear = () => { const g = $('gear'), d = $('dock'); if (!g || !d) return; g.style.bottom = Math.max(12, innerHeight - d.getBoundingClientRect().top + 10) + 'px'; g.style.right = document.getElementById('fogbtn') ? '56px' : '12px'; };
-    const dockEl = $('dock');
-    if (dockEl && typeof ResizeObserver === 'function') new ResizeObserver(placeGear).observe(dockEl);
-    if (typeof MutationObserver === 'function') {
-      const mo = new MutationObserver(() => { placeGear(); if (document.getElementById('fogbtn')) mo.disconnect(); });
-      mo.observe(document.body, { childList: true });
-    }
-    addEventListener('resize', placeGear); placeGear();
   }
 }
 
@@ -923,7 +917,7 @@ function tzName(iso) { return /-07:00$/.test(iso) ? 'PDT' : /-08:00$/.test(iso) 
 function compass(d) { return d == null ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8]; }
 
 /* ------------------------------------------------------------------ controls */
-function setPlaying(p) { playing = p; $('play').classList.toggle('playing', p); $('play').querySelector('.ic').innerHTML = p ? ICON_FOG_PAUSE : ICON_FOG_PLAY; $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); lastTs = 0; spdSync(); }
+function setPlaying(p) { playing = p; $('play').classList.toggle('playing', p); $('play').querySelector('.ic').innerHTML = UI2 ? (p ? ICON_PAUSE : ICON_PLAY) : p ? ICON_FOG_PAUSE : ICON_FOG_PLAY; $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); lastTs = 0; spdSync(); }
 $('play').onclick = () => {
   if (night && !playing) { const lo = RNG ? RNG.lo : 0, hi = RNG ? RNG.hi : night.n_frames - 1; if (dirSign > 0 && tNow >= hi - 0.001) tNow = lo; else if (dirSign < 0 && tNow <= lo + 0.001) tNow = hi; }
   setPlaying(!playing);
@@ -1369,27 +1363,22 @@ async function liveRest(idx, d0, f0, nF, ST) {
 /* ------------------------------------------------------------------ redesigned chrome (body.ui2: ?live=1 and ?ui=2), see UI_REDESIGN_PLAN.md
    One dock (weather+legend+settings / fog play+time track+clock / status), route chip with wetness line and profile strip,
    route list with mini profiles. The existing elements and handlers are reused; this block only builds the extra bits and updates them. */
-const UI2_GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
 const UI2_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>';
-const UI2_DROP = '<svg class="ci" viewBox="0 0 24 24" aria-label="rain"><path d="M12 3.5S6.5 10 6.5 14.2a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5Z"/></svg>';
-const UI2_CLOUD = '<svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20.5a4.6 4.6 0 0 1-.55-9.2 6.8 6.8 0 0 1 12.9-1.3A5.3 5.3 0 0 1 19 20.5Z"/></svg>';
 const PROF_N = 24, PROF_NODATA = 'rgba(157,176,201,.25)';
 
 function ui2Build() {
   $('rbtn').querySelector('.tx').insertAdjacentHTML('beforeend', '<span class="wt" id="rwet" hidden></span>');
   $('rbtn').insertAdjacentHTML('beforeend', '<span class="prof" id="rprof" hidden></span>');
   $('fpst').insertAdjacentHTML('beforebegin', '<span id="fptx"><span class="nm" id="fpnm"></span><span class="st" id="fpsub"></span></span>');
-  const g = document.createElement('button'); g.id = 'gear'; g.type = 'button'; g.className = 'ib'; g.title = 'Settings'; g.setAttribute('aria-label', 'Settings'); g.innerHTML = UI2_GEAR;
-  g.onclick = () => setSheet($('sheet').hidden); $('legend').after(g);
-  if (NEWPB) document.body.appendChild(g); // beta: the settings button sits beside the fog button (outside the dock, whose blur would make 'fixed' relative to it)
+  const g = document.createElement('button'); g.id = 'gear'; g.type = 'button'; g.className = 'ib'; g.title = 'Settings'; g.setAttribute('aria-label', 'Settings'); g.innerHTML = `${ICON_LAYERS}<span>Layers</span>`;
+  g.onclick = () => setSheet($('sheet').hidden); rail.appendChild(g);
   $('legend').querySelector('.ticks').innerHTML = '<span>dry</span><span>wet</span>';
   const tr = document.createElement('div'); tr.id = 'trk';
   tr.innerHTML = '<div id="trkdays"></div><div class="rail"></div><div class="obs" id="trkobs"></div><div class="played" id="trkplay"></div><i class="now" id="trknow" hidden></i><i class="thumb" id="trkthumb"></i><i class="ld" id="trkld" hidden></i>';
   $('slider').before(tr); tr.appendChild($('slider'));
   const st = document.createElement('div'); st.id = 'st3'; st.innerHTML = '<span class="stl" id="st3l"></span>'; $('timebar').after(st);
   st.appendChild($('poc')); $('poc').innerHTML = '<span class="pill">' + UI2_INFO + '5 m sim · not a forecast</span>';
-  if (NEWPB) $('dock').appendChild($('legend')); // beta: the dry/wet tab sits on the top edge of the whole dock, whatever rows are stacked inside it
-  if (NEWPB) $('weather').after($('poc')); // beta: the info icon sits at the end of the weather row (icon only, see speed_ui.css)
+  $('legend').after($('poc')); // about, at the end of the weather row
 }
 
 /* time track: observed part solid, forecast part dotted, yellow tick at the data time, played part cyan, day labels at local midnights */
@@ -1429,11 +1418,11 @@ function ui2Clock(w, f) { // clock second line, status line, track
   if (t !== stSig) { $('st3l').textContent = t; stSig = t; }
   ui2Track();
 }
-function ui2WxLine(i) { // one line: 66° dew 57° · SW 11 mph · cloud 47% · rain 0
+function ui2WxLine(i) { // the temperature large, then dew point, wind, low cloud and rain on two short lines
   const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(c * 9 / 5 + 32));
-  const ws = g(weather.wind_ms), c = g(weather.cloud_low_pct), p = g(weather.precip_mm), dot = '<span>·</span>';
+  const ws = g(weather.wind_ms), c = g(weather.cloud_low_pct), p = g(weather.precip_mm);
   const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(ws * 2.23694)) + '\u00a0mph' + ($('wx-note').hidden ? '' : '*');
-  return `${F(g(weather.temp_c))}°F <span>dew</span> ${F(g(weather.dewpoint_c))}°F ${dot} ${wind} ${dot} ${UI2_CLOUD}${c == null ? '--' : Math.round(c)}%` + (p == null ? '' : ` ${dot} ${UI2_DROP}${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h`);
+  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${p == null ? '' : `<span><i>rain</i> ${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h</span>`}</span>`;
 }
 
 /* route profile: the route's samples grouped into 24 equal stretches along its length, mean wetness per stretch, drawn as hard-stop gradient */
@@ -1466,7 +1455,7 @@ function ui2Chip(force) { // route chip: wet line (avg, worst, peak hour) and pr
   const s = routeStat(R); if (s.avg < 0) { w.hidden = true; p.hidden = true; if (BX) BX.chip(null); return; }
   let pk = '';
   if (LV && LV.u8) { const f = livePeak(R); if (f >= 0) pk = ' · peaks ' + ptFmt(new Date(Date.parse(LV.idx.start_iso) + f * LV.idx.step_min * 60000).toISOString(), { weekday: 'short', hour: 'numeric', hour12: true }).replace(',', ''); }
-  w.innerHTML = `Wet <b>${Math.round(s.avg)}</b> avg · <b style="color:${rgbCss(rampColor(s.mx))}">${Math.round(s.mx)}</b> worst${pk}`; w.hidden = false;
+  w.innerHTML = `Wet <b>${Math.round(s.avg)}</b> avg, <b>${Math.round(s.mx)}</b> worst${pk}`; w.hidden = false;
   p.style.background = profGradient(s.prof); p.hidden = false;
   if (BX) BX.chip(R);
 }
@@ -1479,7 +1468,7 @@ function ui2List(force) { // route list rows: mini profile and current mean wetn
   for (const b of $('rlist').querySelectorAll('.ritem[data-i]')) {
     const s = routeStat(ROUTES[+b.dataset.i]), wn = b.querySelector('.wn');
     b.querySelector('.mp').style.background = profGradient(s.prof);
-    wn.textContent = s.avg < 0 ? '' : Math.round(s.avg); wn.style.color = s.avg < 0 ? '' : rgbCss(rampColor(s.avg));
+    wn.textContent = s.avg < 0 ? '' : Math.round(s.avg);
   }
 }
 function ui2Refresh(force) { if (UI2) { ui2Chip(force); ui2List(force); } }

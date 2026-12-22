@@ -3,19 +3,18 @@
    - The popup is an HTML card anchored to a 3-D point above the roof and re-placed every frame, so it stays attached as the camera moves.
      It only closes with its X. Several can be open at once. */
 const CSS = `
-.bspop{position:fixed;left:0;top:0;z-index:30;width:min(248px,calc(100vw - 20px));box-sizing:border-box;background:rgba(16,24,34,.96);color:#e8eef4;border:1px solid #2a3745;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.55);padding:10px 12px 9px;font:13px/1.35 Inter,system-ui,sans-serif;will-change:transform;touch-action:manipulation}
+.bspop{position:fixed;left:0;top:0;z-index:30;width:min(248px,calc(100vw - 20px));box-sizing:border-box;background:var(--ui-panel);color:var(--ui-ink);padding:10px 14px 9px;font:500 var(--ui-t2)/1.35 var(--ui-font);will-change:transform;touch-action:manipulation}
 .bspop.off{display:none}.bspop.dim{opacity:.55}
-.bspop .x{position:absolute;right:2px;top:2px;width:36px;height:36px;border:0;background:transparent;color:#93a3b3;font-size:22px;line-height:1;cursor:pointer;border-radius:8px}
-.bspop .x:hover,.bspop .x:focus-visible{color:#fff;background:#2a3745;outline:none}
-.bspop .ln{display:flex;align-items:center;gap:8px;padding-right:30px}
-.bspop .bd{font:700 13px Inter,system-ui,sans-serif;background:var(--c,#4fd8ee);color:#0b1118;border-radius:5px;padding:1px 7px}
-.bspop .dv{margin-left:auto;font:600 11px Inter,system-ui,sans-serif;color:#e8eef4;background:#0e141b;border:1px solid #2a3745;border-radius:6px;padding:4px 10px;min-height:28px;cursor:pointer}.bspop .dv:hover,.bspop .dv:focus-visible{border-color:var(--c,#4fd8ee);outline:none}.bspop .dv.on{background:var(--c,#4fd8ee);color:#0b1118;border-color:var(--c,#4fd8ee)}
-.bspop .dr{font-size:11.5px;color:#93a3b3;margin-top:2px}
-.bspop .rw{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:baseline;margin:8px 0 4px}
-.bspop .rw span{color:#93a3b3;font-size:12px;max-width:110px}.bspop .rw b{font:600 26px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}.bspop .rw .b2{font-size:18px}
-.bspop .st{font-size:11px;color:#6fdc9b}.bspop .st.stale{color:#f0b24a}.bspop .st.down{color:#ff8a80}.bspop .st.demo{color:#f0b24a}
-.bspop .cr{font-size:10.5px;color:#93a3b3;margin-top:6px;border-top:1px solid #2a3745;padding-top:5px}.bspop .cr a{color:#93a3b3}
-.bsleader{position:fixed;left:0;top:0;width:2px;z-index:29;background:#4fd8ee;opacity:.8;transform-origin:top left;pointer-events:none;display:none}
+.bspop .x{position:absolute;right:0;top:0;width:44px;height:44px;border:0;background:transparent;color:var(--ui-ink);font-size:26px;line-height:1;cursor:pointer}
+.bspop .ln{display:flex;align-items:center;gap:8px;padding-right:30px}.bspop .nm{font-size:var(--ui-t3);font-weight:600}
+.bspop .bd{font-size:var(--ui-t3);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--c,#fff);border-radius:var(--ui-round);padding:0 7px}
+.bspop .dv{margin-left:auto;font:600 var(--ui-t2) var(--ui-font);color:var(--ui-ink);background:none;border:0;border-bottom:var(--ui-rule);padding:4px 1px;min-height:32px;cursor:pointer}
+.bspop .dr{color:var(--ui-soft);margin-top:2px}
+.bspop .rw{display:grid;grid-template-columns:auto 1fr;gap:0 12px;align-items:baseline;margin:6px 0 4px}
+.bspop .rw span{color:var(--ui-soft);max-width:110px}.bspop .rw b{font-size:var(--ui-t5);line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}.bspop .rw .b2{font-size:var(--ui-t4)}
+.bspop .st{color:var(--ui-ink)}.bspop .st:is(.stale,.demo){color:var(--ui-warn)}.bspop .st.down{color:var(--ui-bad)}
+.bspop .cr{font-size:var(--ui-t1);color:var(--ui-soft);margin-top:6px;border-top:1px solid var(--ui-line);padding-top:5px}.bspop .cr a{color:inherit}
+.bsleader{position:fixed;left:0;top:0;width:2px;z-index:29;background:#fff;opacity:.8;transform-origin:top left;pointer-events:none;display:none}
 @media (prefers-reduced-motion:reduce){.bspop{will-change:auto}}`;
 let cssDone = false;
 function addCss() { if (cssDone) return; cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }

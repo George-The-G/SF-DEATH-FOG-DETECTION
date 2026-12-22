@@ -61,7 +61,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   const title = (focus) => {
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
-    open('title', '<h1 class="df-logo">DEATH FOG</h1><p class="df-tag">Bomb San Francisco hills before the street dries.</p>' +
+    open('title', '<h1 class="df-logo">Death Fog</h1><p class="df-tag">Bomb San Francisco hills before the street dries.</p>' +
       `<h2>Mode</h2><div class="df-cards">${cards(ordered, modeId, 'mode')}</div>` +
       `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
       (modeId === GOAL_MODE && routeId ? `<h2>Goals on this hill</h2>${goalList(goals().map((g, i) => ({ text: g.text, done: earned(storage, routeId)[i] })))}` : '') +
@@ -72,7 +72,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
   const panel = (p, focus) => {
     custom = p;
-    open('panel', (p.logo ? '<h1 class="df-logo">DEATH FOG</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
+    open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
       (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`).join('') +
       `<div class="df-foot">${(p.buttons || []).map((b) => `<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
       (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}` : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));

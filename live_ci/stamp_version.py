@@ -2,7 +2,7 @@
 
 The viewer's scripts and styles are served from plain addresses, so a phone or browser can keep running an old app.js against new data for a while. This gives
 every file a ?v=<hash of all viewer scripts and styles> address: the hash changes exactly when a script or style changes, so a viewer change reaches everyone with the
-next deploy and nothing is re-downloaded in between. Stamped: the three tags in index.html, the relative imports in app.js, and the beta_ui.css address in beta_ui.js.
+next deploy and nothing is re-downloaded in between. Stamped: the style and script tags in index.html, the relative imports in app.js, and the beta_ui.css address in beta_ui.js.
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
 import os
@@ -14,7 +14,9 @@ STAMP = re.compile(r"\?v=[0-9a-f]+")
 
 def version(root):
     h = hashlib.sha1()
-    for name in sorted(os.listdir(root)):
+    ui = os.path.join(root, "ui")
+    shared = ["ui/" + n for n in os.listdir(ui)] if os.path.isdir(ui) else []
+    for name in sorted(os.listdir(root) + shared):
         if name.endswith((".js", ".css")):
             h.update(name.encode())
             with open(os.path.join(root, name), "rb") as f:
@@ -37,7 +39,7 @@ def stamp(root="site/v3"):
     q = "?v=" + v
     n = r"(?:\?v=[0-9a-f]+)?"
     _edit(os.path.join(root, "index.html"), [
-        (r'href="style\.css' + n + '"', 'href="style.css' + q + '"'),
+        (r'href="(style|ui/tokens|ui/bare)\.css' + n + '"', r'href="\1.css' + q + '"'),
         (r'src="(app|about)\.js' + n + '"', r'src="\1.js' + q + '"')])
     _edit(os.path.join(root, "app.js"), [(r"'\./(\w+)\.js" + n + "'", r"'./\1.js" + q + "'")])
     _edit(os.path.join(root, "beta_ui.js"), [(r"new URL\('beta_ui\.css" + n + "'", "new URL('beta_ui.css" + q + "'")])

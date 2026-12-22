@@ -1,0 +1,82 @@
+# Design language: Bare view
+
+Purpose: How every 2D control in the weather app and the game looks, and the rules for adding new ones.
+Status: current
+Last verified: 2026-12-22
+
+George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) are George's; the rest are working choices.
+
+## The idea
+
+- The 3D city takes centre stage (G). Lettering and thin lines sit straight on it. There are no boxes.
+- Real-time weather, bus routes and skater information are always one tap away or closer (G).
+- The game is found through the city: pins, places and people on the map, and a quiet "Drop in". Never a large play button (G).
+- The weather app and the game are one product. They share every value and part below.
+
+## Where it lives
+
+| File | Holds |
+| --- | --- |
+| `site/v3/ui/tokens.css` | Colours, type, spacing, lines and halos, as `--ui-*` properties |
+| `site/v3/ui/bare.css` | The weather app: top row, list of runs, bottom bar, switches, settings, notices |
+| `site/v3/city/city.css` | Pins, Drop in and the small card, seen from above |
+| `site/v3/game/ui/game.css` | The on-street display, touch controls and game menus |
+| `site/v3/icons.js` | Line icons |
+
+`style.css` still holds the page's basic layout and the old look behind `?ui=1`.
+
+## Colour
+
+- Controls and lettering are white (`--ui-ink`); second lines are `--ui-soft`.
+- Colour is only for data and identity: the wetness scale, a run's own colour, and the kind of place a pin marks. A button is never coloured to attract attention.
+- In the 3D city, the place you are being guided to and the arrows on the road share one colour, `0x5ef2ff` (`GOAL` and the arrows in `game/render/places.js`). Change them together. Light in the city is blended, not added: added light turns solid white by day.
+- `--ui-warn` marks a notice, `--ui-bad` a failure or a danger while skating.
+- Never put wetness colours on numbers or words. The dark reds cannot be read; show them as a line beside white lettering.
+- On the street, a drift's charge is the one coloured reading, because it says when to let go.
+
+## Type
+
+Barlow Semi Condensed, served from `site/v3/ui/fonts/` (SIL Open Font License). Figures are tabular, so running numbers do not jump.
+
+| Token | Size | Use |
+| --- | --- | --- |
+| `--ui-t1` | 13 px | Small print; nothing is smaller |
+| `--ui-t2` | 15 px | Second lines, readings |
+| `--ui-t3` | 17 px | Buttons, rows, pins |
+| `--ui-t4` | 20 px | Titles |
+| `--ui-t5` | 28 px | Clock |
+| `--ui-t6` | 42 px | Temperature |
+| `--ui-t7` | 64 px | Speed |
+
+Big figures are light (400 or 500); names and buttons are 600. Use sentence case everywhere. No capitals, italics or letter spacing for effect.
+
+## Readability over fog
+
+This is the weak side of the style, so it has fixed rules:
+
+1. Lettering on the city always carries `--ui-halo`; icons carry `--ui-halo-icon`.
+2. The top row and bottom bar stand on shaded bands drawn by `#stage::after`. Permanent controls go inside those bands or beside the right edge, which has its own shade.
+3. Anything longer than two lines goes on `--ui-panel`, and only after somebody opened it.
+4. Check every new part over daytime fog and over a dark street before it ships.
+5. No `backdrop-filter`: blurring a moving 3D picture costs a phone heat and frames.
+
+## Parts
+
+- **Text button:** 600 weight with a line under it (`--ui-rule`). For the one or two things you can do right now, such as Drop in.
+- **Outlined button:** `--ui-ring`, and `--ui-ring-on` for the main choice. Only inside panels.
+- **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these.
+- **Toggle:** outlined when off, filled white when on. Only in settings.
+- **Row:** name, second line, a 3 px data line, a figure. The chosen row's name is underlined.
+- **Pin:** a word on a coloured line. Its touch area is larger than the word.
+- **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
+- **Time ruler:** ticks for all of the time, a solid line up to now.
+- **Touch control:** outlined circle with the road showing through; Drift has the heaviest line.
+
+Everything that can be tapped is at least 44 px high, or has a target that size around it.
+
+## Adding something
+
+1. Look for a part above that already does the job.
+2. Use `--ui-*` values; do not write new colours, sizes or shadows.
+3. Put it where its kind already is. The bottom bar is for weather and time, the right side for what the map shows, the top for which run.
+4. If it needs a new part, add the part here in the same pull request.
