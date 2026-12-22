@@ -87,6 +87,11 @@ test('buses serve every stop of every hill run', () => {
   assert.equal(seen.size, t.lines.reduce((a, l) => a + l.stops.length, 0));
   for (const l of t.lines) { const low = l.stops.find((q) => q.end === 'low'), top = l.stops.find((q) => q.end === 'top'); assert.ok(top.y > low.y + 10, `${l.id}: ${low.y} to ${top.y}`); }
 });
+test('cars feel the wetness of the hour, counted from the start of the wetness file', () => {
+  const asked = [], w = { ...grid.createWorld(town), wet: { startMin: 1080 }, wetAt: (e, s, m) => { asked.push(m); return m < 300 ? 8 : 90; } };
+  const t = createTraffic({ graph: town.graph, world: w, session: makeSession({ seed: 5, density: 1, todStartMin: 1290 }) }); run(t, 300);
+  assert.ok(asked.length > 200); assert.ok(asked.every((m) => m >= 210 && m < 211), `asked for minute ${asked[0]}`); assert.equal(Math.max(...t.debug.C.wet), 8);
+});
 test('view: moves smoothly between steps and near leaves out parked cars', () => {
   const t = small(), a = {}, b = {}, ids = []; run(t, 200); t.near(400, 400, 1e5, ids); assert.ok(ids.length > 100 && ids.length < 300); for (const i of ids) { assert.equal(t.view(i, 1, a).parked, false); t.view(i, 0.5, b); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1.5 && Number.isFinite(b.y)); }
   assert.deepEqual(ids, [...ids].sort((p, q) => p - q));
