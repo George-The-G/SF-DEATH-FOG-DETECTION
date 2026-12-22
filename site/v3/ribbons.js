@@ -219,6 +219,7 @@ export function createRibbons({ THREE, scene, EX, terrainH, glslRamp, isTouch, a
   api.setLod = (d) => {
     dist = d;
     uniforms.uWidth.value = Math.min(8, Math.max(1, d / 450));
+    uniforms.uSelW.value = 1 + 1.5 * Math.min(1, Math.max(0, (d - 100) / 300)); // close up the run's line is one lane, not the whole street
     const t = Math.min(1, Math.max(0, (24000 - d) / 6000)); // district streets stay drawn at every useful zoom; only the whole-region view thins them out
     uniforms.uDistFade.value = t * t * (3 - 2 * t);
   };
