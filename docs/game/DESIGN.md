@@ -58,12 +58,15 @@ A level is a place with its bus line, and it hosts the activities in section 5. 
 
 ### Open world and activities
 
-Being built by the thread "Build open world with activities". The first version starts from Free skate:
+First version built in PR 93, in review. These choices are ours **(us)**:
 
-- Your skater is yours, and the device remembers it.
-- You roam freely, and start an activity by riding up to it.
-- When an activity ends, you are still in the same world.
-- You ride the bus back up, and can skip the ride.
+- **Your skater.** Look, best results, stars and last place are kept on the device only. No accounts.
+- **Free roam first.** The game opens in the city, not on a list of modes.
+- **Activities are places, each marked by a light.** At the top of each run: Hill run, Race and Group run. Parked just below: Film car and Bumper car. At the bottom stop: ride the bus up, or drive one (Bus line, Crazy bus). Runs that start together share a place.
+- **Finishing keeps you in the world.** You are back on the street where you ended, facing downhill, in the same running city.
+- **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time, or jump to any hilltop from the pause menu.
+- **Stars.** Each activity on each hill gives 1 star for rank D up to 5 for S, and each hill goal gives 1. Stars unlock jacket and board colors and nothing else.
+- **Low traffic everywhere** in free roam and activities, the setting the hill modes were tuned at.
 
 ### From the sky to the street
 
@@ -94,7 +97,7 @@ Skaters, cars and buses are close to life size **(us)**. The weather app's older
 
 ## 5. Modes
 
-Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. **Today** they are started from a menu instead.
+Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. Until PR 93 merges they are started from a menu instead.
 
 | Mode | You are | Goal | Status |
 |---|---|---|---|
@@ -120,7 +123,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 ## 7. The living city
 
 **Traffic (G).** Every car starts and ends at a building, so none pops in or out in view. Cars brake for skaters in intersections, taking longer on wet or steep streets. Densities are None, Low, Medium and High.
-**(us)** High is 1,800 cars, 24% of cars are Waymos, and most live near the levels, so the rest of the city is quiet. Each mode sets its own density; there is no player setting yet.
+**(us)** High is 1,800 cars, 24% of cars are Waymos, and most live near the levels, so the rest of the city is quiet. Each mode sets its own density, and the open world (PR 93) uses Low; there is no player setting yet.
 
 **NPC skaters (G).** They skate down, wait at the stop, board the bus, and leave the game when it reaches the top. There are more in the late afternoon and fewer at night or in the wet.
 **(us)** They appear only on the six levels. George's brief has them at various parts of the city.
@@ -146,10 +149,11 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 | Gap | Now |
 |---|---|
-| Your own skater, and modes as activities in the open world | being built; today they are menu entries |
+| Your own skater, and modes as activities in the open world | first version in review (PR 93) |
+| Things to find beyond the six runs, and a map or compass on the street | not started |
 | Game inside the weather app, levels on the map, live weather on the street | first version in review (PR 92) |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
-| Player rides the bus back up | being built; today only NPC skaters board |
+| Player rides the bus back up | in review (PR 93) |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
 | Relay on the Pi | tested in a cloud container only |
@@ -157,9 +161,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 **Open design questions.**
 
 - Should street life stay behind its button in the weather app, or be on from the start?
-- What does finishing a level give you: just ranks and goals, or something that opens up?
-- Where do the bus and car activities start, and how do you go from your skater to driving and back?
-- What can you change about your skater, and what do you earn for it?
+- Are stars that unlock colors enough reward, or should levels open something bigger?
+- What draws you away from the six runs?
 - Can multiplayer be joined from inside the weather app?
 
 ## 10. Changing this document

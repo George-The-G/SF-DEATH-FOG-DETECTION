@@ -23,7 +23,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | in the pull request with this update | tests |
 | Bumper car | PR 89, reviewed, waits for George's approval | tests, headless browser |
-| Open world: own skater, modes as activities, bus back up | started | nothing yet |
+| Open world: own skater, modes as activities, stars, bus back up | PR 93, in review | see the PR |
 | Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | PR 92, in review, [test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
 | Warnings before flat and uphill stretches | PR 91, in review | see the PR |
 
@@ -43,7 +43,7 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 
 ## 2. Work now
 
-**Open world with activities.** Your own skater, saved on the device; free roam as the base; modes as places you ride up to; the bus back up. Owned by the thread "Build open world with activities". It agrees the drop-in from the map with the joining thread. Done when a player can drop in, reach an activity on each of the six runs, finish it, ride the bus up and carry on, without going through the menu.
+**Open world with activities.** Your own skater, saved on the device; free roam as the base; modes as places you ride up to; the bus back up. First version in PR 93, in review. Owned by the thread "Build open world with activities". It agrees the drop-in from the map with the joining thread. Done when a player can drop in, reach an activity on each of the six runs, finish it, ride the bus up and carry on, without going through the menu.
 
 **Join the game and the weather app.** One page, zoom from sky to street and back, runs as levels, the app's own weather on the street. First version in PR 92, in review; it includes PR 89, so that merges first. Owned by the thread "Join the game and weather app", with new files in `site/v3/city/`. It agrees any change to existing files with the integrator. Done when, from the weather app:
 
@@ -59,7 +59,7 @@ Checked for this update: of 218 game tests, 200 pass and 18 are skipped where th
 ## 3. Next, in order
 
 1. **George's phone try**, then tuning of drift, controls, difficulty and speed from what he says. This outranks new features.
-2. **More life in the world:** more activities away from the six runs, and reasons to explore between them.
+2. **More life in the world:** a map or compass on the street, more activities away from the six runs, and reasons to explore between them.
 3. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
 4. **Pi relay** with real phones on home Wi-Fi.
 5. **Going live**, on George's word only. It needs a check of the weather app's own tests and of load time on the public page.
