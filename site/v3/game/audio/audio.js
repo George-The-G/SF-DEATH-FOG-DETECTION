@@ -5,7 +5,7 @@ const KEY = 'deathfog.muted';
 
 export function createAudio({ win = window } = {}) {
   const Ctx = win.AudioContext || win.webkitAudioContext;
-  let ac = null, out = null, noise = null, loops = null, muted = false;
+  let ac = null, out = null, noise = null, loops = null, muted = false, level = 0;
   try { muted = win.localStorage.getItem(KEY) === '1'; } catch { /* blocked */ }
 
   const clamp01 = (v) => (v > 1 ? 1 : v > 0 ? v : 0);
@@ -20,7 +20,7 @@ export function createAudio({ win = window } = {}) {
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = noise.getChannelData(0); let brown = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; brown = (brown + 0.02 * w) / 1.02; d[i] = w * 0.6 + brown * 2; }
-    loops = { wind: loop('lowpass', 400, 0.5), wheels: loop('bandpass', 200, 1.2), hiss: loop('highpass', 3000, 0.5), slide: loop('bandpass', 2200, 4) };
+    loops = { wind: loop('lowpass', 400, 0.5), wheels: loop('bandpass', 200, 1.2), hiss: loop('highpass', 3000, 0.5), slide: loop('bandpass', 2200, 4), scrub: loop('bandpass', 700, 1.5) };
   }
 
   /* a pitched blip from f0 to f1 */
@@ -45,6 +45,7 @@ export function createAudio({ win = window } = {}) {
     bank: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 0.18, 'triangle', i * 0.06)),
     finish: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.45, 0.22, 'triangle', i * 0.12)),
     block: () => [392, 587].forEach((f, i) => tone(f, f, 0.2, 0.2, 'square', i * 0.08)),
+    charge: (n = 1) => tone(500 + n * 220, 700 + n * 300, 0.14, 0.22, 'square'),
     lost: () => tone(300, 110, 0.3, 0.2, 'square'),
     start: () => tone(440, 880, 0.25, 0.22, 'triangle'),
     thud: (k = 0.5) => { burst('lowpass', 350, 0.18, 0.2 + 0.6 * k); tone(100, 45, 0.15, 0.15 + 0.35 * k); },
@@ -71,7 +72,7 @@ export function createAudio({ win = window } = {}) {
       if (!ac) { ac = new Ctx(); build(); }
       if (ac.state !== 'running' && ac.state !== 'closed') ac.resume()?.catch(() => {}); // iOS also reports 'interrupted'
     },
-    /* once per frame with the rider's speed m/s, state, onRoad and wet 0..100 */
+    /* once per frame with the rider's speed m/s, state, onRoad, wet 0..100, and slide (drift angle, rad) and chargeLvl 0..3 */
     update(s = {}) {
       if (!ready()) return;
       const v = Math.abs(s.speed || 0), state = s.state | 0, airborne = state === AIR, down = !airborne && state !== BAIL;
@@ -79,7 +80,13 @@ export function createAudio({ win = window } = {}) {
       to(loops.wind.g.gain, 0.5 * clamp01(v / 22) ** 2); to(loops.wind.f.frequency, 250 + v * 55);
       to(loops.wheels.g.gain, roll * (s.onRoad === false || s.onRoad === 0 ? 0.9 : 0.6)); to(loops.wheels.f.frequency, 110 + v * 22);
       to(loops.hiss.g.gain, 0.18 * roll * wet);
-      to(loops.slide.g.gain, state === SLIDE ? 0.35 * clamp01(v / 10) : 0); to(loops.slide.f.frequency, 1700 + v * 60);
+      // the drift is the loudest thing on the road: a screech that rises with angle and speed, over a low scrub
+      const angle = clamp01(Math.abs(s.slide ?? 0.6)), grip = state === SLIDE ? clamp01(v / 10) : 0;
+      to(loops.slide.g.gain, grip * (0.3 + 0.45 * angle)); to(loops.slide.f.frequency, 1400 + v * 50 + angle * 900);
+      to(loops.scrub.g.gain, grip * 0.6);
+      const next = state === SLIDE ? s.chargeLvl | 0 : 0;
+      if (next > level) play('charge', next); // one chime per charge colour
+      level = next;
     },
     event(type, a) { if (Object.hasOwn(EVENTS, type)) { const [name, k] = EVENTS[type]; play(name, k?.(a || 0)); } },
     play,

@@ -52,6 +52,15 @@
 .df-goal { color: #9db0c9; font-size: 12px; }
 .df-time.low { color: #ff6b5e; font-weight: 800; }
 .df-wrong { position: absolute; top: 20%; left: 0; right: 0; text-align: center; color: #ff6b5e; font-weight: 900; font-size: 22px; }
+.df-drift { position: absolute; top: 56%; left: 0; right: 0; text-align: center; --kart: #e6ecf5; }
+.df-drift[data-level="1"] { --kart: #5ef2ff; }
+.df-drift[data-level="2"] { --kart: #ffaa28; }
+.df-drift[data-level="3"] { --kart: #ff5ec8; }
+.df-drift b { display: block; font-size: 30px; font-weight: 900; font-style: italic; color: var(--kart); }
+.df-drift span { font-weight: 700; }
+.df-charge { width: 160px; height: 10px; margin: 4px auto 0; border-radius: 5px; overflow: hidden; background: rgba(10, 16, 30, .65); border: 1px solid var(--kart); }
+.df-charge i { display: block; height: 100%; background: var(--kart); transform-origin: 0 50%; transform: scaleX(0); }
+@media (max-height: 460px) { .df-drift { top: 50%; } .df-drift b { font-size: 24px; } }
 .df-toast { position: absolute; top: 28%; left: 0; right: 0; text-align: center; font-size: 36px; font-weight: 900; font-style: italic; opacity: 0; transform: translateY(8px); transition: opacity .15s, transform .15s; }
 .df-toast.on { opacity: 1; transform: none; }
 .df-toast.good { color: #5ef2ff; }

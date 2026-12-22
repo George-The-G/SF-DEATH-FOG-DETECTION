@@ -8,11 +8,12 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
     '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
     '<div class="df-score"><b></b><div class="df-combo"></div><div class="df-trick"></div><div class="df-goal"></div></div>' +
+    '<div class="df-drift" hidden><b></b><span></span><div class="df-charge"><i></i></div></div>' +
     '<div class="df-wrong" hidden>WRONG WAY</div><div class="df-toast" role="status" aria-live="polite"></div>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
-    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong') };
+    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
   let toastTimer = 0;
   const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
@@ -36,6 +37,14 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
       set(n.goal, s.goal || '');
+      const d = s.drift; // { angle rad (+ right), pts, charge 0..1, level 0..3 } while drifting
+      n.drift.hidden = !d;
+      if (d) {
+        set(n.dpts, `DRIFT +${Math.round(d.pts || 0).toLocaleString('en-US')}`);
+        set(n.dang, `${Math.round(Math.abs(d.angle || 0) * 57.2958)}°`);
+        n.drift.dataset.level = String(Math.max(0, Math.min(3, d.level | 0)));
+        scale(n.charge, d.charge || 0);
+      }
       n.pbar.hidden = s.progress == null; if (s.progress != null) scale(n.prog, s.progress);
       n.boost.hidden = s.boost == null; if (s.boost != null) scale(n.bfill, s.boost);
     },
