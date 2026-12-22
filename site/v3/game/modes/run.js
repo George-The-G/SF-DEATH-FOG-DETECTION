@@ -1,10 +1,11 @@
 /* Hill run: count in, skate the route from top to bottom, get a time, a score and a rank. */
 import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, EV, BTN } from '../core/const.js';
-import { createPlayer, fillStatus, hashFields } from './util.js';
+import { fillStatus, hashFields } from './util.js';
+import { createSkater } from './skater.js';
 import { createGates } from './gates.js';
 
-export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10 };
+export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10, density: 1 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you while you wait and for the first 4 s
   PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
@@ -13,7 +14,7 @@ const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points 
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
-  const p = createPlayer(ctx, 'skater'), { route } = ctx, pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, gates = createGates(route, ctx.world, p.score, p.emit);
+  const p = createSkater(ctx), { route } = ctx, pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, gates = createGates(route, ctx.world, p.score, p.emit);
   let t = -COUNT_IN, s = 0, quarter = 0, wrong = 0, endT = 0, held = 0;
   const m = {
     body: p.body, score: p.score, gates: gates.gates, actors: [], done: false, result: null, status,
@@ -42,13 +43,13 @@ export function create(ctx) {
     m.done = true; endT = t; s = route.length;
     const c = p.score; c.bank(); const trick = c.total; // an open combo counts when you cross the line
     const bonus = Math.max(0, Math.round((route.length / PAR_SPEED - t / TICK_HZ) * TIME_PTS)), score = trick + bonus;
-    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], rows: [['Gates', `${gates.hits} of ${gates.gates.n}`], ['Longest chain', gates.best], ['Drifts', p.stats.drifts], ['Tricks', p.stats.tricks], ['Style points', trick], ['Time bonus', bonus]] };
+    m.result = { title: 'Run finished', timeMs: ms(t), score, bestCombo: p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], rows: [['Gates', `${gates.hits} of ${gates.gates.n}`], ['Longest chain', gates.best], ['Drifts', p.stats.drifts], ['Tricks', p.stats.tricks], ...(p.block.stats.let ? [['Skaters let through', p.block.stats.let]] : []), ['Style points', trick], ['Time bonus', bonus]] };
     ctx.emit(EV.FINISH, score, m.result.timeMs);
   }
   function fill() {
     fillStatus(status, p); if (m.done) status.score = m.result.score;
     status.timeMs = Math.max(0, ms(m.done ? endT : t)); status.progress = s / route.length; status.wrongWay = wrong > TICK_HZ;
-    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : t < TICK_HZ ? 'Go' : '';
+    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : t < TICK_HZ ? 'Go' : ''; p.block.fill(status);
   }
   return m;
 }

@@ -257,10 +257,10 @@ Simulation side (no DOM, no three.js):
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
-createTraffic({ graph, session, world })   // traffic/cars.js
+createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
 // every modes/*.js
-export const meta = { id, name, blurb, kind, needsRoute, order }          // kind: 'skater' | 'bus' | 'car'
+export const meta = { id, name, blurb, kind, needsRoute, order, density } // kind: 'skater' | 'bus' | 'car'; density 0..3 is the mode's traffic, 2 when left out
 export function create(ctx)                // ctx = { world, graph, session, net, traffic, npc, route, rng, emit, createBody, createScore }
   // -> { start(), step(tick, input), body, score, status, actors, done, result, save(), load(), hash() }
 ```
@@ -294,6 +294,8 @@ createAudio({ win })                                                // audio/aud
 In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere the body goes to the nearest road. `game.save()` and `load()` cover the tick, waiting events, network queue, traffic, NPCs and mode, which is what a late joiner needs.
 
 One tick, in this order (`core/game.js`): `net.step(tick)` delivers ordered events due at this tick; every 6th tick traffic then NPCs step; then the mode steps the player. `net.step` is the one addition to section 9.
+
+Skating modes start from `createSkater(ctx)` in `modes/skater.js` (`createPlayer` plus blocking), and call `p.block.fill(status)` last. Bus and car modes use `createPlayer(ctx, kind)`. A car about to hit a skater emits `HORN` with its id.
 
 ## 11. Tests
 
