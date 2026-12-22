@@ -37,7 +37,7 @@ export function createBody(world, kind) {
 
 export function createScore() {
   const c = { total: 0, combo: 0, pending: 0, multiplier: 1, label: '', bestCombo: 0, tricks: 0,
-    on(type) { if (type === EV.LAND) { c.total += 50; c.tricks++; } }, step() {}, bank() { return 0; },
+    on(type) { if (type === EV.LAND) { c.total += 50; c.tricks++; } }, step() {}, bank() { return 0; }, add(n) { c.total += n; },
     save: () => Float64Array.of(c.total, c.tricks), load(o) { c.total = o[0]; c.tricks = o[1]; }, hash: () => hashInt(hashInt(HASH0, c.total), c.tricks) };
   return c;
 }

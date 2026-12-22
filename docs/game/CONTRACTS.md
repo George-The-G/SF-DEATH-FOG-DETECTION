@@ -272,7 +272,7 @@ createAudio({ win })                                                // audio/aud
 
 `game.html?test=1` exposes `window.__game` for scripted play: `setInput`, `stepTicks(n)`, `render()`, `autoLoop(on)`, `events`, `log()` and more (see `main.js`). `stepTicks` runs the same tick as normal play.
 
-`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `world.minute` is set before a mode starts and at each tick, so `surface().wet` is current.
+`env.cars` in `body.step` is null or `{ n, id, x, z, h, speed, halfL, halfW }` (arrays, first `n` used) for cars within 40 m, in `traffic.near` order. `world.minute` counts minutes from the start of the wetness file and is set before a mode starts and at each tick, so `surface().wet` is current.
 
 In a hill run `RESPAWN` puts you back on the route where you left it; elsewhere the body goes to the nearest road. `game.save()` and `load()` cover the tick, waiting events, network queue, traffic, NPCs and mode, which is what a late joiner needs.
 
