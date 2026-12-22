@@ -62,7 +62,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (blocking) {
       const off = wrap(s.aim - hdg), halfWide = Math.atan(Math.tan((rig.fov * Math.PI) / 360) * (camera.aspect || 1));
       const goal = Math.sign(off) * Math.max(Math.abs(off) * 0.5, Math.abs(off) - 0.75 * halfWide);
-      turn = blk < 0.01 ? goal : wrap(turn + wrap(goal - turn) * (1 - Math.exp(-dt * 3)));
+      turn = blk < 0.01 ? goal : turn + (goal - turn) * (1 - Math.exp(-dt * 3)); // not wrapped: a wrap while blk < 1 would snap the view
     }
     blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
     const ahead = hdg + turn * blk, reach = rig.look * (1 - 0.6 * blk);
