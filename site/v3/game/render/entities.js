@@ -1,0 +1,286 @@
+/** Instanced people and vehicles. Immediate mode, once per frame:
+      ents.begin(); ents.skater(p); ents.vehicle(p); ... ents.end(dt);
+    skater(p): a body.s ({x,y,z,h,speed,air,lean,pitch,state,trick}; y = ground height, true metres) plus optional
+      id, color, gesture 'palm'|'finger', aim (heading the gesture faces), pose 'push'|'tuck', grab, flip (board roll), spin (extra yaw).
+    vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional pitch, air.
+    Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
+import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
+import { STATE } from '../core/const.js';
+
+export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
+const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
+const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a, 0x9a3b2a];
+
+/* pose vector slots */
+const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16, BPITCH = 19, BYAW = 20, BROLL = 21,
+  BX = 22, BY = 23, BZ = 24, TURN = 25, N = 26;
+
+const set3 = (q, i, x, y, z) => { q[i] = x; q[i + 1] = y; q[i + 2] = z; };
+
+/** Which named pose a skater state shows. 'push' and 'tuck' are inferred when the caller does not say. */
+export function poseName(p, prevSpeed) {
+  switch (p.state) {
+    case STATE.AIR: return 'air';
+    case STATE.SLIDE: return 'slide';
+    case STATE.MANUAL: return 'manual';
+    case STATE.BAIL: return 'bail';
+    case STATE.BLOCKING: return 'block';
+    case STATE.STOPPED: return p.gesture ? 'block' : 'stopped';
+    default:
+      if (p.pose) return p.pose;
+      if (p.speed > 11) return 'tuck';
+      if (p.speed < 6 && prevSpeed != null && p.speed > prevSpeed + 0.003) return 'push';
+      return 'ride';
+  }
+}
+
+/** Fill q with the target pose. Coordinates are model metres: +X travel, +Y up, +Z right. */
+export function poseTarget(q, name, p, phase) {
+  q.fill(0);
+  set3(q, HIP, 0, 0.86, 0); set3(q, CHEST, 0, 0.48, 0.07); q[YAW] = 1.25;
+  set3(q, FOOTF, 0.25, 0.19, 0); set3(q, FOOTB, -0.24, 0.19, 0);
+  set3(q, HANDF, 0.3, -0.34, 0.1); set3(q, HANDB, -0.3, -0.34, 0.1);
+  q[BY] = 0.1;
+  if (name === 'push') {
+    const t = phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
+    q[YAW] = 0.3; set3(q, HIP, 0.08, 0.83, 0.03); set3(q, CHEST, 0.12, 0.46, 0);
+    set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
+    set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);
+  } else if (name === 'tuck') {
+    q[YAW] = 0.8; set3(q, HIP, -0.08, 0.56, -0.08); set3(q, CHEST, 0.36, 0.22, 0.12);
+    set3(q, HANDF, -0.34, -0.14, -0.08); set3(q, HANDB, -0.42, -0.1, 0.02);
+  } else if (name === 'air') {
+    set3(q, HIP, 0, 0.72, -0.06); set3(q, CHEST, 0.05, 0.45, 0.17);
+    set3(q, FOOTF, 0.25, 0.24, 0); set3(q, FOOTB, -0.24, 0.24, 0);
+    set3(q, HANDF, 0.5, 0.04, 0.1); set3(q, HANDB, -0.5, 0.02, 0.1); q[BY] = 0.15;
+    if (p.grab) set3(q, HANDF, 0.05, -0.92, 0.02);
+  } else if (name === 'slide') {
+    q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
+    set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
+    set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
+  } else if (name === 'manual') {
+    q[BPITCH] = 0.28; q[BY] = 0.18; set3(q, HIP, -0.14, 0.86, 0);
+    set3(q, FOOTF, 0.24, 0.34, 0); set3(q, FOOTB, -0.24, 0.2, 0);
+    set3(q, HANDF, 0.52, -0.08, 0.1); set3(q, HANDB, -0.52, -0.08, 0.1);
+  } else if (name === 'bail') {
+    q[YAW] = 0.2; set3(q, HIP, 0, 0.18, 0); set3(q, CHEST, 0.52, 0.06, 0.08);
+    set3(q, FOOTF, -0.75, 0.09, -0.28); set3(q, FOOTB, -0.6, 0.09, 0.34);
+    set3(q, HANDF, 0.42, -0.1, -0.3); set3(q, HANDB, 0.2, -0.1, 0.45);
+    q[BX] = 1.35; q[BZ] = 0.7; q[BYAW] = 1.0;
+  } else if (name === 'stopped') {
+    q[YAW] = 0.6; set3(q, HIP, 0, 0.92, 0.04); set3(q, CHEST, 0, 0.5, 0.02);
+    set3(q, FOOTF, 0.18, 0.19, 0); set3(q, FOOTB, -0.1, 0.07, 0.24);
+    set3(q, HANDF, 0.12, -0.55, -0.12); set3(q, HANDB, -0.12, -0.55, 0.12);
+  } else if (name === 'block') {
+    q[YAW] = 0; set3(q, HIP, 0, 0.93, 0.02); set3(q, CHEST, 0.02, 0.5, 0);
+    set3(q, FOOTF, 0.18, 0.19, -0.02); set3(q, FOOTB, -0.08, 0.07, 0.24);
+    set3(q, HANDF, 0.5, p.gesture === 'finger' ? 0.16 : 0.04, -0.14); set3(q, HANDB, 0.02, -0.55, 0.22);
+    if (p.aim != null) q[TURN] = Math.atan2(Math.sin(p.aim - p.h), Math.cos(p.aim - p.h));
+  }
+  q[BROLL] = p.flip || 0; q[BYAW] += p.spin || 0;
+  return q;
+}
+
+/* soft round texture for shadows and headlight pools, built without a canvas */
+function dotTexture(THREE) {
+  const n = 32, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) / (n / 2), a = Math.max(0, 1 - r * r);
+    data.set([255, 255, 255, Math.round(255 * a)], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.needsUpdate = true; t.magFilter = t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxVehicles = 400 }) {
+  const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
+  const meshes = [], owned = [], tmpC = new THREE.Color();
+  const lit = (opts = {}) => { // Lambert that keeps some of its own colour at night
+    const m = new THREE.MeshLambertMaterial(opts);
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
+    owned.push(m); return m;
+  };
+  const inst = (geo, mat, cap) => {
+    const m = new THREE.InstancedMesh(geo, mat, cap);
+    for (let i = 0; i < cap; i++) m.setColorAt(i, tmpC.setHex(0xffffff));
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.userData = { cap, n: 0 };
+    group.add(m); meshes.push(m); return m;
+  };
+  const own = (x) => { owned.push(x); return x; };
+
+  /* ------------------------------------------------------------------ people */
+  const cube = own(new THREE.BoxGeometry(1, 1, 1));
+  const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
+  const cap = own(new THREE.SphereGeometry(0.5, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.55));
+  const wheelG = own(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateX(Math.PI / 2));
+  const skin = lit(), cloth = lit();
+  const S = maxSkaters;
+  const P = {
+    deck: inst(cube, cloth, S), grip: inst(cube, cloth, S), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
+    shoes: inst(cube, cloth, S * 2), legs: inst(cube, cloth, S * 4), hips: inst(cube, cloth, S), torso: inst(cube, cloth, S),
+    arms: inst(cube, cloth, S * 4), hands: inst(cube, skin, S * 2), head: inst(ball, skin, S), hat: inst(cap, cloth, S), finger: inst(cube, skin, S),
+  };
+
+  /* ------------------------------------------------------------------ vehicles */
+  const kit = buildVehicleKit(THREE);
+  const paintMat = lit({ vertexColors: true }), trimMat = lit({ vertexColors: true });
+  const glow = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
+  const V = kit.kinds.map((k) => ({
+    k, paint: inst(k.paint, paintMat, maxVehicles), trim: inst(k.trim, trimMat, maxVehicles),
+    head: inst(k.head, glow, maxVehicles), tail: inst(k.tail, glow, maxVehicles),
+    lidar: k.lidar ? inst(k.lidar, trimMat, maxVehicles) : null,
+  }));
+  const dot = own(dotTexture(THREE));
+  const flat = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const shadowMat = own(new THREE.MeshBasicMaterial({ map: dot, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const beamMat = own(new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+  const shadows = inst(flat, shadowMat, maxSkaters + maxVehicles * 4);
+  const beams = inst(flat, beamMat, maxVehicles);
+
+  /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
+  const v = () => new THREE.Vector3();
+  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), turnM = new THREE.Matrix4();
+  const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
+  const hip = v(), chest = v(), u = v(), f = v(), footF = v(), footB = v(), handF = v(), handB = v(), shF = v(), shB = v(), joint = v(), bend = v(), a = v(), b = v();
+
+  const push = (mesh, parent, matrix, hex) => {
+    const i = mesh.userData.n; if (i >= mesh.userData.cap) return;
+    mesh.userData.n = i + 1;
+    if (parent) m.multiplyMatrices(parent, matrix); else m.copy(matrix);
+    mesh.setMatrixAt(i, m); mesh.setColorAt(i, tmpC.setHex(hex));
+  };
+  const local = new THREE.Matrix4();
+  const box = (mesh, parent, x, y, z, sx, sy, sz, hex, rx = 0, ry = 0, rz = 0) => {
+    local.compose(pos.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), scl.set(sx, sy, sz));
+    push(mesh, parent, local, hex);
+  };
+  const bone = (mesh, parent, from, to, w, d, hex) => { // box stretched between two joints
+    dir.subVectors(to, from); const len = dir.length() || 1e-4;
+    q.setFromUnitVectors(up, dir.multiplyScalar(1 / len));
+    local.compose(pos.addVectors(from, to).multiplyScalar(0.5), q, scl.set(w, len + 0.03, d));
+    push(mesh, parent, local, hex);
+  };
+  /* two equal bones of length L from `from` to `to`; the middle joint bulges towards `bend` */
+  const limb = (mesh, parent, from, to, L, w, hex, prefer) => {
+    dir.subVectors(to, from); const d = dir.length() || 1e-4; dir.multiplyScalar(1 / d);
+    bend.copy(prefer).addScaledVector(dir, -prefer.dot(dir)); if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1); bend.normalize();
+    joint.addVectors(from, to).multiplyScalar(0.5).addScaledVector(bend, Math.sqrt(Math.max(0, L * L - d * d / 4)));
+    a.copy(joint);
+    bone(mesh, parent, from, a, w, w * 1.05, hex); bone(mesh, parent, a, to, w * 0.85, w * 0.9, hex);
+  };
+
+  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nV = 0;
+  const memory = new Map(); // id -> { pose, speed, phase, seen }
+  const target = new Float32Array(N);
+
+  function skater(p) {
+    if (nS >= maxSkaters) return;
+    const id = p.id ?? `#${nS}`; nS++;
+    let mem = memory.get(id);
+    let name = poseName(p, mem ? mem.speed : null);
+    // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
+    let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
+    if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && pushHold > 0) name = 'push';
+    const phase = ((mem ? mem.phase : 0) + dtLast * 1.3) % 1000;
+    poseTarget(target, name, p, phase);
+    if (!mem) { mem = { pose: Float32Array.from(target), speed: p.speed, phase, seen: frame, pushHold }; memory.set(id, mem); }
+    const k = 1 - Math.exp(-dtLast * (name === 'bail' ? 16 : 11)), s = mem.pose;
+    for (let i = 0; i < N; i++) s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW ? 1 : k);
+    mem.speed = p.speed; mem.phase = phase; mem.seen = frame; mem.pushHold = pushHold;
+
+    const n = typeof p.id === 'number' ? p.id : nS - 1;
+    const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
+    const gy = drawY(p.y, 0), yy = drawY(p.y, p.air || 0);
+    q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX'));
+    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
+    body.copy(root).multiply(turnM.makeRotationY(s[TURN]));
+
+    // board
+    local.compose(pos.set(s[BX], s[BY], s[BZ]), q.setFromEuler(e.set(s[BROLL], s[BYAW], s[BPITCH], 'YZX')), scl.set(1, 1, 1));
+    board.multiplyMatrices(body, local);
+    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, 0xefe6cf);
+    box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
+    for (const sx of [-1, 1]) {
+      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, 0xefe6cf, 0, 0, sx * 0.35);
+      for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
+    }
+
+    hip.fromArray(s, HIP); chest.fromArray(s, CHEST).add(hip);
+    const yaw = s[YAW]; u.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.set(Math.cos(yaw), 0, Math.sin(yaw));
+    footF.fromArray(s, FOOTF); footB.fromArray(s, FOOTB);
+    box(P.shoes, body, footF.x, footF.y - 0.025, footF.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
+    box(P.shoes, body, footB.x, footB.y - 0.025, footB.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
+    for (const [foot, side] of [[footF, 1], [footB, -1]]) {
+      b.copy(hip).addScaledVector(u, side * 0.09);
+      limb(P.legs, body, b, foot, 0.44, 0.14, pants, f);
+    }
+    box(P.hips, body, hip.x, hip.y, hip.z, 0.22, 0.17, 0.3, pants, 0, -yaw, 0);
+    dir.subVectors(chest, hip).normalize(); q.setFromUnitVectors(up, dir);
+    local.compose(pos.addVectors(hip, chest).multiplyScalar(0.5), q.multiply(yawQ.setFromAxisAngle(up, -yaw)), scl.set(0.22, hip.distanceTo(chest) + 0.06, 0.38));
+    push(P.torso, body, local, hoodie);
+    shF.copy(chest).addScaledVector(u, 0.2); shB.copy(chest).addScaledVector(u, -0.2);
+    // hand slots are (along the shoulders, up, forward of the chest) relative to the chest
+    const hand = (out, i) => out.copy(chest).addScaledVector(u, s[i]).addScaledVector(up, s[i + 1]).addScaledVector(f, s[i + 2]);
+    hand(handF, HANDF); hand(handB, HANDB);
+    b.set(-f.x * 0.6, -1, -f.z * 0.6);
+    limb(P.arms, body, shF, handF, 0.3, 0.095, hoodie, b);
+    b.set(-f.x * 0.6, -1, -f.z * 0.6);
+    limb(P.arms, body, shB, handB, 0.3, 0.095, hoodie, b);
+    const gesture = name === 'block' ? p.gesture || 'palm' : null;
+    if (gesture === 'palm') box(P.hands, body, handF.x + f.x * 0.04, handF.y + 0.05, handF.z + f.z * 0.04, 0.045, 0.19, 0.15, 0xe2a77a, 0, -yaw, 0);
+    else box(P.hands, body, handF.x, handF.y, handF.z, 0.09, 0.09, 0.09, 0xe2a77a);
+    box(P.hands, body, handB.x, handB.y, handB.z, 0.09, 0.09, 0.09, 0xe2a77a);
+    if (gesture === 'finger') box(P.finger, body, handF.x, handF.y + 0.11, handF.z, 0.035, 0.15, 0.035, 0xe2a77a);
+    dir.subVectors(chest, hip).normalize();
+    a.copy(chest).addScaledVector(dir, 0.18);
+    box(P.head, body, a.x, a.y, a.z, 0.23, 0.25, 0.23, 0xe2a77a);
+    box(P.hat, body, a.x, a.y + 0.025, a.z, 0.255, 0.25, 0.255, 0x1d2b52);
+
+    const fade = Math.max(0.35, 1 - (p.air || 0) / 4);
+    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX'));
+    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade, 1, 0.9 * fade));
+    push(shadows, null, local, 0xffffff);
+  }
+  function vehicle(p) {
+    const kind = V[p.kind] ? p.kind : KIND.CAR, set = V[kind], k = set.k;
+    if (set.paint.userData.n >= maxVehicles) return;
+    const id = typeof p.id === 'number' ? Math.abs(p.id | 0) : nV; nV++;
+    let pitch = p.pitch != null ? drawnPitch(p.pitch) : 0;
+    if (p.pitch == null && groundAt) {
+      const cx = Math.cos(p.h) * k.len * 0.4, cz = Math.sin(p.h) * k.len * 0.4;
+      pitch = Math.atan2(drawY(groundAt(p.x + cx, p.z + cz)) - drawY(groundAt(p.x - cx, p.z - cz)), k.len * 0.8);
+    }
+    q.setFromEuler(e.set(p.lean || 0, -p.h, pitch, 'YZX'));
+    root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
+    const paint = p.color ?? (kind === KIND.WAYMO ? WHITE : kind === KIND.BUS ? BUS_SILVER : kind === KIND.VAN ? VAN_COLORS[id % VAN_COLORS.length] : CAR_COLORS[id % CAR_COLORS.length]);
+    const stop = p.braking || p.held;
+    push(set.paint, null, root, paint); push(set.trim, null, root, 0xffffff);
+    push(set.head, null, root, 0xfff1c9); push(set.tail, null, root, stop ? 0xff2a1f : 0x5a1210);
+    if (set.lidar) {
+      local.makeTranslation(k.lidarX, 0, 0).multiply(turnM.makeRotationY(clock * 9 + id));
+      push(set.lidar, root, local, 0xffffff);
+    }
+    local.compose(pos.set(0, 0.05, 0), q.identity(), scl.set(k.len * 1.25, 1, k.width * 1.4));
+    push(shadows, root, local, 0xffffff);
+    local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
+    push(beams, root, local, 0x8a7a52);
+  }
+
+  return {
+    group,
+    stats: () => ({ skaters: nS, vehicles: nV, drawCalls: meshes.filter((x) => x.count > 0).length }),
+    begin() { nS = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
+    skater, vehicle,
+    end(dt = 1 / 60) {
+      dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
+      for (const x of meshes) {
+        x.count = x.userData.n; x.visible = x.count > 0;
+        x.instanceMatrix.needsUpdate = true; x.instanceColor.needsUpdate = true;
+      }
+      if (frame % 120 === 0) for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
+    },
+    dispose() {
+      scene.remove(group); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
+    },
+  };
+}
