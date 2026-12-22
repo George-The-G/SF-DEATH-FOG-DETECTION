@@ -12,7 +12,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
     '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
     // one column down the middle, so a goal that wraps pushes the rest down instead of covering it
-    '<div class="df-mid"><div class="df-score"><b></b><div class="df-goal"></div><div class="df-combo"></div><div class="df-trick"></div></div>' +
+    '<div class="df-mid"><div class="df-score"><b></b><div class="df-goal"></div><div class="df-combo"></div><div class="df-trick"></div><div class="df-cue"></div></div>' +
     '<div class="df-toast" role="status" aria-live="polite"></div>' +
     '<div class="df-coach" role="status" hidden></div>' +
     '<div class="df-drift" hidden><b></b><span></span><div class="df-charge"><i></i></div></div>' +
@@ -20,7 +20,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   root.appendChild(el);
   const q = (s) => el.querySelector(s);
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
-    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
+    score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), cue: q('.df-cue'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
   let toastTimer = 0, praiseTimer = 0, praising = false, learned = false;
   const win = doc.defaultView;
@@ -67,7 +67,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
-      set(n.goal, s.goal || '');
+      set(n.goal, s.goal || ''); set(n.cue, s.cue || '');
       const d = s.drift; // { angle rad (+ right), pts, charge 0..1, level 0..3 } while drifting
       n.drift.hidden = !d;
       if (d) {

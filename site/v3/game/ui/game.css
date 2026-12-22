@@ -64,7 +64,8 @@
 .df-trick { font-weight: 800; font-style: italic; text-transform: uppercase; }
 /* the line that says what to do now: place in the race, pack size, next pickup */
 .df-goal { display: table; margin: 2px auto 3px; padding: 3px 12px; border-radius: 14px; background: rgba(5, 10, 22, .82); border: 1px solid rgba(94, 242, 255, .7); color: #fff; font-size: 18px; line-height: 22px; font-weight: 800; text-wrap: balance; }
-.df-goal:empty { display: none; }
+.df-goal:empty, .df-cue:empty { display: none; }
+.df-cue { display: table; margin: 4px auto 0; padding: 3px 12px; border-radius: 14px; background: #b6ff5c; color: #0b1604; text-shadow: none; font-size: 16px; line-height: 20px; font-weight: 900; text-wrap: balance; }
 .df-time.low { color: #ff6b5e; font-weight: 800; }
 .df-wrong { margin-top: 4px; color: #ff6b5e; font-weight: 900; font-size: 22px; }
 .df-drift { margin-top: 4px; --kart: #e6ecf5; } /* above the skater, who is below the middle */

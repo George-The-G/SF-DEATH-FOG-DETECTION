@@ -4,6 +4,7 @@ import { TICK_HZ, EV, BTN } from '../core/const.js';
 import { fillStatus, hashFields } from './util.js';
 import { createSkater } from './skater.js';
 import { createGates } from './gates.js';
+import { layClimbs, climbCue } from './climbs.js';
 
 export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10, density: 1 };
 
@@ -14,10 +15,10 @@ const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points 
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
-  const p = createSkater(ctx), { route } = ctx, pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, gates = createGates(route, ctx.world, p.score, p.emit);
+  const p = createSkater(ctx), { route } = ctx, pr = {}, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, gates = createGates(route, ctx.world, p.score, p.emit), climbs = layClimbs(route, ctx.world);
   let t = -COUNT_IN, s = 0, quarter = 0, wrong = 0, endT = 0, held = 0;
   const m = {
-    body: p.body, score: p.score, gates: gates.gates, actors: [], done: false, result: null, status,
+    body: p.body, score: p.score, gates: gates.gates, climbs, actors: [], done: false, result: null, status,
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); fill(); },
     step(tick, input) {
       if (m.done) { p.step(tick, IDLE); return; }
@@ -50,7 +51,7 @@ export function create(ctx) {
   function fill() {
     fillStatus(status, p); if (m.done) status.score = m.result.score;
     status.timeMs = Math.max(0, ms(m.done ? endT : t)); status.progress = s / route.length; status.wrongWay = wrong > TICK_HZ;
-    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : t < TICK_HZ ? 'Go' : ''; p.block.fill(status);
+    status.goal = t < 0 ? String(Math.ceil(-t / TICK_HZ)) : t < TICK_HZ ? 'Go' : ''; status.cue = t < 0 || m.done ? '' : climbCue(climbs, s, p.body.s); p.block.fill(status);
   }
   return m;
 }
