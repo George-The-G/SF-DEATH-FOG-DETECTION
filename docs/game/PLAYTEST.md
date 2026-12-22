@@ -9,6 +9,7 @@ Last verified: 2026-12-22
 ```bash
 node tools/game/playtest/feel.mjs                 # rider physics only, about 1 second
 node tools/game/playtest/hills.mjs                # the real hill run on every hill, no drawing, about 3 seconds
+node tools/game/playtest/hills.mjs --density 2 --seeds 3   # the same with cars, and how each car hit happened
 node tools/game/playtest/browser.mjs              # the real page, desktop and phone size
 node tools/game/playtest/browser.mjs --route all --size phone --clip 10:12   # every route, plus a 12 s video from second 10
 ```

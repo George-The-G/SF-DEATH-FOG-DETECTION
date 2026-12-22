@@ -44,7 +44,8 @@ function playwright() { const req = createRequire(import.meta.url); try { return
 /** Installed in the page: rides with a scripted rider through the same tick as normal play. */
 async function installRider({ rider }) {
   const { createPath, createRider } = await import('/__playtest/bots.mjs'), M = await import('/__playtest/metrics.mjs'), G = window.__game;
-  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = createRider(rider, path, 1, G.game?.mode.gates), T = [], prog = [], real = G.renderer.render;
+  const tr = G.game?.parts.traffic, ids = [], near = tr && tr.n ? (b) => { tr.near(b.x, b.z, 45, ids); return ids.map((i) => { const o = {}; tr.view(i, 1, o); return o; }); } : null;
+  const r = G.route, path = createPath(r.px.map((x, i) => ({ x, z: r.pz[i] }))), bot = createRider(rider, path, 1, G.game?.mode.gates, near), T = [], prog = [], real = G.renderer.render;
   const one = () => { G.setInput(bot.next(G.body.s)); G.stepTicks(1); T.push(M.sample(G.body.s)); prog.push(bot.progress); };
   window.__ride = {
     path, T,

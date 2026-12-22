@@ -55,12 +55,28 @@ export const RIDERS = {
   idle: { idle: true, delay: 0, shake: 0 },
 };
 
-/** gates = mode.gates, { n, s, x, z, side, state }: only riders marked `gates` look at them. */
-export function createRider(name, path, seed = 1, gates = null) {
+/** gates = mode.gates, { n, s, x, z, side, state }: only riders marked `gates` look at them.
+    cars(s) = cars near the rider as [{ x, z, h, speed }], or null for a rider who does not see traffic. */
+export function createRider(name, path, seed = 1, gates = null, cars = null) {
   const R = RIDERS[name]; if (!R) throw new Error('no rider called ' + name);
   let q = (seed * 2654435761) >>> 0 || 1;
   const rnd = () => { q ^= q << 13; q >>>= 0; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q / 4294967296; };
-  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0, slid = 0, exit = -1, dir0 = 0;
+  const queue = []; let prog = 0, sliding = false, shake = 0, mash = { steer: 0, thr: 127, btn: 0 }, n = 0, stuck = 0, last = 0, slid = 0, exit = -1, dir0 = 0, dodge = 0;
+
+  /* look 1.6 s ahead: would a car be within 2.4 m of the rider's line? Crossing cars ask for brakes, others for a step to the free side */
+  function traffic(s, v) {
+    let brake = false, want = 0, soonest = 1.7;
+    const here = path.pos(prog), off = (s.z - here.z) * Math.cos(here.h) - (s.x - here.x) * Math.sin(here.h);
+    for (const c of cars(s)) for (let t = 0.1; t < soonest; t += 0.15) {
+      const p = path.pos(prog + v * t + 1), cx = c.x + Math.cos(c.h) * c.speed * t, cz = c.z + Math.sin(c.h) * c.speed * t, along = (cx - p.x) * Math.cos(p.h) + (cz - p.z) * Math.sin(p.h), lat = (cz - p.z) * Math.cos(p.h) - (cx - p.x) * Math.sin(p.h);
+      if (Math.abs(along) > 3.6 || Math.abs(lat - off) > 2.4) continue;
+      soonest = t; const turned = Math.abs(Math.sin(c.h - p.h)) > 0.6;
+      brake = turned; want = turned ? 0 : lat > 0 ? lat - 2.9 : lat + 2.9; // pass on the side with more room
+      if (Math.abs(want) > 4) { want = Math.sign(want) * 4; brake = true; }
+      break;
+    }
+    dodge += (want - dodge) * 0.2; return { brake, busy: soonest < 1.7 };
+  }
 
   function decide(s) {
     if (R.idle) return { steer: 0, thr: 0, btn: 0 };
@@ -77,6 +93,8 @@ export function createRider(name, path, seed = 1, gates = null) {
       const c = path.pos(gates.s[g]), off = (gates.z[g] - c.z) * Math.cos(c.h) - (gates.x[g] - c.x) * Math.sin(c.h);
       if (gates.s[g] - prog < 5 + v * 0.55) { aim.x = gates.x[g] + Math.cos(c.h) * 3; aim.z = gates.z[g] + Math.sin(c.h) * 3; } else { aim.x -= Math.sin(aim.h) * off; aim.z += Math.cos(aim.h) * off; }
     }
+    const see = cars && prog < path.length - 5 ? traffic(s, v) : null;
+    if (see && Math.abs(dodge) > 0.3) { const q = path.pos(prog + 4 + v * 0.45); aim.x = q.x - Math.sin(q.h) * dodge; aim.z = q.z + Math.cos(q.h) * dodge; g = -1; }
     const err = wrap(Math.atan2(aim.z - s.z, aim.x - s.x) - dir);
     const near = path.pos(prog + 2).h, turn = wrap(path.pos(prog + 6 + v * 0.9).h - near), soon = Math.abs(turn) > 0.6;
     let steer = clamp(err * 2.2, -1, 1), thr = 1, btn = 0;
@@ -94,6 +112,7 @@ export function createRider(name, path, seed = 1, gates = null) {
       if (sliding) btn |= BTN.SLIDE;
       if (soon && v > 13) thr = -0.6;
     } else if (soon && v > 6.5) thr = -1;
+    if (see && see.brake) { thr = -1; exit = -1; btn &= ~BTN.SLIDE; }
     if (R.shake) { shake += (rnd() * 2 - 1) * 0.12; shake *= 0.97; steer = clamp(steer + clamp(shake, -R.shake, R.shake), -1, 1); }
     if (R.digital) steer = Math.abs(steer) < 0.25 ? 0 : Math.sign(steer);
     stuck = v < 0.5 ? stuck + 1 : 0;
