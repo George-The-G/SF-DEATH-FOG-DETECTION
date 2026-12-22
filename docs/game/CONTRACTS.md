@@ -377,4 +377,4 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **People and vehicles** are one set of models (`entities.js`), from above and on the street.
 - `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.
 
-Nothing here is fetched until Street life is on. With it off, the map draws as it did before.
+Nothing here is fetched until Street life is on. For someone who never turns it on, the map draws as it did before. Turned off again, the map goes back to its look from above but keeps the better walls, roofs and ground until the page is reloaded.
