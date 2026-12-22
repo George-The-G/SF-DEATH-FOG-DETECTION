@@ -67,7 +67,7 @@ test('palm for a driver, finger for a Waymo, and it follows the nearest car', ()
   assert.deepEqual([...seen].sort(), [PALM, FINGER]); assert.ok(checked > 500);
 });
 test('pushing off lowers the hand and frees the junction', () => {
-  const g = standing(); sent = []; g.run(20, PUSH); assert.equal(g.mode.block.gesture, 0); assert.equal(g.of(EV.BLOCK_OFF).length, 1);
+  sent = []; const g = standing(), on = sent.filter((e) => e.type === NET.BLOCK_ON).pop().payload; assert.deepEqual([on.x, on.z], [g.mode.body.s.x, g.mode.body.s.z], 'drivers are told where the blocker stands'); sent = []; g.run(20, PUSH); assert.equal(g.mode.block.gesture, 0); assert.equal(g.of(EV.BLOCK_OFF).length, 1);
   g.run(300, PUSH); g.mode.body.place(X + 50, Z, 0, 0); g.run(60); assert.ok(sent.some((e) => e.type === NET.BLOCK_OFF)); assert.ok(sent.some((e) => e.type === NET.VACATE)); assert.equal(g.parts.traffic.junctions.people().length, 0);
 });
 test('blocking alone scores nothing', () => { const g = standing(); g.run(3600); assert.equal(g.mode.score.total, 0); assert.equal(g.of(EV.BLOCK_SCORE).length, 0); });
