@@ -87,7 +87,7 @@ async function boot() {
   let online = null; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
   if (Q.has('online')) {
     say('Joining the others'); const { join, relayUrl } = await import('./net/online.js');
-    online = await optional(join({ url: relayUrl(Q.get('online'), location), F, data, world, weatherId, name: Q.get('name') || '', onToast: (t) => hud.toast(t), onReset: () => { if (choice) { const was = phase; start(choice); if (was !== 'play') pause(); } },
+    online = await optional(join({ url: relayUrl(Q.get('online'), location), F, data, world, weatherId, name: Q.get('name') || '', onToast: (t) => hud.toast(t), onReset: () => { if (phase !== 'play' && phase !== 'pause') return; const was = phase; start(choice); if (was === 'pause') pause(); },
       onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }));
   }
 
