@@ -53,13 +53,13 @@ async function installRider({ rider }) {
     view(n) { G.renderer.render = () => {}; try { for (let i = 0; i < n && !G.result; i++) { one(); G.render(); } } finally { G.renderer.render = real; } G.render(); const i = G.renderer.info; return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures }; },
     /* is the skater on screen, or behind the street, a wall or a hill? Draw with and without people and compare the pixels around the skater. */
     seen() {
-      const c = G.renderer.domElement, s = G.body.s, p = G.camera.position.clone().set(s.x, s.y * 1.5 + (s.air || 0) * 1.25 + 1, s.z).project(G.camera), W = 80, people = G.scene.getObjectByName('entities');
-      if (!people) return null; // 1.5, 1.25: render/scale.js
+      const c = G.renderer.domElement, s = G.body.s, p = G.camera.position.clone().set(s.x, s.y * 1.5 + (s.air || 0) * 1.25 + 0.6, s.z).project(G.camera), W = 160, people = G.scene.getObjectByName('entities');
+      if (!people) return null; // 1.5, 1.25: render/scale.js; 160 pixels because a deep slide lays the skater almost flat
       const cv = Object.assign(document.createElement('canvas'), { width: W, height: W }), g = cv.getContext('2d', { willReadFrequently: true });
       const grab = () => { G.render(); g.drawImage(c, (p.x + 1) / 2 * c.width - W / 2, (1 - p.y) / 2 * c.height - W / 2, W, W, 0, 0, W, W); return g.getImageData(0, 0, W, W).data; };
       const a = grab(); people.visible = false; const b = grab(); people.visible = true; G.render();
       let d = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) d++;
-      return d / (W * W);
+      return d;
     },
     report() {
       const s = M.summarize(T, { events: G.events, score: G.result ? G.result.score : G.status.score, finished: !!G.result });
@@ -117,7 +117,7 @@ async function session(browser, origin, size) {
     await page.evaluate(([modeId, routeId]) => { window.__modeId = modeId; window.__game.start({ modeId, routeId, seed: 7 }); }, [mode, id]);
     await page.evaluate(installRider, { rider: riderName });
     const files = [], draws = [], lost = [], seenAt = []; let ms = 0, ticks = 0, done = false, next = 0; const shots = join(out, `${size}-${mode}-${id}`); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
-    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); const seen = await page.evaluate(() => window.__ride.seen()); seenAt.push(seen); if (seen !== null && seen < 0.03) lost.push(files.length); };
+    const shoot = async () => { draws.push(await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(window.__ride.view(45)))))); const f = join(shots, `${String(files.length).padStart(2, '0')}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 75 }); files.push(f); const seen = await page.evaluate(() => window.__ride.seen()); seenAt.push(seen); if (seen !== null && seen < 190) /* pixels */ lost.push(files.length); };
     while (!done && ticks < 60 * Number(arg('secs', 420))) {
       const a = await page.evaluate((n) => window.__ride.advance(n), 60); ms += a.ms; ticks += a.ticks; done = a.done;
       if (!done && files.length < nShots && a.progress >= next && ticks > 200) { await shoot(); next = files.length / nShots; }
