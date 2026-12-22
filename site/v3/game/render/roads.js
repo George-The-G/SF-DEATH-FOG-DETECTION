@@ -144,6 +144,22 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
       const a = q(c[0], yi - SKIRT * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - SKIRT * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
     };
     const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
+    /// Where a sidewalk is squeezed out between two streets, run it down to a point along its own kerb instead of ending in a block. dir: +1 ahead along the edge, -1 back.
+    const nose = (c, e, s, side, dir) => {
+      const hw = g.edgeHalfW[e];
+      for (const L of [5, 3.5, 2, 1]) {
+        const st = s + dir * L; if (st < 0 || st > g.edgeLen[e]) continue;
+        road.along(e, st, side * (hw + 0.4), P); if (!free(P.x, P.z, P.y)) continue;
+        road.along(e, st, side * hw, P);
+        const up = KERB * VIEW_EX, yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, y = P.y * VIEW_EX, x = P.x, z = P.z, v = (B, lat, x, y, z, s) => { B[0] = lat; B[1] = s; return M.vert(x, y, z, 0, 0, B, ZERO4, ZERO2, e, s); };
+        const top = [v(A, 0, c[0], yi + up, c[1], s), v(A, W, c[3], yo + up, c[4], s), v(A, 0, x, y, z, st)];
+        const kerb = [v(A, 0, c[0], yi - 0.05, c[1], s), v(A, 0, c[0], yi + up, c[1], s), v(A, 0, x, y, z, st)];
+        S[0] = 0; S[1] = 0; const q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
+        const a = q(c[3], yo + up, c[4]), b = q(c[3], yo - SKIRT * VIEW_EX, c[4]), d = q(x, y, z), f = q(x, y - SKIRT * VIEW_EX, z);
+        M.idx.push(...top, ...kerb, a, b, d, d, b, f); return;
+      }
+      cap(c, e, s);
+    };
     for (let e = T.first; e < T.first + T.count; e++) {
       const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, n = Math.max(1, Math.ceil(len / Q.step));
       if (g.edgeFlags[e] & 2) continue;
@@ -155,7 +171,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med' }) 
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; }
           if (last) {
             const mx = (last[0] + c[0]) / 2, mz = (last[1] + c[1]) / 2, ox = (last[3] + c[3]) / 2, oz = (last[4] + c[4]) / 2, my = (last[2] + c[2]) / 2;
-            if (free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my)) { if (!on) cap(last, e, ls); strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) cap(last, e, ls); on = false; }
+            if (free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my)) { if (!on) { if (i > 1) nose(last, e, ls, side, -1); else cap(last, e, ls); } strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) nose(last, e, ls, side, 1); on = false; }
           }
           last = c; ls = s;
         }

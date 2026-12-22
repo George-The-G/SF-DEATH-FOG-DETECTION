@@ -22,6 +22,18 @@ export function parseWalls(buffer) {
   return { nb, np, x, z, hw, hd, co, si, off, vx, vz, base, top };
 }
 
+/// Stand every building on the ground that is drawn: base = mean ground under its corners, roof moved with it. Same rule as render/city.js.
+export function groundWalls(W, ground) {
+  const { nb, np, x, z, hw, hd, co, si, off, vx, vz } = W, base = new Float32Array(nb + np), top = new Float32Array(nb + np);
+  for (let i = 0; i < nb + np; i++) {
+    let sum = 0, n = 0;
+    if (i < nb) for (let k = 0; k < 4; k++) { const u = k & 1 ? hw[i] : -hw[i], v = k & 2 ? hd[i] : -hd[i]; sum += ground(x[i] + u * co[i] + v * si[i], z[i] - u * si[i] + v * co[i]); n++; }
+    else for (let k = off[i - nb]; k < off[i - nb + 1]; k++) { sum += ground(vx[k], vz[k]); n++; }
+    base[i] = sum / n; top[i] = base[i] + W.top[i] - W.base[i];
+  }
+  return { ...W, base, top };
+}
+
 /// Collision over parsed walls. passages: indices of buildings that stand across a street's middle and must not block it.
 export function createWalls(W, passages = null) {
   const { nb, np, x, z, hw, hd, co, si, off, vx, vz, base, top } = W, n = nb + np, box = new Float32Array(n * 4);
