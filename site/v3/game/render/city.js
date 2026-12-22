@@ -405,8 +405,8 @@ export function createCity(opts) {
     ready,
     update(focus) { if (city) city.update(focus); },
     get parts() { return city && city.parts; },
-    /// How strong the overhead wires are drawn, 0 to 1.
-    wires(k) { if (city) city.wires(k); },
+    /// How strong the overhead wires are drawn, 0 to 1, and the wind in the trees: { wx, wz } in m/s.
+    wires(k, wind) { if (city) city.wires(k, wind); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
     dispose() { gone = true; if (city) city.dispose(); city = null; },
@@ -679,7 +679,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
-    wires(k) { if (dress) dress.setWires(k); },
+    wires(k, wind) { if (dress) dress.setWires(k, wind); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;

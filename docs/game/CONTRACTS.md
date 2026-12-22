@@ -373,8 +373,8 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **Buildings** keep the map's instances and boxes and get the game's walls, windows and night lights. Each shader holds the look from above and the look from the street, and `uMap` mixes the two by camera height (1 from above, 0 on the street). To improve how the city looks, change these shaders; do not add a second model.
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
 - **Streets**, kerbs, lamps, trees and parked cars (`game/render/roads.js`) are built around the point you look at once the camera is lower than about 1500 m, a little each frame. The map's coloured wetness ribbons have a hole there, only as wide as the streets built so far. On the street there are no ribbons.
-- **Fog**: the map's volume fog fades into the street's distance fog on the way down (`fog.setMix`). It reads the same fog data.
+- **Weather and time** are the map's, at the moment the map shows, also in a past night (`createStreetAir` in `weather.js`). The map's own fog volume stays on down to the street wherever there is fog within 5 km, with a thin haze over it; with no fog around it is not drawn at all. Wind moves the wisps and trees, low cloud greys the sky and softens the sun, rain falls when the hour has rain. The game's invented fog banks are for the separate game page only.
 - **People and vehicles** are one set of models (`entities.js`), from above and on the street.
 - `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.
 
-Nothing here is fetched until Street life is on. With it off, the map draws as it did before.
+Nothing here is fetched until Street life is on. For someone who never turns it on, the map draws as it did before. Turned off again, the map goes back to its look from above but keeps the better walls, roofs and ground until the page is reloaded.

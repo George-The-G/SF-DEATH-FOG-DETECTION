@@ -7,6 +7,7 @@ import { drawY } from './scale.js';
 
 export const WISPS = { low: 14, med: 32, high: 60 };
 const AREA = 140, SPARKS = 240;
+const RAIN = { low: 500, med: 800, high: 1200 }, RAIN_BOX = 36, RAIN_UP = 14; // streaks, and the box around the player they fall in (m)
 export const BANK_PUFFS = { low: 12, med: 18, high: 26 };
 const BANKS_DRAWN = 3, BANK_REACH = 420, ROLL = 70, STEP = 10; // nearest banks drawn, how far (m), length a puff rolls (m), route sampling (m)
 const TITLE_FOG = 0.55, START_FOG = 0.6, END_FOG = 0.66, BANK_FOG = 0.22, MAX_FOG = 0.76; // the gates, about 65 m apart, stay clear at MAX_FOG
@@ -115,7 +116,22 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
     bankMesh.count = n; bankMesh.instanceMatrix.needsUpdate = true; bankAlpha.needsUpdate = true;
   }
 
-  let fog = TITLE_FOG, wet = 0, spray = 0, rider = null, pinned = false;
+  // @sec: rain
+  const drops = RAIN[quality] || RAIN.med, rainPos = new Float32Array(drops * 6), rainGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(rainPos, 3)), D = [];
+  const rainMat = new THREE.LineBasicMaterial({ color: 0xaab4c4, transparent: true, depthWrite: false }), rain = new THREE.LineSegments(rainGeo, rainMat);
+  rain.frustumCulled = false; rain.visible = false; rain.renderOrder = 21; scene.add(rain);
+  for (let i = 0; i < drops; i++) D.push([(Math.random() - 0.5) * RAIN_BOX, Math.random() * RAIN_UP, (Math.random() - 0.5) * RAIN_BOX]);
+  function drawRain(focus, dt) {
+    const mm = air ? air.rain : 0; rain.visible = mm > 0.05; if (!rain.visible) return;
+    const n = Math.min(drops, Math.round(drops * (0.25 + mm / 4))), fall = 9, near = (v, c) => v - Math.round((v - c) / RAIN_BOX) * RAIN_BOX;
+    for (let i = 0; i < n; i++) {
+      const d = D[i]; d[1] -= fall * dt; if (d[1] < 0) d[1] += RAIN_UP; d[0] = near(d[0] + air.wx * dt, focus.x); d[2] = near(d[2] + air.wz * dt, focus.z);
+      const y = focus.y + d[1] - 1, k = 0.08; rainPos.set([d[0], y, d[2], d[0] - air.wx * k, y + fall * k, d[2] - air.wz * k], i * 6);
+    }
+    rainGeo.setDrawRange(0, n * 2); rainGeo.attributes.position.needsUpdate = true; rainMat.opacity = 0.4 + Math.min(0.3, mm * 0.06);
+  }
+
+  let fog = TITLE_FOG, wet = 0, spray = 0, rider = null, pinned = false, air = null;
   const haze = (v) => { fog = Math.min(1, Math.max(0, v)); scene.userData.fogAmount = fog; };
   haze(TITLE_FOG);
   const api = {
@@ -123,13 +139,15 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
     setFog(v) { pinned = true; haze(v); },
     /** At the start of a run: { route (core/routes.js), groundAt(x, z) true metres }. null on the title screen. */
     setRun(r) {
-      pinned = false; run = null; bankMesh.count = 0;
+      pinned = false; run = null; bankMesh.count = 0; if (air) return; // the real fog is where it is
       if (!r || !r.route) { haze(TITLE_FOG); return; }
       const heights = [], p = {};
       for (let s = 0; s <= r.route.length + STEP; s += STEP) { r.route.at(s, p); heights.push(r.groundAt(p.x, p.z)); }
       run = { route: r.route, heights, banks: bankSpots(heights), s: 0, near: {} };
       haze(runFog(0, run.route.length, run.banks));
     },
+    /** The real weather, read every frame: { wx, wz, rain, real } as in ../../city/weather.js createStreetAir. No made-up fog banks then. */
+    setWeather(w) { air = w; },
     get fog() { return fog; },
     /** EV events from the player's body; s is its state (true metres). */
     event(type, a, b, s) {
@@ -155,14 +173,15 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       }
       if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
-      uni.uAmt.value = 0.3 * fog;
+      const thick = air ? Math.min(1, Math.max(0, air.real - 0.1) / 0.62) : fog, wx = air ? air.wx * 0.8 : 1, wz = air ? air.wz * 0.8 : 0.35;
+      uni.uAmt.value = 0.3 * thick; drawRain(focus, dt);
       if (color) { uni.uColor.value.copy(color).convertLinearToSRGB(); bankUni.uColor.value.copy(uni.uColor.value).multiplyScalar(2.1); uni.uColor.value.multiplyScalar(1.3); }
       bankUni.uAmt.value = 0.55 + 0.4 * fog;
-      wisps.visible = fog > 0.03; wisps.count = count;
+      wisps.visible = thick > 0.03; wisps.count = count;
       if (wisps.visible) {
         for (let i = 0; i < count; i++) {
           const w = W[i];
-          w.x = wrap(w.x + w.v * dt, focus.x); w.z = wrap(w.z + w.v * 0.35 * dt, focus.z); // onshore flow, east-south-east
+          const k = air ? 0.5 + w.v * 0.2 : w.v; w.x = wrap(w.x + wx * k * dt, focus.x); w.z = wrap(w.z + wz * k * dt, focus.z); // without real weather: onshore flow, east-south-east
           m4.makeScale(w.w, w.h, 1).setPosition(w.x, focus.y + w.up, w.z);
           wisps.setMatrixAt(i, m4);
         }
@@ -194,9 +213,9 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       pg.attributes.color.needsUpdate = true; points.visible = true;
     },
     /// Out of the picture until the next update.
-    hide() { wisps.visible = points.visible = false; bankMesh.count = 0; },
+    hide() { wisps.visible = points.visible = rain.visible = false; bankMesh.count = 0; },
     setQuality(name) { count = WISPS[name] || count; per = BANK_PUFFS[name] || per; },
-    dispose() { scene.remove(wisps, points, bankMesh); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
+    dispose() { scene.remove(wisps, points, bankMesh, rain); rainGeo.dispose(); rainMat.dispose(); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
   };
   return api;
 }
