@@ -1,0 +1,125 @@
+/* Title screen, pause and finish panels. Modes and routes come in from the integrator; nothing here knows a mode by name. */
+const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
+const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
+const CONTROLS = [
+  ['Drift (hold + steer)', 'Space', 'RB or A', 'DRIFT'], ['Steer', 'A D or arrows', 'Left stick', 'Left thumb'], ['Push / brake', 'W / S', 'Triggers or stick', 'Stick up / down'],
+  ['Boost', 'Shift', 'LB', 'BOOST'], ['Ollie (hold, let go)', 'J', 'B', 'OLLIE'], ['Flip in air / manual', 'K', 'X', 'TRICK'], ['Grab (hold)', 'L', 'Y', 'GRAB'],
+  ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
+];
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/** m:ss.cc */
+export function formatTime(ms) {
+  const cs = Math.max(0, Math.floor((ms || 0) / 10));
+  return `${Math.floor(cs / 6000)}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
+}
+
+/** Best score and best time per mode and route. Storage may be missing or blocked; then nothing is kept. */
+export function recordBest(storage, key, { score, timeMs, failed }) {
+  if (failed) timeMs = 0; // a run that did not finish sets no best time
+  let old = null;
+  try { old = JSON.parse(storage.getItem(key)); } catch { /* none */ }
+  const best = { score: Math.max(old?.score || 0, score || 0), timeMs: timeMs > 0 ? Math.min(old?.timeMs || Infinity, timeMs) : old?.timeMs || 0 };
+  try { storage.setItem(key, JSON.stringify(best)); } catch { /* private mode */ }
+  return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
+}
+
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onRestart = () => {}, onQuit = () => {}, audio = null } = {}) {
+  const win = doc.defaultView;
+  const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  root.appendChild(el);
+  const ordered = [...modes].sort((a, b) => (a.order || 0) - (b.order || 0));
+  let screen = '', modeId = ordered[0]?.id, routeId = routes[0]?.id, raf = 0, prev = 0;
+  let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
+
+  const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
+  const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
+  const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b><span>${esc(m.blurb)}</span></button>`).join('');
+  const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table><tr><th></th><th>Keys</th><th>Gamepad</th><th>Touch</th></tr>' +
+    CONTROLS.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + '</table></details>';
+
+  const focusables = () => [...el.querySelectorAll('button, summary')];
+  const open = (name, html, focus) => {
+    screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
+    el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
+    if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); }
+  };
+  const hide = () => { el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
+
+  const title = (focus) => {
+    const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
+    open('title', '<h1 class="df-logo">DEATH FOG</h1><p class="df-tag">Bomb San Francisco hills before the street dries.</p>' +
+      `<h2>Mode</h2><div class="df-cards">${cards(ordered, modeId, 'mode')}</div>` +
+      (list.length ? `<h2>Hill</h2><div class="df-cards">${cards(list, routeId, 'route')}</div>` : '') +
+      `<button type="button" class="df-btn primary" data-a="start">Start</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`, focus);
+  };
+  const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
+    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">Main menu</button><div class="df-row">${soundBtn()}</div>${controlsTable()}`);
+  const finish = (r = {}) => {
+    const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
+    const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
+    const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
+    open('finish', `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
+      (r.timeMs > 0 ? stat('Time', formatTime(r.timeMs), best.newTime) : '') + stat('Score', Math.round(r.score || 0).toLocaleString('en-US'), best.newScore) +
+      (r.bestCombo ? stat('Best combo', Math.round(r.bestCombo).toLocaleString('en-US')) : '') +
+      (r.rank != null ? stat('Rank', esc(r.rank)) : '') + (r.rows || []).map(([label, value]) => stat(esc(label), esc(value))).join('') + '</div>' +
+      (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
+      `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>` +
+      '<button type="button" class="df-btn primary" data-a="restart">Again</button><button type="button" class="df-btn" data-a="quit">Main menu</button>');
+  };
+
+  const acts = {
+    start: () => { hide(); onStart({ modeId, routeId }); },
+    resume: () => { hide(); onResume(); },
+    restart: () => { hide(); onRestart(); },
+    quit: () => { onQuit(); title(); },
+  };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    audio?.unlock(); audio?.play('ui');
+    if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
+    if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
+    if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
+    acts[b.dataset.a]?.();
+  });
+
+  const step = (d) => { const f = focusables(); if (f.length) f[(f.indexOf(doc.activeElement) + d + f.length) % f.length].focus(); };
+  const key = (e) => {
+    if (el.hidden || e.defaultPrevented) return;
+    if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
+    else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    else if (screen === 'pause' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.resume(); }
+  };
+  win.addEventListener('keydown', key);
+
+  /* Gamepad in menus: stick or d-pad moves, A presses, B or Start resumes. Edges only. */
+  function padMask() {
+    let m = 0;
+    try {
+      for (const g of win.navigator.getGamepads?.() || []) {
+        if (!g) continue;
+        const b = (i) => !!g.buttons[i]?.pressed;
+        if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
+        if (b(12) || b(14) || g.axes[1] < -0.6 || g.axes[0] < -0.6) m |= 2;
+        if (b(0)) m |= 4;
+        if (b(1) || b(9)) m |= 8;
+      }
+    } catch { /* no gamepad API */ }
+    return m;
+  }
+  function poll() {
+    const m = padMask(), down = m & ~prev; prev = m;
+    raf = win.requestAnimationFrame(poll);
+    if (down & 1) step(1);
+    if (down & 2) step(-1);
+    if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
+    if (down & 8 && screen === 'pause') acts.resume();
+  }
+
+  return {
+    showTitle: () => title(), showPause: pauseScreen, showFinish: finish, hide,
+    get screen() { return screen; },
+    destroy() { hide(); win.removeEventListener('keydown', key); el.remove(); },
+  };
+}
