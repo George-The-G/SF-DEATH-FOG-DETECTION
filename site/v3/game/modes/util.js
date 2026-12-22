@@ -17,10 +17,10 @@ export function createPlayer(ctx, kind) {
   const emit = (type, a = 0, b = 0) => { if (type === EV.TRICK) { stats.last = a; if (isDrift(a)) stats.drifts++; else stats.tricks++; } score.on(type, a, b); ctx.emit(type, a, b); };
   return {
     body, score, emit, env, stats,
-    /// Step the body and score one tick. env.cars lists the cars within 40 m, in the order traffic.near gives.
-    step(tick, input) {
+    /// Step the body and score one tick. env.cars lists the cars within 40 m, in the order traffic.near gives. With ghost, cars pass through: for standing in the street before a run.
+    step(tick, input, ghost = false) {
       const s = body.s; env.tick = tick; env.wetMinute = wetMinute(world, session, tick); cars.n = 0;
-      traffic.near(s.x, s.z, 40, ids);
+      if (ghost) ids.length = 0; else traffic.near(s.x, s.z, 40, ids);
       for (let k = 0; k < ids.length; k++) {
         traffic.view(ids[k], (tick % SLOW_EVERY) / SLOW_EVERY, v); const n = cars.n++;
         cars.id[n] = ids[k]; cars.x[n] = v.x; cars.z[n] = v.z; cars.h[n] = v.h; cars.speed[n] = v.speed; cars.halfL[n] = HALF_L[v.kind]; cars.halfW[n] = HALF_W[v.kind];

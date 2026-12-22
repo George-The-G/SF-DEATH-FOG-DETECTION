@@ -6,7 +6,8 @@ import { createGates } from './gates.js';
 
 export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10 };
 
-const COUNT_IN = 3 * TICK_HZ, PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
+const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you while you wait and for the first 4 s
+  PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
 const LOOK_BACK = 25, LOOK_AHEAD = 90, NEAR = 30, END_R = 14; // progress only counts within 30 m of the route line
 const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points per metre of route: about 120,000 for an S on the 930 m Potrero run
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
@@ -19,10 +20,10 @@ export function create(ctx) {
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); fill(); },
     step(tick, input) {
       if (m.done) { p.step(tick, IDLE); return; }
-      if (t < 0) { p.step(tick, IDLE); t++; if (t === 0) p.emit(EV.START); fill(); return; }
+      if (t < 0) { p.step(tick, IDLE, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
       const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn; t++;
       if (reset) { const a = route.at(s, pr); p.body.place(a.x, a.z, atan2(a.tz, a.tx), 0); p.emit(EV.RESPAWN); } // back to where you left the route, so the run can always be finished
-      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; p.step(tick, inp);
+      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; p.step(tick, inp, t < GHOST);
       const b = p.body.s; route.project(b.x, b.z, Math.max(0, s - LOOK_BACK), Math.min(route.length, s + LOOK_AHEAD), pr);
       if (pr.d < NEAR && pr.s > s) s = pr.s;
       gates.step(b, s);
