@@ -45,11 +45,11 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   /// One line of text in the card. It goes away by itself unless `stay`.
   function message(t, stay = false) { clearTimeout(timer); acts = []; card.hidden = false; card.innerHTML = `<p class="cl-sub">${esc(t)}</p>`; if (!stay) timer = setTimeout(close, 4000); }
 
-  const beside = (o, h = null) => { const route = spotRoute(world, o.x, o.z, h); if (route) land(route); else message('No street here.'); };
+  const beside = (o, h = null, to) => { const route = spotRoute(world, o.x, o.z, h); if (route) land(route, to); else message('No street here.'); };
   const WHAT = { hill: 'Hill run, race and group run start here.', ride: 'Ride the bus up, or take the wheel.', film: 'Drive the film car behind a skater coming down.', bumper: 'Push your way down the hill.' };
   function placeCard(q) {
     const a = q[0], runs = [...new Set(q.map((o) => o.level))].map((id) => levels.find((L) => L.id === id).name), at = lastSpot(), list = [{ label: 'Drop in here', go: () => beside(a) }];
-    if (at) list.unshift({ label: 'Guide me there', go: () => land(spotRoute(world, at.x, at.z, at.h), a.place) });
+    if (at) list.unshift({ label: 'Guide me there', go: () => beside(at, at.h, a.place) });
     open(PLACE[a.kind][0], `${a.kind === 'ride' ? 'At the foot of' : 'On'} ${esc(runs.join(', ').replace(/, ([^,]*)$/, ' and $1'))}. ${WHAT[a.kind]}`, list);
   }
   /// The card for something that moves, tapped on the map.
@@ -60,7 +60,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
 
   // @sec: pins
   const pin = (cls, html, title, go) => { const b = el('button', `cl-pin ${cls}`, html); b.title = title; b.setAttribute('aria-label', title); b.onclick = go; pins.append(b); return b; };
-  const you = pin('cl-you', 'You', 'Your skater: skate on from here', () => { const s = lastSpot(); if (s) land(spotRoute(world, s.x, s.z, s.h)); });
+  const you = pin('cl-you', 'You', 'Your skater: skate on from here', () => { const s = lastSpot(); if (s) beside(s, s.h); });
   const named = levels.map((L) => ({ at: L.route.start, pin: pin('', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name, () => host.select(L.index)) }));
   const spots = places.map((q) => ({ q, at: q[0], pin: pin(`cl-place k-${q[0].kind}`, PLACE[q[0].kind][1], q[0].kind === 'hill' ? `Top of ${shortName(q[0].route.name)}` : PLACE[q[0].kind][0], () => placeCard(q)) })).sort((a, b) => PLACE[a.at.kind][2] - PLACE[b.at.kind][2]);
   function update(dist) {

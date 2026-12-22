@@ -64,7 +64,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       say(goalName, titleOf(q));
       say(goalWay, on ? `on the ${busNumber(busTo(mode.line).route)} to ${shortName(busTo(mode.line).route.name)}` : !way ? 'no street leads there' : stop ? 'take the bus from here' : up ? `bus stop ${far(way.dist)}, ${slope(way)}` : `${far(way.dist)}, ${slope(way)}`);
     }
-    chip.hidden = false; const p = way && way.points[Math.min(1, way.points.length - 1)]; needle.hidden = !p;
+    chip.hidden = false; const p = way && way.head; needle.hidden = !p;
     if (p) needle.style.transform = `rotate(${(Math.atan2(p[2] - s.z, p[0] - s.x) - s.h).toFixed(2)}rad)`;
   }
   chip.lastElementChild.addEventListener('pointerup', (e) => { e.preventDefault(); aim(''); });
