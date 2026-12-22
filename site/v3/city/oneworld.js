@@ -98,7 +98,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
       chunkOn = onStreet || h < REACH; P.group.visible = roads.group.visible = chunkOn;
       if (!chunkOn) { hole.at.value.z = 0; P.hole.value.set(1, 1, 0, 0); return; }
       city.update({ x: focus.x, y: 0, z: focus.z }); roads.update(focus, minute, !onStreet);
-      hole.at.value.set(focus.x, focus.z, COVER.find((r) => r === 0 || roads.covers(focus.x, focus.z, r)));
+      hole.at.value.set(focus.x, focus.z, air > 0.9 ? 1e6 : COVER.find((r) => r === 0 || roads.covers(focus.x, focus.z, r))); // down here no wetness colours at all, not even far off
     },
     dispose() { gone = true; lamps.dispose(); sky.dispose(); city.dispose(); if (roads) roads.dispose(); },
   };
