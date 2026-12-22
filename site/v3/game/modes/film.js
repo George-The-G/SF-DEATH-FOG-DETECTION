@@ -10,11 +10,11 @@ export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skate
 export const SHOOT = 120 * TICK_HZ;   // length of the shoot
 const COUNT_IN = 3 * TICK_HZ, CUT = TICK_HZ, GHOST = 2 * TICK_HZ; // count before the first take, count on a cut, and how long after it cars pass through
 const BEHIND = 10, MIN_LEFT = 90, ON_ROUTE = 14; // the car starts this far behind the skater; a skater needs this far to go to the bus stop; the route counts if this near (m)
-const FAR = 30, CLOSE = 12, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
+const FAR = 30, CLOSE = 8, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
 const GRACE = 1.5 * TICK_HZ, LOST = 4 * TICK_HZ, TOO_FAR = 45;       // a take survives a short break; a skater this far off for this long means a new cut
 const BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, MULT_MAX = 5, SCENE = 2000;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
 const BUMP_A = 2.6, BUMP_B = 1.3;     // the car's half length and width, plus a little for the skater
-const RANKS = [[220000, 'S'], [140000, 'A'], [70000, 'B'], [25000, 'C'], [0, 'D']];
+const RANKS = [[290000, 'S'], [220000, 'A'], [120000, 'B'], [40000, 'C'], [0, 'D']];
 const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
