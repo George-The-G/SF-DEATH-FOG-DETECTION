@@ -768,8 +768,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   let lightSig = '';
   function setLight(L) {
-    nightness = Math.min(1, Math.max(0, -L.sunEl / 8)); CU.uStreet.value = onStreet * nightness;
     if (!L) return; lastL = L;
+    nightness = Math.min(1, Math.max(0, -L.sunEl / 8)); CU.uStreet.value = onStreet * nightness;
     const lin = (a) => a.map((x) => Math.pow(Math.max(x, 0), 2.2));
     const hor = lin(L.hor), zen = lin(L.zen), fl = [.22, .28, .42].map((x) => x * P.night); // night floor close to the daytime fog colour so night fog stays visible
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));

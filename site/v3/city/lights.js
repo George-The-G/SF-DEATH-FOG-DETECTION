@@ -65,7 +65,7 @@ export function create({ THREE, scene, graph, world = null }) {
     /** cameraHeight: metres above the ground. night: 0 (day) to 1. */
     update(cameraHeight, night = 1) {
       mat.uniforms.uNight.value = night; mesh.visible = night > 0.01 && cameraHeight > 40;
-      landmarks.update(night);
+      landmarks.update(night, cameraHeight < 9e4);
       // cameraHeight 1e5 is city/oneworld.js saying Street life is off
       scene.userData.fogGlow = cameraHeight < 9e4 ? GLOW_THROUGH_FOG * night * Math.min(1, Math.max(0, (cameraHeight - 250) / 900)) : 0;
     },
