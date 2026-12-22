@@ -5,7 +5,7 @@
 import { wrap, clamp, lerp, atan2, cos, sin } from '../core/dmath.js';
 import { hashArray, hashInt, HASH0 } from '../core/hash.js';
 import { rng } from '../core/rng.js';
-import { minuteAt } from '../core/clock.js';
+import { minuteAt, wetMinute } from '../core/clock.js';
 import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY } from '../core/const.js';
 
 export const NPC = { FREE: 0, OUT: 1, SKATE: 2, ARRIVE: 3, WAIT: 4, BOARD: 5, RIDE: 6 }; // OUT = just out of the door
@@ -50,7 +50,8 @@ function makePath(graph, world, list) {
   for (let i = 0; i < n; i++) for (const node of [graph.edgeA[re[i]], graph.edgeB[re[i]]]) {
     const dx = x[i] - graph.nodeX[node], dz = z[i] - graph.nodeZ[node], r = graph.nodeR[node] + 1;
     if (graph.nodeOff[node + 1] - graph.nodeOff[node] < 3 || dx * dx + dz * dz > r * r) continue;
-    const last = juncs[juncs.length - 1]; if (last && last.node === node) last.out = s[i]; else juncs.push({ node, in: s[i], out: s[i] });
+    let seen = null; for (let j = juncs.length - 1; j >= 0 && j >= juncs.length - 4; j--) if (juncs[j].node === node && s[i] - juncs[j].out < 20) { seen = juncs[j]; break; } // close junctions overlap: one entry each
+    if (seen) seen.out = s[i]; else juncs.push({ node, in: s[i], out: s[i] });
   }
   return { n, x, y, z, s, h, w, k, e: re, juncs, len: s[n - 1] };
 }
@@ -85,9 +86,9 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
   const count = (l, from, to) => { let c = 0; for (let i = l * SLOTS; i < (l + 1) * SLOTS; i++) if (st[i] >= from && st[i] <= to) c++; return c; };
   /** How many skaters this run wants rolling right now: the hour, then the weather on its streets. */
   function target(l) {
-    const { path } = runs[l], minute = minuteAt(session, steps * SLOW_EVERY); let wet = 0;
+    const { path } = runs[l], tick = steps * SLOW_EVERY, minute = wetMinute(world, session, tick); let wet = 0; // wetAt counts from the start of its file
     if (world.wetAt) for (let k = 0; k < 4; k++) { const i = Math.floor((k + 0.5) * path.n / 4); wet += world.wetAt(path.e[i], graph.edgeLen[path.e[i]] / 2, minute) / 4; }
-    return Math.round(PER_LINE * todShare(minute) * wetShare(wet));
+    return Math.round(PER_LINE * todShare(minuteAt(session, tick)) * wetShare(wet));
   }
   const leave = (i) => { if (held[i] >= 0) { traffic.vacate(WHO + i, held[i]); held[i] = -1; } };
   function free(i) { leave(i); st[i] = NPC.FREE; slide[i] = slide0[i] = v[i] = 0; node[i] = -1; drift[i] = burst[i] = lvl[i] = 0; }
