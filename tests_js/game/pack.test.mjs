@@ -80,6 +80,14 @@ test('holding a crossing for the crew pays as they come through', () => {
   assert.ok(g.mode.block.stats.let > 0, `nobody let through at ${seen.size} crossings`); assert.ok(g.mode.score.total >= 500);
 });
 
+test('traffic counts each of the crew, and only their own player can move them', () => {
+  const g = make(group), J = g.parts.traffic.junctions, at = (who) => J.people().find((p) => p.who === who)?.node, say = (type, from, player, node) => J.event({ type, from, payload: { node, player } });
+  const seen = new Set(), go = player(g, true); for (let t = 0; t < 30 * TICK_HZ; t++) { g.step(go()); for (const p of J.people()) if (p.who >= PACK_ID) seen.add(p.who); } assert.equal(seen.size, 5, 'cars know about the whole crew');
+  say('OCCUPY', 3, PACK_ID + 16 * 3 + 2, 5); assert.equal(at(PACK_ID + 50), 5); assert.equal(at(3), undefined);
+  say('OCCUPY', 4, PACK_ID + 50, 7); assert.equal(at(PACK_ID + 50), 5); assert.equal(at(4), 7, 'counted as the sender instead'); say('VACATE', 4, PACK_ID + 50, 5); assert.equal(at(PACK_ID + 50), 5);
+  say('OCCUPY', 4, 3, 8); assert.equal(at(3), undefined); say('BLOCK_ON', 3, PACK_ID + 50, 9); assert.equal(at(3), 9, 'crew cannot block'); say('VACATE', 3, PACK_ID + 50, 5); assert.equal(at(PACK_ID + 50), undefined);
+});
+
 test('a tow needs someone close in front, fills the boost and ends in a slingshot', () => {
   const s = { x: 0, z: 0, h: 0, vx: 10, vz: 0, speed: 10, state: STATE.RIDE, boost: 0, burst: 0 }, o = { ...s, x: 4 }, d = createDraft();
   for (let t = 0; t < DRAFT.ready; t++) assert.equal(d.step(s, [s, o]), false); assert.ok(d.ready && d.amount > 0.5 && s.boost > 0.02 && s.vx > 10.5);

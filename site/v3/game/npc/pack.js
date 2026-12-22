@@ -11,8 +11,9 @@ import { BTN, DT, EV, NET, SLOW_EVERY, STATE, STREAM } from '../core/const.js';
 import { hashArray, hashInt } from '../core/hash.js';
 import { rng } from '../core/rng.js';
 import { wetMinute } from '../core/clock.js';
+import { CREW, CREW_ID } from '../traffic/junctions.js';
 
-export const PACK_ID = 2e6;             // junction and drawing id of the first one: PACK_ID + 16 * player + k. Crowd skaters start at 1e6
+export const PACK_ID = CREW_ID;         // junction and drawing id of the first one: PACK_ID + CREW * player + k. Crowd skaters start at 1e6
 export const NAMES = ['Juno', 'Mako', 'Pepper', 'Dez', 'Wren', 'Otis', 'Lux', 'Rook'];
 const COLORS = [0xff5a4e, 0x39c6ff, 0xffc93c, 0x8cf07a, 0xc58bff, 0xff8fd0, 0xf3f3f3, 0x2fd6b5];
 const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05];       // by traffic kind: car, Waymo, bus, van
@@ -51,7 +52,7 @@ export function createDraft() {
 const OWN = ['s', 'off', 'want', 'lane', 'slide', 'cut', 'line', 'cap', 'safe', 'sliding', 'dir', 'stuck', 'mark', 'told', 'boosting', 'lifts', 'falls', 'end', 'fun'];
 /** ctx as for a mode, with a route. count up to 8. */
 export function createPack(ctx, { count = 5 } = {}) {
-  const { world, graph, traffic, net, session, route } = ctx, base = PACK_ID + 16 * (net.player || 0), pt = {}, pr = {}, v = {}, inp = { steer: 0, thr: 0, btn: 0 }, u = {};
+  const { world, graph, traffic, net, session, route } = ctx, base = PACK_ID + CREW * (net.player || 0), pt = {}, pr = {}, v = {}, inp = { steer: 0, thr: 0, btn: 0 }, u = {};
   const cars = { n: 0, id: [], x: [], z: [], h: [], speed: [], halfL: [], halfW: [] }, env = { tick: 0, wetMinute: 0, cars };
   const riders = [], near = [];
   for (let k = 0; k < count; k++) {
