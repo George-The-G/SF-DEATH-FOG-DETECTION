@@ -125,7 +125,9 @@ function paint(u8, plant) {
   for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) { const b = i * 100 + j, o = ((99 - j) * 100 + i) * 4; im.data.set([134, 170, 98, plant[b >> 3] >> (7 - (b & 7)) & 1 ? 255 : 0], o); } e.putImageData(im, 0, 0); d.drawImage(m, 0, 0, N, N);
   for (let i = 0; i < v.length;) { const w = v[i] / 2, n = v[i + 1], p = new Path2D(); let x = 0, y = 0; i += 2; for (let q = 0; q < n; q++, i += 2) { x += v[i]; y += v[i + 1]; p[q ? 'lineTo' : 'moveTo'](x / 4 * k, N - y / 4 * k); } L.push([w, p]); }
   d.lineCap = d.lineJoin = 'round'; const draw = (f, extra, col) => { d.strokeStyle = col; for (const [w, p] of L) if (f(w)) { d.lineWidth = (w + extra) * k; d.stroke(p); } }, big = (w) => w >= 6;
-  draw(big, 7, '#ded6c6'); draw(big, .5, '#a9a294'); draw(() => true, 0, '#60626c'); d.setLineDash([3 * k, 5 * k]); d.lineCap = 'butt'; d.strokeStyle = '#d9c46a'; for (const [w, p] of L) if (w >= 11) { d.lineWidth = .22 * k; d.stroke(p); } return c;
+  draw(big, 7, '#ded6c6'); draw(big, .5, '#a9a294'); draw(() => true, 0, '#60626c'); d.lineCap = 'butt'; const line = (p, w, col, dash) => { d.setLineDash(dash ? [3 * k, dash * k] : []); d.lineWidth = w * k; d.strokeStyle = col; d.stroke(p); };
+  for (const [w, p] of L) if (w >= 14) { line(p, 7.3, '#dcd9cf', 9); line(p, 6.9, '#60626c', 0); line(p, .2, '#dcd9cf', 9); } else if (w >= 11) line(p, .22, '#d9c46a', 5); // freeways run one way: white lanes; two-way streets: a yellow middle
+  return c;
 }
 const ICO = new THREE.IcosahedronGeometry(1, 0), leafMat = new THREE.MeshLambertMaterial({ flatShading: true }), col = new THREE.Color();
 function woods(u8, box) {
@@ -154,15 +156,20 @@ function stream() {
 }
 /* Bridges and freeways: every station is [east, north, height, left edge, right edge, tilt * 10]. Road, underside, sides, low walls, and columns down to the ground. */
 function decks(list) {
-  const p = [], c = [], quad = (a, b, d, e, k) => { for (const v of [a, b, d, b, e, d]) p.push(...v); for (let i = 0; i < 6; i++) c.push(...k); }, rgb = (h) => new THREE.Color(h).toArray(), road = rgb('#666a78'), walk = rgb('#d9ccb0'), side = rgb('#e3d9c2'), under = rgb('#8d867a');
-  for (const [foot, s] of list) {
+  const p = [], c = [], quad = (a, b, d, e, k) => { for (const v of [a, b, d, b, e, d]) p.push(...v); for (let i = 0; i < 6; i++) c.push(...k); }, rgb = (h) => new THREE.Color(h).toArray(), road = rgb('#666a78'), walk = rgb('#d9ccb0'), side = rgb('#e3d9c2'), under = rgb('#8d867a'), white = rgb('#e9e6dc'), yellow = rgb('#e0b93f');
+  for (const [foot, s, lanes, both] of list) {
     const n = s.length, at = s.map((v, i) => { const a = s[Math.max(0, i - 1)], b = s[Math.min(n - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d; return (o, up) => [v[0] + nx * o, v[2] + v[5] / 10 * o + up, -(v[1] + ny * o)]; }), T = foot ? .5 : 1.4, wall = foot ? 1.1 : .8;
-    let run = 0;
+    let run = 0, lane = 0;
     for (let i = 0; i < n - 1; i++) {
       const [a, b, u, v] = [at[i], at[i + 1], s[i], s[i + 1]], [l, r, m, q] = [u[3], u[4], v[3], v[4]];
       quad(a(l, 0), a(r, 0), b(m, 0), b(q, 0), foot ? walk : road); quad(a(l, -T), b(m, -T), a(r, -T), b(q, -T), under);
-      for (const [x, y] of [[l, m], [r, q]]) quad(a(x, -T), b(y, -T), a(x, wall), b(y, wall), side);
+      for (const [x, y, k] of [[l, m, 1], [r, q, 2]]) quad(a(x, -T), b(y, -T), a(x, u[6] & v[6] & k ? wall : 0), b(y, u[6] & v[6] & k ? wall : 0), side); // a low wall only where the deck really ends
       const L = Math.hypot(v[0] - u[0], v[1] - u[1]);
+      if (!foot) { // lanes run along the line of the map; what falls outside this ribbon belongs to its neighbor
+        const wide = Math.min(r - l, q - m), N = lanes || Math.max(1, Math.round(wide / 4.2)), W = 3.6, mix = (o, f, up) => a(o, up).map((c0, k) => c0 + (b(o, up)[k] - c0) * f);
+        for (let k = 0; k <= N; k++) { const o = (k - N / 2) * W, edge = k === 0 || k === N, mid = both && 2 * k === N; if (o < Math.max(l, m) + .3 || o > Math.min(r, q) - .3) continue; const step = edge || mid ? L : 12, len = edge || mid ? L : 3.5; for (let t = edge || mid ? 0 : (12 - lane % 12) % 12; t < L; t += step) { const f = t / L, g = Math.min(1, (t + len) / L); quad(mix(o - .09, f, .05), mix(o + .09, f, .05), mix(o - .09, g, .05), mix(o + .09, g, .05), mid || (edge && k === N && !both) ? yellow : white); } }
+        lane += L;
+      }
       for (let t = 30 - run; t < L; t += 30) { const f = t / L, x = u[0] + (v[0] - u[0]) * f, y = u[1] + (v[1] - u[1]) * f, top = u[2] + (v[2] - u[2]) * f - T + .1, g = groundAt(x, -y) - 1, h = foot ? .4 : 1.1; if (top - g > 4) for (let e = 0; e < 4; e++) { const [j, k] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][e], [o, w] = [[1, -1], [1, 1], [-1, 1], [-1, -1]][e]; quad([x + j * h, g, -y + k * h], [x + o * h, g, -y + w * h], [x + j * h, top, -y + k * h], [x + o * h, top, -y + w * h], side); } }
       run = (run + L) % 30;
     }

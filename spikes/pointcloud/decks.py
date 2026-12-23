@@ -9,6 +9,7 @@ import sys
 
 import numpy as np
 from pyproj import Transformer
+from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
 from common import RAW, X0, Y0
@@ -19,15 +20,15 @@ STEP, REACH, DZ, NEAR = 5., 16., .5, .35     # m between cross-sections; how far
 def lines():
     """Every bridge of the street map, as points every STEP metres: id, layer, line, kind."""
     if hasattr(lines, "all"): return lines.all
-    e = json.load(open(RAW / "osm_city.json", encoding="utf8"))["elements"]; tf = Transformer.from_crs(4326, 32610, always_xy=True); nd = {n["id"]: (n["lon"], n["lat"]) for n in e if n["type"] == "node"}; out = []
+    e = json.load(open(RAW / "osm_city.json", encoding="utf8"))["elements"]; tf = Transformer.from_crs(4326, 32610, always_xy=True); at_ = {n["id"]: (n["lon"], n["lat"]) for n in e if n["type"] == "node"}; out = []
     for w in e:
         t = w.get("tags", {})
         if w["type"] != "way" or "highway" not in t or t.get("bridge") in (None, "no"): continue
-        q = [nd[k] for k in w["nodes"] if k in nd]
+        q = [at_[k] for k in w["nodes"] if k in at_]
         if len(q) < 2: continue
         x, y = tf.transform(*zip(*q)); p = np.column_stack([x, y]) - (X0, Y0); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         if s[-1] < 3: continue
-        at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); out.append({"id": w["id"], "kind": t["highway"], "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
+        at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); lanes = str(t.get("lanes", "")); lanes = int(lanes) if lanes.isdigit() else 0; out.append({"id": w["id"], "kind": t["highway"], "lanes": lanes, "both": t.get("oneway") not in ("yes", "-1") and not t["highway"].startswith("motorway"), "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
     lines.all = out; return out
 
 
@@ -65,7 +66,7 @@ def ribbons(pts, box):
         p = w["p"]; q = (p[:, 0] > box[0] - 5) & (p[:, 0] < box[2] + 5) & (p[:, 1] > box[1] - 5) & (p[:, 1] < box[3] + 5)
         if q.sum() < 2: continue
         a, b = np.where(q)[0][[0, -1]]; p = p[a:b + 1]; z = heights(p, pts, tree)
-        if z is not None: W.append({"id": w["id"], "kind": w["kind"], "p": p, "z": z})
+        if z is not None: W.append({**w, "p": p, "z": z})
     # every deck point goes to the closest line whose height fits; so two carriageways on one deck share it at the middle
     best, who, sta, off = np.full(len(pts), 1e9), np.full(len(pts), -1), np.zeros(len(pts), int), np.zeros(len(pts))
     for n, w in enumerate(W):
@@ -107,7 +108,7 @@ def thin(q):
     keep = [0]
     while keep[-1] < len(q) - 1:
         a = keep[-1]; b = a + 1
-        while b + 1 < len(q) and (np.abs(q[a + 1:b + 1] - q[a] - (q[b + 1] - q[a]) * (np.arange(1, b - a + 1) / (b + 1 - a))[:, None]) < (.3, .3, .15, .5, .5, .2)).all(): b += 1
+        while b + 1 < len(q) and (np.abs(q[a + 1:b + 1] - q[a] - (q[b + 1] - q[a]) * (np.arange(1, b - a + 1) / (b + 1 - a))[:, None]) < (.3, .3, .15, .5, .5, .2, .2)[:q.shape[1]]).all(): b += 1
         keep.append(b)
     return keep
 
@@ -131,15 +132,38 @@ def square(q):
     big = box + [-20, -20, 20, 20]; xyz, att = points(big); pts = xyz[att[:, 0] == 17].astype("f8")
     if len(pts) < 50: return q, [], 0, 0, 0
     R = ribbons(pts, box); on, _ = grade(R, pts); ins = ((pts[:, :2] >= box[:2]) & (pts[:, :2] < box[2:])).all(1); out = []
-    for w in R: v = np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10]); out.append({"id": w["id"], "kind": w["kind"], "s": np.round(v[thin(v)], 1).tolist()})
+    for w in R: out.append({**{k: w[k] for k in ("id", "kind", "lanes", "both")}, "s": np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10])})
     return q, out, int(on[ins].sum()), int(ins.sum()), pack(R)[0]
+
+
+def inside(v):
+    """Points a metre apart all over a ribbon."""
+    _, n = normals(v[:, :2]); out = [np.zeros((0, 3))]
+    for a, b, p, q in zip(v[:-1], v[1:], n[:-1], n[1:]):
+        for t in np.arange(0, 1, 1 / max(1, np.hypot(*(b[:2] - a[:2])))):
+            c, m = a + (b - a) * t, p + (q - p) * t; o = np.arange(c[3] + .5, c[4], 1.); out.append(np.column_stack([c[0] + m[0] * o, c[1] + m[1] * o, c[2] + c[5] / 10 * o]))
+    return np.concatenate(out)
+
+
+def walls(W):
+    """Adds to every station whether the deck really ends there: 1 left, 2 right, 3 both. Where another ribbon goes on at the same height, the road goes on."""
+    P = [inside(w["s"]) for w in W]; who = np.repeat(np.arange(len(P)), [len(p) for p in P]); P = np.concatenate(P); tree = cKDTree(P[:, :2])
+    for n, w in enumerate(W):
+        v = w["s"]; _, nor = normals(v[:, :2]); end = np.zeros((len(v), 2), int)
+        for k, (c, side) in enumerate(((3, -1.3), (4, 1.3))):
+            o = v[:, c] + side; near = tree.query_ball_point(v[:, :2] + nor * o[:, None], 1.6); z = v[:, 2] + v[:, 5] / 10 * o
+            end[:, k] = [not any(who[q] != n and abs(P[q, 2] - z[i]) < 1.2 for q in near[i]) for i in range(len(v))]
+        if len(v) > 4: end = nd.median_filter(end, (5, 1), mode="nearest")     # no wall of a single station, no hole either
+        v = np.column_stack([v, end[:, 0] + 2 * end[:, 1]]); w["s"] = np.round(v[thin(v)], 1).tolist()
+    return P
 
 
 def whole():
     from concurrent.futures import ProcessPoolExecutor
     from download import squares
     with ProcessPoolExecutor(4) as ex: rows = [r for r in ex.map(square, squares(), chunksize=4) if r[3]]
-    f = RAW.parent / "spikes" / "pointcloud" / "decks.json"; f.write_text(json.dumps([w for r in rows for w in r[1]], separators=(",", ":")))
+    f = RAW.parent / "spikes" / "pointcloud" / "decks.json"; W = [w for r in rows for w in r[1]]; walls(W); f.write_text(json.dumps(W, separators=(",", ":")))
+    print("edges that carry a wall:", f"{np.mean([(s[6] % 2 + s[6] // 2) / 2 for w in W for s in w['s']]):.0%}")
     print(f"{len(rows)} squares with decks, {sum(len(r[1]) for r in rows)} ribbons, {sum(r[2] for r in rows)/sum(r[3] for r in rows):.1%} of {sum(r[3] for r in rows):,} deck points within {NEAR} m, {sum(r[4] for r in rows)/1000:.1f} KB; weakest", [(r[0], round(r[2] / r[3], 2), r[3]) for r in sorted(rows, key=lambda r: r[2] - r[3])[:6]])
 
 
