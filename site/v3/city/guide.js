@@ -1,22 +1,24 @@
-/* What you read and tap while looking at the city from above: one bar to drop in, pins for the places to go, and a small card for the pin you tapped.
+/* What you read and tap while looking at the city from above: one bar to start skating, pins for the places to go, and a small card for the pin you tapped.
    Choosing a run is the job of the app's own route picker (#rbtn): there is no second list of runs here. Every pin is a place in the open world, and from
    its card you are guided there from where your skater stands, or land beside it. "All modes" starts a mode at once; it is a shortcut for testing.
    Owns DOM only: nothing here is in the scene, and what a choice does is handed in. */
 import { NAMES } from './above.js';
+import { gather } from './cluster.js';
 import { spotRoute } from './levels.js';
+import { ICON_SKATER } from '../icons.js';
 import { shortName } from '../game/world/activities.js';
 import { createMe } from '../game/open/me.js';
 
-const FAR = 25000, CLOSE = 1900, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, places from NEAREST to CLOSE
-const PLACE = { hill: ['Hilltop', 'Ride', 0], ride: ['Bus stop', 'Bus', 1], film: ['Film car', 'Film', 2], bumper: ['Bumper car', 'Bumper', 3] }; // name, word on the pin, and which pin stays when two would cover each other
+const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
+const PLACE = { hill: ['Hilltop', 'Ride', 0], ride: ['Bus stop', 'Bus', 1], film: ['Film car', 'Film', 2], bumper: ['Bumper car', 'Bumper', 3] }; // name, word on the pin, and which pin the others are gathered under when they would cover each other
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (tag === 'button') e.type = 'button'; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** host = cityHost(). levels = makeLevels(). places = the activities of world/activities.js, grouped by place. modes = the modes' meta.
     conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''. */
 export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal }) {
-  const { THREE, camera, controls } = host, taken = [], v = new THREE.Vector3(); // taken: where the pins on screen are, x and y in turn
-  const bar = el('div', 'cl-bar', '<button type="button" class="cl-drop"><b>Drop in</b><small></small></button><button type="button" class="cl-all">All modes</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>');
+  const { THREE, camera, controls } = host, v = new THREE.Vector3();
+  const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}Start skating</b><small></small></button><button type="button" class="cl-all">All modes</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
   let acts = [], shown = true, me = null, sel = -2, timer = 0;
@@ -27,7 +29,7 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const lastSpot = () => { let s = null; try { s = localStorage; } catch { /* blocked */ } return createMe({ storage: s }).data.at; };
 
   // @sec: the bar
-  function refresh() { const L = picked(); sel = host.selected(); const t = L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; }
+  function refresh() { const L = picked(); sel = host.selected(); const t = L ? `Top of ${L.name}: ${conditions(L.route)}` : 'Middle of the map'; if (sub.textContent !== t) sub.textContent = t; measure(); }
   drop.onclick = () => { const L = picked(); if (L) land(L.route); else dropIn(); };
   off.onclick = () => document.getElementById('lifebtn').click();
   allBtn.onclick = () => {
@@ -58,26 +60,37 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     open(skater ? 'Skater' : NAMES[o.kind], L && d < 120 ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.', [{ label: skater ? 'Skate with them' : 'Drop in here', go: () => beside(o, skater ? o.h : null) }]);
   }
 
-  // @sec: pins
-  const pin = (cls, html, title, go) => { const b = el('button', `cl-pin ${cls}`, html); b.title = title; b.setAttribute('aria-label', title); b.onclick = go; pins.append(b); return b; };
-  const you = pin('cl-you', 'You', 'Your skater: skate on from here', () => { const s = lastSpot(); if (s) beside(s, s.h); });
-  const named = levels.map((L) => ({ at: L.route.start, pin: pin('', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name, () => host.select(L.index)) }));
-  const spots = places.map((q) => ({ q, at: q[0], pin: pin(`cl-place k-${q[0].kind}`, PLACE[q[0].kind][1], q[0].kind === 'hill' ? `Top of ${shortName(q[0].route.name)}` : PLACE[q[0].kind][0], () => placeCard(q)) })).sort((a, b) => PLACE[a.at.kind][2] - PLACE[b.at.kind][2]);
+  // @sec: pins. Those that would cover each other share one pin with a count ("Ride +2"); tapping it lists them.
+  const pin = (o, cls, html, title) => { const b = el('button', `cl-pin ${cls}`, `${html}<span class="n"></span>`); b.title = title; b.setAttribute('aria-label', title); b.hidden = true; pins.append(b); return Object.assign(o, { pin: b, title, count: b.lastElementChild, x: 0, y: 0, lead: null, size: 1, half: 30, said: '' }); };
+  const you = pin({ at: null, solo: true }, 'cl-you', 'You', 'Your skater: skate on from here');
+  you.pin.onclick = () => { const s = lastSpot(); if (s) beside(s, s.h); };
+  const COLOR = { hill: '#ff8ad6', ride: '#5ef2ff', film: '#c4adff', bumper: '#ff9d5c' };
+  const named = levels.map((L) => pin({ at: L.route.start, color: L.color, go: () => host.select(L.index) }, '', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name));
+  const spots = places.map((q) => { const [name, word, order] = PLACE[q[0].kind], run = shortName(q[0].route.name); return pin({ at: q[0], q, order, color: COLOR[q[0].kind], go: () => placeCard(q) }, 'cl-place', word, q[0].kind === 'hill' ? `Top of ${run}` : `${name}, ${run}`); }).sort((a, b) => a.order - b.order);
+  const all = [you, ...named, ...spots], seen = []; let top = 76, low = 0;
+  const listed = (o) => seen.filter((p) => p.lead === o);
+  for (const o of all) { o.pin.style.setProperty('--c', o.color || '#fff'); if (o !== you) o.pin.onclick = () => { const q = listed(o); if (q.length > 1) open(`${q.length} ${o.order === undefined ? 'runs' : 'places'} close together`, '', q.map((p) => ({ label: p.title, go: p.go })), true); else o.go(); }; }
+  /* the pin's count and the colours of everything it stands for, as a line under it */
+  function tell(o) {
+    const q = listed(o), said = q.map((p) => p.title).join(', '); if (said === o.said) return; o.said = said;
+    const n = q.length; o.count.textContent = n > 1 ? `+${n - 1}` : ''; o.pin.setAttribute('aria-label', said); o.pin.title = said; o.pin.hidden = false; o.half = o.pin.offsetWidth / 2 + 6; // measured only when its words change
+    o.pin.style.borderImage = n > 1 ? `linear-gradient(90deg, ${q.map((p, i) => `${p.color} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(', ')}) 1` : '';
+  }
+  /* pins stay between the top row and the bar */
+  function measure() { top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 64) + 12; low = bar.getBoundingClientRect().top || innerHeight - 190; low -= 8; }
   function update(dist) {
     if (host.selected() !== sel) { refresh(); close(); }
-    const w = innerWidth, h = innerHeight, to = goal(); let n = 0;
-    const put = (p, q, up, seen, lift = 0) => {
-      if (seen) { v.set(q.x, host.heightAt(q.x, q.z) + up, q.z).project(camera); seen = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.9; }
-      const x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h - lift;
-      for (let i = 0; seen && lift && i < n; i += 2) if (Math.abs(taken[i] - x) < 66 && Math.abs(taken[i + 1] - y) < 34) seen = false; // left out until you come closer
-      if (seen) { taken[n++] = x; taken[n++] = y; p.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`; }
-      p.hidden = !seen;
+    const w = innerWidth, h = innerHeight, to = goal(), L1 = picked(), here = (o) => dist > NEAREST && (dist < CLOSE || (dist < PICKED && !!L1 && o.q.some((a) => a.level === L1.id))), far = dist < FAR && dist > NEAREST; seen.length = 0;
+    const put = (o, up, on) => {
+      if (!on) return; v.set(o.at.x, host.heightAt(o.at.x, o.at.z) + up, o.at.z).project(camera); if (v.z >= 1 || Math.abs(v.x) >= 0.96) return;
+      o.x = Math.max(o.half, Math.min(w - o.half, (v.x * 0.5 + 0.5) * w)); o.y = (0.5 - v.y * 0.5) * h - 26; if (o.y > top + 26 && o.y < low) seen.push(o);
     };
-    const close1 = dist < CLOSE;
-    put(you, me || v, 14, !!me && dist < FAR && dist > NEAREST, 26);
-    for (const s of spots) if (s.at.place === to) put(s.pin, s.at, 14, dist < FAR && dist > NEAREST, 26); // where you are going comes first
-    for (const L of named) put(L.pin, L.at, 12, !close1 && dist < FAR && host.selected() < 0, 1);
-    for (const s of spots) { const on = s.at.place === to; s.pin.classList.toggle('to', on); if (!on) put(s.pin, s.at, 14, close1 && dist > NEAREST, 26); }
+    you.at = me; put(you, 14, !!me && far);
+    for (const s of spots) if (s.at.place === to) put(s, 14, far); // where you are going comes first
+    for (const L of named) put(L, 12, dist >= CLOSE && dist < FAR && host.selected() < 0);
+    for (const s of spots) { const on = s.at.place === to; s.pin.classList.toggle('to', on); if (!on) put(s, 14, here(s)); }
+    gather(seen);
+    for (const o of all) { const on = o.lead === o && seen.includes(o); o.pin.hidden = !on; if (on) { tell(o); o.pin.style.transform = `translate(-50%,-100%) translate(${o.x}px,${o.y}px)`; } }
   }
 
   return {

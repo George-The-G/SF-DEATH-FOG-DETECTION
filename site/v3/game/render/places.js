@@ -3,8 +3,18 @@
    list = [{ x, y, z, color, text, big }], y in true metres; big: its name is readable from further away. Drawn only while update() is given show = true. */
 import { drawY } from './scale.js';
 
-const FAR = 1100, NEAR = 150, NAME = 600, RING = 5, TALL = 60, AT = 14; // draw distance of the columns, of small and of big names (m), ring radius, column height, and the column is gone once you are this near
+const FAR = 1100, NEAR = 150, NAME = 600, SMALL = 350, SIZE = 0.045, RING = 5, TALL = 60, AT = 14; // draw distance of the columns, of the rings, of big and of small names (m), height of a name against its distance, ring radius, column height, and the column is gone once you are this near
 const GOAL_TALL = 5, GOAL_WIDE = 1.8, ARROWS = 16, GOAL = 0x5ef2ff; // the goal's column against the others, and the most arrows on the road
+
+/** Names that would cover each other as seen from the rider are set one above the other, the nearest lowest.
+    list = [{ a, e, w }]: bearing, height above the horizon and half the width, all as angles, nearest first. SIZE is their height. Changes e. */
+export function stack(list, high = SIZE) {
+  for (let i = 1; i < list.length; i++) for (let j = 0, p = list[i], n = 0; j < i; j++) { // from the start again after each move up
+    const q = list[j], turn = Math.abs(Math.atan2(Math.sin(p.a - q.a), Math.cos(p.a - q.a)));
+    if (turn < p.w + q.w && Math.abs(p.e - q.e) < high * 0.98 && n++ < list.length) { p.e = q.e + high; j = -1; }
+  }
+  return list;
+}
 
 export function createPlaceView({ THREE, scene }) {
   const ringGeo = new THREE.RingGeometry(RING - 0.5, RING, 40).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.5, 0.5, TALL, 8, 1, true).translate(0, TALL / 2, 0);
@@ -12,7 +22,7 @@ export function createPlaceView({ THREE, scene }) {
   beamGeo.setAttribute('color', new THREE.BufferAttribute(shade, 4));
   const look = { transparent: true, depthWrite: false, toneMapped: false, fog: false }; // blended, not added: against a daytime sky added light turns solid white
   const ringMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), beamMat = new THREE.MeshBasicMaterial({ ...look, opacity: 0.6, side: THREE.DoubleSide, vertexColors: true });
-  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [], goal = -1, way = [];
+  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); let rings = null, beams = null, labels = [], places = [], goal = -1, way = []; const named = []; // named: the names in sight
   /* an arrow head lying on the road, pointing along +x; long, because it is seen from low down */
   const arrowGeo = new THREE.BufferGeometry(); arrowGeo.setAttribute('position', new THREE.Float32BufferAttribute([2.4, 0, 0, -1.6, 0, -1.3, -0.5, 0, 0, 2.4, 0, 0, -0.5, 0, 0, -1.6, 0, 1.3], 3));
   const arrowMat = new THREE.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
@@ -27,7 +37,10 @@ export function createPlaceView({ THREE, scene }) {
     g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(9,15,30,.8)'; g.strokeText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40); g.fillText(text, cv.width / 2, cv.height / 2 - 2, cv.width - 40);
     g.fillStyle = `#${c.setHex(color).getHexString()}`; g.fillRect(26, cv.height - 11, cv.width - 52, 4);
     const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false })); s.userData.w = cv.width / cv.height; return s;
+    /* read through trees, cars and houses, and through fog: the fog is laid over the picture by depth afterwards, so lettering is written as if it were right in front of you */
+    const mat = new THREE.SpriteMaterial({ map, transparent: true, alphaTest: 0.35, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false, fog: false });
+    mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, 'gl_FragDepth = 0.0; }'); };
+    const s = new THREE.Sprite(mat); s.renderOrder = 20; s.userData.w = cv.width / cv.height; return s;
   }
   const paint = () => { if (beams) { places.forEach((p, i) => beams.setColorAt(i, c.setHex(i === goal ? GOAL : p.color))); beams.instanceColor.needsUpdate = true; } };
   function clear() { goal = -1; way = []; for (const m of [rings, beams]) if (m) { group.remove(m); m.dispose(); } for (const s of labels) { group.remove(s); s.material.map.dispose(); s.material.dispose(); } rings = beams = null; labels = []; }
@@ -51,13 +64,16 @@ export function createPlaceView({ THREE, scene }) {
         o.position.set(p[0], y, p[2]); o.rotation.set(0, Math.atan2(-p[4], p[3]), flat > 1 ? Math.atan2(drawY(q[1], 0.14) - y, flat) : 0, 'YZX'); o.scale.setScalar(1 + 0.35 * Math.max(0, Math.sin(t * 5 - i * 0.7))); o.updateMatrix(); arrows.setMatrixAt(i, o.matrix);
       }
       arrows.instanceMatrix.needsUpdate = true; o.rotation.set(0, 0, 0, 'XYZ');
+      let count = 0;
       places.forEach((p, i) => {
         const d = Math.hypot(p.x - focus.x, p.z - focus.z), pulse = 1 + 0.06 * Math.sin(t * 3 + i);
         o.position.set(p.x, drawY(p.y, 0.12), p.z); o.scale.setScalar(d < NEAR ? pulse : 0.0001); o.updateMatrix(); rings.setMatrixAt(i, o.matrix);
         const on = i === goal, w = Math.max(1, d / 60) * (on ? GOAL_WIDE : 1); if ((d < FAR || on) && d > AT) o.scale.set(w, on ? GOAL_TALL : 1, w); else o.scale.setScalar(0.0001); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); // wider with distance, so it stays a line on a phone
-        const h = Math.max(0.7, d * 0.035); labels[i].visible = d > AT && (on || d < (p.big ? NAME : NEAR)); // once there, the button says where you are
-        labels[i].scale.set(h * labels[i].userData.w, h, 1);
+        const s = labels[i]; s.visible = d > AT && (on || d < (p.big ? NAME : SMALL)); if (!s.visible) return; // once there, the button says where you are
+        const h = Math.max(0.7, d * SIZE), k = named[count] || (named[count] = {}); count++; s.scale.set(h * s.userData.w, h, 1);
+        k.s = s; k.d = d; k.a = Math.atan2(p.z - focus.z, p.x - focus.x); k.e = (drawY(p.y, 4.4) - focus.y) / d; k.w = h * s.userData.w / d / 2;
       });
+      named.length = count; stack(named.sort((a, b) => a.d - b.d)); for (const k of named) k.s.position.y = focus.y + k.e * k.d;
       rings.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
     },
     dispose() { clear(); scene.remove(group); arrows.dispose(); for (const m of [ringGeo, beamGeo, arrowGeo, ringMat, beamMat, arrowMat]) m.dispose(); },
