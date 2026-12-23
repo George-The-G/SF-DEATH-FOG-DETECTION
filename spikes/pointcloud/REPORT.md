@@ -4,6 +4,8 @@ Purpose: Can laser points plus open map footprints become small, game-ready buil
 Status: spike, disposable. Nothing on the site uses it.
 Last verified: 2026-12-23
 
+This is the first spike only. Later experiments, `city.py` and the whole-city numbers are in [RESEARCH.md](RESEARCH.md).
+
 Source: USGS `CA_SanFrancisco_1_B23` (public EPT on AWS, 13.1 billion points). Only ground is labelled; buildings and trees are not, so the DataSF footprints say what is a building.
 
 Each building is fitted as a tree of straight cuts whose leaves are flat, gable, hip or sloped roof pieces. Loss = height error (cut off at 2 m) + price x bytes. The pruned tree is the file format; stopping higher in the tree is the coarser level of detail.
