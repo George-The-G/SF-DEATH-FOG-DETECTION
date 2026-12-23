@@ -233,6 +233,24 @@ def write_terrain(path, h, x0, z0, cell):
 
 
 # @sec: routes
+def run_columns(src, rib):
+    """Weather columns of each run, on both sides of its street, for the wetness figures people read. -> {run id: [columns in each 20 m of the run]}."""
+    R, out = read_rib(rib), {}
+    for r in json.loads(src.read_text())["routes"]:
+        k = np.flatnonzero((R["mask"] >> r["index"] & 1 == 1) & (R["cls"] == 0))
+        p, s = np.array(r["poly"], float)[:, [0, 2]], np.array(r["s"], float)
+        q = R["pos"].reshape(-1, 3)[k][:, [0, 2]].astype(float)
+        a, d = p[:-1], np.diff(p, axis=0)
+        L2 = (d * d).sum(1)
+        L2[L2 == 0] = 1
+        t = np.clip(((q[:, None] - a) * d).sum(2) / L2, 0, 1)
+        near = ((q[:, None] - a - t[..., None] * d) ** 2).sum(2).argmin(1)
+        i = np.arange(len(k))
+        arc = np.floor((s[near] + t[i, near] * np.diff(s)[near]) / 20).astype(int)
+        out[r["id"]] = [k[arc == b].tolist() for b in range(arc.max() + 1)]
+    return out
+
+
 def match_routes(edges, nodes, pos, src):
     """Lay the six runs of routes.json on the graph. -> list of routes, each an ordered list of [edge, +1 or -1]."""
     lines = [shapely.LineString(e["pts"][:, :2]) for e in edges]
@@ -436,7 +454,9 @@ def main():
     blob, new, head, streets = pack(edges, nodes, pos, arms, homes, np.vstack(wet), passages)
     (out / "roads.bin").write_bytes(blob)
     routes = match_routes(edges, nodes, pos, sd / "routes.json")
+    cols = run_columns(sd / "routes.json", sd / "ribbons.bin")
     for r in routes:
+        r["wetCols"] = cols[r["id"]]
         r["edges"] = [[new[i], k] for i, k in r["edges"]]
     (out / "routes.json").write_text(json.dumps({"routes": routes}, separators=(",", ":")))
 

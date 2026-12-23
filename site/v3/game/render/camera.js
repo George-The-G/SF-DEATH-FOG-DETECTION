@@ -7,6 +7,9 @@
     pack: chase, pulled back to keep others in frame. orbit: slow circle for menus and finish screens.
     In chase and pack a drift swings the view a little away from the nose, so the angle shows, and the release burst
     (s.burst) kicks the lens wider and lets the body pull ahead for a moment.
+    Riding a skateboard there, speed is felt through rushAt(speed): from 1 mph up the lens widens, the camera drops and closes in and
+    the picture trembles, first noticeable near 15 mph, strong at 30, extreme at 50. Gaining speed lets the body pull ahead, losing it brings
+    it closer. The result is left in camera.userData.rush for the wind streaks in fx.js. Vehicles keep the plain chase view.
     While a skater blocks a junction (s.state BLOCKING with s.aim, the heading to the held car), chase and pack swing round towards it. */
 import { drawY } from './scale.js';
 import { STATE } from '../core/const.js';
@@ -20,11 +23,25 @@ export const RIGS = {
 };
 export const SIZE = { bus: { back: 10, up: 3.8, lookUp: 1.6 }, car: { back: 2, up: 0.5, lookUp: 0.2 } }; // added for long bodies, by s.kind
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/* What speed adds at full rush, 50 mph. Lens in degrees up and down; the shake is the turn of the picture in radians. */
+export const RUSH = { from: 0.45, full: 22.35, bend: 1.4, most: 1.25, lens: 36, tall: 102, wide: 120, trail: 0.9, close: 2.6, drop: 0.6, shake: 0.009, surgeBack: 0.8, surgeLens: 4 };
+/* One push with the foot, `full` = m/s gained for the whole effect, `from` = m/s2 a hill alone never reaches: the body jumps ahead, the lens opens, the view nods, and the camera comes after it. A spring that is still again before the next push. */
+export const SHOVE = { full: 2.6, from: 2.4, stiff: 10, damp: 0.55, most: 1.4, back: 0.9, lens: 5, nod: 0.012 };
+/** How fast it feels at this speed (m/s): 0 up to 1 mph, about 0.17 at 15 mph, 0.48 at 30, 1 at 50, and a little more beyond. */
+export const rushAt = (v) => Math.min(RUSH.most, Math.max(0, ((v || 0) - RUSH.from) / (RUSH.full - RUSH.from)) ** RUSH.bend);
+/** Adds degrees to a lens without letting the picture get wider or taller than the eye accepts: a screen on its side starts out wide already. */
+export function widen(fov, add, aspect = 1) {
+  const most = Math.min(RUSH.tall, (2 * Math.atan(Math.tan((RUSH.wide * Math.PI) / 360) / aspect) * 180) / Math.PI), room = Math.max(1, most - fov);
+  return add <= 0 ? fov + add : fov + add / Math.cbrt(1 + (add / room) ** 3);
+}
 const CLEAR = 0.7; // the camera and its sight line stay this far above ground and roofs
 
 export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
-  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, kick = 0, wasBurst = false, lens = 0;
+  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0, rush = 0, lately = 0, surge = 0, clock = 0, shove = 0, shoveV = 0, before = 0;
+
+  const calm = globalThis.matchMedia ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null; // no shake for people who ask for less motion
+  const felt = camera.userData.rush = { amount: 0, vx: 0, vz: 0 };
 
   const ground = (x, z) => (groundAt ? drawY(groundAt(x, z)) : -Infinity);
   const roof = (x, z) => (roofAt ? roofAt(x, z) : -Infinity);
@@ -72,6 +89,14 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     return need;
   }
 
+  /* the shove of a push. A harder push gives more speed, so it is felt more */
+  function feelPush(gained, dt) {
+    if (snap) { shove = shoveV = 0; return; }
+    shoveV += (gained / SHOVE.full) * SHOVE.stiff * 2.1; // 2.1: a full push peaks at about 1
+    for (let left = dt; left > 1e-6; left -= 1 / 120) { const h = Math.min(left, 1 / 120); shoveV -= (SHOVE.stiff * SHOVE.stiff * shove + 2 * SHOVE.damp * SHOVE.stiff * shoveV) * h; shove += shoveV * h; }
+    if (shove > SHOVE.most) { shove = SHOVE.most; shoveV = Math.min(0, shoveV); }
+  }
+
   function place(s, dt, others) {
     const rig = RIGS[mode], size = mode === 'tail' ? null : SIZE[s.kind], want = travel(s);
     hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
@@ -85,7 +110,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     }
     blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
     const follows = mode === 'chase' || mode === 'pack', slide = follows ? Math.max(-1.3, Math.min(1.3, s.slide || 0)) : 0;
-    swing += (-slide * 0.24 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
+    swing += (-Math.sin(2 * slide) * 0.2 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
     const firing = follows && s.burst > 0;
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);
@@ -93,9 +118,19 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
     wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
-    if (mode === 'chase') { back += Math.min(3, (s.speed || 0) * 0.1); fov += Math.min(12, (s.speed || 0) * 0.45); }
+    const v = s.speed || 0, skating = follows && (!s.kind || s.kind === 'skater'); let wider = 0;
+    const gain = v - before; before = v; let pushed = 0; // speed the foot has just given: more than a hill can in this time
+    if (!snap && skating && dt > 0 && s.kick > 0 && gain > SHOVE.from * dt && gain < 6) pushed = gain;
+    feelPush(pushed, dt); lately += pushed; // a push is felt as a shove, not also as the slower surge
+    lately = snap ? v : lately + (v - lately) * (1 - Math.exp(-dt * 1.2)); // the speed of a moment ago
+    surge = skating ? Math.max(-1, Math.min(1, (v - lately) / 4)) : 0; rush = skating ? rushAt(v) : 0;
+    if (skating) {
+      wider = RUSH.lens * rush + RUSH.surgeLens * surge; up -= RUSH.drop * rush; back += RUSH.surgeBack * surge;
+      if (mode === 'chase') back += RUSH.trail * Math.min(1, v / 6.7) - RUSH.close * rush * (camera.aspect > 1 ? 0.5 : 1); // the wide lens makes the rider small, so come closer; less on a screen on its side, where the lens has little room to widen
+    } else if (mode === 'chase') { back += Math.min(3, v * 0.1); fov += Math.min(12, v * 0.45); }
+    low += ((follows ? s.tuck || 0 : 0) - low) * (snap ? 1 : 1 - Math.exp(-dt * 5)); up -= 0.55 * low; back -= 0.5 * low; wider += 5 * low; // down with the rider in a tuck, and the street rushes by
     up -= Math.min(0.5, Math.abs(slide) * 0.6);      // a little lower while sliding
-    back += kick * 1.4 - Math.min(1.8, Math.abs(slide) * 2.2); fov += Math.min(4, Math.abs(slide) * 6);
+    back += kick * 1.4 - Math.min(1.8, Math.abs(slide) * 2.2); wider += Math.min(4, Math.abs(slide) * 6); fov = widen(fov, wider, camera.aspect || 1);
     if (mode === 'pack' && others && others.length) {
       let cx = s.x, cz = s.z, spread = 0;
       for (const o of others) { cx += o.x; cz += o.z; }
@@ -117,11 +152,20 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     return fov;
   }
 
+  /* the board's rumble reaching the lens: a small uneven turn, never fed back into the view it follows. Quiet while the wheels are off the street */
+  function shake(s, dt) {
+    clock += dt * (0.7 + 0.5 * rush); if (calm && calm.matches) return;
+    const a = RUSH.shake * rush * rush * (s.air > 0.05 ? 0.25 : 1), t = clock; if (a < 1e-5) return;
+    camera.rotateX(a * (0.6 * Math.sin(t * 47) + 0.4 * Math.sin(t * 71 + 1.3)));
+    camera.rotateY(a * 0.6 * (0.6 * Math.sin(t * 39 + 2.1) + 0.4 * Math.sin(t * 63)));
+    camera.rotateZ(a * 0.8 * (0.7 * Math.sin(t * 29 + 0.7) + 0.3 * Math.sin(t * 53 + 4)));
+  }
+
   return {
     get mode() { return mode; },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
-    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; kick = 0; wasBurst = false; if (s) hdg = travel(s); },
+    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; rush = 0; surge = 0; wasBurst = false; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },
     update(s, dt, { others } = {}) {
@@ -145,10 +189,12 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
         pos.lerp(wantPos, k); look.lerp(wantLook, 1 - Math.exp(-dt * 12));
         lens += (fov - lens) * (1 - Math.exp(-dt * 4));
       }
-      camera.fov = lens + 9 * kick; // the kick is added after the easing, or it would be smoothed away
+      camera.fov = widen(lens, 9 * kick + SHOVE.lens * shove, camera.aspect || 1); // the kick is added after the easing, or it would be smoothed away
+      const trail = SHOVE.back * shove; pos.x -= Math.cos(hdg) * trail; pos.z -= Math.sin(hdg) * trail; // after the easing, which would swallow it, and taken off again below
       const floor = ground(pos.x, pos.z) + CLEAR * 0.6; if (pos.y < floor) pos.y = floor;
       keepOut(pos, tgt);
-      camera.position.copy(pos); camera.lookAt(look); camera.updateProjectionMatrix();
+      camera.position.copy(pos); camera.lookAt(look); pos.x += Math.cos(hdg) * trail; pos.z += Math.sin(hdg) * trail; if (!(calm && calm.matches)) camera.rotateX(-SHOVE.nod * shove); shake(s, dt); camera.updateProjectionMatrix();
+      felt.amount = rush; felt.vx = s.vx || 0; felt.vz = s.vz || 0;
     },
   };
 }
