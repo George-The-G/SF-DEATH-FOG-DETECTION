@@ -1,5 +1,6 @@
 /* Title screen, pause and finish panels. Modes and routes come in from the integrator; only the goals (goals.js) name a mode. */
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
+import { FLIPS } from './thumb.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -8,16 +9,17 @@ const CONTROLS = [
   ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
 ];
 
+const FLIP_ROWS = 'flips'; // the flips stand here, drawn for the skater's own stance
 const THUMB_CONTROLS = [
-  ['Push', 'Swipe down at either side of the screen, by the foot. A longer, faster swipe is a harder push'], ['Steer', 'Thumb along the bottom, left and right'], ['Low and tall', 'Thumb forward is low, back is tall. Rolling: forward tucks, and it stays; right back puts the arms out, an air brake that bites when fast'],
-  ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Slide', 'Swipe to a side and stay out there. Past the mark by the middle the wheels grip'], ['Hand down, squat, stand-up', 'Thumb forward, in the middle or back, before or during a slide. Low is steady at speed; standing is loose, and shaky when very fast'],
+  ['Push', 'Swipe down at either side of the screen, by the foot. The kick lasts as long as your swipe: short and quick is a small one, long is a big one'], ['Steer', 'Thumb along the bottom, left and right'], ['Low and tall', 'Thumb forward is low, back is tall. A little forward leans, further crouches, all the way is a tuck. Pull right back and hold it there to put the arms out and brake'],
+  ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Slide', 'Swipe to a side and stay out there. Past the mark by the middle the wheels grip'], ['Hand down, squat, stand-up', 'Thumb forward, in the middle or a little back, before or during a slide. Low is steady at speed; standing is loose, and shaky when very fast'],
   ['180', 'Lean one way with the thumb forward, then swipe to the other side as you pull it back. Forward again to catch it. The further you leaned, the further it goes round'],
   ['Catch, pendulum', 'Ease back while the board goes round to stop it there: late in a 360 that is a 270 check. A fast swipe back swings any slide to the other side'],
-  ['Ollie', 'Swipe up above the line. From the steering area, throw the thumb up past the line and off the screen. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
+  ['Ollie', 'Swipe up above the line. From the steering area, throw the thumb up past the line and off the screen. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], FLIP_ROWS, ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
 const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
-  ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Flip', 'Flick up and to a side, and let go'],
+  ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Kickflip', 'Flick up and to the right, and let go. To the left is a heelflip. Regular: the other way round'], ['Pop shove-it', 'Flick up, then snap flat to the right as you let go. To the left is a 360 flip'],
 ];
 const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }; // by scheme; the stick and buttons are in the table with keys and gamepad
 
@@ -41,7 +43,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, wheels = null, steering = null, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -63,8 +65,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const goalList = (list) => `<ul class="df-goals">${list.map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '★' : '☆'} ${esc(g.text)}${g.fresh ? ' <em>New!</em>' : ''}</li>`).join('')}</ul>`;
   const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b>${m.blurb ? `<span>${esc(m.blurb)}</span>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
   const rows = (all) => all.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('');
-  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows(TOUCH_CONTROLS[input.scheme()]) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
-  const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table>' + controlRows() + '</table></details>';
+  /* a flip and its swipe: a dot where the thumb goes down, an arrow where it lets go */
+  const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
+  const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows(TOUCH_CONTROLS[input.scheme()].flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
+  const controlsTable = () => '<details class="df-help"><summary>Controls</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll('button, summary')];
   const open = (name, html, focus) => {

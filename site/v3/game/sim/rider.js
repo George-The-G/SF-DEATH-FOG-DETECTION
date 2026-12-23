@@ -28,8 +28,8 @@ export { BAIL };
 export const TUNE = {
   r: 0.35,                                           // collision radius
   kickEvery: 40, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, m/s an ordinary one adds, less near the top, speed (m/s, 16 mph) no kick goes past
-  kickFull: 0.79, kickMid: 0.6, kickSoft: 0.5, kickHard: 1.33,       // thr of the hardest swipe; how hard a tap or a key kicks (0..1); what the softest and the hardest swipe give, as a share of an ordinary kick
-  kickShort: 26, kickLong: 40, plant: 0.14, leave: 0.5, // ticks the whole stroke takes, soft and hard; the share of it at which the foot lands on the street and the shove begins, and at which the shove is over. render/rig.js draws the leg to the same two
+  kickFull: 0.79, kickMid: 0.6, kickSoft: 0.35, kickHard: 1.4,       // thr of the hardest swipe; how hard a tap or a key kicks (0..1); what the softest and the hardest swipe give, as a share of an ordinary kick
+  kickShort: 20, kickBend: 0.4, kickLong: 51, kickHeld: 45, plant: 0.14, leave: 0.5, // ticks the whole stroke takes, soft and hard, and how evenly it goes from one to the other; the longest a push still held keeps the foot down; the share of it at which the foot lands on the street and the shove begins, and at which the shove is over. render/rig.js draws the leg to the same two
   lightFrom: 11, lightKeep: 0.94,                     // weight off the wheels for each bit of rising per tick, and how much of it is left a tick later
   kickThr: 0.9, crouchRate: 0.12,                    // how far forward the stick must be to push (short of that is only a crouch), and how fast the body gets down or up per tick
   tuckFrom: 7.6,                                     // speed from which leaning forward is a tuck
@@ -37,6 +37,8 @@ export const TUNE = {
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
   vMax: 33,                                          // hard cap (m/s), about 74 mph
   dragTee: 0.0145, teeRate: 0.09, teeDrop: 0.2,     // air drag per metre standing tall with the arms out, how fast the arms go out, and how fast they drop as a slide begins
+  tuckLow: 0.6, tuckFull: 0.95,                      // how far down (s.low) a crouch starts to be a speed tuck, and where it is all of one
+  tall: 0.55, teeFrom: 0.6, teeFull: 0.95,            // stick back this far is only standing tall: past it the foot brake, and past the next the arms go out
   brake: 4.2, brakeWet: 2.4, brakeSlow: 5, brakeFast: 9, brakeLeft: 0.25, // foot brake: full below brakeSlow m/s, this share of it left from brakeFast on, where the air and slides do the work
   edge: 13.2,                                        // sideways force a full lean asks for (m/s2), more than the wheels hold: that is where a carve breaks loose
   carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
@@ -242,6 +244,9 @@ export function createBody(world, kind = 'skater') {
   }
 
   // @sec: riding
+  /* a push as hard as f, 0..1: the speed it gives, and how long the stroke takes */
+  const shove = (f) => TUNE.kickPow * (f < TUNE.kickMid ? TUNE.kickSoft + (1 - TUNE.kickSoft) * f / TUNE.kickMid : 1 + (TUNE.kickHard - 1) * (f - TUNE.kickMid) / (1 - TUNE.kickMid));
+  const strokeTicks = (f) => TUNE.kickShort + (TUNE.kickLong - TUNE.kickShort) * f * (TUNE.kickBend + (1 - TUNE.kickBend) * f);
   function ride(input, steer, thr, pressed, force) { // force: how hard a push button or swipe was, -1..1
     const saved = handDown(), btn = saved ? input.btn & ~BTN.JUMP : input.btn, wet = s.wetness, slideHeld = saved || (btn & BTN.SLIDE) !== 0; // the hand holds the slide, and nobody pops off one hand
     if (!slideHeld) s.spent = 0; else if (s.spent > 1) { s.spent--; steer = 0; } // a spin just came round with the slide still held: roll straight a moment, and no new slide until it is let go
@@ -330,8 +335,8 @@ export function createBody(world, kind = 'skater') {
 
     // forces along the board
     const down = u.ny * (u.nx * dx + u.nz * dz) * G; // gravity along the heading, + downhill
-    const crouched = thr > 0.2 && thr <= TUNE.kickThr; // short of a push it can only mean a tuck, so that works at any speed and through a carve
-    const wantTuck = !manual && (crouched ? along > 1.5 : thr > 0.2 && along > TUNE.tuckFrom && (sliding || Math.abs(s.carve) < 0.7)) ? 1 : 0;
+    const crouched = thr > 0.2 && thr <= TUNE.kickThr; // short of a push it can only mean getting low, so that works at any speed and through a carve
+    const wantTuck = !manual && (crouched ? along > 1.5 : thr > 0.2 && along > TUNE.tuckFrom && (sliding || Math.abs(s.carve) < 0.7)) ? clamp((s.low - TUNE.tuckLow) / (TUNE.tuckFull - TUNE.tuckLow), 0, 1) : 0; // leaning forward, then a crouch, then the tuck: any height can be held
     s.tuck = approach(s.tuck, wantTuck, 0.08);
     let a = down;
     const canPush = along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP), canKick = canPush && thr > TUNE.kickThr;
@@ -343,24 +348,24 @@ export function createBody(world, kind = 'skater') {
       s.kickT = 0; s.foot = s.fakie ? s.stance : -s.stance; s.kickF = s.kickN || TUNE.kickMid; s.kickN = s.kickV = s.kick = 0;
     }
     if (s.kickT > 0 || s.kickF > 0) {
-      if (s.kick < TUNE.plant && hard > s.kickF) s.kickF = hard; // the swipe is still going
-      const was = s.kick, len = TUNE.kickShort + (TUNE.kickLong - TUNE.kickShort) * s.kickF; s.kickT++;
-      s.kick = s.kickT < len ? s.kickT / len : 0;
+      const grew = s.kickT > 0 && s.kick > 0 && s.kick < TUNE.leave && hard > s.kickF, had = grew ? shove(s.kickF) : 0; if (grew) s.kickF = hard; // the swipe is still going, so the foot stays on the street and pushes on
+      const was = s.kick, len = strokeTicks(s.kickF); s.kickT++;
+      s.kick = s.kickT === 1 ? 1 / len : s.kick > 0 && s.kick + 1 / len < 1 ? s.kick + 1 / len : 0; // only ever forward, slower the longer the stroke is
+      if ((btn & BTN.GRAB) && was < TUNE.leave && s.kickT < TUNE.kickHeld) s.kick = Math.min(s.kick, TUNE.leave - 0.02); // and does not lift before the thumb does
+      const room = () => Math.max(0, (TUNE.kickTop - along) * TUNE.kickNear);
       if (sliding || manual) s.kickV = 0;
-      else if (was < TUNE.plant && s.kick >= TUNE.plant) { // the foot lands: the shove is strongest at first and gone by the time it leaves the street
-        const pow = TUNE.kickPow * (s.kickF < TUNE.kickMid ? TUNE.kickSoft + (1 - TUNE.kickSoft) * s.kickF / TUNE.kickMid : 1 + (TUNE.kickHard - 1) * (s.kickF - TUNE.kickMid) / (1 - TUNE.kickMid));
-        s.kickV = Math.max(0, Math.min(pow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, s.kickF);
-      }
+      else if (was < TUNE.plant && s.kick >= TUNE.plant) { s.kickV = Math.min(shove(s.kickF), room()); emit(EV.PUSH, along, s.kickF); } // the foot lands: the shove is strongest at first and gone by the time it leaves the street
+      else if (grew && was >= TUNE.plant) s.kickV = Math.min(s.kickV + shove(s.kickF) - had, room());
       if (s.kickV > 0) { const left = s.kick > 0 ? Math.max(1, (TUNE.leave - s.kick) * len) : 1, dv = left <= 1.5 ? s.kickV : s.kickV * 2 / (left + 1); a += dv / DT; s.kickV -= dv; }
-      if (s.kickT >= Math.max(len, s.kick > 0 ? 0 : canKick ? TUNE.kickEvery : len)) { s.kickT = 0; s.kick = s.kickF = 0; }
+      if (s.kick === 0 && (!canKick || s.kickT >= TUNE.kickEvery)) { s.kickT = 0; s.kick = s.kickF = 0; }
     } else s.kick = 0;
     s.boosting = (btn & BTN.BOOST) !== 0 && s.boost > 0 && !sliding && (s.meter || s.boost > 0.05);
     s.meter = s.boosting;
     if (s.burst > 0 && (!sliding || s.edging)) { s.burst--; s.boosting = true; a += burstPush(along); }
     if (s.meter) { a += TUNE.boostAcc; s.boost = Math.max(0, s.boost - TUNE.boostUse * DT); } else s.boost = Math.min(1, s.boost + TUNE.boostRegen * DT);
-    s.airbrake = approach(s.airbrake, sliding || manual ? 0 : clamp((-thr - 0.35) / 0.5, 0, 1), sliding ? TUNE.teeDrop : TUNE.teeRate); // a slide is slowed by its wheels alone
+    s.airbrake = approach(s.airbrake, sliding || manual ? 0 : clamp((-thr - TUNE.teeFrom) / (TUNE.teeFull - TUNE.teeFrom), 0, 1), sliding ? TUNE.teeDrop : TUNE.teeRate); // a slide is slowed by its wheels alone
     let resist = TUNE.roll + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + (TUNE.dragTuck - TUNE.drag) * s.tuck + (TUNE.dragTee - TUNE.drag) * s.airbrake) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));
-    if (thr < 0 && !manual && !sliding) resist -= thr * (TUNE.brake + (TUNE.brakeWet - TUNE.brake) * wet) * (1 - (1 - TUNE.brakeLeft) * clamp((along - TUNE.brakeSlow) / (TUNE.brakeFast - TUNE.brakeSlow), 0, 1));
+    if (thr < -TUNE.tall && !manual && !sliding) resist += (-thr - TUNE.tall) / (1 - TUNE.tall) * (TUNE.brake + (TUNE.brakeWet - TUNE.brake) * wet) * (1 - (1 - TUNE.brakeLeft) * clamp((along - TUNE.brakeSlow) / (TUNE.brakeFast - TUNE.brakeSlow), 0, 1));
     resist += scrub;
     along += a * DT;
     along = along > 0 ? Math.max(0, along - resist * DT) : 0; // no rolling backwards: a foot goes down
