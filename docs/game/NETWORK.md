@@ -28,7 +28,7 @@ Last verified: 2026-12-22
 
 The relay's tick is the wall clock since the session opened. A device estimates it from the quickest of its last ten pings and runs up to 10% faster or slower to stay on it. More than 2 s off, it fetches the city again.
 
-Events are stamped 12 ticks (200 ms) ahead. If one arrives with under 3 ticks to spare, the device hangs back that much more, up to a second, and eases forward again when all is calm. An event that arrives too late makes the device fetch the city again.
+Events are stamped 30 ticks (500 ms) ahead. It was 200 ms, and on the first test over the internet 8 of 22 runs could not be confirmed, most likely because one lost packet takes 200 to 300 ms to arrive again. If one arrives with under 3 ticks to spare, the device hangs back that much more, up to a second, and eases forward again when all is calm. An event that arrives too late makes the device fetch the city again.
 
 ## Messages
 

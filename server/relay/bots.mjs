@@ -28,6 +28,6 @@ while (now() - t0 < sec * 1000) {
   for (const b of bots) { step(b); sum.peers += b.game.parts.net.peers(b.game.tick, b.out).length; } sum.frames += bots.length; await nap(Math.max(1, 16 - (now() - a)));
 }
 const c = process.cpuUsage(cpu), avg = (f) => +(bots.reduce((a, b) => a + f(b), 0) / n).toFixed(1);
-console.log(JSON.stringify({ players: n, seen: +(sum.peers / sum.frames).toFixed(1), rttMs: avg((b) => b.online.net.rtt), heldBackTicks: avg((b) => b.online.net.lag), stale: bots.filter((b) => b.online.stale).length, slowFrames: sum.slow, cpuPercent: Math.round((c.user + c.system) / 10 / (now() - t0)),
+console.log(JSON.stringify({ players: n, seen: +(sum.peers / sum.frames).toFixed(1), rttMs: avg((b) => b.online.net.rtt), leastSpareMs: Math.round(Math.min(...bots.map((b) => b.online.net.least)) * 1000 / 60), lateBots: bots.filter((b) => b.online.net.least < 0).length, heldBackTicks: avg((b) => b.online.net.lag), stale: bots.filter((b) => b.online.stale).length, slowFrames: sum.slow, cpuPercent: Math.round((c.user + c.system) / 10 / (now() - t0)),
   runs: sum.results.length, confirmed: sum.results.filter((r) => r.checked).length, notConfirmed: sum.results.filter((r) => !r.checked).map((r) => r.why), said: sum.toasts }, null, 1));
 for (const b of bots) b.online.leave(); process.exit(0);

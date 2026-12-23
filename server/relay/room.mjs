@@ -4,11 +4,11 @@
    Players' own physics are never run here except when a run is checked. */
 import { randomBytes, randomInt } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
-import { TICK_HZ, SLOW_EVERY, EVENT_DELAY, NET } from '../../site/v3/game/core/const.js';
+import { TICK_HZ, SLOW_EVERY, NET } from '../../site/v3/game/core/const.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
-import { PROTO, FRAME, POSE_BYTES, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
+import { RELAY_DELAY, PROTO, FRAME, POSE_BYTES, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
 import { makeParts } from './city.mjs';
 
 export const LIMIT = Object.freeze({
@@ -38,7 +38,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   }
   const exact = () => (now() - S.t0) * TICK_HZ / 1000, tickNow = () => Math.floor(exact());
   function snap() { S.snaps.push({ ...S.clock.save(), packed: null }); if (S.snaps.length > SNAPS) S.snaps.shift(); }
-  /// Move the city up to now. Every event for these ticks is already here: new ones are stamped 200 ms ahead.
+  /// Move the city up to now. Every event for these ticks is already here: new ones are stamped RELAY_DELAY ahead.
   function advance() {
     const to = tickNow() + 1;
     while (S.clock.tick < to) {
@@ -54,7 +54,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   const all = (o, but = null) => { const m = JSON.stringify(o); for (const p of players.values()) if (p !== but) send(p, m); };
   /// Stamp an event and give it to everyone, the sender too.
   function order(from, type, payload) {
-    const e = { seq: S.seq++, tick: tickNow() + EVENT_DELAY, from, type, payload }; S.queue.push(e); S.events.push(e); stats.events++;
+    const e = { seq: S.seq++, tick: tickNow() + RELAY_DELAY, from, type, payload }; S.queue.push(e); S.events.push(e); stats.events++;
     if (S.events.length > 1024 && S.events[0].tick < e.tick - KEEP) S.events = S.events.filter((o) => o.tick >= e.tick - KEEP);
     all({ t: 'ev', ...e });
   }
@@ -111,7 +111,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     if (!run || !h.whole || run.from !== h.tick || run.mode !== h.mode || run.route !== h.route) return say({ ok: null, why: 'the connection had a gap during the run' });
     const runs = readInputs(body); let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });
-    if (end > tickNow() + EVENT_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
+    if (end > tickNow() + RELAY_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
     p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, stance: h.stance, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
   }
   /// One message. Returns the player it belongs to, or null after a refusal. Throws on nonsense, and the caller then drops the connection.

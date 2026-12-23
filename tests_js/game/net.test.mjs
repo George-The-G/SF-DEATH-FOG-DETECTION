@@ -124,8 +124,13 @@ test('a connection that drops twice in quick succession still ends up in the rig
   const L = lab({ ms: 30 }), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(5); // Bo joined last, so L.cut is his line
   const line = L.cut; L.cut(); await L.run(0.75); assert.equal(b.online.net.up, true); assert.notEqual(L.cut, line); L.cut(); await L.run(8); assert.equal(b.toasts.filter((x) => x === 'Back online').length, 2); assert.equal(b.online.stale, false); await same(L, [a, b]);
 });
+test('a hiccup of 400 ms on the line is not too late for anything', async () => {
+  const L = lab({ ms: 30 }), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(6); const before = L.room.stats.snapshots, had = L.room.stats.events; L.ms = 400;
+  for (let k = 0; k < 4; k++) { a.game.mode.body.place(X, Z, 0, 0); await L.run(1); a.game.mode.body.place(X + 60, Z, 0, 0); await L.run(1); } L.ms = 30; await L.run(3);
+  assert.ok(L.room.stats.events > had); for (const d of [a, b]) assert.ok(d.online.net.least >= 0 && d.online.net.least < 12, `${d.name} had ${d.online.net.least} ticks to spare`); assert.equal(L.room.stats.snapshots, before); await same(L, [a, b]);
+});
 test('late events and a wrong city are repaired from the relay', async () => {
-  const L = lab({ ms: 30 }), a = await L.join('Ann', { drive: rider() }), b = await L.join('Bo'); await L.run(6); L.ms = 420; for (let k = 0; k < 6; k++) { a.game.parts.net.send(NET.OCCUPY, { node: a.game.mode.body.s.node >= 0 ? a.game.mode.body.s.node : NODE }); await L.run(1); }
+  const L = lab({ ms: 30 }), a = await L.join('Ann', { drive: rider() }), b = await L.join('Bo'); await L.run(6); L.ms = 720; for (let k = 0; k < 6; k++) { a.game.parts.net.send(NET.OCCUPY, { node: a.game.mode.body.s.node >= 0 ? a.game.mode.body.s.node : NODE }); await L.run(1); }
   L.ms = 30; await L.run(12); await same(L, [a, b]);
   b.online.parts.traffic.occupy(77, 3); await L.run(16); assert.ok(L.room.stats.resyncs >= 1); await same(L, [a, b]);
 });

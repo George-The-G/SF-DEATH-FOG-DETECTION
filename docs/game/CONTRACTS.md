@@ -310,7 +310,7 @@ net.pose(body.s)             // called each tick, sent at 10 Hz
 net.peers(tick, out)         // interpolated remote players, 150 ms behind
 ```
 
-- The relay stamps `seq` and `tick = now + 12` (200 ms). Everyone applies the event at that tick.
+- The relay stamps `seq` and `tick = now + 30` (500 ms, `RELAY_DELAY`). Everyone applies the event at that tick.
 - Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
