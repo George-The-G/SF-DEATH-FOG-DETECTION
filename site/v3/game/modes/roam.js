@@ -6,6 +6,7 @@ import { SLOW_EVERY, EV } from '../core/const.js';
 import { makeRoute } from '../core/routes.js';
 import { fillStatus, hashFields } from './util.js';
 import { createSkater } from './skater.js';
+import { createFollow } from './follow.js';
 
 export const meta = { id: 'roam', name: 'Skate the city', blurb: 'Any street, any hill. Ride up to a light to join in.', kind: 'skater', needsRoute: true, order: 5, density: 1, hidden: true }; // hidden: not a card in the mode menu
 
@@ -16,7 +17,7 @@ export const FOOT = 0, WAITING = 1, ABOARD = 2;
 export const spotRoute = (x, z, h, id = '') => makeRoute({ id, name: '', zone: '', color: '', poly: [[x, 0, z], [x + 5 * cos(h), 0, z + 5 * sin(h)]] });
 
 export function create(ctx) {
-  const p = createSkater(ctx), { route, traffic } = ctx, lines = traffic.lines || [], status = {}, bus = {}, v = {};
+  const p = createSkater(ctx), film = createFollow(ctx, p), { route, traffic } = ctx, lines = traffic.lines || [], status = {}, bus = {}, v = {};
   let t = 0, ride = FOOT, line = -1, car = -1, ghost = GHOST; // ghost = ticks cars still pass through; car = index of the bus in traffic.bus
   const stopOf = (l, end) => lines[l].stops.findIndex((s) => s.end === end);
   /* the bus of this line that is on its way up and nearest the bottom, or -1 */
@@ -36,12 +37,14 @@ export function create(ctx) {
   }
   const m = {
     body: p.body, score: p.score, actors: [], done: false, result: null, status,
+    /// Filming another skater from your board (follow.js): the page calls film.ask() and film.stop().
+    film, gates: film.gates,
     /// 0 on foot, 1 at the stop, 2 aboard. While aboard the player is not on the street: do not draw them.
     get ride() { return ride; }, get line() { return line; },
     /// Take the bus of traffic.lines[l] up its hill. A bus already climbing takes you at once; with none, wait at the stop.
     board(l) {
       if (!lines[l] || ride !== FOOT) return false;
-      p.score.bank(); p.block.clear(); line = l; car = climbing(l); ride = car >= 0 ? ABOARD : WAITING;
+      film.drop(); p.score.bank(); p.block.clear(); line = l; car = climbing(l); ride = car >= 0 ? ABOARD : WAITING;
       if (ride === WAITING) { const s = lines[l].stops[stopOf(l, 'low')]; p.body.place(s.x, s.z, s.h, 0); }
       p.emit(EV.BOARD, l); return true;
     },
@@ -52,15 +55,15 @@ export function create(ctx) {
       t++; if (ghost > 0) ghost--;
       if (ride === ABOARD) follow(tick);
       else if (ride === WAITING) { p.body.step(IDLE, p.env, () => {}); car = climbing(line); if (car >= 0) { ride = ABOARD; follow(tick); } }
-      else p.step(tick, input, ghost > 0);
+      else { p.step(tick, input, ghost > 0); film.step(tick); }
       fill();
     },
-    save: () => ({ ...p.save(), own: [t, ride, line, car, ghost] }),
-    load(o) { p.load(o); [t, ride, line, car, ghost] = o.own; fill(); },
-    hash: () => hashFields(p.hash(), t, ride, line, car, ghost),
+    save: () => ({ ...p.save(), own: [t, ride, line, car, ghost], film: film.save() }),
+    load(o) { p.load(o); [t, ride, line, car, ghost] = o.own; film.load(o.film); fill(); },
+    hash: () => film.hash(hashFields(p.hash(), t, ride, line, car, ghost)),
   };
   function fill() {
-    fillStatus(status, p); status.riding = ride !== FOOT; if (ride === FOOT) { if (status.goal === 'Your bus is coming') status.goal = ''; p.block.fill(status); return; }
+    fillStatus(status, p); status.riding = ride !== FOOT; if (ride === FOOT) { if (status.goal === 'Your bus is coming') status.goal = ''; p.block.fill(status); film.fill(status); return; }
     status.drift = null; status.wobble = 0; status.goal = ride === WAITING ? 'Your bus is coming' : '';
   }
   return m;

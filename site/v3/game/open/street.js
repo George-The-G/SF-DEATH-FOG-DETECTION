@@ -7,9 +7,12 @@ import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { ABOARD } from '../modes/roam.js';
+import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
 import { EV, STATE, KIND } from '../core/const.js';
 
+// what a skater's answer, or the end of filming, sounds like in passing
+const FILM_SAID = { [NOTE.YES]: ['They’re up for it', 'good'], [NOTE.NO]: ['They waved you off', ''], [NOTE.THEIRS]: ['That’s their run', ''], [NOTE.LOST]: ['You lost them', 'bad'], [NOTE.CLOSE]: ['Too close!', 'bad'], [NOTE.FELL]: ['Take lost', 'bad'], [NOTE.BUMP]: ['Watch it!', 'bad'] };
 const SLOW = 7;                    // slower than this you can join in (m/s)
 const LOOK_EVERY = 0.3;            // seconds between looks at the way ahead
 const SAVE_EVERY = 5, CROWD_SEEN = 160; // seconds between saves, and how far away the people at a hilltop are drawn (m)
@@ -24,7 +27,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'df-ask'; ask.hidden = true; root.appendChild(ask);
   const chip = doc.createElement('div'); chip.className = 'df-way'; chip.hidden = true; chip.innerHTML = '<i>▲</i><span><b></b><small></small></span><button type="button" aria-label="Stop guiding me">×</button>';
   root.appendChild(chip); const [needle, goalName, goalWay] = ['i', 'b', 'small'].map((q) => chip.querySelector(q));
-  let list = [], decor = [], here = [], shown = '', sinceSave = 0, padDown = false, lines = null, places = [], finder = null, goal = '', way = null, sinceLook = 0;
+  let list = [], decor = [], here = [], shown = '', sinceSave = 0, padDown = false, told = 0, filmed = null, lines = null, places = [], finder = null, goal = '', way = null, sinceLook = 0;
 
   // @sec: places
   /* the list needs the bus lines, which come with the first city */
@@ -72,8 +75,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const titleOf = (q) => (q[0].kind === 'hill' ? hillsOf(q) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
 
   // @sec: the button for what is in reach
-  function offer(text) {
-    if (text === shown) return; shown = text; ask.hidden = !text; if (!text) return;
+  function offer(text, film = false) {
+    ask.classList.toggle('film', film); if (text === shown) return; shown = text; ask.hidden = !text; if (!text) return;
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
     if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text);
   }
@@ -83,7 +86,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (ask.hidden) return; audio?.unlock(); audio?.play?.('ui'); const m = go.mode();
     if (m && m.ride) { m.skip(); go.changed(); offer(''); return; }
     const up = nextBus(); if (up) { begin(up); return; }
-    const q = here; if (!q.length) return; if (q.length === 1) begin(q[0]); else choose(q);
+    const q = here; if (!q.length) { if (m && m.film && (m.film.state === FILM.ON ? m.film.stop() : m.film.ask())) { go.changed(); offer(''); } return; } if (q.length === 1) begin(q[0]); else choose(q);
   }
   const onKey = (e) => { if (e.code === 'KeyE' && !e.repeat && !ask.hidden) { e.preventDefault(); press(); } };
   win.addEventListener('keydown', onKey);
@@ -136,6 +139,14 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
 
   // @sec: play
   function save() { const m = go.mode(); if (m && m.ride === 0) me.stand(m.body.s.x, m.body.s.z, m.body.s.h); me.save(); sinceSave = 0; }
+  /* the quiet offer to film a skater nearby, when nothing else is on offer, and what they answered */
+  function filming(mode) {
+    const f = mode.film; if (!f) return;
+    if (filmed !== f) { filmed = f; told = f.notes; }
+    if (told !== f.notes) { told = f.notes; const said = FILM_SAID[f.note]; if (said) hud.toast(said[0], said[1]); }
+    if (mode.ride || here.length || nextBus()) return;
+    if (f.state === FILM.ON) offer('Stop filming', true); else if (f.near >= 0) offer('Film them', true); else if (ask.classList.contains('film')) offer('');
+  }
   return {
     me, home, pause, save, learn, aim, titleOf,
     get goal() { return goal; }, get way() { return way; }, get places() { return places; },
@@ -158,8 +169,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if (!mode) { offer(''); chip.hidden = true; return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();
       if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
-      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(); offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
-      guide(s, mode, dt); pollPad();
+      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
+      filming(mode); guide(s, mode, dt); pollPad();
     },
     destroy() { win.removeEventListener('keydown', onKey); ask.remove(); chip.remove(); view.dispose(); },
   };

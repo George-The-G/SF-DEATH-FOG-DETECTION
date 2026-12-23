@@ -1,9 +1,10 @@
 /* Film car: drive behind an NPC skater on a hill run and keep them in the shot. Close, sideways and drifting shots pay more, and a take that
    stays unbroken builds a multiplier. When the skater reaches the bottom, the film cuts to the next one. */
-import { atan2, cos, sin, angDiff } from '../core/dmath.js';
+import { atan2, cos, sin } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, EV, BTN } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
+import { frameShot } from './shot.js';
 
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail' };
 
@@ -13,13 +14,14 @@ const BEHIND = 10, MIN_LEFT = 90, ON_ROUTE = 14; // the car starts this far behi
 const FAR = 30, CLOSE = 8, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
 const GRACE = 1.5 * TICK_HZ, LOST = 4 * TICK_HZ, TOO_FAR = 45;       // a take survives a short break; a skater this far off for this long means a new cut
 const BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, MULT_MAX = 5, SCENE = 2000;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
+const LENS = Object.freeze({ far: FAR, ahead: AHEAD, side: SIDE, sideFar: SIDE_FAR });
 const BUMP_A = 2.6, BUMP_B = 1.3;     // the car's half length and width, plus a little for the skater
 const RANKS = [[290000, 'S'], [220000, 'A'], [120000, 'B'], [40000, 'C'], [0, 'D']];
 const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
   let crashed = false; // set by the body's own events while it steps
-  const p = createPlayer({ ...ctx, emit: (type, a, b) => { if (type === EV.CAR_HIT) crashed = true; ctx.emit(type, a, b); } }, 'car'), { route, npc, world } = ctx, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, v = {}, pr = {}, at = {}, found = [];
+  const p = createPlayer({ ...ctx, emit: (type, a, b) => { if (type === EV.CAR_HIT) crashed = true; ctx.emit(type, a, b); } }, 'car'), { route, npc, world } = ctx, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, v = {}, pr = {}, at = {}, found = [], seen = {};
   // two lights beside the skater being filmed, drawn like a drift gate: blue when out of the shot, pink when in it
   const mark = { n: 0, s: [0], x: [0], z: [0], h: [0], side: [1], state: [0] };
   // for a view through the lens: the integrator may point the film camera from `from` at `target`
@@ -71,22 +73,15 @@ export function create(ctx) {
   /** Go to a new skater: the car is moved behind them after a short count. */
   function cutTo(i, tick) { p.score.bank(); sub = i; cut = CUT; ghost = CUT + GHOST; away = 0; follow(tick); }
 
-  /** True when no building stands between the car and the skater. */
-  function inSight(c, o) {
-    if (!world.roofAt) return true;
-    for (let i = 1; i < 6; i++) { const f = i / 6; if (world.roofAt(c.x + (o.x - c.x) * f, c.z + (o.z - c.z) * f) > c.y + (o.y - c.y) * f + 1.5) return false; }
-    return true;
-  }
   /** Score this tick's picture. */
   function look(tick) {
     const b = p.body.s; npc.view(sub, alpha(tick), v);
-    const dx = v.x - b.x, dz = v.z - b.z, d = Math.sqrt(dx * dx + dz * dz), ch = cos(b.yaw), sh = sin(b.yaw);
-    const along = dx * ch + dz * sh, right = dz * ch - dx * sh, off = Math.abs(angDiff(atan2(dz, dx), b.yaw));
+    const dx = v.x - b.x, dz = v.z - b.z, ch = cos(b.yaw), sh = sin(b.yaw), along = dx * ch + dz * sh, right = dz * ch - dx * sh;
+    frameShot(world, b, v, b.yaw, LENS, seen); const { d, side } = seen;
     scene++;
     if (bumpT > 0) bumpT--;
     else if (Math.abs(along) < BUMP_A && Math.abs(right) < BUMP_B && b.air < 1) { bumps++; bumpT = 2 * TICK_HZ; wrap(true); ctx.emit(EV.CAR_HIT, b.speed, npc.n + sub); }
-    const side = off > AHEAD && off <= SIDE && d < SIDE_FAR;
-    framed = bumpT === 0 && d < FAR && (off <= AHEAD || side) && inSight(b, v);
+    framed = bumpT === 0 && seen.seen;
     away = d > TOO_FAR ? away + 1 : 0;
     if (!framed) { shot = 0; if (++miss >= GRACE) wrap(false); return; }
     const close = d < CLOSE, sliding = v.state === STATE.SLIDE, mine = b.state === STATE.SLIDE;
