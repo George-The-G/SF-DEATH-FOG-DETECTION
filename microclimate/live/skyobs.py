@@ -16,7 +16,7 @@ import numpy as np
 from . import config as C
 from . import goes
 
-SCHEMA = 1
+SCHEMA = 2                   # 1: scans could be stored without their cloud height, see load()
 CELL, N, X0, Y0 = 480.0, 288, 468100.0, 4111500.0      # UTM 10N, west and south edge
 TAU_FULL = 22.0              # optical depth of "full" coastal fog: the unit of the low field (a = tau / TAU_FULL)
 G_TERM = 0.15                # 1 - asymmetry factor of cloud droplets
@@ -167,8 +167,8 @@ def read_scan(st, sampler, t, keys, read=read_band):
     el = goes._sun_elevation(t.timestamp(), -122.45, 37.75)
     want = ["HT", "C13"] + (["C02"] if el > 4 else []) + (["C07"] if el < -2 else [])
     B = {k: read(keys[k], "HT" if k == "HT" else "CMI", sampler.box) for k in want if k in keys}
-    if not (("C02" in B) or ("C07" in B and "C13" in B)) and not (-2 <= el <= 4):
-        raise ValueError(f"bands missing: have {sorted(B)}")
+    if len(B) < len(want):   # above all HT, which is uploaded about a minute after the bands: without it high cloud would count as low. The next build reads the scan again
+        raise ValueError(f"not complete yet: have {sorted(B)}")
     g = {k.lower(): sampler(B[k], LOW_H_M) for k in B}
     f = derive(st, t, el, **g)
     if "HT" in B and f["hi"].max() > 0.05:            # high cloud: look it up again where it really stands
@@ -188,15 +188,16 @@ def pack(f):
 
 # ------------------------------------------------------------------ the store: one file
 def load(path):
-    """{t (unix s, the wanted time): fields} or {}."""
+    """{t (unix s, the wanted time): fields} or {}. A store of schema 1 may hold scans read without their cloud height: those have no high cloud at all and are left out, to be read again."""
     try:
         with np.load(path, allow_pickle=False) as z:
-            if int(z["schema"]) != SCHEMA:
+            schema = int(z["schema"])
+            if schema not in (1, SCHEMA):
                 return {}
             t, fs = z["t"], {k: z[k] for k in ("low", "conf", "hi", "hitop")}
             if any(v.shape != (len(t), N, N) for v in fs.values()):
                 return {}
-            return {int(u): {k: v[i] for k, v in fs.items()} for i, u in enumerate(t)}
+            return {int(u): {k: v[i] for k, v in fs.items()} for i, u in enumerate(t) if schema == SCHEMA or fs["hi"][i].any()}
     except Exception:  # noqa: BLE001
         return {}
 
