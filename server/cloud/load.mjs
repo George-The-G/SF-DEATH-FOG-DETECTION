@@ -11,7 +11,7 @@ const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPat
 }));
 (async () => { while (!over) { await status(); await new Promise((d) => setTimeout(d, 5000)); } })();
 const got = await Promise.all([...Array(parts).keys()].map(bots)); over = true;
-const ticks = seen.map((s) => s.tick).filter((t) => t > 0), full = seen.reduce((a, s) => ((s.players || 0) >= (a.players || 0) ? s : a), {}), bad = [];
+const ticks = seen.filter((s) => !s.error).map((s) => s.tick || 0), full = seen.reduce((a, s) => ((s.players || 0) >= (a.players || 0) ? s : a), {}), bad = [];
 if (got.some((g) => g.failed)) bad.push('scripted players could not play: ' + got.map((g) => g.failed).filter(Boolean).join(' | '));
 if (ticks.some((t, i) => i && t < ticks[i - 1])) bad.push('the session began again in the middle');
 if ((full.players || 0) < n) bad.push(`only ${full.players || 0} of ${n} players were in at once`);
