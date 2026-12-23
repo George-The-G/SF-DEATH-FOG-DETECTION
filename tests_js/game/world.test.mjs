@@ -22,9 +22,12 @@ test('centre lines run node centre to node centre in all three axes', () => {
 });
 
 test('one connected city, every node lists its arms counter-clockwise, no stubs or empty lanes', () => {
-  const seen = new Uint8Array(g.nNodes), q = [0]; seen[0] = 1; let count = 1;
-  while (q.length) { const n = q.pop(); for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], m = g.edgeA[e] === n ? g.edgeB[e] : g.edgeA[e]; assert.ok(g.edgeA[e] === n || g.edgeB[e] === n); if (!seen[m]) { seen[m] = 1; count++; q.push(m); } } }
-  assert.equal(count, g.nNodes);
+  const home = data.routes[0].edges[0][0], seen = new Uint8Array(g.nNodes), q = [g.edgeA[home]]; seen[q[0]] = 1;
+  while (q.length) { const n = q.pop(); for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], m = g.edgeA[e] === n ? g.edgeB[e] : g.edgeA[e]; assert.ok(g.edgeA[e] === n || g.edgeB[e] === n); if (!seen[m]) { seen[m] = 1; q.push(m); } } }
+  // the only other piece is Treasure Island and Yerba Buena Island, in the bay and closed to traffic: the bridge there is a motorway
+  const rest = []; for (let n = 0; n < g.nNodes; n++) if (!seen[n]) rest.push(n);
+  assert.ok(rest.length > 100 && rest.every((n) => g.nodeX[n] > 14000 && g.nodeZ[n] < -12000), `${rest.length} nodes cut off`);
+  for (const n of rest) for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) assert.ok(g.edgeFlags[g.nodeEdge[k]] & 4);
   let short = 0;
   for (let e = 0; e < g.nEdges; e++) { assert.ok(g.edgeLanesF[e] >= 1, `edge ${e} has no forward lane`); assert.ok(g.edgeA[e] !== g.edgeB[e]); if (g.edgeLen[e] < 5) short++; }
   assert.equal(short, 0);

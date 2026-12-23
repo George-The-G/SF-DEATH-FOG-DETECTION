@@ -20,7 +20,7 @@ const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d 
 const LANE = ENTITIES.bus.tune.lane; // metres right of the centre line, for display and for driving
 const BUS_SCALE = 1.1; // buses are drawn 10% larger than first built
 
-export async function createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground, getTerrain, getCol, getG, getDist, QP, toast, replay = false }) {
+export async function createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground, getTerrain, getCol, getG, getRoad, getDist, QP, toast, replay = false }) {
   const RP = !!replay; // beta replay mode: bus positions are a function of the SIMULATION clock passed to update(sim), from a log of every GPS report (bustimeline.js)
   const cfg = await getJSON('data/bus_config.json');
   const rj = await getJSON('data/routes.json');
@@ -121,7 +121,7 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   function ensureWorld() { // the shared chase camera needs ground height and building roofs (skate.js world); built on first use, rebuilt once buildings have loaded
     const th = getTerrain && getTerrain(), col = getCol && getCol(); if (!th) return null;
     const G = getG ? getG() : null;
-    if (!S.world || (!S.hasB && col && col.bh) || (!S.hasG && G && G.n)) { S.world = createWorld({ terrainH: th, EX, G, col }); S.hasB = !!(col && col.bh); S.hasG = !!(G && G.n); S.cam = null; S.camStarted = false; }
+    if (!S.world || (!S.hasB && col && col.bh) || (!S.hasG && G && G.n)) { S.world = createWorld({ terrainH: th, EX, G, col, worldRoad: getRoad ? getRoad() : null }); S.hasB = !!(col && col.bh); S.hasG = !!(G && G.n); S.cam = null; S.camStarted = false; }
     return S.world;
   }
   const simOf = (b, st) => ({ x: st.x, y: b.mesh.position.y + 2, z: st.z, h: Math.PI / 2 - b.hs, speed: st.speed }); // skate.js heading: forward = (cos h, sin h); ours: (sin t, cos t)

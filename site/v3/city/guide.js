@@ -16,7 +16,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
     conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''. */
 export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal }) {
   const { THREE, camera, controls } = host, taken = [], v = new THREE.Vector3(); // taken: where the pins on screen are, x and y in turn
-  const bar = el('div', 'cl-bar', '<button type="button" class="cl-drop"><b>Drop in</b><small></small></button><button type="button" class="cl-all">All modes</button><button type="button" class="cl-x" aria-label="Turn street life off">×</button>');
+  const bar = el('div', 'cl-bar', '<button type="button" class="cl-drop"><b>Drop in</b><small></small></button><button type="button" class="cl-all">All modes</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>');
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Street life'); document.body.append(pins, bar, card); card.hidden = true;
   let acts = [], shown = true, me = null, sel = -2, timer = 0;

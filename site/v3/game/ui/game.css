@@ -112,6 +112,10 @@
 .df-way button { width: var(--ui-tap); height: var(--ui-tap); padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 32px; line-height: 1; touch-action: none; cursor: pointer; }
 body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
 
+/* how the last activity went, while you ride on. It takes the place of the guide until it goes */
+.df-done .df-again { width: auto; padding: 0 2px; font-size: var(--ui-t3); font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+body:has(.df-done:not([hidden])) .df-way:not(.df-done) { visibility: hidden; }
+
 /* a menu covers the run display and the touch controls */
 body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way) { visibility: hidden; }
 

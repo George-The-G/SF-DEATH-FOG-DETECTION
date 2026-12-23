@@ -1,22 +1,20 @@
 /* The world every simulation asks about: street surface, walls, ground and wetness. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4). */
-import { parseRoads, createRoadSurface } from './roads.js';
+import { loadStreets, createRoadSurface } from './roads.js';
 import { parseTerrain, makeTerrain, patchwork } from './terrain.js';
 import { parseWalls, createWalls, groundWalls } from './walls.js';
 
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
-const text = (b) => JSON.parse(new TextDecoder().decode(b));
 
 /// Load the city. base is the URL of site/v3/. read(url) may replace fetch (Node). district picks the fine ground: 'all', 'potrero', 'ggh' or null.
 export async function loadWorld({ base = './', district = 'all', onProgress = null, read = fetchRead } = {}) {
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
-  let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 7)); return b; };
-  const metaP = get('game/data/roads.json').then(text), fineP = metaP.then((m) => Promise.all(Object.keys(m.districts).filter((k) => district === 'all' || k === district).map((k) => get('game/data/' + m.districts[k].terrain))));
-  const [meta, roads, routes, city, fine, walls] = await Promise.all([metaP, get('game/data/roads.bin'), get('game/data/routes.json').then(text), get('game/data/terrain_city.bin'), fineP, get('data/buildings.bin')]);
-  const cityT = parseTerrain(city), graph = parseRoads(roads);
-  graph.streets = meta.streets; graph.tiles = meta.tiles;
+  let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 5)); return b; };
+  const streetsP = loadStreets({ base, read }), fineP = streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts).filter((k) => district === 'all' || k === district).map((k) => get('game/data/' + m.districts[k].terrain))));
+  const [{ graph, meta, routes }, city, fine, walls] = await Promise.all([streetsP, get('game/data/terrain_city.bin'), fineP, get('data/buildings.bin')]);
+  const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), terrain = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   terrain.city = cityT;
-  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes: routes.routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
@@ -27,10 +25,10 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
 
   const world = { graph, terrain, minute: 0, road, hasWalls: !!hit };
 
-  /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time.
-  world.wetAt = (edge, s, minute) => {
-    if (!world.wet || edge < 0) return 0;
-    const { data, frames, cols, stepMin } = world.wet, o = g.wetOff[edge], n = g.wetOff[edge + 1] - o; if (n < 1) return 0;
+  /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
+  world.wetAt = (edge, s, minute, none = 0) => {
+    if (!world.wet || edge < 0) return none;
+    const { data, frames, cols, stepMin } = world.wet, o = g.wetOff[edge], n = g.wetOff[edge + 1] - o; if (n < 1) return none;
     const f = Math.min(n - 1, Math.max(0, s / g.edgeLen[edge] * (n - 1))), a = Math.floor(f), b = Math.min(n - 1, a + 1), u = f - a;
     const t = Math.min(frames - 1, Math.max(0, minute / stepMin)), t0 = Math.floor(t), t1 = Math.min(frames - 1, t0 + 1), v = t - t0;
     let sum = 0, w = 0;
@@ -40,7 +38,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
       const d = data[(i & 2 ? t1 : t0) * cols + col]; if (d === 255 || d === undefined) continue;
       sum += k * d; w += k;
     }
-    return w > 0 ? Math.min(100, sum / w) : 0;
+    return w > 0 ? Math.min(100, sum / w) : none;
   };
   /// Replace the wetness data. Everyone in a session must use the same file (session.weatherId).
   world.setWet = (w) => { world.wet = w; };

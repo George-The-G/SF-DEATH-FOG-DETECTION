@@ -96,6 +96,17 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button></div>`);
   };
 
+  /* in the open world a run ends in a line of text at the top, and you ride on under it. It goes away by itself */
+  const done = doc.createElement('div'); done.className = 'df-way df-done'; done.hidden = true; done.setAttribute('role', 'status'); root.appendChild(done);
+  let doneTimer = 0, onAgain = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = null; };
+  const passing = (r, again, label) => {
+    const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r), next = nextRank(r.ranks, r.score || 0); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r);
+    const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
+    done.innerHTML = `<span><b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small></span><button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
+    endPassing(); onAgain = again; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
+  };
+  done.addEventListener('pointerup', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); audio?.unlock(); audio?.play('ui'); const go = b.className ? onAgain : null; endPassing(); go?.(); }); // not 'click': the other thumb may be on the stick
+
   const acts = {
     start: () => { hide(); onStart({ modeId, routeId }); },
     resume: () => { hide(); onResume(); },
@@ -150,6 +161,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   return {
     showTitle: () => title(), showPause: pauseScreen, showFinish: finish, showPanel: panel, hide,
+    /// The result of an activity in the open world, over the game while it goes on. again() plays it once more; label is what that is called.
+    showPassing: passing, endPassing,
     /// What is being played, for the best scores, when it was not picked on the title screen.
     select(mode, route) { modeId = mode; routeId = route; },
     /// What leaving the game is called on the pause and finish panels.
@@ -157,6 +170,6 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// What going again is called on the finish panel.
     setAgain(label) { againLabel = label; },
     get screen() { return screen; },
-    destroy() { hide(); win.removeEventListener('keydown', key); el.remove(); },
+    destroy() { hide(); endPassing(); done.remove(); win.removeEventListener('keydown', key); el.remove(); },
   };
 }
