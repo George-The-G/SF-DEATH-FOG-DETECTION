@@ -35,6 +35,10 @@ A second run, `server`, starts next to it when the release changes what the onli
 
 Needed: git, node, npm, Chrome or Edge, and `gh` signed in.
 
+## What must never stop an update
+
+The "how it works" page (George, 2026-12-23): a fault in it may be reported, but it never blocks a live or beta update. So it lives in its own folder (not in `site/v3` itself, `city/`, `ui/` or `game/`, whose files every release checks), the app only links to it, `live_ci/` and `microclimate/` have no step for it, and its own check stays out of `tests/`, `tests_js/` and `tests_mc/`.
+
 ## After an undo
 
 The undone work is still on the side branch, but git counts it as already merged, so the next release would leave it out without a word. `prepare` and the check on the release pull request stop when they see this. To bring the work back, on a branch cut from the side branch:
