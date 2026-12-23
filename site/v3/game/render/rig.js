@@ -32,6 +32,10 @@ export const POSES = {
   // Arms stay in by the ribs with bent elbows, loose rather than pinned. They open only through `rise` (weight off the board), a lean (`counter` below) or a thrown spin.
   // riding: loose knees, shoulders half open to the road
   ride: pose([0.02, 0.91, -0.06], [0.04, 0.46, 0.12], [60, 46], [0.25, 0, 0, 45, 0], [-0.24, 0, 0, 74, 0], [0.03, -0.31, 0.22], [0.05, -0.30, 0.19]),
+  // between standing and the tuck, by height (s.low): tall and easy, leaning forward over soft knees, crouched with the forearms over the front knee
+  tall: pose([0.03, 0.97, -0.03], [0.0, 0.47, 0.06], [56, 42], [0.25, 0, 0, 45, 0], [-0.24, 0, 0, 74, 0], [0.03, -0.37, 0.16], [0.05, -0.37, 0.12]),
+  lean: pose([-0.01, 0.81, -0.08], [0.23, 0.39, 0.15], [54, 36], [0.25, 0, 0, 45, 0], [-0.23, 0, 0, 70, 0.1], [0.02, -0.28, 0.25], [0.04, -0.28, 0.21]),
+  crouch: pose([-0.11, 0.67, -0.07], [0.36, 0.28, 0.13], [46, 26], [0.24, 0, 0, 45, 0], [-0.19, 0, 0.04, 56, 0.4], [-0.03, -0.25, 0.27], [-0.03, -0.23, 0.25]),
   // speed tuck: front thigh to the chest, back knee tucked in behind the front one, hands behind the back
   tuck: pose([-0.13, 0.56, -0.03], [0.44, 0.14, 0.07], [34, 14], [0.24, 0, 0, 45, 0], [-0.13, 0, 0.09, 40, 0.8], [-0.11, -0.02, -0.42], [-0.13, 0.0, -0.40]),
   // loading the legs before a slide or a throw
@@ -119,7 +123,7 @@ export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? 
 
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
-    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, phase: 0, force: 0.6, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
+    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, phase: 0, force: 0.6, kick: 9, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
     arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
 }
 
@@ -134,6 +138,12 @@ const add = (name, w) => { if (w <= 0) return; const k = KEY[name]; for (let i =
 /** Put `w` of a pose over what is there. */
 const over = (name, w) => { if (w <= 0) return; const k = KEY[name], g = total || 1; for (let i = 0; i < N; i++) acc[i] = (acc[i] / g) * (1 - w) + k[i] * w; total = 1; };
 
+/** Any height, riding straight: standing tall from s.low -0.6 down, riding at 0, leaning forward at 0.3, crouched from 0.6. The last step down, into the tuck, is on top of this. */
+function height(low) {
+  over('tall', ease(0.03, 0.6, -low)); if (low <= 0) return;
+  over('lean', clamp(low / 0.3, 0, 1)); over('crouch', clamp((low - 0.3) / 0.3, 0, 1));
+}
+
 /** Which key poses the physics asks for right now, into mem.goal (board frame). Returns the angle from the way of travel to the leading end of the board, as drawn. */
 function aim(mem, p, name, drawn) {
   acc.fill(0); total = 0;
@@ -145,8 +155,8 @@ function aim(mem, p, name, drawn) {
   else if (name === 'block') add('block', 1);
   else {
     // a crouch with the shoulders winding up, or one that has just caught a slide, is a loaded stance with the arms free, not a speed tuck
-    const free = Math.max(p.sh != null ? ease(0.4, 0.75, Math.abs(p.sh - (p.slide || 0))) : 0, 1 - ease(0.35, 0.9, mem.after)), tuck = (p.tuck ?? (name === 'tuck' ? 1 : 0)) * (1 - free), low = Math.max(p.crouch || 0, ease(0, 0.9, p.low || 0) * 0.9);
-    add('ride', 1); over('coil', low); over('tuck', ease(0.05, 0.9, tuck) * (name === 'push' ? 0 : 1));
+    const free = Math.max(p.sh != null ? ease(0.4, 0.75, Math.abs(p.sh - (p.slide || 0))) : 0, 1 - ease(0.35, 0.9, mem.after)), high = p.low == null ? 1 : clamp((p.low - 0.6) / 0.35, 0, 1), tuck = Math.min(p.tuck ?? (name === 'tuck' ? 1 : 0), high) * (1 - free), low = Math.max(p.crouch || 0, ease(0, 0.9, p.low || 0) * 0.9);
+    add('ride', 1); height(p.low || 0); over('coil', Math.max(p.crouch || 0, low * free)); over('tuck', ease(0.05, 0.9, tuck) * (name === 'push' ? 0 : 1));
     // winding the shoulders up loads the legs too, and so does a hard carve
     const wound = p.sh != null && !p.slide ? Math.max(ease(0.35, 0.95, Math.abs(p.sh)), ease(3, 8, Math.abs(p.pow || 0))) : 0;
     over('coil', Math.max(wound * 0.85, mem.load, Math.abs(p.lean || 0) * 0.6) * (1 - tuck * 0.7) * (p.speed > 2 ? 1 : 0));
@@ -227,14 +237,17 @@ export const PLANT = 0.14, LEAVE = 0.55;
 const HOLD = 0.74, strong = (f) => ease(0.6, 1, f);
 /** How far through the stroke the body is, and whether it is still in one after the physics has finished. Anything else the rider does cuts it short. */
 function followThrough(mem, p, name, dt) {
-  if (name === 'push') { const t = p.kick || mPhase; mem.force = clamp(p.kickF ?? 0.6, 0, 1); mem.phase = t < LEAVE ? t : LEAVE + (t - LEAVE) * (1 - (1 - (HOLD - LEAVE) / (1 - LEAVE)) * strong(mem.force)); return name; }
+  if (name === 'push') {
+    const t = p.kick || mPhase, f = clamp(p.kickF ?? 0.6, 0, 1), fresh = !(t >= mem.kick); mem.kick = t; mem.force = fresh ? f : mem.force + (f - mem.force) * (1 - Math.exp(-dt * 14)); // the swipe may still be going, and the kick grows with it
+    const u = t < LEAVE ? t : LEAVE + (t - LEAVE) * (1 - (1 - (HOLD - LEAVE) / (1 - LEAVE)) * strong(mem.force)); mem.phase = fresh ? u : Math.max(mem.phase, u); return name; }
+  mem.kick = 9;
   const busy = name !== 'ride' || (p.low || 0) > 0.25 || Math.abs(p.slide || 0) > 0.05 || Math.abs(p.sh || 0) > 0.35 || Math.abs(p.lean || 0) > 0.45 || airBrake(p) > 0.2;
   if (busy || !(mem.phase > LEAVE)) { mem.phase = 0; return name; }
   mem.phase += dt * 0.8; if (mem.phase >= 1) { mem.phase = 0; return name; } return 'push';
 }
 function pushStroke(p, eff, mem) {
   const t = clamp(mem.phase, 0, 0.999), f = mem.force, far = strong(f), right = (p.foot ?? -eff) > 0, front = right === eff > 0, fi = front ? FN : FT, st = front ? FT : FN; // goofy: the right foot is in front
-  const ahead = 0.20 + 0.14 * f, behind = -0.26 - 0.44 * f, home = front ? 0.25 : -0.22, side = front ? -0.22 : 0.22, off = ease(0, PLANT, t), k = clamp((t - PLANT) / (LEAVE - PLANT), 0, 1), back = ease(LEAVE + 0.08 + (HOLD - LEAVE - 0.08) * far, 0.97, t); // k: the sweep; back: the way home
+  const ahead = 0.17 + 0.17 * f, behind = -0.18 - 0.52 * f, home = front ? 0.25 : -0.22, side = front ? -0.22 : 0.22, off = ease(0, PLANT, t), k = clamp((t - PLANT) / (LEAVE - PLANT), 0, 1), back = ease(LEAVE + 0.08 + (HOLD - LEAVE - 0.08) * far, 0.97, t); // k: the sweep; back: the way home
   const sink = ease(0, PLANT + 0.1, t) * (1 - ease(LEAVE + (HOLD - LEAVE) * far, 1, t)), drive = Math.sin(k * Math.PI) * (t < LEAVE ? 1 : 0), trail = ease(LEAVE - 0.03, LEAVE + 0.1, t) * (1 - ease(0.72, 1, t)), long = far * ease(LEAVE - 0.06, LEAVE + 0.07, t) * (1 - ease(HOLD, 0.95, t));
   // the weight is over the front foot, and goes down into that knee and forward over it. Following through, the standing leg pushes up and the chest tips to balance the other
   acc[HIP] = 0.03 + (0.04 + 0.05 * f) * sink + 0.03 * long; acc[HIP + 1] = 0.91 - (0.07 + 0.13 * f) * sink - 0.03 * f * drive + 0.10 * long; acc[HIP + 2] = (front ? -0.05 : 0.05) * sink; acc[CHEST] = 0.10 + (0.08 + 0.20 * f) * sink + 0.05 * f * k * sink + 0.12 * long; acc[CHEST + 1] = 0.44 - 0.27 * long; acc[CHEST + 2] = 0.03 * (1 - sink);
