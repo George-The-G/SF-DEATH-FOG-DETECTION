@@ -10,7 +10,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 
 | File | Does |
 |---|---|
-| `site/v3/game/render/rig.js` | 24 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/rig.js` | 25 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
 
@@ -22,7 +22,12 @@ The physics decides everything. The body on top only shows it, so a replay of th
 - Stand-up, squat (sometimes with a hand on the board, never on the ground) and glove-down slides, each toeside and heelside.
 - The upper body controls the turn: still to hold a slide, thrown round for a 180 or 360. Spins can be caught and held, and snapped back.
 
-The slightly stylised look, with big arms and shapes that read on a phone, is our choice.
+From George, a rider, later the same day:
+
+- Movements are small and controlled, with the centre of balance over the board.
+- Arms move weight off the board to turn it, balance a body that leans off it, or brake on the wind in a T. Nothing else.
+- Knees are the suspension. Hips and upper body place the weight and set the tuck.
+- Most of the weight is on the front foot, which stands at 45 degrees. The back foot pivots: straight across on a heelside, turned to 45 to 25 degrees off the nose and up on the toes on a toeside.
 
 ## What the footage showed
 
@@ -50,9 +55,14 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | a spin slowing fast | Shoulders brake against it |
 | `hung` | A caught spin: sunk into the legs, arms wide |
 | `creep`, without `spun` or `letGo` | A slide held too long: stiff legs, arms up, chest left behind |
+| `airbrake` 0 to 1 | Standing tall, chest to the wind, arms in a T with small corrections |
+| `lean` | Hips into the carve, chest over the board, arms the other way, back foot pivots |
+| `y` | Knees fold and stretch so the hips and head stay level over bumps |
 | `foot`, `kick` | Which foot pushes, on which side of the board |
 | `vAir` | Nose up off the pop, knees up at the top, legs long to land |
 | end of a slide, a landing | The legs give and come back |
+
+`balance` in `rig.js` keeps the weight over the board, 62% of it toward the front foot, plus what a slide holds off it. `feet` turns the feet, `counter` moves the arms against a lean.
 
 Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
 
@@ -66,6 +76,6 @@ Before that, `wobble` shows as swaying hips and waving arms.
 
 ## Changing it
 
-Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
+Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
 
-Cost, measured before the last four poses, in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.
+Cost, measured before the last five poses and the balance step, in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.

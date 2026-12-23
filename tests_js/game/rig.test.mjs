@@ -52,7 +52,7 @@ test('feet stay on the deck and bones keep their length through every pose and a
   for (const o of [{}, { tuck: 1 }, { low: 1 }, { light: 1 }, slides(0, 1), slides(0, -1), slides(1, 1), slides(1, -1), slides(2, 1), slides(2, -1)]) {
     const j = settle(o); check(j, JSON.stringify(o)); for (const f of [J.ANKN, J.ANKT]) { assert.ok(j[f * 3 + 1] > DECK && j[f * 3 + 1] < DECK + 0.24, 'on the deck'); assert.ok(Math.abs(j[f * 3]) < 0.4 && Math.abs(j[f * 3 + 2]) < 0.13, `within the board ${at(j, f)}`); }
   }
-  assert.ok(Object.keys(POSES).length <= 24);
+  assert.ok(Object.keys(POSES).length <= 25);
 });
 
 test('driven by the real physics nothing jumps, through a check, a 180 and a 360, and the physics is not touched', () => {
@@ -87,8 +87,40 @@ test('a slide held too long looks caught out, a thrown spin does not, and a caug
     const o = slides(0, side, { slideV: side * -0.6, holdT: 150 }), plain = settle(o), late = settle({ ...o, creep: 0.6, spun: false, letGo: false }), thrown = settle({ ...o, creep: 0.6, spun: true }), held = settle({ ...o, hung: true });
     const facing = (j) => Math.atan2(j[J.SHN * 3] - j[J.SHT * 3], j[J.SHN * 3 + 2] - j[J.SHT * 3 + 2]), wide = (j) => dist(at(j, J.HANDN), at(j, J.HANDT));
     assert.ok(Math.abs(facing(late) - facing(plain)) > 0.2, 'shoulders left behind'); for (let i = 0; i < JOINTS; i++) assert.ok(dist(at(thrown, i), at(plain, i)) < 1e-4);
-    assert.ok(late[J.HIPS * 3 + 1] > plain[J.HIPS * 3 + 1], 'stiff legs'); assert.ok(held[J.HIPS * 3 + 1] < plain[J.HIPS * 3 + 1] - 0.08 && wide(held) > 1.2, `held: ${held[J.HIPS * 3 + 1]}, hands ${wide(held)} apart`);
+    assert.ok(late[J.HIPS * 3 + 1] > plain[J.HIPS * 3 + 1], 'stiff legs'); assert.ok(held[J.HIPS * 3 + 1] < plain[J.HIPS * 3 + 1] - 0.08 && wide(held) > wide(plain) + 0.1, `held: ${held[J.HIPS * 3 + 1]}, hands ${wide(held)} apart`);
   }
+});
+
+/* where the weight is, from the joints: [along the board, up, across] */
+const MASS = [[J.HIPS, 14], [J.CHEST, 28], [J.HEAD, 8], [J.HIPN, 5], [J.HIPT, 5], [J.KNEEN, 9], [J.KNEET, 9], [J.ANKN, 4], [J.ANKT, 4], [J.ELBN, 4], [J.ELBT, 4], [J.HANDN, 3], [J.HANDT, 3]];
+const weight = (j) => { const c = [0, 0, 0]; for (const [i, m] of MASS) for (let k = 0; k < 3; k++) c[k] += j[i * 3 + k] * m / 100; return c; };
+const yaw = (j, a, t) => Math.atan2(Math.abs(j[t * 3 + 2] - j[a * 3 + 2]), j[t * 3] - j[a * 3]) * 180 / Math.PI; // of a foot, off the nose
+
+test('the weight stays over the board and on the front foot, in either stance and in switch', () => {
+  for (const stance of [1, -1]) for (const fakie of [false, true]) for (const [what, o, off] of [['ride', {}, 0.06], ['tuck', { tuck: 1 }, 0.09], ['low', { low: 1 }, 0.09], ['tall', { airbrake: 1 }, 0.06], ['heel', slides(0, -1), 0.14], ['toe', slides(0, 1), 0.14], ['heel squat', slides(1, -1), 0.14], ['toe squat', slides(1, 1), 0.14]]) {
+    const flip = stance * (fakie ? -1 : 1), c = weight(settle({ ...o, stance, fakie, slide: (o.slide || 0) * flip, sh: (o.sh || 0) * flip })), ahead = c[0] * (fakie ? -1 : 1);
+    assert.ok(Math.abs(c[2]) < off, `${what}: ${c[2].toFixed(3)} off the side`); assert.ok(ahead > -0.02 && ahead < 0.16, `${what}: ${ahead.toFixed(3)} ahead of the middle`);
+  }
+});
+
+test('the front foot stands at 45 degrees; the back one is straight across for heels and turns to 25 on the toes', () => {
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 3, `${what}: ${a.toFixed(1)}, not ${b}`);
+  for (const o of [{}, { tuck: 1 }, { low: 1 }, slides(0, 1), slides(0, -1), slides(1, 1), slides(2, -1)]) near(yaw(settle(o), J.ANKN, J.TOEN), 45, 'front');
+  near(yaw(settle(slides(0, -1)), J.ANKT, J.TOET), 90, 'heelside'); near(yaw(settle(slides(0, 1, { slide: -1.4 })), J.ANKT, J.TOET), 25, 'toeside, right round');
+  const some = yaw(settle(slides(0, 1, { slide: -0.42 })), J.ANKT, J.TOET); assert.ok(some > 38 && some < 50, `toeside, just open: ${some}`);
+  const sw = settle(slides(0, -1, { slide: -1.1, fakie: true })); near(180 - yaw(sw, J.ANKT, J.TOET), 45, 'the tail foot leads in switch'); near(yaw(sw, J.ANKN, J.TOEN), 90, 'and the nose foot goes across');
+});
+
+test('the knees take a bump: the board moves, the hips and head hardly do', () => {
+  const mem = createRig(); let lo = 9, hi = -9, bl = 9, bh = -9;
+  for (let i = 0; i < 240; i++) { const y = i < 60 ? 0 : 0.05 * Math.sin((i - 60) / 60 * 2 * Math.PI * 2.5), p = body({ y }); stepRig(mem, p, 'ride', 1 / 60); if (i > 120) { const h = y + mem.j[J.HEAD * 3 + 1]; lo = Math.min(lo, h); hi = Math.max(hi, h); bl = Math.min(bl, y); bh = Math.max(bh, y); } }
+  assert.ok(hi - lo < (bh - bl) * 0.6, `head moved ${(hi - lo).toFixed(3)} for a board that moved ${(bh - bl).toFixed(3)}`);
+});
+
+test('arms are quiet when riding, and out in a T to brake on the wind', () => {
+  const ride = settle({}), t = settle({ airbrake: 1 }), some = settle({ airbrake: 0.5 }), wide = (j) => dist(at(j, J.HANDN), at(j, J.HANDT)), hand = (j) => (j[J.HANDN * 3 + 1] + j[J.HANDT * 3 + 1]) / 2;
+  assert.ok(wide(ride) < 0.75 && hand(ride) < ride[J.CHEST * 3 + 1] - 0.3); assert.ok(wide(t) > 1.35 && Math.abs(hand(t) - t[J.CHEST * 3 + 1]) < 0.12, `${wide(t)} wide`);
+  assert.ok(wide(some) > wide(ride) + 0.1 && wide(some) < wide(t) - 0.1); assert.ok(t[J.HEAD * 3 + 1] > ride[J.HEAD * 3 + 1] + 0.04, 'taller');
 });
 
 test('a fall stays near the simulated body, above the road, with whole bones, whoever falls', () => {
