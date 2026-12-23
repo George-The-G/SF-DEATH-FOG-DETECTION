@@ -64,7 +64,7 @@ const CONTROLS = {
   },
   band(s) { return slider(s, (b, E) => `${E[b]} to ${E[b + 1]} m`, 'Fog that enters between these heights'); },
   stack(s) { return slider(s, (b, E) => `0 to ${E[b + 1]} m`, 'All layers up to the fog’s top', true); },
-  gap() { let v = 2; return { html: '<div class="ctl"><output></output><input type="range" min="0" max="5" step=".1" aria-label="Gap between air and dew point"><small></small></div>', on(el) { const r = $('input', el), set = () => { v = +r.value; const m = v * facts.charts.lcl; model.base(Math.min(m, 600)); $('output', el).textContent = `${v.toFixed(1)} °C gap`; $('small', el).textContent = m < 20 ? 'Fog on the ground' : m > model.top ? `Base ${Math.round(m)} m, above the top: no cloud left` : `Base ${Math.round(m)} m above the ground`; }; r.value = v; r.oninput = set; set(); } }; }
+  gap() { let v = 2; return { html: '<div class="ctl"><output></output><input type="range" min="0" max="5" step=".1" aria-label="Gap between air and dew point"><small></small></div>', on(el) { const r = $('input', el), set = () => { v = +r.value; const m = v * facts.charts.lcl; model.base(Math.min(m, 600)); $('output', el).textContent = `${v.toFixed(1)} °C gap`; $('small', el).textContent = m < 20 ? 'Fog on the ground' : m > model.top ? `Base ${Math.round(m)} m, higher than this night’s fog top` : `Base ${Math.round(m)} m above the ground`; }; r.value = v; r.oninput = set; set(); } }; }
 };
 /// Slider over the 11 height layers.
 function slider(s, name, label, stack) {

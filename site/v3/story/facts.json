@@ -20,8 +20,6 @@
   "A.wind2700.json.steps|,": "40,000",
   "A.wind2700.near_surface_p5_p50_p95[0]|%": "5.7%",
   "A.wind2700.near_surface_p5_p50_p95[1]|%": "38%",
-  "B.AMP_STRONG": "0.5",
-  "B.FOG_MIN_THICK_M": "30",
   "C.BETA.physics": "sun clear, film, pavement, cloud base, lag uniform, drizzle, insitu fog",
   "C.BETA.sky": "on",
   "C.BETA.urban_lift": "off",

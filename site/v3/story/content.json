@@ -102,12 +102,12 @@
    "view": [222, 22, 21, 0, 0], "show": {"build": 1, "fog": "steer"}, "part": "1 of 4"},
   {"title": "Set the amount", "text": "The satellite field says how much water there is. The table says between which hills it lies. Thin sky here means thin fog here.",
    "view": [222, 22, 21, 0, 0], "show": {"build": 1, "fog": "amount"}, "part": "2 of 4"},
-  {"title": "Lift the base", "text": "Everything below the cloud base is cleared. Tonight that leaves the streets under a ceiling, not in the fog. A strong column keeps at least {B.FOG_MIN_THICK_M} m.",
+  {"title": "Lift the base", "text": "Everything below the cloud base is cleared. Tonight that leaves the streets under a ceiling, not in the fog.",
    "view": [202, 8, 19, 0, 0], "show": {"build": 1, "fog": "base"}, "part": "3 of 4"},
   {"title": "Close the lid", "text": "Warm air sits on the fog like a lid. From {C.LID_MARGIN_M} m above the top the fog thins, and {C.LID_FADE_M} m higher it is gone. This is the fog on the map.",
    "view": [202, 12, 19, 0, 0], "show": {"build": 1, "fog": "night", "hour": 7}, "part": "4 of 4", "marks": ["twin", "sutro"]}
  ],
- "settings": [["B.FOG_MIN_THICK_M", "m", "Least fog a strong column keeps under its top"], ["B.AMP_STRONG", "", "Amount that counts as strong"], ["C.LID_MARGIN_M", "m", "Where the lid starts, above the top"], ["C.LID_FADE_M", "m", "How softly it closes"], ["F.AMP_MAX", "×", "Most the satellite may add"], ["C.BETA.urban_lift", "", "Lift of the base over warm streets"]],
+ "settings": [["C.LID_MARGIN_M", "m", "Where the lid starts, above the top"], ["C.LID_FADE_M", "m", "How softly it closes"], ["F.AMP_MAX", "×", "Most the satellite may add"], ["C.BETA.urban_lift", "", "Lift of the base over warm streets"]],
  "pictures": [["fog3d_atlas", "How one hour is stored: 24 levels of 25 m side by side in one picture."]],
  "files": ["microclimate/live/fog3d.py", "microclimate/live/fogbase.py", "microclimate/live/outputs.py"], "credits": ["numpy", "scipy", "pillow"]},
 
