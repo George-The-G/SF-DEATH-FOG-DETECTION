@@ -44,7 +44,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, lessons = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -56,6 +56,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
   const touchBtn = () => (input?.schemes?.() ? `<button type="button" class="df-btn ghost" data-a="touch">Controls: ${input.schemes()[input.scheme()]}</button>` : '');
   const musicBtn = () => (audio?.setMusicMuted ? `<button type="button" class="df-btn ghost" data-a="music" aria-pressed="${!audio.musicMuted()}">Music: ${audio.musicMuted() ? 'off' : 'on'}</button>` : '');
+  /* online = { label() -> 'off', 'joining', 'on, 3 here' .., on(), toggle() } */
+  const onlineBtn = () => (online ? `<button type="button" class="df-btn" data-a="online" aria-pressed="${online.on()}">Online: ${online.label()}</button>` : '');
+  const refreshOnline = () => { const b = online && el.querySelector('[data-a="online"]'); if (b) { b.textContent = `Online: ${online.label()}`; b.setAttribute('aria-pressed', String(online.on())); } };
   const bestOf = (route) => { try { return JSON.parse(storage.getItem(`deathfog.best.${modeId}.${route}`)); } catch { return null; } };
   const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
   /* a hill card also says what you have done there */
@@ -87,7 +90,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
       (modeId === GOAL_MODE && routeId ? `<h2>Goals on this hill</h2>${goalList(goals().map((g, i) => ({ text: g.text, done: earned(storage, routeId)[i] })))}` : '') +
       (list.length ? `<h2>Hill</h2><div class="df-cards">${hillCards(list)}</div>` : '') +
-      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`, focus);
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}${onlineBtn()}</div>${controlsTable()}`, focus);
   };
   let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
   /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
@@ -99,7 +102,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
-  const settings = (p) => (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}</div>${controlsTable()}` : '');
+  const settings = (p) => (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}${onlineBtn()}</div>${controlsTable()}` : '');
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
@@ -163,6 +166,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
     if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; el.querySelector('.df-help tbody').innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
+    if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
     if (b.dataset.a === 'ride') { onSaveRide().then((said) => { b.textContent = said; }); return; }
@@ -210,6 +214,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     showTricks: tricks, teaches,
     /// The result of an activity in the open world, over the game while it goes on. again() plays it once more; label is what that is called.
     showPassing: passing, endPassing,
+    /// Someone came or went, or the connection did.
+    refreshOnline,
     /// What is being played, for the best scores, when it was not picked on the title screen.
     select(mode, route) { modeId = mode; routeId = route; },
     /// What leaving the game is called on the pause and finish panels.

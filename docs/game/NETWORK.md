@@ -15,11 +15,13 @@ Last verified: 2026-12-22
 | `site/v3/game/net/protocol.js` | message formats, shared with the relay |
 | `site/v3/game/net/client.js` | `net` for modes: clock, event queue, remote players |
 | `site/v3/game/net/online.js` | joins a game to a session: `join()`, `start()`, `pump()` |
+| `site/v3/game/net/switch.js`, `server.js` | the "Online" switch under Pause, off until chosen and then remembered, and the address of the server. Without an address there is no switch. `app.js` moves the player between the city of their own and the shared one while they roam, never in a run or on a bus. Going up to the map, or a page hidden for a minute, leaves the shared city |
 | `site/v3/game/net/sync.js` | moves the city without a player; used by devices, relay and checker |
 | `site/v3/game/net/night.js` | the wetness file everyone uses |
 | `server/relay/room.mjs` | the session, without sockets or timers |
 | `server/relay/relay.mjs` | web server, sockets, options |
-| `server/relay/validate.mjs` | replays a run in a worker thread |
+| `server/relay/check.mjs`, `validate.mjs` | replays a run; does so in a worker thread |
+| `server/cloud/` | the same session on Cloudflare: one Durable Object for it, one for checking runs |
 | `server/relay/bots.mjs` | scripted players |
 
 ## Time
@@ -37,7 +39,7 @@ JSON text, except poses, snapshots and finished runs.
 | `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
-| pose, 24 bytes at 10 Hz | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
+| pose, 24 bytes at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
 | `sync` | snapshot of traffic and NPCs up to 2 s old, plus the events since |
 | `hash` every 10 s | nothing, or `resync` when it differs |
 | `run_start`, then the run with its inputs | `run`: confirmed, to everyone; not confirmed, to the sender only |

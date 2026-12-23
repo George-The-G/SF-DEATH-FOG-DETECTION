@@ -21,7 +21,7 @@ Last verified: 2026-11-18
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
 - [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
-- [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md).
+- [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md), on Cloudflare [`server/cloud/README.md`](../server/cloud/README.md).
 
 ## Architecture & Pipeline Atlas
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Updating the live page:** publish, check, undo, with buttons or `tools/release.py`.
