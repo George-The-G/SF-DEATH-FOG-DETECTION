@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
 import { createFogVol } from './fog2.js'; // beta volumetric fog, used only with ?beta=1&fog=vol (falls back to fog.js sheets by itself)
 import { createRibbons as createRibbonsPublic } from './ribbons.js';
@@ -162,7 +162,7 @@ let BUSES = null;
   return import('./buses.js').then((m) => m.createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground: (x, z) => (terrainH ? terrainH.at(x, z) : null), getTerrain: () => terrainH, getCol: () => buildingsMesh && buildingsMesh.userData.col, getG: () => G, getDist: () => camera.position.distanceTo(controls.target), QP, toast, replay: NEWPB }))
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
-/* Street life (city/join.js): the running city over the map, and joining it at street level. Nothing of it is fetched until its button is tapped; ?street=0 hides the button. */
+/* The city view (city/join.js): the game's look and detail on this map, the running city over it, and joining it at street level. Made on every visit once the first picture is up; ?street=0 leaves it out. */
 let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
@@ -178,18 +178,21 @@ function cityHost() {
     calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
     /* city/oneworld.js: the parts of the map that take on street detail */
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
-    setHeight: (x, z, y) => { const t = terrainH; t.h[Math.round(x / t.step) * t.nj + Math.round(-z / t.step)] = y; },
-    restand: (...a) => (buildingsMesh ? buildingsMesh.userData.restand(...a).then(() => invalidate(4)) : null),
+    ground: () => GROUND, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     streetLayers: () => { const a = []; for (const r of [rib, rib2]) if (r && r.mesh) r.mesh.traverse((o) => { if (o.material && o.material.fragmentShader && !a.includes(o.material)) a.push(o.material); }); if (roadnet && roadnet.mesh) roadnet.mesh.traverse((o) => { if (o.material && !a.includes(o.material)) a.push(o.material); }); return a; },
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };
 }
-function streetLife() { // the button: load, then on and off
-  const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
-  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.dataset.note = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; delete b.dataset.note; }); }
-  return clBusy;
+const lifePref = (v) => { try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
+function cityView() {
+  if (!GROUND || QP.get('street') === '0') return Promise.resolve(null);
+  return clBusy || (clBusy = import('./city/join.js').then((m) => m.createCityView(cityHost(), { show: lifePref() })).then((c) => { CL = c; c.setOn(lifePref()); return c.awake; }).catch((e) => { console.error(e); clBusy = null; toast('Part of the city could not load. Check the connection and reload.'); }));
+}
+function streetLife() { // the Skaters button: what moves in the city, shown or hidden. Before the city is awake the choice waits for it
+  if (CL && CL.holds) return Promise.resolve(CL);
+  const v = lifePref(!lifePref()); if (CL) CL.setOn(v); $('lifebtn').classList.toggle('on', v); return cityView();
 }
 /* The switches on the right (ui/bare.css): fog (foglab.js adds it), skaters, layers (ui2Build adds it). They stand on the bottom bar, whatever its height. */
 const rail = document.createElement('div'); rail.id = 'rail';
@@ -200,7 +203,7 @@ if (UI2) {
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
-function lifeReady() { const b = $('lifebtn'); if (b) b.hidden = false; } // once the map is up
+const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(cityView, 0); }; // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
 
 let meta = null, pts = null, terrainH = null, T = null;
@@ -220,12 +223,9 @@ function setBandVars() { // heights of the glass stacks, used to place popovers 
 addEventListener('resize', resize); { const ro = new ResizeObserver(() => requestAnimationFrame(setBandVars)); ro.observe($('controls')); ro.observe($('top')); } resize();
 
 /* ------------------------------------------------------------------ terrain height lookup */
-function buildHeightGrid(geom, step) {
-  const p = geom.attributes.position;
-  let maxI = 0, maxJ = 0;
-  for (let k = 0; k < p.count; k++) { maxI = Math.max(maxI, Math.round(p.getX(k) / step)); maxJ = Math.max(maxJ, Math.round(-p.getZ(k) / step)); }
-  const ni = maxI + 1, nj = maxJ + 1, h = new Float32Array(ni * nj).fill(-9999);
-  for (let k = 0; k < p.count; k++) h[Math.round(p.getX(k) / step) * nj + Math.round(-p.getZ(k) / step)] = p.getY(k) * EX;
+function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched already
+  const p = geom.attributes.position, h = new Float32Array(ni * nj);
+  for (let k = 0; k < h.length; k++) h[k] = p.getY(k);
   return {
     ni, nj, step, h,
     at(x, z) {
@@ -237,26 +237,21 @@ function buildHeightGrid(geom, step) {
 }
 
 /* ------------------------------------------------------------------ meshes */
-const loader = new GLTFLoader();
-const loadGLB = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
-let terrainMesh = null, buildingsMesh = null;
+let terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
 async function loadMeshes() {
+  const bld = withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); bld.catch(() => {});
   try {
-    const gl = await withTimeout(loadGLB('data/terrain.glb'), 60000, 'terrain');
-    gl.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      const g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals();
-      const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color('#25405a'), hi = new THREE.Color('#5f7563'), c = new THREE.Color();
-      for (let k = 0; k < p.count; k++) { c.copy(lo).lerp(hi, clamp(p.getY(k) / 260, 0, 1)); if (p.getY(k) < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-      terrainH = buildHeightGrid(g, meta.cell_m * 3);
-    });
-    terrainMesh = gl.scene; terrainMesh.scale.y = EX; scene.add(terrainMesh);
+    GROUND = await withTimeout(loadGround(getBuf), 60000, 'terrain');
+    const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX);
+    const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    terrainH = heightGrid(g, step, ni, nj);
+    terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); scene.add(terrainMesh);
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
-    buildingsMesh = buildBuildings(await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'));
+    buildingsMesh = buildBuildings(await bld, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
   } catch (e) { console.warn(e); toast('Buildings failed to load'); }
@@ -264,8 +259,8 @@ async function loadMeshes() {
 
 /* ------------------------------------------------------------------ buildings (data/buildings.bin, see microclimate/meshes.py)
    Near-rectangular footprints are instanced oriented boxes (one InstancedMesh per 1 km tile so off-screen tiles are culled);
-   complex or very large footprints are simplified true polygons, extruded into one mesh. Bases come from the terrain mesh. */
-function buildBuildings(buf) {
+   complex or very large footprints are simplified true polygons, extruded into one mesh. */
+function buildBuildings(buf, stand) { // stand: city/ground.js footings(). Without it the heights in the file are used
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x31444c42) throw new Error('bad buildings.bin');
   const nb = dv.getUint32(4, true), np = dv.getUint32(8, true), nvt = dv.getUint32(12, true);
@@ -319,7 +314,7 @@ function buildBuildings(buf) {
   for (const [key, ids] of tiles) {
     const im = new THREE.InstancedMesh(boxGeo, mat, ids.length);
     ids.forEach((k, n) => {
-      dummy.position.set(cx[k] * xyQ, bb[k] * hQ, -cn[k] * xyQ);
+      const x = cx[k] * xyQ, z = -cn[k] * xyQ; dummy.position.set(x, stand ? stand.mean(x, z, bw[k] * wdQ, bd[k] * wdQ, ba[k] * Math.PI / 256) : bb[k] * hQ, z);
       dummy.rotation.set(0, ba[k] * Math.PI / 256, 0);
       dummy.scale.set(bw[k] * wdQ, bh[k] * hQ, bd[k] * wdQ);
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(bh[k] * hQ, k));
@@ -337,7 +332,8 @@ function buildBuildings(buf) {
   }
 
   // true polygons: walls + flat roof, non-indexed. Beta: one walls mesh and one roof mesh per km tile (culls when zoomed in, far tiles drop the walls). Public: one mesh, as before.
-  function buildPolys(polyMat, ringMean) { // ringMean: the city view's version, with the foot of the wall below the ground and aStand = [foot, height] on each vertex
+  { // the foot of a wall goes below the ground; aStand = [foot, height] on each vertex, for the look of the walls (game/render/city.js)
+  const polyMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide }), ringMean = stand && stand.ringMean;
   const pw = new Map(); // tile key -> { wp, wc, rp, rc }
   const pos = [], colr = [];
   let vi = 0;
@@ -382,21 +378,9 @@ function buildBuildings(buf) {
     }
   } else if (pos.length) polyMesh(pos, colr, polyMat);
   }
-  buildPolys(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide }));
   group.userData.col = colData;
-  /* City view (city/oneworld.js): stand every building on the finer ground and give the walls their street look. mean(x, z, w, d, a) and ringMean(ring) = true height under one. */
-  group.userData.restand = async (mean, ringMean, boxMat, polyMat2, pause) => {
-    let done = 0; const e = dummy.matrix.elements;
-    for (const [im, ids] of boxTiles) {
-      const m = im.instanceMatrix.array;
-      ids.forEach((k, n) => { m[n * 16 + 13] = mean(cx[k] * xyQ, -cn[k] * xyQ, bw[k] * wdQ, bd[k] * wdQ, ba[k] * Math.PI / 256); });
-      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.material = boxMat; if ((done += ids.length) > 25000) { done = 0; await pause(); }
-    }
-    for (const t of lodTiles) for (let i = 0; i < t.far.length; i++) t.far[i].boundingSphere = t.near[i].boundingSphere;
-    const old = polyMeshes.splice(0); for (const t of lodTiles) t.near = t.near.filter((m) => !old.includes(m));
-    buildPolys(polyMat2, ringMean); for (const m of old) { group.remove(m); m.geometry.dispose(); }
-    for (const t of lodTiles) for (const m of t.near) m.visible = !t.isFar;
-  };
+  /* City view (city/oneworld.js): the walls take on the look that carries from the map to the street */
+  group.userData.dress = (boxMat, polyMat) => { for (const [im] of boxTiles) im.material = boxMat; for (const m of polyMeshes) m.material = polyMat; };
   group.userData.lod = lodTiles;
   return group;
 }
@@ -1029,7 +1013,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || (CL && CL.on) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
@@ -1539,4 +1523,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { streetLife, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get rib2() { return rib2; }, get roadnet() { return roadnet; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get rib2() { return rib2; }, get roadnet() { return roadnet; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
