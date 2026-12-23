@@ -196,6 +196,8 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// 0 wetness, 1 sunshine, 2 road temperature.
     setMode(m) { uniforms.uMode.value = m; }, get mode() { return uniforms.uMode.value; },
     setFrame(f) { f = Math.min(Math.max(f, 0), nF - 1); const a = Math.floor(f); uniforms.uFa.value = a; uniforms.uFb.value = Math.min(a + 1, nF - 1); uniforms.uU.value = f - a; },
+    /// Weather columns of a run, both sides of its street, by each 20 m of it: the wetness figures of a run come from these. id as in routes.json.
+    runColumns(id) { const r = routes.find((q) => q.id === id); return new Map(r ? r.wetCols.map((c, i) => [i, c]).filter(([, c]) => c.length) : []); },
     /// The wetness shown now, by column; -1 = no data.
     fillWet(out, f) {
       out.fill(-1); if (!u8) return out;

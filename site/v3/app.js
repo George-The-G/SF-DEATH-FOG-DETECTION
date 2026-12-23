@@ -592,6 +592,7 @@ function startFly() {
 function stopFly() { skater.setVisible(false); if (SK) SK.stop(); if (!fly) return; fly = null; controls.enabled = true; controls.update(); flyUI(); }
 function routeBins(R) {
   if (R.bins) return R.bins;
+  if (useRib) return (R.bins = rib.runColumns(R.def.id));
   const ri = R.def.index, p = R.def.poly, s = R.def.s, bins = new Map();
   for (let k = 0; k < G.n; k++) {
     if (!((G.mask[k] >> ri) & 1) || G.cls[k]) continue;
