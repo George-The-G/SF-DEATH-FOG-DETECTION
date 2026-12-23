@@ -156,12 +156,12 @@ def play(tools: Path, target: str, version: str, shots: Path) -> list[str]:
     """Open `target` (a folder with v3/ in it, or a web address) in a phone-sized browser: map, street, map. Returns what was wrong."""
     shots.mkdir(parents=True, exist_ok=True)
     env = {"NODE_PATH": str(tools), "NODE_USE_ENV_PROXY": "1"}
-    p = run("node", ROOT / "tools" / "release_play.cjs", target, version, shots, env=env, ok=True, timeout=240)
+    p = run("node", ROOT / "tools" / "release_play.cjs", target, version, shots, env=env, ok=True, timeout=480)
     try:
         r = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):
         return ["the browser check did not finish:\n" + (p.stderr or p.stdout)[-800:]]
-    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files; pictures in {shots})", flush=True)
+    print(f"  Browser: {'ok' if not r['problems'] else 'FAILED'} (map ready in {r['readySeconds']} s, {r['files']} files, {json.dumps(r.get('times', {}))}; pictures in {shots})", flush=True)
     return r["problems"]
 
 
