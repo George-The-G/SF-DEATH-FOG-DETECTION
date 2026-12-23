@@ -126,7 +126,7 @@ class TestObs(unittest.TestCase):
         sampler = mock.Mock(side_effect=lambda b, h: band[b], box=None)
         for gone in band:
             with self.assertRaisesRegex(ValueError, "not complete"):
-                skyobs.read_scan(self.st, sampler, t, {k: k for k in band if k != gone}, read)
+                skyobs.read_scan(self.st, sampler, t, {k: k for k in band if k != gone}, mock.Mock(side_effect=AssertionError("nothing to download yet")))
         f = skyobs.read_scan(self.st, sampler, t, {k: k for k in band}, read)
         self.assertGreater(f["hi"].mean(), 200)
         self.assertLess(f["conf"].mean(), 5)

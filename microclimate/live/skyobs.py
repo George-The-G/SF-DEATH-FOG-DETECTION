@@ -166,12 +166,12 @@ def read_scan(st, sampler, t, keys, read=read_band):
     """One scan -> uint8 fields. The low layer is sampled with its own parallax, the high one with its retrieved height."""
     el = goes._sun_elevation(t.timestamp(), -122.45, 37.75)
     want = ["HT", "C13"] + (["C02"] if el > 4 else []) + (["C07"] if el < -2 else [])
-    B = {k: read(keys[k], "HT" if k == "HT" else "CMI", sampler.box) for k in want if k in keys}
-    if len(B) < len(want):   # above all HT, which is uploaded about a minute after the bands: without it high cloud would count as low. The next build reads the scan again
-        raise ValueError(f"not complete yet: have {sorted(B)}")
+    if any(k not in keys for k in want):   # above all HT, which is uploaded about a minute after the bands: without it high cloud would count as low. The next build tries again
+        raise ValueError(f"not complete yet: have {sorted(k for k in want if k in keys)}")
+    B = {k: read(keys[k], "HT" if k == "HT" else "CMI", sampler.box) for k in want}
     g = {k.lower(): sampler(B[k], LOW_H_M) for k in B}
     f = derive(st, t, el, **g)
-    if "HT" in B and f["hi"].max() > 0.05:            # high cloud: look it up again where it really stands
+    if f["hi"].max() > 0.05:            # high cloud: look it up again where it really stands
         top = np.maximum(f["hitop"], 0.0)
         h = np.where(top > 0, top, float(np.median(top[top > 0])))
         for _ in range(2):
