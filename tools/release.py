@@ -4,11 +4,12 @@
     python tools/release.py status                                    what is live, what is waiting
     python tools/release.py check                                     every test, then a play-through of a deploy copy of this checkout
     python tools/release.py prepare                                   check side branch + v3-dev together, then open the release pull request
-    python tools/release.py publish --pr N --approved "George, ..."   merge it, wait for the deploy, check the live page
+    python tools/release.py publish --pr N --sha HEAD --approved "George, ..."   merge it, wait for the deploy, check the live page
     python tools/release.py verify [--wait MIN]                       check that the live page is v3-dev and works
     python tools/release.py undo --pr N                               open the pull request that takes release N back (publish it like any other)
 
-Nothing goes live without George's own go: `publish` refuses to run without --approved, and writes those words on the pull request.
+Nothing goes live without George's own go: `publish` needs --approved, his words, which it writes on the pull request, and --sha, the commit he
+said go to, so that work added later cannot go live with it.
 Needs git, node, npm, a Chrome, Edge or Chromium, and `gh` signed in for everything except `check` and `verify`."""
 from __future__ import annotations
 
@@ -228,10 +229,20 @@ def cmd_status(_a) -> None:
         print(f"Undone on the live branch: {u}")
 
 
-def cmd_prepare(_a) -> None:
+def stop_if_undone() -> None:
     fetch()
     if undone():
         raise Stop(f"{LIVE_BRANCH} carries an undo that the side branch does not have:\n  " + "\n  ".join(undone()) + "\nA new release would leave that work out. Do section \"After an undo\" of docs/runbooks/RELEASE.md first.")
+
+
+def cmd_check(_a) -> None:
+    if os.environ.get("GITHUB_HEAD_REF") == SIDE_BRANCH and os.environ.get("GITHUB_BASE_REF") == LIVE_BRANCH:
+        stop_if_undone()                                # on GitHub, for a release pull request that George merges by button
+    check()
+
+
+def cmd_prepare(_a) -> None:
+    stop_if_undone()
     side, items = git("rev-parse", f"origin/{SIDE_BRANCH}"), waiting()
     if not git("diff", "--name-only", f"origin/{LIVE_BRANCH}...{side}"):
         raise Stop("Nothing to release: the side branch has nothing that is not live.")
@@ -260,8 +271,8 @@ def cmd_publish(a) -> None:
     head = pr["head"]["sha"]
     if pr["base"]["ref"] != LIVE_BRANCH or pr["state"] != "open":
         raise Stop(f"#{a.pr} is not an open pull request into {LIVE_BRANCH}.")
-    if a.sha and not head.startswith(a.sha):
-        raise Stop(f"#{a.pr} moved from {a.sha} to {head[:7]} since it was approved. Check it again.")
+    if len(a.sha) < 7 or not head.startswith(a.sha.lower()):
+        raise Stop(f"#{a.pr} is at {head[:7]}, not at {a.sha}. If work was added after George's go, he has to say go again.")
     note = f"Approved: {a.approved.strip()}\n\nMerged at {head[:7]} with `tools/release.py publish`."
     gh(f"{API}/issues/{a.pr}/comments", "-f", f"body={note}")
     merged = gh(f"{API}/pulls/{a.pr}/merge", "-X", "PUT", "-f", "merge_method=merge", "-f", f"sha={head}")
@@ -294,19 +305,19 @@ def cmd_undo(a) -> None:
             run("git", "worktree", "remove", "--force", tree, ok=True)
     new = gh(f"{API}/pulls", "-f", f"title=Undo release #{a.pr}", "-f", f"base={LIVE_BRANCH}", "-f", f"head={branch}",
              "-f", f"body=Takes #{a.pr} off the live page. Nothing is lost: the work stays on the side branch. Merging this puts the page back in about 10 minutes.")
-    print(f"Undo pull request: {new['html_url']}\nAfter George's go: python tools/release.py publish --pr {new['number']} --approved \"...\"")
+    print(f"Undo pull request: {new['html_url']}\nAfter George's go: python tools/release.py publish --pr {new['number']} --sha {new['head']['sha'][:7]} --approved \"...\"")
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status").set_defaults(fn=cmd_status)
-    sub.add_parser("check").set_defaults(fn=lambda a: check())
+    sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("prepare").set_defaults(fn=cmd_prepare)
     c = sub.add_parser("publish")
     c.add_argument("--pr", type=int, required=True)
     c.add_argument("--approved", required=True, help="George's own words and where he said them")
-    c.add_argument("--sha", default="", help="refuse if the pull request is no longer at this commit")
+    c.add_argument("--sha", required=True, help="the commit George said go to, at least 7 characters")
     c.set_defaults(fn=cmd_publish)
     d = sub.add_parser("deploy", help="publish what is already on v3-dev now, and check it")
     d.set_defaults(fn=cmd_deploy)

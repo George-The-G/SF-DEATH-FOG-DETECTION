@@ -10,7 +10,7 @@ Live page: https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/
 
 ## With buttons, on GitHub
 
-1. **Publish:** open the release pull request (named "Release: ..."), see that the `check` is green, press **Merge pull request**. The rest runs by itself in about 10 minutes: the `release` run under **Actions** goes green when the new version is live and has been tried out.
+1. **Publish:** open the release pull request (named "Release: ..."), see that the `check` is green, press **Merge pull request** (if the button says "Squash" or "Rebase", pick **Create a merge commit** from its arrow first, or the next release lists all the old work again). The rest runs by itself in about 10 minutes: the `release` run under **Actions** goes green when the new version is live and has been tried out.
 2. **Undo:** open that same pull request, press **Revert**, then merge the pull request it makes. About 10 minutes again.
 3. **Which version is live:** tap the (i) on the page. The last line shows the version and its date, and says so if your phone still runs an older one.
 
@@ -27,7 +27,7 @@ A red `release` run means the live page did not pass its check; the last lines o
 | Open the pull request that undoes release N | `python tools/release.py undo --pr N` (then `publish` that one, also after his go) |
 
 - `prepare` merges the side branch with `v3-dev` in a temporary folder, runs every test, and plays the page as it would be deployed: map, street, back to the map, phone-sized.
-- `publish` refuses to run without `--approved`, and refuses if the pull request changed after the commit in `--sha`. It writes the approval on the pull request, merges, starts the deploy, waits, and checks the live page: version, every file, weather age, and the same play-through.
+- `publish` refuses to run without `--approved`, and refuses if the pull request is not at the commit in `--sha`, the one George said go to, so work added later cannot slip in. It writes the approval on the pull request, merges, starts the deploy, waits, and checks the live page: version, every file, weather age, and the same play-through.
 - `check` runs the tests and the play-through on the files in your folder. Every pull request into `v3-dev` or the side branch gets it on GitHub too.
 - Where you may only push to one branch, give `undo` that name with `--branch`.
 
@@ -35,7 +35,7 @@ Needed: git, node, npm, Chrome or Edge, and `gh` signed in.
 
 ## After an undo
 
-The undone work is still on the side branch, but git counts it as already merged, so the next release would leave it out without a word. `prepare` stops when it sees this. To bring the work back, on a branch cut from the side branch:
+The undone work is still on the side branch, but git counts it as already merged, so the next release would leave it out without a word. `prepare` and the check on the release pull request stop when they see this. To bring the work back, on a branch cut from the side branch:
 
 1. `git merge origin/v3-dev` (this brings the undo in)
 2. `git revert <the undo commit that prepare names>` (this puts the work back)
