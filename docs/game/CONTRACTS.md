@@ -355,10 +355,11 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 ## 12. The city view (`site/v3/city/`)
 
-The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
+The weather app and the game are one page and one map; there is no play area. All of San Francisco can be skated, and only the player's own tap on Map goes back up. `app.js` makes the city view on every visit, right after the first picture (`cityView()`). The Skaters button shows and hides what moves on the map (traffic, buses, skaters and the pins); the map itself, and zooming in to land, do not change with it. The choice is kept on the device. `?street=0` leaves the city view out.
 
 - `guide.js` is everything you read and tap from above: the bar (Drop in, All modes, off), the pins and the card of a tapped pin. It has no list of runs: the app's route picker is the only place to choose one, and Drop in lands at the top of the chosen run, or in the middle of the map with none. All modes starts a mode at once on that run, as a shortcut for testing. A pin offers Guide me there, from where your skater was left, or Drop in here.
-- `join.js` runs the rest: taps on the map, the way down and back. `app.js` hands it the camera (`CL.frame(ts)`) while `CL.holds` is true, then draws as always. `CL.street` is true only while you play.
+- `ground.js` is the one ground: the game's height files, read in the first load. The map's terrain, the feet of the buildings, `terrainH` and `world.terrain` all come from it, so nothing has to move later.
+- `join.js` works in two steps. `createCityView` gives the map its look and detail (`oneworld.js`). `wake` then starts the running city and the way down, in bites of about 12 ms so the map stays smooth; `CL.awake` resolves when it can be joined. From more than 3.5 km away the city moves in ten steps a second, to spare the battery. It runs the rest too: taps on the map, the way down and back. `app.js` hands it the camera (`CL.frame(ts)`) while `CL.holds` is true, then draws as always. `CL.street` is true only while you play.
 - The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
 - Every way down but All modes is `start({ modeId: 'roam', route, goal? })`: you land as your own skater and travel to what you want to do. Pins come from `game/world/activities.js`, one pin per `place`.
 - Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
@@ -382,4 +383,4 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **People and vehicles** are one set of models (`entities.js`), from above and on the street.
 - `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.
 
-Nothing here is fetched until Street life is on. For someone who never turns it on, the map draws as it did before. Turned off again, the map goes back to its look from above but keeps the better walls, roofs and ground until the page is reloaded.
+An activity that ends in the open world (`choice.street`) does not stop the game: `rideOn()` in `game/app.js` shows the result in a line at the top (`menu.showPassing`) and carries the same body on in `roam`, at the same speed and with the thumb still on the stick. The full finish panel is only for the game's own page.
