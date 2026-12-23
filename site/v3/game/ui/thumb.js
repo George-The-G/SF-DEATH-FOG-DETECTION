@@ -99,7 +99,7 @@ export function createThumb({ right = false } = {}) {
     const n = p.trail[p.trail.length - 1], o = past(p, t, THUMB.offMs), v = quickest(p, n[0], 2, THUMB.upMs), dx = Math.abs(p.x - o[1]); if (t - n[0] > THUMB.offRest) return;
     if (-v >= THUMB.up && o[2] - p.y >= THUMB.offPx && p.y < top - THUMB.offOver && o[2] - p.y > dx * 0.45) {
       pop(p, t, -v); // and letting go then flips it like any other flick
-    } else if (v >= THUMB.kick && t - p.t0 <= THUMB.strokeMs && p.y - p.oy >= THUMB.strokePx && p.y - p.oy > dx * 1.2) { push = { p, y: p.oy, v: 0, n: 2 }; shove(p, n[0]); }
+    } else if (v >= THUMB.kick && t - p.t0 <= THUMB.strokeMs && p.y - p.y0 >= THUMB.strokePx && p.y - p.y0 > dx * 1.2) { push = { p, y: p.y0, v: 0, n: 2 }; shove(p, n[0]); }
   }
   /* a touch that comes to rest on the deck steers, wherever it began */
   function settle(p, y) {
@@ -115,7 +115,7 @@ export function createThumb({ right = false } = {}) {
     /** Is the skater in the air? Told once a frame. A thumb still down on landing steers again, or can push or pop. */
     feel(inAir) { flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
     down(id, x, y, t) {
-      const p = { id, zone: right || y >= top ? 'deck' : 'zone', ox: x, oy: y, x, y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kicked: false }; touches.set(id, p);
+      const p = { id, zone: right || y >= top ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kicked: false }; touches.set(id, p);
       if (flying) { p.zone = 'air'; p.again = true; air = p; return; }
       if (p.zone === 'deck' && !deck) { settle(p, y); if (thrown && t - thrownAt < THUMB.againMs) p.keep = thrown; thrown = 0; }
     },

@@ -92,7 +92,7 @@ test('a thumb thrown off the steering area still pops, flips and pushes; one tha
   assert.equal(any(run([[195, 480, 200]]), 1), 1, 'straight up: an ollie'); assert.equal(any(run([[195, 480, 200]]), 2), 0);
   const flip = run([[210, 560, 130], [275, 500, 60]]); assert.equal(any(flip, 1), 1); assert.equal(any(flip, 2), 1, 'a hook at the end: a flip');
   assert.equal(any(run([[195, 480, 200]], 100), 1 | 2), 0, 'it came to rest first'); assert.equal(any(run([[195, 480, 900]]), 1 | 2), 0, 'slow'); assert.equal(any(run([[195, 640, 80]]), 1 | 2), 0, 'never left the steering area');
-  const p = hand(); p.down(380, 690); p.go(385, 810, 150); p.up(); p.wait(300); assert.equal(any(p, 16), 1, 'a stroke begun just under the line'); assert.equal(any(p, 1 | 2 | 4), 0);
+  const p = hand(); p.down(380, 690); p.go(385, 810, 150); p.up(); p.wait(300); assert.equal(pushes(p), 1, 'a stroke begun just under the line'); assert.equal(any(p, 1 | 2 | 4), 0);
 });
 
 test('a shorter steering area leaves more room for tricks and makes the same thumb do more', () => {
