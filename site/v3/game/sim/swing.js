@@ -1,0 +1,86 @@
+/* The rider's body as a weight that swings on top of the board. No DOM, no three.js, deterministic.
+
+   Two turning weights: the shoulders (s.sh, angle from the way you travel) and the board (s.slide). The stick pulls the shoulders round
+   through a soft spring, so they lag, build speed and overshoot. How fast they are turning when the wheels break loose is what throws the board:
+     stick held to a side, then SLIDE     no swing left in the shoulders: a drift
+     stick one way, flicked to the other  the board is thrown out to broadside. Keep SLIDE held and the legs catch it there: a check, or a deep drift
+     the same, SLIDE let go mid-swing     nothing holds it: it goes on round, a 180, or a 360 if you keep the stick over
+   The legs can only push so hard, so a hard throw carries on past where you point it. */
+import { PI, clamp } from '../core/dmath.js';
+import { DT } from '../core/const.js';
+
+export const SWING = {
+  reach: 1, spring: 60, damp: 8,      // shoulders while rolling: how far the stick winds them (rad), 1/s2, 1/s
+  coil: 7, give: 0.9, air: 0.6, max: 10.5,      // rad/s from each radian wound the other way, share handed to the board on the street and in a pop, top throw (rad/s)
+  hold: 130, holdDamp: 19, legs: 80, tire: 60,  // drift angle: 1/s2, 1/s, hardest push of the legs (rad/s2), and how fast they get it back after a throw (1/s)
+  from: 4.5, fade: 27, loose: 22, free: 13, still: 45,     // throws above `from` rad/s weaken the legs by `fade` per rad/s, down to `loose`;
+                                      // `free` once you let go of SLIDE and ride the swing out, `still` when there is no swing left
+  keep: 0.98, late: 14,               // a wind-up fades this much per tick, and a slide begun this many ticks before the flick still counts
+  over: 1.75,                         // past this the board goes on round and is caught the other way (rad)
+  drag: 0.9, grab: 26, grabDamp: 10,  // drag on a spinning board (1/s), and the catch at the end of a half turn
+  lead: 0.07,                         // how far ahead of the board the shoulders turn, in seconds of swing
+};
+
+/** Fields this model keeps on s. turned: half turns made since the slide began, signed. peak: widest angle. */
+export const swingState = () => ({ sh: 0, shV: 0, legs: SWING.legs, thrown: 0, wound: 0, pow: 0, turned: 0, peak: 0, letGo: false });
+
+/** Rolling: the stick winds the shoulders. s.pow remembers the best swing of the last moments, signed, so the button need not be on the exact tick. */
+export function windUp(s, steer) {
+  s.shV += ((steer * SWING.reach - s.sh) * SWING.spring - s.shV * SWING.damp) * DT;
+  s.sh += s.shV * DT; s.pow *= SWING.keep;
+  if (steer !== 0) { const dir = steer < 0 ? -1 : 1, p = swingNow(s, dir); if (p > s.pow * dir) s.pow = p * dir; }
+}
+
+const swingNow = (s, dir) => clamp(s.shV * dir + Math.max(0, -s.sh * dir) * SWING.coil, 0, SWING.max);
+/** Turning speed stored in the shoulders toward `dir`, rad/s: what they carry now and what is wound up the other way. */
+export const stored = (s, dir) => Math.max(swingNow(s, dir), s.pow * dir);
+
+/** The wheels break loose toward dir: hand the swing to the board. */
+export function throwBoard(s, dir) {
+  const v = stored(s, dir); s.wound = s.sh; s.pow = 0;
+  s.thrown = v; s.legs = Math.max(SWING.loose, SWING.legs - Math.max(0, v - SWING.from) * SWING.fade);
+  s.slideV += dir * v * SWING.give; s.turned = 0; s.peak = 0; s.letGo = false;
+}
+
+/** SLIDE was a touch early and the stick has only now come across: use the wind-up for the other side. True when it did. */
+export function lateFlick(s, steer) {
+  if (s.holdT > SWING.late || steer * s.slideDir > -0.3 || s.wound * s.slideDir < 0.3 || s.thrown > SWING.from) return false;
+  s.slideDir = -s.slideDir; s.sh = s.wound; s.shV = 2.5 * s.slideDir; s.slideV = 0; s.pow = 0; throwBoard(s, s.slideDir); s.wound = 0; return true;
+}
+
+/** Is the board still being carried round, so that letting go of SLIDE should ride it out? */
+export const inSwing = (s) => (s.slideV * s.slide > 0 && s.thrown > SWING.from && Math.abs(s.slideV) > 2) || Math.abs(s.slide) > 1.25 || s.turned !== 0;
+export function letGo(s) { s.letGo = true; s.legs = s.slideV * s.slide > 0 && Math.abs(s.slideV) > 2 ? SWING.free : SWING.still; }
+
+/** One tick of the board under a sliding rider. want: the angle the rider asks for; keep: the stick is still pulling round. Returns true when it went past broadside. */
+export function swingBoard(s, want, keep) {
+  const dir = s.slideDir, spinning = s.turned !== 0;
+  if (spinning && keep && s.slideV * dir > 2.5) s.slideV -= s.slideV * SWING.drag * DT;                                    // still going round
+  else if (spinning && !keep) s.slideV += clamp(-s.slide * 60 - s.slideV * SWING.grabDamp, -SWING.grab * 2, SWING.grab * 2) * DT; // catch it
+  else s.slideV += clamp((want - s.slide) * SWING.hold - s.slideV * SWING.holdDamp, -s.legs, s.legs) * DT;
+  s.slide += s.slideV * DT; if (!s.letGo) s.legs = Math.min(SWING.legs, s.legs + SWING.tire * DT); else if (s.slideV * s.slide <= 0) s.legs = SWING.still;
+  s.sh = s.slide + clamp(s.slideV * SWING.lead, -0.6, 0.6); s.shV = s.slideV;
+  s.peak = Math.max(s.peak, Math.abs(s.slide));
+  if (Math.abs(s.slide) < SWING.over || s.slideV * s.slide <= 0) return false;
+  const side = s.slide < 0 ? -1 : 1; s.slide -= side * PI; s.sh -= side * PI; s.turned += side; s.fakie = !s.fakie;
+  return true;
+}
+
+/** After a slide: the board swings back under the rider and the wheels grip. Returns how far it came back this tick (rad). */
+export function settleBoard(s) {
+  if (s.slide === 0 && s.slideV === 0) return 0;
+  const was = s.slide;
+  s.slideV += clamp(-s.slide * 160 - s.slideV * 25, -90, 90) * DT; s.slide += s.slideV * DT;
+  if (Math.abs(s.slide) < 0.004 && Math.abs(s.slideV) < 0.1) s.slide = s.slideV = 0;
+  return was - s.slide;
+}
+
+/** In the air the rider can add a little spin, but most of it comes from the wind-up at take-off. Hands off the stick, they spot the landing. left: seconds to touch-down. */
+export function spinAir(s, steer, left) {
+  if (steer !== 0 && left > 0.2) s.spinV = clamp(s.spinV + steer * 7 * DT, -SWING.max, SWING.max);
+  else {
+    const goal = Math.round((s.spin + s.spinV * Math.min(left, 0.25) * 0.6) / PI) * PI;
+    s.spinV += clamp((goal - s.spin) * 110 - s.spinV * 19, -70, 70) * DT;
+  }
+  s.spin += s.spinV * DT; s.sh = s.spin + clamp(s.spinV * SWING.lead, -0.6, 0.6); s.shV = s.spinV;
+}
