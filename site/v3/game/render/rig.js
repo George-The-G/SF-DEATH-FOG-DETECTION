@@ -162,7 +162,7 @@ function aim(mem, p, name, drawn) {
     }
     // the rise that takes the weight off the wheels: from the physics, or for a third of a second as the slide starts
     const rise = p.light != null ? p.light : p.state === STATE.SLIDE && mem.slideT < 0.34 ? Math.sin((mem.slideT / 0.34) * Math.PI) : 0;
-    if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? slideStyle(p, mem.sit).stand : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1) * (p.shV != null ? 0.55 + 0.45 * mem.thrown : 1)); } // eased into, the body only floats up a little
+    if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? Math.max(slideStyle(p, mem.sit).stand, mem.thrown) : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1) * (p.shV != null ? 0.55 + 0.45 * mem.thrown : 1)); } // eased into, the body only floats up a little
     if (p.press > 0 && p.state === STATE.SLIDE) { const w = clamp(p.press, 0, 1); acc[HIP + 1] -= 0.13 * w * total; acc[HN + 1] += 0.10 * w * total; acc[HT + 1] += 0.10 * w * total; } // the weight lands: the knees take it and the arms float
     over('coil', mem.caught * 0.8); // the crouch that catches a spin
   }

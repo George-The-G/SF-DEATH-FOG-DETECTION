@@ -70,7 +70,7 @@ test('driven by the real physics nothing jumps, through a check, a 180 and a 360
 });
 
 test('a 180 reads as bend, rise, shoulders first, then a crouch that catches it', () => {
-  for (const d of [1, -1]) { // crouched and leaning one way, then up and swept over to the other
+  for (const d of [1, -1]) { // crouched and leaning one way, then up and swept over to the other (all the way round to a 360, in some versions of the physics)
     const b = createBody(world, 'skater'), mem = createRig(), hip = [], lead = [], face = []; b.place(0, 0, 0, 12); let half = 0;
     for (let i = 0; i < 100; i++) {
       const steer = i < 90 ? flick(i, d) * (i < 35 ? 0.85 : 1) : 0; b.step({ steer: Math.round(steer * 127), thr: Math.round((i < 35 ? 0.65 : -0.2) * 127), btn: i >= 38 && i < 90 ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60);
@@ -79,7 +79,7 @@ test('a 180 reads as bend, rise, shoulders first, then a crouch that catches it'
       if (i > 31 && i < 36) assert.ok(dist(at(mem.j, J.HANDN), at(mem.j, J.HANDT)) > 0.4, 'arms free while winding up, not tucked');
     }
     if (!half) continue; // the first physics has no 180 for these inputs
-    const low = Math.min(...hip.slice(20, 40)), high = Math.max(...hip.slice(38, half + 1)), caught = Math.min(...hip.slice(half, half + 30));
+    const low = Math.min(...hip.slice(20, 40)), high = Math.max(...hip.slice(38, half + 1)), caught = Math.min(...hip.slice(half, half + 41));
     assert.ok(high > low + 0.12, `bend ${low}, rise ${high}`); assert.ok(caught < high - 0.1, `caught at ${caught}`); assert.ok(Math.max(...lead.slice(38, half)) > Math.min(...lead.slice(20, 36)) + 0.3, 'the shoulders sweep'); assert.ok(face.length && face.every(Number.isFinite));
   }
 });
