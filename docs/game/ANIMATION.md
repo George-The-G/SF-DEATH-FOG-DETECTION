@@ -51,6 +51,8 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | a long squat slide | The hand takes the rail (drawing only) |
 | `light` | The rise that takes weight off the wheels |
 | `sh` winding up, `low`, a hard carve | Loaded legs |
+| a crouch with `sh` wound past 0.4 rad | Loaded legs with the arms free. Straight ahead the same crouch is the speed tuck, hands behind the back |
+| `turned` changing, `more` false | The crouch that catches a spin, for a third of a second. With `more` true it goes round again and stays tall |
 | `sh` against `slide` | The twist at the waist. Hips turn a third as much |
 | `shV` | Arms flung out, trailing the turn |
 | a spin slowing fast | Shoulders brake against it |

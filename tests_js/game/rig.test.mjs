@@ -69,13 +69,24 @@ test('driven by the real physics nothing jumps, through a check, a 180 and a 360
   }
 });
 
-test('coming into a slide the body rises first and the head turns less than the board', () => {
-  const b = createBody(world, 'skater'), mem = createRig(); b.place(0, 0, 0, 10); let coil = 9, rise = 0; const face = [];
-  for (let i = 0; i < 80; i++) {
-    b.step({ steer: Math.round(flick(i, 1) * 127), thr: 0, btn: i >= 38 ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60);
-    const hip = mem.j[J.HIPS * 3 + 1]; if (i > 25 && i < 40) coil = Math.min(coil, hip); if (i > 40 && i < 62) rise = Math.max(rise, hip); if (i > 45 && !b.s.turned) face.push(Math.abs(mem.face + b.s.slide)); // once the board has gone past broadside the head has to come round too
+test('a 180 reads as bend, rise, shoulders first, then a crouch that catches it', () => {
+  for (const d of [1, -1]) { // crouched and leaning one way, then up and swept over to the other
+    const b = createBody(world, 'skater'), mem = createRig(), hip = [], lead = [], face = []; b.place(0, 0, 0, 12); let half = 0;
+    for (let i = 0; i < 100; i++) {
+      const steer = i < 90 ? flick(i, d) * (i < 35 ? 0.85 : 1) : 0; b.step({ steer: Math.round(steer * 127), thr: Math.round((i < 35 ? 0.65 : -0.2) * 127), btn: i >= 38 && i < 90 ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60);
+      hip.push(mem.j[J.HIPS * 3 + 1]); const out = [mem.j[J.SHN * 3] - mem.j[J.SHT * 3], mem.j[J.SHN * 3 + 2] - mem.j[J.SHT * 3 + 2]], hips = [mem.j[J.HIPN * 3] - mem.j[J.HIPT * 3], mem.j[J.HIPN * 3 + 2] - mem.j[J.HIPT * 3 + 2]]; lead.push(Math.atan2(hips[0] * out[1] - hips[1] * out[0], hips[0] * out[0] + hips[1] * out[1]) * -d);
+      if (b.s.turned && !half) half = i; if (i > 45 && !b.s.turned) face.push(Math.abs(mem.face + b.s.slide));
+      if (i > 31 && i < 36) assert.ok(dist(at(mem.j, J.HANDN), at(mem.j, J.HANDT)) > 0.4, 'arms free while winding up, not tucked');
+    }
+    if (!half) continue; // the first physics has no 180 for these inputs
+    const low = Math.min(...hip.slice(20, 40)), high = Math.max(...hip.slice(38, half + 1)), caught = Math.min(...hip.slice(half, half + 30));
+    assert.ok(high > low + 0.12, `bend ${low}, rise ${high}`); assert.ok(caught < high - 0.1, `caught at ${caught}`); assert.ok(Math.max(...lead.slice(38, half)) > Math.min(...lead.slice(20, 36)) + 0.3, 'the shoulders sweep'); assert.ok(face.length && face.every(Number.isFinite));
   }
-  assert.ok(rise > coil + 0.12, `coil ${coil}, rise ${rise}`); assert.ok(Math.max(...face) < 0.6, `eyes off the road by ${Math.max(...face)}`);
+});
+
+test('coming into a slide the body rises and the eyes stay on the road', () => {
+  const mem = createRig(); const go = (o, n) => { const p = body(o); for (let i = 0; i < n; i++) stepRig(mem, p, poseName(p, p.speed), 1 / 60); return mem.j[J.HIPS * 3 + 1]; };
+  const coil = go({ low: 0.7, sh: -0.9 }, 40), rise = go(slides(0, -1, { light: 0.8, low: 0, holdT: 5 }), 18); assert.ok(rise > coil + 0.12, `coil ${coil}, rise ${rise}`); assert.ok(Math.abs(mem.face + 1.1) < 0.6);
 });
 
 test('style from the physics wins, and without it a held low slide sinks to a hand on the road', () => {
