@@ -5,6 +5,9 @@
       Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture,
       stance (1 goofy, the default, or -1 regular), foot, low, style, light, sh, shV, brace, downT,
       and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
+      On foot: move ('walk', 'wait', or any name in moves.js; missing while riding), rise (metres above the street the next foot lands, for bus steps), and act while
+      waiting (1 talking, 2 sitting on the kerb). The steps follow x and z, so the walk fits any speed. play(id, 'wave') adds one move over what the body is doing on foot.
+      Looks, fixed per person: pants, hat, skin (colours) and tall (0.92 to 1.08). Skaters far from the camera are drawn from a few boxes and moved less often.
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
@@ -12,6 +15,8 @@ import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } fr
 import { SKATER_SCALE } from './scale.js';
 import { tameLimbs } from './human.js';
 import { J, JOINTS, createRig, stepRig, stanceOf } from './rig.js';
+import { createWalk, stepWalk, resetWalk } from './walk.js';
+import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 
@@ -62,7 +67,7 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxVehicles = 400 }) {
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400 }) {
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
@@ -98,6 +103,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const chestG = soft(0.5, 0.22), hipG = soft(0.5), shoeG = soft(0.35);
   const skin = lit(), cloth = lit();
   const S = maxSkaters;
+  const far = inst(cube, cloth, maxFar * 11), eye = { x: 0, z: 0, on: false }; // the camera, seen from the last frame that was drawn
   const P = {
     deck: inst(cube, cloth, S), grip: inst(cube, cloth, S), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
     shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S),
@@ -117,7 +123,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const flat = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
   const shadowMat = own(new THREE.MeshBasicMaterial({ map: dot, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   const beamMat = own(new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
-  const shadows = inst(flat, shadowMat, maxSkaters + maxVehicles * 4);
+  const shadows = inst(flat, shadowMat, maxSkaters + maxFar + maxVehicles * 4);
   const beams = inst(flat, beamMat, maxVehicles);
 
   /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
@@ -224,13 +230,16 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     push(mesh, null, local, hex);
   };
 
-  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nV = 0;
+  for (const x of [shadows, far]) x.onBeforeRender = (r, s, cam) => { if (cam && cam.matrixWorld) { const w = cam.matrixWorld.elements; eye.x = w[12]; eye.z = w[14]; eye.on = true; } };
+  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nF = 0, nV = 0;
   const memory = new Map(); // id -> { rig, board, joints (world), fall, seen }
   const world = new Float32Array(JOINTS * 3), sim = { x: 0, z: 0, vx: 0, vz: 0 }, simV = { x: 0, y: 0, z: 0 };
   const roadAt = (p) => (x, z) => { const g = groundAt ? groundAt(x, z) : p.y; return drawY(Math.abs(g - p.y) < 2.5 ? g : p.y); };
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
   /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
+  const FAR = 45; // metres from the camera beyond which a skater is drawn simply
+  const ACTS = [null, 'talk', 'sit'], onFoot = {}, playing = new Map(), byBoard = [0, 0, 0, 0];
   function boardGoal(p, name, out, down, lead) {
     out.fill(0); out[5] = 0.1;
     if (name === 'manual') { out[1] = (0.28 - (p.bal || 0) * 0.12) * lead; out[5] = 0.18; } else if (name === 'air') { out[5] = 0.12; if (p.popped !== false && !p.trick) out[1] = lead * Math.max(-0.12, Math.min(0.5, ((p.vAir || 0) - (p.gvy || 0)) * 0.13)); } // nose up off the pop, level at the top
@@ -243,17 +252,22 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const goal = new Float32Array(7);
 
   function skater(p) {
-    if (nS >= maxSkaters) return;
-    const id = p.id ?? `#${nS}`; nS++;
+    const away = eye.on ? (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 : 0, plain = away > FAR * FAR || nS >= maxSkaters; if (plain && nF >= maxFar) return;
+    const id = p.id ?? `#${nS + nF}`; if (plain) nF++; else nS++;
     let mem = memory.get(id);
+    const every = away > (3 * FAR) ** 2 ? 6 : away > (1.6 * FAR) ** 2 ? 3 : plain ? 2 : 1, dt = Math.min(0.12, dtLast + (mem ? mem.lag : 0));
+    if (every > 1 && mem && mem.plain && !mem.fall && p.state !== STATE.BAIL && frame - mem.seen === 1 && (frame + (typeof p.id === 'number' ? p.id : nF)) % every) { // between its turns a distant body only moves along
+      const dx = p.x - mem.x, dz = p.z - mem.z, sy = drawY(p.y, p.air || 0), dy = sy - mem.sy; mem.sy = sy; mem.lag += dtLast; mem.seen = frame; mem.x = p.x; mem.z = p.z; mem.py += dy; for (let i = 0; i < world.length; i += 3) { mem.joints[i] += dx; mem.joints[i + 1] += dy; mem.joints[i + 2] += dz; }
+      const o = mem.boardAt.elements; o[12] += dx; o[13] += dy; o[14] += dz; simple(mem.joints, mem, p, mem.name); shade(p, mem.facing, mem.py); return;
+    }
     let name = poseName(p, mem ? mem.speed : null);
     const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
-    if (jumped) { mem.fall = null; mem.rig.fresh = true; }
+    if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
     mem.rig.up = bailing && left < FALL.up + 0.15;
     boardGoal(p, name, goal, bailing ? Math.min(1, Math.max(0, left / FALL.up)) : 0, lead);
@@ -262,30 +276,32 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
     mem.rig.pitch = p.trick ? 0 : s[1];
     const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
-    stepRig(mem.rig, p, name, dtLast, drawn);
+    const K = SKATER_SCALE * (p.tall || 1), rig = mem.rig; rig.scale = K; rig.coarse = plain;
+    // on foot: the steps first, because the body follows its feet
+    const asked = p.move === 'wait' && ACTS[p.act] ? ACTS[p.act] : p.move; let act = asked; const show = playing.get(id); if (show && asked) { act = show.name; if ((show.t += dt) > MOVES[show.name].time) playing.delete(id); }
+    if (asked || (rig.walk && rig.walk.active)) {
+      const w = rig.walk || (rig.walk = createWalk()), b = rig.j, n0 = typeof p.id === 'number' ? p.id : 0; Object.assign(onFoot, p); onFoot.move = act; q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0));
+      stepWalk(w, onFoot, dt, { road: roadAt(p), scale: K, stance: stanceOf(p), fresh: jumped, stride: 0.95 + 0.1 * ((n0 * 7) % 10) / 9, start: (i) => { const a0 = (i ? J.ANKT : J.ANKN) * 3, t0 = (i ? J.TOET : J.TOEN) * 3; byBoard[0] = b[a0]; byBoard[1] = b[a0 + 2]; byBoard[2] = Math.max(0, b[a0 + 1] - 0.075); byBoard[3] = Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0]); return byBoard; } });
+      stepRig(rig, onFoot, name, dt, drawn);
+    } else stepRig(rig, p, name, dt, drawn);
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
-    const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
-    const gy = drawY(p.y, 0), yy = drawY(p.y, p.air || 0);
+    const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = p.pants ?? PANTS[n % PANTS.length];
+    const wk = rig.walk && rig.walk.active ? rig.walk : null, ow = wk ? rig.onFoot : 0, gy = drawY(p.y, 0), yy = wk ? drawY(p.y, p.air || 0) * (1 - ow) + wk.y * ow : drawY(p.y, p.air || 0);
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
-    const facing = (p.yaw ?? p.h) + drawnExtra;
+    let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) facing += Math.atan2(Math.sin(wk.h - facing), Math.cos(wk.h - facing)) * ow;
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
-    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
+    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(K));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board, about the direction of travel
-    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
+    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
     body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
 
     // board: the feet are placed on it, so it takes no part in the hang
     local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
     board.multiplyMatrices(root, local);
-    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, p.deck ?? 0xefe6cf);
-    box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
-    for (const sx of [-1, 1]) {
-      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, p.deck ?? 0xefe6cf, 0, 0, sx * 0.35);
-      for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
-    }
+    if (!wk) drawBoard(mem, p, plain);
 
     // joints to the scene. Feet stay with the board, the body above them leans, and nothing goes through the road
     const j = mem.rig.j;
@@ -293,33 +309,67 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
       a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
     }
+    if (wk) { carry(wk, world, facing, HOLDS[rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
     if (bailing && !mem.fall && !jumped) {
       const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
-      mem.fall = startFall(mem.joints, simV, SKATER_SCALE, n, stanceOf(p));
+      mem.fall = startFall(mem.joints, simV, K, n, stanceOf(p));
     }
     if (mem.fall) {
       const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
       if (bailing) stepFall(f, sim, world, roadAt(p), dtLast); else f.left += dtLast;
       const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
-      if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, SKATER_SCALE, 3); } else world.set(f.at);
+      if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, K, 3); } else world.set(f.at);
       if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's
       if (!bailing && mix >= 1) mem.fall = null;
     }
-    mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
-    figure(world, mem, p, name, facing, hoodie, pants);
-
+    mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
+    if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants);
+    shade(p, facing, wk ? yy : gy);
+    drift(p, 0.3, 0.26, WHEELS);
+    mark(id, p, facing, BOARD_WHEELS, 0.07);
+  }
+  function shade(p, facing, gy) {
+    if (eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
     q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
     push(shadows, null, local, 0xffffff);
-    drift(p, 0.3, 0.26, WHEELS);
-    mark(id, p, facing, BOARD_WHEELS, 0.07);
+  }
+
+  /* the board, from `board` in the scene */
+  function drawBoard(mem, p, plain) {
+    mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf;
+    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, deck);
+    box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
+    for (const sx of [-1, 1]) {
+      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, deck, 0, 0, sx * 0.35);
+      for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
+    }
+  }
+  /* bring the board from the road (where `board` already has it) to where its rider holds it, by w.carry. Leaves it in `board` */
+  const from = v(), to = v(), fromQ = new THREE.Quaternion(), toQ = new THREE.Quaternion();
+  function carry(w, joints, facing, hold, K, stance) {
+    if (w.carry <= 0) return; const c0 = Math.cos(facing), n0 = Math.sin(facing), side = -stance, k = ease01(w.carry); // the hand that carries is the one that is at the back of the board
+    const put = (o, d) => o.set(c0 * d[0] - n0 * d[2] * side, d[1], n0 * d[0] + c0 * d[2] * side);
+    put(X, hold.nose).normalize(); put(Y, hold.grip); Y.addScaledVector(X, -X.dot(Y)).normalize(); Z.crossVectors(X, Y); toQ.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
+    if (hold.body) { put(to, hold.body).multiplyScalar(K); to.x += (w.foot[0].x + w.foot[1].x) / 2; to.z += (w.foot[0].z + w.foot[1].z) / 2; to.y += w.y; } else { put(to, hold.at).multiplyScalar(K); a.set(joints[J.HANDT * 3], joints[J.HANDT * 3 + 1], joints[J.HANDT * 3 + 2]); to.add(a); to.y = Math.max(to.y, w.y + 0.47 * K * Math.abs(X.y)); }
+    board.decompose(from, fromQ, scl); from.lerp(to, k); from.y += Math.sin(Math.PI * k) * 0.06 * K; board.compose(from, fromQ.slerp(toQ, k), scl.setScalar(K));
+  }
+  /* a distant skater: eleven boxes from the same joints */
+  function simple(w, mem, p, name) {
+    for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const n = typeof p.id === 'number' ? p.id : 0, K = mem.scale, top = p.color ?? HOODIES[n % HOODIES.length], legs = p.pants ?? PANTS[n % PANTS.length];
+    out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize(); a.copy(at[J.HIPS]).addScaledVector(spine, -0.08 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.1 * K); bone(far, a, b, 0.22 * K, 0.38 * K, top, out);
+    for (const [hip, knee, ank] of LEGS) { bone(far, at[hip], at[knee], 0.16 * K, 0.16 * K, legs); bone(far, at[knee], at[ank], 0.13 * K, 0.13 * K, legs); }
+    bone(far, at[J.SHN], at[J.ELBN], 0.11 * K, 0.11 * K, top); bone(far, at[J.ELBN], at[J.HANDN], 0.09 * K, 0.09 * K, top); bone(far, at[J.SHT], at[J.ELBT], 0.11 * K, 0.11 * K, top); bone(far, at[J.ELBT], at[J.HANDT], 0.09 * K, 0.09 * K, top);
+    a.copy(at[J.HEAD]); a.y -= 0.11 * K; b.copy(at[J.HEAD]); b.y += 0.13 * K; bone(far, a, b, 0.23 * K, 0.23 * K, p.hat ?? 0x1d2b52);
+    box(far, mem.boardAt, 0, 0, 0, 0.84, 0.05, 0.23, p.deck ?? 0xefe6cf);
   }
 
   /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
   const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v();
   function figure(w, mem, p, name, facing, hoodie, pants) {
-    const K = SKATER_SCALE; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const K = mem.scale, SKIN = p.skin ?? 0xe2a77a; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
     const L = (from, to, w0, hex) => bone(P.limbs, at[from], at[to], w0 * K, w0 * K, hex);
     for (const [hip, knee, ank, toe] of LEGS) {
       L(hip, knee, 0.185, pants); L(knee, ank, 0.145, pants);
@@ -337,15 +387,15 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); // out of the chest
     for (const [elb, hand] of ARMS) {
       Y.subVectors(at[hand], at[elb]).normalize(); a.copy(at[hand]).addScaledVector(Y, 0.02 * K);
-      if (hand === front && gesture) { b.copy(a); b.y += 0.17 * K; a.y -= 0.02 * K; bone(P.hands, a, gesture === 'palm' ? b : c.copy(a).addScaledVector(up, 0.1 * K), 0.05 * K, 0.13 * K, 0xe2a77a, out, 0); if (gesture === 'finger') { a.y += 0.08 * K; b.y += 0.05 * K; bone(P.finger, a, b, 0.035 * K, 0.035 * K, 0xe2a77a, out, 0); } } else { b.copy(a).addScaledVector(Y, 0.1 * K); a.addScaledVector(Y, -0.03 * K); bone(P.hands, a, b, 0.07 * K, 0.095 * K, 0xe2a77a, out, 0); }
+      if (hand === front && gesture) { b.copy(a); b.y += 0.17 * K; a.y -= 0.02 * K; bone(P.hands, a, gesture === 'palm' ? b : c.copy(a).addScaledVector(up, 0.1 * K), 0.05 * K, 0.13 * K, SKIN, out, 0); if (gesture === 'finger') { a.y += 0.08 * K; b.y += 0.05 * K; bone(P.finger, a, b, 0.035 * K, 0.035 * K, SKIN, out, 0); } } else { b.copy(a).addScaledVector(Y, 0.1 * K); a.addScaledVector(Y, -0.03 * K); bone(P.hands, a, b, 0.07 * K, 0.095 * K, SKIN, out, 0); }
     }
     // head: the eyes on the road, or wherever the fall leaves them
     const limp = mem.fall ? Math.max(0, 1 - (mem.fall.left || 0) * 3) : 0, face = facing + mem.rig.face; look.set(Math.cos(face), -0.12, Math.sin(face)); if (limp) look.lerp(fwd, limp).normalize();
     Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
     basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
-    a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(P.head, null, local, 0xe2a77a);
-    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(P.hat, null, local, 0x1d2b52);
-    bone(P.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, 0xe2a77a);
+    a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(P.head, null, local, SKIN);
+    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(P.hat, null, local, p.hat ?? 0x1d2b52);
+    bone(P.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, SKIN);
   }
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
@@ -380,8 +430,11 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   return {
     group,
-    stats: () => ({ skaters: nS, vehicles: nV, drawCalls: meshes.filter((x) => x.count > 0).length }),
-    begin() { nS = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
+    stats: () => ({ skaters: nS + nF, far: nF, vehicles: nV, drawCalls: meshes.filter((x) => x.count > 0).length }),
+    /** Play a move of moves.js once, over whatever the skater with this id is doing on foot. */
+    play(id, name) { if (MOVES[name] && !MOVES[name].loop) playing.set(id, { name, t: 0 }); },
+    moves: Object.keys(MOVES),
+    begin() { nS = 0; nF = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
     skater, vehicle,
     end(dt = 1 / 60) {
       dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;

@@ -11,6 +11,7 @@
     How the poses were chosen: docs/game/ANIMATION.md. */
 import { STATE } from '../core/const.js';
 import { tameArms, kneeStrained, tameWaist, LIMIT } from './human.js';
+import { SHAPES, MOVES, HOLDS, CARRY } from './moves.js';
 
 export const BONE = { thigh: 0.44, shin: 0.44, spine: 0.48, upper: 0.29, fore: 0.28, shoulder: 0.19, hip: 0.1, neck: 0.2 };
 /** Joint numbers in mem.j (three numbers each). N is the limb on the side of the board's nose, T on the side of its tail. */
@@ -18,7 +19,7 @@ export const J = { HIPS: 0, HIPN: 1, HIPT: 2, CHEST: 3, SHN: 4, SHT: 5, HEAD: 6,
 export const JOINTS = 17;
 
 /* channels of a blended pose. A limb's block sits twice, for the nose side and the tail side */
-const HIP = 0, CHEST = 3, HYAW = 6, CYAW = 7, FN = 8, FT = 15, HN = 22, HT = 27, GX = 32, GT = 33, RAIL = 34, N = 35;
+const HIP = 0, CHEST = 3, HYAW = 6, CYAW = 7, FN = 8, FT = 15, HN = 22, HT = 27, GX = 32, GT = 33, RAIL = 34, LOOK = 35, N = 36;
 /* in a foot block: along, up, toes, heel lift, yaw, on the board 0..1, knee dropped 0..1. In a hand block: out along the shoulders, up, forward, hand on the ground, hand on the board */
 const HEEL = 3, YAW = 4, ON = 5, KNEE = 6, GROUND = 3, GRAB = 4;
 const ANKLE = 0.075; // ankle above the sole
@@ -87,6 +88,12 @@ function compile(o) {
   return q;
 }
 const KEY = {}; for (const k in POSES) KEY[k] = compile(POSES[k]);
+/* the shapes of moves.js use the same channels: limb a is the leading one. '~' swaps the limbs and turns the sides round */
+const flat = [0, 0, 0, 0, 0];
+for (const k in SHAPES) {
+  const o = SHAPES[k], q = compile(pose(o.hips, o.chest, o.turn, flat, flat, o.a, o.b, { offL: 1, offT: 1 })), m = Float32Array.from(q); q[LOOK] = o.look * RAD; KEY[k] = q;
+  for (const i of [HIP + 2, CHEST + 2, HYAW, CYAW]) m[i] = -q[i]; m[LOOK] = -q[LOOK]; for (let i = 0; i < 5; i++) { m[HN + i] = q[HT + i]; m[HT + i] = q[HN + i]; } KEY[`~${k}`] = m;
+}
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -122,7 +129,7 @@ export const weightOf = (p) => -stanceOf(p) * (p.fakie ? -1 : 1) * clamp(p.wt ??
 export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? ease(0.04, 0.5, p.creep) : 0);
 
 export function createRig() {
-  return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
+  return { walk: null, onFoot: 0, move: '', moveT: 0, turnNo: 0, seed: 0, hold: 'arm', q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, phase: 0, force: 0.6, kick: 9, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
     arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
 }
@@ -143,6 +150,30 @@ function height(low) {
   over('tall', ease(0.03, 0.6, -low)); if (low <= 0) return;
   over('lean', clamp(low / 0.3, 0, 1)); over('crouch', clamp((low - 0.3) / 0.3, 0, 1));
 }
+
+/* the two keys around time t of a move, blended over what is there */
+function keys(m, t, w) {
+  const k = m.keys, end = m.stride ? 1 : m.time; let i = k.length - 1; while (i > 0 && k[i][0] > t) i--;
+  const a = k[i], b = k[i + 1] || (m.loop ? k[0] : a), span = (k[i + 1] ? b[0] : end) - a[0], u = span > 0 ? clamp((t - a[0]) / span, 0, 1) : 0; over(a[1], w); over(b[1], w * ease(0, 1, u));
+}
+const blendKeys = (m, t, w) => { if (w <= 0) return; if (w >= 1) { keys(m, t, 1); return; } const was = Float32Array.from(acc), wasT = total || 1; keys(m, t, 1); for (let i = 0; i < N; i++) acc[i] = acc[i] * w + (was[i] / wasT) * (1 - w); total = 1; };
+/** What a body on foot is doing. Walking comes from the steps, everything else runs on its own clock and lies over it. */
+function onFoot(mem, p, dt) {
+  const w = mem.walk, walk = MOVES.walk, id = typeof p.id === 'number' ? p.id : 7; let name = MOVES[p.move] ? p.move : mem.move && !p.move ? mem.move : 'walk';
+  if (name !== mem.move) { mem.move = name; mem.moveT = 0; mem.turnNo = id % 11; mem.seed = id; } else mem.moveT += dt;
+  let m = MOVES[name]; w.ahead = m.feet && w.v < 0.3 ? m.feet[0] : 0; w.half = m.feet ? m.feet[1] : 0.095; const holds = m.hold || CARRY; mem.hold = holds[id % holds.length];
+  const pace = ease(0.15, 0.7, w.v), go = m.stride ? 1 : 0; keys(MOVES[walk.still], (mem.clock + id) % MOVES[walk.still].time, 1);
+  if (m.pick) { m = MOVES[m.pick[(mem.turnNo * 5 + mem.seed) % m.pick.length]]; if (mem.moveT > m.time) { mem.moveT = 0; mem.turnNo++; } }
+  if (!go) blendKeys(m, m.loop ? mem.moveT % m.time : Math.min(mem.moveT, m.time), 1);
+  if (pace > 0) { const slow = go ? pace : pace * 0.55; blendKeys(walk, w.phase, slow); blendKeys(MOVES[walk.fast], w.phase, slow * w.run); if (w.run > 0) acc[HIP + 1] += 0.06 * w.run * Math.abs(Math.cos(w.phase * 2 * Math.PI)); }
+  const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g; total = 1;
+  // the hand with the board, b. Picking it up the body dips and the hand goes to meet it
+  const h = HOLDS[mem.hold].hand, s = HOLDS[mem.hold].swing, c = w.carry, dip = Math.sin(Math.PI * c); for (let i = 0; i < 3; i++) { const swing = i === 2 ? (acc[HT + 2] - 0.04) * s : 0; acc[HT + i] += (h[i] + swing - acc[HT + i]) * c; }
+  acc[HIP + 1] -= 0.09 * dip; acc[CHEST] += 0.14 * dip; acc[HT + 1] -= 0.06 * dip; mem.goal.set(acc);
+}
+/* the feet of walk.js, in the frame of the body: [ahead, up, toes, heel lift, turn] */
+const step = new Float32Array(5);
+function footOf(mem, i, scale, zs) { const w = mem.walk, f = w.foot[i], dx = f.x - w.x, dz = f.z - w.z, c = Math.cos(w.h), n = Math.sin(w.h); step[0] = (c * dx + n * dz) / scale; step[1] = (f.y - w.y) / scale; step[2] = (c * dz - n * dx) / scale * zs; step[3] = f.heel; step[4] = wrap(f.h - w.h) * zs; return step; }
 
 /** Which key poses the physics asks for right now, into mem.goal (board frame). Returns the angle from the way of travel to the leading end of the board, as drawn. */
 function aim(mem, p, name, drawn) {
@@ -266,6 +297,7 @@ let mPhase = 0;
 const GRABS = { 10: ['T', 0.02, 1], 11: ['L', 0.0, -1], 12: ['L', 0.40, 0], 13: ['T', -0.40, 0] }; // indy, melon, nose, tail: which hand, where along the board, which edge
 function airGrab(id) { const g = GRABS[id] || GRABS[10], i = g[0] === 'L' ? HN : HT; acc[i + GRAB] = 1; acc[RAIL] = g[2]; acc[HIP + 1] -= 0.2; acc[CHEST + 1] = 0.36; acc[CHEST + 2] += g[2] >= 0 ? 0.08 : -0.02; const o = i === HN ? HT : HN; acc[o + 1] = 0.22; }
 
+const ride = new Float32Array(N);
 /** Move the body by dt. name: what the rider is doing (poseName in entities.js). drawn: the drift angle as drawn. p.id seeds small differences between people. */
 export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   const y = p.y + (p.air || 0), inAir = p.state === STATE.AIR, sliding = p.state === STATE.SLIDE, slideV = p.slideV || 0;
@@ -279,8 +311,10 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   mem.load *= Math.exp(-dt * 4.5); if (mem.load < 0.01) mem.load = 0;
   if (sliding || p.sit == null) mem.sit = p.sit; // it says nothing between slides, so the way out keeps the last one
   mem.thrown = Math.max(mem.thrown * Math.exp(-dt * 1.6), ease(2.5, 7, Math.abs(p.shV || 0))); // a built-up release: the shoulders whipped round
-  name = followThrough(mem, p, name, dt);
-  const eff = aim(mem, p, name, drawn), q = mem.q, v = mem.v, goal = mem.goal;
+  const walk = mem.walk && mem.walk.active ? mem.walk : null, foot = walk ? ease(0, 1, walk.on) : 0; mem.onFoot = foot;
+  if (foot < 1) name = followThrough(mem, p, name, dt); else mem.phase = 0;
+  const eff = foot < 1 ? aim(mem, p, name, drawn) : stanceOf(p); if (foot > 0) { if (foot < 1) ride.set(mem.goal); acc.fill(0); total = 0; onFoot(mem, p, dt); if (foot < 1) for (let i = 0; i < N; i++) mem.goal[i] = ride[i] + (acc[i] - ride[i]) * foot; } else mem.move = '';
+  const q = mem.q, v = mem.v, goal = mem.goal;
   if (mem.fresh) { q.set(goal); mem.y = y; mem.speed = p.speed; mem.lean = p.lean || 0; mem.look = q[CYAW]; mem.stance = stanceOf(p); mem.slideV = slideV; mem.sliding = sliding; mem.air = inAir; }
   if (mem.stance !== stanceOf(p)) { mem.stance = stanceOf(p); q.set(goal); v.fill(0); } // changed in the menu: no passing through the board
 
@@ -289,6 +323,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (mem.air && !inAir) mem.dipV += 1.8; // landing
   const stop = dt > 0 ? (Math.abs(slideV) - Math.abs(mem.slideV)) / dt : 0; // a spin being caught: the shoulders brake it and swing the other way
   const caught = clamp(-stop / 90, 0, 1) * (mem.slideV < 0 ? -1 : 1) * (Math.abs(mem.slideV) > 1.5 ? 1 : 0);
+  if (foot > 0 && !mem.fresh) { mem.air = false; }
   mem.brake += (caught - mem.brake) * (1 - Math.exp(-dt * (Math.abs(caught) > Math.abs(mem.brake) ? 40 : 7)));
   mem.y = y; mem.vy = mem.fresh ? 0 : vy; mem.speed = p.speed; mem.slideV = slideV; mem.sliding = sliding; mem.air = inAir;
 
@@ -304,18 +339,19 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (p.fakie) twist = -twist;
   const armGoal = clamp(-rate * 0.06, -0.6, 0.6) * ease(2, 6, Math.abs(rate)); // only a real throw swings the arms
 
-  const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps, pushing = name === 'push';
+  const steps = Math.max(1, Math.ceil(dt * (mem.coarse ? 40 : 90))), h = dt / steps, pushing = name === 'push';
   for (let n = 0; n < steps; n++) {
     for (let i = 0; i < N; i++) { v[i] += ((goal[i] - q[i]) * STIFF[i] - v[i] * DAMP[i]) * h; q[i] += v[i] * h; }
     if (p.dab > 0) for (let i = HN; i < RAIL; i++) q[i] += (goal[i] - q[i]) * Math.min(1, h * 30); // a hand put out to save a fall is quick
     mem.twistV += ((twist - mem.twist) * 260 - mem.twistV * 26) * h; mem.twist += mem.twistV * h;
     mem.armV += ((armGoal - mem.arm) * 90 - mem.armV * 9) * h; mem.arm += mem.armV * h;
     mem.leanV += (((p.lean || 0) - mem.lean) * 95 - mem.leanV * 11) * h; mem.lean += mem.leanV * h;
-    mem.dipV += (clamp(lift, -40, 40) * 0.95 - mem.dip * 45 - mem.dipV * 9) * h; mem.dip = clamp(mem.dip + mem.dipV * h, -0.12, 0.34); // the knees take the road's ups and downs, so the hips and head hardly do
+    mem.dipV += (clamp(lift, -40, 40) * 0.95 * (1 - foot) - mem.dip * 45 - mem.dipV * 9) * h; mem.dip = clamp(mem.dip + mem.dipV * h, -0.12, 0.34); // the knees take the road's ups and downs, so the hips and head hardly do
     mem.surgeV += (clamp(gain, -12, 12) * 0.9 - mem.surge * 110 - mem.surgeV * 13) * h; mem.surge = clamp(mem.surge + mem.surgeV * h, -0.16, 0.16);
   }
   mem.still = mem.fresh || mem.stance !== mem.was; mem.was = mem.stance; mem.dt = dt; mem.rate += (rate - mem.rate) * (1 - Math.exp(-dt * 16)); mem.fresh = false; // arms fly out over a few frames, not in one
   if (pushing || name === 'manual') for (const i of [FN, FT]) if (goal[i + ON] > 0.99 && q[i + ON] > 0.9) { q[i] = q[i] + (goal[i] - q[i]) * Math.min(1, dt * 14); }
+  if (foot > 0) for (let i = 0; i < 2; i++) { const s = footOf(mem, i, mem.scale || 1, -stanceOf(p)), b = i ? FT : FN; for (let k = 0; k < 5; k++) q[b + k] += (s[k] - q[b + k]) * foot; q[b + ON] *= 1 - foot; if (foot === 1) for (let k = 0; k < 7; k++) v[b + k] = 0; } // straight from the steps: a foot on the ground does not lag
   solve(mem, p, name, drawn);
   return mem;
 }
@@ -366,14 +402,14 @@ function steadyArms(mem, stance, quick, tx, ty, tz, gx, gy, gz) {
 
 /** Channels -> joints. The feet are placed first, on the board; the hips come down until both legs reach; hands on the road or the rail pull the chest after them. */
 function solve(mem, p, name, drawn) {
-  const q = mem.q, j = mem.j, zs = -stanceOf(p), lead = p.fakie ? -1 : 1; // toes point to z * zs
-  const pitch = mem.pitch, cp = Math.cos(pitch), sp = Math.sin(pitch), live = name !== 'bail';
+  const q = mem.q, j = mem.j, zs = -stanceOf(p), lead = p.fakie && !mem.onFoot ? -1 : 1; // toes point to z * zs
+  const pitch = mem.pitch * (1 - mem.onFoot), cp = Math.cos(pitch), sp = Math.sin(pitch), live = name !== 'bail';
   const foot = (i, ank, toe) => {
     const on = clamp(q[i + ON], 0, 1), x = q[i], yaw = q[i + YAW], heel = Math.max(0, q[i + HEEL]);
     let u = Math.max(0, q[i + 1]) + ANKLE; const bx = x * cp, by = u + x * sp; // on a tipped board the foot goes up with the deck
     const X = x + (bx - x) * on, U = u + (by - u) * on, cx = Math.cos(yaw), ct = Math.sin(yaw) * zs;
     const fwd = heel * 0.35; // the ball of the foot stays put when the heel comes up
-    P(j, ank, X + cx * fwd - cx * 0.05, U + heel, q[i + 2] * zs + ct * fwd - ct * 0.05); P(j, toe, X + cx * 0.13, U - 0.045, q[i + 2] * zs + ct * 0.13);
+    P(j, ank, X + cx * fwd - cx * 0.05, U + heel, q[i + 2] * zs + ct * fwd - ct * 0.05); P(j, toe, X + cx * 0.13, U - 0.045 + Math.max(0, -q[i + HEEL]) * 1.6 * (1 - on), q[i + 2] * zs + ct * 0.13);
   };
   foot(FN, J.ANKN, J.TOEN); foot(FT, J.ANKT, J.TOET);
 
@@ -397,7 +433,7 @@ function solve(mem, p, name, drawn) {
   for (let n = 0; n < 2; n++) {
     const s = n ? 1 - first : first, i = s ? HT : HN, sg = s ? -1 : 1, out = (q[i] + BONE.shoulder) * (1 + 0.25 * fling) * sg, f = q[i + 2], O = out * tc + f * ts, F = f * tc - out * ts, w = p.wobble ? Math.sin(mem.clock * 13 + s * 2.6 + (p.id | 0)) * 0.22 * p.wobble : 0;
     let x = cx + ox * O + fx * F, u = cu + q[i + 1] + 0.2 * fling + w, z = cz + oz * O + fz * F;
-    const tuckd = ease(0.06, 0.34, -q[i + 2]) * (1 - Math.max(q[i + GROUND], q[i + GRAB])); // a hand that goes behind stays on the small of the back, however far up the back has come
+    const tuckd = (1 - mem.onFoot) * ease(0.06, 0.34, -q[i + 2]) * (1 - Math.max(q[i + GROUND], q[i + GRAB])); // a hand that goes behind stays on the small of the back, however far up the back has come
     if (tuckd > 0.01) {
       const X = (cx - hx) / BONE.spine, Y = (cu - hu) / BONE.spine, Z = (cz - hz) / BONE.spine, d = fx * X + fz * Z, l = Math.sqrt(Math.max(0.05, 1 - d * d)), side = 0.07 * sg;
       x += (hx + X * 0.13 - (fx - d * X) / l * 0.14 + ox * side - x) * tuckd; u += (hu + Y * 0.13 + d * Y / l * 0.14 - u) * tuckd; z += (hz + Z * 0.13 - (fz - d * Z) / l * 0.14 + oz * side - z) * tuckd;
@@ -438,6 +474,6 @@ function solve(mem, p, name, drawn) {
   }
   tameArms(j, stanceOf(p)); steadyArms(mem, stanceOf(p), p.dab > 0 || p.state === STATE.BAIL, tx, ty, tz, gx, gy, gz);
   // the eyes stay on the road: toward the way of travel, as far as the neck allows
-  const travel = live ? Math.atan2(-Math.sin(drawn), Math.cos(drawn)) + (lead < 0 ? Math.PI : 0) : 0, chestTo = Math.atan2(fz, fx);
-  mem.face = chestTo + clamp(wrap(travel - chestTo), -1.35, 1.35);
+  const travel = live && !mem.onFoot ? Math.atan2(-Math.sin(drawn), Math.cos(drawn)) + (lead < 0 ? Math.PI : 0) : 0, chestTo = Math.atan2(fz, fx), look = q[LOOK] * zs;
+  mem.face = chestTo + clamp(wrap(travel + look - chestTo), -1.35, 1.35);
 }
