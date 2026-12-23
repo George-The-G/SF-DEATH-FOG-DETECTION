@@ -147,7 +147,7 @@ export const CITY_B = `precision highp float; precision highp sampler3D; varying
 /* the ray march. commonU, rayHead and rayTail are fog2.js's: the same camera, depth, jitter and 1-in-16 set-up */
 export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
   uniform sampler3D uVolA, uVolB; uniform sampler2D uDeckW, uDeckN, uHiT, uWind;
-  uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS; uniform vec2 uNoff; uniform vec3 uHaze; float phS = 0., phM = 0., day_ = 0.;
+  uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS; uniform vec2 uNoff; uniform vec3 uHaze, uHazeLo; float phS = 0., phM = 0., day_ = 0.;
 #ifdef MRT
   layout(location = 1) out highp vec4 pc_depth;
 #endif
@@ -176,6 +176,10 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
     return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
+  float hazePath(float y, float dy, float t){ // metres of the haze of the lowest 1500 m on the first t metres of a ray
+    float H = 1500. * uEX, y1 = max(y + dy * t, 0.); y = max(y, 0.);
+    return max(abs(dy) > .002 ? (exp(-y1 / H) - exp(-y / H)) / -dy * H : t * exp(-y / H), 0.);
+  }
   void main(){
 #ifdef MRT
     pc_depth = vec4(1., 0., 0., 1.);
@@ -196,10 +200,10 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH < 1e8) {
         float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6));
         float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
-        LH = mix(LH, uHaze, 1. - exp(-tH / 60000.));
+        LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
       } else tH = 1e9;
     }
-    vec3 hz = uHaze * mix(1., .72, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
+    vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
     if (low) for (int i = 0; i < 48; i++) {
       if (i >= uSteps) break;
@@ -224,19 +228,19 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
         vec3 sA = va <= 1. ? texture(uVolA, vec3(g, va)).rgb : vec3(0., 1., 1.), sB = uMixT > .001 ? (vb <= 1. ? texture(uVolB, vec3(g, vb)).rgb : vec3(0., 1., 1.)) : sA;
         v = mix(sA, sB, uMixT);
         float zt = dk.a + 40. + nz * 55., ed = clamp(1. + nz * 1.1, .1, 2.);
-        float dc = v.r * uSig * uEX * dk.g * ed * (1. - smoothstep(-70., 20., z - zt)), tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
-        d = mix(d, dc, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, tu, wc);
+        float df = v.r * uSig * uEX * dk.g * ed, dc = df * (1. - smoothstep(-70., 20., z - zt)), tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
+        d = mix(d, dc, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, min(tu, df * max(zt - 25. - z, 0.)), wc); // the bumps take water off the top: what is above is counted from there
       }
       d *= uDens3; if (d < 1e-6) continue;
       float a = 1. - exp(-d / uEX * dt);
       vec3 L = lightIn(tAb * uDens3, tot * uDens3, mix(1., dk.b, uShadow), .5 + .5 * rd.y, wc);
-      L = mix(L, hz, 1. - exp(-t / 70000.));
+      L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, t) / 70000.));
       C += T * a * L; WD += T * a * t; T *= 1. - a;
       if (T < .015) break;
     }
     if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
     if (tScene < 1e8) { // the haze of the lowest 1500 m between the eye and what lies behind the cloud: far land and sea sink into the horizon
-      float H = 1500. * uEX, y1 = max(ro.y + rd.y * tScene, 0.), k = abs(rd.y) > .002 ? (exp(-y1 / H) - exp(-ro.y / H)) / -rd.y * H : tScene * exp(-ro.y / H), ah = 1. - exp(-max(k, 0.) / 52000.);
+      float ah = 1. - exp(-hazePath(ro.y, rd.y, tScene) / 52000.);
       ah = max(ah, smoothstep(50000., 61000., length(ro.xz + rd.xz * tScene - uDeckRW.xy - .5 * uDeckRW.zw))); // and the edge of the terrain with them
       C += T * ah * hz; T *= 1. - ah;
     }
@@ -259,7 +263,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
   const unpackS = quad(UNPACK, UU), deckS = quad(DECK, DU), shadeS = quad(SHADE, SU);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
   let rt = null;
   const opt = (type) => ({ depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type, format: THREE.RGBAFormat, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: false });

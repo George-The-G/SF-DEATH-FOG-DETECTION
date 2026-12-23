@@ -790,7 +790,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uSun.value.set(...L.sunDir); U.uSunCol.value.set(...L.sunCol); U.uSunI.value = (Math.max(L.sunDir[1], 0) > 0 ? 1.1 : 0) * P.sun;
     U.uMoon.value.set(...L.moonDir); U.uMoonCol.value.set(.35, .42, .6).multiplyScalar(.28 * L.illum * P.night);
     const film = (x) => (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14); // the sky dome's own tone curve (sky.js), so far haze meets the drawn horizon without a line
-    U.uHaze.value.set(...L.hor.map((h) => Math.min(1, film(Math.max(h, 0) * (L.expo || 1)))));
+    for (const [u, k] of [[U.uHaze, 1], [U.uHazeLo, .55]]) if (u) u.value.set(...L.hor.map((h) => Math.min(1, film(Math.max(h, 0) * k * (L.expo || 1)))));
     U.uCity.value = Math.min(1, Math.max(0, (-L.sunEl - 4) / 10));
     lightSig = [U.uAmb.value.toArray(), U.uSun.value.toArray(), U.uSunCol.value.toArray(), U.uSunI.value, U.uMoon.value.toArray(), U.uMoonCol.value.toArray(), U.uCity.value].join();
   }

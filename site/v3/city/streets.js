@@ -19,6 +19,7 @@ const wetGLSL = `
 /* toward: move a point this many metres along the view ray, in depth only */
 const viewGLSL = `
   uniform float uPx;
+  float reach(float w){ return min(w, 9000.); } // seen from very far the steps would add up to more than the depth of the fog, and streets would show through it
   vec4 toward(vec4 p, float m){ p.z += projectionMatrix[3].z * m / max(p.w, 1.); return p; }`;
 const VERT = `
   attribute vec2 aOff; attribute vec3 aCol; attribute vec4 aInfo;   // sideways (half units), wetness columns A, B and mix, then: half width cm, tile, least pixels x 10, bits (1 district, 2 round end, 8.. order)
@@ -31,7 +32,7 @@ const VERT = `
     float w = (projectionMatrix * viewMatrix * vec4(position, 1.)).w, hw = aInfo.x * .01, wide = max(hw, uPx * w * aInfo.z * .1);
     vAcross = mod(floor(bits / 2.), 2.) > .5 ? 0. : float(gl_VertexID & 1) * 2. - 1.; vWet = street(aCol);
     gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(aOff.x, 0., aOff.y) * 2. * wide, 1.);
-    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (wide - hw) + order * (.05 + .0004 * w));
+    gl_Position = toward(gl_Position, .3 + .003 * reach(w) + .5 * (wide - hw) + order * (.05 + .0004 * reach(w)));
   }`;
 const RAMPS = `
   vec3 sunramp(float v){ float t = clamp(v / 90., 0., 1.);
@@ -57,7 +58,7 @@ const LINE_VERT = `
     float wide = max(aRun.x * ${LINE.toFixed(2)}, uPx * w * (${PX_LINE.toFixed(1)} + 1. * on));
     vAcross = float(gl_VertexID & 1) * 2. - 1.; vArc = aRun.z; vBits = aRun.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(aOff.x, 0., aOff.y) * 2. * wide, 1.);
-    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (max(aRun.x, uPx * w * ${PX_RUN.toFixed(1)}) - aRun.x) + 24. * (.05 + .0004 * w)); // as its street, and a step above the highest order
+    gl_Position = toward(gl_Position, .3 + .003 * reach(w) + .5 * (max(aRun.x, uPx * w * ${PX_RUN.toFixed(1)}) - aRun.x) + 24. * (.05 + .0004 * reach(w))); // as its street, and a step above the highest order
   }`;
 const LINE_FRAG = `
   precision highp float;
