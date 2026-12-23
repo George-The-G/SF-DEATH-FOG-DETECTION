@@ -26,7 +26,7 @@ const newState = () => ({
   yaw: 0, along: 0,         // along: signed speed the way it points (negative = reversing)
   steer: 0, braking: false, boosting: false, meter: false,
   ...driftState(),          // slide, charge, chargeLvl, burst, driftPts: same meaning as on the skater
-  wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, yawV: 0, airT: 0, missT: 0, carT: 0,
+  wetness: 0, gvy: 0, btn: 0, hasDoors: 0, toldState: STATE.STOPPED, toldBoost: false, yawV: 0, airT: 0, missT: 0, carT: 0,
 });
 
 /** createVehicle(world, 'bus' | 'car'): called through createBody. */
