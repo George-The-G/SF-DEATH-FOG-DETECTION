@@ -3,7 +3,7 @@
 "chapters": [
 {"id": "start", "name": "Start", "steps": [
   {"title": "How the fog is made", "big": true, "live": "run",
-   "text": "This is San Francisco on the night of 9 October 2026, computed by the code that runs the beta map. Scroll to take it apart: the ground, the wind, the satellite, the fog, the wet streets.",
+   "text": "This is San Francisco on the night of 9 October 2026, computed by the code that runs the fog map. Scroll to take it apart: the ground, the wind, the satellite, the fog, the wet streets.",
    "view": [258, 23, 21, -1, 0], "show": {"fog": "night", "play": true, "hour": 7.6}, "marks": ["gate", "twin", "ocean", "bay"]},
   {"title": "Three places do the work",
    "text": "The slow part, wind, is simulated once. Everything that changes with the weather is rebuilt every {S.build_min} minutes. Your browser only draws.",
@@ -73,7 +73,7 @@
 
 {"id": "satellite", "name": "Satellite", "steps": [
   {"title": "Look down from 36,000 km",
-   "text": "GOES-18 photographs the coast all day and night. Beta reads one picture every {O.STEP_MIN} minutes for the last {O.DENSE_H} hours, and one an hour back to {O.HOURLY_H}. The box is {S.sky_km} km wide.",
+   "text": "GOES-18 photographs the coast all day and night. The map reads one picture every {O.STEP_MIN} minutes for the last {O.DENSE_H} hours, and one an hour back to {O.HOURLY_H}. The box is {S.sky_km} km wide.",
    "view": [205, 48, 120, 3, 6], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hour": 4, "scan": 1, "hours": 1}, "marks": ["city"]},
   {"title": "Turn brightness into water",
    "text": "By day, thicker cloud is whiter. At night there is no light, so two heat bands are compared: small droplets look colder in one than in the other. Both give the same thing, the water in the cloud, on a {O.CELL} m grid. High cloud is kept apart.",
@@ -130,7 +130,7 @@
    "text": "Seen from above, the drawn clouds and the satellite picture of that minute agree with a correlation of 0.95. The picture was the input, so this tests the drawing, not the forecast.",
    "view": [180, 80, 118, 2, 4], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "hour": 5}, "picture": ["satellite_check", "8 August 2026, 10:30. The satellite and the drawn sky."], "live": "score"}
  ],
- "settings": [["F.WAKE_KM", "km", "How far the city's mark lasts downwind"], ["F.TAPER_CELLS", "cells", "Width of the join between city and wide field"], ["F.DEPTH_MIN_M", "m", "Least depth that holds the water"], ["C.BETA.sky", "", "One sky switched on in beta"], ["S.yes_at", "", "Cloud share that counts as a yes when scoring"]],
+ "settings": [["F.WAKE_KM", "km", "How far the city's mark lasts downwind"], ["F.TAPER_CELLS", "cells", "Width of the join between city and wide field"], ["F.DEPTH_MIN_M", "m", "Least depth that holds the water"], ["C.BETA.sky", "", "One sky switched on"], ["S.yes_at", "", "Cloud share that counts as a yes when scoring"]],
  "files": ["microclimate/live/skyfield.py", "site/v3/skydeck.js", "microclimate/live/cloud_score.py", "docs/fog/one-sky.md"], "credits": ["three", "webgl", "jsd", "goes"]},
 
 {"id": "limits", "name": "Limits", "steps": [
@@ -145,7 +145,7 @@
    "view": [255, 27, 48, 2, 0], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "play": true}}
  ]}
 ],
-"example": "Example nights run through beta's own code. They leave out two things a live run has: the station fit and the combined fog top.",
+"example": "Example nights run through the map's own code. They leave out two things a live run has: the station fit and the combined fog top.",
 "places": {
   "gate": [37.8199, -122.4783, 230, "Golden Gate"], "twin": [37.7525, -122.4476, 282, "Twin Peaks"], "ocean": [37.7600, -122.5150, 10, "Ocean Beach"], "bay": [37.8010, -122.3650, 10, "The Bay"],
   "sutro": [37.7585, -122.4560, 278, "Mount Sutro"], "davidson": [37.7383, -122.4545, 283, "Mount Davidson"], "headlands": [37.8290, -122.4990, 280, "Marin Headlands"], "downtown": [37.7930, -122.3990, 230, "Downtown"],
