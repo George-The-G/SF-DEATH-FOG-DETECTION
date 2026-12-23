@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-23 11:00 UTC, at a362ab6
+Last verified: 2026-12-23 13:10 UTC, at fbf813d
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -20,7 +20,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Blocking | landed | tests |
 | Eight modes: hill run, race, group run, free skate, crazy bus, bus line, film car, bumper car | landed | scripted players; the first six with a finish reach it |
 | Menu, touch controls, drift lesson, ranks, goals, sound and music | landed | headless browser; sound has not been listened to by a person |
-| Multiplayer relay, client and run checking | landed, off unless the page is opened with `?online=` | 60 scripted players in a container |
+| Multiplayer relay, client and run checking | live, with an "Online" switch under Pause that starts off (PRs 125, 131, 132, 134, 135) | 20 scripted players on Cloudflare for 4 minutes: nobody dropped, all finished runs confirmed |
 | Gravity check: a level fails the tests if it ends high or momentum runs out | landed | tests |
 | Open world: own skater, modes as activities, stars, bus back up | landed | tests, scripted browser run at phone and desktop size |
 | Game inside the weather app: living city from above, six runs as levels, zoom to the street and back | landed, [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy) | headless browser at phone and desktop size |
@@ -51,9 +51,9 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Publishing in one step, with a check and an undo: [RELEASE.md](../runbooks/RELEASE.md) | in use (PR 128) | the second release |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-Everything above is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129, version 54792fb7b1). Online play is there but switched off.
+Everything above is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136, version 1d550ee14d).
 
-Checked for this update: of 443 tests (game and viewer), 412 pass, none fail and 31 are skipped in a cloud container.
+Checked for this update: of 453 tests (game and viewer), 422 pass, none fail and 31 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -69,9 +69,9 @@ Checked for this update: of 443 tests (game and viewer), 412 pass, none fail and
 
 George plays the City test page on his phone, and what he says drives this list. A new version of that page reloads it for whoever has it open, and George said to update it whenever it helps.
 
-**Online play on Cloudflare.** PR 125 holds the relay, the "Online" switch under Pause and its own publishing step. George agreed to two Workers on the free plan. Next come the merge, a load test on Cloudflare, and a release of its own. Thread "Build multiplayer for the Pi".
+**Online play, first real riders.** It is live, and no iPhone or real browser has been tried against the Cloudflare server. George's first ride online decides what gets fixed. Thread "Build multiplayer for the Pi".
 
-**Clouds that look real.** No visible repeats, and one sky from the wide clouds to the city's fog, led by the simulated wind. It gets its own release and must not hold up the game. Thread "Make the clouds look real".
+**Clouds that look real.** No visible repeats, and one sky from the wide clouds to the city's fog, led by the simulated wind. PR 133 is being fixed after review; it is not on the live site or the beta page. It gets its own release and must not hold up the game. Thread "Make the clouds look real".
 
 **The look of the map.** Moving the live map toward video game quality by improving what the app has. Thread "Make the live map look like a game".
 
@@ -81,7 +81,7 @@ George plays the City test page on his phone, and what he says drives this list.
 2. **Gear:** wheels and boards that change the ride, in place of the two sliders.
 3. **More life in the world:** activities beyond the six runs, if George wants them.
 4. **Gaps in the brief:** film and ride with real players, and a traffic setting.
-5. **Online play** with real phones, once the Cloudflare load test passes.
+5. **Online play:** fix what real phones show, film other players, and room for more than 20.
 
 Later: players from outside the home network, looks for the rest of the city, racing your own saved ride, checked leaderboards.
 
@@ -100,7 +100,7 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
 | Approval of each release | Merging into `v3-dev` puts it live |
 | Whether there should be activities beyond the six runs | What to build next in the world |
-| Approval to merge PR 125 | Online play. Nothing goes on the Pi |
+| A minute online on his iPhone | Safari has never been tried with the server |
 
 Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.
 
@@ -110,6 +110,6 @@ Outside the game: PR 25, building detail data for the weather app, has been open
 - **Feel.** Only George's rides can judge it; scripted riders only show that it works.
 - **The Pi** runs George's Home Assistant. The relay must not go on it. The installer now only looks unless told to install, and stops on Home Assistant OS (PR 109).
 - **Rank limits** in `modes/run.js` only roughly fit the new physics.
-- **Cloudflare's memory limit** of 128 MB is close to the 100 MB peak measured locally.
+- **Cloudflare's free plan.** Memory held with 20 scripted players, but the exact use cannot be read. A busy day can use up the plan.
 - **Two kinds of bus** on one map, real and simulated, may confuse people.
 - **Usage limit.** It stalled all work from 16:39 to 17:36 UTC on 2026-12-22.
