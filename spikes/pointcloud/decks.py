@@ -158,6 +158,46 @@ def walls(W):
     return P
 
 
+SLAB = 1.8        # from the road down to where a building may reach: the deck is 1.4 m thick
+
+
+def trim(n, h, depth=0):
+    """A roof piece n and the deck points over it, as (u, v in cells, highest allowed roof): cuts away exactly what stands in the road and lowers that part."""
+    if n["t"] == 0 or not len(h): return n
+    a0, a1, b0, b1 = n["r"]; top = n["a"] + max(0, n["b"]); h = h[(h[:, 0] > a0 - 2) & (h[:, 0] < a1 + 2) & (h[:, 1] > b0 - 2) & (h[:, 1] < b1 + 2) & (h[:, 2] < top)]
+    if not len(h): return n
+    lo, hi = np.floor(h[:, :2].min(0) - 2), np.ceil(h[:, :2].max(0) + 2); size = max(1, (a1 - a0) * (b1 - b0))
+    ways = [(gain, x, int(p)) for gain, x, p in (((lo[0] - a0) * (b1 - b0), 0, lo[0]), ((a1 - hi[0]) * (b1 - b0), 0, hi[0]), ((lo[1] - b0) * (a1 - a0), 1, lo[1]), ((b1 - hi[1]) * (a1 - a0), 1, hi[1])) if (a0 + 1 < p < a1 - 1 if x == 0 else b0 + 1 < p < b1 - 1)]
+    if not ways and depth < 7 and len(h) * 4 < .6 * size and max(a1 - a0, b1 - b0) > 16: x = int(b1 - b0 > a1 - a0); ways = [(1, x, (b0 + b1) // 2 if x else (a0 + a1) // 2)]    # a road across a corner: halve and look again
+    if not ways:
+        flat = float(np.floor((h[:, 2].min()) * 10) / 10); return {"r": n["r"], "t": 1 if flat >= 2.5 else 0, "a": flat, "b": 0}
+    _, x, p = max(ways); keep = n["t"] == 1 or (n["t"] == 2 and x == 0) or (n["t"] == 3 and x == 1); part = {"t": n["t"], "a": n["a"], "b": n["b"]} if keep else {"t": 1, "a": round(n["a"] + max(0, n["b"]) / 2, 1), "b": 0}
+    return {"r": n["r"], "x": x, "p": p, "k": [trim({**part, "r": r}, h, depth + 1) for r in (((a0, p, b0, b1), (p, a1, b0, b1)) if x == 0 else ((a0, a1, b0, p), (a0, a1, p, b1)))]}
+
+
+def clear(trees, P, tree):
+    """No building stands in a road deck: the last word after fitting, whatever the points said. P: points all over the decks, tree: cKDTree of them."""
+    from fit import S
+    def walk(n, h): return {**n, "k": [walk(k, h) for k in n["k"]]} if "k" in n else trim(n, h)
+    out = []
+    for t in trees:
+        n = np.array(t["n"]) * S; c, s = np.cos(t["ang"]), np.sin(t["ang"]); m = np.array(t["lo"]) + n / 2; k = tree.query_ball_point((m[0] * c - m[1] * s, m[0] * s + m[1] * c), np.hypot(*n) / 2 + 2)
+        if k: q = P[k]; h = np.column_stack([(q[:, 0] * c + q[:, 1] * s - t["lo"][0]) / S, (-q[:, 0] * s + q[:, 1] * c - t["lo"][1]) / S, q[:, 2] - SLAB - t["base"]]); t = {**t, "tree": walk(t["tree"], h)}
+        out.append(t)
+    return out
+
+
+def touching(rows, P, tree):
+    """Which buildings still reach into a deck: rows as pack.pieces() gives them."""
+    bad = {}
+    for x, y, an, w, d, base, a, b, t, i in rows:
+        k = tree.query_ball_point((x, y), np.hypot(w, d) / 2)
+        if not k: continue
+        q = P[k]; c, s = np.cos(an), np.sin(an); u, v = (q[:, 0] - x) * c + (q[:, 1] - y) * s, -(q[:, 0] - x) * s + (q[:, 1] - y) * c; n = int(((np.abs(u) < w / 2) & (np.abs(v) < d / 2) & (base + a + max(0, b) > q[:, 2] - 1.4)).sum())
+        if n: bad[int(i)] = bad.get(int(i), 0) + n
+    return bad
+
+
 def whole():
     from concurrent.futures import ProcessPoolExecutor
     from download import squares

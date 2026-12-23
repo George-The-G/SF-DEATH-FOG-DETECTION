@@ -18,10 +18,11 @@ from scipy.spatial import cKDTree
 from city import OUT, PRICE
 from common import RAW, X0, Y0
 from download import SQ
-from decks import inside
+from decks import clear, inside, touching
 from export import WIDTH
-from pack import at_price, pack
+from pack import at_price, pack, pieces
 
+FOOT = ("footway", "path", "cycleway", "steps", "pedestrian")
 FAR = 40  # bytes are dear: about one piece per building
 HERE = Path(__file__).resolve().parent
 z = lambda b: base64.b64encode(gzip.compress(b, 9, mtime=0)).decode()
@@ -72,9 +73,10 @@ def extras(marks):
 
 
 def main(run, to, marks):
-    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
+    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; road = np.concatenate([inside(np.array(w["s"])) for w in decks if w["kind"] not in FOOT]) if decks else np.zeros((0, 3)); road = (road, cKDTree(road[:, :2])) if len(road) else None; before, after = {}, {}; far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
+        if road: before |= touching(pieces(T), *road); T, F = clear(T, *road), clear(F, *road); after |= touching(pieces(T), *road) | touching(pieces(F), *road)
         t = np.array(d["trees"]).reshape(-1, 5)
         if len(t) and deck: k = deck[0].query(t[:, :2]); t = t[~((k[0] < 2.5) & (t[:, 2] + t[:, 3] > deck[1][k[1]] - 1))]   # nothing grows on a freeway
         tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
@@ -86,9 +88,9 @@ def main(run, to, marks):
     for k, v in blocks.items(): (to / "s" / f"{k}.json").write_text(json.dumps(v, separators=(",", ":")))  # nine squares in a file, so that there are few files to publish
     ter = np.load(RAW.parent / "grids" / "terrain_20m.npy")[::2, ::2]; g = np.round(ter * 10).clip(-300, 32000).astype("<i2")
     blob = b"".join(p for *_, p in far); side = max(g.shape) * 40; assert side == 5 * len(green)
-    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot, "decks": [[int(w["kind"] in ("footway", "path", "cycleway", "steps", "pedestrian")), w["s"], w["lanes"], int(w["both"])] for w in decks], "flags": flags}
+    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot, "decks": [[int(w["kind"] in FOOT), w["s"], w["lanes"], int(w["both"])] for w in decks], "flags": flags}
     (to / "city.json").write_text(json.dumps(head, separators=(",", ":"))); (to / "index.html").write_bytes((HERE / "city.html").read_bytes())
-    print(len(blocks), "files,", len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
+    print("buildings that touch a road deck:", len(before), "before trimming,", len(after), "after", after); print(len(blocks), "files,", len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
 
 
 main(sys.argv[1], Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else sys.argv[1])
