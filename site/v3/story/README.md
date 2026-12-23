@@ -1,6 +1,6 @@
 # How the fog is made (3D story page)
 
-Purpose: a visitor's walk through the beta pipeline on a 3D model of the city. Opened from the (i) window on beta, address `/v3/story/`.
+Purpose: a visitor's walk through the fog pipeline on a 3D model of the city. Opened from the (i) window, address `/v3/story/`.
 It stands on its own: nothing in the live build, the release or the tests uses this folder, so a fault here cannot stop an update. If the model or a file is missing, the page shows its text.
 
 | To change | Edit | Then |
@@ -13,5 +13,5 @@ It stands on its own: nothing in the live build, the release or the tests uses t
 
 - `story.js` page, controls, labels. `charts.js` drawings beside the text. `model.js` the 3D scene. They hold no pipeline numbers.
 - A step's `show`: `build vox wind speed dir cell lattice pins fog (night, low, bands, steer, amount, base) hour play reach sky scan top base cut streets`. Its `view`: bearing, height angle, distance, x, z, y in km.
-- Terrain, buildings, fonts and colours come from the app (`../data/`, `../ui/`). Latest-run lines are read from `../live_beta/` in the browser and stay hidden when missing.
+- Terrain, buildings, fonts and colours come from the app (`../data/`, `../ui/`). Latest-run lines are read from `../live/` in the browser and stay hidden when missing.
 - `?no3d` shows the page without the model.

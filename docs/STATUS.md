@@ -2,14 +2,14 @@
 
 Purpose: Single source of truth for current deployment state, recently completed work, and open engineering items.
 Status: current
-Last verified: 2026-12-23 (one sky, H3); rest 2026-11-18
+Last verified: 2026-12-23 (one sky, H2, H3); rest 2026-11-18
 
 ---
 
 ## 1. What Is Live Today
 
 - **Public v2 Status Page (`/`):** Running on a 10-minute schedule from `main`, storing state on the `data` branch.
-- **Public v3 3D Viewer (`/v3/`):** Rebuilt every 30 minutes (`7,37 * * * *`) using code copied from `v3-dev` with `--promoted` layers (`DEATHFOG_LIVE_PROMOTE=true`).
+- **Public v3 3D Viewer (`/v3/`):** Rebuilt every 30 minutes (`7,37 * * * *`) using code copied from `v3-dev` with `--promoted` layers (`DEATHFOG_LIVE_PROMOTE=true`). Since 2026-12-23 (George's approval) `config.PROMOTED` contains `FOG_SET`: the clouds below (guides 01 to 09, 13 and One sky) are on the public page too. Undo: take `**FOG_SET` out of `PROMOTED`, nothing else.
 - **Beta v3 3D Viewer (`/v3/?beta=1`):** Runs alongside the public build using the full `microclimate.live.config.BETA` stack:
   - **Guides 01–04:** 4-band 3D fog tracer (`live_tracer3d.npz`, `kd=20, kdv=8`, 20m walls wind library) and 3D GPU ray-marched voxel fog (`fog3d_<fff>.png`, `site/v3/fog2.js`, `fog3dview.js`).
   - **Guide 05:** Cloud base / floor height model (`fogbase.py`, `fog_lid`, `fog_base_2d`, `tile_from_3d`).
@@ -28,7 +28,7 @@ Last verified: 2026-12-23 (one sky, H3); rest 2026-11-18
 ### A. Pipeline Discrepancies ([`docs/PIPELINE_DISCREPANCIES.md`](PIPELINE_DISCREPANCIES.md))
 Audited while building `pipeline.html`:
 - **H1 (FIXED on `v3-dev` 2026-11-18):** Merged `wind-cube-check` / `claude/project-thread-87g86t` solver fixes (`microclimate/wind.py` private Warp kernel cache, free-slip sea, fixed-pressure outlet) into `v3-dev`.
-- **H2 (Open — Guide 12 5m Street Wind):** Beta `live_static.npz` currently has `rel_wind = 1` everywhere because old `corr_bldg` was computed against the pre-walls 20m wind field. Full 5m refinement across directions was not run yet due to GPU cost and the need for inflow/nesting checks first (see [`docs/reports/REPORT-20261116T075144-8343.md`](reports/REPORT-20261116T075144-8343.md) and [`docs/sim/STREET5M_VALIDATION_2026-11-16.md`](sim/STREET5M_VALIDATION_2026-11-16.md)).
+- **H2 (Open — Guide 12 5m Street Wind; beta only):** The public page keeps the first tables' street wind with its 5 m correction (`PROMOTED["street_wind_refined"]`); its street wetness stays within 1.3 points (mean) of what it was. With the walls table's own street wind a foggy August run had 21 % instead of 27 % of the street hours wet, with a local wind about a third as strong (median). Beta `live_static.npz` currently has `rel_wind = 1` everywhere because old `corr_bldg` was computed against the pre-walls 20m wind field. Full 5m refinement across directions was not run yet due to GPU cost and the need for inflow/nesting checks first (see [`docs/reports/REPORT-20261116T075144-8343.md`](reports/REPORT-20261116T075144-8343.md) and [`docs/sim/STREET5M_VALIDATION_2026-11-16.md`](sim/STREET5M_VALIDATION_2026-11-16.md)).
 - **H3 (FIXED 2026-12-23):** on the walls tracer every street counted as fully fog-exposed (`TRACER_REF = 0.03`, median 0.27). `wetness.table_tracer_ref` now sets the reference per table so that the city's mean exposure stays 0.89 (0.312 on the walls table: 5th to 95th percentile of exposure 0.73 to 1.0 instead of 1.0 everywhere). The first table keeps 0.03, bit for bit.
 - **H4 (FIXED on `v3-dev` 2026-11-18):** Updated `microclimate.toml` to specify `eddy_diffusivity_m2s = 20.0` and `eddy_diffusivity_v_m2s = 8.0`.
 - **H5 (FIXED on `v3-dev` 2026-11-18):** `fog5` 2D tiles now apply the cloud floor/lid (`w3[0]` from `fogbase` + `lid_weight`), and `travel.smooth_blend` tapers into the hourly `amps` reference at window boundaries (`WINDOW_TAPER_FRAMES = 6`). Also fixed the macro cloud-top height decode (`GOES_TOP_MAX_M = 2040.0`) and downward ray intersection in `site/v3/macro.js` (see [`docs/fog/CLOUD_PIPELINE_FIX_PLAN.md`](fog/CLOUD_PIPELINE_FIX_PLAN.md)).

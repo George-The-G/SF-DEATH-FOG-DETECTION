@@ -30,11 +30,11 @@ class TestPromotedSettings(unittest.TestCase):
         C.PHYSICS, C.NUDGE_ANCHORS, C.CARRY_STATE, C.WIND_EAST = self.saved[2:]
 
     def test_exactly_the_approved_set(self):
-        """Sunlight, film, pavement, cloud base, fog-front speed, drizzle, in-place fog, station anchors, carried state, east street wind."""
-        self.assertEqual(C.PROMOTED, dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True))
+        """Sunlight, film, pavement, cloud base, fog-front speed, drizzle, in-place fog, station anchors, carried state, east street wind; the new clouds (George, 2026-12-23)."""
+        self.assertEqual(C.PROMOTED, dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, **C.FOG_SET, street_wind_refined=True))
         self.assertEqual(wetness.check_physics(C.PROMOTED["physics"]), frozenset({"sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"}))
-        self.assertEqual(build.settings(False, promoted=True), dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, top_fusion=False))
-        self.assertEqual(build.beta_label(build.settings(False, promoted=True)), "clear-sky sun (GOES sunlight), water film, pavement heat, cloud base, uniform fog-front speed, drizzle, in-place fog, station anchors, carried state, east wind (street wind only)")
+        self.assertEqual(build.settings(False, promoted=True), dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, top_fusion=True))
+        self.assertEqual(build.beta_label(build.settings(False, promoted=True)), "clear-sky sun (GOES sunlight), water film, pavement heat, cloud base, uniform fog-front speed, drizzle, in-place fog, station anchors, carried state, east wind (street wind only), fog top fusion")
 
     def test_east_wind_comes_only_from_the_promoted_set(self):
         """East street wind is promoted (2026-11-14, George): the promoted build states its own value, whatever the beta or the public switch say."""
@@ -48,13 +48,23 @@ class TestPromotedSettings(unittest.TestCase):
         C.BETA.update(wind_east=False)
         self.assertTrue(build.settings(False, promoted=True)["wind_east"])
 
+    def test_street_wind_stays_the_refined_one_on_the_public_page(self):
+        walls = dict(wind_ratio=np.array([0.2]), rel_wind=np.array([1.0]), wind_ratio_old_nowalls=np.array([0.9]), rel_wind_old_refined=np.array([0.5]), tracer=np.array([0.3]))
+        S, what = build._street_wind(walls, promoted=True)
+        self.assertEqual((S["wind_ratio"][0], S["rel_wind"][0], S["tracer"][0]), (0.9, 0.5, 0.3))   # the clouds' tracer is the walls table's
+        self.assertIn("5 m", what)
+        self.assertEqual(walls["wind_ratio"][0], 0.2)
+        self.assertIs(build._street_wind(walls, promoted=False)[0], walls)                          # beta and the plain build: the table as it is
+        first = dict(wind_ratio=np.array([0.9]), rel_wind=np.array([0.5]))
+        self.assertIs(build._street_wind(first, promoted=True)[0], first)
+
     def test_default_public_build_is_the_old_one(self):
         self.assertEqual(build.settings(False), dict(physics=(), nudge_anchors=False, carry_state=False, wind_east=False, top_fusion=False))
         self.assertEqual((C.PHYSICS, C.NUDGE_ANCHORS, C.CARRY_STATE), ((), False, False))
 
     def test_the_three_settings_never_mix(self):
         C.BETA.update(physics=("film",), nudge_anchors=False, carry_state=True, wind_east=True)  # the next beta stage: must not reach the promoted build
-        self.assertEqual(build.settings(False, promoted=True), dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, top_fusion=False))
+        self.assertEqual(build.settings(False, promoted=True), dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, top_fusion=True))
         C.PROMOTED.update(physics=("film",), carry_state=True)                            # and the other way round
         self.assertEqual(build.settings(True), dict(physics=("film",), nudge_anchors=False, carry_state=True, wind_east=True, top_fusion=True))
         C.PHYSICS, C.NUDGE_ANCHORS, C.CARRY_STATE = ("pavement",), True, True             # the legacy values do not reach either

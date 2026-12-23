@@ -113,9 +113,9 @@ function follow() { let best = 0, d = 1e9; steps.forEach((s, i) => { const r = s
 const room = () => (innerWidth <= 720 ? { x: 0, y: 40, w: innerWidth, h: Math.max(innerHeight * .34, innerHeight - 70 - (steps[at]?.el.firstElementChild.offsetHeight || innerHeight * .5)) } : { x: 420, y: 40, w: innerWidth - 420 - (innerWidth > 1080 ? 90 : 0), h: innerHeight - 60 });
 
 // @sec:live
-/// One line from the newest beta run, read here in the browser. Without it the line stays hidden.
+/// One line from the newest run of the public map, read here in the browser. Without it the line stays hidden.
 async function live() {
-  const B = '../live_beta/', no = { cache: 'no-cache' }, say = (k, t) => document.querySelectorAll(`[data-live="${k}"]`).forEach((e) => { e.textContent = t; e.hidden = false; }), at_ = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
+  const B = '../live/', no = { cache: 'no-cache' }, say = (k, t) => document.querySelectorAll(`[data-live="${k}"]`).forEach((e) => { e.textContent = t; e.hidden = false; }), at_ = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
   json(B + 'status.json', no).then((s) => { if (Date.now() - new Date(s.generated_iso) > 864e5) return; say('run', `Latest real run: ${at_(s.generated_iso)} in San Francisco, finished in ${Math.round(s.run_seconds)} seconds.`); const n = Object.keys(s.stations?.newest || {}).length; if (n) say('stations', `At ${at_(s.generated_iso)}, ${n} stations had reported.`); }).catch(() => {});
   json(B + 'cloud_score.json', no).then((c) => { if (c.headline?.match_pct_24h != null) say('score', `Last 24 hours: the model’s fog and the satellite agree ${c.headline.match_pct_24h}% of the time. The model is corrected with that satellite, so this shows consistency, not forecast skill.`); }).catch(() => {});
   json(B + 'weather.json', no).then((w) => { const now = Date.now(), i = w.t.findIndex((t, k) => new Date(t) <= now && (!w.t[k + 1] || new Date(w.t[k + 1]) > now)); if (i >= 0) say('weather', `Right now: ${Math.round(w.temp_c[i])} °C, dew point ${Math.round(w.dewpoint_c[i])} °C, wind ${w.wind_ms[i].toFixed(1)} m/s from the ${point(w.wind_dir[i])}.`); }).catch(() => {});

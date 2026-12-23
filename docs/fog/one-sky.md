@@ -1,7 +1,7 @@
 # One sky: the wide clouds and the city's fog as one body of cloud
 
 Purpose: how the clouds of the 3D viewer are made since 2026-12-23, what each part guarantees, and how it was checked.
-Status: current (beta; switch `sky` in `microclimate/live/config.py`)
+Status: current (normal page and beta since 2026-12-23; switch `sky` in `microclimate/live/config.py`. Undo on the normal page: take `**FOG_SET` out of `PROMOTED`)
 
 ## Why
 The wide clouds (satellite mask, `macro/`) and the city's fog (`fog3d`, `fog5`) were two products drawn by two shaders. They disagreed about how much fog there is, the wide one existed only
