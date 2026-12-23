@@ -1,0 +1,14 @@
+{
+  // The session. Deploy check.jsonc first: this one is bound to it. README.md has the steps.
+  "name": "deathfog-relay-test",
+  "main": "relay.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node files.mjs" },
+  "assets": { "directory": ".files", "binding": "FILES", "run_worker_first": true },
+  "vars": { "PLAYERS": "20", "DENSITY": "1", "ORIGINS": "https://george-the-g.github.io" },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }, { "name": "CHECKER", "class_name": "Checker", "script_name": "deathfog-check-test" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

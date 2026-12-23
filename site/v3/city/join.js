@@ -67,7 +67,9 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
 
-  function feedWeather() { const w = wetWindow(host.wet(), host.frame(), city.session, city.tick); if (w) world.setWet(w); }
+  let state = 'above', app = null;
+  const running = () => (state === 'street' && app && app.running) || city; // online the player is in another city than the one on the map
+  function feedWeather() { const c = running(), w = wetWindow(host.wet(), host.frame(), c.session, c.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
   for (let t = 0; t < WARM_TICKS;) { const t0 = performance.now(); while (t < WARM_TICKS && performance.now() - t0 < 12) city.clock.run(t = Math.min(WARM_TICKS, t + 30)); await pause(); } // in short bites: the map stays smooth meanwhile
   feedWeather();
@@ -83,7 +85,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const root = el('div', 'cl-street'), backBtn = el('button', 'cl-back', 'Map');
   root.hidden = true; backBtn.type = 'button';
   document.body.append(root);
-  let trip = null, landing = null, audio = null, state = 'above', app = null, making = null, home = null, armed = true, last = 0, tidy = 0;
+  let trip = null, landing = null, audio = null, making = null, home = null, armed = true, last = 0, tidy = 0;
 
   /* you always land as your own skater in the open world. goal: a place to be guided to from there */
   const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
@@ -108,7 +110,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online') },
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail,
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
@@ -164,7 +166,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   // @sec: detail
   const look = new THREE.Vector3();
-  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), weather.update(f.x, f.z), onStreet);
+  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
   above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const life = {
     city, above, levels, guide, join, back, leave, dropIn,

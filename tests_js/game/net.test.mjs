@@ -5,9 +5,16 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRoom, LIMIT } from '../../server/relay/room.mjs';
-import { checkRun } from '../../server/relay/validate.mjs';
+import { checkRun } from '../../server/relay/check.mjs';
 import { loadCity } from '../../server/relay/world.mjs';
+import { buildCity, makeParts } from '../../server/relay/city.mjs';
+import { F as cloudF } from '../../server/cloud/parts.mjs';
+import { loadParts, PARTS, MODES } from '../../site/v3/game/wire.js';
+import { makeSession } from '../../site/v3/game/core/session.js';
+import { createCityClock } from '../../site/v3/game/net/sync.js';
+import { readFile } from 'node:fs/promises';
 import { join, relayUrl } from '../../site/v3/game/net/online.js';
+import { createSwitch } from '../../site/v3/game/net/switch.js';
 import { createClient, PEER_ID } from '../../site/v3/game/net/client.js';
 import * as P from '../../site/v3/game/net/protocol.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
@@ -144,7 +151,7 @@ const checker = { jobs: [], check(job) { this.jobs.push(structuredClone(job)); r
 test('a finished hill run is replayed and confirmed, with another player blocking on the way', async () => {
   const L = lab({ checker, jitter: 25 }), a = await L.join('Ann', { mode: run, drive: rider() }), b = await L.join('Bo'); await L.run(6); assert.equal(a.online.stale, false);
   a.begin(run); a.drive = rider(); b.game.mode.body.place(route.at(200).x, route.at(200).z, 0, 0);
-  for (let i = 0; i < 240 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, `at ${a.game.mode.status.progress}`); const r = a.results[0]; assert.equal(r.checked, true, r.why); assert.equal(r.score, a.game.mode.result.score); assert.ok(r.timeMs > 20000); assert.equal(b.results[0].checked, true, 'everyone hears about it');
+  for (let i = 0; i < 240 && !(a.results.length && b.results.length); i++) await L.run(1); assert.equal(a.results.length, 1, `at ${a.game.mode.status.progress}`); const r = a.results[0]; assert.equal(r.checked, true, r.why); assert.equal(r.score, a.game.mode.result.score); assert.ok(r.timeMs > 20000); assert.equal(b.results[0].checked, true, 'everyone hears about it');
 });
 test('a changed score, time, input, event or start is not confirmed', () => {
   const j = checker.jobs.at(-1), cache = {}, t = (f) => { const o = structuredClone(j); f(o); return checkRun(town, o, cache); }; assert.equal(t(() => {}).ok, true);
@@ -191,4 +198,35 @@ test('the installer only looks unless told to install, and refuses ports Home As
   const sh = fileURLToPath(new URL('../../server/relay/install.sh', import.meta.url)), run = (...a) => spawnSync('bash', [sh, ...a], { encoding: 'utf8' });
   for (const p of ['8123', '1883', '80']) { const r = run('--port', p); assert.equal(r.status, 1); assert.match(r.stdout, new RegExp(`STOP  Port ${p} `)); assert.match(r.stdout, /Nothing was changed/); }
   assert.match(run('--install', '--port', '8123').stdout, /Not safe to install/); assert.equal(run('--port', '1;ls').status, 2); assert.equal(run('--nope').status, 2);
+});
+
+test('the hosted relay is built from the same parts as the page', async () => {
+  const real = await loadParts(), names = ['world', 'body', 'score', 'traffic', 'npc'].flatMap((k) => PARTS[k].need);
+  for (const k of names) assert.equal(cloudF[k], real[k], k);
+  assert.equal(cloudF.modes.length, MODES.length); assert.deepEqual(cloudF.modes, real.modes);
+});
+
+test('the hosted relay leaves out the walls and still moves the same city', async () => {
+  const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const hashes = []; for (const walls of [true, false]) {
+    const c = await buildCity({ F: cloudF, base, read, walls }); assert.equal(!!c.data.walls, walls);
+    const session = makeSession({ seed: 7, epochMs: 0, worldId: c.data.worldId, weatherId: c.weatherId, density: 2, todStartMin: 1290 }), parts = makeParts(c, session, { player: -1, send() {}, onOrdered: () => () => {} });
+    createCityClock(parts, () => {}).run(40 * TICK_HZ + 1); hashes.push(cityHash(parts).join());
+  }
+  assert.equal(hashes[0], hashes[1]);
+});
+
+test('a player with nobody near sends fewer poses, and all of them when someone is close', async () => {
+  const sent = async (n) => { const L = lab(); for (let i = 0; i < n; i++) await L.join(`P${i}`); await L.run(1); const before = L.room.stats.poses; await L.run(5); return (L.room.stats.poses - before) / n / 5; };
+  const alone = await sent(1), pair = await sent(2); assert.ok(alone > 1.7 && alone < 2.3, `${alone} a second alone`); assert.ok(pair > 9.5 && pair < 10.5, `${pair} a second together`);
+});
+
+test('the Online switch is off at first, is remembered, and keeps one session at a time', async () => {
+  const kept = {}, storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, made = []; let bad = false, wait = [];
+  const dial = () => new Promise((ok, no) => { wait.push(() => { if (bad) no(new Error('no answer')); else { const s = { left: 0, net: { up: true, names: new Map() }, leave() { this.left++; } }; made.push(s); ok(s); } }); });
+  const settle = async () => { for (const f of wait) f(); wait = []; await breathe(); }, make = () => createSwitch({ dial, storage }), a = make();
+  await a.open(); assert.equal(wait.length, 0, 'nothing is dialled until the player asks'); assert.equal(a.label(), 'off');
+  a.toggle(); assert.equal(a.label(), 'joining'); a.open(); assert.equal(wait.length, 1); await settle(); assert.equal(a.session, made[0]); made[0].net.names.set(2, 'Bo'); assert.equal(a.label(), 'on, 2 here');
+  a.rest(); assert.equal(made[0].left, 1); assert.equal(a.session, null); a.open(); a.toggle(); await settle(); assert.equal(made[1].left, 1, 'an answer that came too late is let go'); assert.equal(a.session, null); assert.equal(make().wanted, false);
+  a.toggle(); bad = true; await settle(); assert.equal(a.label(), 'no answer'); assert.equal(make().wanted, true); bad = false; a.toggle(); await settle(); assert.equal(a.state, 'on', 'pressing it again after a failure tries again');
 });

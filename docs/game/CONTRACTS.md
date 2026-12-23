@@ -27,9 +27,10 @@ site/v3/game/open/           street.js me.js: the open world's screens, prompts,
 site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
-site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js city.js
+site/v3/game/net/            protocol.js client.js online.js switch.js server.js sync.js night.js loopback.js city.js
 site/v3/game/data/           generated data, written by tools/game/
-server/relay/                relay.mjs room.mjs validate.mjs world.mjs bots.mjs install.sh README.md
+server/relay/                relay.mjs room.mjs city.mjs world.mjs check.mjs validate.mjs bots.mjs install.sh README.md
+server/cloud/                relay.mjs check.mjs parts.mjs files.mjs relay.jsonc check.jsonc README.md
 tools/game/                  data builders (Python or Node)
 tests_js/game/               node --test files, one per package
 ```
@@ -59,7 +60,7 @@ A session is fully described by:
 
 ```js
 { v: 1, seed: u32, epochMs: int,          // tick 0 in wall time
-  weatherId: string,                       // content hash of the pinned weather and wetness files
+  weatherId: string,                       // content hash of the pinned weather and wetness files; 'any' while RULES.weather is off
   todStartMin: int, todRate: number,       // game clock
   density: 0|1|2|3, worldId: string }      // worldId = content hash of the road data
 ```

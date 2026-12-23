@@ -6,6 +6,7 @@ import { createEventQueue } from '../core/events.js';
 import { PROTO, FRAME, POSE_BYTES, POSE_EVERY, packPose, readPoses, readFrame, packFrame } from './protocol.js';
 
 const PINGS = 10, PING_MS = 2000, FIRST_PINGS = 5, FIRST_MS = 150;
+const ALONE = 30, COMPANY = 200;                      // with nobody within this many metres a pose every 30 ticks (2 Hz) will do: a hosted relay counts the messages it receives
 const SPARE = 3, LAG_MAX = 60, CALM = 10 * TICK_HZ; // ticks an event should arrive ahead of its moment, most we hang back to get that, and how long all must go well before we hang back less
 const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden
 export const PEER_ID = 3e6;                           // drawing id of player 0
@@ -82,6 +83,12 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; return out;
   }
 
+  /// Is anyone close enough to see how we move?
+  function company(s) {
+    for (const o of peers.values()) { const p = o.list[o.list.length - 1]; if (p && tick - p.tick < GONE && (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < COMPANY * COMPANY) return true; }
+    return false;
+  }
+
   const api = {
     online: true,
     get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, get rtt() { return clock ? clock.rtt : 0; }, names,
@@ -98,7 +105,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     step(t) { tick = t; if (t - calmAt > CALM) { if (tight > 2 * SPARE && lag > 0) lag--; calmAt = t; tight = 1e9; } q.drain(t, (e) => { for (const f of fns) f(e); }); },
     save: () => null, load() {},
     pose(s) {
-      if (tick % POSE_EVERY || !up) return; packPose(poseView, 0, tick, s, kind); link.send(poseBuf.slice());
+      if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; packPose(poseView, 0, tick, s, kind); link.send(poseBuf.slice());
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
     },
     peers(t, out) {
