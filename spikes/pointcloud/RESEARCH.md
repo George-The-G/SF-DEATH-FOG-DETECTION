@@ -31,6 +31,8 @@ The PC is the compressor: it searches for the shortest recipe that still matches
 | 10 | Roofs below bridges: carry the visible roof on, stay 2 m below the road (`fit.py`) | buildings that reach into a deck: 23 to 14, worst overlap 774 to 69 m2; squares without decks unchanged | keep |
 | 11 | Buildings without an outline, second rule set by hand | 12 worst squares: that loss fell 42%, but one square got worse | drop: glass towers taken for trees |
 | 12 | Building or tree, learned from the map's buildings and the parks (`kinds.py`) | unseen squares: keeps 98.0% of 1,932 buildings (hand-set rule 67%), takes 1.0% of 501 tree objects. Same 12 squares: loss from missing outlines down 83%, no square worse | keep |
+| 13 | Last step after fitting: trim whatever stands in a road deck (`decks.py`) | whole city: 15 buildings before, 0 after; footbridges left out | keep, as a hard rule |
+| 14 | Freeway edges: wall only where the deck ends, no trees on decks, lanes from the map | 62% of edges keep a wall; seen by eye, no yardstick yet | keep; ramp splits still rough |
 
 Sizes in 1, 3, 4 and 6 are not comparable with each other: 6 leaves out where a building stands and how large it is.
 
@@ -45,4 +47,6 @@ Trap in 9: a building that had been fitted up to a freeway got a perfect score, 
 - House fronts by rules (wave function collapse, split grammars). The laser hardly sees fronts, so this needs photos as its yardstick.
 - Parts of a house share hidden inner walls. How much less does the phone draw once they are merged?
 - Curbs and sidewalks from the ground points.
+- Fine-tuning: move all numbers of a finished recipe at once along the gradient of the loss. Same bytes, better match? Idea taken from FlexiCubes (https://research.nvidia.com/labs/toronto-ai/flexicubes/, code under Apache 2.0).
+- FlexiCubes itself for landmarks and for shapes from photos. A mesh costs far more bytes than a recipe, so not for ordinary buildings. Not tested yet.
 - Speed on a real phone: not measured yet.
