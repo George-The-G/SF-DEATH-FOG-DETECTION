@@ -1,8 +1,9 @@
 """Cache-busting stamp for the published viewer (run by live_ci/refresh.sh on the deploy copy of site/v3, never on the repository files).
 
-The viewer's scripts and styles are served from plain addresses, so a phone or browser can keep running an old app.js against new data for a while. This gives
-every file a ?v=<hash of all viewer scripts and styles> address: the hash changes exactly when a script or style changes, so a viewer change reaches everyone with the
-next deploy and nothing is re-downloaded in between. Stamped: the style and script tags in index.html, the relative imports in app.js, and the beta_ui.css address in beta_ui.js.
+The viewer's files are served from plain addresses, so a phone or browser can keep running an old script against new ones for a while. This gives every script, style and
+game data file a ?v=<hash of all of them> address: the hash changes exactly when one of them changes, so a change reaches everyone whole with the next deploy, and nothing is
+downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html and the scripts of the viewer, city/ and game/: relative .js paths,
+.css paths, and game/data/ files. Every place that loads a script must get the same address, or the browser runs it twice.
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
 import os
@@ -10,39 +11,49 @@ import re
 import sys
 
 STAMP = re.compile(r"\?v=[0-9a-f]+")
+CODE = ("", "ui", "city", "game")      # "": the files of the viewer itself, without its other folders
+PAGES = ("index.html", "game.html")
+NAMED = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js|[\w./-]+\.css|game/data/[\w.-]+)(?:\?v=[0-9a-f]+)?\1""")
+TAGS = re.compile(r"""(src=")([\w./-]+\.js)(?:\?v=[0-9a-f]+)?(")""")
+
+
+def files(root):
+    """Every file that gets a stamped address, as sorted paths relative to root."""
+    out = []
+    for top in CODE:
+        for d, dirs, names in os.walk(os.path.join(root, top)):
+            if not top:
+                dirs[:] = []
+            for n in names:
+                rel = os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+                if n.endswith((".js", ".css")) or rel.startswith("game/data/"):
+                    out.append(rel)
+    return sorted(out)
 
 
 def version(root):
     h = hashlib.sha1()
-    ui = os.path.join(root, "ui")
-    shared = ["ui/" + n for n in os.listdir(ui)] if os.path.isdir(ui) else []
-    for name in sorted(os.listdir(root) + shared):
-        if name.endswith((".js", ".css")):
-            h.update(name.encode())
-            with open(os.path.join(root, name), "rb") as f:
-                h.update(STAMP.sub("", f.read().decode("utf-8")).encode())
+    for name in files(root):
+        with open(os.path.join(root, name), "rb") as f:
+            raw = f.read()
+        h.update(name.encode())
+        h.update(STAMP.sub("", raw.decode("utf-8")).encode() if name.endswith((".js", ".css")) else raw)
     return h.hexdigest()[:10]
-
-
-def _edit(path, subs):
-    with open(path, "rb") as f:
-        raw = f.read()
-    text = raw.decode("utf-8")
-    for pat, rep in subs:
-        text = re.sub(pat, rep, text)
-    with open(path, "wb") as f:      # bytes: keep LF
-        f.write(text.encode("utf-8"))
 
 
 def stamp(root="site/v3"):
     v = version(root)
     q = "?v=" + v
-    n = r"(?:\?v=[0-9a-f]+)?"
-    _edit(os.path.join(root, "index.html"), [
-        (r'href="(style|ui/tokens|ui/bare)\.css' + n + '"', r'href="\1.css' + q + '"'),
-        (r'src="(app|about)\.js' + n + '"', r'src="\1.js' + q + '"')])
-    _edit(os.path.join(root, "app.js"), [(r"'\./(\w+)\.js" + n + "'", r"'./\1.js" + q + "'")])
-    _edit(os.path.join(root, "beta_ui.js"), [(r"new URL\('beta_ui\.css" + n + "'", "new URL('beta_ui.css" + q + "'")])
+    for name in [n for n in files(root) if n.endswith(".js")] + [n for n in PAGES if os.path.exists(os.path.join(root, n))]:
+        path = os.path.join(root, name)
+        with open(path, "rb") as f:
+            old = f.read().decode("utf-8")
+        text = NAMED.sub(lambda m: m[1] + m[2] + q + m[1], old)
+        if name.endswith(".html"):
+            text = TAGS.sub(lambda m: m[1] + m[2] + q + m[3], text)
+        if text != old:
+            with open(path, "wb") as f:      # bytes: keep LF
+                f.write(text.encode("utf-8"))
     return v
 
 
