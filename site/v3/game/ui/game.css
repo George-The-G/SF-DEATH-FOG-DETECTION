@@ -127,7 +127,9 @@
 @media (prefers-reduced-motion: reduce) { .df-thumb.push .foot > g { animation: none; } }
 .df-thumb span { position: absolute; left: 0; top: 0; font-size: var(--ui-t3); font-weight: 600; color: var(--ui-ink); text-shadow: 0 1px 4px rgba(var(--ui-deep), .7); pointer-events: none; opacity: 0; transition: opacity .15s; }
 .df-thumb span.on, .df-thumb.push .side { opacity: 1; }
-body:has(.df-touch:is(.thumb, .sticks):not([hidden])) .df-boost { display: none; }
+body:has(.df-touch:is(.thumb, .sticks):not([hidden])):not([data-df-kind="bus"], [data-df-kind="car"]) .df-boost { display: none; }
+.df-thumb.df-drive .df-horn { position: absolute; right: calc(18px + env(safe-area-inset-right, 0px)); width: 66px; height: 66px; border-radius: 50%; pointer-events: auto; }
+.df-thumb .acts { opacity: .6; white-space: pre; }
 body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(var(--df-deck, 30vh) + 14px); } /* --df-deck: the height of the steering area, from thumb_ui.js */
 
 /* two sticks: the right one is for slides and the board */

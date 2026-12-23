@@ -1,5 +1,5 @@
 /* Drivable bus and car: arcade handling, 60 Hz, true metres and m/s. No DOM, no three.js, deterministic (docs/game/CONTRACTS.md section 3).
-   Same interface and state names as the skater (rider.js). forward = gas, back = brake then reverse, SLIDE + steer = drift (drift.js, as on the board), JUMP = hop (car),
+   Same interface and state names as the skater (rider.js). forward = gas, back = brake then reverse, SLIDE + steer = drift (drift.js, as on the board), JUMP = hop,
    BOOST = nitro. A crash never ends the run: it costs speed and spins the vehicle. */
 import { cos, sin, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { DT, STATE, BTN, EV } from '../core/const.js';
@@ -16,7 +16,7 @@ export const VEHICLES = {
   bus: {
     halfL: 6, halfW: 1.3, circles: [-4.7, -2.35, 0, 2.35, 4.7],
     acc: 2.6, vMax: 21, vRev: 4, brake: 6, drag: 0.002, roll: 0.2, offRoll: 1.8,
-    turnR: 9, grip: 5, gripWet: 3.6, drift: { ...DRIFT, vMin: 5, mid: 0.35, into: 0.3, counter: 0.12, check: 0.9, turn: 9, turnWet: 7, spring: 36, damp: 10, burstAcc: 3.5 }, hop: 0, boostAcc: 3.2, bounce: 0.15, spin: 0.06, rollK: 0.018,
+    turnR: 9, grip: 5, gripWet: 3.6, drift: { ...DRIFT, vMin: 5, mid: 0.35, into: 0.3, counter: 0.12, check: 0.9, turn: 9, turnWet: 7, spring: 36, damp: 10, burstAcc: 3.5 }, hop: 2.4, boostAcc: 3.2, bounce: 0.15, spin: 0.06, rollK: 0.018,
   },
 };
 
