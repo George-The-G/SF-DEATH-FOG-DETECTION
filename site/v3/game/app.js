@@ -155,7 +155,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Map' : 'Main menu');
     menu.setAgain(HILL_MODES.includes(m.meta.id) ? `Take the ${busNumber(route)} back up` : 'Again');
     runFog(open ? nearestRun(route.start) : route);
-    if (!online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 }); // with others the city is not this device's to save
+    if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
