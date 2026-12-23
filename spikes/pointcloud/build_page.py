@@ -22,7 +22,7 @@ from pack import at_price, pack
 
 FAR = 40  # bytes are dear: about one piece per building
 HERE = Path(__file__).resolve().parent
-z = lambda b: base64.b64encode(gzip.compress(b, 9)).decode()
+z = lambda b: base64.b64encode(gzip.compress(b, 9, mtime=0)).decode()
 
 
 def ways(built):
@@ -64,7 +64,7 @@ def extras(marks):
     """The other layers: bridge ribbons (decks.py), and the places flags.py found, as [east, north, height, cause, m3, m2]."""
     f = OUT.parent / "decks.json"; decks = json.loads(f.read_text()) if f.exists() else []; flags = {"what": {}, "places": []}; f = OUT.parent / f"flags_{marks}" / "flags.json"
     if f.exists():
-        d = json.loads(f.read_text()); tf = Transformer.from_crs(4326, 32610, always_xy=True); d["places"] = d["places"][:1500]; x, y = tf.transform([p["lon"] for p in d["places"]], [p["lat"] for p in d["places"]])
+        d = json.loads(f.read_text()); tf = Transformer.from_crs(4326, 32610, always_xy=True); d["places"] = [p for p in d["places"] if p["cause"] != "deck" or not decks][:3000]; x, y = tf.transform([p["lon"] for p in d["places"]], [p["lat"] for p in d["places"]])
         flags = {"what": d["what"], "squares": d["squares"], "places": [[round(a - X0), round(b - Y0), p["cause"], p["volume"], p["area"], p["off"]] for a, b, p in zip(x, y, d["places"])]}
     return decks, flags
 

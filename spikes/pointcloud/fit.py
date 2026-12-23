@@ -220,9 +220,13 @@ def one(b):
     inside = shapely.contains_xy(shapely.make_valid(shapely.Polygon(b["ring"])), X, Y) if "own" not in b else nd.map_coordinates(G["found"], at, order=0, mode="nearest") == b["own"]
     if inside.sum() < 40: return None
     gnd, z, leaf = sm("gnd", 1), sm("solid"), sm("leaf", 1)
+    under = inside & (sm("deck") > 0) if "deck" in G else np.zeros_like(inside)
+    if under.sum() > 8:  # the laser hit a bridge up there, not this roof: carry the roof on from where it can be seen, and stay 2 m below the road
+        see = inside & ~under; top = z - 2.; z = z[tuple(nd.distance_transform_edt(~see, return_distances=False, return_indices=True))] if see.sum() > 40 else gnd + 4.
+        z = np.where(under, np.maximum(np.minimum(z, top), gnd), sm("solid"))
     base = float(gnd[inside].min())
     H = np.where(inside, z - base, 0).astype("f4")
-    W = np.where(inside, np.where(leaf > .35, .1, 1), .5).astype("f4")
+    W = np.where(inside, np.where((leaf > .35) | under, .1, 1), .5).astype("f4")
     core = nd.binary_erosion(inside, iterations=2)
     if core.sum() < 20: core = inside
     if np.median((z - gnd)[core]) < 2: return {"id": b["id"], "gone": True}

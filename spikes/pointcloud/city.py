@@ -104,7 +104,7 @@ def score(raw, fp, g):
         r = fp[t["id"]]["ring"]; empty += t["id"] not in has
         i0, j0 = np.maximum(((r.min(0) - box[:2]) / C).astype(int) - 1, 0); i1, j1 = ((r.max(0) - box[:2]) / C).astype(int) + 2
         X, Y = np.meshgrid(box[0] + a[i0:i1], box[1] + a[j0:j1], indexing="ij"); ins[i0:i1, j0:j1] |= shapely.contains_xy(shapely.make_valid(shapely.Polygon(r)), X, Y)
-    m = ins & (leaf < .25) & g["seen"][::2, ::2]; e = np.abs(z - h)[m]
+    m = ins & (leaf < .25) & g["seen"][::2, ::2] & ~g["deck"][::2, ::2]; e = np.abs(z - h)[m]
     return {"buildings": len(T), "pieces": len(P), "bytes": len(pack(T)), "cells": int(m.sum()), "good": int((e < .5).sum()), "bad_3m": int((e > 3).sum()), "empty": empty}
 
 
