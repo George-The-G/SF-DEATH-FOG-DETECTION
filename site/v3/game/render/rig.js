@@ -36,6 +36,8 @@ export const POSES = {
   tuck: pose([-0.13, 0.56, -0.03], [0.44, 0.14, 0.07], [34, 14], [0.24, 0, 0, 45, 0], [-0.13, 0, 0.09, 40, 0.8], [-0.11, -0.02, -0.42], [-0.13, 0.0, -0.40]),
   // loading the legs before a slide or a throw
   coil: pose([0.0, 0.66, -0.13], [0.10, 0.42, 0.20], [60, 46], [0.27, 0, 0, 45, 0], [-0.25, 0, 0, 76, 0], [0.16, -0.38, 0.22], [0.18, -0.36, 0.10]),
+  // right down to set up a slide: both hands out in front of the knees, near enough to the road to catch a slip
+  ready: pose([-0.01, 0.52, -0.17], [0.14, 0.35, 0.28], [62, 50], [0.28, 0, 0, 45, 0], [-0.26, 0, 0, 78, 0], [0.06, -0.24, 0.40], [0.08, -0.22, 0.38]),
   // coming up off the board: legs long, arms lifting. This takes the weight off the wheels
   rise: pose([0.03, 1.00, -0.03], [0.04, 0.47, 0.07], [58, 44], [0.26, 0, 0, 45, 0], [-0.25, 0, 0.03, 74, 0], [0.33, -0.18, 0.14], [0.34, -0.14, 0.06]),
   // air brake: as tall and wide as a body gets, chest square to the wind, arms in a T
@@ -98,6 +100,7 @@ export function slideStyle(p) {
     const thrown = p.turned || p.thrown > 4.5 || p.peak > 1.05;
     squat = ease(0.25, 0.7, low); glove = thrown ? 0 : (1 - squat) * (1 - ease(0, 0.4, -low)) * ease(20, 65, held);
   }
+  if (p.dab > 0) { const d = clamp(p.dab, 0, 1); squat *= 1 - d; glove += (1 - glove) * d; } // balance lost: the hand goes down to catch it
   const grab = squat * ease(45, 75, p.holdT == null ? 0 : held) * (p.turned || Math.abs(p.slideV || 0) > 3 ? 0 : 1);
   mixed.grab = grab; mixed.squat = squat - grab; mixed.glove = glove; mixed.stand = Math.max(0, 1 - squat - glove);
   return mixed;
@@ -140,18 +143,19 @@ function aim(mem, p, name, drawn) {
     const wound = p.sh != null && !p.slide ? Math.max(ease(0.35, 0.95, Math.abs(p.sh)), ease(3, 8, Math.abs(p.pow || 0))) : 0;
     over('coil', Math.max(wound * 0.85, mem.load, Math.abs(p.lean || 0) * 0.6) * (1 - tuck * 0.7) * (p.speed > 2 ? 1 : 0));
     over('brakeT', ease(0, 1, airBrake(p)) * (name === 'push' ? 0 : 1 - low * 0.7));
-    mem.tuck = tuck;
-    const slide = p.state === STATE.SLIDE ? ease(0.05, 0.4, wide) : ease(0.2, 0.6, wide);
+    // low with the shoulders wound up: a slide is coming, so the hands go in front. Higher up, or straight ahead, they do not
+    mem.tuck = tuck; over('ready', p.sh != null && !p.slide ? ease(0.45, 0.75, p.low || 0) * ease(0.3, 0.6, Math.abs(p.sh)) * 0.9 : 0);
+    const slide = p.state === STATE.SLIDE ? Math.max(ease(0.05, 0.4, wide), clamp(p.dab || 0, 0, 1)) : ease(0.2, 0.6, wide);
     if (slide > 0) {
-      const m = slideStyle(p), s = side > 0 ? 'toe' : 'heel', late = lateness(p); const { stand, squat, grab, glove } = m;
+      const m = slideStyle(p), s = side > 0 ? 'toe' : 'heel', late = lateness(p), down = Math.max(ease(0.15, 0.6, wide), clamp(p.dab || 0, 0, 1)); const { stand, squat, grab, glove } = m;
       const was = Float32Array.from(acc), wasT = total || 1; acc.fill(0); total = 0;
-      add(`${s}Stand`, stand); add(`${s}Squat`, squat); add(`${s}Grab`, grab); add(`${s}Glove`, glove * ease(0.15, 0.6, wide)); add(`${s}Squat`, glove * (1 - ease(0.15, 0.6, wide)));
+      add(`${s}Stand`, stand); add(`${s}Squat`, squat); add(`${s}Grab`, grab); add(`${s}Glove`, glove * down); add(`${s}Squat`, glove * (1 - down));
       over(`${s}Late`, late * 0.9); over(`${s}Held`, p.hung ? 0.8 * (1 - glove) * (1 - squat - grab) : 0);
       for (let i = 0; i < N; i++) acc[i] = (acc[i] / total) * slide + (was[i] / wasT) * (1 - slide); total = 1;
     }
     // the rise that takes the weight off the wheels: from the physics, or for a third of a second as the slide starts
     const rise = p.light != null ? p.light : p.state === STATE.SLIDE && mem.slideT < 0.34 ? Math.sin((mem.slideT / 0.34) * Math.PI) : 0;
-    if (rise > 0) { const low1 = p.state === STATE.SLIDE ? slideStyle(p).stand : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1)); }
+    if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? slideStyle(p).stand : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1)); }
     over('coil', mem.caught * 0.8); // the crouch that catches a spin
   }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g;
@@ -261,6 +265,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps, pushing = name === 'push';
   for (let n = 0; n < steps; n++) {
     for (let i = 0; i < N; i++) { v[i] += ((goal[i] - q[i]) * STIFF[i] - v[i] * DAMP[i]) * h; q[i] += v[i] * h; }
+    if (p.dab > 0) for (let i = HN; i < RAIL; i++) q[i] += (goal[i] - q[i]) * Math.min(1, h * 22); // a hand put out to save a fall is quick
     mem.twistV += ((twist - mem.twist) * 260 - mem.twistV * 26) * h; mem.twist += mem.twistV * h;
     mem.armV += ((armGoal - mem.arm) * 90 - mem.armV * 9) * h; mem.arm += mem.armV * h;
     mem.leanV += (((p.lean || 0) - mem.lean) * 95 - mem.leanV * 11) * h; mem.lean += mem.leanV * h;

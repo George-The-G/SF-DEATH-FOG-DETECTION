@@ -10,7 +10,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 
 | File | Does |
 |---|---|
-| `site/v3/game/render/rig.js` | 25 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/rig.js` | 26 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
@@ -53,6 +53,8 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | `sh` winding up, `low`, a hard carve | Loaded legs |
 | a crouch with `sh` wound past 0.4 rad | Loaded legs with the arms free. Straight ahead the same crouch is the speed tuck, hands behind the back |
 | `turned` changing, `more` false | The crouch that catches a spin, for a third of a second. With `more` true it goes round again and stays tall |
+| the same, lower still (`low` past about 0.5) | Both hands out in front of the knees, near the road, ready to catch a slip |
+| `dab` 0 to 1 | Balance lost: the inside hand is on the road within about 0.15 s and the body drops into glove-down |
 | `sh` against `slide` | The twist at the waist. Hips turn a third as much |
 | `shV` | Arms flung out, trailing the turn |
 | a spin slowing fast | Shoulders brake against it |

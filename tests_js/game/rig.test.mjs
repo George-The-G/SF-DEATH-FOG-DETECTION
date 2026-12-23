@@ -53,7 +53,7 @@ test('feet stay on the deck and bones keep their length through every pose and a
   for (const o of [{}, { tuck: 1 }, { low: 1 }, { light: 1 }, slides(0, 1), slides(0, -1), slides(1, 1), slides(1, -1), slides(2, 1), slides(2, -1)]) {
     const j = settle(o); check(j, JSON.stringify(o)); for (const f of [J.ANKN, J.ANKT]) { assert.ok(j[f * 3 + 1] > DECK && j[f * 3 + 1] < DECK + 0.24, 'on the deck'); assert.ok(Math.abs(j[f * 3]) < 0.4 && Math.abs(j[f * 3 + 2]) < 0.13, `within the board ${at(j, f)}`); }
   }
-  assert.ok(Object.keys(POSES).length <= 25);
+  assert.ok(Object.keys(POSES).length <= 26);
 });
 
 test('driven by the real physics nothing jumps, through a check, a 180 and a 360, and the physics is not touched', () => {
@@ -83,6 +83,17 @@ test('a 180 reads as bend, rise, shoulders first, then a crouch that catches it'
     assert.ok(high > low + 0.12, `bend ${low}, rise ${high}`); assert.ok(caught < high - 0.1, `caught at ${caught}`); assert.ok(Math.max(...lead.slice(38, half)) > Math.min(...lead.slice(20, 36)) + 0.3, 'the shoulders sweep'); assert.ok(face.length && face.every(Number.isFinite));
   }
 });
+
+test('getting low to set up a slide puts the hands in front; a lost balance puts one on the road at once', () => {
+  for (const stance of [1, -1]) for (const wind of [1, -1]) {
+    const mem = createRig(), go = (o, n) => { const p = body({ ...o, stance }); for (let i = 0; i < n; i++) stepRig(mem, p, poseName(p, p.speed), 1 / 60); return mem.j; }, ahead = (j, h) => { const x = j[J.SHN * 3] - j[J.SHT * 3], z = j[J.SHN * 3 + 2] - j[J.SHT * 3 + 2]; return ((j[h * 3] - j[J.CHEST * 3]) * z - (j[h * 3 + 2] - j[J.CHEST * 3 + 2]) * x) * stance / Math.hypot(x, z); }; // out from the chest
+    const j = go({ low: 0.8, sh: 0.9 * wind, tuck: 1 }, 60); for (const h of [J.HANDN, J.HANDT]) { assert.ok(ahead(j, h) > 0.12, `hand ${ahead(j, h)} in front`); assert.ok(j[h * 3 + 1] > 0.2 && j[h * 3 + 1] < 0.85, `off the road, low: ${j[h * 3 + 1]}`); }
+    assert.deepEqual(strain(j, stance), {}); const slip = { ...slides(1, 1, { slide: 0.6 * wind, sh: 0.3 * wind, low: 0.8, holdT: 5, dab: 1 }) }; go(slip, 12);
+    assert.ok(Math.min(mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]) < 0.16, `after 0.2 s ${mem.j[J.HANDN * 3 + 1]} ${mem.j[J.HANDT * 3 + 1]}`); go(slip, 30); assert.ok(Math.min(mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]) < 0.08);
+  }
+  assert.ok(inFront(settle({ low: 1, tuck: 1 })) < 0, 'straight ahead the hands stay behind the back');
+});
+const inFront = (j) => { const up = [0, 1, 2].map((i) => j[J.CHEST * 3 + i] - j[J.HIPS * 3 + i]), out = [0, 1, 2].map((i) => j[J.SHN * 3 + i] - j[J.SHT * 3 + i]), f = [up[1] * out[2] - up[2] * out[1], up[2] * out[0] - up[0] * out[2], up[0] * out[1] - up[1] * out[0]]; return [0, 1, 2].reduce((s, i) => s + f[i] * (j[J.HANDN * 3 + i] - j[J.HIPS * 3 + i]), 0); }; // hand against the back, goofy
 
 test('coming into a slide the body rises and the eyes stay on the road', () => {
   const mem = createRig(); const go = (o, n) => { const p = body(o); for (let i = 0; i < n; i++) stepRig(mem, p, poseName(p, p.speed), 1 / 60); return mem.j[J.HIPS * 3 + 1]; };
