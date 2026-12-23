@@ -52,7 +52,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView }) {
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', !taught && (s.speed || 0) < 3 && s.state !== 1);
       ring.style.display = tie.style.display = d ? '' : 'none';
-      grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, d.oy); // come back past this and the wheels grip
+      grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
       el.classList.toggle('flick', v.flicking);
     },
