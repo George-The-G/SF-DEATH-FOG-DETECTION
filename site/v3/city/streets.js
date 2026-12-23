@@ -42,10 +42,10 @@ const RAMPS = `
     if (t < .28) return mix(a, b, t / .28); if (t < .52) return mix(b, c, (t - .28) / .24); if (t < .76) return mix(c, d, (t - .52) / .24); return mix(d, e, (t - .76) / .24); }`;
 const frag = (ramp) => `
   precision highp float;
-  uniform float uMode, uLook; varying float vAcross; varying vec2 vWet;
+  uniform float uMode, uLook, uPlain; varying float vAcross; varying vec2 vWet;
   ${ramp}${RAMPS}
   void main(){
-    vec3 c = vWet.y < .5 ? vec3(.25, .28, .34) : uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x);
+    vec3 c = vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : uMode > 1.5 ? tempramp(vWet.x) : uMode > .5 ? sunramp(vWet.x) : ramp(vWet.x);
     gl_FragColor = vec4(c * (.93 - .2 * smoothstep(.7, 1., abs(vAcross))), uLook);
   }`;
 const LINE_VERT = `
@@ -153,7 +153,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
   const red = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const blank = red(new Uint8Array([NONE]), 1, 1), tiles = red(tileState, nT, 1), tex = [blank, blank, blank], KEY = ['uWet', 'uSun', 'uTs'];
   const uniforms = { uWet: { value: blank }, uSun: { value: blank }, uTs: { value: blank }, uMode: { value: 0 }, uRows: { value: 1 }, uFa: { value: 0 }, uFb: { value: 0 }, uU: { value: 0 }, uPx: { value: 0.001 }, uTiles: { value: tiles },
-    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
+    uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
   const opts = { uniforms, transparent: true, side: THREE.DoubleSide };
   const mat = new THREE.ShaderMaterial({ ...opts, vertexShader: VERT, fragmentShader: frag(glslRamp), depthFunc: THREE.LessDepth }), lineMat = new THREE.ShaderMaterial({ ...opts, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, depthWrite: false });
   const group = new THREE.Group(); group.name = 'streets'; scene.add(group); const geoms = [];
@@ -195,6 +195,8 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     setAlt(data, frames, cols = S, kind = 'sun') { upload(kind === 'ts' ? 2 : 1, data, frames, cols); },
     /// 0 wetness, 1 sunshine, 2 road temperature.
     setMode(m) { uniforms.uMode.value = m; }, get mode() { return uniforms.uMode.value; },
+    /// Plain streets: grey, as a street without data, in place of any weather colour. The lines of the runs stay.
+    setPlain(v) { uniforms.uPlain.value = v ? 1 : 0; }, get plain() { return uniforms.uPlain.value > 0; },
     setFrame(f) { f = Math.min(Math.max(f, 0), nF - 1); const a = Math.floor(f); uniforms.uFa.value = a; uniforms.uFb.value = Math.min(a + 1, nF - 1); uniforms.uU.value = f - a; },
     /// Weather columns of a run, both sides of its street, by each 20 m of it: the wetness figures of a run come from these. id as in routes.json.
     runColumns(id) { const r = routes.find((q) => q.id === id); return new Map(r ? r.wetCols.map((c, i) => [i, c]).filter(([, c]) => c.length) : []); },

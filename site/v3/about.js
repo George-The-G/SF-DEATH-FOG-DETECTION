@@ -142,6 +142,17 @@ const promoHtml = () => '<h3 id="ab-layers">Data layers</h3>' +
 /* first block of the pop-up: link to the full pipeline write-up (pipeline.html, one self-contained page next to index.html) */
 const PIPELINE_HTML = '<p class="ab-pipe"><a href="pipeline.html" target="_blank" rel="noopener"><b>Fog pipeline atlas</b></a>: every stage from city geometry and wind simulation to the fog on screen, with real data in and out, every setting, and the sources.</p>';
 const BETA_CSS = '.ab-btag{display:inline-block;margin-right:6px;vertical-align:1px;font:650 9px/12px var(--sans,system-ui,sans-serif);letter-spacing:.07em;text-transform:uppercase;color:var(--cy-ink,#7fe3f0);border:1px solid rgba(94,242,255,.55);border-radius:4px;padding:0 4px}';
+/** One line under the write-up: which version this page runs (from its own address), and whether the site already has a newer one. Nothing on unstamped pages. */
+export async function versionLine(mine = new URL(import.meta.url).searchParams.get('v')) {
+  if (!mine) return '';
+  let live = null;
+  try { const r = await fetch(new URL('version.json', import.meta.url), { cache: 'no-store' }); if (r.ok) live = await r.json(); } catch (err) { /* offline: the version alone still helps */ }
+  const day = live && live.version === mine && live.changed ? new Date(live.changed) : null;
+  const when = day && !isNaN(day) ? ', updated ' + day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const newer = live && live.version && live.version !== mine ? ' A newer version is out: reload the page to get it.' : '';
+  return '<p class="ab-msg" id="ab-version">Version ' + escH(mine) + when + '.' + newer + '</p>';
+}
+
 const LIVE_REPLACE = ['A replay of nine recent nights (7 foggy, 2 dry) showing how wet streets may have been along a few skate routes.', 'Modelled street wetness for tonight and the next two days across San Francisco, with detail on a few skate routes. The nine past-night replays are in the Night list.'];
 
 export function isOpen() { return !!state.root; }
@@ -195,8 +206,8 @@ export async function openAbout() {
   close.focus({ preventScroll: true });
   if (state.trigger) state.trigger.setAttribute('aria-expanded', 'true');
 
-  const html = await loadHtml();
-  if (state.root === root) { body.innerHTML = PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html); body.scrollTop = 0; }
+  const [html, version] = await Promise.all([loadHtml(), versionLine()]);
+  if (state.root === root) { body.innerHTML = PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html) + version; body.scrollTop = 0; }
 }
 
 export function closeAbout() {

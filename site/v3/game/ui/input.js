@@ -128,6 +128,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
     frame(s) { using()?.frame(s); },
+    /** Where the one thumb goes (place() in thumb_ui.js), null while other controls are in use. */
+    place: () => (thumb && using() === thumb ? thumb.place() : null),
     /** How much of the screen steers with one thumb, 0..1. */
     setDeck(v) { deck = v; thumb?.setDeck(v); drive?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */

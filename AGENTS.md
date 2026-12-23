@@ -47,6 +47,8 @@ Therefore, **`v3-dev` is live production code**. Never rename or move any of the
 - `scripts/state_restore.sh` and `scripts/state_save.sh`
 - `config.toml`, `microclimate.toml`, `routes.toml`, `routes_drawn.json`
 
+**To update the live page, follow [`docs/runbooks/RELEASE.md`](docs/runbooks/RELEASE.md)** (`python tools/release.py status | prepare | publish | verify | undo`). Merging into `v3-dev` is going live, and each time needs George's own go.
+
 Never reorganize or force-push the service branches `data` (v2 rolling state) or `live-archive` (live run history).
 
 ---

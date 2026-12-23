@@ -24,6 +24,7 @@ Last verified: 2026-11-18
 - [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md).
 
 ## Architecture & Pipeline Atlas
+- [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Updating the live page:** publish, check, undo, with buttons or `tools/release.py`.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
 - [`pipeline_doc/README.md`](pipeline_doc/README.md) — Generator scripts (`build.py`, `gen.py`, `shot.py`, `probe.py`, `facts.json`) for the pipeline atlas.
