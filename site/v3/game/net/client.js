@@ -7,6 +7,7 @@ import { PROTO, FRAME, POSE_BYTES, POSE_EVERY, packPose, readPoses, readFrame, p
 
 const PINGS = 10, PING_MS = 2000, FIRST_PINGS = 5, FIRST_MS = 150;
 const ALONE = 30, COMPANY = 200;                      // with nobody within this many metres a pose every 30 ticks (2 Hz) will do: a hosted relay counts the messages it receives
+const PATIENT = 35;                                    // after this many failed calls, about five minutes, one a minute
 const SPARE = 3, LAG_MAX = 60, CALM = 10 * TICK_HZ; // ticks an event should arrive ahead of its moment, most we hang back to get that, and how long all must go well before we hang back less
 const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden
 export const PEER_ID = 3e6;                           // drawing id of player 0
@@ -22,7 +23,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   const say = (o) => { if (link && up) link.send(JSON.stringify(o)); };
   function dial() {
     if (closed) return; let mine = null;
-    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, Math.min(60000, 500 * 2 ** tries++)); };
+    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, tries < PATIENT ? Math.min(10000, 500 * 2 ** tries++) : 60000); };
     mine = link = { send() {}, close() {} };
     const real = open({
       open() { if (link !== mine) return; mine.sentAt = now(); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
