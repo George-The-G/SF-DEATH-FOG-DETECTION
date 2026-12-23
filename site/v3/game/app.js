@@ -95,7 +95,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let city1 = null; // the running city of a single player in the open world
   let game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
   let pals = []; // the pack of the run that just ended
-  const crowd = setup.crowd ?? CROWD[quality] ?? CROWD.med, crowdView = createCrowdView({ entities }); // skaters on the streets around you
+  const crowdSize = setup.crowd ?? CROWD[quality] ?? CROWD.med, crowdView = createCrowdView({ entities }); // skaters on the streets around you
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
@@ -130,7 +130,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let online = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
   if (!host && setup.online) {
     say('Joining the others'); const { join, relayUrl } = await import('./net/online.js');
-    online = await optional(join({ url: relayUrl(setup.online, location), F, data, world, weatherId, name: setup.name || '', crowd, onToast: (t) => hud.toast(t), onReset: () => { if (phase !== 'play' && phase !== 'pause') return; const was = phase; start(choice); if (was === 'pause') pause(); },
+    online = await optional(join({ url: relayUrl(setup.online, location), F, data, world, weatherId, name: setup.name || '', crowd: crowdSize, onToast: (t) => hud.toast(t), onReset: () => { if (phase !== 'play' && phase !== 'pause') return; const was = phase; start(choice); if (was === 'pause') pause(); },
       onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }));
     if (online) own(online, 'leave');
   }
@@ -150,7 +150,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     end(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street };
     if (online) game = online.start({ mode: m, route });
     else if (open || c.street) { // one city that carries on from game to game
-      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd }); }
+      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd: crowdSize }); }
       game = city1.start({ mode: m, route });
     } else {
       city1 = null;
@@ -158,7 +158,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: setup.tod ?? 1290 });
       const parts = { world, graph: data.graph, session, net: createLoopback() };
       parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
-      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowd });
+      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize });
       parts.createBody = F.createBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }

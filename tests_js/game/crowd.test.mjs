@@ -8,6 +8,7 @@ import * as roam from '../../site/v3/game/modes/roam.js';
 import * as run from '../../site/v3/game/modes/run.js';
 import { createCrowd, together, ON, LOOKS } from '../../site/v3/game/npc/crowd.js';
 import { dressEdge } from '../../site/v3/game/render/dress.js';
+import { createAbove } from '../../site/v3/city/above.js';
 import { createCrowdView, LEAST } from '../../site/v3/game/render/crowd.js';
 import { FILM } from '../../site/v3/game/modes/follow.js';
 import { createGame } from '../../site/v3/game/core/game.js';
@@ -133,4 +134,12 @@ test('a slow device draws fewer, nearest first, and gets them back when it is sm
   const crowd = { n: 24, near(x, z, r, out) { out.length = 0; for (let i = 0; i < 24; i++) out.push(i); return out; }, view: (i, a, o) => { o.x = 100 - i; o.z = 0; return o; } }; let drawn = [];
   const view = createCrowdView({ entities: { skater: (p) => drawn.push(p.x) } }), go = (sec, dt) => { for (let t = 0; t < sec; t += dt) { drawn = []; view.draw(crowd, { x: 0, z: 0 }, 1, dt); } };
   go(2, 1 / 60); assert.equal(drawn.length, 24); assert.equal(drawn[0], 77); go(30, 1 / 20); assert.equal(drawn.length, LEAST); go(300, 1 / 60); assert.equal(drawn.length, 24);
+});
+
+test('seen from above, a car never wears what a skater wore', () => {
+  class Any { constructor() { this.uniforms = { uPx: {}, uA: {} }; } setUsage() {} setAttribute() {} setDrawRange() {} }
+  const THREE = { BufferGeometry: Any, ShaderMaterial: Any, Points: Any, Vector3: Any, BufferAttribute: class extends Any { constructor(array) { super(); this.array = array; } } };
+  const cars = { n: 3, out: 1, view(i, a, o) { o.x = i; o.y = o.z = 0; o.kind = 0; o.parked = i >= this.out; } }, crowd = { n: 3, view(i, a, o) { o.x = 9 + i; o.y = o.z = 0; o.color = 0xb8432f; o.hat = 1; } }, drawn = [];
+  const above = createAbove({ THREE, scene: { add() {} }, entities: { begin() {}, end() {}, skater() {}, vehicle: (p) => drawn.push(p) }, city: { alpha: 1, parts: { traffic: cars, npc: { n: 0 }, crowd } }, heightAt: () => 0, covered: { covered: true, air: 0 }, pixelRatio: () => 1 });
+  for (const out of [1, 3, 2]) { cars.out = out; above.update({ x: 0, z: 0 }, 300, 0.1); } assert.equal(drawn.length, 6); for (const p of drawn) assert.ok(!('color' in p) && !('hat' in p));
 });

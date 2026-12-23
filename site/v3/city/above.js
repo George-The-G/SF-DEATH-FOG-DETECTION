@@ -33,7 +33,7 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
     /// Once a frame. focus = the point looked at, dist = how far the camera is from it. riders = others to draw, as models.
     update(focus, dist, dt, riders = null) {
       const a = city.alpha; let m = 0; count.car = count.bus = count.skater = 0; near.length = 0;
-      const add = (kind, i) => { const o = items[m] || (items[m] = {}); Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
+      const add = (kind, i) => { const o = items[m] || (items[m] = {}); for (const k in o) delete o[k]; /* it was someone else last time */ Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
       for (let i = 0; i < traffic.n; i++) { traffic.view(i, a, out); if (!out.parked) add(kindOf(out.kind), i); }
       for (const k in out) delete out[k];
       for (let i = 0; i < npc.n; i++) { npc.view(i, a, out); if (!out.hidden) add('skater', i); }
