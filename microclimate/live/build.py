@@ -191,8 +191,8 @@ def sky_enabled(beta=False, promoted=False):
 
 
 def _sky_hook(out, F, S, t0, now, log, res):
-    """The hook of outputs.write for the one sky (live/skyfield.py): builds sky/ and gives the city's hourly fog amps from it. Never fatal: on any problem the model's own
-    amps stay and res["info"] says why. res (dict) gets "sky" (skyfield.Result) and "info"."""
+    """The hook of outputs.write for the one sky (live/skyfield.py): builds sky/ and gives the skyfield.Result that fills the city's 3D fog from it. Never fatal: on any
+    problem the model's own fog stays (None) and res["info"] says why. res (dict) gets "sky" (skyfield.Result) and "info"."""
     import numpy as np
 
     from .. import dirlib
@@ -204,21 +204,13 @@ def _sky_hook(out, F, S, t0, now, log, res):
 
     def hook(amps, Wts, t_hours, fogbase):
         try:
-            fc = skyfield.Forcing(F, t0)
-
-            def base_m(t):
-                if fogbase is None:
-                    return None
-                f = int(np.clip(round((t - t0.timestamp()) / (C.OUT_STEP_MIN * 60.0)), 0, len(amps) - 1))
-                return fogbase.frame(f, amps[f], fc.top(t))[1]["base_m"]
-            sky, info = skyfield.run(out, F, t0, now, tracer, len(amps), log=log, base_m=base_m)
-            new = [sky.city_amp(t.timestamp(), np.tensordot(w, S["tr80"], axes=1).astype(np.float32))[0] for t, w in zip(t_hours, Wts)]
+            sky, info = skyfield.run(out, F, t0, now, tracer, len(amps), log=log, fb=fogbase, amps=amps)
             res.update(sky=sky, info=info)
-            return new
+            return sky
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             res.update(sky=None, info=dict(applied=False, reason=repr(e)[:160]))
-            return amps
+            return None
     return hook
 
 
@@ -522,6 +514,8 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
     # ---- 5-minute GOES store + macro frames (multi-scale guide 07, switch goes5: C.GOES5 for the public build, BETA["goes5"] for the beta build; both off): never fatal, nothing else reads it
     # ---- one sky for the wide view and the city (skyfield.py, switch sky; built by the hook of outputs.write above): when it failed the 5-minute mask store below takes over
     sky_res, sky_info = skyd.get("sky"), skyd.get("info")
+    if sky_res is not None and sky_res.failed:                                   # the city's fog could not be filled from it: no wide field that does not fit the city
+        sky_res, sky_info = None, dict(sky_info, applied=False, reason=sky_res.failed)
     if sky_res is not None:
         try:
             idx_p = out / "index.json"

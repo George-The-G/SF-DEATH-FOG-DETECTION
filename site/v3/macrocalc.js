@@ -26,6 +26,39 @@ export function inHole(x, z, rect, cell) {
   return x > rect[0] + cell && x < rect[2] - cell && z > rect[1] + cell && z < rect[3] - cell;
 }
 
+/* What the water shader reads as height (city/water.js) for every wide vertex, -6..6: a blurred map of land and sea, so the shore runs between the 400 m cells in curves instead of
+   along their edges in steps. A cell never changes sides: small islands and narrow channels stay. */
+export function shoreHeights(W, sea = 0.6) {
+  const { nx, ny } = W, out = new Float32Array(nx * ny), K = [1, 2, 1], land = (r, q) => (wideHeight(W, Math.min(ny - 1, Math.max(0, r)), Math.min(nx - 1, Math.max(0, q))) < sea ? 0 : 1);
+  for (let r = 0; r < ny; r++) for (let q = 0; q < nx; q++) {
+    let m = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) m += land(r + j, q + i) * K[j + 1] * K[i + 1] / 16;
+    const s = (m - .5) * 12; out[r * nx + q] = land(r, q) ? Math.max(s, 1.5) : Math.min(s, -1.5);
+  }
+  return out;
+}
+
+/* value of a field A on the wide grid at a point, read from the same two triangles per cell as the mesh in macro.js draws. org = { x0, y0 }: UTM of the scene's origin */
+export function wideAt(W, A, org, x, z) {
+  const c = Math.min(W.nx - 1.001, Math.max(0, (x + org.x0 - W.x0) / W.cell - .5)), r = Math.min(W.ny - 1.001, Math.max(0, (W.y0 - org.y0 + z) / W.cell - .5));
+  const q = Math.floor(c), k = Math.floor(r), u = c - q, v = r - k, i = k * W.nx + q, b = A[i + 1], d = A[i + W.nx];
+  if (u + v <= 1) return A[i] + u * (b - A[i]) + v * (d - A[i]);
+  const e = A[i + W.nx + 1]; return e + (1 - u) * (d - e) + (1 - v) * (b - e);
+}
+
+/* The apron: the ground between the edge of the city's map and the wide terrain. rect = [xmin, zmin, xmax, zmax]. Rings of points round the rectangle, the edge itself being ring 1:
+   { n (points of a ring), rings, pts: [{ x, z, ex, ez (the point of the edge it belongs to), t (0 at the edge .. 1 at `width` metres outside), drop (m) }] }.
+   Ring 0 lies a little inside and the last one a little further out, both lower: they close the cracks to the two neighbours. */
+export function apronRings(rect, width, step, rows) {
+  const [x0, z0, x1, z1] = rect, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2, nx = Math.round(2 * hx / step), nz = Math.round(2 * hz / step), edge = [];
+  for (let i = 0; i < nx; i++) edge.push([x0 + (x1 - x0) * i / nx, z0]);
+  for (let i = 0; i < nz; i++) edge.push([x1, z0 + (z1 - z0) * i / nz]);
+  for (let i = 0; i < nx; i++) edge.push([x1 - (x1 - x0) * i / nx, z1]);
+  for (let i = 0; i < nz; i++) edge.push([x0, z1 - (z1 - z0) * i / nz]);
+  const D = [{ d: -30, t: 0, drop: 4 }]; for (let k = 0; k <= rows; k++) D.push({ d: width * k / rows, t: k / rows, drop: 0 }); D.push({ d: width + 100, t: 1, drop: 12 });
+  const pts = []; for (const { d, t, drop } of D) for (const [ex, ez] of edge) pts.push({ x: cx + (ex - cx) * (hx + d) / hx, z: cz + (ez - cz) * (hz + d) / hz, ex, ez, t, drop });
+  return { n: edge.length, rings: D.length, pts };
+}
+
 /* analytic slab: the ray origin height oy, direction y component dy, slab between base and top (m, scene units). Returns [t0, t1] along the ray (t >= 0), or null */
 export function slabSegment(oy, dy, base, top) {
   if (!(top > base)) return null;

@@ -11,6 +11,7 @@ import numpy as np
 
 from microclimate import replay
 from microclimate.live import build, config as C, flowwind, skyfield, skyobs
+from microclimate.live import fog3d as f3
 from microclimate.live import travel as T
 
 UTC = dt.timezone.utc
@@ -144,6 +145,20 @@ class TestFlow(unittest.TestCase):
         self.assertLess(np.hypot(u, v)[tam], 1.0)
 
 
+class Base:
+    """Stands for fogbase.FogBase: the same cloud base everywhere."""
+
+    def __init__(self, base):
+        self.base, self.T = base, dict(ground_m=np.full((replay.FOG_H, replay.FOG_W), 20.0))
+
+    def raw(self, f, amp):
+        return np.full((replay.FOG_H, replay.FOG_W), self.base, np.float32)
+
+
+T3 = dict(z_m=np.arange(24) * 25.0 + 12.5, fluid=np.ones((24, replay.FOG_H, replay.FOG_W), np.uint8),
+          tr3d=np.broadcast_to(np.uint8(tracer(285.0) * 255 / 1.0), (1, len(f3.BAND_EDGES) - 1, 24, replay.FOG_H, replay.FOG_W)))
+
+
 class TestField(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -195,19 +210,55 @@ class TestField(unittest.TestCase):
         self.assertEqual((kind, synth, known), ("forecast", 1.0, 0.0))
         self.assertTrue(np.isfinite(low).all())
 
+    def city(self, sky, layer, h, rows=((0, 1.0),)):
+        """(2 km mean of the water in the city's 3D fog, the wide field there, base, top) h hours after NOW, away from the rim."""
+        t = NOW.timestamp() + 3600 * h
+        res = skyfield.Result(sky, layer)
+        vol, base, top, _, _ = res.city_volume(t, T3, list(rows))
+        z = T3["z_m"]
+        inside = np.clip((min(top, 600.0) + skyfield.CUT_ABOVE_M - z + 12.5) / 25.0, 0, 1)
+        col = np.tensordot(inside, vol, axes=1) * 25.0 / max(min(top, 600.0) - base, 60.0)
+        m = np.s_[30:-30, 30:-30]
+        return T.box_mean(col)[m], skyfield._at(sky.low(t)[0], res.rc)[m], base, top, vol
+
     def test_city_and_wide_hold_the_same_water(self):
-        """The two scales agree: the 2 km mean of the city's fog (amp x tracer) is the wide field there, in an observed hour and in a forecast one."""
+        """The two scales agree: the 2 km mean of the city's 3D fog is the wide field there, observed and forecast, with a low, a high and a contradicted fog top."""
         r, c = np.indices((N, N))
-        a = np.clip(1.2 - c / 220.0, 0, 1).astype(np.float32)
-        sky = self.make({int(NOW.timestamp()): scan(a)})
-        res = skyfield.Result(sky)
-        for h in (0, 9):
-            t, tr = NOW.timestamp() + 3600 * h, tracer(285.0)
-            amp, _, _ = res.city_amp(t, tr)
-            city = T.box_mean(amp * tr)
-            wide = skyfield._at(sky.low(t)[0], res.rc)
-            m = np.s_[30:-30, 30:-30]
-            self.assertLess(np.abs(city - wide)[m].mean() / wide[m].mean(), 0.08)
+        a = np.clip(1.0 - c / 260.0, 0, 1).astype(np.float32)
+        for top, base in ((350.0, None), (350.0, 120.0), (62.0, 500.0), (62.0, 20.0), (770.0, 220.0)):
+            sky = self.make({int(NOW.timestamp()): scan(a)}, top=top)
+            layer = skyfield.Layer(sky.prior.fc, None if base is None else Base(base), [np.zeros(1)] * 60)
+            for h in (0, 9):
+                city, wide, *_ = self.city(sky, layer, h)
+                self.assertLess(np.abs(city - wide).mean() / wide.mean(), 0.1, (top, base, h))
+
+    def test_a_wind_that_was_not_simulated_brings_the_wide_field(self):
+        sky = self.make({int(NOW.timestamp()): scan(np.full((N, N), 0.5, np.float32))})
+        city, wide, *_ = self.city(sky, skyfield.Layer(sky.prior.fc), 0, rows=())
+        self.assertLess(np.abs(city - wide).max(), 0.05)
+
+    def test_the_layer_is_where_the_air_is_saturated(self):
+        at = lambda top, base: skyfield.Layer(skyfield.Forcing(forcing(self.t0, top=top), self.t0), Base(base), [np.zeros(1)] * 60).at(NOW.timestamp())      # noqa: E731
+        self.assertEqual(at(400.0, 150.0), (150.0, 400.0))                        # no contradiction: both as given
+        self.assertEqual(at(300.0, 200.0), (120.0, 300.0))                        # a small one: the measured top holds
+        base, top = at(62.0, 500.0)                                               # a large one: no fog on the ground under dry air
+        self.assertEqual((base, top), (350.0, 530.0))
+        self.assertEqual(at(62.0, 1200.0), (420.0, 600.0))                        # but inside the city's grid
+        sky = self.make({int(NOW.timestamp()): scan(np.full((N, N), 0.5, np.float32))}, top=62.0)
+        _, _, _, _, vol = self.city(sky, skyfield.Layer(sky.prior.fc, Base(500.0), [np.zeros(1)] * 60), 0)
+        self.assertEqual(vol[:8].max(), 0.0)
+        self.assertGreater(vol[17].min(), 0.3)
+
+    def test_cloud_above_the_hills_passes_the_city(self):
+        t = NOW.timestamp() + 12 * 3600
+        weight = skyfield.CityBox().weight > 0.9
+        q = []
+        for base in (0.0, 600.0):
+            fc = skyfield.Forcing(forcing(self.t0, direction=90.0), self.t0)
+            fc.layer = skyfield.Layer(fc, Base(base), [np.zeros(1)] * 60).at
+            q.append(skyfield.Prior(self.st, fc, skyfield.Mover(self.st["ground"], fc), skyfield.CityBox(), tracer).anomaly(t)[weight].mean())
+        self.assertLess(q[0], 0.6)
+        self.assertGreater(q[1], 0.98)
 
     def test_the_wind_direction_of_the_simulation_reaches_the_wide_field(self):
         """East wind: the simulation has half the fog in the city, so the forecast has less there, also downwind of it, and the same far upwind."""
@@ -271,9 +322,8 @@ class TestSwitch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(skyfield, "run", side_effect=RuntimeError("no satellite")):
             t0 = NOW - dt.timedelta(hours=2)
             hook = build._sky_hook(Path(tmp), forcing(t0), dict(tr80=np.zeros((1, replay.FOG_H, replay.FOG_W), np.float32), dirs=np.array([285.0])), t0, NOW, quiet, res)
-            amps = [np.ones((2, 2))]
-            out = hook(amps, [np.ones(1)], [t0], None)
-        self.assertIs(out, amps)
+            out = hook([np.ones((2, 2))], [np.ones(1)], [t0], None)
+        self.assertIsNone(out)                                                    # outputs.write then fills the city from the model's own amps
         self.assertFalse(res["info"]["applied"])
         self.assertIsNone(res["sky"])
 

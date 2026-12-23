@@ -345,7 +345,8 @@ const GND_FS = `#include <common>
     crown = mix(crown, .5, smoothstep(3., 12., length(fwidth(vW.xz))));
     vec3 park = vec3(.035, .105, .058) * (.6 + .8 * crown);
     col = mix(col, park * light + vec3(.004, .009, .006), green);
-    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green) * mapLit(n), uMap);
+    vec2 rim = min(vW.xz - uLandBox.xy, uLandBox.xy + 1. / uLandBox.zw - vW.xz); // on the map the green ends before the city's data does: the land beyond has none (macro.js)
+    if (uMap > 0.) col = mix(col, mix(mapGround(h), park, green * smoothstep(0., 1600., min(rim.x, rim.y))) * mapLit(n), uMap);
     #else
     if (uMap > 0.) col = mix(col, mapGround(h) * mapLit(n), uMap);
     #endif
@@ -415,6 +416,7 @@ export function createCity(opts) {
     update(focus) { if (city) city.update(focus); },
     get parts() { return city && city.parts; },
     /// How strong the overhead wires are drawn, 0 to 1, and the wind in the trees: { wx, wz } in m/s.
+    light() { if (city) city.light(); },
     wires(k, wind) { if (city) city.wires(k, wind); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
@@ -688,6 +690,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
 
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
+    light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
     wires(k, wind) { if (dress) dress.setWires(k, wind); },
     setQuality(name) {
