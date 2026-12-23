@@ -56,9 +56,11 @@ EAST_FILE = "live_east.npz"           # release asset of live-static-v1 (wind ve
 # C.PHYSICS / C.NUDGE_ANCHORS / C.CARRY_STATE, if such a build fails). Approved 2026-11-13: stage 1 (clear-sky sun + station anchors), then stage 2 + 3 (carried state, water film, pavement heat) after the beta look. Guides 08 (cloud base), 09, 11, 12 approved 2026-11-14 after the beta look. Not the east wind
 # (wind_east: east street wind promoted 2026-11-14 on George's approval; it moves street wind only, not the fog). Beta (C.BETA) moves on to the next stage on its own; this dict changes only with an explicit approval.
 # The fog switches of BETA (fog3d, fog_base, fog_travel, fog_lid, fog_base_2d, tile_from_3d, top_fusion, sky) and "walls" (the tables of the wind library with walls, live_ci/refresh.sh) work here
-# too; absent = off. To bring them to the public page after George's approval: PROMOTED.update(FOG_SET).
+# too; absent = off. On the public page since George's approval of 2026-12-23 (the new clouds). Undo: take **FOG_SET out of PROMOTED, nothing else.
+# street_wind_refined: the walls tables bring the clouds, but the wind down in the streets stays the one with the 5 m correction between the buildings (the columns *_old_* of
+# live_static_walls.npz, with the first tables' station winds). The walls tables have no such correction yet (docs/STATUS.md H2) and made foggy forecast nights a lot drier. Not on beta.
 FOG_SET = dict(fog3d=True, fog_base=True, fog_travel=True, top_fusion=True, fog_lid=True, fog_base_2d=True, tile_from_3d=True, sky=True, walls=True)
-PROMOTED = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True)
+PROMOTED = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, **FOG_SET, street_wind_refined=True)
 BETA_DIR = "live_beta"                # published folder of the beta channel, next to live/
 
 # ---- RRFS through Open-Meteo (HRRR on Open-Meteo is discontinued 2026-11-30: do not use it) ----

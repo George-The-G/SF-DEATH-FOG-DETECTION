@@ -336,6 +336,14 @@ def _run_fog5(out, F, S, fog3d_pack, t0, now, log, lid=False, sky=None):
     return fog5.write(out, F, S, fog3d_pack[0], outputs.last_fogbase, t0, now, scan_at, xs, ys, log=log, lid=lid, hourly_amps=outputs.last_amps)
 
 
+def _street_wind(S, promoted):
+    """The local wind factors of the streets -> (table, what they are). PROMOTED["street_wind_refined"] (see config.PROMOTED) keeps the first tables' factors, with the 5 m correction
+    between the buildings, on a walls table that carries them. The first table has nothing to swap."""
+    if promoted and C.PROMOTED.get("street_wind_refined") and "wind_ratio_old_nowalls" in S and "rel_wind_old_refined" in S:
+        return dict(S, wind_ratio=S["wind_ratio_old_nowalls"], rel_wind=S["rel_wind_old_refined"]), "first tables, with the 5 m correction"
+    return S, "as in the table"
+
+
 def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, physics=None, carry_state=None, archive_dir=None, beta=False, inputs=None, inputs_out=None, promoted=False):
     """One live run. promoted=True: the public build with the promoted settings (C.PROMOTED), status gets "promoted" (the page turns its data layers on from that flag). beta=True: the beta preview channel (settings from C.BETA only, never writes the run archive, status gets "channel": "beta").
     inputs: path of a pickle written by an earlier (public) run of the same job (save_inputs): its fetched data is reused instead of fetching again; a missing or unreadable
@@ -360,6 +368,8 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
         Rb = dict(np.load(ribbons)) if ribbons.exists() else None
     except Exception as e:  # noqa: BLE001
         return _abort(out, st, now, t_run, f"static table unreadable: {e!r}")
+    S, street_wind = _street_wind(S, promoted)
+    log(f"street wind: {street_wind}")
     # ---- sources
     inp_info = None
     snap = None
@@ -564,7 +574,7 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
                   observed_until_iso=F["info"]["obs_until"], forecast_from_iso=F["info"]["obs_until"], rrfs_model=rr["model"],
                   sources_used=sorted(st.sources), sources_failed=st.failed, data_as_of=st.sources, notes=st.notes[:20] + cs_notes + F["info"]["flags"],
                   forcing=F["info"], mode=("rrfs_only" if not any(obs[k] is not None for k in ("coops", "metar")) else "observations_nudged"),
-                  points=int(len(S["x"])), outputs=meta, cloud_score=cs_info, stations=sinfo_st)
+                  points=int(len(S["x"])), outputs=meta, cloud_score=cs_info, stations=sinfo_st, street_wind=street_wind)
     if pavinfo is not None:
         status["pavement"] = pavinfo
     if goes5_info is not None:

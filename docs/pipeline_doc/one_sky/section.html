@@ -1,14 +1,14 @@
-<h2 id="onesky">The new cloud system: one sky (beta)</h2>
+<h2 id="onesky">The new cloud system: one sky</h2>
 <p class="lede">The wide clouds and the city's fog are now one body of cloud. The wind simulation and the 3D fog were a good base and stay. How much fog there is, how the wide view and the city fit together, and how both are drawn had to change at the root.</p>
-<p><b>Where it runs:</b> on the beta page (<code>?beta=1</code>) from the release that contains it. The public page still uses the older calculation, which the stages below describe. Figures and numbers in the stages are from November, before this change.</p>
+<p><b>Where it runs:</b> on the normal page and on the beta page (<code>?beta=1</code>), since 23 December 2026. The stages below describe the calculation it was built on: where they say that something is only on beta, or that this system replaces it, this section holds. Figures and numbers in the stages are from November, before this change.</p>
 
 <style>@media (max-width:860px){table.stack{min-width:0} .stack thead{display:none} .stack tr{display:block;border-top:1px solid var(--line);padding:8px 0} .stack tr:first-child{border-top:0} .stack td{display:block;border:0;padding:2px 10px}}</style>
 <h3>Was the base good?</h3>
 <div class="tw"><table class="vars stack"><thead><tr><th>Part</th><th>Verdict</th><th>What happened to it</th></tr></thead><tbody>
 <tr><td><b>Wind over the city</b> (<a href="#a1">A1</a> to <a href="#a5">A5</a>)</td><td><i>Sound, kept</i></td><td>Not recalculated. It still decides between which hills the fog lies and how it thins behind Twin Peaks.</td></tr>
-<tr><td><b>Forecast, stations, fog top, cloud base</b> (<a href="#b1">B1</a>, <a href="#b3">B3</a>, <a href="#b4">B4</a>, <a href="#b7">B7</a>)</td><td><i>Sound, kept</i></td><td>Heights, wind and base are used as before. On beta the amount of fog in the city now comes from the wide field, and the forecast also drives the wide clouds.</td></tr>
-<tr><td><b>Street wetness</b> (<a href="#b5">B5</a>)</td><td><i>Sound, with one fault</i></td><td>On beta's newer wind tables almost every street counted as fully in fog. The reference is now set per table, so streets differ again and the city's average stays the same.</td></tr>
-<tr><td><b>Satellite data</b> (<a href="#b2">B2</a>, <a href="#b8">B8</a>)</td><td><i>Changed at the root</i></td><td>It was a yes/no cloud mask with 2 km pixels, for past hours only. It is now the amount of water in the cloud on a 480 m grid, by day and by night. The old store also read its oldest scans first and had fallen about 19 hours behind, so beta had no wide clouds at all when this work began.</td></tr>
+<tr><td><b>Forecast, stations, fog top, cloud base</b> (<a href="#b1">B1</a>, <a href="#b3">B3</a>, <a href="#b4">B4</a>, <a href="#b7">B7</a>)</td><td><i>Sound, kept</i></td><td>Heights, wind and base are used as before. The amount of fog in the city now comes from the wide field, and the forecast also drives the wide clouds.</td></tr>
+<tr><td><b>Street wetness</b> (<a href="#b5">B5</a>)</td><td><i>Sound, with one fault</i></td><td>On the newer wind tables almost every street counted as fully in fog. The reference is now set per table, so streets differ again and the city's average stays the same.</td></tr>
+<tr><td><b>Satellite data</b> (<a href="#b2">B2</a>, <a href="#b8">B8</a>)</td><td><i>Changed at the root</i></td><td>It was a yes/no cloud mask with 2 km pixels, for past hours only. It is now the amount of water in the cloud on a 480 m grid, by day and by night. The old store also read its oldest scans first and had fallen about 19 hours behind, so the beta page had no wide clouds at all when this work began.</td></tr>
 <tr><td><b>How the two scales meet</b></td><td><i>Did not exist</i></td><td>Two products, made separately, that disagreed at the city's edge. Now the wide clouds feed the city at every hour, and in forecast hours the city feeds back into them.</td></tr>
 <tr><td><b>Drawing</b> (<a href="#c1">C1</a>, <a href="#c2">C2</a>)</td><td><i>Changed at the root</i></td><td>Two programs with a texture that repeated every 230 m, and every 2 to 5 km. Now one program draws both, with detail that has no repeating tile.</td></tr>
 </tbody></table></div>
@@ -42,7 +42,7 @@
 </ol>
 
 <h3 style="margin-top:28px">Before and after</h3>
-<!--IMG before_after|Two pairs of pictures of the bay: before, a flat square of fog over the city; after, cloud that goes on over the sea and the bay|Same data, same camera. Left: the older system on a run without wide clouds, as beta had while its satellite store was behind. Right: the new one. Top: an observed hour. Bottom: a forecast hour; the forecast in this test was made up, the satellite scans and the wind tables are real.-->
+<!--IMG before_after|Two pairs of pictures of the bay: before, a flat square of fog over the city; after, cloud that goes on over the sea and the bay|Same data, same camera. Left: the older system on a run without wide clouds, as the beta page had while its satellite store was behind. Right: the new one. Top: an observed hour. Bottom: a forecast hour; the forecast in this test was made up, the satellite scans and the wind tables are real.-->
 
 <h3 style="margin-top:28px">Checked against the satellite</h3>
 <!--IMG satellite_check|Satellite picture next to the drawn sky from above|Left: the satellite's picture of 8 August 2026, 10:30 AM. Right: Death Fog for the same minute, seen from above. Their brightness agrees with a correlation of 0.95, and the drawn cloud has as much texture as the real one (0.061 against 0.063 of its brightness).-->
@@ -53,13 +53,14 @@
 <li>The satellite sees details of about 0.5 km by day and 2 km at night. Everything finer is made to look right, not measured.</li>
 <li>Around sunrise and sunset the satellite reading is unreliable, so the last good one is carried on.</li>
 <li>The height of the cloud's underside comes from the forecast, not from the satellite.</li>
+<li>The wind down in the streets now comes from the 20 m wind simulation with solid buildings. The 5 m correction between buildings was made for the older simulation and is not used with it.</li>
 <li>Street wetness still takes its fog from the older calculation (<a href="#b3">B3</a>), not from this field.</li>
 <li>The skill of the forecast hours has not been measured, and neither has the speed on a real phone.</li>
 </ul>
 <details class="third"><summary>For developers: files and switches</summary><ul>
 <li><code>microclimate/live/skyobs.py</code>: satellite to cloud water. <code>skyfield.py</code>: the field at every hour and both directions of the exchange. <code>flowwind.py</code>: the terrain-aware wind.</li>
 <li><code>site/v3/skydeck.js</code>: the drawing. <code>sky/index.json</code> and <code>sky/s_*.webp</code>: what the page loads.</li>
-<li>Switch <code>sky</code> in <code>live/config.py</code>: on in <code>BETA</code>, off for the public page. With it on, B2's 5-minute store, B8 and the observation step of B9 are only the fallback.</li>
-<li><code>wetness.table_tracer_ref</code>: the fog reference per wind table (0.03 for the public table, 0.312 for beta's).</li>
+<li>Switch <code>sky</code> in <code>live/config.py</code>: on in <code>BETA</code> and, through <code>FOG_SET</code>, in <code>PROMOTED</code> (the normal page). With it on, B2's 5-minute store, B8 and the observation step of B9 are only the fallback.</li>
+<li><code>wetness.table_tracer_ref</code>: the fog reference per wind table (0.03 for the first table, 0.312 for the one with walls, which both pages now use).</li>
 <li>Design and checks: <code>docs/fog/one-sky.md</code>.</li>
 </ul></details>

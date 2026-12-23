@@ -165,13 +165,13 @@ class TestFogFrames(unittest.TestCase):
         self.assertFalse(C.FOG3D)
         self.assertFalse(C.FOG_LID)
         self.assertTrue(C.BETA["fog3d"])
-        self.assertNotIn("fog3d", C.PROMOTED)
+        self.assertTrue(C.PROMOTED["fog3d"])                                      # George, 2026-12-23: the new clouds go live
 
     def test_enabled_helper_and_settings_keys_unchanged(self):
         from microclimate.live import build
         self.assertTrue(build.fog3d_enabled(True))
         self.assertFalse(build.fog3d_enabled(False))
-        self.assertFalse(build.fog3d_enabled(False, promoted=True))
+        self.assertTrue(build.fog3d_enabled(False, promoted=True))
         self.assertEqual(sorted(build.settings(True)), ["carry_state", "nudge_anchors", "physics", "top_fusion", "wind_east"])
 
 

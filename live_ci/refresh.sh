@@ -155,8 +155,10 @@ public_build() {
     if [ "$(python3 -c "from microclimate.live import config as C; print(bool(C.PROMOTED.get('walls')))" 2>/dev/null)" = True ]; then
       TABLES="$STATIC/walls"; rm -rf "$TABLES"; mkdir -p "$TABLES"
       for f in "$STATIC"/*.npz "$STATIC"/*.bin "$STATIC"/*.json; do [ -f "$f" ] && ln -s "$(realpath "$f")" "$TABLES/"; done
-      local all=1
-      for f in live_static station_wind live_east live_tracer3d; do
+      local all=1 WALLS="live_static live_tracer3d station_wind live_east"
+      # street_wind_refined: the street wind stays the first tables', so their station winds stay too (they turn the stations' readings into the wind that goes into the streets)
+      if [ "$(python3 -c "from microclimate.live import config as C; print(bool(C.PROMOTED.get('street_wind_refined')))" 2>/dev/null)" = True ]; then WALLS="live_static live_tracer3d"; fi
+      for f in $WALLS; do
         if [ -s "$STATIC/${f}_walls.npz" ]; then ln -sf "$(realpath "$STATIC/${f}_walls.npz")" "$TABLES/$f.npz"; else all=0; fi
       done
       if [ "$all" = 1 ]; then echo "promoted build uses the walls wind"; else echo "walls tables incomplete: promoted build uses the old wind tables"; TABLES="$STATIC"; fi
