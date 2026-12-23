@@ -12,7 +12,7 @@ export const kindOf = (k) => (k === KIND.BUS ? 'bus' : 'car');
 export const NAMES = { [KIND.CAR]: 'Car', [KIND.WAYMO]: 'Waymo', [KIND.BUS]: 'Shuttle bus', [KIND.VAN]: 'Van' };
 
 export function createAbove({ THREE, scene, entities: people, city, heightAt, covered, pixelRatio }) {
-  const { traffic, npc } = city.parts, CAP = traffic.n + npc.n, items = [], out = {};
+  const { traffic, npc, crowd } = city.parts, CAP = traffic.n + npc.n + (crowd ? crowd.n : 0), items = [], out = {};
   const lift = (x, z, y = -1e9) => (covered.covered ? y : Math.max(heightAt(x, z) / VIEW_EX, y) + 3 / VIEW_EX); // on the real street, or just above the ribbons, which rise over the ground beside them
   const geo = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), col = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), size = new THREE.BufferAttribute(new Float32Array(CAP), 1);
   for (const [k, a] of [['position', at], ['color', col], ['aSize', size]]) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); }
@@ -33,10 +33,11 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
     /// Once a frame. focus = the point looked at, dist = how far the camera is from it. riders = others to draw, as models.
     update(focus, dist, dt, riders = null) {
       const a = city.alpha; let m = 0; count.car = count.bus = count.skater = 0; near.length = 0;
-      const add = (kind, i) => { const o = items[m] || (items[m] = {}); Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
+      const add = (kind, i) => { const o = items[m] || (items[m] = {}); for (const k in o) delete o[k]; /* it was someone else last time */ Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
       for (let i = 0; i < traffic.n; i++) { traffic.view(i, a, out); if (!out.parked) add(kindOf(out.kind), i); }
       for (const k in out) delete out[k];
       for (let i = 0; i < npc.n; i++) { npc.view(i, a, out); if (!out.hidden) add('skater', i); }
+      if (crowd) for (let i = 0; i < crowd.n; i++) { crowd.view(i, a, out); if (!out.hidden) add('skater', npc.n + i); } // those around what you look at
       for (const k in out) delete out[k];
       items.length = m;
       const close = dist < 1200; people.begin();

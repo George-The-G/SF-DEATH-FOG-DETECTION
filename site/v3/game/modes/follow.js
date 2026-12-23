@@ -3,6 +3,7 @@
    Skaters who are simulated answer here, the same way on every device. Real players will be asked over the network. No DOM, no three.js. */
 import { TICK_HZ, SLOW_EVERY, STATE, EV, STREAM } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
+import { together } from '../npc/crowd.js';
 import { hashFields } from './util.js';
 import { frameShot } from './shot.js';
 
@@ -19,7 +20,7 @@ const SHOTS = ['', 'DRIFT SHOT', 'SIDE SHOT', 'CLOSE UP', 'ACTION CAM', 'FILMING
 
 /** ctx as for a mode (world, npc, rng, session, emit); p = createSkater(ctx). */
 export function createFollow(ctx, p) {
-  const { world, npc, session, rng } = ctx, v = {}, found = [], seen = {};
+  const { world, session, rng } = ctx, npc = ctx.crowd ? together(ctx.npc, ctx.crowd) : ctx.npc, v = {}, found = [], seen = {};
   // two thin white posts beside the skater being filmed (render/gates.js draws style 'film')
   const mark = { style: 'film', n: 0, s: [0], x: [0], z: [0], h: [0], side: [1], state: [0] };
   let state = FILM.NONE, sub = -1, near = -1, seenFor = 0, wait = 0, asks = 0, no = -1, noT = 0, note = 0, notes = 0;
