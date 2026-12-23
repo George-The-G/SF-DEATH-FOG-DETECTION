@@ -12,7 +12,7 @@ for past hours, and the fine texture was a tile that repeated every 230 m and ev
 apart from low cloud by height and temperature. `skyfield.py` gives the field at any time of the page's window:
 
 - **between and after the scans** a slow envelope times a texture that is carried by a terrain-aware wind (`flowwind.py`: round the hills, through the Golden Gate);
-- **in the forecast** the envelope goes over, within about 3 hours, to the coast's fog series of the model, lagged with the wind, times the measured reach of the fog (`sky_static.png`,
+- **in the forecast** the envelope goes over (e-folding time 3 hours: about a third of the scan is left by then) to the coast's fog series of the model, lagged with the wind, times the measured reach of the fog (`sky_static.png`,
   made by `tools/build_sky_static.py` from 44 fog scenes).
 
 The two scales are each other's boundary condition:

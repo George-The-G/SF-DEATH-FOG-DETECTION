@@ -6,7 +6,7 @@
 <h3>Was the base good?</h3>
 <div class="tw"><table class="vars stack"><thead><tr><th>Part</th><th>Verdict</th><th>What happened to it</th></tr></thead><tbody>
 <tr><td><b>Wind over the city</b> (<a href="#a1">A1</a> to <a href="#a5">A5</a>)</td><td><i>Sound, kept</i></td><td>Not recalculated. It still decides between which hills the fog lies and how it thins behind Twin Peaks.</td></tr>
-<tr><td><b>Forecast, stations, fog top, cloud base</b> (<a href="#b1">B1</a>, <a href="#b3">B3</a>, <a href="#b4">B4</a>, <a href="#b7">B7</a>)</td><td><i>Sound, kept</i></td><td>Used as before. The forecast now also drives the wide clouds.</td></tr>
+<tr><td><b>Forecast, stations, fog top, cloud base</b> (<a href="#b1">B1</a>, <a href="#b3">B3</a>, <a href="#b4">B4</a>, <a href="#b7">B7</a>)</td><td><i>Sound, kept</i></td><td>Heights, wind and base are used as before. On beta the amount of fog in the city now comes from the wide field, and the forecast also drives the wide clouds.</td></tr>
 <tr><td><b>Street wetness</b> (<a href="#b5">B5</a>)</td><td><i>Sound, with one fault</i></td><td>On beta's newer wind tables almost every street counted as fully in fog. The reference is now set per table, so streets differ again and the city's average stays the same.</td></tr>
 <tr><td><b>Satellite data</b> (<a href="#b2">B2</a>, <a href="#b8">B8</a>)</td><td><i>Changed at the root</i></td><td>It was a yes/no cloud mask with 2 km pixels, for past hours only. It is now the amount of water in the cloud on a 480 m grid, by day and by night. The old store also read its oldest scans first and had fallen about 19 hours behind, so beta had no wide clouds at all when this work began.</td></tr>
 <tr><td><b>How the two scales meet</b></td><td><i>Did not exist</i></td><td>Two products, made separately, that disagreed at the city's edge. Now the wide clouds feed the city at every hour, and in forecast hours the city feeds back into them.</td></tr>
@@ -35,7 +35,7 @@
 <ol>
 <li><b>Measure.</b> Every 10 minutes the satellite's picture is turned into cloud water: from the brightness of the cloud by day, and from the difference between two infrared bands at night. High cloud is kept apart from low cloud.</li>
 <li><b>Move.</b> Between scans, and for a few hours after the last one, the cloud is carried by the wind instead of faded from one picture to the next. That wind follows the ground: round Marin's hills and through the Golden Gate.</li>
-<li><b>Forecast.</b> Within about three hours of the last scan the field goes over to the forecast: the fog expected at the coast, carried inland with the wind, thinning as it did on 44 measured fog scenes from July to December.</li>
+<li><b>Forecast.</b> Over the hours after the last scan the field goes over to the forecast; after three hours about a third of the scan is left. The forecast is the fog expected at the coast, carried inland with the wind, thinning as it did on 44 measured fog scenes from July to December.</li>
 <li><b>Wide to city.</b> The wide field sets how much water the city's fog holds. The wind simulation spreads that water over the city.</li>
 <li><b>City to wide.</b> In forecast hours, what the simulation says about the wind direction changes the wide field over the city, and that mark is carried on downwind over the bay.</li>
 <li><b>Draw.</b> One pass of light goes through both. A cloud is as bright as its water makes it, and detail finer than the data is added by noise that does not repeat and drifts with the wind.</li>
