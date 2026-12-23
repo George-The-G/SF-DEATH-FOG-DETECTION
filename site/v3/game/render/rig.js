@@ -218,18 +218,24 @@ function steady(mem, p, carve) {
   const d = (Math.sin(t * 4.1) * 0.6 + Math.sin(t * 6.7 + 1) * 0.4) * a * w + carve * 0.25 * w; acc[HN + 1] += d; acc[HT + 1] -= d;
 }
 
-/** One foot reaches ahead, meets the road, sweeps back and swings home; the other knee gives. The back foot pushes on the toe side, the front one on the heel side. */
+/** A push. One foot steps off, meets the road beside the front foot, sweeps back, trails and comes home to the tail, while the front leg carries the weight.
+    s.kick runs 0..1 through it: the foot is on the road from PLANT to LEAVE. s.kickF 0..1 is how hard: an easy kick is short and upright, a hard one is sunk deep into
+    the front knee, reaches far ahead, drives far behind and throws the arms. */
+export const PLANT = 0.14, LEAVE = 0.55;
 function pushStroke(p, eff) {
-  const t = clamp(p.kick || mPhase, 0, 0.999), down = t < 0.55, k = down ? t / 0.55 : 1 - (t - 0.55) / 0.45; // 0 = ahead, 1 = behind
-  const right = (p.foot ?? -eff) > 0, front = right === eff > 0, fi = front ? FN : FT, st = front ? FT : FN; // goofy: the right foot is in front
-  const reach = Math.sin(Math.min(1, t / 0.55) * Math.PI) * (down ? 1 : 0), hipX = 0.06;
-  acc[HIP] = hipX; acc[HIP + 1] = 0.86 - 0.12 * reach; acc[HIP + 2] = front ? -0.05 : 0.05; acc[CHEST] = 0.22 + 0.08 * k; acc[CHEST + 1] = 0.42; acc[CHEST + 2] = 0;
-  acc[HYAW] = 0.15; acc[CYAW] = 0.15 + (front ? -1 : 1) * (0.35 - 0.7 * k) * 0.6;
-  acc[st] = front ? -0.04 : 0.14; acc[st + 1] = DECK; acc[st + 2] = 0; acc[st + HEEL] = 0; acc[st + YAW] = 0.25; acc[st + ON] = 1; acc[st + KNEE] = 0;
-  acc[fi] = 0.30 - 0.86 * k; acc[fi + 1] = down ? 0 : 0.18 * Math.sin((1 - k) * Math.PI) + DECK * (1 - k); acc[fi + 2] = front ? -0.22 : 0.22; acc[fi + HEEL] = down ? 0.12 * k * k : 0.1; acc[fi + YAW] = 0.1; acc[fi + ON] = 0; acc[fi + KNEE] = 0;
-  const swing = (0.5 - k) * 0.7; // arms swing against the legs: the hand on the pushing side goes forward as the foot goes back
-  const same = front ? HN : HT, other = front ? HT : HN;
-  acc[same] = 0.12; acc[same + 1] = -0.34 + 0.1 * Math.abs(swing); acc[same + 2] = 0.1 - swing; acc[other] = 0.12; acc[other + 1] = -0.34 + 0.1 * Math.abs(swing); acc[other + 2] = 0.1 + swing;
+  const t = clamp(p.kick || mPhase, 0, 0.999), f = clamp(p.kickF ?? 0.6, 0, 1), right = (p.foot ?? -eff) > 0, front = right === eff > 0, fi = front ? FN : FT, st = front ? FT : FN; // goofy: the right foot is in front
+  const ahead = 0.20 + 0.14 * f, behind = -0.26 - 0.44 * f, home = front ? 0.25 : -0.22, side = front ? -0.22 : 0.22, off = ease(0, PLANT, t), k = clamp((t - PLANT) / (LEAVE - PLANT), 0, 1), back = ease(LEAVE + 0.08, 0.97, t); // k: the sweep; back: the way home
+  const sink = ease(0, PLANT + 0.1, t) * (1 - ease(LEAVE, 1, t)), drive = Math.sin(k * Math.PI) * (t < LEAVE ? 1 : 0), trail = ease(LEAVE - 0.03, LEAVE + 0.1, t) * (1 - ease(0.72, 1, t));
+  // the weight is over the front foot, and goes down into that knee and forward over it
+  acc[HIP] = 0.03 + (0.04 + 0.05 * f) * sink; acc[HIP + 1] = 0.91 - (0.07 + 0.13 * f) * sink - 0.03 * f * drive; acc[HIP + 2] = (front ? -0.05 : 0.05) * sink; acc[CHEST] = 0.10 + (0.08 + 0.20 * f) * sink + 0.05 * f * k * sink; acc[CHEST + 1] = 0.44; acc[CHEST + 2] = 0.03 * (1 - sink);
+  const swing = (0.5 - k) * sink * (0.35 + 0.95 * f); // arms and shoulders go against the leg
+  acc[HYAW] = 0.9 - 0.72 * sink; acc[CYAW] = 0.75 - 0.58 * sink + (front ? -1 : 1) * swing * 0.45;
+  acc[st] = front ? -0.04 : 0.17; acc[st + 1] = DECK; acc[st + 2] = 0; acc[st + HEEL] = 0; acc[st + YAW] = 0.78 - 0.5 * sink; acc[st + ON] = 1; acc[st + KNEE] = 0;
+  const x = t < PLANT ? home + (ahead - home) * off : behind + (ahead - behind) * (1 - k), x1 = x + (home - x) * back, on = t < PLANT ? 1 - off : back;
+  acc[fi] = x1; acc[fi + 1] = DECK * (t < PLANT ? 1 - off * off : back) + (0.08 + 0.20 * f) * trail + 0.09 * Math.sin(back * Math.PI); acc[fi + 2] = side * (1 - on * on);
+  acc[fi + HEEL] = t < PLANT ? 0.02 : 0.03 + (0.07 + 0.07 * f) * k * (1 - back); acc[fi + YAW] = 0.1 + 1.15 * on * on; acc[fi + ON] = on > 0.97 ? 1 : 0; acc[fi + KNEE] = 0;
+  const same = front ? HN : HT, other = front ? HT : HN; // the hand on the pushing side goes forward as the foot goes back
+  for (const [h, w] of [[same, -swing], [other, swing]]) { acc[h] = 0.12 + 0.05 * f * sink; acc[h + 1] = -0.40 + (0.05 + 0.25 * Math.abs(w)) * sink; acc[h + 2] = 0.12 + w * 0.62; }
 }
 let mPhase = 0;
 

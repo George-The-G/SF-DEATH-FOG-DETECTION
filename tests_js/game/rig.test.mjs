@@ -1,7 +1,7 @@
 /** The skater's skeleton and falls: no three.js needed. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRig, stepRig, slideStyle, sideOf, J, JOINTS, BONE, DECK, POSES } from '../../site/v3/game/render/rig.js';
+import { createRig, stepRig, slideStyle, sideOf, J, JOINTS, BONE, DECK, POSES, PLANT, LEAVE } from '../../site/v3/game/render/rig.js';
 import { strain, tameLimbs, waist, LIMIT } from '../../site/v3/game/render/human.js';
 import { startFall, stepFall, FALL } from '../../site/v3/game/render/ragdoll.js';
 import { poseName } from '../../site/v3/game/render/entities.js';
@@ -220,4 +220,21 @@ test('a calm start stays quiet where a built-up one throws the arms and the body
     const t = Math.min(1, Math.max(0, (i - 20) / (built ? 10 : 28))), sh = built ? -0.9 + 1.6 * t : 0.45 * t, was = built ? -0.9 + 1.6 * Math.max(0, t - 0.1) : sh, light = built ? Math.sin(Math.PI * t) : 0;
     stepRig(mem, body({ slide: 0, wt: t, sh, shV: (sh - was) * 60, light }), 'ride', 1 / 60); arms = Math.max(arms, mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]); } return arms; };
   assert.ok(start(true) > start(false) + 0.12, `${start(true)} against ${start(false)}`);
+});
+
+test('a push plants the foot, drives it back and brings it home; a harder one goes further, lower and higher behind', () => {
+  for (const stance of [1, -1]) for (const fakie of [false, true]) {
+    const eff = stance * (fakie ? -1 : 1), lead = fakie ? -1 : 1, foot = fakie ? stance : -stance, T = fakie ? [J.ANKN, J.TOEN] : [J.ANKT, J.TOET], F = fakie ? J.ANKT : J.ANKN;
+    const run = (kickF, len) => {
+      const mem = createRig(), r = { back: 0, low: 9, lift: 0, off: 0 }, p = (kick) => body({ stance, fakie, foot, kick, kickF, speed: 4 }); for (let i = 0; i < 60; i++) stepRig(mem, p(0), 'ride', 1 / 60);
+      const still = Float32Array.from(mem.j); for (let n = 0; n < 3; n++) for (let i = 1; i < len + 8; i++) {
+        const t = i < len ? i / len : 0; stepRig(mem, p(t), t ? 'push' : 'ride', 1 / 60); const j = mem.j, toe = j[T[1] * 3 + 1];
+        assert.deepEqual(strain(j, stance), {}, `stance ${stance} fakie ${fakie} strength ${kickF} at ${t}`);
+        if (t > PLANT + 0.12 && t < LEAVE - 0.05) { assert.ok(toe < 0.12, `on the road at ${t}: ${toe}`); assert.ok(Math.hypot(j[T[0] * 3] - j[F * 3], j[T[0] * 3 + 2] - j[F * 3 + 2]) > 0.13, 'clear of the front foot'); assert.ok((j[J.HIPS * 3] - j[F * 3]) * lead > -0.2, 'the weight is on the front foot'); }
+        r.back = Math.min(r.back, j[T[0] * 3] * lead); r.low = Math.min(r.low, j[J.HIPS * 3 + 1]); if (t > LEAVE) r.lift = Math.max(r.lift, j[T[0] * 3 + 1]);
+      }
+      for (let i = 0; i < 40; i++) stepRig(mem, p(0), 'ride', 1 / 60); assert.ok(Math.abs(mem.j[T[0] * 3] - still[T[0] * 3]) < 0.02, 'home on the tail'); return r;
+    };
+    const easy = run(0.1, 26), hard = run(1, 40); assert.ok(eff && hard.back < easy.back - 0.2 && hard.low < easy.low - 0.05 && hard.lift > easy.lift + 0.05, JSON.stringify([easy, hard]));
+  }
 });
