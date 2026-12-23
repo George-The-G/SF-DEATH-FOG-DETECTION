@@ -18,7 +18,7 @@ from city import OUT, PRICE
 from common import RAW, X0, Y0
 from download import SQ
 from export import WIDTH
-from pack import at_price, pack, pieces
+from pack import at_price, pack
 
 FAR = 40  # bytes are dear: about one piece per building
 HERE = Path(__file__).resolve().parent
@@ -50,19 +50,20 @@ def picture(lines, x0, y0, side, n, planted=None):
 
 
 def main(run, to):
-    (to / "s").mkdir(parents=True, exist_ok=True); lines = ways(); far, big, near_b, tot = [], 0, [], {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
+    (to / "s").mkdir(parents=True, exist_ok=True); lines = ways(); far, near_b, green, tot = [], [], np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
         t = np.array(d["trees"]).reshape(-1, 5); tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
+        if d["score"].get("seconds") and min(b[:2]) >= 0: i, j = int(b[0] // 5), int(b[1] // 5); q = np.array(d["planted"])[:3424 - i, :3424 - j]; green[i:i + q.shape[0], j:j + q.shape[1]] = q
         body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "tex": picture(lines, b[0], b[1], SQ, 768, d["planted"])}, separators=(",", ":"))
         (to / "s" / f"{f.stem}.json").write_text(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p))
         for k in ("buildings", "pieces", "trees", "good", "cells"): tot[k] += s.get(k, 0)
         tot["programs"] += s.get("bytes", 0)
     ter = np.load(RAW.parent / "grids" / "terrain_20m.npy")[::2, ::2]; g = np.round(ter * 10).clip(-300, 32000).astype("<i2")
-    blob = b"".join(p for *_, p in far); side = max(g.shape) * 40
-    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048), "total": tot}
+    blob = b"".join(p for *_, p in far); side = max(g.shape) * 40; assert side == 5 * len(green)
+    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot}
     (to / "city.json").write_text(json.dumps(head, separators=(",", ":"))); (to / "index.html").write_bytes((HERE / "city.html").read_bytes())
-    print(len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB; far pieces", sum(len(pieces(at_price([], 1))) for _ in ()) or "", tot)
+    print(len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
 
 
 main(sys.argv[1], Path(sys.argv[2]))

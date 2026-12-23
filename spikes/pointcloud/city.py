@@ -11,6 +11,7 @@ always fitted whole, also where it crosses into the next square.
 import argparse
 import hashlib
 import json
+import os
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -54,8 +55,15 @@ def points(box):
     for k in hit:
         f = STORE / f"{points.nodes[k]}.laz"
         if not f.exists():
-            f.with_suffix(".mine").write_bytes(get(f"ept-data/{points.nodes[k]}.laz")); f.with_suffix(".mine").replace(f)
-        p = laspy.read(f); x, y = np.asarray(p.x), np.asarray(p.y); m = (x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1])
+            mine = f.with_suffix(f".{os.getpid()}"); mine.write_bytes(get(f"ept-data/{points.nodes[k]}.laz"))
+            try: mine.replace(f)
+            except PermissionError: mine.unlink()  # somebody else brought it in the meantime
+        for k in range(6):  # the downloader may be putting this very file in place
+            try: p = laspy.read(f); break
+            except PermissionError:
+                if k == 5: raise
+                time.sleep(.5)
+        x, y = np.asarray(p.x), np.asarray(p.y); m = (x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1])
         if not m.any(): continue
         x, y = points.back.transform(x[m], y[m]); x, y = x - X0, y - Y0; q = (x >= box[0]) & (x < box[2]) & (y >= box[1]) & (y < box[3])
         X.append(np.column_stack([x, y, np.asarray(p.z)[m]])[q].astype("f4"))
