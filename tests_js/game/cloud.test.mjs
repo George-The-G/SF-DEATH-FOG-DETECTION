@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { OURS, BRANCHES, clean, disturbed, errors, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
-import { SERVER } from '../../site/v3/game/net/server.js';
+import { ADDRESS, SERVER } from '../../site/v3/game/net/server.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 
 const root = new URL('../../', import.meta.url), text = (f) => readFile(new URL(f, root), 'utf8');
@@ -24,7 +24,8 @@ test('one branch publishes, the other trusted one looks, and no other runs', () 
   for (const b of BRANCHES) { assert.equal(modeFor(b, ''), 'look'); assert.equal(modeFor(b, b), 'publish'); }
   assert.equal(modeFor(BRANCHES[0], BRANCHES[1]), 'look');
   assert.throws(() => modeFor('claude/other', 'claude/other'), /never/); assert.throws(() => modeFor(undefined, ''), /never/); assert.throws(() => modeFor('v3-dev', 'main'), /may publish/);
-  modeFor('v3-dev', chosen); if (SERVER) assert.equal(chosen, 'v3-dev', 'a page with an address needs its server published along with it');
+  modeFor('v3-dev', chosen); if (ADDRESS) assert.equal(chosen, 'v3-dev', 'a page with an address needs its server published along with it');
+  assert.match(ADDRESS, /^(wss:\/\/deathfog-relay\.[\w-]+\.workers\.dev\/relay)?$/); assert.equal(SERVER, '', 'only a page that the server lets in has it');
 });
 
 test('looking at the account only reads, and shows neither token nor account', async () => {
