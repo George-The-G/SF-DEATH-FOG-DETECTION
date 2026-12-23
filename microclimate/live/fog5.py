@@ -66,9 +66,9 @@ def prior_factory(F, xs, ys, t0_unix):
     return prior
 
 
-def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, hourly_amps=None):
+def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, hourly_amps=None, sky=None):
     """Build the cycle and write fog5/. scan_at(t_unix) -> (p, c) on the tile grid or None. T3 = the guide 03 asset dict; base = fogbase.FogBase or None.
-    Returns the status dict (frames, bytes, kinds)."""
+    sky (skyfield.Result): the amps are the one sky's (scan_at and hourly_amps are not used). Returns the status dict (frames, bytes, kinds)."""
     out = Path(out) / "fog5"
     out.mkdir(parents=True, exist_ok=True)
     for old in out.iterdir():
@@ -106,12 +106,15 @@ def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, h
             u = hf - h0
             return ((1.0 - u) * np.asarray(hourly_amps[h0], np.float32) + u * np.asarray(hourly_amps[h1], np.float32)).astype(np.float32)
 
-    A0 = prior(times[0])
-    A, kinds = T.run(times, prior, trb, wind, scan_at, A0, hourly_ref_fn=hourly_ref_fn)
     conf = []
-    for t in times:
-        sc = scan_at(t)
-        conf.append(None if sc is None else round(float(np.mean(sc[1])), 3))
+    if sky is not None:
+        got = [sky.city_amp(float(t), trb(t)) for t in times]
+        A, kinds, conf = [g[0] for g in got], np.array([g[1] for g in got]), [round(g[2], 3) for g in got]
+    else:
+        A, kinds = T.run(times, prior, trb, wind, scan_at, prior(times[0]), hourly_ref_fn=hourly_ref_fn)
+        for t in times:
+            sc = scan_at(t)
+            conf.append(None if sc is None else round(float(np.mean(sc[1])), 3))
     top_arr = np.asarray(F["fog_top"], float)
     spf_frames = 60.0 / C.STEP_MIN
 
@@ -173,6 +176,6 @@ def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, h
     idx = dict(schema=1, step_min=5, generated_iso=now.isoformat(), nz=f3.NZ, dz_m=f3.DZ, cols=f3.COLS, rows=f3.ROWS, w=replay.FOG_W, h=replay.FOG_H, frames=frames)
     (out / "index.json").write_text(json.dumps(idx, separators=(",", ":")))
     info = dict(applied=True, frames=len(frames), volumes=nvol, bytes=total, over_budget=total > FOG5_BUDGET_BYTES,
-                kinds={k: int((kinds == k).sum()) for k in ("observed", "interpolated", "forecast")}, wind="uniform (fogflow.js wind not used yet)")
+                kinds={k: int((kinds == k).sum()) for k in ("observed", "interpolated", "forecast")}, wind="uniform (fogflow.js wind not used yet)" if sky is None else "terrain-aware (flowwind.py)")
     log(f"fog5: {info}")
     return info

@@ -25,8 +25,8 @@ def http(code):
     return urllib.error.HTTPError("http://x", code, "err", {}, None)
 
 
-def run_script(behaviour):
-    """behaviour(name, call_no) -> bytes or raises. Returns (exit code or None, per-name call counts, sleeps)."""
+def run_script(behaviour, extras=False):
+    """behaviour(name, call_no) -> bytes or raises. Returns (exit code or None, per-name call counts, sleeps, files; those of sub-folders as folder/name)."""
     calls, sleeps = {}, []
 
     def urlopen(req, timeout=None):
@@ -35,13 +35,13 @@ def run_script(behaviour):
         return R(behaviour(name, calls[name]))
 
     with tempfile.TemporaryDirectory() as d, mock.patch("urllib.request.urlopen", urlopen), mock.patch("time.sleep", sleeps.append), \
-            mock.patch.object(sys, "argv", ["fetch_previous.py", "http://x/live", d]):
+            mock.patch.object(sys, "argv", ["fetch_previous.py", "http://x/live", d] + ["--extras"] * extras):
         code = None
         try:
             runpy.run_path(SCRIPT, run_name="__main__")
         except SystemExit as e:
             code = e.code
-        files = sorted(p.name for p in Path(d).iterdir())
+        files = sorted(p.relative_to(d).as_posix() for p in Path(d).rglob("*") if p.is_file())
     return code, calls, sleeps, files
 
 
@@ -99,7 +99,32 @@ class FetchPreviousRetry(unittest.TestCase):
         self.assertEqual(files, [])
 
 
+class FetchPreviousSky(unittest.TestCase):
+    """The one sky travels with the beta output: its pictures and the satellite scans the next build starts from."""
+    IDX = json.dumps({"weather": "w.json", "frame_files": [], "fog_files": [], "sky": {"index": "sky/index.json", "obs": "sky/obs.npz"}}).encode()
+    GOOD = "s_20260808T1900_0123abcd.webp"
+
+    def fetch(self, frames, missing=(), extras=True):
+        def b(name, n):
+            if name in missing:
+                raise http(404)
+            if name == "index.json":                  # the page index is read twice (before and after the files), then the one of sky/
+                return self.IDX if n <= 2 else json.dumps({"frames": [{"file": f} for f in frames]}).encode()
+            return b"{}"
+        code, _, _, files = run_script(b, extras=extras)
+        self.assertIsNone(code)
+        return [f for f in files if f.startswith("sky/")]
+
+    def test_carried(self):
+        self.assertEqual(self.fetch([self.GOOD, "../evil.webp", "s_x.webp"]), ["sky/index.json", "sky/obs.npz", "sky/" + self.GOOD])
+
+    def test_parts_may_be_missing(self):
+        self.assertEqual(self.fetch([self.GOOD], missing=("obs.npz",)), ["sky/index.json", "sky/" + self.GOOD])
+        self.assertEqual(self.fetch([self.GOOD], missing=(self.GOOD,)), ["sky/obs.npz"])
+
+    def test_only_with_extras(self):
+        self.assertEqual(self.fetch([self.GOOD], extras=False), [])
+
+
 if __name__ == "__main__":
     unittest.main()
-
-

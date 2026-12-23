@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-23, at a362ab6, live as version 54792fb7b1
+Last verified: 2026-12-23, at fbf813d, live as version 1d550ee14d
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -221,9 +221,11 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 ## 8. Playing together
 
-**(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the relay does not go there; the plan is Cloudflare's free plan. Our estimate is that it covers about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
+**(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the server runs on Cloudflare's free plan instead. It takes up to 20 players at once for now, and we estimate about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
-**(us)** One open session, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
+**The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
+
+**(us)** One open session that anyone on the page can join, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 
 ## 9. Still being refined
 
@@ -246,7 +248,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | filming and the group run work with NPC skaters only |
 | Player chooses traffic density | set by the mode |
-| Online play | works between scripted players; a Cloudflare version with an "Online" switch under Pause is in PR 125 and not running yet |
+| 30 to 60 players online | 20 at once. Not tried by real players or on an iPhone yet |
 
 **Clouds (G), in progress.** The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
 

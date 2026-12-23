@@ -122,6 +122,16 @@ def newest_scan(store):
     return None
 
 
+def stored_times(store, t_from):
+    """The t_scan (unix s) of the stored scans since t_from."""
+    lim, out = int(t_from.timestamp()), set()
+    for f in hour_files(store)[-(C.GOES5_CATCHUP_H + 2):]:
+        d = load_hour(f)
+        if d is not None:
+            out |= {int(t) for t in d["t_scan"] if t >= lim}
+    return out
+
+
 def prune_store(store, now, keep_h=None):
     """Delete hour files whose hour ended more than keep_h hours (C.GOES5_KEEP_H) before now; empty day folders go too. -> number of files deleted."""
     keep_h = C.GOES5_KEEP_H if keep_h is None else keep_h
@@ -187,8 +197,8 @@ def crop_scan(acm_path, ha_path, box=None):
 
 
 def ingest(store, now, deadline_s=None, cache=None, fetch=None, lister=None, log=print, box=None):
-    """Add the scans newer than the newest stored one to the store, oldest first, at most C.GOES5_MAX_SCANS_PER_RUN, no new scan after deadline_s seconds
-    (C.GOES5_DEADLINE_S). Cold store: only the last C.GOES5_COLD_MIN minutes. Raw downloads of this module are deleted right after cropping.
+    """Add the scans of the last C.GOES5_CATCHUP_H hours that the store does not have, newest first, at most C.GOES5_MAX_SCANS_PER_RUN, no new scan after deadline_s
+    seconds (C.GOES5_DEADLINE_S). Newest first because runs come every 20 minutes or later: taking the oldest first let the store fall 19 hours behind (2026-12-23). Cold store: only the last C.GOES5_COLD_MIN minutes. Raw downloads of this module are deleted right after cropping.
     -> dict(new, listed, errors, seconds, newest_iso, cold, pruned, bytes, files)."""
     t0 = time.monotonic()
     deadline_s = C.GOES5_DEADLINE_S if deadline_s is None else deadline_s
@@ -201,10 +211,11 @@ def ingest(store, now, deadline_s=None, cache=None, fetch=None, lister=None, log
         info["cold"] = True
         t_from = now - dt.timedelta(minutes=C.GOES5_COLD_MIN)
     else:
-        t_from = dt.datetime.fromtimestamp(newest + 1, tz=dt.timezone.utc)
-    scans = list_scans(t_from, now, lister)
+        t_from = now - dt.timedelta(hours=C.GOES5_CATCHUP_H)
+    have = stored_times(store, t_from)
+    scans = [s for s in list_scans(t_from, now, lister) if int(s[0].timestamp()) not in have]
     info["listed"] = len(scans)
-    scans = scans[:C.GOES5_MAX_SCANS_PER_RUN]
+    scans = scans[::-1][:C.GOES5_MAX_SCANS_PER_RUN]
     grid_p = store / "grid.json"
     grid = None
     try:
