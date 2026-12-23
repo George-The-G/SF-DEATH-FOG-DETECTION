@@ -129,11 +129,12 @@ function paint(u8, plant) {
   for (const [w, p] of L) if (w >= 14) { line(p, 7.3, '#dcd9cf', 9); line(p, 6.9, '#60626c', 0); line(p, .2, '#dcd9cf', 9); } else if (w >= 11) line(p, .22, '#d9c46a', 5); // freeways run one way: white lanes; two-way streets: a yellow middle
   return c;
 }
-const ICO = new THREE.IcosahedronGeometry(1, 0), leafMat = new THREE.MeshLambertMaterial({ flatShading: true }), col = new THREE.Color();
+const TRUNK = new THREE.CylinderGeometry(.7, 1, 1, 5).translate(0, .5, 0), barkMat = new THREE.MeshLambertMaterial({ color: '#7a5a42', flatShading: true }), ICO = new THREE.IcosahedronGeometry(1, 0), leafMat = new THREE.MeshLambertMaterial({ flatShading: true }), col = new THREE.Color();
 function woods(u8, box) {
-  const t = new Uint16Array(u8.buffer), n = t.length / 5, im = new THREE.InstancedMesh(ICO, leafMat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < n; i++) { const [x, y, z, h, r] = [0, 1, 2, 3, 4].map((k) => t[k * n + i] / 10), half = Math.min(h * .45, r * 1.25); q.setFromAxisAngle(up, i * 2.4); m.compose(new THREE.Vector3(box[0] + x, z + h - half, -(box[1] + y)), q, new THREE.Vector3(r, half, r)); im.setMatrixAt(i, m); im.setColorAt(i, col.setHSL(.27 + (i * 37 % 10) * .007, .42, .34 + (i * 53 % 10) * .012)); }
-  if (n) im.computeBoundingSphere(); return im;
+  const t = new Uint16Array(u8.buffer), n = t.length / 5, im = new THREE.InstancedMesh(ICO, leafMat, n), bark = new THREE.InstancedMesh(TRUNK, barkMat, n), g = new THREE.Group().add(im, bark), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) { const [x, y, z, h, r] = [0, 1, 2, 3, 4].map((k) => t[k * n + i] / 10), half = Math.min(h * .45, r * 1.6), w = Math.min(.55, .1 + r * .06); q.setFromAxisAngle(up, i * 2.4); m.compose(new THREE.Vector3(box[0] + x, z + h - half, -(box[1] + y)), q, new THREE.Vector3(r, half, r)); im.setMatrixAt(i, m); m.compose(new THREE.Vector3(box[0] + x, z - 3, -(box[1] + y)), q, new THREE.Vector3(w, h - half + 3, w)); bark.setMatrixAt(i, m); // from below the ground up into the leaves, also on a slope
+    im.setColorAt(i, col.setHSL(.27 + (i * 37 % 10) * .007, .42, .34 + (i * 53 % 10) * .012)); }
+  if (n) { im.computeBoundingSphere(); bark.computeBoundingSphere(); } return g;
 }
 
 const poleGeo = new THREE.CylinderGeometry(.13, .17, 1, 6).translate(0, .5, 0), poleMat = new THREE.MeshLambertMaterial({ color: '#6b5140' }), wireMat = new THREE.LineBasicMaterial({ color: '#39393f', transparent: true, opacity: .75 });
@@ -148,7 +149,7 @@ function overhead(u8, box) {
 let showWires = true, W = null, ter = null; const squares = new Map(), busy = new Set();
 const groundAt = (x, z) => { const i = Math.round(x / ter.step), j = Math.round(-z / ter.step); return ter.h[Math.max(0, Math.min(ter.ni - 1, i)) * ter.nj + Math.max(0, Math.min(ter.nj - 1, j))] || 0; };
 const cell = (s) => Math.floor(s.box[1] / SQ) * 64 + Math.floor(s.box[0] / SQ);
-function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO && o.geometry !== poleGeo) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
+function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO && o.geometry !== poleGeo && o.geometry !== TRUNK) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
 const blocks = new Map(); // files hold nine squares; the last few stay in memory
 function block(s) { const k = [s.box[0], s.box[1]].map((v) => Math.floor(Math.floor(v / SQ) / 3)).join('_'); let b = blocks.get(k); blocks.delete(k); if (!b) { b = load('s/' + k + '.json'); b.catch(() => blocks.delete(k)); } blocks.set(k, b); if (blocks.size > 12) blocks.delete(blocks.keys().next().value); return b; }
 async function bring(s) {
