@@ -197,8 +197,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
 
   // @sec: wetness and tiles
   function wetten(m, minute) {
-    const u = m.userData; if (Math.abs(minute - u.wetAt) < WET_EVERY) return false;
-    u.wetAt = minute; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
+    const u = m.userData; if (world.wet === u.wet && Math.abs(minute - u.wetAt) < WET_EVERY) return false;
+    u.wetAt = minute; u.wet = world.wet; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
   }
   let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
@@ -209,7 +209,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     lastAt.x = focus.x; lastAt.z = focus.z;
     let budget = started ? 1 : 1e9, wets = started ? 2 : 1e9;
     const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
-    const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
+    const alone = !!far && (far.mode > 0 || !world.wet) && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have, and they know the wetness first
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
       if (want && !T.road && budget > 0) { T.road = buildRoad(T); group.add(T.road); budget--; }
