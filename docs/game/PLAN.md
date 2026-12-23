@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-23 09:25 UTC, at 489ecc2
+Last verified: 2026-12-23 11:00 UTC, at a362ab6
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -41,11 +41,19 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | A guide down every run | landed (PR 108) | tests, screenshots at phone size |
 | Back on your street after a reload; flyover through the living city | landed (PR 103) | headless browser |
 | Clear start button, map markers that never hide each other | landed (PR 114) | headless browser |
+| Steps from tuck to standing, brake on purpose, easier flips, kicks like the swipe | live (PRs 115, 120) | tests; George's phone |
+| One-thumb buses and cars, scheduled stop times | live (PR 117) | headless browser at phone size |
+| Clearer pause menu; less slide dust | live (PRs 120, 122) | simulated browser with an iPhone's edges |
+| Filming other skaters from your board | live (PR 121) | tests |
+| Street weather switch: plain roads from above | live (PR 123) | headless browser |
+| Skaters on every street, and on foot | live (PRs 124, 127) | tests |
+| Trick lessons that show the swipe, hints switch | live (PR 126) | tests ride every path as drawn |
+| Publishing in one step, with a check and an undo: [RELEASE.md](../runbooks/RELEASE.md) | in use (PR 128) | the second release |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-"Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
+Everything above is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129, version 54792fb7b1). Online play is there but switched off.
 
-Checked for this update: of 398 tests (game and viewer), 371 pass, none fail and 27 are skipped in a cloud container. The game page downloads 9.0 MB at start, against a limit of 12.
+Checked for this update: of 443 tests (game and viewer), 412 pass, none fail and 31 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -59,13 +67,11 @@ Checked for this update: of 398 tests (game and viewer), 371 pass, none fail and
 
 ## 2. Work now
 
-George plays the City test page on his phone, and what he says drives this list. A new version of that page reloads it for whoever has it open, so updates are bundled and not published while he rides.
+George plays the City test page on his phone, and what he says drives this list. A new version of that page reloads it for whoever has it open, and George said to update it whenever it helps.
 
-**Release to the live site.** George asked for it on 2026-12-22. The parts are merged and the deploy step is being tried without publishing. The step that changes the live site still needs his approval on its own card. Online play stays off for visitors. Thread "Build game shell and integration".
+**Online play on Cloudflare.** PR 125 holds the relay, the "Online" switch under Pause and its own publishing step. George agreed to two Workers on the free plan. Next come the merge, a load test on Cloudflare, and a release of its own. Thread "Build multiplayer for the Pi".
 
-**After the release, from George's ride on 2026-12-23.** One-thumb controls for buses and cars, real stop times, in-between body heights, easier stand-up slides and flips, kicks that match the swipe, a smaller steering area, and a clearer pause menu. These must not delay the release.
-
-**Online play.** The relay is ported to Cloudflare and works locally with 20 scripted players. Nothing is deployed. Next are the go to create two test Workers in George's account, and an "Online" switch under Pause. Thread "Build multiplayer for the Pi".
+**Clouds that look real.** No visible repeats, and one sky from the wide clouds to the city's fog, led by the simulated wind. It gets its own release and must not hold up the game. Thread "Make the clouds look real".
 
 **The look of the map.** Moving the live map toward video game quality by improving what the app has. Thread "Make the live map look like a game".
 
@@ -74,8 +80,8 @@ George plays the City test page on his phone, and what he says drives this list.
 1. **Keep tuning** the skating and controls from George's rides, until he says it feels right.
 2. **Gear:** wheels and boards that change the ride, in place of the two sliders.
 3. **More life in the world:** activities beyond the six runs, if George wants them.
-4. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
-5. **Online play** with real phones, once the Cloudflare test runs.
+4. **Gaps in the brief:** film and ride with real players, and a traffic setting.
+5. **Online play** with real phones, once the Cloudflare load test passes.
 
 Later: players from outside the home network, looks for the rest of the city, racing your own saved ride, checked leaderboards.
 
@@ -92,9 +98,9 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | What | For |
 |---|---|
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| Approval of the live release, on its own card | Release |
+| Approval of each release | Merging into `v3-dev` puts it live |
 | Whether there should be activities beyond the six runs | What to build next in the world |
-| A go for two Cloudflare test Workers, and Cloudflare reconnected with the right to edit Workers | Online play. Nothing goes on the Pi |
+| Approval to merge PR 125 | Online play. Nothing goes on the Pi |
 
 Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.
 
@@ -102,7 +108,7 @@ Outside the game: PR 25, building detail data for the weather app, has been open
 
 - **Phone speed and memory** with the weather app and the game on one page. A headless browser measured 92 MB of JavaScript memory for the weather alone and 204 MB on the street. Graphics memory was not measured. Only a real phone can show whether that is comfortable.
 - **Feel.** Only George's rides can judge it; scripted riders only show that it works.
-- **The Pi** runs George's Home Assistant. The relay must not go on it, and the installer merged with PR 82 must not be run there.
+- **The Pi** runs George's Home Assistant. The relay must not go on it. The installer now only looks unless told to install, and stops on Home Assistant OS (PR 109).
 - **Rank limits** in `modes/run.js` only roughly fit the new physics.
 - **Cloudflare's memory limit** of 128 MB is close to the 100 MB peak measured locally.
 - **Two kinds of bus** on one map, real and simulated, may confuse people.
