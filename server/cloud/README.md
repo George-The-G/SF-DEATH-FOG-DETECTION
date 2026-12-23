@@ -19,7 +19,7 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 
 ## Put it on Cloudflare, and take it away
 
-`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account. George saves it himself on GitHub; it never goes into a chat or a file.
+`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the secret `CLOUDFLARE_API_TOKEN` in the GitHub environment `cloudflare`, which only `v3-dev` and the side branch may use. Do not make it a repository secret: a workflow on any branch could read that. It is a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account and without the zone policy. George saves it himself; it never goes into a chat or a file.
 
 `publish.json` names the one branch that may publish. Changing it needs George's yes, like every merge into these branches.
 
@@ -30,9 +30,9 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 | `v3-dev` | A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
 
 - `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of the two names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
-- The log is public. It shows no account name or number, and no token.
+- The log is public. It shows no token, account name, account number or email address, and of wrangler's errors only the error lines.
 - The server is ready a few minutes before the page. Until a phone has the new page, the new server may refuse it, and its player rides on alone.
-- If publishing fails, the page still goes live. Press **Re-run jobs** on the run once the cause is fixed.
+- If publishing fails, the page still goes live. Press **Re-run jobs** once the cause is fixed, and only on the newest run: an older one would publish its older server.
 
 After the first publishing, put the address from the log into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
 

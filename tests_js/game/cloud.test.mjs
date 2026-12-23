@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { OURS, BRANCHES, clean, disturbed, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
+import { OURS, BRANCHES, clean, disturbed, errors, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
 import { SERVER } from '../../site/v3/game/net/server.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 
@@ -35,6 +35,8 @@ test('looking at the account only reads, and shows neither token nor account', a
   };
   const secrets = ['tok'], room = [{ id: 'deathfog-relay', modified_on: '1' }], seen = await look('tok', secrets, cloud([]));
   assert.deepEqual([...seen.scripts.keys()], ['bus-proxy']); assert.equal(clean("tok abc123 Somebody's Account", secrets), '*** *** ***');
+  const said = 'You are logged in with an API Token, associated with the email some.one+x@mail.example.com.\n✘ [ERROR] A request to /accounts/abc123/workers failed for some.one@mail.example.com. [code: 10000]';
+  assert.doesNotMatch(clean(said, []), /some\.one|example/); assert.equal(errors(clean(said, secrets)), '✘ [ERROR] A request to /accounts/***/workers failed for *** [code: 10000]');
   await look('tok', [], cloud(room, [{ type: 'durable_object_namespace', class_name: 'Room' }]));
   await assert.rejects(look('tok', [], cloud(room, [])), /different Worker/);
   await assert.rejects(look('tok', [], async () => ({ ok: true, json: async () => ({ success: true, result: [] }) })), /0 accounts/);
@@ -44,7 +46,7 @@ test('looking at the account only reads, and shows neither token nor account', a
 test('the workflow runs for every file the server is built from, and never for a pull request', async () => {
   const yml = await text('.github/workflows/server.yml'), paths = [...yml.matchAll(/^ +- "([^"]+)"/gm)].map((m) => m[1]), on = yml.slice(yml.indexOf('\non:'), yml.indexOf('\npermissions:'));
   assert.doesNotMatch(on, /pull_request|workflow_run|dispatch/); assert.deepEqual(/branches: \[(.*)\]/.exec(on)[1].replaceAll('"', '').split(', ').sort(), [...BRANCHES].sort());
-  assert.equal(yml.match(/secrets\./g).length, 1);
+  assert.equal(yml.match(/secrets\./g).length, 1); assert.match(yml, /^    environment: cloudflare\b/m); assert.doesNotMatch(yml, /upload-artifact/);
   const files = new Set(), walk = async (url) => {
     if (files.has(url.href)) return; files.add(url.href);
     for (const [, a] of (await readFile(url, 'utf8')).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) await walk(new URL(a, url));

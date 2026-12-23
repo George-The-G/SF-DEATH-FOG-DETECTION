@@ -1,5 +1,5 @@
 /* Puts the online server on Cloudflare, or only shows what that would do. .github/workflows/server.yml runs it; README.md has the rules.
-   It creates and updates the two Workers in OURS and nothing else. The log of a run is public, so nothing about the account is printed, and everything is cleaned of the token first. */
+   It creates and updates the two Workers in OURS and nothing else. The log of a run is public, so everything printed is cleaned of the token, the account's name and number, and email addresses. */
 import { execFile } from 'node:child_process';
 import { readFile, appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +28,10 @@ export function modeFor(branch, chosen) {
   return branch === chosen ? 'publish' : 'look';
 }
 
-/// Replaces every secret in a text, longest first, so that no part of one is left over.
-export const clean = (text, secrets) => secrets.filter(Boolean).sort((a, b) => b.length - a.length).reduce((t, s) => t.split(s).join('***'), String(text));
+/// Replaces every secret in a text, longest first, so that no part of one is left over, and whatever looks like an email address.
+export const clean = (text, secrets) => secrets.filter(Boolean).sort((a, b) => b.length - a.length).reduce((t, s) => t.split(s).join('***'), String(text)).replace(/[^\s"'<>()`]+(?:@|%40)[^\s"'<>()`]+/gi, '***');
+/// Of what wrangler says when it fails, only the errors themselves: next to them it names the person the token belongs to.
+export const errors = (text) => text.split('\n').filter((l) => /ERROR|\[code: \d+\]/.test(l)).slice(0, 8).join('\n') || 'it gave no reason that is safe to show here';
 
 /// Reads the account, and changes nothing. All calls are GET.
 export async function look(token, secrets, get = fetch) {
@@ -52,7 +54,7 @@ export async function look(token, secrets, get = fetch) {
 export const disturbed = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((n) => !OURS.some((o) => o.name === n) && before.get(n) !== after.get(n));
 
 const wrangler = (args, env, secrets) => new Promise((done, fail) => execFile(fileURLToPath(new URL('node_modules/.bin/wrangler', HERE)), args, { cwd: fileURLToPath(HERE), env, maxBuffer: 1e8 }, (e, out, err) => {
-  const text = clean(out + err, secrets); if (e) fail(new Error(`wrangler ${args[0]} failed:\n${text.slice(-3000)}`)); else done(text);
+  const text = clean(out + err, secrets); if (e) fail(new Error(`wrangler ${args[0]} failed:\n${errors(text)}`)); else done(text);
 }));
 
 async function main() {
@@ -62,7 +64,7 @@ async function main() {
     for (const o of OURS) inspect(parse(await readFile(new URL(o.file, HERE), 'utf8')), o);
     say(mode === 'publish' ? 'Publishing the online server.' : 'Only looking: nothing is created or changed.');
     for (const o of OURS) say(`- ${o.name}: ${/Total Upload.*/.exec(await wrangler(['deploy', '--dry-run', '-c', o.file], env, secrets))?.[0] ?? 'built'}`);
-    if (!token) { if (mode === 'publish') throw new Error('the repository secret CLOUDFLARE_API_TOKEN is missing'); return say('The repository secret CLOUDFLARE_API_TOKEN is not saved yet, so the account was not read.'); }
+    if (!token) { if (mode === 'publish') throw new Error('the secret CLOUDFLARE_API_TOKEN is missing in the GitHub environment "cloudflare"'); return say('The secret CLOUDFLARE_API_TOKEN is not in the GitHub environment "cloudflare" yet, so the account was not read.'); }
     const before = await look(token, secrets), others = [...before.scripts.keys()].filter((n) => !OURS.some((o) => o.name === n)), at = `deathfog-relay.${before.subdomain}.workers.dev`;
     say(`The account has ${others.length} other Workers, which stay as they are.`);
     for (const { name } of OURS) say(`- ${name}: ${before.scripts.has(name) ? 'there, would be updated' : 'not there, would be created'}`.replace('would be', mode === 'publish' ? 'is being' : 'would be'));

@@ -32,6 +32,7 @@ jobs:
     if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: cloudflare         # holds the token, and lets only the two branches above have it
     steps:
       - uses: actions/checkout@v4
         with:

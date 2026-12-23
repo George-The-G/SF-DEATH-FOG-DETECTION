@@ -60,6 +60,8 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
       el.classList.toggle('flick', v.flicking);
     },
+    /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
+    place() { if (el.hidden || !W) return null; const v = thumb.view, d = v.deck; return { W, H, top, home: [W / 2, (top + H - floor) / 2 + 6], held: d ? [d.ox, d.oy] : null, busy: ids.size > (d ? 1 : 0), reach: v.reach, rise: v.rise }; },
     /** How much of the screen steers, 0..1: the board's. */
     setDeck(v) { share = v; if (!el.hidden) measure(); },
     show(v) { el.hidden = !v; if (v) measure(); else release(); },
