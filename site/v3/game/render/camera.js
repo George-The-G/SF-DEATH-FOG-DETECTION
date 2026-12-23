@@ -85,7 +85,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     }
     blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
     const follows = mode === 'chase' || mode === 'pack', slide = follows ? Math.max(-1.3, Math.min(1.3, s.slide || 0)) : 0;
-    swing += (-slide * 0.24 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
+    swing += (-Math.sin(2 * slide) * 0.2 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
     const firing = follows && s.burst > 0;
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);

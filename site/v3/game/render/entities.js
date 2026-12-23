@@ -24,8 +24,7 @@ const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge
 /** The drift angle as drawn: the true one is widened so a small drift still reads from behind (25 degrees shows as about 45).
     Drawing only; the sim's angle is untouched. */
 export function shownSlide(slide = 0, gain = 0.8) {
-  const extra = gain * Math.max(-0.45, Math.min(0.45, slide));
-  return Math.max(-1.6, Math.min(1.6, slide + extra));
+  return slide + gain * 0.568 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
 }
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
 
@@ -51,22 +50,26 @@ export function poseName(p, prevSpeed) {
 }
 
 /** The powerslide, deeper as the drift angle grows: hips down and back, body hung away from the direction of travel,
-    the uphill hand brushing the road and the other arm reaching down the hill. */
-export function slidePose(q, slide) {
-  const a = Math.min(1, 0.2 + Math.abs(slide) / 1.4), yaw = 1.25 - 0.45 * a;
+    the uphill hand brushing the road and the other arm reaching down the hill. low 0 is the stand-up slide: tall, leaning
+    back on the wheels, both arms out. */
+export function slidePose(q, slide, low = 1) {
+  const tall = 1 - low, a = Math.min(1, 0.2 + Math.abs(slide) / 1.4), yaw = 1.25 - 0.45 * a;
   const lx = -Math.cos(slide), lz = Math.sin(slide);        // uphill (against travel), in the board's frame
   const ux = Math.sin(yaw), uz = -Math.cos(yaw), fx = Math.cos(yaw), fz = Math.sin(yaw); // shoulders and chest of the stance
   q[YAW] = yaw;
-  set3(q, HIP, lx * 0.14 * a, 0.72 - 0.32 * a, lz * 0.14 * a);
-  set3(q, CHEST, lx * 0.36 * a, 0.44 - 0.16 * a, lz * 0.36 * a + 0.05);
+  set3(q, HIP, lx * (0.14 + 0.1 * tall) * a, 0.72 - 0.32 * a + tall * (0.06 + 0.2 * a), lz * (0.14 + 0.1 * tall) * a);
+  set3(q, CHEST, lx * (0.36 - 0.12 * tall) * a, 0.44 - 0.16 * a + 0.12 * a * tall, lz * (0.36 - 0.12 * tall) * a + 0.05);
   set3(q, FOOTF, 0.31, 0.19, 0); set3(q, FOOTB, -0.31, 0.19, 0);
   // hand targets are given in the board's frame, then turned into (along shoulders, up, forward) from the chest
   const hand = (slot, x, y, z) => { const dx = x - q[CHEST] - q[HIP], dz = z - q[CHEST + 2] - q[HIP + 2]; set3(q, slot, dx * ux + dz * uz, y - q[CHEST + 1] - q[HIP + 1], dx * fx + dz * fz); };
   const trailing = lx * ux + lz * uz >= 0 ? HANDF : HANDB, leading = trailing === HANDF ? HANDB : HANDF; // which hand is on the uphill side
-  hand(trailing, lx * (0.5 + 0.12 * a), 0.8 - 0.66 * a, lz * (0.5 + 0.12 * a) + 0.2);
+  hand(trailing, lx * (0.5 + 0.12 * a + 0.1 * tall), 0.8 - 0.66 * a + tall * (0.3 + 0.5 * a), lz * (0.5 + 0.12 * a + 0.1 * tall) + 0.2);
   hand(leading, -lx * 0.55, 1.05 - 0.1 * a, -lz * 0.55 + 0.2);
   return q;
 }
+
+/** 0 standing up .. 1 hand on the road: a drift held for a while sinks low, a check or a thrown slide stays tall. */
+export const lowness = (p) => (p.holdT == null ? 1 : p.thrown > 4.5 || p.peak > 1.05 || p.turned ? 0 : Math.max(0, Math.min(1, (p.holdT - 20) / 45)));
 
 /** Fill q with the target pose. Coordinates are model metres: +X travel, +Y up, +Z right. */
 export function poseTarget(q, name, p, phase) {
@@ -77,6 +80,10 @@ export function poseTarget(q, name, p, phase) {
   q[BY] = 0.1;
   if (name === 'push') {
     const t = p.kick != null ? Math.min(0.999, p.kick) : phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
+    if (p.foot < 0) { // with the front foot, on the other side of the board
+      q[YAW] = -0.25; set3(q, HIP, -0.06, 0.83, -0.03); set3(q, CHEST, 0.14, 0.46, 0); set3(q, FOOTB, -0.1, 0.19, 0.02); set3(q, FOOTF, 0.25 - 0.7 * k, planted ? 0.07 : 0.24, -0.22);
+      set3(q, HANDF, 0.25 - 0.5 * k, -0.42, -0.05); set3(q, HANDB, -0.25 + 0.5 * k, -0.42, 0.05); return q;
+    }
     q[YAW] = 0.3; set3(q, HIP, 0.08, 0.83, 0.03); set3(q, CHEST, 0.12, 0.46, 0);
     set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
     set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);
@@ -96,7 +103,7 @@ export function poseTarget(q, name, p, phase) {
       q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
       set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
       set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
-    } else slidePose(q, p.slide != null ? shownSlide(p.slide) : -1.1);
+    } else { const ang = p.slide == null ? -1.1 : p.fakie ? p.slide + Math.PI : p.slide; slidePose(q, p.slide == null ? ang : ang + shownSlide(p.slide) - p.slide, lowness(p)); }
   } else if (name === 'manual') {
     q[BPITCH] = 0.28; q[BY] = 0.18; set3(q, HIP, -0.14, 0.86, 0);
     set3(q, FOOTF, 0.24, 0.34, 0); set3(q, FOOTB, -0.24, 0.2, 0);
@@ -296,6 +303,21 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const memory = new Map(); // id -> { pose, speed, phase, seen }
   const target = new Float32Array(N);
 
+  /* The body has weight: joints follow the pose on springs with a little overshoot, the hips sink when the ground comes up or a landing hits,
+     the chest rocks when speed changes, and the lean arrives after the board's. Drawing only. */
+  function weigh(mem, p, name) {
+    const s = mem.pose, w = mem.vel, steps = Math.max(1, Math.ceil(dtLast * 90)), h = dtLast / steps, pushing = name === 'push';
+    const y = p.y + (p.air || 0), vy = dtLast > 0 ? Math.max(-12, Math.min(12, (y - mem.y) / dtLast)) : 0, landed = mem.state === STATE.AIR && p.state !== STATE.AIR;
+    const lift = dtLast > 0 ? (vy - mem.vy) / dtLast : 0, gain = dtLast > 0 ? (p.speed - mem.speed) / dtLast : 0; mem.y = y; mem.vy = vy;
+    if (landed) mem.dipV += 1.8;
+    for (let n = 0; n < steps; n++) {
+      for (let i = 0; i < BPITCH; i++) { const stiff = pushing && i >= FOOTF && i < HANDF ? 700 : 230; w[i] += ((target[i] - s[i]) * stiff - w[i] * (stiff > 300 ? 50 : 22)) * h; s[i] += w[i] * h; }
+      mem.leanV += (((p.lean || 0) - mem.lean) * 95 - mem.leanV * 11) * h; mem.lean += mem.leanV * h;
+      mem.dipV += (Math.max(-15, Math.min(25, lift)) * 0.35 - mem.dip * 160 - mem.dipV * 15) * h; mem.dip = Math.max(-0.08, Math.min(0.32, mem.dip + mem.dipV * h));
+      mem.surgeV += (Math.max(-12, Math.min(12, gain)) * 0.9 - mem.surge * 110 - mem.surgeV * 13) * h; mem.surge = Math.max(-0.16, Math.min(0.16, mem.surge + mem.surgeV * h));
+    }
+  }
+
   function skater(p) {
     if (nS >= maxSkaters) return;
     const id = p.id ?? `#${nS}`; nS++;
@@ -307,11 +329,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && pushHold > 0) name = 'push';
     const phase = ((mem ? mem.phase : 0) + dtLast * 1.3) % 1000;
     poseTarget(target, name, p, phase);
-    if (!mem) { mem = { pose: Float32Array.from(target), speed: p.speed, phase, seen: frame, pushHold }; memory.set(id, mem); }
+    if (!mem) { mem = { pose: Float32Array.from(target), vel: new Float32Array(N), lean: p.lean || 0, leanV: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, vy: 0, y: p.y + (p.air || 0), speed: p.speed, phase, seen: frame, pushHold }; memory.set(id, mem); }
     if (mem.pose[BPITCH] > Math.PI || mem.pose[BPITCH] < -Math.PI) mem.pose[BPITCH] = 0; // left over from an impossible
     const k = 1 - Math.exp(-dtLast * (name === 'bail' ? 16 : 11)), s = mem.pose;
-    for (let i = 0; i < N; i++) s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW || (i === BPITCH && p.trick) ? 1 : k);
-    mem.speed = p.speed; mem.phase = phase; mem.seen = frame; mem.pushHold = pushHold;
+    for (let i = 0; i < N; i++) if (i >= BPITCH || name === 'bail') { s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW || (i === BPITCH && p.trick) ? 1 : k); mem.vel[i] = 0; }
+    if (name !== 'bail') weigh(mem, p, name);
+    mem.speed = p.speed; mem.phase = phase; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state;
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
@@ -322,7 +345,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
     // in a drift the rider (not the board) hangs into the turn, about the direction of travel: this is what reads from behind
-    const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, (p.slide || 0) * 0.3));
+    const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, Math.sin(2 * (p.slide || 0)) * 0.17)) + Math.max(-0.35, Math.min(0.35, (mem.lean - (p.lean || 0)) * 0.9));
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
     body.copy(root).multiply(turnM.makeRotationAxis(dir, hang)).multiply(leanM.makeRotationY(s[TURN]));
 
@@ -338,7 +361,11 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     hip.fromArray(s, HIP);
     if (p.wobble) hip.z += Math.sin(clock * 15 + n) * 0.09 * p.wobble; chest.fromArray(s, CHEST).add(hip);
-    const yaw = s[YAW]; u.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.set(Math.cos(yaw), 0, Math.sin(yaw));
+    // the shoulders turn ahead of the board or behind it (s.sh in sim/swing.js), the hips a third as much, and the arms are flung out and trail
+    const live = p.sh != null && name !== 'bail' && name !== 'block' && name !== 'stopped';
+    const twist = live ? Math.max(-1.1, Math.min(1.1, (p.sh - (p.slide || 0) - (p.spin || 0)) * 0.9)) : 0, rate = live ? Math.max(-9, Math.min(9, p.shV || 0)) : 0;
+    chest.y -= mem.dip * 0.35; hip.y = Math.max(0.3, hip.y - mem.dip); hip.x -= mem.surge * 0.4; chest.x -= mem.surge;
+    const yawH = s[YAW] + twist * 0.35, yaw = s[YAW] + twist; u.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.set(Math.cos(yaw), 0, Math.sin(yaw));
     footF.fromArray(s, FOOTF); footB.fromArray(s, FOOTB);
     box(P.shoes, body, footF.x, footF.y - 0.025, footF.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
     box(P.shoes, body, footB.x, footB.y - 0.025, footB.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
@@ -346,13 +373,16 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       b.copy(hip).addScaledVector(u, side * 0.09);
       limb(P.legs, body, b, foot, 0.44, 0.14, pants, f);
     }
-    box(P.hips, body, hip.x, hip.y, hip.z, 0.22, 0.17, 0.3, pants, 0, -yaw, 0);
+    box(P.hips, body, hip.x, hip.y, hip.z, 0.22, 0.17, 0.3, pants, 0, -yawH, 0);
     dir.subVectors(chest, hip).normalize(); q.setFromUnitVectors(up, dir);
     local.compose(pos.addVectors(hip, chest).multiplyScalar(0.5), q.multiply(yawQ.setFromAxisAngle(up, -yaw)), scl.set(0.22, hip.distanceTo(chest) + 0.06, 0.38));
     push(P.torso, body, local, hoodie);
     shF.copy(chest).addScaledVector(u, 0.2); shB.copy(chest).addScaledVector(u, -0.2);
     // hand slots are (along the shoulders, up, forward of the chest) relative to the chest
-    const hand = (out, i) => out.copy(chest).addScaledVector(u, s[i]).addScaledVector(up, s[i + 1]).addScaledVector(f, s[i + 2]);
+    const fling = Math.abs(rate) / 9, trail = -rate * 0.055, tc = Math.cos(trail), ts = Math.sin(trail);
+    const hand = (out, i) => { // outward along the shoulders and upward with the speed of the turn, then turned back by how far they trail
+      const along = s[i] * (1 + 0.5 * fling), fwd = s[i + 2]; return out.copy(chest).addScaledVector(u, along * tc + fwd * ts).addScaledVector(up, s[i + 1] + 0.22 * fling).addScaledVector(f, fwd * tc - along * ts);
+    };
     hand(handF, HANDF); hand(handB, HANDB);
     b.set(-f.x * 0.6, -1, -f.z * 0.6);
     limb(P.arms, body, shF, handF, 0.3, 0.095, hoodie, b);

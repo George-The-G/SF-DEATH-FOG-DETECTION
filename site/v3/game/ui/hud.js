@@ -3,7 +3,7 @@ import { formatTime } from './menu.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
-const GOOD = 100, LEARNED = 'deathfog.drifted';
+const GOOD = 100, LEARNED = 'deathfog.drifted', POPPED = 'deathfog.popped';
 /** True when this event is a skater's first real drift. A drift in a bus or the film car teaches nothing. */
 export const passesLesson = (kind, type, id, points) => (kind || 'skater') === 'skater' && type === 'trick' && DRIFT_IDS.has(id) && points >= GOOD;
 
@@ -22,9 +22,10 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
     score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), cue: q('.df-cue'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
-  let toastTimer = 0, praiseTimer = 0, praising = false, learned = false;
+  let toastTimer = 0, praiseTimer = 0, praising = false, learned = false, popped = false;
   const win = doc.defaultView;
-  try { learned = win.localStorage.getItem(LEARNED) === '1'; } catch { /* blocked */ }
+  try { learned = win.localStorage.getItem(LEARNED) === '1'; popped = win.localStorage.getItem(POPPED) === '1'; } catch { /* blocked */ }
+  const oneThumb = () => !!doc.querySelector('.df-touch:is(.thumb, .sticks):not([hidden])'), twoSticks = () => !!doc.querySelector('.df-touch.sticks:not([hidden])'); // both read gestures, so there are no buttons to name
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
     if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
@@ -34,9 +35,10 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   /* until the first good drift, say how to do one */
   const coach = (s) => {
     if (praising) return;
-    const off = learned || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
+    const thumb = oneThumb(), off = (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
     n.coach.hidden = off;
     if (off) return;
+    if (thumb) { set(n.coach, (s.speed || 0) < 3 ? (twoSticks() ? 'Tap Push to get going' : 'Tap the left and right edge to push') : learned ? 'Swipe up to ollie. Flick to a side to flip the board' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : twoSticks() ? 'Flick the right stick to a side to slide' : 'Swipe fast to a side to slide'); return; }
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
   };
@@ -67,7 +69,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
-      set(n.goal, s.goal || ''); set(n.cue, s.cue || '');
+      set(n.goal, s.goal || ''); set(n.cue, s.cue === 'Use your boost' && oneThumb() ? 'Push over the top' : s.cue || ''); // one thumb has no boost button
       const d = s.drift; // { angle rad (+ right), pts, charge 0..1, level 0..3 } while drifting
       n.drift.hidden = !d;
       if (d) {
@@ -83,6 +85,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     /* type is an EV name from core/const.js */
     event(type, a, b) {
       const pts = (v) => Math.round(v).toLocaleString('en-US');
+      if (!popped && type === 'trick' && (doc.body.dataset.dfKind || 'skater') === 'skater' && a < 30) { popped = true; try { win.localStorage.setItem(POPPED, '1'); } catch { /* blocked */ } }
       if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
       else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car' }[b] || 'Bail', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');

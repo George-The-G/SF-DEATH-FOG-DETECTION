@@ -134,6 +134,14 @@ BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 }
 
 One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
 
+The controls and the physics meet only here, so a control scheme can change without touching the sim:
+
+- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 20% of the screen steers, and a touch up to 62% of the height counts as a flick. It never sends `thr` above 0.8, which crouches without pushing.
+- **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
+- **Stick and buttons** (`ui/touch.js`): cars and buses, and skaters who pick it under Pause or with `?controls=buttons`.
+- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, and the sign of `steer` on that tick picks the foot.
+- The tick `JUMP` is let go sets the height of the ollie: how long it was held, or `thr` on that tick (a hard flick) plus the crouch, whichever is more.
+
 ## 6. Rider and vehicle sim (owner P1-C)
 
 ```js
@@ -156,6 +164,9 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
+| `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
+| `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left |
+| `turned`, `peak`, `thrown` | half turns in this slide, its widest angle, and how hard it was thrown (rad/s) |
 | `gesture` | while blocking: 1 palm, 2 finger |
 | `fakie` | rolling backwards |
 
@@ -163,9 +174,13 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 
 How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer about half way to run straight down a street and all the way to ease back across it, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
 
+How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and what they carry when the wheels break loose is thrown into the board. No wind-up gives a drift. Wind to one side and flick to the other gives a check: the board goes out to about 80 degrees and is caught. Let `SLIDE` go in mid-swing and it goes on round to a 180, or a 360 with the stick kept over. The same wind-up turns an ollie. Just after the pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
+
+A push is one shove of up to 2.6 m/s within a tenth of a second, and pushing adds nothing above 7.2 m/s (16 mph).
+
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
-Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo, and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
+Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo (checks and slide spins count as one trick for this), and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
 
 Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, both posts on the street. One-way streets: left and right in turn. Two-way streets: your own side, by the kerb and by the centre line in turn, and every fourth gate is gold: in the oncoming lane, worth double, and skipping it does not break the chain. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, gold, state }`.
 
