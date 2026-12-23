@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -35,6 +36,13 @@ class TestStamp(unittest.TestCase):
             self.assertIn("'./%s.js?v=%s'" % (m, v), app)
         self.assertIn("new URL('beta_ui.css?v=%s'" % v, bx)
         self.assertNotIn("'./fog.js'", app)
+
+    def test_version_file_names_the_stamp_and_the_commit(self):
+        with mock.patch.dict(os.environ, {"DEATHFOG_COMMIT": "cc01bec4c979dcd2ce92 2026-12-23T10:07:47+00:00"}):
+            v = stamp_version.stamp(self.v3)
+        self.assertEqual(json.loads(self.read("version.json")), {"version": v, "commit": "cc01bec4c9", "changed": "2026-12-23T10:07:47+00:00"})
+        with mock.patch.dict(os.environ, {"DEATHFOG_COMMIT": ""}):
+            self.assertEqual(stamp_version.stamp(self.v3), v)      # version.json itself does not change the version
 
     def test_the_whole_game_is_stamped_with_one_address_per_file(self):
         v = stamp_version.stamp(self.v3)
