@@ -158,15 +158,19 @@ test('other maps, other versions and a full session are refused', async () => {
 });
 
 // @sec: checking runs
+let states = []; // the rider's state before each tick of the first hill run below
 const checker = { jobs: [], check(job) { this.jobs.push(structuredClone(job)); return Promise.resolve(checkRun(town, job)); } };
 test('a finished hill run is replayed and confirmed, with another player blocking on the way', async () => {
   const L = lab({ checker, jitter: 25 }), a = await L.join('Ann', { mode: run, drive: rider() }), b = await L.join('Bo'); await L.run(6); assert.equal(a.online.stale, false);
-  a.begin(run); a.drive = rider(); b.game.mode.body.place(route.at(200).x, route.at(200).z, 0, 0);
+  const ride = rider(); states = []; a.begin(run); a.drive = (g) => { states.push(g.mode.body.s.state); return ride(g); }; b.game.mode.body.place(route.at(200).x, route.at(200).z, 0, 0);
   for (let i = 0; i < 240 && !(a.results.length && b.results.length); i++) await L.run(1); assert.equal(a.results.length, 1, `at ${a.game.mode.status.progress}`); const r = a.results[0]; assert.equal(r.checked, true, r.why); assert.equal(r.score, a.game.mode.result.score); assert.ok(r.timeMs > 20000); assert.equal(b.results[0].checked, true, 'everyone hears about it');
 });
 test('a changed score, time, input, event or start is not confirmed', () => {
-  const j = checker.jobs.at(-1), cache = {}, t = (f) => { const o = structuredClone(j); f(o); return checkRun(town, o, cache); }; assert.equal(t(() => {}).ok, true);
-  assert.match(t((o) => { o.claim.score += 1000; }).why, /score/); assert.match(t((o) => { o.claim.timeMs -= 500; }).why, /score|time/); assert.match(t((o) => { o.claim.hash ^= 1; }).why, /end state/); assert.equal(t((o) => { o.runs[1 + 4 * 40] = o.runs[1 + 4 * 40] > 0 ? -127 : 127; }).ok, false);
+  // the input to change: near the middle, with a second of riding after it. A fallen rider's steering does nothing, so changing that is still the same run
+  const j = checker.jobs.at(-1), all = j.runs, mid = states.length / 2, rides = (at) => { for (let k = 0; k <= 60; k++) if (states[at + k] !== STATE.RIDE) return false; return true; };
+  let k = -1; for (let i = 0, at = 0; i < all.length; at += all[i], i += 4) if (rides(at) && (k < 0 || at <= mid)) k = i; assert.ok(k >= 0, 'he rides somewhere');
+  const cache = {}, t = (f) => { const o = structuredClone(j); f(o); return checkRun(town, o, cache); }; assert.equal(t(() => {}).ok, true);
+  assert.match(t((o) => { o.claim.score += 1000; }).why, /score/); assert.match(t((o) => { o.claim.timeMs -= 500; }).why, /score|time/); assert.match(t((o) => { o.claim.hash ^= 1; }).why, /end state/); assert.equal(t((o) => { o.runs[k + 1] = o.runs[k + 1] > 0 ? -127 : 127; }).ok, false);
   assert.match(t((o) => { o.runs.length = Math.floor(o.runs.length / 8) * 4; }).why, /do not finish/); assert.match(t((o) => { o.mode = 'nope'; }).why, /unknown/); assert.match(t((o) => { o.runs.push(100, 0, 0, 0); }).why, /after the finish/); assert.throws(() => t((o) => { o.runs[1] = 500; }));
 });
 test('a regular-stance rider is confirmed too; a stance the run was not ridden in, or changed on the way, is not', async () => {
