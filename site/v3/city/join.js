@@ -4,6 +4,7 @@
 import { loadParts } from '../game/wire.js';
 import { createCitySession, WARM_TICKS } from '../game/net/city.js';
 import { wetMinute } from '../game/core/clock.js';
+import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
 import { createAbove } from './above.js';
 import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
@@ -51,6 +52,8 @@ export async function createCityView(host, { show = true } = {}) {
     /// Once a frame from above, before the app draws.
     update(ts, focus = controls.target) { if (life) life.update(ts, focus); else { early.x = focus.x; early.z = focus.z; one.update(early, 0, weather.update(focus.x, focus.z)); } },
     dropIn() { if (life) life.dropIn(); }, leave() { if (life) life.leave(); }, join: (o) => life && life.join(o),
+    /// Straight back to a street after the page was loaded again, with no way down: see city/trail.js. Resolves to true when the player stands there.
+    back: (at, words) => (life ? life.back(at, words) : Promise.resolve(false)), get where() { return life ? life.where : null; },
   };
   api.awake = pause().then(() => wake({ host, F, data, world, one, weather, fogAt, on: () => on })).then((l) => { life = l; Object.assign(api, { city: l.city, above: l.above, levels: l.levels, guide: l.guide }); return api; });
   return api;
@@ -106,7 +109,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
       F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city,
-      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(),
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail,
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
@@ -116,21 +119,30 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function landingPose(b) { chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
-  async function join({ modeId, route, at, activity, goal, street }) {
+  async function join({ modeId, route, at, activity, goal, street, cut = false }) {
     if (state !== 'above') return; state = 'going'; armed = false;
     home = { pos: camera.position.clone(), target: controls.target.clone() }; if (home.pos.distanceTo(home.target) < REARM) home.pos.sub(home.target).setLength(700).add(home.target);
     host.calm(); host.take(); guide.close(); document.body.classList.add('cl-going');
     const a = activity && all.find((q) => q.id === activity), kind = VEHICLE[a ? a.modeId : modeId] || 'skater';
     const body = { x: at.x, z: at.z, h: at.h, y: groundAt(at.x, at.z), speed: 0, vx: 0, vz: 0, air: 0, kind };
     if (app) { body.color = app.me.color; body.deck = app.me.deck; }
-    landing = { x: at.x, z: at.z, body }; trip = trips.trip(poseOf(camera), landingPose(body), true);
+    landing = { x: at.x, z: at.z, body }; const low = landingPose(body); let down = null;
+    if (cut) { camera.position.copy(low.p); camera.quaternion.copy(low.q); camera.fov = low.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); home.target.set(at.x, host.heightAt(at.x, at.z), at.z); home.pos.copy(home.target).add(new THREE.Vector3(0, 620, 420)); }
+    else { trip = trips.trip(poseOf(camera), low, true); down = new Promise((ok) => { trip.done = ok; }); }
     try {
-      await Promise.all([ensureApp(), new Promise((ok) => { trip.done = ok; })]); // the city goes on moving below while you come down
+      await Promise.all([ensureApp(), down]); // the city goes on moving below while you come down
       feedWeather(); trip = null; above.setVisible(false); guide.show(false); root.hidden = false; root.append(backBtn); document.body.classList.remove('cl-going'); document.body.classList.add('cl-on-street');
-      trips.settle(); app.start({ modeId, route, activity, goal, street }); state = 'street'; landing = null; host.invalidate();
+      if (!cut) trips.settle(); app.start({ modeId, route, activity, goal, street }); state = 'street'; landing = null; host.invalidate();
     } catch (e) {
       console.error(e); if (app) app.stop(); city.leave(); rise('The street did not open. Something went wrong while loading, so try again.');
     }
+  }
+  /* the page was loaded again while the player was on the street: put them back there */
+  async function back(at, words = '') {
+    const wall = world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
+    const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] }); if (!route || state !== 'above') return false;
+    await join({ modeId: 'roam', route, goal: at.goal || '', at: route.start, cut: true }); if (state !== 'street') return false;
+    if (words && app.say) app.say(words); return true;
   }
   function leave() {
     if (state !== 'street') return; const f = app.focus;
@@ -155,7 +167,9 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), weather.update(f.x, f.z), onStreet);
   above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const life = {
-    city, above, levels, guide, join, leave, dropIn, get app() { return app; }, get state() { return state; },
+    city, above, levels, guide, join, back, leave, dropIn,
+    /// Where the player is, for city/trail.js: also while still on the way down. null on the map.
+    get where() { const s = state === 'street' && app.body ? app.body.s : state === 'going' && landing ? landing.body : null; return s ? { x: s.x, z: s.z, h: s.h, speed: s.speed, mode: app && app.choice ? app.choice.modeId : '', goal: app ? app.goal : '' } : null; }, get app() { return app; }, get state() { return state; },
     show(v) { above.setVisible(v); guide.show(v); },
     frame(ts) {
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0;

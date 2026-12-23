@@ -242,6 +242,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   }
 
   return {
+    /// Say something to the player, in passing.
+    say: (text) => hud.toast(text),
     start, title, pause, resume, stop, dispose, frame, draw, resize,
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,

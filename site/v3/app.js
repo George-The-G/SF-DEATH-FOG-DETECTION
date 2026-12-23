@@ -7,6 +7,7 @@ import { createRibbons as createRibbonsPublic } from './ribbons.js';
 import { createRibbons as createRibbonsBeta } from './ribbons2.js'; // smoothed, joined, capped, tile-culled streets: beta only (?beta=1)
 import { createRoadnet } from './roadnet.js'; // pre-baked city-wide continuous SF road ribbons (?beta=1&feat=city_roadnet)
 import { createSkater } from './skater.js';
+import { createTrail, backWords } from './city/trail.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
 
 /* ------------------------------------------------------------------ config */
@@ -82,6 +83,11 @@ const glslRamp = (() => {
 
 /* ------------------------------------------------------------------ status UI */
 const overlay = $('overlay');
+/* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
+const TRAIL = createTrail({ page: import.meta.url }), GOBACK = !!TRAIL.back && UI2 && QP.get('street') !== '0' && !QP.has('route');
+let covered = GOBACK;
+const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
+if (GOBACK) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
 function setStatus(msg, err) {
   $('status').textContent = msg;
   overlay.classList.toggle('err', !!err);
@@ -106,6 +112,9 @@ function withTimeout(p, ms, what) { return Promise.race([p, new Promise((_, rej)
 /* ------------------------------------------------------------------ scene */
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // beta: edges are smoothed in an own multisampled target (see aaRender), not by the canvas
+/* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
+canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', () => location.reload(), { once: true }); }, 4000); });
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);
 /* Older or weaker phones: lower resolution while moving starts on, newer ones start off (and turn on by themselves if their frames are slow, see dynResTick).
@@ -181,6 +190,7 @@ function cityHost() {
     ground: () => GROUND, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     streetLayers: () => { const a = []; for (const r of [rib, rib2]) if (r && r.mesh) r.mesh.traverse((o) => { if (o.material && o.material.fragmentShader && !a.includes(o.material)) a.push(o.material); }); if (roadnet && roadnet.mesh) roadnet.mesh.traverse((o) => { if (o.material && !a.includes(o.material)) a.push(o.material); }); return a; },
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };
@@ -203,7 +213,15 @@ if (UI2) {
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
-const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(cityView, 0); }; // once the map is up
+/* after the page came back on its own: down to the same street, under the cover */
+async function goBack() {
+  const at = GOBACK && TRAIL.back, how = TRAIL.exit;
+  if (at) $('status').textContent = 'Back to your street…';
+  try { const c = await cityView(); if (at && c && covered) { await c.back(at, backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  TRAIL.settled(); uncover();
+}
+TRAIL.start(() => { const at = CL && CL.where, i = renderer.info; return { riding: !!at, place: at, counts: [i.memory.geometries, i.memory.textures, i.programs ? i.programs.length : 0, +(canvas.width * canvas.height / 1e6).toFixed(2)] }; }, () => (CL && CL.app && CL.app.recent ? CL.app.recent() : null));
+const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(goBack, 0); }; // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
 
 let meta = null, pts = null, terrainH = null, T = null;
@@ -1106,7 +1124,7 @@ if (PERFON) {
 
 /* ------------------------------------------------------------------ main loop */
 function frame(ts) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); TRAIL.frame();
   if (playing && night) {
     if (lastTs) {
       tNow += Math.min(NEWPB ? (speed === 1 ? 1e9 : 1) : 0.1, (ts - lastTs) / 1000) * (night ? simRate() : speed); // beta x1 is real time: no cap, so the clock stays with the wall clock even on a slow phone or after a hidden tab
