@@ -29,7 +29,7 @@ class TestStamp(unittest.TestCase):
         idx, app, bx = self.read("index.html"), self.read("app.js"), self.read("beta_ui.js")
         for ref in ('href="style.css?v=%s"', 'href="ui/tokens.css?v=%s"', 'href="ui/bare.css?v=%s"', 'src="app.js?v=%s"', 'src="about.js?v=%s"'):
             self.assertIn(ref % v, idx)
-        for m in ("fog", "icons", "beta_ui"):
+        for m in ("fog", "ribbons", "skater", "icons", "beta_ui"):
             self.assertIn("'./%s.js?v=%s'" % (m, v), app)
         self.assertIn("new URL('beta_ui.css?v=%s'" % v, bx)
         self.assertNotIn("'./fog.js'", app)
