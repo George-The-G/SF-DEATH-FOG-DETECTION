@@ -38,6 +38,7 @@ LAYER_SPEED = 1.3            # 10 m wind to the wind of the fog layer (as travel
 SPEED_CAP = 2.0              # gap winds of the terrain solution at most this many times the free wind
 FOOT_POW = 1.4               # how steeply fog thins from the coast inland, against the measured mean albedo
 LAG_CAP_H = 5.0
+CONF_FULL = 0.8              # a scan of at least this confidence (night: 0.85) counts alone
 REF_DIR = 285.0              # the usual sea breeze: the wind the measured footprint stands for
 ANOM_CLIP = (0.35, 2.0)      # the city's change of the flow for another wind direction, at most
 WAKE_KM = 9.0                # the city's mark on the flow fades over this distance downwind
@@ -230,7 +231,7 @@ class Sky:
         prev = None
         for t in self.ts:                       # one scan after the other: what a scan cannot see (twilight, under high cloud) is what was expected there
             s = scans[t]
-            c = s["conf"].astype(np.float32) / 255.0
+            c = np.clip(s["conf"].astype(np.float32) / 255.0 / CONF_FULL, 0.0, 1.0)      # a clear night is clear: no share of the forecast where the scan sees well enough
             a = s["low"].astype(np.float32) / 100.0
             if c.min() < 0.98:
                 e, x, _, known = self._from(prev, t) if prev is not None else (prior.low(t), 1.0, 0.0, 0.0)

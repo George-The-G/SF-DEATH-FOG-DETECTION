@@ -55,6 +55,9 @@ EAST_FILE = "live_east.npz"           # release asset of live-static-v1 (wind ve
 # Settings the PUBLIC build runs with when it is started with `build --promoted` (live_ci/refresh.sh does that when DEATHFOG_LIVE_PROMOTE is true; the job falls back to the old settings,
 # C.PHYSICS / C.NUDGE_ANCHORS / C.CARRY_STATE, if such a build fails). Approved 2026-11-13: stage 1 (clear-sky sun + station anchors), then stage 2 + 3 (carried state, water film, pavement heat) after the beta look. Guides 08 (cloud base), 09, 11, 12 approved 2026-11-14 after the beta look. Not the east wind
 # (wind_east: east street wind promoted 2026-11-14 on George's approval; it moves street wind only, not the fog). Beta (C.BETA) moves on to the next stage on its own; this dict changes only with an explicit approval.
+# The fog switches of BETA (fog3d, fog_base, fog_travel, fog_lid, fog_base_2d, tile_from_3d, top_fusion, sky) and "walls" (the tables of the wind library with walls, live_ci/refresh.sh) work here
+# too; absent = off. To bring them to the public page after George's approval: PROMOTED.update(FOG_SET).
+FOG_SET = dict(fog3d=True, fog_base=True, fog_travel=True, top_fusion=True, fog_lid=True, fog_base_2d=True, tile_from_3d=True, sky=True, walls=True)
 PROMOTED = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True)
 BETA_DIR = "live_beta"                # published folder of the beta channel, next to live/
 

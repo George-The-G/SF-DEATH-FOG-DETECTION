@@ -690,7 +690,12 @@ const LAB = FOGV; // fog menu (foglab.js): a small cloud button on beta to play 
 let labParams = null; if (LAB) { try { labParams = JSON.parse(localStorage.getItem('foglab.v2') || 'null'); } catch (e) { labParams = null; } }
 let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loaded after the fog, used when the fog lab switch macro is on
 const fog = (FOGV ? createFogVol : createFog)({ THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast, params: labParams || undefined });
-if (BETA && FOGV && fog.params) import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+let macroAsked = false;
+function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
+  if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+}
+if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
 if (LAB) import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens') })).catch((e) => console.warn('fog menu unavailable', e));
 if (FOGV) { // volumetric fog looks right at a lower density: slider 5 to 60 percent, starting at 33 (the sheets keep 30 to 200 at 100)
@@ -1243,10 +1248,10 @@ async function bootLive() {
   liveSetData(new Uint8Array(d0), f0);
   fogGrid = { ...idx.fog_grid, rows: idx.fog_grid.rows[0] };
   setStatus('Loading fog…');
-  if (fog.setData3d) fog.setData3d(BETA ? idx.fog3d || null : null, base, V); // beta only (guide 04): 3D fog files, used when the fog lab switch data3d is on
-  if (fog.setTravel) fog.setTravel(BETA && idx.fog5 && idx.fog5.index ? { url: base + idx.fog5.index, t0ms: Date.parse(idx.start_iso) } : null); // beta only (guide 08 B): 5-minute fog frames, used when the fog lab switch travel is on
-  if (fog.setSky) fog.setSky(BETA && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // beta: the wide clouds and the city's fog as one sky (skydeck.js)
-  MACROSRC = BETA && idx.goes5 && idx.goes5.macro ? base + idx.goes5.macro : null; if (MACRO) MACRO.setSource(MACROSRC); // guide 09: macro cloud frames (live_beta/macro/index.json)
+  if (fog.setData3d) fog.setData3d(UIX ? idx.fog3d || null : null, base, V); // beta, and the public page once its build has them (guide 04): 3D fog files, used when the fog lab switch data3d is on
+  if (fog.setTravel) fog.setTravel(UIX && idx.fog5 && idx.fog5.index ? { url: base + idx.fog5.index, t0ms: Date.parse(idx.start_iso) } : null); // beta only (guide 08 B): 5-minute fog frames, used when the fog lab switch travel is on
+  if (fog.setSky) fog.setSky(UIX && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // beta: the wide clouds and the city's fog as one sky (skydeck.js)
+  MACROSRC = UIX && idx.goes5 && idx.goes5.macro ? base + idx.goes5.macro : null; if (MACRO) MACRO.setSource(MACROSRC); if (UIX && (idx.sky || MACROSRC)) wideView(); // guide 09: macro cloud frames (live_beta/macro/index.json)
   const ok = await fog.build(base + idx.fog_files[0] + V, fogGrid);
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
   fog.setVisible($('fogtoggle').checked);

@@ -4,6 +4,8 @@
    the macro layer fades out over the outer 2 km of the city fog grid, and the wide terrain sinks 30 m under the detailed terrain.
    The wide terrain loads as soon as the switch is on and is always drawn; the cloud frames are fetched once the camera is pulled back (> 6 km from its target). Pure parts: macrocalc.js. */
 import { parseWide, wideHeight, inHole, resampleMacro, macroBracket } from './macrocalc.js';
+import { WATER_GLSL } from './city/water.js';
+import { lightFor } from './game/render/sky.js';
 
 const BASE_THICK_M = 250;              // default vertical slab thickness (m): base = top - BASE_THICK_M
 const FADE_M = 2000;                   // macro layer fades out over the outer 2 km of the city grid so voxel fog takes over
@@ -146,6 +148,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     uCity: { value: new THREE.Vector4() }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3() }, uSunI: { value: 0 },
   };
 
+  const nightW = { value: 1 };
   async function loadWide() {
     if (st.wide || st.wideBuild) return; st.wideBuild = true;
     try {
@@ -167,7 +170,14 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     for (let r = 0; r < W.ny - 1; r++) for (let q = 0; q < W.nx - 1; q++) { const i = r * W.nx + q; idx[k++] = i; idx[k++] = i + W.nx; idx[k++] = i + 1; idx[k++] = i + 1; idx[k++] = i + W.nx; idx[k++] = i + W.nx + 1; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals(); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    mat.onBeforeCompile = (sh) => { // the same water as around the city (city/water.js), so its map does not lie in the sea as a square
+      sh.uniforms.uNightW = nightW; sh.uniforms.uTimeW = { value: 0 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWw; uniform float uNightW, uTimeW;\n${WATER_GLSL}`)
+        .replace('#include <opaque_fragment>', `outgoingLight = waterShade(outgoingLight, vWw, vWw.y / ${EX.toFixed(3)}, uTimeW, uNightW);\n#include <opaque_fragment>`);
+    };
+    const m = new THREE.Mesh(g, mat);
     m.renderOrder = -1; m.visible = false; scene.add(m); st.wideMesh = m;
   }
   function buildSlab() {
@@ -250,6 +260,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   function setLight(L) { // the same sun and ambient terms as the voxel fog (fog2.js setLight)
     if (!L) return; st.light = L;
+    nightW.value = scene.userData.gameLight ? scene.userData.gameLight.night : lightFor(L.sunEl, 0, 0).night; // as the city's own water
     const P = fog.params, lin = (a) => a.map((x) => Math.pow(Math.max(x, 0), 2.2)), hor = lin(L.hor), zen = lin(L.zen), fl = [.22, .28, .42].map((x) => x * P.night);
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));
     U.uSun.value.set(...L.sunDir); U.uSunCol.value.set(...L.sunCol); U.uSunI.value = (Math.max(L.sunDir[1], 0) > 0 ? 1.1 : 0) * P.sun;

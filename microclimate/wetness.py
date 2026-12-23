@@ -36,6 +36,7 @@ WIND_CALM = 6.0      # m/s, wind at which cooling is fully suppressed
 GAP_FOG = 4.0        # degC, T - Td at which the advected fog inflow strength is zero
 CLOUD_FOG = 40.0     # % low cloud for full inflow strength (sqrt ramp)
 TRACER_REF = 0.03    # tracer value that counts as fully fog-exposed (band 0 values at Potrero are 0.0005..0.045)
+EXPO_MEAN = 0.89     # mean exposure of the city's street points in sea wind (247.5 to 292.5 degrees) with TRACER_REF on the first wind library
 FOG_EXP = 0.5        # compresses the tracer's dynamic range
 K_DEW = 8.0          # per degC of (Td - Ts)
 K_FOG = 20.0
@@ -360,8 +361,23 @@ def mean_flow_dir(s, wdir):
     return float((np.degrees(np.arctan2((wgt * np.sin(th)).sum(), (wgt * np.cos(th)).sum())) + 360) % 360)
 
 
-def fog_exposure(tracer):
-    return np.clip(np.asarray(tracer, float) / TRACER_REF, 0, 1) ** FOG_EXP
+def fog_exposure(tracer, ref=None):
+    return np.clip(np.asarray(tracer, float) / (ref or TRACER_REF), 0, 1) ** FOG_EXP
+
+
+def table_tracer_ref(tracer_dirs, dirs):
+    """The tracer value that counts as fully exposed, for one table of the whole city. TRACER_REF fits the first wind library. The library with walls mixes the fog more evenly: every street
+    is above TRACER_REF there, so all would count as fully exposed. For such a table the value is set so that the city's mean exposure in sea wind stays EXPO_MEAN, as in the first library:
+    the city as a whole gets as wet as before, and the difference between streets comes back."""
+    d = np.asarray(dirs, float) % 360.0
+    t = np.asarray(tracer_dirs, float)[(d >= 240.0) & (d <= 300.0)]
+    if t.size == 0 or np.mean(t >= TRACER_REF) < 0.95:
+        return TRACER_REF
+    lo, hi = TRACER_REF, float(t.max())
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if fog_exposure(t, mid).mean() > EXPO_MEAN else (lo, mid)
+    return round(0.5 * (lo + hi), 4)
 
 
 def lagged(series, idx_float):
@@ -464,7 +480,7 @@ def simulate(pts, ser, step_min=10, tracer=None, svf=None, use_sun=True, W0=0.0,
         assert len(dd) == len(tracer_dirs), "tracer_dirs rows must match dirs_deg"
         from . import dirlib
         dirs = dd
-        E = fog_exposure(np.asarray(tracer_dirs)).astype(np.float32)
+        E = fog_exposure(np.asarray(tracer_dirs), pts.get("tracer_ref")).astype(np.float32)
         Wt = dirlib.weights(wdir, dirs)
         if tracer is None:
             tr = np.asarray(tracer_dirs)[int(np.argmin(np.abs(dd - 270.0)))]
@@ -491,7 +507,7 @@ def simulate(pts, ser, step_min=10, tracer=None, svf=None, use_sun=True, W0=0.0,
 
     blk = max(1, int(round(lag_block_h * 60.0 / step_min))) if lag_block_h else None
     lag_steps = None if blk else lag_for(mdir, wmean)
-    expo = fog_exposure(tr)
+    expo = fog_exposure(tr, pts.get("tracer_ref"))
     az, el = sun_position(ser["t_utc"])
     dt_h = step_min / 60.0
     film, sunc, pavm = "film" in P, "sun_clear" in P, "pavement" in P

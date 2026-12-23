@@ -54,6 +54,19 @@ class TestWetness(unittest.TestCase):
         self.assertEqual(float(w.fog_inflow(10, 10, 100, 90)), 0.0)
         self.assertGreater(float(w.fog_inflow(10, 10, 100, 270)), 0.9)
 
+    def test_exposure_reference_of_a_table(self):
+        """The first library keeps TRACER_REF; a table where every street is above it gets a higher one, with the same mean exposure and a difference between streets."""
+        dirs, rng = np.array([180.0, 247.5, 270.0, 292.5]), np.random.default_rng(0)
+        first = rng.lognormal(-2.5, 1.2, (4, 5000))
+        self.assertEqual(w.table_tracer_ref(first, dirs), w.TRACER_REF)
+        walls = 0.17 + rng.lognormal(-2.5, 0.7, (4, 5000))
+        ref = w.table_tracer_ref(walls, dirs)
+        self.assertEqual(w.fog_exposure(walls).std(), 0.0)
+        e = w.fog_exposure(walls[1:], ref)
+        self.assertAlmostEqual(e.mean(), w.EXPO_MEAN, places=2)
+        self.assertGreater(e.std(), 0.05)
+        self.assertEqual(w.table_tracer_ref(walls[:1], dirs[:1]), w.TRACER_REF)      # no sea wind in the table: nothing to fit
+
 
 if __name__ == "__main__":
     unittest.main()

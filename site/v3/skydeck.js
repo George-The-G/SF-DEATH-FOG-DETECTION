@@ -111,9 +111,9 @@ const DECK = `precision highp float; precision highp int; varying vec2 vUv;
     float s = mix(1.5, .62, smoothstep(.05, .7, e)); // a thin layer breaks up into patches, a thick one only undulates
     float m = exp(s * n - .11 * s * s);
     float col = e * t * m * fade;
-    col = max(col - .035 * (1. - smoothstep(.0, .3, e)), 0.); // the last wisps evaporate
+    float left = max(1. - .035 * (1. - smoothstep(.0, .3, e)) / max(e * t * m, 1e-4), 0.); col *= left; // the last wisps evaporate, over the city as well
     float top = uBaseM + max(uTopM - uBaseM, 60.) * (.3 + .7 * pow(clamp(e * t * exp(s * mix(n0, n, .45) - .11 * s * s), 0., 2.2), .5)); // more water means a deeper layer; the smallest billows stand up less
-    gl_FragColor = vec4(clamp(col, 0., 2.5), clamp(t * m, 0., 3.), 1., top);
+    gl_FragColor = vec4(clamp(col, 0., 2.5), clamp(t * m * left, 0., 3.), 1., top);
   }`;
 
 /* second pass: how much sun the top gets here, from the shape of the top around it */

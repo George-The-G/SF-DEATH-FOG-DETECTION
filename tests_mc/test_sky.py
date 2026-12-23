@@ -246,6 +246,18 @@ class TestSwitch(unittest.TestCase):
         self.assertFalse(build.sky_enabled(beta=False))
         self.assertFalse(build.sky_enabled(beta=False, promoted=True))
 
+    def test_the_promoted_build_turns_the_whole_set_on_with_one_line(self):
+        """PROMOTED.update(FOG_SET): the public build then has the same fog switches as beta, and without it none of them."""
+        on = (build.fog3d_enabled, build.tile_from_3d_enabled, build.fog_base_2d_enabled, build.fog_lid_enabled, build.fog_travel_enabled, build.sky_enabled)
+        self.assertFalse(any(f(False, True) for f in on))
+        with mock.patch.dict(C.PROMOTED, C.FOG_SET):
+            self.assertTrue(all(f(False, True) for f in on))
+            self.assertEqual(build.fog_base_switches(False, True), build.fog_base_switches(True))
+            self.assertTrue(build.settings(False, promoted=True)["top_fusion"])
+            self.assertFalse(any(f(False, False) for f in on))                    # the plain public build stays the old one
+        for k in set(C.FOG_SET) - {"walls"}:
+            self.assertTrue(C.BETA[k], k)                                         # nothing goes public that beta has not shown
+
     def test_a_failing_sky_keeps_the_model_fog(self):
         res = {}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(skyfield, "run", side_effect=RuntimeError("no satellite")):

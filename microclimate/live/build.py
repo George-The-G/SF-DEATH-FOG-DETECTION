@@ -147,45 +147,47 @@ def settings(beta=False, physics=None, carry_state=None, promoted=False):
                 wind_east=bool(C.WIND_EAST), top_fusion=bool(C.TOP_FUSION))
 
 
+def _on(name, public, beta, promoted):
+    """One switch of this build: C.BETA for the beta build, C.PROMOTED for the promoted public build, both absent = off; else the module value `public`."""
+    return bool((C.BETA if beta else C.PROMOTED).get(name, False)) if beta or promoted else bool(public)
+
+
 def fog3d_enabled(beta=False, promoted=False):
-    """The fog3d switch (multi-scale guide 03): BETA["fog3d"] for the beta build (absent = off), C.FOG3D for the public build (never in a promoted build). Kept out of settings(), like goes5."""
-    return bool(C.BETA.get("fog3d", False)) if beta else (bool(C.FOG3D) and not promoted)
+    """The fog3d switch (multi-scale guide 03): BETA["fog3d"] for the beta build (absent = off), C.FOG3D for the public build, C.PROMOTED for a promoted one. Kept out of settings(), like goes5."""
+    return _on("fog3d", C.FOG3D, beta, promoted)
 
 
 def tile_from_3d_enabled(beta=False, promoted=False):
-    """The tile_from_3d switch (George 2026-11-16): BETA.get("tile_from_3d", False) for the beta build, C.TILE_FROM_3D for the public build (never in a promoted build)."""
-    return bool(C.BETA.get("tile_from_3d", False)) if beta else (bool(C.TILE_FROM_3D) and not promoted)
+    """The tile_from_3d switch (George 2026-11-16): BETA.get("tile_from_3d", False) for the beta build, C.TILE_FROM_3D for the public build, C.PROMOTED for a promoted one."""
+    return _on("tile_from_3d", C.TILE_FROM_3D, beta, promoted)
 
 
 def fog_base_2d_enabled(beta=False, promoted=False):
-    """The fog_base_2d switch (George 2026-11-16): BETA.get("fog_base_2d", False) for the beta build, C.FOG_BASE_2D for the public build (never in a promoted build)."""
-    return bool(C.BETA.get("fog_base_2d", False)) if beta else (bool(C.FOG_BASE_2D) and not promoted)
+    """The fog_base_2d switch (George 2026-11-16): BETA.get("fog_base_2d", False) for the beta build, C.FOG_BASE_2D for the public build, C.PROMOTED for a promoted one."""
+    return _on("fog_base_2d", C.FOG_BASE_2D, beta, promoted)
 
 
 def fog_lid_enabled(beta=False, promoted=False):
-    """The fog_lid switch (George 2026-11-16): BETA.get("fog_lid", False) for the beta build, C.FOG_LID for the public build (never in a promoted build)."""
-    return bool(C.BETA.get("fog_lid", False)) if beta else (bool(C.FOG_LID) and not promoted)
+    """The fog_lid switch (George 2026-11-16): BETA.get("fog_lid", False) for the beta build, C.FOG_LID for the public build, C.PROMOTED for a promoted one."""
+    return _on("fog_lid", C.FOG_LID, beta, promoted)
 
 
 def fog_base_switches(beta=False, promoted=False):
     """(fog_base, urban_lift) of this build (multi-scale guide 05), read like fog3d_enabled. urban_lift without fog_base is an error (the lift moves the cloud floor)."""
-    if beta:
-        fb, ul = bool(C.BETA.get("fog_base", False)), bool(C.BETA.get("urban_lift", False))
-    else:
-        fb, ul = bool(C.FOG_BASE) and not promoted, bool(C.URBAN_LIFT) and not promoted
+    fb, ul = _on("fog_base", C.FOG_BASE, beta, promoted), _on("urban_lift", C.URBAN_LIFT, beta, promoted)
     if ul and not fb:
         raise ValueError("urban_lift needs fog_base: the urban heat lifts the cloud floor")
     return fb, ul
 
 
 def fog_travel_enabled(beta=False, promoted=False):
-    """The fog_travel switch (multi-scale guide 08): BETA.get("fog_travel", False) for the beta build, C.FOG_TRAVEL for the public build (never in a promoted build)."""
-    return bool(C.BETA.get("fog_travel", False)) if beta else (bool(C.FOG_TRAVEL) and not promoted)
+    """The fog_travel switch (multi-scale guide 08): BETA.get("fog_travel", False) for the beta build, C.FOG_TRAVEL for the public build, C.PROMOTED for a promoted one."""
+    return _on("fog_travel", C.FOG_TRAVEL, beta, promoted)
 
 
 def sky_enabled(beta=False, promoted=False):
-    """The sky switch (George 2026-12-23): BETA.get("sky", False) for the beta build, C.SKY for the public build (never in a promoted build)."""
-    return bool(C.BETA.get("sky", False)) if beta else (bool(C.SKY) and not promoted)
+    """The sky switch (George 2026-12-23): BETA.get("sky", False) for the beta build, C.SKY for the public build, C.PROMOTED for a promoted one."""
+    return _on("sky", C.SKY, beta, promoted)
 
 
 def _sky_hook(out, F, S, t0, now, log, res):
@@ -221,8 +223,8 @@ def _sky_hook(out, F, S, t0, now, log, res):
 
 
 def goes5_enabled(beta=False, promoted=False):
-    """The goes5 switch (multi-scale guide 07): BETA["goes5"] for the beta build (absent = off), C.GOES5 for the public build (never in a promoted build). Both off today."""
-    return bool(C.BETA.get("goes5", False)) if beta else (bool(C.GOES5) and not promoted)
+    """The goes5 switch (multi-scale guide 07): BETA["goes5"] for the beta build (absent = off), C.GOES5 for the public build, C.PROMOTED["goes5"] for a promoted one."""
+    return _on("goes5", C.GOES5, beta, promoted)
 
 
 def beta_label(s):
@@ -458,7 +460,12 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
             F["info"]["flags"].append("pavement spin-up")
     # ---- model
     t_sim = time.time()
-    W, diag = wetness.simulate(point_table(S, extra), F["ser"], C.STEP_MIN, tracer_dirs=S["tracer"], dirs_deg=S["dirs"], forcing_fn=F["forcing_fn"], lag_block_h=3,
+    pts, tref = point_table(S, extra), wetness.table_tracer_ref(S["tracer"], S["dirs"])
+    if tref != wetness.TRACER_REF:       # the table with walls (beta): see table_tracer_ref; the first library keeps TRACER_REF and the same bits
+        pts["tracer_ref"] = tref
+        F["info"]["tracer_ref"] = tref
+        log(f"fog exposure: full at tracer {tref} (city mean kept)")
+    W, diag = wetness.simulate(pts, F["ser"], C.STEP_MIN, tracer_dirs=S["tracer"], dirs_deg=S["dirs"], forcing_fn=F["forcing_fn"], lag_block_h=3,
                                out_every=C.OUT_STEP_MIN // C.STEP_MIN, keep_lit=False, s_series=F["s_series"], fog_top=F["fog_top"], use_dirs=True, physics=P,
                                state0=state0, save_at=save_at, ts0=F.get("pav_ts0"))
     if pavinfo is not None and diag.get("state_at") is not None and "ts" in diag["state_at"]:
