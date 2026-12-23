@@ -24,6 +24,7 @@ from scipy import ndimage as nd
 
 import fit
 import grids
+import kinds
 from common import RAW, X0, Y0, footprints
 from download import SQ, STORE, squares
 from fetch import get, node_box
@@ -40,7 +41,7 @@ PRICE = 1
 
 def version():
     """Changes when the way a square is made changes, so old results are never mistaken for new ones."""
-    return hashlib.sha1(b"".join((HERE / f).read_bytes() for f in ("fit.py", "grids.py", "trees.py", "pack.py", "city.py"))).hexdigest()[:8]
+    return hashlib.sha1(b"".join((HERE / f).read_bytes() for f in ("fit.py", "grids.py", "trees.py", "pack.py", "city.py", "kinds.py", "kinds.json"))).hexdigest()[:8]
 
 
 def points(box):
@@ -78,18 +79,18 @@ def unmapped(g, box):
         r = f["ring"]; i0, j0 = np.clip(((r.min(0) - b0[:2]) / C).astype(int) - 1, 0, n); i1, j1 = np.clip(((r.max(0) - b0[:2]) / C).astype(int) + 2, 0, n)
         if i0 >= i1 or j0 >= j1: continue
         X, Y = np.meshgrid(b0[0] + a[i0:i1], b0[1] + a[j0:j1], indexing="ij"); mapped[i0:i1, j0:j1] |= shapely.contains_xy(shapely.make_valid(shapely.Polygon(r)), X, Y)
-    free = ~nd.binary_dilation(mapped, iterations=4) & ~nd.binary_dilation(g["deck"], iterations=8)
-    leafy = nd.uniform_filter((g["leaf"] > .3).astype("f4"), 9) > .3; h = g["solid"] - g["gnd"]
-    rough = nd.generic_gradient_magnitude(nd.median_filter(g["solid"], 3), nd.sobel) / 8 / C  # slope; roofs are smooth, crowns are not
-    ok = nd.binary_opening((h > 3) & ~leafy & free & (nd.uniform_filter((rough > 1).astype("f4"), 9) < .5), iterations=6)
+    free = ~nd.binary_dilation(mapped, iterations=4) & ~nd.binary_dilation(g["deck"], iterations=8); a = b0[0] + a, b0[1] + a
+    free &= ((a[0] >= box[0]) & (a[0] < box[2]))[:, None] & ((a[1] >= box[1]) & (a[1] < box[3]))[None]   # what crosses into the next square is built there
+    L = kinds.layers(g); h, rough = L["h"], L["rough"]
+    ok = nd.binary_closing(nd.binary_opening((h > 2.5) & free & (rough < .5), iterations=4), iterations=4) & free
+    ok = nd.binary_opening(ok | nd.binary_fill_holes(ok) & free & (h > 2.5), iterations=6)
     lab, k = nd.label(ok); g["found"] = lab; out = []
     for i, s in enumerate(nd.find_objects(lab), 1):
-        q = np.argwhere(lab[s] == i)
-        if len(q) * C * C < 50: continue
-        xy = b0[:2] + (q + [s[0].start, s[1].start] + .5) * C; mid = xy.mean(0)
-        if not ((mid >= box[:2]) & (mid < box[2:])).all(): continue
-        r = shapely.minimum_rotated_rectangle(shapely.MultiPoint(xy))
-        if r.geom_type != "Polygon" or len(q) * C * C < .5 * r.area: continue
+        m = lab[s] == i; area = m.sum() * C * C
+        if area < 40: continue
+        if kinds.chance(kinds.facts(L, s, m)) < .7: continue  # a tree, says the rule learned from the map and the parks
+        q = np.argwhere(m); xy = b0[:2] + (q + [s[0].start, s[1].start] + .5) * C; mid = xy.mean(0); r = shapely.minimum_rotated_rectangle(shapely.MultiPoint(xy))
+        if r.geom_type != "Polygon" or area < (.45 if area < 150 else .15) * r.area: continue
         out.append({"id": -(int(mid[0]) * 100000 + int(mid[1])), "ring": np.array(r.exterior.coords), "h": 0.0, "own": i})
     return out
 

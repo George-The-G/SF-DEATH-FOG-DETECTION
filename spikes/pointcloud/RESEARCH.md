@@ -26,18 +26,23 @@ The PC is the compressor: it searches for the shortest recipe that still matches
 | 5 | Bred formulas, first round (`learn.py`) | seemed to beat the recipes | wrong: it had learned the blur at the edge of outlines |
 | 6 | Bred formulas, graded inside the outline | 2,732 unseen houses, roof shape only: 8 shapes, 2.1 bytes, 89.5%; hand-chosen gable, hip and slope 1.6 bytes, 86%; recipes 2.6 bytes, 91% and 8 bytes, 96% | promising as extra recipe parts |
 | 7 | Bridges as ribbons along map lines (`decks.py`) | whole city: 26.5 KB, 96.0% of 4.26 million deck points within 0.35 m | keep |
-| 8 | Streets sent as lines, drawn by the page | average square 42 KB to 21 KB on the same run | keep |
-| 9 | Flags for high error (`flags.py`) | eight squares: 173 places hold 58% of the lost volume, the rest is thin or small | keep; cause names are a first guess |
+| 8 | Streets sent as lines, drawn by the page | average square from about 42 KB to about 20 KB (measured while the city run was still growing, so not on identical squares) | keep |
+| 9 | Flags for high error (`flags.py`) | whole city: 10,037 places hold 46% of the lost volume, the rest is thin or small. Largest: decks 25% (since built, see 7), no outline 15% | keep; cause names are a first guess |
+| 10 | Roofs below bridges: carry the visible roof on, stay 2 m below the road (`fit.py`) | buildings that reach into a deck: 23 to 14, worst overlap 774 to 69 m2; squares without decks unchanged | keep |
+| 11 | Buildings without an outline, second rule set by hand | 12 worst squares: that loss fell 42%, but one square got worse | drop: glass towers taken for trees |
+| 12 | Building or tree, learned from the map's buildings and the parks (`kinds.py`) | unseen squares: keeps 98.0% of 1,932 buildings (hand-set rule 67%), takes 1.0% of 501 tree objects. Same 12 squares: loss from missing outlines down 83%, no square worse | keep |
 
 Sizes in 1, 3, 4 and 6 are not comparable with each other: 6 leaves out where a building stands and how large it is.
+
+Trap in 9: a building that had been fitted up to a freeway got a perfect score, because the laser had measured the freeway. The score now leaves out what lies under a deck.
 
 ## Open questions, most promising first
 
 - Bred shapes as parts of the recipes: do they pay for themselves over the whole city?
-- One method for anything that stands and has no outline, found by the flags.
 - Outlines corrected by the laser: a quarter of the lost volume lies along their edges in the test squares.
 - Shared recipes: many houses are near copies. How much does a dictionary of whole houses save?
 - Wavelets or a coarse grid with corrections for the ground.
 - House fronts by rules (wave function collapse, split grammars). The laser hardly sees fronts, so this needs photos as its yardstick.
+- Parts of a house share hidden inner walls. How much less does the phone draw once they are merged?
 - Curbs and sidewalks from the ground points.
 - Speed on a real phone: not measured yet.
