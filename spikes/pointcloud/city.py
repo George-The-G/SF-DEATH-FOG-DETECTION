@@ -37,6 +37,7 @@ OUT = RAW.parent / "spikes" / "pointcloud" / "city"
 TEST = {"alamo": (37.7764, -122.4335), "downtown": (37.7937, -122.4000), "sunset": (37.7530, -122.4900), "interchange": (37.7335, -122.4065),
         "pacific heights": (37.7925, -122.4350), "bernal": (37.7390, -122.4150), "soma": (37.7790, -122.3990), "twin peaks": (37.7530, -122.4450)}
 PRICE = 1
+DATUM = (-1.17, .55)  # m: the laser files count in NAD83(2011), the maps in WGS 84; read as the same thing, the laser lands 1.3 m off (EPSG:6318 to EPSG:9057 at San Francisco)
 
 
 def version():
@@ -45,7 +46,8 @@ def version():
 
 
 def points(box):
-    """Laser points in a box, from the store; a file that is not there yet is fetched and kept."""
+    """Laser points in a box, on the map's coordinates, from the store; a file that is not there yet is fetched and kept."""
+    box = np.asarray(box, float) - (*DATUM, *DATUM)
     if not hasattr(points, "nodes"):
         points.root = json.loads(get("ept.json"))["bounds"]; ks = list(json.loads((STORE / "nodes.json").read_text()))
         points.nodes = ks; points.boxes = np.array([node_box(points.root, tuple(map(int, k.split("-")))) for k in ks])
@@ -69,13 +71,29 @@ def points(box):
         x, y = points.back.transform(x[m], y[m]); x, y = x - X0, y - Y0; q = (x >= box[0]) & (x < box[2]) & (y >= box[1]) & (y < box[3])
         X.append(np.column_stack([x, y, np.asarray(p.z)[m]])[q].astype("f4"))
         A.append(np.column_stack([np.asarray(p.classification)[m], np.asarray(p.return_number)[m], np.asarray(p.number_of_returns)[m]])[q].astype("u1"))
-    return np.concatenate(X), np.concatenate(A)
+    X = np.concatenate(X); X[:, :2] += DATUM; return X, np.concatenate(A)
 
 
-def unmapped(g, box):
+def snap(fp, g, reach=7):
+    """Outlines come from several surveys, each a little off. Every block of touching outlines moves by up to 1.75 m to where it covers the most roof and the least ground. The laser is the truth."""
+    C, b0 = g["cell"], g["box"][:2]; n = len(g["gnd"]); w = np.where((g["leaf"] < .25) & g["seen"] & ~g["deck"], np.where(g["solid"] - g["gnd"] > 2.2, 1, -1), 0).astype("i4"); F = {k: shapely.make_valid(shapely.Polygon(b["ring"])) for k, b in fp.items()}
+    if not F: return fp
+    whole = shapely.union_all([f.buffer(.05) for f in F.values()]); parts = list(getattr(whole, "geoms", [whole])); tree = shapely.STRtree(parts); own = {k: int(tree.nearest(f.representative_point())) for k, f in F.items()}; move = {}
+    for q in set(own.values()):
+        p = parts[q]; b = p.bounds; i0, j0 = (max(0, int((b[k] - b0[k]) / C) - 1) for k in (0, 1)); i1, j1 = (min(n, int((b[k + 2] - b0[k]) / C) + 2) for k in (0, 1)); X, Y = np.meshgrid(b0[0] + (np.arange(i0, i1) + .5) * C, b0[1] + (np.arange(j0, j1) + .5) * C, indexing="ij"); shapely.prepare(p)
+        i, j = np.nonzero(shapely.contains_xy(p, X, Y)); i, j = i + i0, j + j0; ok = (i >= reach) & (i < n - reach) & (j >= reach) & (j < n - reach); i, j = i[ok], j[ok]; best = (0., 0, 0)
+        if len(i) < 400: continue
+        now = int(w[i, j].sum())
+        for a in range(-reach, reach + 1):
+            for c in range(-reach, reach + 1): best = max(best, ((int(w[i + a, j + c].sum()) - now) / len(i) - .002 * np.hypot(a, c), a, c))
+        if best[0] > .005 and now > .2 * len(i): move[q] = np.array(best[1:]) * C
+    return {k: {**b, "ring": b["ring"] + move[own[k]], "move": move[own[k]].tolist()} if own[k] in move else b for k, b in fp.items()}
+
+
+def unmapped(g, box, fp):
     """Buildings that the footprint map lacks: solid, higher than 3 m, not leaves, not a freeway deck. -> like footprints(), plus g["found"], which cell is whose."""
     C, b0 = g["cell"], g["box"]; n = len(g["gnd"]); mapped = np.zeros((n, n), bool); a = (np.arange(n) + .5) * C
-    for f in footprints(b0, 60):
+    for f in {**{b["id"]: b for b in footprints(b0, 60)}, **fp}.values():
         r = f["ring"]; i0, j0 = np.clip(((r.min(0) - b0[:2]) / C).astype(int) - 1, 0, n); i1, j1 = np.clip(((r.max(0) - b0[:2]) / C).astype(int) + 2, 0, n)
         if i0 >= i1 or j0 >= j1: continue
         X, Y = np.meshgrid(b0[0] + a[i0:i1], b0[1] + a[j0:j1], indexing="ij"); mapped[i0:i1, j0:j1] |= shapely.contains_xy(shapely.make_valid(shapely.Polygon(r)), X, Y)
@@ -117,8 +135,8 @@ def work(job):
     side = float(np.ceil((hi - lo).max())); lo = np.floor(lo); wide = np.array([lo[0], lo[1], lo[0] + side, lo[1] + side])
     p = points(wide)
     if (p[1][:, 0] == 2).sum() < 200: return name, None  # open water
-    g = grids.make(*p, wide); g["cell"] = float(g["cell"]); fit.one.g = g
-    new = unmapped(g, box); raw = [r for r in map(fit.one, [*fp.values(), *new]) if r]; fp = {**fp, **{b["id"]: b for b in new}}
+    g = grids.make(*p, wide); g["cell"] = float(g["cell"]); fit.one.g = g; fp = snap(fp, g)
+    new = unmapped(g, box, fp); raw = [{**r, **({"move": b["move"]} if "move" in b else {})} for b in [*fp.values(), *new] if (r := fit.one(b))]; fp = {**fp, **{b["id"]: b for b in new}}
     T = trees(g); T = T[(T[:, 0] >= box[0]) & (T[:, 0] < box[2]) & (T[:, 1] >= box[1]) & (T[:, 1] < box[3])]
     C = g["cell"]; i, j = (((box[k] - wide[k] + np.arange(51) * 10.) / C).astype(int).clip(0, len(g["gnd"]) - 1) for k in (0, 1))
     leafy = nd.uniform_filter(((g["leaf"] > .3) & (g["top"] - g["gnd"] > .3)).astype("f4"), 33); k = [(((box[q] - wide[q] + np.arange(100) * 5. + 2.5) / C).astype(int)).clip(0, len(leafy) - 1) for q in (0, 1)]

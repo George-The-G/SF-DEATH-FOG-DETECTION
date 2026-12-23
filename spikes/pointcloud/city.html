@@ -136,16 +136,25 @@ function woods(u8, box) {
   if (n) im.computeBoundingSphere(); return im;
 }
 
-let W = null, ter = null; const squares = new Map(), busy = new Set();
+const poleGeo = new THREE.CylinderGeometry(.13, .17, 1, 6).translate(0, .5, 0), poleMat = new THREE.MeshLambertMaterial({ color: '#6b5140' }), wireMat = new THREE.LineBasicMaterial({ color: '#39393f', transparent: true, opacity: .75 });
+/* Poles and overhead wires where the laser found them. */
+function overhead(u8, box) {
+  const v = new Int16Array(u8.buffer, 0, u8.length >> 1), n = v[0] || 0, g = new THREE.Group(), im = new THREE.InstancedMesh(poleGeo, poleMat, n), m = new THREE.Matrix4(), p = []; let i = 1;
+  for (let k = 0; k < n; k++, i += 4) { m.makeScale(1, v[i + 3] / 10, 1).setPosition(box[0] + v[i] / 10, v[i + 2] / 10, -(box[1] + v[i + 1] / 10)); im.setMatrixAt(k, m); } if (n) im.computeBoundingSphere();
+  while (i < v.length) { const c = v[i++], q = [0, 0, 0]; let old = null; for (let k = 0; k < c; k++) { for (let e = 0; e < 3; e++) q[e] += v[i++] / 10; const now = [box[0] + q[0], q[2], -(box[1] + q[1])]; if (old) p.push(...old, ...now); old = now; } }
+  const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.add(im, new THREE.LineSegments(w, wireMat)); g.visible = showWires; return g;
+}
+
+let showWires = true, W = null, ter = null; const squares = new Map(), busy = new Set();
 const groundAt = (x, z) => { const i = Math.round(x / ter.step), j = Math.round(-z / ter.step); return ter.h[Math.max(0, Math.min(ter.ni - 1, i)) * ter.nj + Math.max(0, Math.min(ter.nj - 1, j))] || 0; };
 const cell = (s) => Math.floor(s.box[1] / SQ) * 64 + Math.floor(s.box[0] / SQ);
-function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
+function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO && o.geometry !== poleGeo) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
 const blocks = new Map(); // files hold nine squares; the last few stay in memory
 function block(s) { const k = [s.box[0], s.box[1]].map((v) => Math.floor(Math.floor(v / SQ) / 3)).join('_'); let b = blocks.get(k); blocks.delete(k); if (!b) { b = load('s/' + k + '.json'); b.catch(() => blocks.delete(k)); } blocks.set(k, b); if (blocks.size > 12) blocks.delete(blocks.keys().next().value); return b; }
 async function bring(s) {
   busy.add(s); try {
-    const d = (await block(s))[s.name], [a, t, h, l, pl] = await Promise.all([d.programs, d.trees, d.ground, d.streets, d.planted].map(open)), g = new THREE.Group();
-    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], paint(l, pl), SQ, 0)); s.near = g; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
+    const d = (await block(s))[s.name], [a, t, h, l, pl, up] = await Promise.all([d.programs, d.trees, d.ground, d.streets, d.planted, d.wires].map(open)), g = new THREE.Group();
+    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], paint(l, pl), SQ, 0), overhead(up, s.box)); s.near = g; s.wires = g.children[3]; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
   } catch (e) { s.failed = performance.now(); console.error(e); } finally { busy.delete(s); }
 }
 /* Close squares come in full, nearest first; squares left behind are let go. The reach grows a little with height, and from high up none are needed. */
@@ -201,9 +210,10 @@ try {
   for (const [name, box, count, len] of d.squares) { const rows = unpack(far.slice(o, o + len), count); o += len; n += rows.length; const m = city(rows, box, true); scene.add(m); squares.set(name, { name, box, far: m, near: null, x: (box[0] + box[2]) / 2, z: -(box[1] + box[3]) / 2, failed: -1e9 }); }
   const more = { 'Freeways and bridges': decks(d.decks), 'Places to improve': dots(d.flags.places) }; let intro = '';
   for (const [name, m] of Object.entries(more)) { const b = document.createElement('button'), on = name !== 'Places to improve'; m.visible = on; scene.add(m); b.textContent = name; b.setAttribute('aria-pressed', String(on)); b.onclick = () => { m.visible = !m.visible; b.setAttribute('aria-pressed', String(m.visible)); $('say').textContent = m.visible && name === 'Places to improve' ? `${d.flags.places.length.toLocaleString('en-US')} places the program flagged itself, in ${d.flags.squares} squares. Larger dots miss more. Tap a dot to read about it.` : intro; }; $('show').append(b); }
+  { const b = document.createElement('button'); b.textContent = 'Wires and poles'; b.setAttribute('aria-pressed', 'true'); b.onclick = () => { showWires = !showWires; b.setAttribute('aria-pressed', String(showWires)); for (const s of squares.values()) if (s.near) s.wires.visible = showWires; }; $('show').append(b); }
   let down = null; R.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   R.domElement.addEventListener('pointerup', (e) => { const m = more['Places to improve']; if (!m.visible || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const b = R.domElement.getBoundingClientRect(), v = new THREE.Vector3(), pos = m.geometry.attributes.position; let best = 24, hit = -1; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).project(cam); if (v.z > 1) continue; const q = Math.hypot((v.x + 1) / 2 * b.width + b.left - e.clientX, (1 - v.y) / 2 * b.height + b.top - e.clientY); if (q < best) { best = q; hit = i; } } if (hit >= 0) { const f = d.flags.places[hit], w = d.flags.what[f[2]] || f[2]; $('say').textContent = `${w[0].toUpperCase()}${w.slice(1)}. ${f[4].toLocaleString('en-US')} square meters, on average ${Math.abs(f[5])} m too ${f[5] < 0 ? 'low' : 'high'}. The cause is a first guess.`; } });
-  W = d; const t = d.total; $('say').textContent = intro = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
+  W = d; const t = d.total; $('say').textContent = intro = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program, with ${t.poles.toLocaleString('en-US')} poles and ${Math.round(t.km).toLocaleString('en-US')} km of overhead wire that the laser saw. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
 } catch (e) { console.error(e); $('wait').textContent = 'The city did not load. Reload the page to try again.'; }
 window.__city = { goTo, look: (lo, la, r, a) => view(...site(la, lo), r, a), squares, busy, info: () => R.info.render, cam, ctl };
 setInterval(stream, 300); setInterval(tell, 1000);

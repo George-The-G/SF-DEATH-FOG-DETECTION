@@ -194,6 +194,51 @@ def prune(n, price):
     return one, {k: v for k, v in n.items() if k != "k"}
 
 
+STEPS = (-1, 1, -2, 2, -4, 4)
+
+
+def moved(n, H, W, r, price):
+    """The same recipe on the rectangle r, its pieces fitted anew -> (loss, tree), or None if a piece gets too narrow."""
+    a0, a1, b0, b1 = r
+    if "k" not in n:
+        if a1 - a0 < MIN or b1 - b0 < MIN: return None
+        c, t, a, b = best(H, W, *r); return c + price * (LEAF_B if t else .5), {"r": tuple(r), "c": c, "t": int(t), "a": a, "b": b}
+    if tuple(n["r"]) == tuple(r): own = {k: n[k] for k in ("c", "t", "a", "b")}
+    else: c, t, a, b = best(H, W, *r); own = {"c": c, "t": int(t), "a": a, "b": b}
+    p = n["p"]; q = ((a0, p, b0, b1), (p, a1, b0, b1)) if n["x"] == 0 else ((a0, a1, b0, p), (a0, a1, p, b1))
+    if not (a0 if n["x"] == 0 else b0) + MIN <= p <= (a1 if n["x"] == 0 else b1) - MIN: return None
+    ks = [k if k["r"] == s and "f" in k else None for k, s in zip(n["k"], q)]; out = []
+    for k, s, same in zip(n["k"], q, ks):
+        m = (k["f"], k) if same else moved(k, H, W, s, price)
+        if m is None: return None
+        out.append(m)
+    f = sum(m[0] for m in out) + price * SPLIT_B; return f, {**own, "x": n["x"], "p": p, "r": tuple(r), "k": [{**m[1], "f": m[0]} for m in out], "f": f}
+
+
+def polish(tree, H, W, price=1, rounds=4):
+    """Growing is greedy: a cut never moves again once its halves have been cut further. Here every cut of the finished recipe moves again, with all pieces
+    below it fitted anew, as long as that lowers the loss. All numbers are whole steps, so the neighbors are tried directly instead of following a gradient."""
+    f, t = moved(tree, H, W, tree["r"], price)
+
+    def visit(n):
+        if "k" not in n: return n
+        top = n
+        for s in STEPS:
+            m = moved({**n, "p": n["p"] + s}, H, W, n["r"], price)
+            if m and m[0] < top["f"] - .05: top = m[1]
+        ks = [visit(k) for k in top["k"]]; f = sum(k["f"] for k in ks) + price * SPLIT_B; return {**top, "k": ks, "f": f}
+    t = {**t, "f": f}
+    for _ in range(rounds):
+        new = visit(t); done = new["f"] > t["f"] - .1; t = new
+        if done: break
+    return t
+
+
+def bare(n):
+    """Without the running totals of polish()."""
+    return {k: [bare(q) for q in v] if k == "k" else v for k, v in n.items() if k != "f"}
+
+
 def frame(ring):
     """Angle that the walls agree on, middle, and half sizes."""
     e = np.diff(ring, axis=0); l = np.hypot(*e.T); th = np.arctan2(e[:, 1], e[:, 0])
@@ -206,7 +251,7 @@ def frame(ring):
     return a, lo, hi
 
 
-def one(b):
+def one(b, fine=True):
     G = one.g
     C, box = G["cell"], G["box"]
     a, lo, hi = frame(b["ring"])
@@ -231,6 +276,7 @@ def one(b):
     if core.sum() < 20: core = inside
     if np.median((z - gnd)[core]) < 2: return {"id": b["id"], "gone": True}
     tree = grow(H, W, 0, int(n[0]), 0, int(n[1]))
+    if fine: tree = bare(polish(prune(tree, 1)[1], H, W))
     return {"id": b["id"], "ang": a, "lo": lo.tolist(), "n": n.tolist(), "base": base, "area": float(inside.sum() * S * S), "tree": tree}
 
 

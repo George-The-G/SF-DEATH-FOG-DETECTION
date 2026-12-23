@@ -63,6 +63,15 @@ def drawing(lines, b):
     return z(np.concatenate(out).astype("<i2").tobytes()) if out else z(b"")
 
 
+def overhead(f, b):
+    """Poles and wires of a square from wires.py, in 0.1 m steps: how many poles, [east, north, foot, height] for each, then per wire how many corners and the corners, each from the one before. Also the numbers of the trees that are really wires."""
+    f = OUT.parent / "wires" / f"{f}.json"
+    if not f.exists(): return z(b""), [], (0, 0, 0)
+    d = json.loads(f.read_text()); at = np.array([b[0], b[1], 0]); P = np.array(d["poles"]).reshape(-1, 4) - [b[0], b[1], 0, 0]; out = [np.r_[len(P), (P * 10).ravel()]]; W = [np.array(w) for w in d["wires"]]
+    for w in W: q = np.round((w - at) * 10); out.append(np.r_[len(q), np.diff(q, axis=0, prepend=0).ravel()])
+    return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), d["fake"], (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
+
+
 def extras(marks):
     """The other layers: bridge ribbons (decks.py), and the places flags.py found, as [east, north, height, cause, m3, m2]."""
     f = OUT.parent / "decks.json"; decks = json.loads(f.read_text()) if f.exists() else []; flags = {"what": {}, "places": []}; f = OUT.parent / f"flags_{marks}" / "flags.json"
@@ -73,15 +82,15 @@ def extras(marks):
 
 
 def main(run, to, marks):
-    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; road = np.concatenate([inside(np.array(w["s"])) for w in decks if w["kind"] not in FOOT]) if decks else np.zeros((0, 3)); road = (road, cKDTree(road[:, :2])) if len(road) else None; before, after = {}, {}; far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
+    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; road = np.concatenate([inside(np.array(w["s"])) for w in decks if w["kind"] not in FOOT]) if decks else np.zeros((0, 3)); road = (road, cKDTree(road[:, :2])) if len(road) else None; before, after = {}, {}; far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0, "poles": 0, "wires": 0, "km": 0.}
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
         if road: before |= touching(pieces(T), *road); T, F = clear(T, *road), clear(F, *road); after |= touching(pieces(T), *road) | touching(pieces(F), *road)
-        t = np.array(d["trees"]).reshape(-1, 5)
+        t = np.array(d["trees"]).reshape(-1, 5); lines_up, fake, n = overhead(f.stem, b); t = np.delete(t, fake, 0); tot["trees"] -= len(fake); tot["poles"] += n[0]; tot["wires"] += n[1]; tot["km"] += n[2] / 1000
         if len(t) and deck: k = deck[0].query(t[:, :2]); t = t[~((k[0] < 2.5) & (t[:, 2] + t[:, 3] > deck[1][k[1]] - 1))]   # nothing grows on a freeway
         tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
         if d["score"].get("seconds") and min(b[:2]) >= 0: i, j = int(b[0] // 5), int(b[1] // 5); q = np.array(d["planted"])[:3424 - i, :3424 - j]; green[i:i + q.shape[0], j:j + q.shape[1]] = q
-        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
+        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "wires": lines_up, "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
         i, j = int(b[0] // SQ) // 3, int(b[1] // SQ) // 3; blocks.setdefault(f"{i}_{j}", {})[f.stem] = json.loads(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p))
         for k in ("buildings", "pieces", "trees", "good", "cells"): tot[k] += s.get(k, 0)
         tot["programs"] += s.get("bytes", 0)
