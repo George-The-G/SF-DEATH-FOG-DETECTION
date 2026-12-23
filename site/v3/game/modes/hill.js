@@ -6,9 +6,10 @@ import { TICK_HZ, EV, BTN, STATE } from '../core/const.js';
 import { fillStatus, hashFields } from './util.js';
 import { createSkater } from './skater.js';
 import { layClimbs, climbCue } from './climbs.js';
+import { along } from './along.js';
 import { createDraft } from '../npc/pack.js';
 
-const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, LOOK_BACK = 25, LOOK_AHEAD = 90, NEAR = 30, END_R = 14, // as in run.js
+const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, END_R = 14, // as in run.js
   SAFE = 3.5 * TICK_HZ; // after a fall cars pass through you, or one coming up the hill knocks you down again and again
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 export const ms = (n) => Math.round(n * 1000 / TICK_HZ);
@@ -34,7 +35,7 @@ export function createHill(ctx, pack, hooks) {
         t++; if (t === 0) p.emit(EV.START);
         hooks.pack(tick, ghost, t > 0);
         if (racing) {
-          const b = p.body.s; route.project(b.x, b.z, Math.max(0, s - LOOK_BACK), Math.min(route.length, s + LOOK_AHEAD), pr); if (pr.d < NEAR && pr.s > s) s = pr.s;
+          const b = p.body.s; s = along(route, b, s, pr);
           wrong = pr.d > 60 || (b.speed > 2 && b.vx * pr.tx + b.vz * pr.tz < -1) ? wrong + 1 : 0;
           const q = Math.floor(s / route.length * 4); if (q > quarter && q < 4) { quarter = q; p.emit(EV.CHECKPOINT, q); }
           hooks.after();

@@ -104,6 +104,13 @@
 .df-ask { position: fixed; z-index: 14; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); max-width: 46vw; min-height: 48px; padding: 6px 2px; border: 0; border-bottom: 2.5px solid var(--ui-ink); background: none; font-size: 22px; line-height: 1.15; font-weight: 600; pointer-events: auto; touch-action: none; cursor: pointer; }
 .df-ask:active { opacity: .7; }
 .df-ask kbd { display: inline-block; margin-right: 10px; padding: 1px 9px; border: var(--ui-rule); border-radius: var(--ui-round); font: inherit; }
+/* the next corner of a run: beside the score, or under it on an upright phone, so nothing else moves when it comes and goes */
+.df-turn { position: fixed; z-index: 11; left: calc(50% + 116px); top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(340px, calc(50vw - 226px)); pointer-events: none; font: 500 16px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; color: var(--ui-ink); text-shadow: var(--ui-halo); }
+.df-turn[hidden] { display: none; }
+.df-turn svg { flex: none; width: 48px; height: 48px; fill: none; stroke: var(--ui-ink); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.df-turn .u { stroke: rgba(var(--ui-deep), .6); stroke-width: 10; }
+.df-turn b { display: block; font-size: 24px; line-height: 26px; font-weight: 600; }
+.df-turn small { display: block; font-size: var(--ui-t3); line-height: 20px; }
 /* where you are being guided. Above the touch layer, so its button can be pressed; the run display moves down to make room */
 .df-way { position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(320px, 92vw); padding: 0; border-bottom: var(--ui-rule); }
 .df-way > i { font-style: normal; font-size: 20px; line-height: 1; }
@@ -117,7 +124,7 @@ body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-
 body:has(.df-done:not([hidden])) .df-way:not(.df-done) { visibility: hidden; }
 
 /* a menu covers the run display and the touch controls */
-body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way) { visibility: hidden; }
+body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn) { visibility: hidden; }
 
 /* upright phones: speed and pause take the top corners, so the goal gets a full-width row below them */
 @media (max-width: 560px) and (min-height: 461px) {
@@ -125,6 +132,9 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way) { vis
   .df-score b { display: block; min-height: 96px; }
   .df-goal { max-width: calc(100% - 28px); }
   .df-ask { left: var(--ui-edge); transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 212px); max-width: 38vw; font-size: var(--ui-t4); text-align: left; } /* above the stick, beside the skater rather than over them */
+  .df-turn { left: calc(50% + 24px); transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 54px); max-width: calc(100vw - 178px); gap: 6px; }
+  .df-turn svg { width: 44px; height: 44px; }
+  .df-turn b { font-size: 22px; line-height: 24px; }
   .df-way { top: calc(env(safe-area-inset-top, 0px) + 106px); }
   body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
   body:has(.df-way:not([hidden])) .df-score b { min-height: 156px; }
@@ -135,6 +145,8 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way) { vis
   .df-score b { font-size: 26px; }
   .df-goal { font-size: 18px; line-height: 21px; }
   .df-coach { font-size: 18px; line-height: 21px; }
+  .df-turn svg { width: 40px; height: 40px; }
+  .df-turn b { font-size: var(--ui-t4); line-height: 22px; }
   .df-wrong { position: absolute; margin: 0; top: 42%; left: 0; right: 0; }
   .df-toast { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; }
   .df-drift { position: absolute; margin: 0; top: calc(env(safe-area-inset-top, 0px) + 104px); left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); right: auto; text-align: left; }

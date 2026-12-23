@@ -20,9 +20,13 @@ import { spotRoute } from './modes/roam.js';
 import { busNumber } from './world/activities.js';
 import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
 import { createGateView } from './render/gates.js';
+import { createLead } from './open/lead.js';
+import { createLeadView } from './render/lead.js';
+import { createLeadHud, leadWords } from './ui/lead.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
+const STRAY = 12; // in the open world nobody is called back to a run they left longer ago than this (s), until they ride onto it again
 const HILL_MODES = ['run', 'race', 'group']; // skated from top to bottom, so going again means a bus ride
 const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
 
@@ -92,6 +96,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause() }), 'destroy');
   const hud = own(F.createHud({ doc, root }), 'destroy');
   const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
+  const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
@@ -148,6 +153,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     menu.setAgain(againText(m.meta.id, route)); if (!c.on) { menu.endPassing(); pals.length = 0; }
     runFog(open ? nearestRun(route.start) : route);
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
+    lead.set((open || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
     seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
     cam.reset(game.mode.body.s); input.reset(); resume();
@@ -188,7 +194,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
   function stop() { if (phase === 'idle') return; menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
-  function clear() { entities.begin(); entities.end(0); mark.visible = false; gateView.update(null, focus, 0); if (fx.hide) fx.hide(); }
+  function clear() { entities.begin(); entities.end(0); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
   on(doc, 'visibilitychange', () => { if (doc.hidden) { if (roaming()) street.save(); pause(); } });
 
@@ -199,6 +205,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
   const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
   undo.push(() => { scene.remove(mark); mark.geometry.dispose(); mark.material.dispose(); });
+  /* the way down the run: the line, the corner signs and the words. s = the player, null for nothing. Reads the game, never changes it */
+  function guide(s, dt, t) {
+    const off = !s || !game || !!game.mode.ride || game.mode.done || (roaming() && !!street.goal), q = off ? null : lead.look(s, dt), c = q && roaming() && q.lost > STRAY ? null : q, v = c ? s.speed : 0;
+    leadView.update(c, lead.route && lead.route.color, v, dt, t); leadHud.show(phase === 'play' ? leadWords(c, v, !roaming()) : null); return c;
+  }
   /// One frame: steps the game by the time since the last call and draws it. now in ms, as requestAnimationFrame gives it.
   function frame(now) {
     if (phase === 'idle') return;
@@ -231,9 +242,9 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
-      tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null);
+      tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(g.status); audio.update(s, g.status, game.parts.traffic); }
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt);
     if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));

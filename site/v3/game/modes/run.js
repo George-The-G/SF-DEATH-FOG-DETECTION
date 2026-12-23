@@ -5,12 +5,13 @@ import { fillStatus, hashFields } from './util.js';
 import { createSkater } from './skater.js';
 import { createGates } from './gates.js';
 import { layClimbs, climbCue } from './climbs.js';
+import { along } from './along.js';
 
 export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10, density: 1 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you while you wait and for the first 4 s
   PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
-const LOOK_BACK = 25, LOOK_AHEAD = 90, NEAR = 30, END_R = 14; // progress only counts within 30 m of the route line
+const END_R = 14;
 const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points per metre of route: about 120,000 for an S on the 930 m Potrero run
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
@@ -26,8 +27,7 @@ export function create(ctx) {
       const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn; t++;
       if (reset) { const a = route.at(s, pr); p.body.place(a.x, a.z, atan2(a.tz, a.tx), 0); p.emit(EV.RESPAWN); } // back to where you left the route, so the run can always be finished
       inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; p.step(tick, inp, t < GHOST);
-      const b = p.body.s; route.project(b.x, b.z, Math.max(0, s - LOOK_BACK), Math.min(route.length, s + LOOK_AHEAD), pr);
-      if (pr.d < NEAR && pr.s > s) s = pr.s;
+      const b = p.body.s; s = along(route, b, s, pr);
       gates.step(b, s);
       wrong = pr.d > 60 || (b.speed > 2 && b.vx * pr.tx + b.vz * pr.tz < -1) ? wrong + 1 : 0;
       const q = Math.floor(s / route.length * 4); if (q > quarter && q < 4) { quarter = q; p.emit(EV.CHECKPOINT, q); }

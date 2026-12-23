@@ -70,6 +70,7 @@ This is the weak side of the style, so it has fixed rules:
 - **Pin:** a word on a coloured line. Its touch area is larger than the word.
 - **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
+- **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.
 - **Touch control:** outlined circle with the road showing through; Drift has the heaviest line.
 
 Everything that can be tapped is at least 44 px high, or has a target that size around it.
