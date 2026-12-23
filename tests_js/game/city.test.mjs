@@ -76,3 +76,19 @@ test('dropping in anywhere faces downhill', () => {
 test('the drawing half loads', async () => { // checked in a browser otherwise; this catches a typo
   for (const [f, name] of [['above', 'createAbove'], ['arrive', 'createTrips'], ['join', 'createCityView']]) assert.equal(typeof (await import(`../../site/v3/city/${f}.js`))[name], 'function');
 });
+
+test('the drawn ground never covers a street', async () => {
+  const { groundGeometry } = await import('../../site/v3/city/ground.js');
+  class BufferAttribute { constructor(a, n) { this.array = a; this.itemSize = n; } }
+  class BufferGeometry { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } setIndex(i) { this.index = i; } computeVertexNormals() {} }
+  const at = () => 20, terrain = { nx: 16, nz: 16, cell: 20 }; // flat at 20 m, with a street in a cutting 15 m high and a tunnel far below
+  const graph = { nEdges: 2, edgeFlags: [0, 2], edgeHalfW: [4, 4], polyOff: [0, 2, 4], px: [70, 200, 70, 200], py: [15, 15, 2, 2], pz: [-70, -100, -200, -200] };
+  const { geometry, ni, nj, step } = groundGeometry({ BufferAttribute, BufferGeometry }, { terrain, at }, 1, graph), y = geometry.attributes.position.array, h = (i, j) => y[(i * nj + j) * 3 + 1];
+  for (let t = 0; t <= 1; t += 0.05) {
+    const x = (70 + 130 * t) / step, z = (70 + 30 * t) / step, i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j;
+    const g = u + v > 1 ? h(i + 1, j + 1) + (1 - u) * (h(i, j + 1) - h(i + 1, j + 1)) + (1 - v) * (h(i + 1, j) - h(i + 1, j + 1)) : h(i, j) + u * (h(i + 1, j) - h(i, j)) + v * (h(i, j + 1) - h(i, j));
+    assert.ok(g <= 15, `ground ${g} over the street at ${t}`);
+  }
+  assert.ok(Math.abs(h(ni - 1, nj - 1) - 19.5) < 1e-3); // away from streets, and over the tunnel, it stays
+  assert.ok(Math.abs(h(2, 4) - 19.5) < 1e-3);
+});
