@@ -7,7 +7,7 @@ import { startFall, stepFall, FALL } from '../../site/v3/game/render/ragdoll.js'
 import { poseName } from '../../site/v3/game/render/entities.js';
 import { createBody, STATE, BTN } from '../../site/v3/game/sim/rider.js';
 
-const body = (o = {}) => ({ x: 0, y: 0, z: 0, h: 0, vx: 9, vz: 0, speed: 9, air: 0, lean: 0, pitch: 0, state: STATE.RIDE, trick: 0, kick: 0, tuck: 0, slide: 0, sh: 0, shV: 0, brace: 1, low: 0, stance: 1, ...o });
+const body = (o = {}) => ({ x: 0, y: 0, z: 0, h: 0, vx: 9, vz: 0, speed: 9, air: 0, lean: 0, pitch: 0, state: STATE.RIDE, trick: 0, kick: 0, tuck: 0, slide: 0, sh: 0, shV: 0, brace: 1, low: o.tuck || 0, stance: 1, ...o });
 const settle = (o, n = 120) => { const p = body(o), mem = createRig(); for (let i = 0; i < n; i++) stepRig(mem, p, poseName(p, p.speed), 1 / 60); return mem.j; };
 const at = (j, i) => [j[i * 3], j[i * 3 + 1], j[i * 3 + 2]], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const slides = (style, side, more = {}) => { const slide = side * -1.1; return { state: STATE.SLIDE, style, slide, sh: slide * 0.5, holdT: 40, ...more }; }; // for a goofy rider: side 1 toeside, -1 heelside
@@ -53,7 +53,7 @@ test('feet stay on the deck and bones keep their length through every pose and a
   for (const o of [{}, { tuck: 1 }, { low: 1 }, { light: 1 }, slides(0, 1), slides(0, -1), slides(1, 1), slides(1, -1), slides(2, 1), slides(2, -1)]) {
     const j = settle(o); check(j, JSON.stringify(o)); for (const f of [J.ANKN, J.ANKT]) { assert.ok(j[f * 3 + 1] > DECK && j[f * 3 + 1] < DECK + 0.24, 'on the deck'); assert.ok(Math.abs(j[f * 3]) < 0.4 && Math.abs(j[f * 3 + 2]) < 0.13, `within the board ${at(j, f)}`); }
   }
-  assert.ok(Object.keys(POSES).length <= 26);
+  assert.ok(Object.keys(POSES).length <= 29);
 });
 
 test('driven by the real physics nothing jumps, through a check, a 180 and a 360, and the physics is not touched', () => {
@@ -265,4 +265,20 @@ test('the hardest push follows through with the leg out behind and the chest tip
   assert.ok(Math.abs(hard.j[J.ANKT * 3] + 0.24) < 0.04 && hard.j[J.ANKT * 3 + 1] < 0.25, 'and then home'); assert.ok(free.j[J.ANKT * 3 + 1] < 0.3 && free.j[J.ANKT * 3] > -0.4, 'a slide has both feet down within 0.2 s');
   // riding: elbows bent, hands in front and near the body, not touching it
   const j = settle({}); for (const [a, b, c] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) { const reach = dist(at(j, a), at(j, c)); assert.ok(reach < 0.46 && reach > 0.25, `bent, ${reach}`); assert.ok(dist(at(j, b), at(j, a)) > 0.2); }
+});
+
+test('between standing tall and the tuck every height is its own, and going through them nothing jumps', () => {
+  for (const stance of [1, -1]) {
+    const heights = [-0.6, 0, 0.15, 0.3, 0.45, 0.6, 0.77, 0.95].map((low) => settle({ low, tuck: Math.min(1, Math.max(0, (low - 0.6) / 0.35)), stance })), head = heights.map((j) => j[J.HEAD * 3 + 1]), ahead = heights.map((j) => j[J.CHEST * 3] - j[J.HIPS * 3]);
+    for (let i = 1; i < head.length; i++) assert.ok(head[i] < head[i - 1] - 0.03, `each lower than the last: ${head.map((h) => h.toFixed(2))}`); assert.ok(ahead[3] > ahead[1] + 0.1, 'leaning forward');
+    for (let i = 1; i < 6; i++) { assert.ok(inFront(heights[i]) * stance > 0, 'hands in front until the tuck'); assert.deepEqual(strain(heights[i], stance), {}); }
+    const mem = createRig(); let last = null, most = 0; for (let i = 0; i < 240; i++) { const low = i < 60 ? 0 : 0.5 - 0.5 * Math.cos((i - 60) / 45 * Math.PI), p = body({ low, tuck: Math.min(1, Math.max(0, (low - 0.6) / 0.35)), stance }); stepRig(mem, p, poseName(p, p.speed), 1 / 60); if (last) for (let k = 0; k < JOINTS; k++) most = Math.max(most, dist(at(mem.j, k), at(last, k))); last = Float32Array.from(mem.j); }
+    assert.ok(most < 0.17, `no joint jumps, ${most}`);
+  }
+});
+
+test('a kick grows while the swipe goes on: it never runs backward, and ends as deep as one that was hard from the start', () => {
+  const go = (force) => { const mem = createRig(), p = (o) => body({ foot: -1, speed: 4, ...o }); let kick = 0, back = 0, phase = 0, n = 0; for (let i = 0; i < 60; i++) stepRig(mem, p({}), 'ride', 1 / 60);
+    while (kick < 1) { const f = force(kick); kick += 1 / (20 + 31 * f); n++; if (kick >= 1) break; stepRig(mem, p({ kick, kickF: f }), 'push', 1 / 60); assert.ok(mem.phase >= phase, 'forward only'); phase = mem.phase; back = Math.min(back, mem.j[J.ANKT * 3]); } return { back, n }; };
+  const soft = go(() => 0), hard = go(() => 1), grown = go((k) => Math.min(1, k / 0.4)); assert.ok(soft.n < 25 && hard.n > 45); assert.ok(hard.back < soft.back - 0.35, `${hard.back} ${soft.back}`); assert.ok(Math.abs(grown.back - hard.back) < 0.08, `${grown.back} ${hard.back}`);
 });
