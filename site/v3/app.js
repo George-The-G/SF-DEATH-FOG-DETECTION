@@ -5,7 +5,7 @@ import { createFog } from './fog.js';
 import { createFogVol } from './fog2.js'; // beta volumetric fog, used only with ?beta=1&fog=vol (falls back to fog.js sheets by itself)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
-import { createSkater } from './skater.js';
+import { createFlyover, FLY, smooth } from './city/flyover.js';
 import { createTrail, backWords } from './city/trail.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
 
@@ -151,8 +151,6 @@ const hemi = new THREE.HemisphereLight(0x8fa8d8, 0x2a3348, 1.6); scene.add(hemi)
 const moon = new THREE.DirectionalLight(0xc8d4ff, 2.2);
 moon.position.set(-6000, 9000, 5000); scene.add(moon);
 const amb = new THREE.AmbientLight(0x202840, 0.8); scene.add(amb);
-const skater = createSkater({ THREE, reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches }); // shown only during the route flyover
-scene.add(skater.group);
 /* Sky (sky.js): live sun, moon, stars for the time on screen; it also lights the volumetric fog. The perf HUD (&hud=1) is beta only. */
 let SKY = null;
 if ((FOGV && QP.get('sky') !== '0') || (BETA && QP.get('hud') === '1')) { // live sky (it also lights the fog); ?sky=0 turns it off
@@ -178,7 +176,7 @@ let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wet
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
-    THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight,
+    THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : null),
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,
     wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: wetRib.length / night.n_frames, stepMin: night.step_min } : null),
@@ -294,7 +292,7 @@ function buildBuildings(buf, stand) { // stand: city/ground.js footings(). Witho
   const pnv = take(Uint8Array, np), pb = take(Uint16Array, np), ph = take(Uint16Array, np), pv = take(Uint16Array, nvt * 2);
 
   const lo = new THREE.Color(0x56647f), hi = new THREE.Color(0xaabcdf), col = new THREE.Color();
-  const colData = { nb, np, xyQ, hQ, wdQ, cx, cn, bw, bd, ba, pnv, pv, bb, bh, pb, ph }; // read by skate.js for building walls (beta Take control)
+  const colData = { nb, np, xyQ, hQ, wdQ, cx, cn, bw, bd, ba, pnv, pv, bb, bh, pb, ph }; // read by skate.js for building walls
   const tint = (h, k) => { // taller = lighter, plus a little per-building variation
     const t = Math.pow(clamp((h - 6) / 90, 0, 1), 0.7), j = 0.9 + 0.2 * (((k * 2654435761) >>> 8) % 1000) / 1000;
     return col.copy(lo).lerp(hi, t).multiplyScalar(j);
@@ -590,15 +588,14 @@ document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#rpop, #rbtn')) closePicker();
   if (!SIDE() && !e.target.closest('#dock')) setSheet(false);
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePicker(); if (!SIDE()) setSheet(false); stopFly(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePicker(); if (!SIDE()) setSheet(false); endFly(); } });
 
-/* fly-along: chase camera that looks ahead along the route polyline */
-const FLY = { back: 150, ahead: 130, up: 62 };
+/* fly-along: a low flight down the run through the running city (city/flyover.js) */
 function flyUI() {
   const on = !!fly; document.body.classList.toggle('flying', on);
   { const fh = $('flyhdr'); fh.setAttribute('aria-label', on ? 'Exit the flyover' : 'Fly the route'); fh.title = fh.getAttribute('aria-label'); } if (on) { closePicker(); if (!SIDE()) setSheet(false); }
-  $('flypill').hidden = !on; $('flypause').hidden = !on || !!(fly && fly.control); document.body.classList.toggle('skating', !!(fly && fly.control));
-  { const tk = $('flytake'); if (tk) { tk.hidden = !(UIX && on && !fly.control); if (UIX && on) loadSkateCss(); } }
+  $('flypill').hidden = !on; $('flypause').hidden = !on;
+  $('flytake').hidden = !on || !CL || !CL.city;
   if (on) {
     const paused = fly.paused;
     $('flypause').innerHTML = fly.done ? '&#8635;' : paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>' : ICON_PAUSE;
@@ -609,10 +606,17 @@ function flyUI() {
 function startFly() {
   const R = ROUTES[selRoute]; if (!R) { toast('Pick a route first'); return; }
   flight = null; hideTip(); controls.enabled = false;
-  fly = { R, u: 0, paused: false, done: false, last: 0, cam: camera.position.clone(), tgt: controls.target.clone(), txt: '' };
+  const c = new THREE.Vector3(), at = (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; }, W = CL && CL.world;
+  R.air = R.air || createFlyover({ at, len: R.len, ground: (x, z) => (terrainH ? terrainH.at(x, z) : 0), roof: W ? (x, z) => W.roofAt(x, z) * EX : undefined });
+  fly = { R, u: 0, in: 0, paused: false, done: false, last: 0, cam: camera.position.clone(), tgt: controls.target.clone(), txt: '', v: 0, t: 0, crew: [] };
   flyUI();
 }
-function stopFly() { skater.setVisible(false); if (SK) SK.stop(); if (!fly) return; fly = null; controls.enabled = true; controls.update(); flyUI(); }
+function stopFly() { if (!fly) return; fly = null; controls.enabled = true; flyUI(); }
+/* the player ends it: up from the street to where the map can be read again, over the same spot */
+function endFly() {
+  if (!fly) return; stopFly(); const t = controls.target.clone(), d = camera.position.clone().sub(t).setY(0).setLength(430); d.y = 420;
+  if (terrainH) t.y = terrainH.at(t.x, t.z); flyTo(t.clone().add(d), t, 1500);
+}
 function routeBins(R) {
   if (R.bins) return R.bins;
   if (useRib) return (R.bins = rib.runColumns(R.def.id));
@@ -649,74 +653,23 @@ function flyReadout(s) {
     $('fpw').title = $('fpw').ariaLabel = w == null ? '' : `wetness ${w}`;
   }
 }
+const _fp = {}, _fc = new THREE.Vector3(), _ft = new THREE.Vector3();
 function flyStep(ts) {
   if (!fly) return;
   const dt = fly.last ? Math.min(0.1, (ts - fly.last) / 1000) : 0; fly.last = ts;
-  if (fly.control) { skateStep(dt); return; }
-  const R = fly.R, dur = clamp(R.len / 80, 15, 25);
-  if (!fly.paused) { fly.u = Math.min(1, fly.u + dt * flySpeed / dur); if (fly.u >= 1) { fly.done = true; fly.paused = true; flyUI(); } }
+  const R = fly.R, air = R.air;
+  if (fly.in < 1) fly.in = Math.min(1, fly.in + dt / FLY.entry); // down from the map to the top of the run, then along it
+  else if (!fly.paused) { fly.u = Math.min(1, fly.u + dt * flySpeed / air.secs); if (fly.u >= 1) { fly.done = true; fly.paused = true; flyUI(); } }
   $('flyfill').style.width = (fly.u * 100).toFixed(1) + '%';
-  const u = fly.u, p = 0.5 * u + 0.5 * u * u * (3 - 2 * u), s = p * R.len;
-  const at = (m) => R.curve.getPointAt(clamp(m / R.len, 0, 1));
-  const c = at(s - FLY.back), t = at(s + FLY.ahead);
-  c.y = Math.max(c.y, terrainH ? terrainH.at(c.x, c.z) : c.y) + FLY.up; t.y += 6;
-  const k = fly.last && dt ? 1 - Math.exp(-dt * 3.5) : 0;
-  fly.cam.lerp(c, k); fly.tgt.lerp(t, k);
-  camera.position.copy(fly.cam); controls.target.copy(fly.tgt);
+  const u = fly.u, s = (0.6 * u + 0.4 * u * u * (3 - 2 * u)) * R.len, p = air.pose(s, _fp), e = smooth(0, 1, fly.in);
+  _fc.set(p.x, p.y, p.z); _ft.set(p.lx, p.ly, p.lz);
+  camera.position.lerpVectors(fly.cam, _fc, e); controls.target.lerpVectors(fly.tgt, _ft, smooth(0, 0.85, fly.in));
+  fly.v = dt && fly.s !== undefined ? Math.max(0, (s - fly.s) / dt) : fly.v; fly.s = s; fly.t += dt; fly.crew = air.crew(s, fly.v, fly.t, fly.crew);
   flyReadout(s); if (UI2) ui2Fly(s);
-  placeSkater(R, s, dt, c);
-  { const tk = $('flytake'); if (tk && !tk.hidden && !tk.dataset.busy) { const d = !skater.group.visible; if (tk.disabled !== d) tk.disabled = d; } } // Take control needs the skater on screen
 }
-/* ---- Take control (everyone with the data layers UI: BETA or the promoted public page): skate.js is fetched only now. The flyover skater's spot and heading hand over to the skate simulation. */
-let SK = null, SKP = null, skCss = false, skRead = '';
-function loadSkateCss() { if (skCss) return; skCss = true; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'skate.css'; document.head.appendChild(l); }
-async function takeControl() {
-  if (!fly || fly.control || !skater.group.visible) return;
-  const tk = $('flytake'); tk.disabled = true; tk.dataset.busy = '1';
-  try {
-    const m = await (SKP || (SKP = import('./skate.js')));
-    if (!fly) return;
-    if (!SK) SK = m.createSkate({ THREE, camera, controls, renderer, terrainH, EX, getG: () => G, getCol: () => buildingsMesh && buildingsMesh.userData.col, getRoad: () => rib && rib.worldRoad, skater, isTouch, toast, readout: skateReadout });
-    if (!SK.start(skater.group.position, _sf, null)) { toast('Skating needs street data: try again in a moment'); tk.disabled = false; delete tk.dataset.busy; return; }
-    fly.control = true; fly.paused = true; skRead = ''; $('flyfill').style.width = '0%'; flyUI();
-    $('fpnm').textContent = 'Free skate'; fly.nm = 'Free skate';
-  } catch (e) { console.warn('skate unavailable', e); toast('Skating could not load'); SKP = null; }
-  tk.disabled = false; delete tk.dataset.busy;
-}
-function skateStep(dt) {
-  ensureWet();
-  SK.update(dt, (k) => (k >= 0 && wetNow[k] >= 0 ? wetNow[k] : null));
-}
-function skateReadout(sim) {
-  const k = sim.k, st = k >= 0 ? (G.names[G.st[k]] || '') : '', w = k >= 0 && wetNow[k] >= 0 ? Math.round(wetNow[k]) : null, mph = Math.round(sim.speed * 2.237);
-  const txt = `${st}|${w}|${mph}`; if (txt === skRead) return; skRead = txt;
-  $('fpst').textContent = st; $('fpsub').textContent = `${mph} mph` + (w == null ? '' : ` · wet ${w}`);
-  $('fpw').innerHTML = w == null ? '' : `<span class="sw" style="background:${rgbCss(rampColor(w))}"></span><b>${w}</b>`;
-}
-$('flytake').onclick = takeControl;
-
-/* The skateboarder rides the street ahead of the chase camera. Its arc position is chosen so that the board sits just above the
-   glass control stack at the bottom of the screen (bisection on the projected height), its size is a fixed share of the screen height
-   (so it reads from 390x844 to 1440x900), and it wobbles with the interpolated wetness at that point of the route. */
-const _sp = new THREE.Vector3(), _sf = new THREE.Vector3();
-function placeSkater(R, s, dt, camGoal) {
-  if (!fly || fly.cam.distanceTo(camGoal) > 90) { skater.setVisible(false); return; } // not while the camera is still flying in
-  camera.lookAt(controls.target); camera.updateMatrixWorld(); // same pose OrbitControls.update() is about to set
-  const H = innerHeight, yT = Math.min(H, $(UI2 ? 'dock' : 'controls').getBoundingClientRect().top) - 18;
-  const at = (m) => R.curve.getPointAt(clamp(m / R.len, 0, 1));
-  const sy = (m) => { _sp.copy(at(m)); _sp.y -= 1.6; _sp.project(camera); return _sp.z > 1 ? -1e9 : (1 - (_sp.y * .5 + .5)) * H; };
-  let lo = s - FLY.back + 14, hi = s + 40; // lo = near (lower on screen), hi = far
-  let m = lo;
-  if (sy(lo) > yT) { for (let i = 0; i < 12; i++) { m = (lo + hi) / 2; if (sy(m) > yT) lo = m; else hi = m; } m = hi; }
-  m = clamp(m, 0, R.len);
-  const P = at(m).clone(); P.y -= 1.6; // route line sits 3 m above the terrain; the ribbon surface is ~1.3 m
-  _sf.copy(R.curve.getTangentAt(clamp(m / R.len, 0, 1))).normalize();
-  const d = camera.position.distanceTo(P), hView = 2 * d * Math.tan(camera.fov * Math.PI / 360), px = clamp(0.13 * H, 64, 128);
-  const scale = (px / H * hView) / 1.75;
-  skater.setVisible(true);
-  skater.update({ pos: P, forward: _sf, scale, w: routeWetAt(R, m), dt });
-}
-$('flyhdr').onclick = () => { if (fly) stopFly(); else startFly(); };
+/* from the flight down onto the board, on the street right below */
+$('flytake').onclick = () => { if (!fly || !CL || !CL.city) return; stopFly(); CL.dropIn(); };
+$('flyhdr').onclick = () => { if (fly) endFly(); else startFly(); };
 $('flypause').onclick = () => { if (!fly) return; if (fly.done) { fly.u = 0; fly.done = false; fly.paused = false; } else fly.paused = !fly.paused; flyUI(); };
 $('flyspeed').addEventListener('click', () => { flySpeed = flySpeed === 1 ? 2 : 1; flyUI(); });
 
@@ -977,8 +930,7 @@ let down = null;
 let pressTimer = 0, pressFired = 0;
 const cancelPress = () => { clearTimeout(pressTimer); pressTimer = 0; };
 canvas.addEventListener('pointerdown', (e) => {
-  if (fly && fly.control) return; // skating: the map is not a button, the joystick and keys steer
-  if (fly) stopFly(); down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (e.pointerType === 'touch' || longPress()) hideTip();
+  if (fly) { endFly(); return; } down = { x: e.clientX, y: e.clientY, t: performance.now() }; if (e.pointerType === 'touch' || longPress()) hideTip();
   cancelPress();
   if (longPress() && e.isPrimary && (e.pointerType !== 'mouse' || e.button === 0)) { // press and hold: the card appears under the finger if it has not moved
     const x = e.clientX, y = e.clientY;
@@ -1056,7 +1008,7 @@ function updateBuildingLod(force) {
 let slow = [], autoDone = false;
 function dynResTick(ts) {
   const want = PERF.dynres && ts - lastMoveT < 220 ? PERF.scale : 1;
-  const pr = CL && CL.street ? CL.ratio() : BASE_PR * (PERF.dynres ? want : 1);
+  const pr = CL && (CL.street || (fly && CL.height < 200)) ? CL.ratio() : BASE_PR * (PERF.dynres ? want : 1);
   if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) { renderer.setPixelRatio(pr); invalidate(3); }
   if (!autoDone && !PERF.dynres && PERF.stored.dynres === undefined && QP.get('dynres') === null && ts - lastMoveT < 120 && lastRenderT) {
     const dt = ts - lastRenderT; if (dt > 4 && dt < 250) slow.push(dt);
@@ -1506,4 +1458,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };

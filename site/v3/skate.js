@@ -1,5 +1,5 @@
-/* Skatable world (beta): "Take control" during the route flyover.
-   Loaded with import() only when somebody taps Take control (?beta=1), so the normal page never fetches it. No three.js import: app.js passes THREE in.
+/* Ground, streets, walls, a simple arcade simulation, a chase camera and the controls, for driving a followed bus (buses.js). The skater it was made for is gone:
+   skating is the game now (game/). Loaded only when needed. No three.js import: the caller passes THREE in.
 
    Everything here uses data the page already holds, no new files:
      - ground height: the terrain grid (terrainH.at) and, on a street, the street's own height (G.y, the lifted ribbon samples)
@@ -472,51 +472,5 @@ export function createInput({ isTouch, doc = document, win = window, onBack, onE
     /* show the boost charge on the button: c 0..1, active = boost firing */
     setCharge(c, active) { if (boostEl) { boostEl.style.setProperty('--ch', c.toFixed(3)); boostEl.classList.toggle('on', !!active); boostEl.classList.toggle('low', c < 0.25 && !active); } },
     destroy() { win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur); if (root) root.remove(); root = null; },
-  };
-}
-
-/* ---------------------------------------------------------------------- 5. controller used by app.js */
-export function createSkate({ THREE, camera, controls, renderer, terrainH, EX, getG, getCol, getRoad = null, skater, isTouch, toast, readout }) {
-  let world = null, sim = null, cam = null, input = null, active = false, ema = 0.016, slowT = 0, lite = false, pr0 = 0, bumpT = 0;
-  const fwd = new THREE.Vector3(), pos = new THREE.Vector3();
-
-  function ensure() {
-    if (world) return;
-    const t0 = performance.now();
-    world = createWorld({ terrainH, EX, G: getG(), col: getCol(), worldRoad: getRoad ? getRoad() : null });
-    sim = createSim(world, ENTITIES.skater.tune); cam = createChaseCam({ THREE, world, opts: ENTITIES.skater.cam });
-    input = createInput({ isTouch, entity: ENTITIES.skater, onBack: () => { if (active) sim.respawn(); } });
-    world.buildMs = Math.round(performance.now() - t0);
-  }
-
-  return {
-    get active() { return active; }, get sim() { return sim; }, get world() { return world; },
-    /* start from the flyover skater's spot: P = ground point (scene), f = unit travel direction */
-    start(P, f, w) {
-      ensure(); if (!world.hasStreets) return false;
-      sim.place(P.x, P.z, Math.atan2(f.z, f.x), 8); sim.y = P.y + 0.4;
-      cam.start(camera, controls.target, sim);
-      input.show(true); active = true; ema = 0.016; slowT = 0; lite = false;
-      pr0 = renderer.getPixelRatio(); if (isTouch && pr0 > 1.25) renderer.setPixelRatio(1.25); // lighter on phones while skating
-      skater.setVisible(true); void w; return true;
-    },
-    stop() {
-      if (!active) return; active = false; if (input) input.show(false);
-      if (pr0) renderer.setPixelRatio(pr0);
-    },
-    /* one frame: wet = street wetness 0-100 at the skater (or null). */
-    update(dt, wetAt) {
-      if (!active) return;
-      const inp = input.read();
-      sim.step(dt, inp, wetAt ? wetAt(sim.k) : null); input.setCharge(sim.charge, sim.boosting);
-      if (sim.bump > 5 && performance.now() - bumpT > 400) { bumpT = performance.now(); try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* no haptics */ } }
-      pos.set(sim.x, sim.y, sim.z); fwd.set(sim.fx, sim.fy, sim.fz);
-      skater.update({ pos, forward: fwd, scale: TUNE.scale, w: wetAt ? wetAt(sim.k) : null, dt });
-      cam.update(sim, camera, controls, dt);
-      // weak phone guard: if frames stay slow, drop the pixel ratio once, then say so
-      ema += (dt - ema) * 0.05; slowT = ema > 0.04 ? slowT + dt : Math.max(0, slowT - dt);
-      if (slowT > 4 && !lite) { lite = true; renderer.setPixelRatio(1); toast && toast('Slow device: skating in lite quality'); }
-      if (readout) readout(sim);
-    },
   };
 }

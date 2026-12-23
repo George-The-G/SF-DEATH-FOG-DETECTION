@@ -179,7 +179,8 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     update(ts, focus) {
       const above1 = state === 'above', dist = camera.position.distanceTo(above1 ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
       if (!above1 || (on() && (dist < NEAR_BY || ts - last > 95))) { // from high up the city moves in ten steps a second
-        const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt); above.update(focus, dist, dt, state === 'going' ? focus.body : null);
+        const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt); const crew = above1 ? host.crew() : null; if (crew) for (const o of crew) o.y = groundAt(o.x, o.z);
+        above.update(focus, dist, dt, state === 'going' ? [focus.body] : crew);
       }
       refine(focus); if (above1 && on()) guide.update(dist);
       if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); }

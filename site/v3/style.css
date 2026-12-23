@@ -191,3 +191,13 @@ html.df-there body #overlay#overlay { opacity: 0 !important; pointer-events: non
 #flypause { width: 44px; }
 
 /* The look everyone sees (body.ui2) is ui/tokens.css and ui/bare.css. The rules above lay out the page and are all that ?ui=1, the old look, uses. */
+
+/* over a flight: down onto the street below */
+.take { position: fixed; z-index: 9; top: calc(var(--top-h, 64px) + var(--sat, 0px) + 14px); right: max(12px, var(--sar, 0px)); height: 44px; padding: 0 18px; border-radius: 999px;
+  border: 1px solid rgba(94, 242, 255, .8); background: rgba(10, 16, 30, .82); color: #fff; font: 600 15px/1 var(--ui-font); letter-spacing: .01em;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 0 3px rgba(94, 242, 255, .12); cursor: pointer; }
+.take[hidden] { display: none; }
+.take:hover:not(:disabled) { background: rgba(94, 242, 255, .22); }
+.take:active:not(:disabled) { transform: scale(.96); }
+.take:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .take:active:not(:disabled) { transform: none; } }

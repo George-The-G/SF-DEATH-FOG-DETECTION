@@ -28,5 +28,6 @@
 .cl-street > * { pointer-events: auto; }
 .cl-back { position: fixed; z-index: 29; right: calc(max(var(--ui-edge), var(--sar)) - 9px); top: calc(58px + var(--sat)); min-width: var(--ui-tap); min-height: var(--ui-tap); padding: 0 10px; border: 0; background: none; font-size: var(--ui-t3); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; text-shadow: var(--ui-halo); }
 body.cl-on-street > :not(#mid):not(.cl-street), body.cl-on-street #stage > :not(#gl) { display: none !important; }
+body.flying .cl-bar, body.flying .cl-card { display: none; } /* a flight down a run has its own controls */
 body.cl-going > :not(#mid):not(.cl-street), body.cl-going #dock, body.cl-going #top, body.cl-going .cl-pins { opacity: 0; pointer-events: none; transition: opacity .4s; }
 body:has(#foglab.open) .cl-bar, body:not(.sheet-closed) .cl-bar { visibility: hidden; } /* an open panel needs the room */
