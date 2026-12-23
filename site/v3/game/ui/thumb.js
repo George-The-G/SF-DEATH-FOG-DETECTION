@@ -24,7 +24,7 @@
 const B = { JUMP: 1, TRICK: 2, SLIDE: 4, GRAB: 16 }; // on the ground GRAB is a push
 
 export const THUMB = {
-  reach: 78, rise: 70,          // px of travel for a full lean, and for a full crouch or lean back
+  reach: 78, rise: 62,          // px of travel for a full lean, and for a full crouch or lean back
   dead: 0.07, curve: 1.35,      // nothing near the middle, and finer control there than at the edge
   low: 0.8,                     // the most forward this sends: short of a push (TUNE.kickThr in sim/rider.js)
   riseMin: 38,                  // however short the deck, there is room for the heights in between
