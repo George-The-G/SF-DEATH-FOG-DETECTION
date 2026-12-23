@@ -12,6 +12,8 @@ import { makeSession } from './core/session.js';
 import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
+import { createRideLog, physicsId } from './core/ride.js';
+import { createFileSaver } from './ui/savefile.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { createLoopback } from './net/loopback.js';
 import { createCitySession } from './net/city.js';
@@ -82,19 +84,19 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish
-  const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null };
+  const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
   let city1 = null; // the running city of a single player in the open world
   let game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause() }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
   const hud = own(F.createHud({ doc, root }), 'destroy');
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), changed: () => rides.changed(), saveRide: () => saveRide(), mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
   /* a body between two ticks */
@@ -110,7 +112,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); const i = cleanInput(readInput()); log.rec.push(i); game.step(i);
+    keepAll(); const i = cleanInput(readInput()); log.rec.push(i); rides.push(i); game.step(i);
   };
   const ticker = createTicker(tick);
   /* multiplayer: setup.online is '1' (the relay that served the page) or ws://host:port/relay. Without an answer the game stays single player. */
@@ -123,7 +125,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   }
 
   /* the way your own skater stands is theirs to choose, and part of the ride's state from then on */
-  const stand = () => { const s = game && game.mode.body.s; if (s && s.stance) s.stance = street.me.stance; };
+  const stand = () => { const s = game && game.mode.body.s; if (s && s.stance && s.stance !== street.me.stance) { s.stance = street.me.stance; rides.changed(); } };
+  /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
+  const saveRide = () => {
+    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '' });
+    return f.rides.length ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
+  };
   function start(c = {}) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
@@ -148,6 +155,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Map' : 'Main menu');
     menu.setAgain(HILL_MODES.includes(m.meta.id) ? `Take the ${busNumber(route)} back up` : 'Again');
     runFog(open ? nearestRun(route.start) : route);
+    if (!online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }
@@ -162,7 +170,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* all the way out: to the page that holds the game, or the title */
   function leave() { if (roaming()) street.save(); if (onExit) { stop(); onExit(); } else title(); }
   /* let go of the game that was on */
-  function end() { if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
+  function end() { rides.end(); if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
   function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
   function hold() { phase = 'pause'; input.show(false); input.reset(); audio.suspend(); }
   function pause() { if (phase !== 'play') return; hold(); if (roaming()) street.pause(); else menu.showPause(); }

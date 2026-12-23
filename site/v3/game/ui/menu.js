@@ -40,7 +40,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -91,8 +91,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<div class="df-foot">${(p.buttons || []).map((b) => `<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
       (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}` : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
+  const rideBtn = () => (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
     const next = nextRank(r.ranks, r.score || 0);
@@ -107,7 +108,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (tricks ? `<ul class="df-tricks">${tricks}</ul>` : '') +
       (chase ? `<p class="df-chase">${esc(chase)}</p>` : '') + hill +
       `<p class="df-tag">Best: ${Math.round(best.score).toLocaleString('en-US')}${best.timeMs ? ` · ${formatTime(best.timeMs)}` : ''}</p>` +
-      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button></div>`);
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="restart">${esc(againLabel)}</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button></div>`);
   };
 
   const acts = {
@@ -120,11 +121,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const b = e.target.closest('button'); if (!b) return;
     audio?.unlock(); audio?.play('ui');
     if (b.dataset.pick !== undefined) { custom?.onPick?.(b.dataset.pick, b.dataset.id); return; }
-    if (b.dataset.custom !== undefined) { custom?.onButton?.(b.dataset.custom); return; }
+    if (b.dataset.custom !== undefined) { custom?.onButton?.(b.dataset.custom, b); return; }
     if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
     if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; el.querySelector('.df-help tbody').innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
+    if (b.dataset.a === 'ride') { onSaveRide().then((said) => { b.textContent = said; }); return; }
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });

@@ -85,7 +85,7 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {} } = {}) {
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
   const state = createInputState();
   let on = false, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
@@ -96,8 +96,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause });
-    thumb = createThumbUi({ doc, root: touch.el, win });
-    flick = createFlickUi({ doc, root: touch.el, state, win });
+    thumb = createThumbUi({ doc, root: touch.el, win, onTouch });
+    flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     showTouch();
   };
   const kd = (e) => {

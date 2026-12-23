@@ -4,8 +4,9 @@ import { createThumb } from './thumb.js';
 
 const RADIUS = 60;
 
-export function createFlickUi({ doc, root, state, win = doc.defaultView }) {
+export function createFlickUi({ doc, root, state, win = doc.defaultView, onTouch = null }) {
   const thumb = createThumb({ right: true }), el = doc.createElement('div'); el.className = 'df-flick'; el.hidden = true;
+  if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
   el.innerHTML = '<div class="df-flickzone" aria-label="Board stick: sideways to slide, down to crouch, flick up to ollie or flip"><div class="df-stick"><i></i></div></div><button type="button" class="df-b df-b-push">Push</button>';
   root.appendChild(el);
   const zone = el.querySelector('.df-flickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild, push = el.querySelector('.df-b-push');
