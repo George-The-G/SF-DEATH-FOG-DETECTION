@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-23, at 489ecc2
+Last verified: 2026-12-23, at a362ab6, live as version 54792fb7b1
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -97,7 +97,7 @@ The first version is built. These choices are ours **(us)**:
 
 ### From the sky to the street
 
-The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). George rides it on his phone; it has not been tried with real live weather:
+This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 2026-12-23. New work shows first on a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy), which plays a recorded night of fog and which George rides on his phone:
 
 - The weather app is the one page, and the map and the street are one 3D scene (section 1).
 - From above, the game's cars, buses and skaters move over the weather map.
@@ -109,6 +109,7 @@ The first version is built, with a [private test page](https://claude.ai/artifac
 
 - The street has the map's own fog banks, wind, clouds and rain, and its time of day. When the map plays back a past night, the street follows it.
 - **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only.
+- **Plain roads (G).** The "Street weather" switch in Layers turns off the weather colours on the streets seen from above.
 - Fog must never hide a drift gate or a car close enough to matter.
 
 ## 4. How it should feel
@@ -119,9 +120,9 @@ The first version is built, with a [private test page](https://claude.ai/artifac
 
 **(G)** One thumb first, two sticks as an option. The bottom of the screen steers, and the zone above it is for tricks. Controls must allow finesse: fine changes of slide angle, and corrections that decide between gripping a corner and sliding round it.
 
-- **Forward is low, back is tall.** Rolling: forward is a tuck, all the way back is a T pose that brakes with air. Sliding: forward is a glove-down slide, the middle a squat, back a stand-up slide. You can move between them during a slide.
-- **Pushing.** One shove gives speed at once, with a low top speed (16 mph, **us**). You swipe down at the side of the screen, and a stronger swipe pushes harder.
-- **Tricks.** Swipe up for an ollie, flick and let go for a flip.
+- **Forward is low, back is tall.** Rolling: forward goes in steps from riding through leaning and crouching to a full tuck. Back stands tall; pulled right back and held it is a T pose that brakes with air, and it stays out of the way around slides. Sliding: forward is a glove-down slide, the middle a squat, back a stand-up slide. You can move between them during a slide.
+- **Pushing.** One shove gives speed at once, with a low top speed (16 mph, **us**). You swipe down at the side of the screen, and the kick follows the swipe: short and quick is weak, long and deliberate is strong.
+- **Tricks.** Swipe up for an ollie, flick and let go for a flip. The direction of the swipe picks the flip.
 
 ### Slides and spins
 
@@ -142,9 +143,20 @@ The first version is built, with a [private test page](https://claude.ai/artifac
 
 **(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
 
-### Buses and cars, next
+### Hints and lessons
 
-**(G)** They need their own one-thumb controls with a similar feeling, with vehicle actions in the trick area. The horn stays, and the jump stays as a hidden extra. Stop times should come from the real bus data where the app has it.
+**(G)** Hints can be switched off. Flips are taught by showing the swipe, not with text, and the player picks what to work on.
+
+- A line shows where the thumb goes, at real size and speed. There are 16 lessons, from the push to the 360 slide, and doing a trick three times learns it **(us)**.
+- "Tricks" under Pause lists them, and any can be practised again. A lesson nobody picked shows only in the open world, briefly **(us)**.
+- A new hint should be shown, not written, and must obey the switch.
+
+### Buses and cars
+
+**(G)** They have their own one-thumb controls with a similar weighted feel, with vehicle actions where the skater does tricks. The horn stays, and the jump stays as a hidden extra that nothing on screen mentions.
+
+- The thumb forward is gas, back is brake and then reverse, a hard flick sideways drifts. Above it, swipes give boost, hard braking and the doors **(us)**.
+- Stop times follow Muni's schedule, not live arrivals, with extra time where a hop is too tight to drive **(us)**.
 
 ### Gear, later
 
@@ -167,7 +179,7 @@ Points grow with angle, time and speed. Corners and drift gates raise the multip
 
 Drift gates **(us)** give straight hills a reason to slide. Two-way streets keep them on your side; every fourth is gold, in the oncoming lane, worth double and safe to skip.
 
-Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older "Take control" skater is a giant toy and stays as it is.
+Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older giant "Take control" skater is gone.
 
 ## 5. Modes
 
@@ -180,7 +192,7 @@ Each mode is an activity in the open world, tied to a place where it makes sense
 | Group run | a skater | Hold the pocket in a crew of five and slide together **(G: pack riding)** | in the build |
 | Free skate | a skater | None. Go anywhere. This becomes the open world itself | in the build |
 | Crazy bus | a bus | Take waiting skaters where they ask before time runs out **(G)** | in the build |
-| Bus line | a bus | Drive a stretch of the real 19 or 66 to a tightened version of its timetable **(G)** | in the build |
+| Bus line | a bus | Drive a stretch of the real 19 or 66 to its scheduled times **(G)** | in the build |
 | Film car | a car | Keep a skater in the shot for two minutes, close and sideways **(G)** | in the build |
 | Bumper car | a car | Crash through traffic for 90 seconds and chain the hits **(G: chaotic physics)** | in the build |
 
@@ -201,8 +213,9 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **NPC skaters (G).** They skate down, wait at the stop, board the bus, and leave the game when it reaches the top. There are more in the late afternoon and fewer at night or in the wet.
 
-**Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices.
-**(us)** They appear only on the six levels. George's brief has them at various parts of the city.
+**Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices. The bus loop above runs only on the six levels.
+
+**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
 
@@ -217,7 +230,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 **Being tuned with George, who rides the test page on his phone.**
 
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
-- Change: more in-between body heights from full tuck to standing. The air brake comes on too easily where a stand-up slide needs the thumb. Stand-up slides are harder to reach than the low ones. Flips beyond the kickflip and heelflip are hard to find. The kick should match the swipe: small and quick is weak, long and deliberate is strong. The steering area must go smaller than 18%.
+- Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
+- No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
 **Tried by scripted players only.**
@@ -230,16 +244,16 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Gap | Now |
 |---|---|
 | Things to find beyond the six runs | not started |
-| Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
+| Film other players, ride in a pack with them | filming and the group run work with NPC skaters only |
 | Player chooses traffic density | set by the mode |
-| Online play | works between scripted players; a Cloudflare version runs locally and is not deployed. There is no way to join from the app yet |
-| Buses and cars with one thumb | they still use a stick and buttons |
+| Online play | works between scripted players; a Cloudflare version with an "Online" switch under Pause is in PR 125 and not running yet |
+
+**Clouds (G), in progress.** The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
 
 **Open design questions.**
 
 - How do you get new wheels and boards: from stars, from levels, or are all open from the start?
 - What draws you away from the six runs?
-- Can multiplayer be joined from inside the weather app?
 
 ## 10. Changing this document
 
