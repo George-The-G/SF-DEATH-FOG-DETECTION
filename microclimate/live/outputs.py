@@ -14,6 +14,8 @@ import shutil
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import traceback
+
 import numpy as np
 
 from .. import dirlib, replay, weather, wetness
@@ -102,8 +104,9 @@ last_fogbase = None   # the FogBase of the latest write() (guide 08 reuses it fo
 last_amps = None      # the hourly amps [nF, H, W] of the latest write() so fog5 tapers smoothly into the 1-hour volumes
 
 
-def write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log=print, base=None, dbg_frame=None, lid=False, tile_levels=None):
-    """fog3d = (T, info) from live.fog3d.load. Writes fog3d_<fff>.png for frames with any fog aloft. Returns (index field, file names)."""
+def write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log=print, base=None, dbg_frame=None, lid=False, tile_levels=None, sky=None):
+    """fog3d = (T, info) from live.fog3d.load. Writes fog3d_<fff>.png for frames with any fog aloft. sky (skyfield.Result): it fills the volumes, amps, base and lid are not used.
+    Returns (index field, file names)."""
     import datetime as dt
     from . import fog3d as f3
     T, _ = fog3d
@@ -115,18 +118,22 @@ def write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log=print, base=
     for f in range(nF):
         a = f3.band_weights(top[min(f * spf, len(top) - 1)], 0.0)
         rows = f3.dir_rows(dirs, Wts[f], T["dirs"])
-        if not rows or not np.any(a > 0):
+        if sky is None and (not rows or not np.any(a > 0)):
             continue
         w3 = None
-        if base is not None:   # guide 05: cloud floor (and urban lift) as a weight on every level
+        if sky is not None:
+            vol, base_m[f] = sky.city_volume(t_hours[f].timestamp(), T, rows)[:2]
+            if f == dbg_frame:
+                dbg = sky.layer.tile_base(t_hours[f].timestamp())
+        elif base is not None:   # guide 05: cloud floor (and urban lift) as a weight on every level
             w3, bst = base.frame(f, amps[f], top[min(f * spf, len(top) - 1)])
             base_m[f], lift_m[f] = bst["base_m"], bst["lift_m"]
             if f == dbg_frame:
                 dbg = bst["base"]
-        if lid:   # the lid at the fused top (multi-scale realism): no fog far above the layer the data gives
+        if lid and sky is None:   # the lid at the fused top (multi-scale realism): no fog far above the layer the data gives
             lw = f3.lid_weight(T["z_m"], top[min(f * spf, len(top) - 1)], C.LID_MARGIN_M, C.LID_FADE_M)
             w3 = lw if w3 is None else w3 * lw
-        u8 = f3.encode(f3.volume(T, rows, a, amps[f], weight3d=w3))
+        u8 = f3.encode(f3.volume(T, rows, a, amps[f], weight3d=w3) if sky is None else vol)
         if tile_levels is not None:   # the lowest level is the street-level tile of this hour
             tile_levels[f] = u8[0].copy()
         tl = f3.top_layer(u8)
@@ -225,7 +232,7 @@ def sheet(tiles):
 
 
 def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=print, tiles_cb=None, fog3d=None, fogbase=None, fog_lid=False, fog_base_2d=False, tile_from_3d=False, sky=None):
-    """sky(amps, Wts, t_hours, fogbase) -> amps: the one sky (live/skyfield.py) sets how much fog the city's 3D files hold; the score of the satellite keeps the model's own tiles."""
+    """sky(amps, Wts, t_hours, fogbase) -> skyfield.Result or None: the one sky (live/skyfield.py) fills the city's 3D files; the score of the satellite keeps the model's own tiles."""
     import datetime as dt
     out = Path(out)
     if Rb is None:
@@ -262,16 +269,27 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
             w2 = _fb2.floor_weight_2d(bst["base"], fog3d[0]["ground_m"], C.STREET_Z_M)
             tiles[f] = np.clip(np.rint(tiles[f].astype(np.float32) * w2), 0, 255).astype(np.uint8)
         fb_info = dict(fb_info or {}, tile_2d=True)
-    f3_early, model_tiles = None, None
+    f3_early, model_tiles, one_sky = None, None, None
     if fog3d is not None and sky is not None:
-        model_tiles, amps = tiles.copy(), sky(amps, Wts, t_hours, fbo)
-        globals()["last_amps"] = amps
+        model_tiles, one_sky = tiles.copy(), sky(amps, Wts, t_hours, fbo)
+
+    def volumes(dbg_f, levels=None):
+        kw = dict(base=fbo, dbg_frame=dbg_f, lid=fog_lid, tile_levels=levels)
+        if one_sky is not None:
+            try:
+                return write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log, sky=one_sky, **kw)
+            except Exception as e:  # noqa: BLE001   never fatal: the model's own fog instead; build.py then leaves the sky out
+                traceback.print_exc()
+                one_sky.failed = repr(e)[:160]
+                if levels is not None:                                           # an hour the model has no fog in must not keep the failed sky's tile
+                    levels[:] = [None] * nF
+        return write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log, **kw)
     if fog3d is not None and tile_from_3d:   # one source of truth: the 2D tile is the lowest level of the 3D volume (an hour without a 3D file has no fog)
         obs_u = F.get("obs_until")
         dbg_f = max([f for f in range(nF) if obs_u is None or t_hours[f] <= obs_u] or [nF - 1])
         globals()["last_fogbase"] = fbo
         levels = [None] * nF
-        f3_early = write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log, base=fbo, dbg_frame=dbg_f, lid=fog_lid, tile_levels=levels)
+        f3_early = volumes(dbg_f, levels)
         for f in range(nF):
             tiles[f] = levels[f] if levels[f] is not None else np.zeros((replay.FOG_H, replay.FOG_W), np.uint8)
         fb_info = dict(fb_info or {}, tile_from_3d=True)
@@ -295,7 +313,7 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
         obs_u = F.get("obs_until")
         dbg_f = max([f for f in range(nF) if obs_u is None or t_hours[f] <= obs_u] or [nF - 1])
         globals()["last_fogbase"] = fbo
-        f3, f3files = f3_early if f3_early is not None else write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log, base=fbo, dbg_frame=dbg_f, lid=fog_lid)
+        f3, f3files = f3_early if f3_early is not None else volumes(dbg_f)
         extra_fields["fog3d"] = f3
         extra_files = list(extra_files) + f3files
     wj = {"t": [x.isoformat() for x in local], "temp_c": np.round(np.asarray(ser["temperature_2m"])[idx], 2).tolist(),

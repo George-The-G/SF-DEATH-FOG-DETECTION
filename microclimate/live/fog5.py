@@ -66,9 +66,16 @@ def prior_factory(F, xs, ys, t0_unix):
     return prior
 
 
+def _sky_frame(sky, t, T3, rows, keep):
+    """(lowest level, volume or None, kind, share observed) of the one sky at t; 24 levels of every frame of the day would not fit in memory, hence keep."""
+    vol, _, _, kind, known = sky.city_volume(t, T3, rows)
+    u8 = f3.encode(vol)
+    return u8[0].copy(), u8 if keep else None, kind, known
+
+
 def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, hourly_amps=None, sky=None):
     """Build the cycle and write fog5/. scan_at(t_unix) -> (p, c) on the tile grid or None. T3 = the guide 03 asset dict; base = fogbase.FogBase or None.
-    sky (skyfield.Result): the amps are the one sky's (scan_at and hourly_amps are not used). Returns the status dict (frames, bytes, kinds)."""
+    sky (skyfield.Result): the one sky fills the volumes and the tiles are their lowest level (base, lid, scan_at and hourly_amps are not used). Returns the status dict (frames, bytes, kinds)."""
     out = Path(out) / "fog5"
     out.mkdir(parents=True, exist_ok=True)
     for old in out.iterdir():
@@ -106,10 +113,14 @@ def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, h
             u = hf - h0
             return ((1.0 - u) * np.asarray(hourly_amps[h0], np.float32) + u * np.asarray(hourly_amps[h1], np.float32)).astype(np.float32)
 
+    def wanted(t):
+        """Does this frame get a 3D file: the last VOL_PAST_H hours and the next VOL_FWD_H hours."""
+        return now_u - VOL_PAST_H * 3600 <= t <= now_u + VOL_FWD_H * 3600
+
     conf = []
     if sky is not None:
-        got = [sky.city_amp(float(t), trb(t)) for t in times]
-        A, kinds, conf = [g[0] for g in got], np.array([g[1] for g in got]), [round(g[2], 3) for g in got]
+        got = [_sky_frame(sky, float(t), T3, f3.dir_rows(dirs, weights(t), T3["dirs"]), wanted(t)) for t in times]
+        kinds, conf = np.array([g[2] for g in got]), [round(g[3], 3) for g in got]
     else:
         A, kinds = T.run(times, prior, trb, wind, scan_at, prior(times[0]), hourly_ref_fn=hourly_ref_fn)
         for t in times:
@@ -140,9 +151,12 @@ def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, h
     for h, ks in sorted(hours.items()):
         sheet = np.zeros((2 * replay.FOG_H, 8 * replay.FOG_W), np.uint8)
         for j, k in enumerate(ks):
-            w3 = weight3d_at(k, times[k])
-            w0 = 1.0 if w3 is None else w3[0]
-            tile = np.clip(np.rint(255.0 * A[k] * trb(times[k]) * w0), 0, 255).astype(np.uint8)
+            if sky is not None:
+                tile = got[k][0]
+            else:
+                w3 = weight3d_at(k, times[k])
+                w0 = 1.0 if w3 is None else w3[0]
+                tile = np.clip(np.rint(255.0 * A[k] * trb(times[k]) * w0), 0, 255).astype(np.uint8)
             r, c = divmod(j, 8)
             sheet[r * replay.FOG_H:(r + 1) * replay.FOG_H, c * replay.FOG_W:(c + 1) * replay.FOG_W] = tile
         data = _png_bytes(sheet)
@@ -152,18 +166,21 @@ def write(out, F, S, T3, base, t0, now, scan_at, xs, ys, log=print, lid=False, h
         for j, k in enumerate(ks):
             frames[k]["tile"] = name
             frames[k]["slot"] = j
-    # 3D files for the last VOL_PAST_H hours and the next VOL_FWD_H hours
+    # 3D files
     nvol = 0
     for k, t in enumerate(times):
-        if not (now_u - VOL_PAST_H * 3600 <= t <= now_u + VOL_FWD_H * 3600):
+        if not wanted(t):
             continue
-        tm = top_at(t)
-        a = f3.band_weights(tm, 0.0)
-        rows = f3.dir_rows(dirs, weights(t), T3["dirs"])
-        if not rows or not np.any(a > 0):
-            continue
-        w3 = weight3d_at(k, t)
-        u8 = f3.encode(f3.volume(T3, rows, a, A[k], weight3d=w3))
+        if sky is not None:
+            u8 = got[k][1]
+        else:
+            tm = top_at(t)
+            a = f3.band_weights(tm, 0.0)
+            rows = f3.dir_rows(dirs, weights(t), T3["dirs"])
+            if not rows or not np.any(a > 0):
+                continue
+            w3 = weight3d_at(k, t)
+            u8 = f3.encode(f3.volume(T3, rows, a, A[k], weight3d=w3))
         if f3.top_layer(u8) < 0:
             continue
         data = _png_bytes(np.asarray(f3.atlas(u8)))

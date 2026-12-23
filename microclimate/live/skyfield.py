@@ -1,8 +1,9 @@
 """One sky for the wide view and the city (switch BETA["sky"]): cloud water over 138 km x 138 km at every shown time, observed and forecast -> sky/ in the output folder.
 
 The two scales are each other's boundary conditions:
-  wide -> city   the wide field sampled at the city is what the wind brings in; the city's fog amps, of every hour, are that field divided by the 2 km mean of the wind
-                 simulation's tracer (city_amp): the 3D city fog holds the water the wide field has there and the wind simulation decides where between the hills it goes
+  wide -> city   the wide field sampled at the city is what the wind brings in; the city's 3D fog, of every hour, is the wind simulation's tracer times that field over the
+                 2 km mean of the tracer's own columns (city_volume): it holds the water the wide field has there and the wind simulation decides where between the hills it goes
+  both           lie in the same layer of air, from the cloud base to the top (Layer): what cuts the fog in one of them cuts it in the other
   city -> wide   how the simulated fog over the city changes with the wind direction (the 2 km mean of the tracer now, against the one of the usual sea breeze that the
                  measured footprint stands for) scales the forecast inside the city box, and is carried on downwind over the bay (wake)
 Between and after the scans the field is moved, not faded: a slow envelope (it hangs on the coast) times a texture carried by the terrain-aware wind of the fog layer
@@ -25,7 +26,8 @@ import numpy as np
 
 from .. import replay, wetness
 from . import config as C
-from . import flowwind, skyobs
+from . import flowwind, fogbase, skyobs
+from . import fog3d as f3
 from . import travel as T
 from .skyobs import CELL, N, TAU_FULL, X0, Y0
 
@@ -42,10 +44,16 @@ CONF_FULL = 0.8              # a scan of at least this confidence (night: 0.85) 
 REF_DIR = 285.0              # the usual sea breeze: the wind the measured footprint stands for
 ANOM_CLIP = (0.35, 2.0)      # the city's change of the flow for another wind direction, at most
 WAKE_KM = 9.0                # the city's mark on the flow fades over this distance downwind
+HILLS_M = 280.0              # the highest hills of the city: a cloud base up there and the city no longer marks the flow
 TAPER_CELLS = 8              # the city box hands over to the wide field over this many cells (about 4 km)
 BOX_FLOOR = 0.08             # the 2 km mean of the tracer the wide field is divided by, at least this
 AMP_MAX = 4.0
+EMPTY = 0.002                # less water than this everywhere over the city: no fog
 DEPTH_MIN_M = 180.0          # a fog layer holds its water in at least this depth
+BASE_ERR_M = 150.0           # a cloud base from temperature and dew point can be this much too high (about 1 K): so far it gives way to the fog top, beyond that the top does
+LIFT_MAX_M = 420.0           # ... and lifts the fog no higher than this: the layer then ends with the city's grid, at 600 m
+TILE_DEPTH_M = 60.0          # no spot of the city has its own cloud base nearer to the top than this
+CUT_ABOVE_M = 15.0           # the page cuts the city's fog about here above the top (skydeck.js)
 HI_SIGMA = 10.0             # cells (4.8 km) over which the height of the high cloud is one
 DECK_HEIGHT_M = 900.0        # a forecast cloud deck above the fog layer, and forecast high cloud
 CIRRUS_HEIGHT_M = 7000.0
@@ -95,6 +103,7 @@ class Forcing:
         self._sin, self._cos = np.sin(r), np.cos(r)
         self.speed = np.asarray(self.ser["wind_speed_10m"], float)
         self.k = np.arange(self.n)
+        self.layer = lambda t: (0.0, max(self.top(t), DEPTH_MIN_M))             # run() puts the cloud base in (Layer.at)
 
     def i(self, t):
         return float(np.clip((t - self.t0u) / self.step, 0, self.n - 1))
@@ -111,6 +120,47 @@ class Forcing:
         return self.series(self.F["fog_top"], t)
 
 
+class Layer:
+    """The layer of air the low cloud lies in, the same for the wide field and the city: at(t) = (base, top) in m, tile_base(t) = the base of every city tile.
+
+    The base comes from temperature and dew point (fogbase.py), the top from soundings, satellite and the model. The two can contradict each other, most of all on a
+    winter day when a low, cold layer of air has cloud high above it. Such a cloud is where the air is saturated: not at the ground."""
+
+    def __init__(self, fc, fb=None, amps=None):
+        self.fc, self.fb, self.amps, self._raw = fc, fb, amps, {}
+
+    def _hour(self, f):
+        if f not in self._raw:
+            b = self.fb.raw(f, self.amps[f])
+            land = np.asarray(self.fb.T["ground_m"]) > 1.0
+            self._raw[f] = (b, float(np.median(b[land] if land.any() else b)))
+        return self._raw[f]
+
+    def _pair(self, t):
+        h = float(np.clip((t - self.fc.t0u) / (C.OUT_STEP_MIN * 60.0), 0, len(self.amps) - 1))
+        f = min(int(h), max(len(self.amps) - 2, 0))
+        return self._hour(f), self._hour(min(f + 1, len(self.amps) - 1)), h - f
+
+    def raw(self, t):
+        if self.fb is None:
+            return None
+        a, b, u = self._pair(t)
+        return (1.0 - u) * a[1] + u * b[1]
+
+    def at(self, t):
+        top, raw = float(self.fc.top(t)), self.raw(t)
+        base = 0.0 if raw is None else max(0.0, min(raw, top - DEPTH_MIN_M), min(raw - BASE_ERR_M, LIFT_MAX_M))
+        return base, max(top, base + DEPTH_MIN_M)
+
+    def tile_base(self, t):
+        """[H, W], or None without a cloud base."""
+        if self.fb is None:
+            return None
+        base, top = self.at(t)
+        a, b, u = self._pair(t)
+        return np.minimum((1.0 - u) * a[0] + u * b[0] + (base - self.raw(t)), top - TILE_DEPTH_M).astype(np.float32)
+
+
 class Mover:
     """The terrain-aware wind on the wide grid and the paths of the air: back(t, t_src) = the (row, col) from which the air at time t came at time t_src (either order)."""
 
@@ -123,7 +173,7 @@ class Mover:
         k = int(t // 3600)
         if k not in self._uv:
             sp, d = self.fc.wind(k * 3600 + 1800)
-            u, v = self.flow.wind(sp, d, 100.0 * max(2, round(max(self.fc.top(k * 3600 + 1800), 150.0) / 100.0)))      # few distinct tops: each one is a solve
+            u, v = self.flow.wind(sp, d, 100.0 * max(2, round(self.fc.layer(k * 3600 + 1800)[1] / 100.0)))      # few distinct tops: each one is a solve
             m = np.maximum(np.hypot(u, v) / (SPEED_CAP * sp), 1.0)
             self._uv[k] = (u / m, v / m)
         return self._uv[k]
@@ -174,7 +224,8 @@ class Prior:
             from scipy.ndimage import gaussian_filter
             tm = k * 3600 + 1800
             r = np.clip(np.maximum(self.box.mean(self.tracer(self.fc.wind(tm)[1])), BOX_FLOOR) / self.ref, *ANOM_CLIP)
-            inside = np.exp(np.log(r) * self.box.weight)
+            below = float(np.clip(1.0 - self.fc.layer(tm)[0] / HILLS_M, 0.0, 1.0))  # cloud over the hill tops passes: what the hills hold back is the part of it below them
+            inside = np.exp(np.log(r) * self.box.weight * below)
             u, v = self.mover.uv(tm)
             dt_s = 3.0 * CELL / (float(np.median(np.hypot(u, v))) + 0.1)          # three cells a step
             rc = self.mover.rc
@@ -338,20 +389,36 @@ def encode(low, hi, hitop):
 
 
 class Result:
-    """The city's share of the sky: city_amp(t, trb), for the 3D files of every hour and of the 5-minute frames."""
+    """The city's share of the sky: city_volume(...), the 3D fog of the city at any time, for the hourly files and the 5-minute frames."""
 
-    def __init__(self, sky):
-        self.sky, self.rc = sky, tile_index()
+    def __init__(self, sky, layer):
+        self.sky, self.layer, self.rc = sky, layer, tile_index()
+        self.failed = None                                                       # why outputs.write could not use it
 
-    def city_amp(self, t, trb):
-        """Amp [H, W] of the city fog at t: the wide field's water shared out by the wind simulation's tracer trb [H, W]. -> (amp, kind, share observed)"""
+    def city_volume(self, t, T3, rows):
+        """(fog [24, H, W], 1 = full fog, base m, top m, kind, share observed) at t. T3: the 3D tracer of the wind simulation; rows: its wind directions now (fog3d.dir_rows).
+        The 2 km mean of a column's water is the wide field's there; within the 2 km the wind simulation shares it out."""
         a, kind, _, known = self.sky.low(t)
-        return np.clip(_at(a, self.rc, order=3) / np.maximum(T.box_mean(trb), BOX_FLOOR), 0.0, AMP_MAX).astype(np.float32), kind, known
+        base, top = self.layer.at(t)
+        here = _at(a, self.rc, order=3)
+        if here.max() < EMPTY:
+            return np.zeros(np.asarray(T3["fluid"]).shape, np.float32), base, top, kind, known
+        z, tb = np.asarray(T3["z_m"], float), self.layer.tile_base(t)
+        w3 = f3.lid_weight(z, top, C.LID_MARGIN_M, C.LID_FADE_M) * (np.asarray(T3["fluid"]) > 0) if tb is None else \
+            fogbase.weight3d(tb, z, T3["fluid"]) * f3.lid_weight(z, top, C.LID_MARGIN_M, C.LID_FADE_M)
+        c = f3.volume(T3, rows, f3.band_weights(top), np.ones(w3.shape[1:], np.float32))
+        c += max(0.0, 1.0 - sum(w for _, w in rows))                             # wind directions that were not simulated (off the land): the wide field as it is
+        c *= w3
+        ceil = min(top, f3.NZ * f3.DZ)                                           # the city's grid ends at 600 m; above it the page shows the wide field
+        inside = np.clip((ceil + CUT_ABOVE_M - (z - 0.5 * f3.DZ)) / f3.DZ, 0.0, 1.0)
+        col = np.tensordot(inside, c, axes=1) * f3.DZ / max(ceil - base, TILE_DEPTH_M)
+        amp = np.clip(here / np.maximum(T.box_mean(col), BOX_FLOOR), 0.0, AMP_MAX)
+        return c * amp.astype(np.float32), base, top, kind, known
 
 
-def run(out, F, t0, now, tracer_dir, n_hours, log=print, scans=None, st=None, base_m=None, update=skyobs.update):
+def run(out, F, t0, now, tracer_dir, n_hours, log=print, scans=None, st=None, fb=None, amps=None, update=skyobs.update):
     """Build sky/ in the output folder `out`. tracer_dir(dir) -> tracer tile [H, W] of the wind simulation for a wind direction, or None; n_hours = hourly frames of the
-    build; base_m(t) -> cloud base m or None. scans given = no download. -> (Result, info for status.json)."""
+    build; fb: fogbase.FogBase or None, amps: the hourly fog amps for its urban lift. scans given = no download. -> (Result, info for status.json)."""
     out = Path(out) / C.SKY_DIR
     out.mkdir(parents=True, exist_ok=True)
     st = st or skyobs.load_static()
@@ -360,11 +427,13 @@ def run(out, F, t0, now, tracer_dir, n_hours, log=print, scans=None, st=None, ba
     else:
         oinfo = dict(scans=len(scans), given=True)
     fc = Forcing(F, t0)
+    layer = Layer(fc, fb, amps)
+    fc.layer = layer.at
     box, mover = CityBox(), Mover(st["ground"], fc)
     prior = Prior(st, fc, mover, box, tracer_dir)
     sky = Sky(scans, prior, mover, now)
     win = T.window(now.timestamp())
-    res = Result(sky)
+    res = Result(sky, layer)
     hours = [t0.timestamp() + 3600.0 * k for k in range(n_hours)]
     times = sorted(set([float(t) for t in win] + [h for h in hours if h < win[0] or h > win[-1]]))
     frames, keep, total = [], {"index.json", C.SKY_OBS_FILE}, 0
@@ -378,11 +447,10 @@ def run(out, F, t0, now, tracer_dir, n_hours, log=print, scans=None, st=None, ba
         keep.add(name)
         total += len(data)
         sp, d = fc.wind(t)
-        top = fc.top(t)
-        b = base_m(t) if base_m is not None else None
+        base, top = layer.at(t)
         r = math.radians(d)
         frames.append(dict(t=ts.isoformat(), kind=kind, file=name, synth=round(synth, 2), seen=round(known, 2), wind=[round(-math.sin(r) * sp, 2), round(-math.cos(r) * sp, 2)],
-                           wind_hi=[round(sky.hi_rc[1] * CELL, 1), round(-sky.hi_rc[0] * CELL, 1)], top=round(top), base=0 if b is None else round(max(0.0, min(b, top - DEPTH_MIN_M)))))
+                           wind_hi=[round(sky.hi_rc[1] * CELL, 1), round(-sky.hi_rc[0] * CELL, 1)], top=round(top), base=round(base)))
     for f in out.iterdir():
         if f.name not in keep:
             f.unlink()

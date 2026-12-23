@@ -1,0 +1,154 @@
+{
+"title": "How the fog is made",
+"chapters": [
+{"id": "start", "name": "Start", "steps": [
+  {"title": "How the fog is made", "big": true, "live": "run",
+   "text": "This is San Francisco on the night of 9 October 2026, computed by the code that runs the beta map. Scroll to take it apart: the ground, the wind, the satellite, the fog, the wet streets.",
+   "view": [258, 23, 21, -1, 0], "show": {"fog": "night", "play": true, "hour": 7.6}, "marks": ["gate", "twin", "ocean", "bay"]},
+  {"title": "Three places do the work",
+   "text": "The slow part, wind, is simulated once. Everything that changes with the weather is rebuilt every {S.build_min} minutes. Your browser only draws.",
+   "view": [235, 32, 27, 0, 0], "show": {"fog": "night", "hour": 4}, "chart": "map"}
+ ],
+ "files": ["microclimate/", "microclimate/live/", "site/v3/"], "credits": ["gha", "ghp", "gh_rel", "numpy"]},
+
+{"id": "city", "name": "City", "steps": [
+  {"title": "Start with bare ground",
+   "text": "The survey's elevation data sets the hills. The highest point in the box is {A.geometry.terrain_max_m} m. That is enough to stop low fog, so the hills matter more than anything else here.",
+   "view": [215, 27, 23, 0, 0], "show": {"build": 0}, "marks": ["sutro", "davidson", "headlands", "ocean"], "note": "Heights are drawn 3 times too tall, so that you can see them."},
+  {"title": "Add {A.geometry.buildings|,} buildings",
+   "text": "Each outline comes from the city's open data, with its roof height measured by laser from the air. The tallest roof is {A.geometry.bldg_max_cell_m} m.",
+   "view": [112, 24, 14, 2.2, -2.4], "show": {"build": 1}, "marks": ["downtown", "potrero"]},
+  {"title": "Turn it into {toml.domain.cell_m} m blocks",
+   "text": "The wind solver sees cells, not walls. A cell is solid when ground or roof reaches it. The grid is {A.geometry.shape[0]} by {A.geometry.shape[1]} by {A.geometry.shape[2]} cells and {toml.domain.top_m} m tall.",
+   "view": [116, 27, 8.5, 3.0, -3.2], "show": {"build": 1, "vox": 1}, "control": "vox"}
+ ],
+ "settings": [["toml.domain.cell_m", "m", "Cell size of the wind grid"], ["toml.domain.top_m", "m", "Height of the box"], ["A.geometry.shape", "", "Cells east, north and up"], ["A.geometry.solid_fraction|%", "", "Share of the box that is solid"]],
+ "pictures": [["geom_inputs", "The two inputs over the whole box, with Potrero enlarged."], ["geom_section", "The result, cut west to east through Potrero. Grey is solid."]],
+ "files": ["microclimate/geometry.py", "microclimate.toml"], "credits": ["dep", "datasf", "osm", "pyproj", "numpy"]},
+
+{"id": "wind", "name": "Wind", "steps": [
+  {"title": "Blow wind through it",
+   "text": "Air enters on one side at an even speed. After {A.wind2700.json.steps|,} time steps it has found its way round every hill and block. This run, wind from the west, took {A.wind2700.json.seconds} seconds on one graphics card.",
+   "view": [205, 30, 21, 0, 0], "show": {"build": 1, "wind": 1, "dir": 270}, "marks": ["twin", "gate"], "note": "The lines follow the stored wind of this run, two cells above the ground."},
+  {"title": "Air as packets on a lattice",
+   "text": "Every cell holds 19 packets of air: one at rest, 18 on their way to a neighbour. Each step they collide, then move one cell. Wind is what comes out. Eddies too small for the cells are added as extra drag (Smagorinsky).",
+   "view": [215, 15, 15, 0, 0, 2.6], "show": {"build": 1, "cell": 1, "dim": 1}, "note": "The method is called lattice Boltzmann, in the D3Q19 pattern."},
+  {"title": "One run for each of 15 directions",
+   "text": "Turn the dial. Each run is stored as a ratio to the incoming wind, so one run serves every wind speed. The live build mixes the two nearest directions.",
+   "view": [180, 62, 22, 0, 0], "show": {"build": 1, "wind": 1, "speed": 1, "dir": 270}, "control": "dial", "note": "The run at 157.5° failed. Wind from there uses its neighbours."},
+  {"title": "The city slows its own wind",
+   "text": "Near the ground, half of this box gets less than {A.wind2700.near_surface_p5_p50_p95[1]|%} of the free wind. The calmest 5% gets under {A.wind2700.near_surface_p5_p50_p95[0]|%}. The highest value anywhere is {A.wind2700.json.max_speed_ratio} times the free wind.",
+   "view": [125, 38, 16, 1.2, -1], "show": {"build": 1, "wind": 1, "speed": 1, "dir": 270}, "legend": "speed"}
+ ],
+ "settings": [["W2.U_LAT", "", "Inflow speed in lattice units, kept low so the air does not compress"], ["A.wind2700.json.steps|,", "", "Time steps per run; the last 8,000 are averaged"], ["A.wind2700.json.frame.cells_M", "million", "Cells solved in one run"], ["C.BETA.wind_east", "", "East winds may drive the street wind"], ["C.STATION_MAX_AGE_MIN", "min", "Oldest station report the wind is fitted to"]],
+ "pictures": [["wind20_dirs", "Six of the 15 runs. Arrows show the incoming wind."], ["wind20_map", "West wind, two cells above the ground, with Potrero enlarged."], ["wind20_section", "The same run cut west to east: slow air collects between buildings."]],
+ "files": ["microclimate/wind.py", "microclimate/windrot.py", "docs/sim/WIND_SOLVER_CONFIG.md"], "credits": ["xlb", "warp", "lbm", "smag", "numpy"]},
+
+{"id": "height", "name": "Fog by height", "steps": [
+  {"title": "Which fog gets over which hill?",
+   "text": "Fog is released into that wind from the sea, one height layer at a time. Low layers pile up in the west and the ground eats them. High ones ride over Twin Peaks. Move the slider.",
+   "view": [198, 17, 21, 0, 0], "show": {"build": 1, "fog": "bands", "band": 2}, "control": "band", "marks": ["twin", "sutro"], "note": "Wind from the west. Each layer enters at full strength."},
+  {"title": "Then stack the layers",
+   "text": "The answers go into a table: {A.asset.tr3d_shape[0]} wind directions, {A.asset.tr3d_shape[1]} layers, {A.asset.tr3d_shape[2]} heights, {A.asset.tr3d_shape[3]} by {A.asset.tr3d_shape[4]} squares. A live build needs no simulation. It looks up the wind, takes the layers below the fog's top, and adds them.",
+   "view": [232, 21, 21, 0, 0], "show": {"build": 1, "fog": "bands", "band": 5, "stack": true}, "control": "stack", "chart": "table"}
+ ],
+ "settings": [["toml.library.eddy_diffusivity_m2s", "m²/s", "Mixing sideways"], ["toml.library.eddy_diffusivity_v_m2s", "m²/s", "Mixing up and down; low, so a layer stays a layer"], ["toml.library.deposition_velocity_ms", "m/s", "How fast the ground takes fog out"], ["toml.library.ref_speed_ms", "m/s", "Wind speed the layers are solved at"], ["T.BAND_EDGES", "m", "Edges of the layers"], ["T.DZ3", "m", "Height of one level in the table"]],
+ "pictures": [["tracer_bands", "Three of the layers for west wind: near the ground, and cut west to east."], ["asset_tracer3d", "The stored table for west wind at three levels."]],
+ "files": ["microclimate/fog.py", "microclimate/live/tracer3d.py"], "credits": ["warp", "numpy", "gh_rel"]},
+
+{"id": "readings", "name": "Readings", "steps": [
+  {"title": "Now ask about today",
+   "text": "Every {S.build_min} minutes a job on GitHub wakes up. It asks for the forecast at {S.lattice} points over the city: wind, temperature, moisture, low cloud, and how they change with height.",
+   "view": [205, 40, 22, 0, 0], "show": {"build": 1, "lattice": 1, "wind": 0.6, "dir": 247.5}, "live": "weather"},
+  {"title": "And check it against instruments",
+   "text": "{S.stations} stations, piers, airports, hilltops and buoys report too. They correct the forecast's wind and temperature over the city. Reports older than {C.STATION_MAX_AGE_MIN} minutes are ignored.",
+   "view": [228, 42, 62, 4, -1], "show": {"build": 1, "pins": 1, "reach": 45}, "live": "stations"},
+  {"title": "How much fog is coming in?",
+   "text": "For the streets, the forecast's answer and what was seen off the coast count {C.W_MODEL|%} each. Into the forecast hours that correction fades: a third is left after {C.FOG_E_FOLD_H} hours for fog, {C.WIND_E_FOLD_H} for wind.",
+   "view": [245, 24, 25, -2, 0], "show": {"build": 1, "fog": "night", "hours": 1, "hour": 2}, "chart": "source", "control": "hour"}
+ ],
+ "settings": [["C.W_MODEL", "", "Weight of the forecast"], ["C.W_OBS", "", "Weight of what was observed"], ["C.FOG_E_FOLD_H", "h", "Fading time of a fog correction"], ["C.WIND_E_FOLD_H", "h", "Fading time of a wind or temperature correction"], ["C.STATION_FETCH_DEADLINE_S", "s", "Slow stations are skipped after this"], ["C.STATION_MAX_AGE_MIN", "min", "Oldest report used"]],
+ "pictures": [["inputs_map", "Where every live input is measured."]],
+ "files": ["microclimate/live/build.py", "microclimate/live/fetch.py", "microclimate/live/stations.py", "microclimate/live/anchors.py", "microclimate/live/forcing.py"], "credits": ["rrfs", "om", "coops", "awc", "nws", "iem", "ndbc", "spc", "req", "gha"]},
+
+{"id": "satellite", "name": "Satellite", "steps": [
+  {"title": "Look down from 36,000 km",
+   "text": "GOES-18 photographs the coast all day and night. Beta reads one picture every {O.STEP_MIN} minutes for the last {O.DENSE_H} hours, and one an hour back to {O.HOURLY_H}. The box is {S.sky_km} km wide.",
+   "view": [205, 48, 120, 3, 6], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hour": 4, "scan": 1, "hours": 1}, "marks": ["city"]},
+  {"title": "Turn brightness into water",
+   "text": "By day, thicker cloud is whiter. At night there is no light, so two heat bands are compared: small droplets look colder in one than in the other. Both give the same thing, the water in the cloud, on a {O.CELL} m grid. High cloud is kept apart.",
+   "view": [190, 66, 115, 2, 4], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hour": 7, "hours": 1}, "chart": "night"},
+  {"title": "Let the wind carry it",
+   "text": "Between pictures the cloud moves with a wind that goes round the hills and through the Golden Gate. After the newest one it turns into the forecast: a third of the picture is left after {F.HOLD_H} hours.",
+   "view": [236, 26, 80, 2, 0], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "play": true}, "note": "This example has one picture an hour, blended, not moved.", "control": "hour", "chart": "hold", "marks": ["gate", "marin", "eastbay"]}
+ ],
+ "settings": [["O.CELL", "m", "Cell size of the cloud field"], ["O.STEP_MIN", "min", "Time between pictures"], ["O.TAU_FULL", "", "Optical depth that counts as full coastal fog"], ["O.PROD_CMI", "", "NOAA product used for the water"], ["O.PROD_HT", "", "NOAA product used for cloud height"], ["F.HOLD_H", "h", "Fading time from the picture to the forecast"], ["F.LAYER_SPEED", "×", "Speed of the fog layer against the 10 m wind"], ["F.SPEED_CAP", "×", "Fastest a gap may make the wind"]],
+ "pictures": [["goes_conus_crop", "One satellite scan covers the whole country. The red box is the part that is kept."]],
+ "files": ["microclimate/live/skyobs.py", "microclimate/live/skyfield.py", "microclimate/live/flowwind.py"], "credits": ["goes", "h5", "pyproj", "scipy"], "credit_notes": {"goes": "red and infrared pictures (ABI-L2-CMIPC) and cloud heights (ABI-L2-ACHA2KMC)"}},
+
+{"id": "top", "name": "Top and base", "steps": [
+  {"title": "Where does the fog end?",
+   "text": "Four sources disagree about the top. Each gets a say as large as its record deserves. A Kalman filter runs through the hours and back again, and drops anything more than {C.TF_GATE_SIGMA} sigma off.",
+   "view": [186, 9, 20, 0, 0], "show": {"build": 1, "fog": "night", "hour": 7, "top": 1}, "chart": "trust", "marks": ["sutro"]},
+  {"title": "Where does it begin?",
+   "text": "Rising air cools until it is as cold as its dew point. That takes {W.LCL_M_PER_K} m for every degree between them. Drag the gap: small gaps bring the cloud down to the street.",
+   "view": [186, 9, 20, 0, 0], "show": {"build": 1, "fog": "amount", "cut": 1, "hour": 7, "top": 1, "base": 1}, "control": "gap", "chart": "gap"}
+ ],
+ "settings": [["C.TF_SIGMA_MODEL_M", "m", "Doubt about the forecast's top"], ["C.TF_SIGMA_SND_M", "m", "Doubt about the Oakland balloon at launch"], ["C.TF_SND_PER_H_M", "m/h", "Extra doubt for each hour since"], ["C.TF_SIGMA_CEIL_M", "m", "Doubt about an airport ceiling plus cloud depth"], ["C.STRATUS_THICK_M", "m", "Cloud depth added to a ceiling"], ["C.TF_SIGMA_GOES_M", "m", "Doubt about the satellite's cloud height"], ["C.TF_Q_M", "m", "How far the top may drift in an hour"], ["W.LCL_M_PER_K", "m/°C", "Cloud base per degree of gap"], ["W.BASE_RAMP_M", "m", "Softness of the base"]],
+ "files": ["microclimate/live/topfusion.py", "microclimate/fogtop.py", "microclimate/live/fogbase.py"], "credits": ["spc", "awc", "rrfs", "goes", "kalman", "rts"], "credit_notes": {"goes": "cloud-top height over Ocean Beach"}},
+
+{"id": "cityfog", "name": "City fog", "steps": [
+  {"title": "Steer it", "text": "Now everything meets. It is 01:00 on 10 October. The table gives the shape: today's wind direction, and only the layers under the top.",
+   "view": [222, 22, 21, 0, 0], "show": {"build": 1, "fog": "steer"}, "part": "1 of 4"},
+  {"title": "Set the amount", "text": "The satellite field says how much water there is. The table says between which hills it lies. Thin sky here means thin fog here.",
+   "view": [222, 22, 21, 0, 0], "show": {"build": 1, "fog": "amount"}, "part": "2 of 4"},
+  {"title": "Lift the base", "text": "Everything below the cloud base is cleared. Tonight that leaves the streets under a ceiling, not in the fog.",
+   "view": [202, 8, 19, 0, 0], "show": {"build": 1, "fog": "base"}, "part": "3 of 4"},
+  {"title": "Close the lid", "text": "Warm air sits on the fog like a lid. From {C.LID_MARGIN_M} m above the top the fog thins, and {C.LID_FADE_M} m higher it is gone. This is the fog on the map.",
+   "view": [202, 12, 19, 0, 0], "show": {"build": 1, "fog": "night", "hour": 7}, "part": "4 of 4", "marks": ["twin", "sutro"]}
+ ],
+ "settings": [["C.LID_MARGIN_M", "m", "Where the lid starts, above the top"], ["C.LID_FADE_M", "m", "How softly it closes"], ["F.AMP_MAX", "×", "Most the satellite may add"], ["C.BETA.urban_lift", "", "Lift of the base over warm streets"]],
+ "pictures": [["fog3d_atlas", "How one hour is stored: 24 levels of 25 m side by side in one picture."]],
+ "files": ["microclimate/live/fog3d.py", "microclimate/live/fogbase.py", "microclimate/live/outputs.py"], "credits": ["numpy", "scipy", "pillow"]},
+
+{"id": "streets", "name": "Streets", "steps": [
+  {"title": "Does the street get wet?",
+   "text": "A different night, 1 October, with fog down on the ground. The model follows {A.asset.points|,} street points in {S.wet_step} minute steps. Move through the night.",
+   "view": [205, 46, 18, 0.4, -0.2], "show": {"build": 0.35, "streets": 1, "fog": "low", "hours": 2, "hour": 9}, "control": "hour", "legend": "wet", "note": "One point in seven is drawn."},
+  {"title": "Count the water",
+   "text": "Each point keeps a film of water. Fog, dew and drizzle add to it; sun, dry air and wind take it away. {W.FILM_SLICK} mm already counts as {S.film_idx} of 100. Asphalt holds {W.CAP_MM[0]} mm before it runs off.",
+   "view": [160, 30, 7, 0.6, -0.4], "show": {"build": 1, "streets": 1, "hours": 2, "hour": 10}, "chart": "budget"}
+ ],
+ "settings": [["W.FOG_LWC", "g/m³", "Water in a cubic metre of fog"], ["W.V_SETTLE", "m/s", "How fast droplets settle"], ["W.DRIZZLE_MAX", "mm/h", "Most drizzle from thick cloud"], ["W.EVAP_A", "mm/h per kPa", "Drying by dry air"], ["W.EVAP_B", "s/m", "Extra drying by wind"], ["W.SUN_MM_PER_KW", "mm/h per kW/m²", "Drying by sun"], ["W.DRY_MM", "mm", "Less than this counts as dry"], ["C.BETA.physics", "", "Parts of the physics that are switched on"]],
+ "files": ["microclimate/wetness.py", "microclimate/sunclear.py"], "credits": ["osm", "pvlib", "numpy"]},
+
+{"id": "sky", "name": "One sky", "steps": [
+  {"title": "One sky, two scales",
+   "text": "The wide field tells the city how much fog it has. In forecast hours the city answers: what the hills do to the fog is carried on downwind for about {F.WAKE_KM} km. One pass of light draws both.",
+   "view": [238, 25, 46, 2, 0], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "play": true}, "chart": "exchange", "marks": ["gate", "eastbay"]},
+  {"title": "Does it match the real sky?",
+   "text": "Seen from above, the drawn clouds and the satellite picture of that minute agree with a correlation of 0.95. The picture was the input, so this tests the drawing, not the forecast.",
+   "view": [180, 80, 118, 2, 4], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "hour": 5}, "picture": ["satellite_check", "8 August 2026, 10:30. The satellite and the drawn sky."], "live": "score"}
+ ],
+ "settings": [["F.WAKE_KM", "km", "How far the city's mark lasts downwind"], ["F.TAPER_CELLS", "cells", "Width of the join between city and wide field"], ["F.DEPTH_MIN_M", "m", "Least depth that holds the water"], ["C.BETA.sky", "", "One sky switched on in beta"], ["S.yes_at", "", "Cloud share that counts as a yes when scoring"]],
+ "files": ["microclimate/live/skyfield.py", "site/v3/skydeck.js", "microclimate/live/cloud_score.py", "docs/fog/one-sky.md"], "credits": ["three", "webgl", "jsd", "goes"]},
+
+{"id": "limits", "name": "Limits", "steps": [
+  {"title": "What it cannot do yet",
+   "list": ["The satellite sees details of 0.5 km by day and 2 km by night. Finer wisps are made up to look right.", "At sunrise and sunset the satellite reading fails, so the last good one is carried on.", "The height of the cloud's underside comes from the forecast. Nothing measures it over the city.", "Wetness is an index with constants set by hand. It has not been checked against real wet roads.", "How good the fog forecast is has not been measured yet."],
+   "view": [250, 34, 50, 2, 0], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "hour": 11}}
+ ]},
+
+{"id": "end", "name": "Credits", "steps": [
+  {"title": "Built on the work of others", "all_credits": true,
+   "log": [["11 Nov 2026", "First city model: one wind direction, past nights only"], ["12 Nov", "Live weather and the full set of wind directions"], ["13 Nov", "Water film and road temperature on the streets"], ["14 to 16 Nov", "Fog in 3D, with a measured top and a base"], ["23 Dec", "One sky: satellite cloud water, joined with the city's fog"]],
+   "view": [255, 27, 48, 2, 0], "show": {"build": 1, "reach": 75, "sky": "night", "fog": "night", "hours": 1, "play": true}}
+ ]}
+],
+"example": "Example nights run through beta's own code. They leave out two things a live run has: the station fit and the combined fog top.",
+"places": {
+  "gate": [37.8199, -122.4783, 230, "Golden Gate"], "twin": [37.7525, -122.4476, 282, "Twin Peaks"], "ocean": [37.7600, -122.5150, 10, "Ocean Beach"], "bay": [37.8010, -122.3650, 10, "The Bay"],
+  "sutro": [37.7585, -122.4560, 278, "Mount Sutro"], "davidson": [37.7383, -122.4545, 283, "Mount Davidson"], "headlands": [37.8290, -122.4990, 280, "Marin Headlands"], "downtown": [37.7930, -122.3990, 230, "Downtown"],
+  "potrero": [37.7597, -122.4000, 100, "Potrero Hill"], "city": [37.7600, -122.4400, 400, "San Francisco"], "marin": [37.9235, -122.5965, 784, "Mount Tamalpais"], "eastbay": [37.8600, -122.2200, 500, "Berkeley Hills"]
+}
+}

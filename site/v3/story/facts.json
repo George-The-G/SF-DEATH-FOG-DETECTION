@@ -1,0 +1,753 @@
+{
+ "values": {
+  "A.asset.points|,": "285,809",
+  "A.asset.tr3d_shape[0]": "9",
+  "A.asset.tr3d_shape[1]": "11",
+  "A.asset.tr3d_shape[2]": "24",
+  "A.asset.tr3d_shape[3]": "203",
+  "A.asset.tr3d_shape[4]": "214",
+  "A.geometry.bldg_max_cell_m": "218",
+  "A.geometry.buildings|,": "177,023",
+  "A.geometry.shape": "855, 811, 40",
+  "A.geometry.shape[0]": "855",
+  "A.geometry.shape[1]": "811",
+  "A.geometry.shape[2]": "40",
+  "A.geometry.solid_fraction|%": "4.2%",
+  "A.geometry.terrain_max_m": "372",
+  "A.wind2700.json.frame.cells_M": "36.6",
+  "A.wind2700.json.max_speed_ratio": "1.38",
+  "A.wind2700.json.seconds": "435",
+  "A.wind2700.json.steps|,": "40,000",
+  "A.wind2700.near_surface_p5_p50_p95[0]|%": "5.7%",
+  "A.wind2700.near_surface_p5_p50_p95[1]|%": "38%",
+  "C.BETA.physics": "sun clear, film, pavement, cloud base, lag uniform, drizzle, insitu fog",
+  "C.BETA.sky": "on",
+  "C.BETA.urban_lift": "off",
+  "C.BETA.wind_east": "on",
+  "C.FOG_E_FOLD_H": "3",
+  "C.LID_FADE_M": "100",
+  "C.LID_MARGIN_M": "50",
+  "C.STATION_FETCH_DEADLINE_S": "14",
+  "C.STATION_MAX_AGE_MIN": "90",
+  "C.STRATUS_THICK_M": "250",
+  "C.TF_GATE_SIGMA": "3",
+  "C.TF_Q_M": "60",
+  "C.TF_SIGMA_CEIL_M": "120",
+  "C.TF_SIGMA_GOES_M": "250",
+  "C.TF_SIGMA_MODEL_M": "120",
+  "C.TF_SIGMA_SND_M": "50",
+  "C.TF_SND_PER_H_M": "30",
+  "C.WIND_E_FOLD_H": "6",
+  "C.W_MODEL": "0.5",
+  "C.W_MODEL|%": "50%",
+  "C.W_OBS": "0.5",
+  "F.AMP_MAX": "4",
+  "F.DEPTH_MIN_M": "180",
+  "F.HOLD_H": "3",
+  "F.LAYER_SPEED": "1.3",
+  "F.SPEED_CAP": "2",
+  "F.TAPER_CELLS": "8",
+  "F.WAKE_KM": "9",
+  "O.CELL": "480",
+  "O.DENSE_H": "6",
+  "O.HOURLY_H": "24",
+  "O.PROD_CMI": "ABI-L2-CMIPC",
+  "O.PROD_HT": "ABI-L2-ACHA2KMC",
+  "O.STEP_MIN": "10",
+  "O.TAU_FULL": "22",
+  "S.build_min": "30",
+  "S.film_idx": "63",
+  "S.lattice": "30",
+  "S.sky_km": "138",
+  "S.stations": "21",
+  "S.wet_step": "10",
+  "S.yes_at": "0.5",
+  "T.BAND_EDGES": "0, 40, 100, 140, 200, 260, 300, 360, 420, 500, 640, 800",
+  "T.DZ3": "25",
+  "W.BASE_RAMP_M": "60",
+  "W.CAP_MM[0]": "0.5",
+  "W.DRIZZLE_MAX": "0.1",
+  "W.DRY_MM": "0.005",
+  "W.EVAP_A": "0.108",
+  "W.EVAP_B": "0.54",
+  "W.FILM_SLICK": "0.02",
+  "W.FOG_LWC": "0.2",
+  "W.LCL_M_PER_K": "125",
+  "W.SUN_MM_PER_KW": "0.8",
+  "W.V_SETTLE": "0.02",
+  "W2.U_LAT": "0.05",
+  "toml.domain.cell_m": "20",
+  "toml.domain.top_m": "800",
+  "toml.library.deposition_velocity_ms": "0.02",
+  "toml.library.eddy_diffusivity_m2s": "20",
+  "toml.library.eddy_diffusivity_v_m2s": "8",
+  "toml.library.ref_speed_ms": "5"
+ },
+ "credits": {
+  "gha": [
+   "GitHub Actions",
+   "https://docs.github.com/actions",
+   "runs the live build (collect.yml) about every 30 minutes"
+  ],
+  "ghp": [
+   "GitHub Pages",
+   "https://pages.github.com/",
+   "hosts the public and beta sites"
+  ],
+  "gh_rel": [
+   "GitHub Releases",
+   "https://docs.github.com/repositories/releasing-projects-on-github",
+   "carries the npz library assets the build downloads"
+  ],
+  "numpy": [
+   "NumPy",
+   "https://numpy.org/",
+   "all array work"
+  ],
+  "dep": [
+   "USGS 3DEP",
+   "https://www.usgs.gov/3d-elevation-program",
+   "terrain elevation"
+  ],
+  "datasf": [
+   "DataSF Building Footprints",
+   "https://data.sfgov.org/",
+   "about 177,000 building outlines with lidar roof heights"
+  ],
+  "osm": [
+   "OpenStreetMap via Overpass",
+   "https://www.openstreetmap.org/copyright",
+   "streets and surface tags (the street points the wetness runs on)"
+  ],
+  "pyproj": [
+   "pyproj",
+   "https://pyproj4.github.io/pyproj/",
+   "UTM 10N ↔ lon/lat and the GOES fixed-grid projection"
+  ],
+  "xlb": [
+   "XLB (Autodesk)",
+   "https://github.com/Autodesk/XLB",
+   "the lattice Boltzmann wind solver, version 0.3.2"
+  ],
+  "warp": [
+   "NVIDIA Warp",
+   "https://github.com/NVIDIA/warp",
+   "Python GPU kernels; XLB runs on it, and so does the fog tracer"
+  ],
+  "lbm": [
+   "Lattice Boltzmann method",
+   "https://en.wikipedia.org/wiki/Lattice_Boltzmann_methods",
+   "background on the D3Q19 scheme"
+  ],
+  "smag": [
+   "Smagorinsky model",
+   "https://en.wikipedia.org/wiki/Large_eddy_simulation#Smagorinsky%E2%80%93Lilly_model",
+   "the subgrid turbulence closure"
+  ],
+  "rrfs": [
+   "NOAA RRFS",
+   "https://registry.opendata.aws/noaa-rrfs/",
+   "the forecast model behind Open-Meteo (ncep_rrfs_conus)"
+  ],
+  "om": [
+   "Open-Meteo",
+   "https://open-meteo.com/",
+   "serves the RRFS forecast on the 6 × 5 city lattice"
+  ],
+  "coops": [
+   "NOAA CO-OPS",
+   "https://tidesandcurrents.noaa.gov/",
+   "station 9414290: observed wind and air temperature"
+  ],
+  "awc": [
+   "Aviation Weather Center API",
+   "https://aviationweather.gov/data/api/",
+   "METARs from KHAF, KSFO and KOAK: T, Td, visibility, ceilings"
+  ],
+  "nws": [
+   "NWS API",
+   "https://www.weather.gov/documentation/services-web-api",
+   "SFOC1 downtown and other stations"
+  ],
+  "iem": [
+   "Iowa Environmental Mesonet",
+   "https://mesonet.agron.iastate.edu/",
+   "RAWS and other station reports for the anchors"
+  ],
+  "ndbc": [
+   "NOAA NDBC",
+   "https://www.ndbc.noaa.gov/",
+   "buoys 46026 and 46237 upwind of the Gate"
+  ],
+  "spc": [
+   "SPC soundings",
+   "https://www.spc.noaa.gov/exper/soundings/",
+   "Oakland balloon sounding: the marine inversion base"
+  ],
+  "req": [
+   "Requests",
+   "https://requests.readthedocs.io/",
+   "every HTTP fetch in the live build"
+  ],
+  "goes": [
+   "NOAA GOES-18 on AWS",
+   "https://registry.opendata.aws/noaa-goes/",
+   "ABI-L2-ACMC clear-sky mask and ABI-L2-ACHAC cloud-top height"
+  ],
+  "h5": [
+   "h5py / netCDF4",
+   "https://www.h5py.org/",
+   "reading the GOES NetCDF files"
+  ],
+  "scipy": [
+   "SciPy",
+   "https://scipy.org/",
+   "smoothing, interpolation, image filters"
+  ],
+  "kalman": [
+   "Kalman filter",
+   "https://en.wikipedia.org/wiki/Kalman_filter",
+   "the top-fusion forward pass"
+  ],
+  "rts": [
+   "Rauch–Tung–Striebel smoother",
+   "https://en.wikipedia.org/wiki/Kalman_filter#Rauch%E2%80%93Tung%E2%80%93Striebel",
+   "the backward pass of the top fusion"
+  ],
+  "pillow": [
+   "Pillow",
+   "https://python-pillow.org/",
+   "PNG encoding of tiles, atlases and macro frames"
+  ],
+  "pvlib": [
+   "pvlib",
+   "https://pvlib-python.readthedocs.io/",
+   "sun position and clear-sky irradiance"
+  ],
+  "three": [
+   "three.js 0.160.0",
+   "https://threejs.org/",
+   "WebGL drawing, loaded from jsDelivr"
+  ],
+  "webgl": [
+   "WebGL 2",
+   "https://registry.khronos.org/webgl/specs/latest/2.0/",
+   "3D textures for the voxel fog"
+  ],
+  "jsd": [
+   "jsDelivr",
+   "https://www.jsdelivr.com/",
+   "the CDN that serves three.js"
+  ]
+ },
+ "stations": [
+  {
+   "id": "FTPC1",
+   "name": "Fort Point (CO-OPS)",
+   "at": [
+    -1.643,
+    -4.815
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": true
+  },
+  {
+   "id": "GGBC1",
+   "name": "Golden Gate Bridge centre",
+   "at": [
+    -2.742,
+    -6.218
+   ],
+   "h": 67.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": true
+  },
+  {
+   "id": "PXOC1",
+   "name": "San Francisco Pier 1",
+   "at": [
+    4.789,
+    -3.967
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": true
+  },
+  {
+   "id": "PXSC1",
+   "name": "Pier 17 (visibility)",
+   "at": [
+    4.433,
+    -4.519
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": false,
+   "anchor": false
+  },
+  {
+   "id": "OBXC1",
+   "name": "Oakland Berth 38",
+   "at": [
+    9.362,
+    -4.663
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": false,
+   "anchor": false
+  },
+  {
+   "id": "OKXC1",
+   "name": "Oakland Berth 34",
+   "at": [
+    10.061,
+    -5.445
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "OMHC1",
+   "name": "Oakland Middle Harbor",
+   "at": [
+    10.333,
+    -4.337
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "AAMC1",
+   "name": "Alameda",
+   "at": [
+    12.998,
+    -1.139
+   ],
+   "h": 2.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "LNDC1",
+   "name": "Oakland Berth 67",
+   "at": [
+    14.652,
+    -3.704
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "SFOC1",
+   "name": "San Francisco downtown",
+   "at": [
+    1.823,
+    -0.908
+   ],
+   "h": 46.0,
+   "hill": false,
+   "buoy": false,
+   "wind": false,
+   "anchor": false
+  },
+  {
+   "id": "OAMC1",
+   "name": "Oakland Museum",
+   "at": [
+    16.199,
+    -4.06
+   ],
+   "h": 9.0,
+   "hill": false,
+   "buoy": false,
+   "wind": false,
+   "anchor": false
+  },
+  {
+   "id": "D3169",
+   "name": "DW3169 Oakland",
+   "at": [
+    17.348,
+    -7.841
+   ],
+   "h": 29.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "KSFO",
+   "name": "San Francisco Intl",
+   "at": [
+    7.335,
+    15.811
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "KOAK",
+   "name": "Oakland Intl",
+   "at": [
+    18.948,
+    4.828
+   ],
+   "h": 3.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "KHAF",
+   "name": "Half Moon Bay",
+   "at": [
+    -4.427,
+    27.642
+   ],
+   "h": 20.0,
+   "hill": false,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "ONOC1",
+   "name": "Oakland North RAWS",
+   "at": [
+    19.887,
+    -11.546
+   ],
+   "h": 409.0,
+   "hill": true,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "OKSC1",
+   "name": "Oakland South RAWS",
+   "at": [
+    26.756,
+    -3.04
+   ],
+   "h": 323.0,
+   "hill": true,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "HSPC1",
+   "name": "Spring Valley RAWS",
+   "at": [
+    1.125,
+    22.185
+   ],
+   "h": 314.0,
+   "hill": true,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "MDEC1",
+   "name": "Middle Peak",
+   "at": [
+    -12.372,
+    -18.275
+   ],
+   "h": 587.0,
+   "hill": true,
+   "buoy": false,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "46026",
+   "name": "Buoy 46026 (offshore)",
+   "at": [
+    -34.379,
+    1.52
+   ],
+   "h": 0.0,
+   "hill": false,
+   "buoy": true,
+   "wind": true,
+   "anchor": false
+  },
+  {
+   "id": "46237",
+   "name": "Buoy 46237 (SF Bar)",
+   "at": [
+    -16.424,
+    -2.747
+   ],
+   "h": 0.0,
+   "hill": false,
+   "buoy": true,
+   "wind": false,
+   "anchor": false
+  }
+ ],
+ "lattice": [
+  [
+   -6.336,
+   6.971
+  ],
+  [
+   -3.339,
+   6.955
+  ],
+  [
+   -0.342,
+   6.938
+  ],
+  [
+   2.656,
+   6.92
+  ],
+  [
+   5.653,
+   6.901
+  ],
+  [
+   8.65,
+   6.881
+  ],
+  [
+   -6.355,
+   3.366
+  ],
+  [
+   -3.359,
+   3.35
+  ],
+  [
+   -0.363,
+   3.333
+  ],
+  [
+   2.633,
+   3.315
+  ],
+  [
+   5.629,
+   3.295
+  ],
+  [
+   8.625,
+   3.275
+  ],
+  [
+   -6.373,
+   -0.24
+  ],
+  [
+   -3.378,
+   -0.256
+  ],
+  [
+   -0.384,
+   -0.273
+  ],
+  [
+   2.611,
+   -0.291
+  ],
+  [
+   5.606,
+   -0.31
+  ],
+  [
+   8.6,
+   -0.331
+  ],
+  [
+   -6.392,
+   -3.846
+  ],
+  [
+   -3.398,
+   -3.862
+  ],
+  [
+   -0.405,
+   -3.879
+  ],
+  [
+   2.588,
+   -3.897
+  ],
+  [
+   5.582,
+   -3.916
+  ],
+  [
+   8.575,
+   -3.937
+  ],
+  [
+   -6.41,
+   -7.452
+  ],
+  [
+   -3.418,
+   -7.468
+  ],
+  [
+   -0.426,
+   -7.485
+  ],
+  [
+   2.566,
+   -7.503
+  ],
+  [
+   5.558,
+   -7.522
+  ],
+  [
+   8.55,
+   -7.542
+  ]
+ ],
+ "places": {
+  "gate": [
+   -2.734,
+   -6.351,
+   230,
+   "Golden Gate"
+  ],
+  "twin": [
+   0.012,
+   1.111,
+   282,
+   "Twin Peaks"
+  ],
+  "ocean": [
+   -5.93,
+   0.312,
+   10,
+   "Ocean Beach"
+  ],
+  "bay": [
+   7.252,
+   -4.316,
+   10,
+   "The Bay"
+  ],
+  "sutro": [
+   -0.732,
+   0.45,
+   278,
+   "Mount Sutro"
+  ],
+  "davidson": [
+   -0.587,
+   2.69,
+   283,
+   "Mount Davidson"
+  ],
+  "headlands": [
+   -4.561,
+   -7.351,
+   280,
+   "Marin Headlands"
+  ],
+  "downtown": [
+   4.264,
+   -3.408,
+   230,
+   "Downtown"
+  ],
+  "potrero": [
+   4.2,
+   0.287,
+   100,
+   "Potrero Hill"
+  ],
+  "city": [
+   0.677,
+   0.275,
+   400,
+   "San Francisco"
+  ],
+  "marin": [
+   -13.187,
+   -17.794,
+   784,
+   "Mount Tamalpais"
+  ],
+  "eastbay": [
+   19.962,
+   -10.959,
+   500,
+   "Berkeley Hills"
+  ]
+ },
+ "charts": {
+  "night": [
+   [
+    0.6,
+    0.78,
+    1.44,
+    2.2,
+    2.91,
+    3.4,
+    4.3
+   ],
+   [
+    0.0,
+    0.06,
+    0.22,
+    0.49,
+    0.68,
+    0.75,
+    0.82
+   ]
+  ],
+  "hold_h": 3.0,
+  "lcl": 125.0,
+  "trust": [
+   120.0,
+   50.0,
+   30.0,
+   9.0,
+   120.0,
+   250.0
+  ],
+  "sky": [
+   468100.0,
+   4111500.0,
+   480.0,
+   288
+  ],
+  "cap": 0.5
+ }
+}
