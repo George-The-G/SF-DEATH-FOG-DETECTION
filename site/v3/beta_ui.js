@@ -105,7 +105,7 @@ function buildSettings() {
   const col = $('bx-color');
   if (col) col.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
-    S.color = b.dataset.c; syncColorUi();
+    S.color = b.dataset.c; X.streetWeatherOn(); syncColorUi();
     if (S.color === 'sun') loadSun().then(() => { colorMode(X.curF, true); });
     else if (S.color === 'ts') loadTs().then(() => { colorMode(X.curF, true); });
     else colorMode(X.curF, true);

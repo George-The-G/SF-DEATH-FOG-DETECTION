@@ -435,7 +435,7 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
 - **Streets** come from one source, the graph in `game/data/roads.bin`, whose surface is the one you ride on. `loadStreets` (`game/world/roads.js`) reads it once for everybody.
   - `city/streets.js` draws the whole city from the first picture, in one mesh: true width, but never thinner than a few pixels. `game/render/roads.js` builds 500 m tiles with kerbs, paint and sidewalks near the focus, below about 1500 m, and tells it (`setTile`), so a tile is only ever drawn by one of them. Add no other street layer.
-  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. Close up it fades into asphalt.
+  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. "Street weather" in Layers turns the colours off (`setPlain`, kept in `df-street-weather`): every street is then that grey, near and far, through the one `uPlain` value both street shaders read. Close up it fades into asphalt.
   - The runs are one strip inside their street. Runs that share a street lie side by side in it, in the order of `routes.json`; a chosen run takes the whole strip. The strips fade out between 350 and 80 m.
   - `ribbons.js`, `ribbons2.js` and `roadnet.js` are no longer used by the page. The files `data/ribbons.bin` and `live/ribbons_city.bin` still say which column of the weather files belongs to which place (`wetCol`), so the live job keeps writing them.
 - Lamps, trees and parked cars are built around the point you look at, like the detailed streets.

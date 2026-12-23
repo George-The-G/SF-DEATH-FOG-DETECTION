@@ -756,8 +756,11 @@ async function ensureStreets() { // every street of the city, once: the graph th
   if (rib) return;
   const { graph, routes } = await withTimeout(loadStreets({ base: './' }), 60000, 'streets');
   rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp });
-  rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); if (selRoute >= 0) setRouteHighlight(selRoute);
+  rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); showStreetWeather(wetPref()); if (selRoute >= 0) setRouteHighlight(selRoute);
 }
+/* "Street weather" in Layers: off = plain grey roads, no weather colours and no legend for them. Kept for the next visit. */
+const wetPref = (v) => { try { if (v !== undefined) localStorage.setItem('df-street-weather', v ? '1' : '0'); return localStorage.getItem('df-street-weather') !== '0'; } catch { return v ?? true; } };
+function showStreetWeather(v) { $('wettoggle').checked = v; if (rib) rib.setPlain(!v); document.body.classList.toggle('plain-streets', !v); }
 const showStreets = () => { if (rib) rib.setShown($('disttoggle').checked, !LV || LV.cityOn); };
 function setMode(r) {
   useRib = r;
@@ -887,6 +890,7 @@ $('fogtoggle').addEventListener('change', (e) => fog.setVisible(e.target.checked
 $('fogdens').addEventListener('input', (e) => fog.setDensity(+e.target.value / 100));
 /* "District streets": every street of Potrero Hill District and Sunset District as a wetness gradient (default on). */
 $('disttoggle').addEventListener('change', () => { showStreets(); hideTip(); });
+$('wettoggle').addEventListener('change', (e) => { wetPref(e.target.checked); showStreetWeather(e.target.checked); });
 $('bldtoggle').addEventListener('change', (e) => { if (buildingsMesh) buildingsMesh.visible = e.target.checked; });
 
 /* camera flights */
@@ -1406,6 +1410,7 @@ function betaCtx() {
     ROUTES: () => ROUTES, refresh: () => { ui2Refresh(true); if (hoverIdx >= 0) showTip(hoverIdx, hoverXY); }, trackNow: () => ui2Track(), getBuf, getJSON,
     get LV() { return LV; }, get idx() { return LV ? LV.idx : null; }, get status() { return LV ? LV.st : null; }, get night() { return night; }, get weather() { return weather; },
     get G() { return G; }, get wetNow() { return wetNow; }, get curF() { return curF; }, get meta() { return meta; }, get terrainH() { return terrainH; },
+    streetWeatherOn: () => { wetPref(true); showStreetWeather(true); }, // somebody picked a street colour, so show it
     get rib() { return rib; }, get base() { return base; }, get selRoute() { return selRoute; },
   };
 }
