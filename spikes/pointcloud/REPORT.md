@@ -29,3 +29,9 @@ python grids.py <dir> && python fit.py <dir> && python measure.py <dir> <folder 
 ```
 
 Then serve `compare.html` as `index.html` beside the JSON files.
+
+## Photos, curbs and freeways (quick checks)
+
+- Roof color: one middle color for 283 roofs at Alamo Square from the 0.6 m USGS aerial photo, with no hand work. Only 12% are clearly colored; most roofs are grey.
+- Curbs: along 2.7 km of the city's curb lines (DataSF `emxt-b6yg`), 86% of the length shows a step of 7 to 25 cm in the ground points, middle value 11 cm. Rough check, one square.
+- Freeways: decks are labelled (class 17). The 101/280 interchange has 155,000 deck points at depth 8, and each ramp reads as its own ribbon with its height. What is under a deck is not seen.
