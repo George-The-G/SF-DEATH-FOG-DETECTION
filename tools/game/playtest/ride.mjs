@@ -14,9 +14,10 @@ export async function gameFor(ride, gameDir = 'site/v3/game') {
   if (s.worldId !== data.worldId) throw new Error(`the ride was on streets ${s.worldId}, this copy has ${data.worldId}`);
   if (s.weatherId !== 'none') { const b = await read(new URL(night.NIGHT.file, base)); if (night.weatherIdOf(b) !== s.weatherId) throw new Error('the ride had another night of weather'); world.setWet(night.wetOf(b)); }
   const mode = F.modes.find((m) => m.meta.id === ride.modeId), q = ride.route, route = q.id ? makeRoute(data.routes.find((r) => r.id === q.id)) : spotRoute(q.x, q.z, q.h);
-  if (ride.city) return { F, game: createCitySession({ F, data, world, minute: s.todStartMin, density: s.density, seed: s.seed, weatherId: s.weatherId, epochMs: s.epochMs }).start({ mode, route }) };
+  if (ride.city) return { F, game: createCitySession({ F, data, world, minute: s.todStartMin, density: s.density, seed: s.seed, weatherId: s.weatherId, epochMs: s.epochMs, crowd: ride.start?.crowd ? 1 : 0 }).start({ mode, route }) };
   const parts = { world, graph: data.graph, session: s, net: createLoopback(), createBody: F.createBody, createScore: F.createScore };
   parts.traffic = F.createTraffic({ graph: data.graph, session: s, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session: s, world, traffic: parts.traffic, routes: data.routes });
+  if (ride.start?.crowd) parts.crowd = (await use('npc/crowd.js')).createCrowd({ graph: data.graph, session: s, world, traffic: parts.traffic }); // its size is in the ride
   return { F, game: createGame({ parts, mode, route }) };
 }
 

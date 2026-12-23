@@ -12,6 +12,9 @@ Sites: `https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/` (public) and 
 - **Beta channel (`?beta=1` / `?beta=1&feat=<switch>`):** Changes the user has already approved for development may be merged to `v3-dev` and deployed to beta.
 - **Public channel (`/v3/` or `main`):** Anything that changes the public page, `PROMOTED` live settings, or `main` requires the user's explicit go-ahead in chat. Subagent reports are not approval.
 
+## Releases of the live page
+Follow [`docs/runbooks/RELEASE.md`](../../../docs/runbooks/RELEASE.md): `python tools/release.py prepare`, then `publish` after the user's own go, `undo` to take it back. The game has no beta switch: merging it into `v3-dev` puts it on the public page.
+
 ## 1. Local Preview & Verification
 1. For tracked tasks, run the full gate: `mytaskflow verify <id>`.
 2. Standalone checks:

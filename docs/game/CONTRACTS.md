@@ -27,9 +27,10 @@ site/v3/game/open/           street.js me.js: the open world's screens, prompts,
 site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
-site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js city.js
+site/v3/game/net/            protocol.js client.js online.js switch.js server.js sync.js night.js loopback.js city.js
 site/v3/game/data/           generated data, written by tools/game/
-server/relay/                relay.mjs room.mjs validate.mjs world.mjs bots.mjs install.sh README.md
+server/relay/                relay.mjs room.mjs city.mjs world.mjs check.mjs validate.mjs bots.mjs install.sh README.md
+server/cloud/                relay.mjs check.mjs parts.mjs files.mjs relay.jsonc check.jsonc README.md
 tools/game/                  data builders (Python or Node)
 tests_js/game/               node --test files, one per package
 ```
@@ -59,7 +60,7 @@ A session is fully described by:
 
 ```js
 { v: 1, seed: u32, epochMs: int,          // tick 0 in wall time
-  weatherId: string,                       // content hash of the pinned weather and wetness files
+  weatherId: string,                       // content hash of the pinned weather and wetness files; 'any' while RULES.weather is off
   todStartMin: int, todRate: number,       // game clock
   density: 0|1|2|3, worldId: string }      // worldId = content hash of the road data
 ```
@@ -136,7 +137,8 @@ One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. N
 
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
-- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. How much of the bottom steers belongs to the board (`BOARD.steer` in `open/me.js`, 30% unless the player moves the slider under Pause): tall is a longboard, easy to steer and slow to pop; short is a street deck, where the same thumb does more. A touch that begins above it, up to 72% of the screen, is a trick or a push. A steering thumb only steers, wherever it goes, with one exception: thrown up past the line and let go at that speed it pops or flips, and a quick stroke down off the screen pushes. Forward is low and back is tall, rolling and sliding alike, and any height in between can be held: tuck, crouch, lean forward, ride, stand; hand down, squat, stand-up. Standing tall does not brake (`thr` down to -0.5); a thumb held right back for 0.4 s, upright and not just out of a slide, does. A flip is the direction of the whole flick (`FLIPS` in `ui/thumb.js`, also the source of the menu's drawings and the HUD's hints). The heights are measured from where the thumb came down, and that middle follows a thumb that goes on past the back but never forward, so a thumb above the line can not end up braking. The stick swings over no faster than the thumb swept, because that is the swing going in. It never sends `thr` above 0.8, which tucks without pushing.
+- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. How much of the bottom steers belongs to the board (`BOARD.steer` in `open/me.js`, 30% unless the player moves the slider under Pause): tall is a longboard, easy to steer and slow to pop; short is a street deck, where the same thumb does more. A touch that begins above it, up to 72% of the screen, is a trick or a push. A steering thumb only steers, wherever it goes, with one exception: thrown up past the line and let go at that speed it pops or flips, and a quick stroke down off the screen pushes. Forward is low and back is tall, rolling and sliding alike, and any height in between can be held: tuck, crouch, lean forward, ride, stand; hand down, squat, stand-up. Standing tall does not brake (`thr` down to -0.5); a thumb held right back for 0.4 s, upright and not just out of a slide, does. A flip is the direction of the whole flick (`FLIPS` in `ui/thumb.js`, also the source of the menu's drawings). The heights are measured from where the thumb came down, and that middle follows a thumb that goes on past the back but never forward, so a thumb above the line can not end up braking. The stick swings over no faster than the thumb swept, because that is the swing going in. It never sends `thr` above 0.8, which tucks without pushing.
+- **Lessons** (`ui/lessons.js`): the one-thumb controls are taught by a path drawn where the thumb should go, with a ball running along it as fast as the thumb should. `LESSONS` lists them in order; Pause, Tricks picks any one. Doing a trick counts toward its lesson whenever it happens; three times learns it. `tests_js/game/lessons.test.mjs` rides every path exactly as drawn, so a change to the gestures or the physics that breaks a lesson fails there. An unasked lesson shows only in the open world, 7 s at a time. Pause, Hints turns off these, the push feet and the HUD's coaching lines. Progress and the switch are kept in `localStorage['deathfog.lessons']`.
 - **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
 - **One thumb, car or bus** (`ui/thumb_drive.js` reads, `ui/drive_ui.js` draws): what a skater on one thumb gets in a car or bus. The bottom drives: a weight that swings home by itself, heavier on a bus. Forward is gas, pushed right up it cruises (and for 1.3 s after lifting) until pulled back; back brakes then reverses; a hard sideways flick drifts. Above: swipe up and hold boosts, down and hold brakes hard, sideways sends `GRAB` (shuts the line bus's doors early; `body.hasDoors` names it on screen). The horn has its own button. Two quick taps on the open area send `JUMP`; this is a secret and stays off the screen.
 - **Stick and buttons** (`ui/touch.js`): cars and buses of players on the two other choices, and skaters who pick it under Pause or with `?controls=buttons`.
@@ -266,6 +268,15 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 - `near(x, z, r, out)` gives indices for `view`, lowest first, hidden ones left out.
 - A skater calls `traffic.occupy(1e6 + i, node)` shortly before each junction and `vacate` after it.
 
+### Skaters on every other street (`npc/crowd.js`)
+
+- `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
+- They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door; elsewhere they rest on the kerb.
+- **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
+- `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
+- `view(i, alpha, out)` is a `body.s` as in `npc.view`, with looks and `move`, `act`, `rise` (docs/game/ANIMATION.md, "On foot"). `near(x, z, r, out)` works as in `npc`.
+- `render/crowd.js` draws them, nearest first within 210 m, and draws fewer while pictures come slowly. That never changes the simulation.
+
 ## 8. Blocking rule
 
 - **Starts by itself** when a player skater is inside a junction, has been under 0.3 m/s for 0.3 s, and a car on one of its arms is within 40 m or 4 s.
@@ -393,6 +404,10 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
 - `game.html?menu=modes` shows the old list of modes, for tests.
 
+### Filming from your board
+
+`modes/follow.js`, run by `roam`. A rolling NPC skater who has stayed within 22 m for about a second is offered (`mode.film.near`). `film.ask()` and `film.stop()` are called by the page, like `board()`. Three in four agree, chosen from the session seed. Framing is `modes/shot.js`, shared with the film car, and needs no input. Real players will be asked by direct relay messages (`ask(target)`, `answer(to, yes)`, `end(target)`), kept out of simulation state; not built.
+
 ### The way down a run
 
 One system marks every run; nothing is placed by hand, so a new run in `routes.json` is marked too.
@@ -431,7 +446,7 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
 - **Streets** come from one source, the graph in `game/data/roads.bin`, whose surface is the one you ride on. `loadStreets` (`game/world/roads.js`) reads it once for everybody.
   - `city/streets.js` draws the whole city from the first picture, in one mesh: true width, but never thinner than a few pixels. `game/render/roads.js` builds 500 m tiles with kerbs, paint and sidewalks near the focus, below about 1500 m, and tells it (`setTile`), so a tile is only ever drawn by one of them. Add no other street layer.
-  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. Close up it fades into asphalt.
+  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. "Street weather" in Layers turns the colours off (`setPlain`, kept in `df-street-weather`): every street is then that grey, near and far, through the one `uPlain` value both street shaders read. Close up it fades into asphalt.
   - The runs are one strip inside their street. Runs that share a street lie side by side in it, in the order of `routes.json`; a chosen run takes the whole strip. The strips fade out between 350 and 80 m.
   - `ribbons.js`, `ribbons2.js` and `roadnet.js` are no longer used by the page. The files `data/ribbons.bin` and `live/ribbons_city.bin` still say which column of the weather files belongs to which place (`wetCol`), so the live job keeps writing them.
 - Lamps, trees and parked cars are built around the point you look at, like the detailed streets.

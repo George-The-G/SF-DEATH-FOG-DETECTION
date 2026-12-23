@@ -9,7 +9,7 @@ import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { PROTO, FRAME, POSE_BYTES, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
-import { makeParts } from './world.mjs';
+import { makeParts } from './city.mjs';
 
 export const LIMIT = Object.freeze({
   players: 60, near: 20, farEvery: 5,          // the nearest 20 come at 10 Hz, the rest every 5th pose (2 Hz)

@@ -1,0 +1,54 @@
+/* Every path a lesson draws is ridden here exactly as drawn, and has to do the trick it teaches. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LESSONS, pathOf, along, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { createThumb, THUMB } from '../../site/v3/game/ui/thumb.js';
+import { createBody } from '../../site/v3/game/sim/rider.js';
+
+const G = 0.06;
+const plane = { minute: 0, surface(x, z, hx, hz, o) { const l = Math.sqrt(1 + G * G), f = hx < 0 ? -1 : 1; return Object.assign(o, { y: 100 - G * x, nx: G / l, ny: 1 / l, nz: 0, onRoad: true, edge: 0, s: x, lat: z * f, halfW: 500, tx: f, tz: 0, grade: -G * f, node: -1, wet: 0 }); }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = 0; o.nz = 0; o.hits = 0; o.wedged = false; return o; }, nearestRoad: () => null };
+const LONG = 0.3;
+export function place(W, H, share, held = null) { // as in ui/thumb_ui.js
+  const top = H - Math.max(H * share, 84), tall = share / LONG;
+  return { W, H, top, home: [W / 2, (top + H) / 2 + 6], held, busy: false, reach: THUMB.reach * (0.5 + 0.5 * tall), rise: Math.max(THUMB.rise * tall, THUMB.riseMin), tall };
+}
+/* the lessons this path did, and whether the skater fell */
+export function ride(q, deck, stance, speed, slow = 1) {
+  const b = createBody(plane), c = createThumb(), p = createProgress(), did = new Set(); let fell = false; b.s.stance = stance; b.place(0, 0, 0, speed); b.s.stance = stance; c.stance = stance; c.size(deck.W, deck.H, deck.top, deck.tall);
+  const { pts, end } = pathOf(q, deck, stance), over = end * slow, hold = q.hold || 0; let down = true, t = 1000; c.down(1, pts[0][0], pts[0][1], t);
+  for (let ms = 0; ms < over + hold + 2500; ms += 1000 / 60) {
+    t = 1000 + ms; if (down) { const [x, y] = along(pts, ms / slow); if (ms < over + 17) c.move(1, x, y, t); if (ms >= over + hold) { c.up(1, t); down = false; } }
+    c.feel(b.s.state === 1); b.step(c.read(t), { tick: 0 }, (type, a) => { if (type === 'bail') fell = true; const l = p.event(type, a); if (l) did.add(l.id); }); const l = p.watch(b.s); if (l) did.add(l.id);
+  }
+  return { did: [...did], fell };
+}
+
+test('every drawn path does its trick, for both stances, on tall and short decks, large and small phones', () => {
+  const bad = [];
+  for (const q of LESSONS) for (const stance of [1, -1]) for (const [W, H] of [[390, 844], [320, 568], [844, 390]]) for (const share of [0.12, 0.3, 0.4]) for (const v of [q.min + 0.5, q.min + 5]) {
+    const r = ride(q, place(W, H, share), stance, v); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('a small slow thumb may be a little off and a fifth slower or quicker', () => {
+  const bad = []; for (const q of LESSONS) for (const slow of [0.85, 1.2]) { const r = ride(q, place(390, 844, 0.3), 1, q.min + 2, slow); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${slow}: ${r.did}`); }
+  assert.deepEqual(bad, []);
+});
+test('paths stay on the screen and begin where their swipe is read', () => {
+  for (const q of LESSONS) for (const [W, H] of [[390, 844], [320, 568], [844, 390]]) for (const share of [0.12, 0.3, 0.4]) {
+    const deck = place(W, H, share), { pts } = pathOf(q, deck, 1), on = pts[0][1] >= deck.top; assert.equal(on, q.at === 'deck', `${q.id} ${W}x${H} ${share}`);
+    for (const [x, y] of pts) assert.ok(x > 8 && x < W - 8 && y > H * 0.28 && y < H + 1, `${q.id} ${W}x${H} ${share}: ${x},${y}`);
+  }
+});
+test('lessons come in order, one can be picked, and what is learned is kept', () => {
+  const m = {}, storage = { getItem: (k) => m[k] ?? null, setItem: (k, v) => { m[k] = v; } }; let p = createProgress(storage);
+  assert.equal(p.now.id, 'push'); p.did('kickflip'); assert.equal(p.now.id, 'push', 'any trick counts, the order stays');
+  p.did('push'); p.did('push'); assert.equal(p.did('push').id, 'push'); assert.equal(p.did('push'), null, 'learned once'); assert.equal(p.now.id, 'steer');
+  p.pick('kickflip'); p = createProgress(storage); assert.equal(p.now.id, 'kickflip', 'kept'); assert.equal(p.count(p.now), 1);
+  p.did('kickflip'); assert.equal(p.did('kickflip').id, 'kickflip'); assert.equal(p.now.id, 'steer', 'then on with the order');
+  p.pick('push'); assert.equal(p.did('push'), null); p.did('push'); assert.equal(p.did('push').id, 'push', 'a learned one can be practised again'); assert.ok(p.done(p.now) === false);
+  p.setHints(false); assert.equal(createProgress(storage).hints, false);
+  m['deathfog.lessons'] = '{"n":7,"pick":"x"}'; assert.equal(createProgress(storage).now.id, 'push'); m['deathfog.lessons'] = 'oops'; assert.equal(createProgress(storage).now.id, 'push');
+  assert.equal(createProgress(null).hints, true);
+});

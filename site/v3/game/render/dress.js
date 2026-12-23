@@ -28,7 +28,8 @@ export function dressEdge(world, e) {
       point(s, side * (half + CAR_OUT), p); // up on the sidewalk, as on many a steep San Francisco block
       // not through a wall either: try the middle and near both bumpers
       const walled = world.collide && [-1.6, 0, 1.6].some((d) => world.collide(p.x + p.tx * d, p.z + p.tz * d, 1.0, hit).hits);
-      if (!walled && own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
+      const bay = world.bays && world.bays.some((b) => (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < b.r * b.r); // a bus stop
+      if (!walled && !bay && own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
     }
     if (g.edgeClass[e] > 1) continue;
     for (let i = 0, s = s0 + 5; s <= s1; s += TREE_GAP, i++) {

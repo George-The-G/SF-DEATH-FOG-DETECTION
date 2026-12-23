@@ -33,9 +33,9 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
     P.look.uMapKey.value.copy(appLight.key).multiplyScalar(appLight.keyI); P.look.uMapKeyDir.value.copy(appLight.dir);
     P.uMap.value = P.uMapGround.value = 1;
     roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, far: host.streets, map: {
-      uniforms: { uMap, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
-      glsl: { head: `${P.glsl}\n${host.ramp}`, mix: `
-  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet > .998 ? vec3(.25, .28, .34) : ramp(vWet * 100.4)) * .93;\n` },
+      uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
+      glsl: { head: `${P.glsl}\nuniform float uPlain;\n${host.ramp}`, mix: `
+  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet > .998 || uPlain > .5 ? vec3(.25, .28, .34) : ramp(vWet * 100.4)) * .93;\n` },
     } });
     await pause(); if (gone) return;
     const map = host.terrain(); if (map) { map.material.dispose(); map.geometry.deleteAttribute('color'); map.material = P.ground; }

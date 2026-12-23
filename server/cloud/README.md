@@ -1,0 +1,55 @@
+# Multiplayer relay on Cloudflare
+
+The relay of [server/relay](../relay/README.md) on Cloudflare's free plan, as two Workers. The rules of a session are the same file, `server/relay/room.mjs`.
+
+| Worker | Does | Public address |
+|---|---|---|
+| `deathfog-relay` | Durable Object `Room`: the one open session | `deathfog-relay.<account>.workers.dev`, with `/relay` for players and `/status` |
+| `deathfog-check` | Durable Object `Checker`: replays finished runs | none |
+
+They are two Workers because objects of one Worker can share a thread and 128 MB of memory. A check takes up to 1.7 s, and the session would stand still for it. Both carry 8 MB of map files, copied from `site/v3` by `files.mjs`. Nothing is stored about players.
+
+## Run it on your own machine
+
+```bash
+cd server/cloud
+npm ci --ignore-scripts && npx wrangler dev -c relay.jsonc -c check.jsonc --port 8930
+node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in another terminal, after npm ci in server/relay
+```
+
+## Put it on Cloudflare, and take it away
+
+`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the secret `CLOUDFLARE_API_TOKEN` in the GitHub environment `cloudflare`, which only `v3-dev` and the side branch may use. Do not make it a repository secret: a workflow on any branch could read that, so the run stops when it finds one there. It is a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account and without the zone policy. George saves it himself; it never goes into a chat or a file.
+
+`publish.json` names the one branch that may publish. Changing it needs George's yes, like every merge into these branches.
+
+| `branch` | What happens |
+|---|---|
+| `""` | Every run only reads the account and shows what it would create |
+| `claude/project-thread-3tee9c` | The side branch publishes: for the first test under load, while no page has the address |
+| `v3-dev` | A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
+
+- `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of the two names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
+- The log is public. It shows no token, account name, account number or email address, and of wrangler's errors only the error lines.
+- The server is ready a few minutes before the page. Until a phone has the new page, the new server may refuse it, and its player rides on alone.
+- If publishing fails, the page still goes live. Press **Re-run jobs** once the cause is fixed, and only on the newest run: an older one would publish its older server.
+
+After the first publishing, put the address from the log into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
+
+To remove everything, delete `deathfog-relay` and then `deathfog-check` in the Cloudflare dashboard under Workers, after emptying the address and `publish.json`.
+
+## What the free plan allows
+
+Looked up on 2026-12-23 in Cloudflare's [pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [limits](https://developers.cloudflare.com/workers/platform/limits/). Over a daily limit, calls fail until midnight UTC; nothing is charged.
+
+| Limit | Use |
+|---|---|
+| 100,000 requests a day; 20 received messages count as one | A player sends about 11 messages a second with others near and 3 when alone, so 50 player-hours a day together, or about 190 alone |
+| 13,000 GB-s a day, 0.125 for each second an object is awake | About 29 hours a day of one object. The room sleeps when everyone has left for a minute |
+| 128 MB of memory | See below |
+
+## Measured
+
+2026-12-23, in Cloudflare's own runtime on a cloud container (`wrangler dev`), not on Cloudflare. 20 scripted players on hill runs at Low traffic: the session held 65 MB after a clean-up and 100 MB at most in between. The checker held 72 MB, at most 99. Both together used about a tenth of one core. All 13 finished runs were confirmed. The local runtime does not enforce the 128 MB limit, so the first test on Cloudflare must watch it.
+
+A Worker cannot see how much waits on a slow connection. Instead, whoever has been silent for 3 seconds gets no poses until they speak again. One connection may send 15 messages a second on average and about 600 kB at once; past that it is dropped.

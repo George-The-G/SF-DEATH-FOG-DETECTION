@@ -96,7 +96,7 @@ sha="SHA_$arch"; curl -fsSL --retry 3 -o "$work/node.tgz" "https://nodejs.org/di
 echo "${!sha}  $work/node.tgz" | sha256sum -c --quiet - || { echo "The download does not match its checksum. Nothing was changed." >&2; exit 1; }
 mkdir "$work/get" "$work/app" "$work/app/bin"; tar -xzf "$work/node.tgz" -C "$work/get" --strip-components=1 --no-same-owner; rm "$work/node.tgz"
 cp "$work/get/bin/node" "$work/app/bin/node"; cp "$work/get/LICENSE" "$work/app/bin/LICENSE.node"; node="$work/app/bin/node"; "$node" -v >/dev/null
-mkdir -p "$work/app/server/relay" "$work/app/site"; cp "$here"/{relay,room,validate,world}.mjs "$here"/package.json "$here"/package-lock.json "$work/app/server/relay/"
+mkdir -p "$work/app/server/relay" "$work/app/site"; cp "$here"/{relay,room,validate,check,world,city}.mjs "$here"/package.json "$here"/package-lock.json "$work/app/server/relay/"
 "$node" "$repo/tools/game/publish/build.mjs" "$work/app/site/v3" >/dev/null; mv "$work/app/site/v3/index.html" "$work/app/site/v3/game.html"
 (cd "$work/app/server/relay" && PATH="$work/get/bin:$PATH" npm_config_cache="$work/npm" npm_config_update_notifier=false NODE_DISABLE_COMPILE_CACHE=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null)
 rm -rf "$work/get" "$work/npm"

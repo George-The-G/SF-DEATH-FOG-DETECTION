@@ -1,11 +1,9 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
 import { formatTime } from './menu.js';
-import { FLIPS } from './thumb.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
-const GOOD = 100, LEARNED = 'deathfog.drifted', POPPED = 'deathfog.popped', FLIPPED = 'deathfog.flips';
-const TIP = { every: 45000, show: 7000 }; // ms between two hints about a flip not landed yet, and how long one stays
+const GOOD = 100, LEARNED = 'deathfog.drifted', POPPED = 'deathfog.popped';
 /** True when this event is a skater's first real drift. A drift in a bus or the film car teaches nothing. */
 export const passesLesson = (kind, type, id, points) => (kind || 'skater') === 'skater' && type === 'trick' && DRIFT_IDS.has(id) && points >= GOOD;
 
@@ -24,9 +22,9 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   const n = { prog: q('.df-progress i'), pbar: q('.df-progress'), speed: q('.df-speed b'), time: q('.df-time'), boost: q('.df-boost'), bfill: q('.df-boost i'),
     score: q('.df-score b'), combo: q('.df-combo'), trick: q('.df-trick'), goal: q('.df-goal'), cue: q('.df-cue'), toast: q('.df-toast'), wrong: q('.df-wrong'), coach: q('.df-coach'), drift: q('.df-drift'), dpts: q('.df-drift b'), dang: q('.df-drift span'), charge: q('.df-charge i') };
   const cache = new Map();
-  let toastTimer = 0, praiseTimer = 0, praising = false, learned = false, popped = false, tipAt = 0, tip = null; const flipped = new Set();
+  let toastTimer = 0, praiseTimer = 0, praising = false, learned = false, popped = false;
   const win = doc.defaultView;
-  try { learned = win.localStorage.getItem(LEARNED) === '1'; popped = win.localStorage.getItem(POPPED) === '1'; for (const id of JSON.parse(win.localStorage.getItem(FLIPPED) || '[]')) flipped.add(id); } catch { /* blocked */ }
+  try { learned = win.localStorage.getItem(LEARNED) === '1'; popped = win.localStorage.getItem(POPPED) === '1'; } catch { /* blocked */ }
   const oneThumb = () => !!doc.querySelector('.df-touch:is(.thumb, .sticks):not([hidden])'), twoSticks = () => !!doc.querySelector('.df-touch.sticks:not([hidden])'); // both read gestures, so there are no buttons to name
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
@@ -35,26 +33,20 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     return 'Space';
   };
   /* until the first good drift, say how to do one */
-  /* a flip not landed yet, now and then while rolling along: they are all easy, once you know the swipe */
-  const flipTip = (s) => {
-    const now = win.performance.now(), left = FLIPS.filter((q) => !flipped.has(q.id)); if (!tipAt) tipAt = now - TIP.every + 8000;
-    if (!left.length || s.drift || (s.speed || 0) < 3) return null;
-    if (now - tipAt > TIP.every) { tipAt = now; tip = left[0]; } return tip && !flipped.has(tip.id) && now - tipAt < TIP.show ? `${tip.name}: above the line, swipe ${tip.say[api.stance < 0 ? 1 : 0]}, let go` : null;
-  };
   const coach = (s) => {
     if (praising) return;
-    const thumb = oneThumb(), off = (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
-    const more = off && thumb && !twoSticks() && (doc.body.dataset.dfKind || 'skater') === 'skater' && !s.riding ? flipTip(s) : null; if (more) { n.coach.hidden = false; set(n.coach, more); return; }
+    const thumb = oneThumb(), off = !api.hints || (thumb && !twoSticks()) || (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
     n.coach.hidden = off;
     if (off) return;
-    if (thumb) { set(n.coach, (s.speed || 0) < 3 ? (twoSticks() ? 'Tap Push to get going' : 'Swipe down at the side to push') : learned ? 'Above the line: swipe up to ollie, flick to a side to flip' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : twoSticks() ? 'Flick the right stick to a side to slide' : 'Swipe fast to a side to slide'); return; }
+    if (thumb) { set(n.coach, (s.speed || 0) < 3 ? 'Tap Push to get going' : learned ? 'Flick the right stick up to ollie, and to a side to flip' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : 'Flick the right stick to a side to slide'); return; }
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
   };
   const praise = () => {
-    learned = praising = true;
+    learned = true;
     try { win.localStorage.setItem(LEARNED, '1'); } catch { /* blocked */ }
-    n.coach.hidden = false; set(n.coach, 'Nice drift! Link another to multiply');
+    if (!api.hints || (oneThumb() && !twoSticks())) return; // one thumb has its own lessons
+    praising = true; n.coach.hidden = false; set(n.coach, 'Nice drift! Link another to multiply');
     praiseTimer = setTimeout(() => { praising = false; n.coach.hidden = true; }, 3500);
   };
   const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
@@ -65,7 +57,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   };
 
   const api = {
-    stance: 1, // the rider's, for the way a flip goes
+    hints: true, // say how to push, drift and pop until it has been done; one thumb is shown instead (lessons.js)
     update(s = {}) {
       coach(s);
       set(n.speed, String(Math.round((s.speed || 0) * MPH)));
@@ -94,7 +86,6 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     toast,
     /* type is an EV name from core/const.js */
     event(type, a, b) {
-      if (type === 'trick' && FLIPS.some((q) => q.id === a) && !flipped.has(a) && (doc.body.dataset.dfKind || 'skater') === 'skater') { flipped.add(a); try { win.localStorage.setItem(FLIPPED, JSON.stringify([...flipped])); } catch { /* blocked */ } }
       const pts = (v) => Math.round(v).toLocaleString('en-US');
       if (!popped && type === 'trick' && (doc.body.dataset.dfKind || 'skater') === 'skater' && a < 30) { popped = true; try { win.localStorage.setItem(POPPED, '1'); } catch { /* blocked */ } }
       if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
