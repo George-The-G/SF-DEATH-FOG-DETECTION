@@ -219,6 +219,11 @@ const BLD_VS = `${HEAD}
     #include <fog_vertex>
   }`;
 
+/* Blocks of the building data that stand where a modelled landmark does (city/landmarks.js, which turns this on): Sutro Tower above its
+   base, and the Pyramid. [x, z, radius, lowest height cut, only buildings taller than], map metres; the last spares low neighbours. */
+export const LANDMARK_CUTS = [[8099, -7299, 45, 265, 0], [12488, -11774, 50, -10, 30]];
+export const landmarkClear = { value: 0 };
+
 const BLD_FS = `#include <common>
   #include <fog_pars_fragment>
   uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uLit, uDetail;
@@ -232,7 +237,11 @@ const BLD_FS = `#include <common>
   #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  uniform float uClear;
   void main(){
+    #ifdef HOSTED
+    if (uClear > .5 && (${LANDMARK_CUTS.map(([x, z, r, y, tall]) => `distance(vW.xz, vec2(${x}., ${z}.)) < ${r}. && vW.y > ${(y * VIEW_EX).toFixed(1)} && vTop > ${tall}.`).join(' || ')})) discard;
+    #endif
     float seed = floor(vSeed * 1000. + .5) / 1000.; // exact per building: interpolation noise in it would speckle lit windows
     float camD = distance(vW, cameraPosition);
     if (camD < 7. && h12(gl_FragCoord.xy) > smoothstep(2.5, 7., camD)) discard; // a wall between the camera and the rider fades out
@@ -433,6 +442,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
     uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
   const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do

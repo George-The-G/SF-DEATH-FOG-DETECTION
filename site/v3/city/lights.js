@@ -3,8 +3,12 @@
    Render only, and nothing is loaded for it: the caller hands over the graph it already has. */
 import { VIEW_EX } from '../game/render/scale.js';
 import { lampPosts } from '../game/render/city.js';
+import { create as createLandmarks } from './landmarks.js';
 
 const LAMP_H = 7.5;            // m above the street
+/* How far the city's lights and lit streets show through thin fog seen from high up at night, 0..1. The one setting for it: fog2.js reads
+   what is put on the scene from it. It is only set while Street life is on, so the weather map reads as it always has. */
+export const GLOW_THROUGH_FOG = 0.85;
 const NEAR = 220, FAR = 520;   // m from the camera: unseen nearer than NEAR (the real lamps are there), full beyond FAR
 
 /** x, y, z (scene units) and a fixed random rank 0..1 for every post. The rank says which dots go first when they would crowd. */
@@ -55,12 +59,16 @@ export function create({ THREE, scene, graph, world = null }) {
     mat.uniforms.uK.value = Math.max(1, renderer.getPixelRatio());
   };
   scene.add(mesh);
+  const landmarks = createLandmarks({ THREE, scene });
   return {
     count: n,
     /** cameraHeight: metres above the ground. night: 0 (day) to 1. */
     update(cameraHeight, night = 1) {
       mat.uniforms.uNight.value = night; mesh.visible = night > 0.01 && cameraHeight > 40;
+      landmarks.update(night, cameraHeight < 9e4);
+      // cameraHeight 1e5 is city/oneworld.js saying Street life is off
+      scene.userData.fogGlow = cameraHeight < 9e4 ? GLOW_THROUGH_FOG * night * Math.min(1, Math.max(0, (cameraHeight - 250) / 900)) : 0;
     },
-    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+    dispose() { landmarks.dispose(); scene.userData.fogGlow = 0; scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
 }
