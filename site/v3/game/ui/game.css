@@ -5,7 +5,7 @@
 .df-menu[hidden], .df-hud[hidden], .df-touch[hidden], .df-touch [hidden], .df-hud [hidden], .df-way[hidden], .df-ask[hidden] { display: none !important; }
 
 /* ---------- menus */
-.df-menu { position: fixed; inset: 0; z-index: 30; display: flex; overflow: auto; overscroll-behavior: contain; padding: max(16px, env(safe-area-inset-top, 0px)) var(--ui-edge) max(16px, env(safe-area-inset-bottom, 0px)); background: rgba(var(--ui-deep), .88); scroll-padding-bottom: 130px; }
+.df-menu { position: fixed; inset: 0; z-index: 30; display: flex; overflow: auto; overscroll-behavior: contain; padding: max(16px, env(safe-area-inset-top, 0px)) max(var(--ui-edge), env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(var(--ui-edge), env(safe-area-inset-left, 0px)); background: rgba(var(--ui-deep), .94); scroll-padding-bottom: 130px; }
 .df-panel { margin: auto; width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; }
 .df-logo { margin: 0; font-size: clamp(44px, 14vw, 68px); line-height: .95; font-weight: 500; }
 .df-tag { margin: 0; color: var(--ui-soft); font-size: var(--ui-t3); }
@@ -23,16 +23,29 @@
 .df-btn { padding: 10px 14px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; box-shadow: var(--ui-ring); }
 .df-btn.primary { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); font-size: var(--ui-t4); } /* the main choice is the one solid button */
 .df-btn.primary:active { opacity: .8; }
-.df-menu .df-wheels { display: grid; grid-template-columns: 104px 48px 1fr 40px; } /* the sliders line up */
-.df-btn.ghost { min-height: var(--ui-tap); padding: 8px 0; box-shadow: none; font-weight: 500; }
+.df-btn.ghost { padding: 8px 10px; }
 .df-btn:active, .df-card:active { background: var(--ui-hush); }
 .df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
-.df-row { display: flex; gap: 24px; }
+.df-row, .df-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.df-acts .primary, .df-acts > :last-child:nth-child(even), .df-row > :last-child:nth-child(odd) { grid-column: 1 / -1; } /* the main one, and whatever is left over, take a row */
+.df-tune { padding: 4px 0; }
+.df-tune:empty { display: none; }
+.df-menu .df-wheels { display: grid; grid-template-columns: 104px 48px 1fr 40px; } /* the sliders line up */
+.df-wheels span { font-size: var(--ui-t3); font-weight: 600; }
 .df-wheels { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .df-wheels input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--ui-ink); }
+/* drawn here, so it looks the same on an iPhone: a line and a round handle */
+.df-wheels input { -webkit-appearance: none; appearance: none; background: none; cursor: pointer; }
+.df-wheels input::-webkit-slider-runnable-track { height: 3px; background: rgba(255, 255, 255, .6); }
+.df-wheels input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11.5px; border: 0; border-radius: 50%; background: var(--ui-ink); }
+.df-wheels input::-moz-range-track { height: 3px; background: rgba(255, 255, 255, .6); }
+.df-wheels input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--ui-ink); }
 .df-wheels small { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-help { color: var(--ui-soft); font-size: var(--ui-t2); }
-.df-help summary { cursor: pointer; padding: 10px 0; }
+.df-help summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 14px; border-radius: var(--ui-round); box-shadow: var(--ui-ring); color: var(--ui-ink); font-size: var(--ui-t3); font-weight: 600; list-style: none; cursor: pointer; }
+.df-help summary::-webkit-details-marker { display: none; }
+.df-help summary::after { content: ""; width: 8px; height: 8px; margin: -5px 3px 0; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.df-help[open] summary::after { margin-top: 5px; transform: rotate(-135deg); }
 .df-help table { width: 100%; border-collapse: collapse; text-align: left; }
 .df-help th, .df-help td { padding: 4px 4px 4px 0; border-bottom: 1px solid var(--ui-hush); font-weight: 400; }
 .df-help td { color: var(--ui-ink); }
@@ -159,7 +172,7 @@ body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-
 body:has(.df-done:not([hidden])) .df-way:not(.df-done) { visibility: hidden; }
 
 /* a menu covers the run display and the touch controls */
-body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn) { visibility: hidden; }
+body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back) { visibility: hidden; }
 
 /* upright phones: speed and pause take the top corners, so the goal gets a full-width row below them */
 @media (max-width: 560px) and (min-height: 461px) {
@@ -195,6 +208,10 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-t
   .df-panel h2 { margin: 0; }
   .df-blurb { display: block; }
   .df-foot { flex-direction: row; }
+  .df-acts, .df-row { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 1fr; }
+  .df-acts > *, .df-row > * { grid-column: auto !important; }
+  .df-tune { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+  .df-help summary { min-height: var(--ui-tap); }
   .df-foot .df-btn { flex: 1; }
   .df-btn { padding: 8px; min-height: var(--ui-tap); }
 }

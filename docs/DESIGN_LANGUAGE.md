@@ -66,6 +66,7 @@ This is the weak side of the style, so it has fixed rules:
 - **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
 - **Outlined button:** `--ui-ring`. The other choices, only inside panels.
 - **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these.
+- **Slider:** a thin line with a round white handle; its name and both ends in words on the same row.
 - **Toggle:** outlined when off, filled white when on. Only in settings.
 - **Row:** name, second line, a 3 px data line, a figure. The chosen row's name is underlined.
 - **Pin:** a word on a coloured line. Its touch area is larger than the word. Pins that would cover each other become one with a count ("Ride +2") and all their colours in its line, and tapping it lists them (`city/cluster.js`). On the street, names are set above each other and read through trees, houses and fog. A marker never disappears because another is near.
