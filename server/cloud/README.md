@@ -34,7 +34,7 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 - The server is ready a few minutes before the page. Until a phone has the new page, the new server may refuse it, and its player rides on alone.
 - If publishing fails, the page still goes live. Press **Re-run jobs** once the cause is fixed, and only on the newest run: an older one would publish its older server.
 
-After the first publishing, put the address from the log into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
+The address from the log stands in `site/v3/game/net/server.js`. It shows the "Online" switch under Pause; an empty one hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect, and `PAGES` in `server.js` the hosts whose pages show the switch. Keep the two alike.
 
 To remove everything, delete `deathfog-relay` and then `deathfog-check` in the Cloudflare dashboard under Workers, after emptying the address and `publish.json`.
 
