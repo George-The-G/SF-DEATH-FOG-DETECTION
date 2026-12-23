@@ -187,7 +187,7 @@ function cityHost() {
 }
 const lifePref = (v) => { try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
 function cityView() {
-  if (!GROUND || QP.get('street') === '0') return Promise.resolve(null);
+  if (!GROUND || !UI2 || QP.get('street') === '0') return Promise.resolve(null); // the old look (?ui=1) has no place for its controls
   return clBusy || (clBusy = import('./city/join.js').then((m) => m.createCityView(cityHost(), { show: lifePref() })).then((c) => { CL = c; c.setOn(lifePref()); return c.awake; }).catch((e) => { console.error(e); clBusy = null; toast('Part of the city could not load. Check the connection and reload.'); }));
 }
 function streetLife() { // the Skaters button: what moves in the city, shown or hidden. Before the city is awake the choice waits for it

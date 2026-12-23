@@ -8,8 +8,9 @@ const SEA = 0.6;                         // below this it is water (m)
 
 /** read(path) -> ArrayBuffer. Resolves to { terrain, at(x, z), files }: true metres; files = path -> buffer, so that nobody fetches them again. */
 export async function loadGround(read) {
-  const names = [CITY, ...FINE], got = await Promise.all(names.map((n) => read(n))), [city, ...fine] = got.map(parseTerrain), terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
-  return { terrain, at: (x, z) => { const y = terrain.at(x, z); return y === y ? y : 0; }, files: new Map(names.map((n, i) => [n, got[i]])) };
+  const names = [CITY, ...FINE], got = await Promise.all(names.map((n) => (n === CITY ? read(n) : read(n).catch((e) => { console.warn(e); return null; })))); // without a finer one the city's own ground does
+  const [city, ...rest] = got.map((b) => b && parseTerrain(b)), fine = rest.filter(Boolean), terrain = fine.length ? patchwork(city, fine) : makeTerrain(city); terrain.city = city;
+  return { terrain, at: (x, z) => { const y = terrain.at(x, z); return y === y ? y : 0; }, files: new Map(names.map((n, i) => [n, got[i]]).filter((f) => f[1])) };
 }
 
 const TUNNEL = 2, CLEAR = 0.3;           // graph.edgeFlags bit; how far below the pavement the drawn ground stays (m)
