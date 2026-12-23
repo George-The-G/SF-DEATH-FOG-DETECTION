@@ -11,6 +11,7 @@ import urllib.request
 
 import numpy as np
 from pyproj import Transformer
+from scipy import ndimage as nd
 
 from common import RAW, X0, Y0, footprints
 from fetch import BASE, get, node_box
@@ -21,9 +22,11 @@ KEEP_FREE = 40e9  # bytes of disk that are never used
 
 
 def squares():
-    """Squares of the city that hold buildings: (i, j), south-west corner at i * 500, j * 500 in site metres."""
+    """Squares of the city, (i, j) with the south-west corner at i * 500, j * 500 in site metres: those with buildings, and the parks and shores between them."""
     f = footprints((-1e6, -1e6, 1e6, 1e6))
-    return sorted({(int(b["ring"][:, 0].mean() // SQ), int(b["ring"][:, 1].mean() // SQ)) for b in f})
+    has = {(int(b["ring"][:, 0].mean() // SQ), int(b["ring"][:, 1].mean() // SQ)) for b in f}
+    m = np.zeros((60, 60), bool); m[tuple(np.array([q for q in has if min(q) >= -5]).T + 10)] = True
+    return sorted(has | {(int(i) - 10, int(j) - 10) for i, j in np.argwhere(nd.binary_fill_holes(nd.binary_closing(m, iterations=2)))})
 
 
 def plan(maxdepth, pad=40):

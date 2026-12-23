@@ -50,7 +50,7 @@ def points(box):
         points.tf = Transformer.from_crs(32610, 3857, always_xy=True); points.back = Transformer.from_crs(3857, 32610, always_xy=True)
     c = np.array([points.tf.transform(X0 + x, Y0 + y) for x in (box[0], box[2]) for y in (box[1], box[3])]); lo, hi = c.min(0), c.max(0)
     b = points.boxes; hit = np.where((b[:, 2] >= lo[0]) & (b[:, 0] <= hi[0]) & (b[:, 3] >= lo[1]) & (b[:, 1] <= hi[1]))[0]
-    X, A = [], []
+    X, A = [np.zeros((0, 3), "f4")], [np.zeros((0, 3), "u1")]
     for k in hit:
         f = STORE / f"{points.nodes[k]}.laz"
         if not f.exists():
@@ -90,7 +90,7 @@ def score(raw, fp, g):
     """How well the buildings match cells where a point was measured, leaves left out."""
     box, C = g["box"], .5; gnd, leaf = g["gnd"][::2, ::2], g["leaf"][::2, ::2]
     h = np.maximum(g["solid"][::2, ::2], gnd); T = at_price(raw, PRICE); P = pieces(T)
-    if not len(T): return {"buildings": 0}
+    if not len(T): return {"buildings": 0, "pieces": 0, "bytes": 0, "cells": 0, "good": 0, "bad_3m": 0, "empty": 0}
     z = paint(P, gnd, box, C) if len(P) else gnd; a = (np.arange(len(gnd)) + .5) * C; ins = np.zeros(gnd.shape, bool); empty = 0; has = set(P[:, 9].astype(int)) if len(P) else set()
     for t in T:
         r = fp[t["id"]]["ring"]; empty += t["id"] not in has
@@ -104,14 +104,18 @@ def work(job):
     """One square: points, rasters, buildings, trees, score."""
     name, box, out, stamp = job; t0 = time.time()
     fp = {b["id"]: b for b in footprints(box)}
-    if not fp: return name, None
-    lo = np.minimum(np.min([b["ring"].min(0) for b in fp.values()], 0), box[:2]) - 5; hi = np.maximum(np.max([b["ring"].max(0) for b in fp.values()], 0), box[2:]) + 5
+    ends = np.concatenate([np.array([box[:2], box[2:]]), *(b["ring"] for b in fp.values())]); lo, hi = ends.min(0) - 5, ends.max(0) + 5
     side = float(np.ceil((hi - lo).max())); lo = np.floor(lo); wide = np.array([lo[0], lo[1], lo[0] + side, lo[1] + side])
-    g = grids.make(*points(wide), wide); g["cell"] = float(g["cell"]); fit.one.g = g
+    p = points(wide)
+    if (p[1][:, 0] == 2).sum() < 200: return name, None  # open water
+    g = grids.make(*p, wide); g["cell"] = float(g["cell"]); fit.one.g = g
     new = unmapped(g, box); raw = [r for r in map(fit.one, [*fp.values(), *new]) if r]; fp = {**fp, **{b["id"]: b for b in new}}
     T = trees(g); T = T[(T[:, 0] >= box[0]) & (T[:, 0] < box[2]) & (T[:, 1] >= box[1]) & (T[:, 1] < box[3])]
+    C = g["cell"]; i, j = (((box[k] - wide[k] + np.arange(51) * 10.) / C).astype(int).clip(0, len(g["gnd"]) - 1) for k in (0, 1))
+    leafy = nd.uniform_filter(((g["leaf"] > .3) & (g["top"] - g["gnd"] > .3)).astype("f4"), 33); k = [(((box[q] - wide[q] + np.arange(100) * 5. + 2.5) / C).astype(int)).clip(0, len(leafy) - 1) for q in (0, 1)]
     s = {**score(raw, fp, g), "gone": sum("gone" in r for r in raw), "found": len(new), "trees": len(T), "seconds": round(time.time() - t0, 1)}
-    tmp = out / f"{name}.part"; tmp.write_text(json.dumps({"version": stamp, "box": list(map(float, box)), "score": s, "programs": raw, "trees": T.round(1).tolist()}, default=float)); tmp.replace(out / f"{name}.json")
+    tmp = out / f"{name}.part"; tmp.write_text(json.dumps({"version": stamp, "box": list(map(float, box)), "score": s, "programs": raw, "trees": T.round(1).tolist(),
+        "ground": (g["gnd"][np.ix_(i, j)] * 10).round().astype(int).tolist(), "planted": (leafy[np.ix_(k[0], k[1])] > .3).astype(int).tolist()}, default=float)); tmp.replace(out / f"{name}.json")
     return name, s
 
 
@@ -121,7 +125,7 @@ def head(f):
 
 
 def report(rows):
-    rows = [r for r in rows if r.get("cells")]; tot = lambda k: sum(r[k] for r in rows)
+    rows = [r for r in rows if r]; tot = lambda k: sum(r[k] for r in rows)
     print(f"{len(rows)} squares, {tot('buildings'):,} buildings, {tot('trees'):,} trees, {tot('pieces'):,} pieces, {tot('bytes')/1e6:.2f} MB, "
           f"{tot('good')/tot('cells'):.1%} within half a metre, {tot('bad_3m')/tot('cells'):.1%} off by over 3 m, {tot('empty')} buildings without a shape, {tot('found')} found that the map lacks, {tot('gone')} gone")
 

@@ -60,4 +60,5 @@ def main(d, name, out):
     print(name, ways, "streets", len(T), "trees", out.stat().st_size // 1024, "KB")
 
 
-main(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))

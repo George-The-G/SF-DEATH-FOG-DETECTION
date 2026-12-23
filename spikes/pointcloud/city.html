@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cartoon San Francisco</title>
+<meta name="claude:search" content="Interactive 3D map of all of San Francisco as a cartoon city, with every building fitted to laser measurements by program. Move across the city and zoom in; detail streams in nearby. It shows frame rate and download size. A point cloud to game city test.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff6e3,#17233a);--ink:light-dark(#1d2b45,#fff1d6);--on:#d8452e;--line:light-dark(#1d2b4533,#fff1d633)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Nunito",system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+#stage{flex:1;position:relative;min-height:240px;background:#9fd3ea}canvas{display:block;width:100%;height:100%;touch-action:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#1d2b45;font-weight:700}#wait[hidden]{display:none}
+#panel{padding:10px 16px 14px;display:grid;gap:8px;width:100%;max-width:1100px;margin:auto}
+h1{font-size:20px;line-height:1.15;margin:0;font-weight:800}p{margin:0}
+#go{display:flex;gap:6px;overflow-x:auto}#go button{flex:none;min-height:44px;border:2px solid var(--line);border-radius:12px;background:none;color:inherit;font:700 15px/1.1 inherit;font-family:inherit;cursor:pointer;padding:4px 14px}
+#go button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+</head><body>
+<div id="stage"><div id="wait" role="status">Loading San Francisco</div></div>
+<div id="panel"><h1>Cartoon San Francisco</h1><div id="go" role="group" aria-label="Go to"></div><p id="say"></p><p id="speed"></p></div>
+<script type="module">
+import * as THREE from 'three';
+import { MapControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/MapControls.js';
+const $ = (id) => document.getElementById(id), S = 0.5, SQ = 500, SKY = '#a9d8ea';
+let got = 0; // characters received
+const load = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); const t = await r.text(); got += t.length; return JSON.parse(t); };
+const open = async (b) => new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const heights = (u8, ni, nj) => { const d = new Int16Array(u8.buffer), h = new Float32Array(ni * nj); for (let i = 0; i < ni; i++) for (let j = 0, v = 0; j < nj; j++) { v += d[i * nj + j]; h[i * nj + j] = v / 10; } return h; };
+
+/* The building programs, read straight from their bytes (spikes/pointcloud/pack.py). -> one row per roof piece */
+function unpack(buf, count) {
+  const dv = new DataView(buf.buffer); let o = 0; const part = () => { const n = dv.getUint32(o, true), a = buf.subarray(o + 4, o + 4 + n); o += 4 + n; return a; };
+  const reader = (a) => { let i = 0; const v = () => { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r; }; return { v, z: () => { const n = v(); return n & 1 ? -(n + 1) / 2 : n / 2; }, b: () => a[i++], w: () => a[i++] | a[i++] << 8 }; };
+  const head = reader(part()), ops = reader(part()), cuts = reader(part()), hh = part(), rise = reader(part()), nh = hh.length / 2, out = []; let k = 0, px = 0, py = 0;
+  for (let id = 0; id < count; id++) {
+    px += head.z(); py += head.z(); const ang = head.b() * Math.PI / 256, nu = head.v(), nv = head.v(), base = head.w() / 10, c = Math.cos(ang), s = Math.sin(ang);
+    const walk = (a0, a1, b0, b1) => {
+      const t = ops.b();
+      if (t === 8) { const p = a0 + cuts.v(); walk(a0, p, b0, b1); walk(p, a1, b0, b1); return; }
+      if (t === 9) { const p = b0 + cuts.v(); walk(a0, a1, b0, p); walk(a0, a1, p, b1); return; }
+      if (!t) return;
+      const h = (hh[k] | hh[nh + k] << 8) / 10; k++; const r = t > 1 ? rise.z() / 5 : 0, u = (a0 + a1) / 2 * S, v = (b0 + b1) / 2 * S;
+      const at = [px / 4 + u * c - v * s, py / 4 + u * s + v * c, ang, (a1 - a0) * S, (b1 - b0) * S, base];
+      if (t !== 7) out.push([...at, h, r, t, id]); else { if (h) out.push([...at, h, 0, 1, id]); out.push([...at, h + r, 0, 7, id]); }
+    };
+    walk(0, nu, 0, nv);
+  }
+  return out;
+}
+
+/* One shape for every roof: a box whose top is a 4 x 4 net that the shader folds into a gable, a hip or a slope */
+function pieceGeometry() {
+  const p = [], tri = (...q) => p.push(...q.flat()), T = (i, j) => [i, j, 1, 2];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const a = T(i, j), b = T(i + 1, j), c = T(i + 1, j + 1), d = T(i, j + 1); if ((i === 0 && j === 2) || (i === 2 && j === 0)) tri(a, b, d, b, c, d); else tri(a, b, c, a, c, d); }
+  for (const e of [0, 3]) for (let i = 0; i < 3; i++) { const f = (m, y, s) => (s ? [e, m, y, 1] : [m, e, y, 0]); for (const s of [0, 1]) tri(f(i, 0, s), f(i + 1, 0, s), f(i + 1, 1, s), f(i, 0, s), f(i + 1, 1, s), f(i, 1, s)); }
+  return new THREE.BufferAttribute(new Float32Array(p), 4);
+}
+const LATTICE = pieceGeometry();
+const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `
+  attribute vec4 lat; attribute vec4 iA; attribute vec4 iB; attribute vec2 iC;
+  varying vec3 vP; varying vec4 vW; flat varying vec3 vS; uniform float uFar;
+  void main(){
+    float t=iC.x, m=min(iB.x,iB.y)*.5; vec2 q=vec2(.5);
+    if(t==4.) q=vec2(m/iB.x,m/iB.y);
+    vec2 l=lat.xy, p=vec2(l.x==0.?0.:l.x==3.?1.:l.x==1.?q.x:1.-q.x, l.y==0.?0.:l.y==3.?1.:l.y==1.?q.y:1.-q.y);
+    if(t==7.){ vec2 k=p*2.-1.; float r=max(abs(k.x),abs(k.y)); p=(r>0.?normalize(k)*r:k)*.5+.5; }
+    float s=t==2.?1.-abs(2.*p.y-1.):t==3.?1.-abs(2.*p.x-1.):t==4.?min(min(p.x,1.-p.x)*iB.x,min(p.y,1.-p.y)*iB.y)/m:t==5.?p.x:t==6.?p.y:0.;
+    float h=lat.z>.5?iB.z+iB.w*(uFar>.5?.5:s):-1.; vec2 e=(p-.5)*iB.xy; float c=cos(iA.w), n=sin(iA.w);
+    vec3 w=vec3(iA.x+e.x*c-e.y*n, iA.z+h, -(iA.y+e.x*n+e.y*c)); vP=w;
+    vW=vec4(lat.w>.5?p.y*iB.y:p.x*iB.x, h, lat.w>.5?iB.y:iB.x, lat.w); vS=vec3(iB.z+min(iB.w,0.),iC.y,t);
+    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+  }`, fragmentShader: `
+  varying vec3 vP; varying vec4 vW; flat varying vec3 vS;
+  float hash(float n){return fract(sin(n*12.9898)*43758.5453);}
+  vec3 pal(float n){ float k=floor(hash(n)*9.);
+    return k<1.?vec3(.96,.80,.62):k<2.?vec3(.62,.80,.86):k<3.?vec3(.97,.90,.72):k<4.?vec3(.90,.62,.55):k<5.?vec3(.70,.82,.68):k<6.?vec3(.80,.72,.86):k<7.?vec3(.95,.93,.88):k<8.?vec3(.98,.84,.45):vec3(.60,.68,.84); }
+  void main(){
+    vec3 n=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(n,cameraPosition-vP)<0.) n=-n;
+    float sun=dot(n,normalize(vec3(-.45,.75,.5))), lit=sun>.55?1.:sun>.12?.86:.68; vec3 col=pal(vS.y); bool top=vW.w>1.5, tall=vS.x>32.;
+    if(tall) col=mix(col,vec3(.72,.80,.86),.65);
+    if(top){ col=vS.z>1.5?mix(vec3(.50,.36,.34),vec3(.38,.42,.52),hash(vS.y+3.)):vec3(.80,.77,.73)*(.92+.12*hash(vS.y+9.)); }
+    else {
+      float px=fwidth(vW.x)+fwidth(vW.y), q=vW.x, h=vW.y, L=vW.z;
+      float nW=max(1.,floor(L/(tall?2.2:2.7))), cw=L/nW, fh=tall?3.6:3.2; vec2 f=vec2(fract(q/cw),fract(h/fh)); float fade=clamp(1.6-px*1.3,0.,1.);
+      vec2 lo=tall?vec2(.10,.22):vec2(.27,.30), hi=tall?vec2(.90,.86):vec2(.73,.82);
+      float in1=step(lo.x,f.x)*step(f.x,hi.x)*step(lo.y,f.y)*step(f.y,hi.y), tr=step(lo.x-.07,f.x)*step(f.x,hi.x+.07)*step(lo.y-.05,f.y)*step(f.y,hi.y+.05);
+      float ok=step(.4,h)*step(ceil(h/fh)*fh,vS.x+.6)*step(2.,L); vec3 glass=mix(vec3(.24,.36,.50),vec3(.45,.66,.80),f.y);
+      vec3 w=mix(mix(col,vec3(1.),tall?0.:.55*tr),glass,in1); col=mix(mix(col,glass,ok*(tall?.45:.18)),w,fade*ok+(1.-ok)*0.);
+      if(!tall) col=mix(col,vec3(1.),.7*step(vS.x-.45,h)*step(h,vS.x));
+      col*=mix(.45,1.,smoothstep(0.,max(px*.9,.10),min(q,L-q))*fade+(1.-fade));
+    }
+    gl_FragColor=vec4(col*lit,1.);
+  }` });
+const nearMat = mat; nearMat.uniforms = { uFar: { value: 0 } }; const farMat = nearMat.clone(); farMat.uniforms.uFar.value = 1;
+const FARBOX = (() => { const p = [], q = (...v) => p.push(...v.flat()), T = (i, j) => [i, j, 1, 2]; q(T(0, 0), T(3, 0), T(3, 3), T(0, 0), T(3, 3), T(0, 3)); for (const e of [0, 3]) for (const s of [0, 1]) { const f = (m, y) => (s ? [e, m, y, 1] : [m, e, y, 0]); q(f(0, 0), f(3, 0), f(3, 1), f(0, 0), f(3, 1), f(0, 1)); } return new THREE.BufferAttribute(new Float32Array(p), 4); })();
+/** One mesh per square. box: [x0, y0, x1, y1] */
+function city(rows, box, far) {
+  const g = new THREE.InstancedBufferGeometry(), n = rows.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 2), L = far ? FARBOX : LATTICE; let lo = 1e9, hi = -1e9;
+  rows.forEach((r, i) => { A.set([r[0], r[1], r[5], r[2]], i * 4); B.set([r[3], r[4], r[6], r[7]], i * 4); C.set([r[8], r[9] + (box[0] + box[1]) % 997], i * 2); lo = Math.min(lo, r[5]); hi = Math.max(hi, r[5] + r[6] + Math.max(0, r[7])); });
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(L.count * 3), 3)); g.setAttribute('lat', L); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 2)); g.instanceCount = n;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((box[0] + box[2]) / 2, (lo + hi) / 2, -(box[1] + box[3]) / 2), Math.hypot(420, (hi - lo) / 2)); return new THREE.Mesh(g, far ? farMat : nearMat);
+}
+
+const stage = $('stage'), R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.append(R.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 2, 30000), ctl = new MapControls(cam, R.domElement); scene.background = new THREE.Color(SKY); scene.fog = new THREE.Fog(SKY, 5000, 16000);
+scene.add(new THREE.HemisphereLight('#ffffff', '#c8b99a', 2.2)); const sun = new THREE.DirectionalLight('#fff3d8', 2.2); sun.position.set(-45, 75, 50); scene.add(sun);
+ctl.maxPolarAngle = 1.48; ctl.minDistance = 30; ctl.maxDistance = 14000; ctl.enableDamping = true; ctl.dampingFactor = .12; ctl.zoomToCursor = true;
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4f9fc4' })); sea.position.set(8500, -4, -8000); scene.add(sea);
+
+const mask = new THREE.DataTexture(new Uint8Array(64 * 64), 64, 64, THREE.RedFormat); mask.needsUpdate = true; // squares whose own ground is drawn
+function sheet(h, ni, nj, step, x0, y0, tex, side, u0) {
+  const g = new THREE.BufferGeometry(), p = new Float32Array(ni * nj * 3), uv = new Float32Array(ni * nj * 2), ix = new Uint32Array((ni - 1) * (nj - 1) * 6);
+  for (let i = 0, k = 0; i < ni; i++) for (let j = 0; j < nj; j++, k++) { p.set([x0 + i * step, h[k], -(y0 + j * step)], k * 3); uv.set([(i * step + u0) / side, (j * step + u0) / side], k * 2); }
+  for (let i = 0, n = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++, n += 6) { const a = i * nj + j, b = a + nj; ix.set([a, b, a + 1, b, b + 1, a + 1], n); }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeVertexNormals();
+  const t = new THREE.TextureLoader().load(tex); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t }));
+}
+const ICO = new THREE.IcosahedronGeometry(1, 0), leafMat = new THREE.MeshLambertMaterial({ flatShading: true }), col = new THREE.Color();
+function woods(u8, box) {
+  const t = new Uint16Array(u8.buffer), n = t.length / 5, im = new THREE.InstancedMesh(ICO, leafMat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) { const [x, y, z, h, r] = [0, 1, 2, 3, 4].map((k) => t[k * n + i] / 10), half = Math.min(h * .45, r * 1.25); q.setFromAxisAngle(up, i * 2.4); m.compose(new THREE.Vector3(box[0] + x, z + h - half, -(box[1] + y)), q, new THREE.Vector3(r, half, r)); im.setMatrixAt(i, m); im.setColorAt(i, col.setHSL(.27 + (i * 37 % 10) * .007, .42, .34 + (i * 53 % 10) * .012)); }
+  if (n) im.computeBoundingSphere(); return im;
+}
+
+let W = null, ter = null; const squares = new Map(), busy = new Set();
+const groundAt = (x, z) => { const i = Math.round(x / ter.step), j = Math.round(-z / ter.step); return ter.h[Math.max(0, Math.min(ter.ni - 1, i)) * ter.nj + Math.max(0, Math.min(ter.nj - 1, j))] || 0; };
+const cell = (s) => Math.floor(s.box[1] / SQ) * 64 + Math.floor(s.box[0] / SQ);
+function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
+async function bring(s) {
+  busy.add(s); try {
+    const d = await load('s/' + s.name + '.json'), [a, t, h] = await Promise.all([open(d.programs), open(d.trees), open(d.ground)]), g = new THREE.Group();
+    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], d.tex, SQ, 0)); s.near = g; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
+  } catch (e) { s.failed = performance.now(); console.error(e); } finally { busy.delete(s); }
+}
+/* Close squares come in full, nearest first; squares left behind are let go. The reach grows a little with height, and from high up none are needed. */
+function stream() {
+  if (!W) return; const c = cam.position, high = c.y - ctl.target.y, reach = high > 1500 ? 0 : 750 + high * .3, d = (s) => Math.min(Math.hypot(s.x - ctl.target.x, s.z - ctl.target.z), Math.hypot(s.x - c.x, s.z - c.z));
+  const want = [...squares.values()].map((s) => [d(s), s]).sort((a, b) => a[0] - b[0]);
+  for (const [r, s] of want) { if (s.near && r > reach + 350) drop(s); else if (!s.near && r < reach && busy.size < 4 && !busy.has(s) && !(performance.now() - s.failed < 10000)) bring(s); }
+}
+const mb = (n) => (n / 1e6).toFixed(1) + ' MB'; let frames = 0, since = performance.now(), fps = 0;
+function tell() { const now = performance.now(); fps = Math.round(frames * 1000 / (now - since)); frames = 0; since = now; if (!W) return; const near = [...squares.values()].filter((s) => s.near).length; $('speed').textContent = `${fps} pictures a second, ${mb(got)} loaded, ${near} ${near === 1 ? 'square' : 'squares'} in full detail`; }
+
+const PLACES = { 'Whole city': [8600, 7600, 9500, 0], 'Alamo Square': null, Downtown: null, 'Twin Peaks': null, Sunset: null, Bernal: null, 'Pacific Heights': null };
+const LL = { 'Alamo Square': [37.7762, -122.4327, 150, 250], Downtown: [37.7937, -122.4000, 900, 200], 'Twin Peaks': [37.7530, -122.4450, 900, 45], Sunset: [37.7530, -122.4900, 420, 300], Bernal: [37.7390, -122.4150, 420, 20], 'Pacific Heights': [37.7925, -122.4350, 420, 200] };
+for (const [n, [la, lo, r, a]] of Object.entries(LL)) { const f = la * Math.PI / 180, dl = (lo + 123) * Math.PI / 180, e2 = .00669438, N = 6378137 / Math.sqrt(1 - e2 * Math.sin(f) ** 2), A = Math.cos(f) * dl, M = 6367449.146 * f - 16038.509 * Math.sin(2 * f) + 16.833 * Math.sin(4 * f), T = Math.tan(f) ** 2, C = .00673949 * Math.cos(f) ** 2; PLACES[n] = [.9996 * N * (A + (1 - T + C) * A ** 3 / 6) + 500000 - 540100, .9996 * (M + N * Math.tan(f) * (A * A / 2 + (5 - T + 9 * C) * A ** 4 / 24)) - 4171500, r, a]; }
+function goTo(n) { const [x, y, r, a] = PLACES[n], g = groundAt(x, -y), t = a * Math.PI / 180, e = n === 'Whole city' ? .85 : .42; ctl.target.set(x, g + 6, -y); cam.position.set(x + Math.sin(t) * Math.cos(e) * r, g + 6 + Math.sin(e) * r, -y + Math.cos(t) * Math.cos(e) * r); for (const b of $('go').children) b.setAttribute('aria-pressed', String(b.textContent === n)); stream(); }
+for (const n in PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goTo(n); $('go').append(b); }
+const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(fit); ro.observe(stage); fit();
+try {
+  const d = await load('city.json'), [far, gr] = await Promise.all([open(d.far), open(d.ground)]), [ni, nj] = d.shape; ter = { h: heights(gr, ni, nj), ni, nj, step: d.step }; let o = 0, n = 0;
+  const land = sheet(ter.h, ni, nj, d.step, 0, 0, d.tex, d.side, 0);
+  land.material.onBeforeCompile = (s) => { s.uniforms.uMask = { value: mask }; s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vSq; varying float vH;\nvoid main() {\n vH = position.y; vSq = vec2(position.x, -position.z) / 500.;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vSq; varying float vH; uniform sampler2D uMask;\nvoid main() {\n if (vH < .8 || texture2D(uMask, (floor(vSq) + .5) / 64.).r > .5) discard;'); }; scene.add(land);
+  for (const [name, box, count, len] of d.squares) { const rows = unpack(far.slice(o, o + len), count); o += len; n += rows.length; const m = city(rows, box, true); scene.add(m); squares.set(name, { name, box, far: m, near: null, x: (box[0] + box[2]) / 2, z: -(box[1] + box[3]) / 2, failed: -1e9 }); }
+  W = d; const t = d.total; $('say').textContent = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
+} catch (e) { console.error(e); $('wait').textContent = 'The city did not load. Reload the page to try again.'; }
+window.__city = { goTo, squares, busy, info: () => R.info.render, cam, ctl };
+setInterval(stream, 300); setInterval(tell, 1000);
+R.setAnimationLoop(() => { ctl.update(); const far = cam.position.distanceTo(ctl.target), near = Math.min(40, Math.max(1, far / 200)); if (Math.abs(near - cam.near) > near * .1) { cam.near = near; cam.updateProjectionMatrix(); } scene.fog.near = Math.max(4000, far * 1.3); scene.fog.far = scene.fog.near * 3; if (ter) { const g = groundAt(cam.position.x, cam.position.z) + 3; if (cam.position.y < g) cam.position.y = g; } R.render(scene, cam); frames++; });
+</script></body></html>
