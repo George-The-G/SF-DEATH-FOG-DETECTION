@@ -47,7 +47,7 @@ def main(d, name, out):
     p, c = pts["xyz"][ok], pts["att"][ok]; ij = np.clip(((p[:, :2] - box[:2]) / .25).astype(int), 0, n - 1)
     kind = np.where(c[:, 0] == 2, 0, np.where(g["leaf"][ij[:, 0], ij[:, 1]] > .35, 2, 1))
     q = np.column_stack([(p[:, 0] - box[0]) * 100, (p[:, 1] - box[1]) * 100, np.maximum(p[:, 2], 0) * 100, kind]).clip(0, 65535).astype("<u2")
-    P, polys = today(box); T = trees(d); prog = {}
+    P, polys = today(box); T = trees(g); prog = {}
     for key, price in (("coarse", 8), ("normal", 1), ("fine", .25)):
         t = at_price(raw, price); prog[key] = {"b64": b64(pack(t, True)), "bytes": len(pack(t)), "buildings": len(t), "pieces": len(pieces(t)), "check": round(float((pieces(t)[:, 3] * pieces(t)[:, 4]).sum()), 1)}
     planted = ((g["leaf"] > .3) & (g["top"] - gnd > .3))[::4, ::4]

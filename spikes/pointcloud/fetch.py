@@ -101,4 +101,5 @@ def main():
     print("classes", dict(zip(cls.tolist(), (n / len(xyz)).round(3).tolist())), "multi-return share", round(float((att[:, 2] > 1).mean()), 3))
 
 
-main()
+if __name__ == "__main__":
+    main()

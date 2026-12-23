@@ -9,8 +9,9 @@ from scipy import ndimage as nd
 from common import footprints
 
 
-def trees(d):
-    g = np.load(d / "grids.npz"); box, C = g["box"], .5
+def trees(g):
+    """g: the rasters of grids.py."""
+    box, C = g["box"], .5
     top, gnd, leaf = (g[k][::2, ::2] for k in ("top", "gnd", "leaf"))
     a = (np.arange(len(top)) + .5) * C; X, Y = np.meshgrid(box[0] + a, box[1] + a, indexing="ij"); house = np.zeros(X.shape, bool)
     for b in footprints(box, 20):
@@ -33,4 +34,4 @@ def trees(d):
 
 
 if __name__ == "__main__":
-    t = trees(Path(sys.argv[1])); print(len(t), "trees, median height", np.median(t[:, 3]).round(1))
+    t = trees(np.load(Path(sys.argv[1]) / "grids.npz")); print(len(t), "trees, median height", np.median(t[:, 3]).round(1))

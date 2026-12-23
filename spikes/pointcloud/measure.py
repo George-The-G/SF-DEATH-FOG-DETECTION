@@ -34,6 +34,7 @@ def paint(P, gnd, box, C):
         X, Y = np.meshgrid(box[0] + (np.arange(i0, i1) + .5) * C - x, box[1] + (np.arange(j0, j1) + .5) * C - y, indexing="ij")
         c, s = np.cos(an), np.sin(an); u, v = (X * c + Y * s) / w + .5, (-X * s + Y * c) / d + .5
         m = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1)
+        if t == 7: m &= (2 * u - 1) ** 2 + (2 * v - 1) ** 2 <= 1
         sh = np.array([shape(int(t), p, q, w, d) for p, q in zip(u[m], v[m])]) if t > 1 else 0
         sub = z[i0:i1, j0:j1]; sub[m] = np.maximum(sub[m], base + a + b * sh)
     return z

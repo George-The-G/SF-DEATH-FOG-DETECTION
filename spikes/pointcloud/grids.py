@@ -17,9 +17,8 @@ def fill(a):
     return a[tuple(i)]
 
 
-def main(d):
-    z = np.load(d / "points.npz")
-    xyz, att, box = z["xyz"], z["att"], z["box"]
+def make(xyz, att, box):
+    """Rasters of one square box."""
     n = int(round((box[2] - box[0]) / C))
     ok = (att[:, 0] != 7) & (att[:, 0] != 18)
     xyz, att = xyz[ok], att[ok]
@@ -36,10 +35,18 @@ def main(d):
     gnd = nd.gaussian_filter(fill(grid(att[:, 0] == 2, np.minimum)), 2)
     top = fill(grid(att[:, 1] == 1, np.maximum))
     solid = fill(grid(att[:, 1] == att[:, 2], np.maximum))
-    tot = np.bincount(c, minlength=n * n)
+    solid = np.maximum(solid, np.minimum(nd.grey_closing(solid, 7), top + .5))  # pinholes under 1.5 m wide, from glass and gaps between points
+    most = np.repeat(np.repeat(nd.percentile_filter(solid[::2, ::2], 70, size=5), 2, 0), 2, 1)[:n, :n]
+    solid = np.where(most > solid + 10, most, solid)  # a low point in the middle of a high roof came in through glass
+    tot = np.bincount(c, minlength=n * n); deck = np.zeros(n * n, bool); deck[c[att[:, 0] == 17]] = True
+    deck = nd.binary_closing(np.pad(deck.reshape(n, n), 8), iterations=6)[8:-8, 8:-8]
     leaf = nd.uniform_filter(np.bincount(c, att[:, 2] > 1, n * n).reshape(n, n).astype("f4"), 5) / np.maximum(nd.uniform_filter(tot.reshape(n, n).astype("f4"), 5), 1e-3)
-    np.savez_compressed(d / "grids.npz", gnd=gnd, top=top, solid=solid, leaf=leaf.astype("f4"), box=box, cell=C)
-    print("empty cells", round(float((tot == 0).mean()), 3))
+    return {"gnd": gnd, "top": top, "solid": solid, "leaf": leaf.astype("f4"), "deck": deck, "seen": tot.reshape(n, n) > 0, "box": np.asarray(box), "cell": C}
+
+
+def main(d):
+    z = np.load(d / "points.npz"); g = make(z["xyz"], z["att"], z["box"]); np.savez_compressed(d / "grids.npz", **g)
+    print("empty cells", round(1 - float(g["seen"].mean()), 3))
 
 
 if __name__ == "__main__":

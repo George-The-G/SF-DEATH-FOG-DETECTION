@@ -4,7 +4,7 @@ import struct
 import brotli
 import numpy as np
 
-from fit import S, prune
+from fit import FLAT, ROUND, S, prune
 
 
 def varint(x):
@@ -24,7 +24,7 @@ def pack(trees, plain=False):
     def walk(n):
         nonlocal ops, cuts, hs, rs
         if "k" in n:
-            ops += bytes([7 + n["x"]]); cuts += varint(n["p"] - n["r"][0 if n["x"] == 0 else 2])
+            ops += bytes([8 + n["x"]]); cuts += varint(n["p"] - n["r"][0 if n["x"] == 0 else 2])
             for k in n["k"]: walk(k)
         else:
             ops += bytes([n["t"]])
@@ -62,5 +62,9 @@ def pieces(trees):
         c, s = np.cos(t["ang"]), np.sin(t["ang"])
         for n in leaves(t["tree"]):
             a0, a1, b0, b1 = n["r"]; u, v = t["lo"][0] + (a0 + a1) / 2 * S, t["lo"][1] + (b0 + b1) / 2 * S
-            out.append((u * c - v * s, u * s + v * c, t["ang"], (a1 - a0) * S, (b1 - b0) * S, t["base"], n["a"], n["b"], n["t"], t["id"]))
+            row = (u * c - v * s, u * s + v * c, t["ang"], (a1 - a0) * S, (b1 - b0) * S, t["base"])
+            if n["t"] == ROUND:  # drawn as the flat part and the tower
+                if n["a"] > 0: out.append((*row, n["a"], 0, FLAT, t["id"]))
+                out.append((*row, n["a"] + n["b"], 0, ROUND, t["id"]))
+            else: out.append((*row, n["a"], n["b"], n["t"], t["id"]))
     return np.array(out)

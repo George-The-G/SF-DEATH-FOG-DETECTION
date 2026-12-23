@@ -1,7 +1,7 @@
 """Spike: each building becomes a small program that is fitted to the laser points.
 
 A program is a tree of straight cuts in the building's own rotated frame. A leaf is one roof piece: open, flat, gable or
-hip, or a slope to one side. loss = height error against the points (cut off at 2 m) + price * bytes. The tree is grown
+hip, or a slope to one side. loss = height error against the points (counted little beyond 2 m) + price * bytes. The tree is grown
 greedily, then pruned bottom up, so one growth gives every price; every inner node keeps its own best single piece, which is its
 coarser level of detail.
 """
@@ -19,11 +19,13 @@ from scipy import ndimage as nd
 from common import footprints
 
 S = 0.5          # m, fitting grid
-CUT = 2.0        # m, an error counts no more than this
+CUT = 2.0        # m, up to here an error counts fully
+MIXED = 0.03     # weight of mixed heights while looking for a cut
+FAR = 0.05       # what each metre counts beyond that
 MIN = 3          # cells, narrowest piece (1.5 m)
-MAXD = 7
+MAXD = 8
 SPLIT_B, LEAF_B = 1.5, 3.0  # bytes: cut, and piece
-OPEN, FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V = range(7)
+OPEN, FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND = range(8)  # ROUND: a tower with an oval plan standing on a flat part
 
 
 @nb.njit(cache=True)
@@ -34,47 +36,102 @@ def shape(t, u, v, w, d):
     if t == HIP:
         m = min(w, d) / 2
         return min(min(u, 1 - u) * w, min(v, 1 - v) * d) / m
+    if t == ROUND: return 1.0 if (2 * u - 1) ** 2 + (2 * v - 1) ** 2 <= 1 else 0.0
     if t == SHED_U: return u
     if t == SHED_V: return v
     return 0.0
 
 
 @nb.njit(cache=True)
-def fit_one(H, W, a0, a1, b0, b1, t):
-    """Robust fit of height = a + b * shape. -> (cost in m2 of error, a, b)."""
-    w, d = (a1 - a0) * S, (b1 - b0) * S
-    st = 1 + int((a1 - a0) * (b1 - b0) > 1200)  # big pieces: every second cell is enough
-    a = b = 0.0
-    if t != OPEN:
-        for it in range(5):
-            sw = ss = sh = sss = ssh = 0.0
-            for i in range(a0, a1, st):
-                for j in range(b0, b1, st):
-                    k = W[i, j]
-                    if k <= 0: continue
-                    s = shape(t, (i - a0 + .5) / (a1 - a0), (j - b0 + .5) / (b1 - b0), w, d); h = H[i, j]
-                    if it: k /= max(.1, abs(h - a - b * s)) * (1 if abs(h - a - b * s) < CUT else 4)
-                    sw += k; ss += k * s; sh += k * h; sss += k * s * s; ssh += k * s * h
-            if sw <= 0: break
-            q = sw * sss - ss * ss
-            if t == FLAT or q < 1e-6: a, b = sh / sw, 0.0
-            else: b = (sw * ssh - ss * sh) / q; a = (sh - b * ss) / sw
-        a = round(a * 10) / 10; b = round(b * 5) / 5
-        if t in (GABLE_U, GABLE_V, HIP) and (b < .4 or b > 9): return 1e9, a, b
-        if t in (SHED_U, SHED_V) and (abs(b) < .4 or abs(b) > 6): return 1e9, a, b
-        if a < 1.5: return 1e9, a, b
-    c = 0.0
+def loss(e):
+    """Counts fully up to CUT, then only a little per metre: a chimney does not bend a roof, a missing tower still hurts."""
+    return min(CUT, e) + FAR * min(e, 60.0)
+
+
+@nb.njit(cache=True)
+def level(H, W, a0, a1, b0, b1, st):
+    """The most common height in a piece (m), read in 1 m steps."""
+    n = np.zeros(420)
     for i in range(a0, a1, st):
         for j in range(b0, b1, st):
-            s = shape(t, (i - a0 + .5) / (a1 - a0), (j - b0 + .5) / (b1 - b0), w, d)
-            c += W[i, j] * min(CUT, abs(H[i, j] - a - b * s))
-    return c * S * S * st * st, a, b
+            h = H[i, j]
+            if W[i, j] > 0 and h > 1.5: n[min(419, int(h))] += W[i, j]
+    k = int(np.argmax(n[:-1] + n[1:]))
+    return k + 1.0
+
+
+@nb.njit(cache=True)
+def fit_from(H, W, a0, a1, b0, b1, t, a, b, first, st):
+    """Robust fit of height = a + b * shape. first: start from everything (0) or from cells near height a (1). -> (cost, a, b)."""
+    w, d = (a1 - a0) * S, (b1 - b0) * S
+    for it in range(first, 5):
+        sw = ss = sh = sss = ssh = 0.0
+        for i in range(a0, a1, st):
+            for j in range(b0, b1, st):
+                k = W[i, j]
+                if k <= 0: continue
+                s = shape(t, (i - a0 + .5) / (a1 - a0), (j - b0 + .5) / (b1 - b0), w, d); h = H[i, j]
+                if it:
+                    e = abs(h - a - b * s); reach = 5.0 if it == 1 and first else CUT
+                    k *= (1 / max(.1, e) if e < reach else FAR / e)
+                sw += k; ss += k * s; sh += k * h; sss += k * s * s; ssh += k * s * h
+        if sw <= 0: break
+        q = sw * sss - ss * ss
+        if t == FLAT or q < 1e-6: a, b = sh / sw, 0.0
+        else: b = (sw * ssh - ss * sh) / q; a = (sh - b * ss) / sw
+    a = round(a * 10) / 10; b = round(b * 5) / 5
+    if t in (GABLE_U, GABLE_V) and (b < .4 or b > 9): return 1e9, a, b
+    if t == HIP and (b < .4 or (b > 9 and min(w, d) < 12)): return 1e9, a, b  # wide ones may be spires
+    if t == ROUND:
+        if b < 5 or min(w, d) < 8 or max(w, d) > 3 * min(w, d): return 1e9, a, b
+        if a < 1.5: a = 0.0
+        return total(H, W, a0, a1, b0, b1, t, a, b, st), a, b
+    if t in (SHED_U, SHED_V) and (abs(b) < .4 or abs(b) > 6): return 1e9, a, b
+    if a < 1.5: return 1e9, a, b
+    return total(H, W, a0, a1, b0, b1, t, a, b, st), a, b
+
+
+@nb.njit(cache=True)
+def total(H, W, a0, a1, b0, b1, t, a, b, st):
+    w, d = (a1 - a0) * S, (b1 - b0) * S; c = 0.0
+    for i in range(a0, a1, st):
+        for j in range(b0, b1, st):
+            c += W[i, j] * loss(abs(H[i, j] - a - b * shape(t, (i - a0 + .5) / (a1 - a0), (j - b0 + .5) / (b1 - b0), w, d)))
+    return c * S * S * st * st
+
+
+@nb.njit(cache=True)
+def round_from(H, W, a0, a1, b0, b1, st):
+    """Oval tower: the middle height inside the oval, and the middle height outside it."""
+    x, y = [0.0], [0.0]; x.clear(); y.clear()
+    for i in range(a0, a1, st):
+        for j in range(b0, b1, st):
+            if W[i, j] <= .2: continue
+            (x if shape(ROUND, (i - a0 + .5) / (a1 - a0), (j - b0 + .5) / (b1 - b0), 1.0, 1.0) > 0 else y).append(H[i, j])
+    if len(x) < 20 or len(y) < 5: return 1e9, 0.0, 0.0
+    lo, hi = float(np.median(np.array(y))), float(np.median(np.array(x)))
+    a = round(lo * 10) / 10 if lo >= 1.5 else 0.0; b = round((hi - a) * 5) / 5
+    if b < 5 or (a1 - a0) > 3 * (b1 - b0) or (b1 - b0) > 3 * (a1 - a0): return 1e9, a, b
+    return total(H, W, a0, a1, b0, b1, ROUND, a, b, st), a, b
+
+
+@nb.njit(cache=True)
+def fit_one(H, W, a0, a1, b0, b1, t):
+    """Best of two starts: the average, and the most common height (stepped towers). -> (cost, a, b)."""
+    n = (a1 - a0) * (b1 - b0); st = 1 if n < 1200 else 2 if n < 20000 else 3  # big pieces: a sample of the cells is enough
+    if t == OPEN: return total(H, W, a0, a1, b0, b1, OPEN, 0.0, 0.0, st), 0.0, 0.0
+    if t == ROUND:
+        if (a1 - a0) * S < 8 or (b1 - b0) * S < 8: return 1e9, 0.0, 0.0
+        return round_from(H, W, a0, a1, b0, b1, st)
+    p = fit_from(H, W, a0, a1, b0, b1, t, 0.0, 0.0, 0, st)
+    q = fit_from(H, W, a0, a1, b0, b1, t, level(H, W, a0, a1, b0, b1, st), 0.0, 1, st)
+    return p if p[0] <= q[0] else q
 
 
 @nb.njit(cache=True)
 def best(H, W, a0, a1, b0, b1):
     r = (1e9, 0, 0.0, 0.0)
-    for t in range(7):
+    for t in range(8):
         c, a, b = fit_one(H, W, a0, a1, b0, b1, t)
         c += 0.02 * t  # ties go to the simpler roof
         if c < r[0]: r = (c, t, a, b)
@@ -84,24 +141,34 @@ def best(H, W, a0, a1, b0, b1):
 @nb.njit(cache=True)
 def quick(H, W, a0, a1, b0, b1, nz):
     """Cheap stand-in for best() while looking for a cut: spread around a plane, plus nothing for roofs with a ridge."""
+    n = s1 = s2 = 0.0; st = 1 if (a1 - a0) * (b1 - b0) < 1200 else 2
+    for i in range(a0, a1, st):
+        for j in range(b0, b1, st): k = W[i, j]; h = H[i, j]; n += k; s1 += k * h; s2 += k * h * h
+    mixed = MIXED * np.sqrt(max(0.0, s2 / n - (s1 / n) ** 2)) * n * S * S * st * st if n > 0 else 0.0  # rewards a cut that parts tower from podium, even if neither fits yet
     r = 1e9
     for t in (OPEN, FLAT, GABLE_U, GABLE_V):
         c, _, _ = fit_one(H, W, a0, a1, b0, b1, t)
         if c < r: r = c
-    return r
+    return r + mixed
 
 
 @nb.njit(cache=True)
 def cut(H, W, a0, a1, b0, b1):
-    """Best single cut: (cost, axis, where)."""
+    """Best single cut: (cost, axis, where). Coarse steps first, then every cell around the best."""
     r = (1e9, 0, 0)
     for ax in range(2):
         lo, hi = (a0, a1) if ax == 0 else (b0, b1)
-        st = max(1, (hi - lo) // 40)
-        for p in range(lo + MIN, hi - MIN + 1, st):
-            if ax == 0: c = quick(H, W, a0, p, b0, b1, 0) + quick(H, W, p, a1, b0, b1, 0)
-            else: c = quick(H, W, a0, a1, b0, p, 0) + quick(H, W, a0, a1, p, b1, 0)
-            if c < r[0]: r = (c, ax, p)
+        st = max(1, (hi - lo) // 40); m = (1e9, 0, 0)
+        for again in range(2):
+            step, f, l = st, lo + MIN, hi - MIN
+            if again:
+                if st == 1 or m[0] >= 1e9: break
+                step, f, l = 1, max(lo + MIN, m[2] - st + 1), min(hi - MIN, m[2] + st - 1)
+            for p in range(f, l + 1, step):
+                if ax == 0: c = quick(H, W, a0, p, b0, b1, 0) + quick(H, W, p, a1, b0, b1, 0)
+                else: c = quick(H, W, a0, a1, b0, p, 0) + quick(H, W, a0, a1, p, b1, 0)
+                if c < m[0]: m = (c, ax, p)
+        if m[0] < r[0]: r = m
     return r
 
 
@@ -150,7 +217,7 @@ def one(b):
     X, Y = U * c - V * s, U * s + V * c
     at = [(X - box[0]) / C - .5, (Y - box[1]) / C - .5]
     sm = lambda k, o=0: nd.map_coordinates(G[k], at, order=o, mode="nearest")
-    inside = shapely.contains_xy(shapely.make_valid(shapely.Polygon(b["ring"])), X, Y)
+    inside = shapely.contains_xy(shapely.make_valid(shapely.Polygon(b["ring"])), X, Y) if "own" not in b else nd.map_coordinates(G["found"], at, order=0, mode="nearest") == b["own"]
     if inside.sum() < 40: return None
     gnd, z, leaf = sm("gnd", 1), sm("solid"), sm("leaf", 1)
     base = float(gnd[inside].min())
