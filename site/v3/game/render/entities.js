@@ -10,6 +10,7 @@
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
 import { SKATER_SCALE } from './scale.js';
+import { tameLimbs } from './human.js';
 import { J, JOINTS, createRig, stepRig, stanceOf } from './rig.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
@@ -271,7 +272,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board, about the direction of travel
-    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.5 - 0.28 * sl, lean = bailing ? 0 : most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
+    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
     body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
 
@@ -293,13 +294,14 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     if (bailing && !mem.fall && !jumped) {
       const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
-      mem.fall = startFall(mem.joints, simV, SKATER_SCALE, n);
+      mem.fall = startFall(mem.joints, simV, SKATER_SCALE, n, stanceOf(p));
     }
     if (mem.fall) {
       const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
       if (bailing) stepFall(f, sim, world, roadAt(p), dtLast); else f.left += dtLast;
       const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
       if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, SKATER_SCALE, 3); } else world.set(f.at);
+      if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's
       if (!bailing && mix >= 1) mem.fall = null;
     }
     mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
@@ -331,7 +333,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     // the raised hand of the blocking gesture is the front one
     const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
-    fwd.crossVectors(spine, out).multiplyScalar(-stanceOf(p)).normalize(); // out of the chest
+    fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); // out of the chest
     for (const [elb, hand] of ARMS) {
       Y.subVectors(at[hand], at[elb]).normalize(); a.copy(at[hand]).addScaledVector(Y, 0.02 * K);
       if (hand === front && gesture) { b.copy(a); b.y += 0.17 * K; a.y -= 0.02 * K; bone(P.hands, a, gesture === 'palm' ? b : c.copy(a).addScaledVector(up, 0.1 * K), 0.05 * K, 0.13 * K, 0xe2a77a, out, 0); if (gesture === 'finger') { a.y += 0.08 * K; b.y += 0.05 * K; bone(P.finger, a, b, 0.035 * K, 0.035 * K, 0xe2a77a, out, 0); } } else { b.copy(a).addScaledVector(Y, 0.1 * K); a.addScaledVector(Y, -0.03 * K); bone(P.hands, a, b, 0.07 * K, 0.095 * K, 0xe2a77a, out, 0); }
