@@ -13,8 +13,8 @@ function ride(speed, control, ticks = 170, set = {}, look = () => {}) {
   for (let i = 0; i < ticks; i++) { const [steer, thr = 0, btn = 0] = control(i); b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn }, { tick: i, wetMinute: 0 }, (type, a) => { if (type === 'trick') tricks.push(a); if (type === 'push') pushes.push(i); }); wide = Math.max(wide, Math.abs(b.s.slide)); look(b.s, i); }
   return { s: b.s, tricks, pushes, wide };
 }
-const flick = (i, dir = 1) => (i < 10 ? 0 : i < 35 ? -dir * 0.85 : i < 40 ? dir * ((i - 35) * 0.4 - 1) : dir), S = BTN.SLIDE; // 0.85: as hard as the wheels hold
-const spin = (i, d = 1, load = 0.65, end = 90) => (i < end ? [flick(i, d), i < 35 ? load : -0.2, i >= 38 ? S : 0] : [0]); // crouched and leaning one way, then up and swept over to the other
+const flick = (i, dir = 1, wind = 0.85) => (i < 10 ? 0 : i < 35 ? -dir * wind : i < 40 ? dir * Math.max(-wind, (i - 35) * 0.4 - 1) : dir), S = BTN.SLIDE; // 0.85: as hard as the wheels hold
+const spin = (i, d = 1, load = 0.65, end = 90, wind = 0.62) => (i < end ? [flick(i, d, wind), i < 35 ? load : -0.2, i >= 38 ? S : 0] : [0]); // crouched and leaning one way, then up and swept over to the other
 
 test('a push is felt at once and pushing alone tops out at 16 mph', () => {
   const r = ride(1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], 8); assert.ok(r.s.speed > 3, `after 8 ticks: ${r.s.speed}`);
@@ -40,8 +40,8 @@ test('with weight on the wheels no sweep goes round; crouched, risen and swept i
   }
 });
 
-test('a deeper crouch and a harder sweep spin further, and crouching again stops it at the half turn', () => {
-  assert.deepEqual([(i) => spin(i, 1, 0.3), (i) => spin(i, 1, 0.65), fast].map((c) => { const r = ride(12, c).tricks; return r.includes(T.SLIDE_360) ? 2 : r.includes(T.SLIDE_180) ? 1 : 0; }), [0, 1, 2]);
+test('a longer wind-up spins further, and crouching again stops it at the half turn', () => {
+  assert.deepEqual([(i) => spin(i, 1, 0.65, 90, 0.35), (i) => spin(i, 1, 0.65), fast].map((c) => { const r = ride(12, c).tricks; return r.includes(T.SLIDE_360) ? 2 : r.includes(T.SLIDE_180) ? 1 : 0; }), [0, 1, 2]);
   const caught = ride(12, (i) => { const c = fast(i); return i > 40 && i < 90 ? [c[0], 0.6, c[2]] : c; }); assert.ok(caught.tricks.includes(T.SLIDE_180) && !caught.tricks.includes(T.SLIDE_360), String(caught.tricks)); assert.equal(caught.s.fakie, true);
 });
 
@@ -100,7 +100,7 @@ test('rising out of a crouch as the board is thrown swings it wider and costs le
 const goRound = (caught, then = () => [0, 0, S]) => (i) => (i < caught ? fast(i) : then(i));
 
 test('a 360 caught at three quarters holds there as a check, then falls back to switch', () => {
-  let hung = 0; const r = ride(12, goRound(72, (i) => [0, 0, i < 100 ? S : 0]), 170, {}, (s, i) => { if (i > 85 && i < 100) { hung++; assert.ok(s.hung && Math.abs(s.slideV) < 1.5 && Math.abs(s.slide) > 0.8, `${s.slide} ${s.slideV}`); } });
+  let hung = 0; const r = ride(12, goRound(63, (i) => [0, 0, i < 100 ? S : 0]), 170, {}, (s, i) => { if (i > 85 && i < 100) { hung++; assert.ok(s.hung && Math.abs(s.slideV) < 1.5 && Math.abs(s.slide) > 0.8, `${s.slide} ${s.slideV}`); } });
   assert.equal(hung, 14); assert.ok(r.tricks.includes(T.CHECK_270), String(r.tricks)); assert.ok(!r.tricks.includes(T.SLIDE_360)); assert.equal(r.s.fakie, true); assert.ok(Math.abs(r.s.slide) < 0.05); assert.notEqual(r.s.state, STATE.BAIL);
 });
 
@@ -118,7 +118,7 @@ test('a caught board can be trimmed, and thrown back past where it started', () 
 });
 
 test('a save in the middle of a catch carries on the same', () => {
-  const step = (b, i) => { const [st, thr = 0, btn = 0] = goRound(72, (k) => [k < 95 ? 0.2 : -1, 0, k < 130 ? S : 0])(i); b.step({ steer: Math.round(st * 127), thr, btn }, { tick: i, wetMinute: 0 }, () => {}); };
+  const step = (b, i) => { const [st, thr = 0, btn = 0] = goRound(63, (k) => [k < 95 ? 0.2 : -1, 0, k < 130 ? S : 0])(i); b.step({ steer: Math.round(st * 127), thr, btn }, { tick: i, wetMinute: 0 }, () => {}); };
   const a = createBody(world, 'skater'); a.place(0, 0, 0, 12); for (let i = 0; i < 80; i++) step(a, i); const b = createBody(world, 'skater'); b.load(a.save()); for (let i = 80; i < 200; i++) { step(a, i); step(b, i); } assert.equal(b.hash(), a.hash());
 });
 
@@ -144,4 +144,10 @@ test('a crouched rider in a speed wobble is caught by the hand: a glove-down sli
 test('a crooked landing is saved crouched and not standing, and pays no check for it', () => {
   const go = (low, off) => { const b = createBody(world), out = []; b.place(0, 0, 0, 12); b.step({ steer: 0, thr: 0, btn: 0 }); Object.assign(b.s, { state: STATE.AIR, air: 0.02, vAir: -4, airT: 30, spin: off, spinV: 0, low, popped: true }); for (let i = 0; i < 90; i++) b.step({ steer: 0, thr: low ? 80 : 0, btn: 0 }, null, (t, x) => { if (t === EV.BAIL) out.push('fell'); if (t === EV.TRICK) out.push(x); if (b.s.dab === 1 && !out.includes('dab')) out.push('dab'); }); return out; };
   for (const d of [1, -1]) { const r = go(1, 1.1 * d); assert.ok(r.includes('dab') && !r.includes('fell'), String(r)); assert.ok(!r.some((x) => [T.HEEL_GLOVE, T.TOE_GLOVE, T.DRIFT].includes(x)), String(r)); assert.ok(go(0, 1.1 * d).includes('fell')); assert.ok(go(1, 1.45 * d).includes('fell')); }
+});
+test('the three slides differ: a hand down reaches wider, and speed shakes a standing slide long before a squat', () => {
+  const go = (thr, v, steer = 1, n = 60) => { const b = createBody(world); let fell = 0, wob = 0; b.place(0, 0, 0, v); b.s.low = thr * 1.25; for (let i = 0; i < n; i++) { b.step({ steer: i > 3 ? steer * 127 : 0, thr: Math.round(thr * 127), btn: i > 3 ? S : 0 }, null, (t) => { fell += t === EV.BAIL; }); wob = Math.max(wob, b.s.wobble); } return { s: b.s, wob, fell }; };
+  const stand = go(0, 12), squat = go(0.5, 12), glove = go(0.8, 12);
+  assert.deepEqual([stand.s.style, squat.s.style, glove.s.style], [0, 1, 2]); assert.ok(Math.abs(glove.s.slide) > Math.abs(squat.s.slide) + 0.08, `${glove.s.slide} ${squat.s.slide}`); assert.ok(stand.s.sit < 0.4 && Math.abs(squat.s.sit - 1) < 0.1 && glove.s.sit > 1.9);
+  const at = (thr) => go(thr, 25, 0.2); assert.ok(at(0).wob > 0.15, `standing ${at(0).wob}`); for (const thr of [0.5, 0.8]) assert.equal(at(thr).s.wobble, 0); assert.equal(stand.wob, 0, 'at everyday speeds standing is steady');
 });

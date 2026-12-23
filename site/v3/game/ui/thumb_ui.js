@@ -3,7 +3,7 @@
    simulation, not from the thumb, so it lags behind, swings past and settles exactly as the skater does. */
 import { createThumb, THUMB } from './thumb.js';
 
-export const DECK = 0.2, REACH_UP = 0.62; // share of the height for steering, and how far up a touch still counts
+export const DECK = 0.3, REACH_UP = DECK + 0.42; // share of the screen for steering, the one number to change, and how far up a touch still counts: the trick zone keeps its size above it
 const TAUGHT = 4;                         // pushes until the feet at the sides only come back for a skater who has nearly stopped
 const FOOT = '<path d="M1 -23C9 -23 11 -14 10 -6C9 0 7 3 7 7H-5C-5 3 -8 0 -9 -7C-10 -16 -7 -23 1 -23ZM-5 11H7V16C7 24 -5 24 -5 16Z"/>'; // the sole of a shoe
 const SIDE = 46;                           // px from the side of the screen to the push hints
@@ -12,7 +12,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null }) {
   const thumb = createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
   if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
-  el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb up a little to tuck. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
+  el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
   el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose');
@@ -47,11 +47,11 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
       thumb.feel(s.state === 1); thumb.stance = s.stance || 1;
-      const v = thumb.view, d = v.deck, hx = d ? d.ox : W / 2, hy = d ? d.oy : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
-      const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * THUMB.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : s.low || 0) * THUMB.rise, top + 4, H - 16);
+      const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
+      const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * THUMB.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * v.back : up * THUMB.rise), top + 4, H - 16);
       const near = s.state === 0 ? clamp(((s.load || 0) - 0.8) * 5, 0, 1) : 0, shake = near * 2.5 * Math.sin((n++) * 2.2); // the ball trembles as the wheels near what they can hold
       put(ball, x + shake, y); ball.setAttribute('class', v.sliding || s.edging || s.slide > 0.3 || s.slide < -0.3 ? 'ball loose' : near > 0.3 ? 'ball edge' : 'ball');
-      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 || v.sliding ? '' : tucked ? 'Tuck' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
+      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);

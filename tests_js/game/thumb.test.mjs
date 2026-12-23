@@ -81,16 +81,19 @@ test('a steering thumb never pushes or pops, however it strays over the line, an
   for (const [x, y, ms] of [[195, 480, 110], [200, 640, 60], [230, 560, 400], [195, 600, 900]]) { const h = hand(); h.down(195, 760); h.wait(60); h.go(x, y, ms); h.wait(100); h.go(195, 760, 110); h.up(); h.wait(400); assert.equal(any(h, 1 | 2 | 16 | 4), 0, `${x} ${y} ${ms}`); }
 });
 
-test('up over the line with a sweep to a side stands up into a slide; back down puts the weight on again, and past the mark it grips', () => {
+test('forward is low and back is tall all through a slide, and it never ends the slide', () => {
   for (const d of [1, -1]) {
-    const h = hand(); h.down(195 - d * 20, 760); h.go(195 - d * 70, 750, 250); h.go(195 + d * 85, 610, 170); h.wait(60); assert.equal(h.last().btn, 4); assert.ok(h.last().steer * d > 90 && h.last().thr < 0 && h.last().thr > -40, `tall, short of the brake: ${h.last().thr}`); assert.ok(h.c.view.tall);
-    h.go(195 + d * 85, 740, 120); h.wait(30); assert.equal(h.last().btn, 4); assert.ok(h.last().thr > 50, 'crouched into it'); h.go(195 - d * 60, 740, 500); assert.equal(h.last().btn, 0); assert.equal(any(h, 1 | 2 | 16), 0);
+    const h = hand(); h.down(195 - d * 40, 740); h.wait(80); h.go(195 + d * 60, 740, 90); h.wait(120); assert.equal(h.last().btn, 4); assert.ok(h.last().steer * d > 90); assert.equal(h.last().thr, 64, 'level is a squat');
+    const x = 195 + d * 60; h.clear(); h.go(x, 684, 250); h.wait(30); assert.equal(h.last().thr, 102, 'forward puts a hand down'); h.go(x, 796, 350); h.wait(30); assert.ok(h.last().thr < 0 && h.last().thr > -32, 'back stands up, with no brake'); h.go(x, 740, 250); h.wait(30); assert.ok(h.last().thr > 30);
+    assert.ok(h.sent.every((i) => i.btn === 4)); h.go(195 - d * 60, 740, 500); assert.equal(h.last().btn, 0);
   }
-  const low = hand(); low.down(160, 760); low.go(260, 760, 90); low.wait(60); assert.ok(low.last().thr > 50, 'a slide begun on the deck is a low one'); low.go(260, 722, 150); low.wait(60); assert.ok(low.last().thr > 95, 'further up, a hand goes down');
+  const low = hand(); low.down(160, 740); low.go(160, 684, 200); low.wait(100); low.go(260, 684, 90); low.wait(150); assert.equal(low.last().thr, 102, 'a tuck goes straight into a hand down');
+  const far = hand(); far.down(195, 740); far.go(195, 420, 500); far.wait(50); assert.equal(far.last().thr, 102); far.go(195, 500, 150); far.wait(50); assert.ok(far.last().thr < 0, 'the middle follows a thumb that goes on, so coming back is felt at once');
+  const edge = hand(); edge.down(160, 835); edge.wait(50); assert.ok(Math.abs(edge.last().thr) < 90); const near = hand(); near.down(160, 815); near.go(160, 842, 150); near.wait(50); assert.ok(near.last().thr < -100, 'at the foot of the screen there is still room to go right back');
 });
 
-test('leaning over the line takes the weight off without a slide; straight up it stays a tuck', () => {
-  const h = hand(); h.down(195, 730); h.go(255, 725, 400); h.go(258, 645, 400); h.wait(60); assert.ok(h.last().thr < 0); assert.equal(any(h, 4), 0); const s = hand(); s.down(195, 740); s.go(197, 640, 400); s.wait(60); assert.ok(s.last().thr > 90);
+test('out of a stand-up slide the rider rolls on tall, without the air brake until the thumb asks again', () => {
+  const h = hand(); h.down(160, 740); h.go(160, 796, 200); h.go(260, 796, 90); h.wait(100); assert.equal(h.last().btn, 4); h.go(200, 796, 300); h.wait(60); assert.equal(h.last().btn, 0); assert.ok(h.last().thr > -32 && h.last().thr < 0, String(h.last().thr));
 });
 
 test('cancel forgets everything', () => { const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.c.cancel(); h.wait(50); assert.deepEqual(h.last(), { steer: 0, thr: 0, btn: 0 }); });
@@ -121,4 +124,9 @@ test('a fast swipe back throws a held slide to the other side', () => { const h 
 test('easing back while the board goes round catches it, trims it, and a fast move throws it back', () => {
   const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.up(); h.wait(80); h.down(260, 760, 2); h.wait(100); h.clear(); h.go(232, 760, 60, 2); h.wait(50); assert.equal(h.last().btn, 4); assert.ok(Math.abs(h.last().steer) < 30);
   h.go(120, 760, 80, 2); assert.equal(h.last().steer, -127); assert.equal(h.last().btn, 4); h.up(2); h.wait(30); assert.equal(h.last().btn, 0);
+});
+
+test('a slow swipe swings the stick over slowly and a quick one quickly, into the same lean and the same height', () => {
+  const go = (ms) => { const h = hand(); h.down(160, 740); h.wait(100); h.clear(); h.go(250, 740, ms); h.wait(200); const a = h.sent, k = a.findIndex((i) => i.btn & 4); return { ticks: a.findIndex((i) => i.steer > 120) - a.findIndex((i) => i.steer > 5), last: h.last(), k }; };
+  const slow = go(130), quick = go(40); assert.ok(slow.ticks >= quick.ticks + 3, `${slow.ticks} ${quick.ticks}`); assert.deepEqual(slow.last, quick.last);
 });

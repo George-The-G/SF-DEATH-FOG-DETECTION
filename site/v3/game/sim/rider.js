@@ -28,7 +28,7 @@ export { BAIL };
 export const TUNE = {
   r: 0.35,                                           // collision radius
   kickEvery: 40, kickAgain: 14, kickLen: 6, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, soonest a new tap or swipe kicks again, ticks a kick takes, m/s it adds, less near the top, speed (m/s, 16 mph) no kick goes past
-  lightFrom: 8, lightKeep: 0.94,                     // weight off the wheels for each bit of rising per tick, and how much of it is left a tick later
+  lightFrom: 11, lightKeep: 0.94,                     // weight off the wheels for each bit of rising per tick, and how much of it is left a tick later
   kickThr: 0.9, crouchRate: 0.12,                    // how far forward the stick must be to push (short of that is only a crouch), and how fast the body gets down or up per tick
   tuckFrom: 7.6,                                     // speed from which leaning forward is a tuck
   roll: 0.12, drag: 0.0038, dragTuck: 0.0019,        // rolling resistance m/s2; air drag per metre, upright and tucked
@@ -40,7 +40,7 @@ export const TUNE = {
   carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
-  wob: 19, wobWet: 12, wobTuck: 5,                   // speed where wobble starts, dry and soaked, and what a tuck adds
+  wob: 19, wobWet: 12, wobTuck: 5, wobSquat: 7, wobSlide: 0.07,                   // speed where wobble starts, dry and soaked, what a tuck adds, and a squat in a slide; how fast a slide above that loses balance
   boostAcc: 4.5, boostUse: 0.4, boostRegen: 0.012,   // m/s2, meter per second
   bailWall: 7.5, bailCar: 4, bailDrop: 9.5,          // closing speed (m/s) that knocks you down
   dabLow: 0.5, dabMax: 30, dabTicks: 45, dabRest: 150, dabKeep: 0.9, dabDrag: 3.5, dabOff: 1.25, // a hand on the street saves a rider crouched at least this low, below this speed (m/s), for this long, and not again for this long; speed kept at the touch, braking while it is down (m/s2), and how crooked a landing it can still save (rad)
@@ -74,7 +74,10 @@ const newState = () => ({
   popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0, kickV: 0, leaning: false,
   low: 0,        // posture: 1 crouched, 0 riding, -1 stood tall
   light: 0,      // 0..1 how much weight is off the wheels: rising out of a crouch does it, for a moment
-  lowAvg: 0, style: 0, // this slide: average height, and 0 stand-up, 1 squat, 2 glove-down
+  style: 0,      // this slide: 0 stand-up, 1 squat, 2 glove-down
+  sit: 0, sitV: 0, // where the weight is in a slide, smoothly: 0 standing, 1 squatting, 2 inside with a hand down. Leaned in on the hand the board can go wider and turn harder
+  press: 0,      // 0..1 the weight landing hard after dropping fast in a slide: the wheels bite and brake
+  wt: 0,         // -1..1 which side of the board the weight hangs, + right; it goes first and the board follows
   airbrake: 0,        // 0..1 arms out to catch the air: only rolling with the stick pulled right back. Height (low) has no drag of its own
   dab: 0,        // 1 while a hand on the street catches a rider who was falling, easing to 0 as they come back up
   dabT: 0,       // ticks left of that and of the rest after it, in which nothing saves them
@@ -95,9 +98,9 @@ export function createBody(world, kind = 'skater') {
   let emit = none;
 
   function resetMotion() {
-    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.hand = s.over = s.pace = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
+    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.hand = s.over = s.pace = s.quick = s.wasted = s.lent = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
-    s.load = 0; s.edging = false; s.light = s.lowAvg = s.style = s.airbrake = s.dab = s.dabT = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
+    s.load = 0; s.edging = false; s.light = s.style = s.sit = s.sitV = s.press = s.wt = s.airbrake = s.dab = s.dabT = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
 
   /** Put the rider down at (x, z) facing h, rolling at `speed`. */
@@ -131,7 +134,7 @@ export function createBody(world, kind = 'skater') {
     endHeld(); s.sh = s.shV = s.pow = s.snap = 0; startDrift(s, side); s.wound = 0; s.state = STATE.SLIDE; s.edging = false; s.spent = 0;
     if (s.slide * side < 0.1) { s.slide = side * 0.1; s.slideV = 0; }
     s.vx *= TUNE.dabKeep; s.vz *= TUNE.dabKeep; s.wobble = 0; s.held = s.crouch = 0; s.popBuf = 0;
-    s.dab = 1; s.dabT = TUNE.dabTicks + TUNE.dabRest; s.lowAvg = 1; s.style = 2;
+    s.dab = 1; s.dabT = TUNE.dabTicks + TUNE.dabRest; s.style = 2; s.sit = 2; s.sitV = 0;
     return true;
   }
   const handDown = () => s.dabT > TUNE.dabRest;
@@ -291,7 +294,8 @@ export function createBody(world, kind = 'skater') {
     const sliding = s.state === STATE.SLIDE;
     let turn = (s.carve < 0 ? -1 : 1) * Math.min(ask, grip) / sp;
     let scrub = 0;
-    if (s.edging) scrub = edgeDrift(s, s.load, along, turn); else if (sliding) { const d = holdDrift(s, steer, saved ? 1 : thr, along, wet); turn = d.turn; scrub = d.scrub; if (saved) { scrub += TUNE.dabDrag; s.holdT = Math.min(s.holdT, 8); s.driftPts = s.charge = s.chargeLvl = s.peak = 0; s.lowAvg = 1; s.style = 2; } } else turn += recoverDrift(s, along) / DT;
+    if (s.edging) scrub = edgeDrift(s, s.load, along, turn); else if (sliding) { const d = holdDrift(s, steer, saved ? 1 : thr, along, wet); turn = d.turn; scrub = d.scrub; if (saved) { scrub += TUNE.dabDrag; s.holdT = Math.min(s.holdT, 8); s.driftPts = s.charge = s.chargeLvl = s.peak = 0; s.style = 2; } } else turn += recoverDrift(s, along) / DT;
+    s.wt += ((sliding && !s.edging ? s.slideDir * clamp(0.6 + 0.4 * steer * s.slideDir, 0, 1) * (s.letGo ? 0 : 1) : 0.6 * steer) - s.wt) * 0.25;
     if (s.onRoad && s.node < 0 && along > 1) { // stick near centre: ease onto the street's direction. In a drift this works while you countersteer, so a held drift follows the street
       const free = sliding && !s.edging ? clamp(-steer * s.slideDir, 0, 1) : 1 - Math.min(1, Math.abs(steer) * 3), side = dx * u.tx + dz * u.tz < 0 ? -1 : 1, cross = (dx * u.tz - dz * u.tx) * side;
       turn += clamp(cross, -0.5, 0.5) * TUNE.assist * free;
@@ -302,9 +306,15 @@ export function createBody(world, kind = 'skater') {
       }
     }
 
+    if (s.wasted > 0 && !(sliding && s.holdT <= SWING.wait)) { // thrown harder than planted wheels let through
+      const k = 1 - SWING.waste * Math.max(0, s.wasted - 2); s.vx *= k; s.vz *= k; along *= k; if (s.sit < 0.5) s.wobble = Math.min(0.9, s.wobble + SWING.wasteWob * Math.max(0, s.wasted - 2) * clamp((along - 12) / 10, 0, 1)); s.wasted = 0;
+    }
+
     // speed wobble
     const vw = TUNE.wob + (TUNE.wobWet - TUNE.wob) * wet + TUNE.wobTuck * s.tuck;
-    if (along > vw && !sliding) s.wobble += (along - vw) * 0.05 * (1 + Math.abs(s.carve)) * DT;
+    const loose = !sliding || s.edging ? 0 : s.sit > 1.5 ? 1e9 : (TUNE.wob + (TUNE.wobWet - TUNE.wob) * wet) + TUNE.wobSquat * Math.min(s.sit, 1); // standing up it is all balance; a squat holds much faster; with a hand down nothing shakes it
+    if (loose && along > loose) s.wobble += (along - loose) * TUNE.wobSlide * (1 + 2 * s.light) * DT; // and rising fast is the shakiest moment
+    else if (along > vw && !sliding) s.wobble += (along - vw) * 0.05 * (1 + Math.abs(s.carve)) * DT;
     else s.wobble = Math.max(0, s.wobble - (sliding ? 2 : 0.6) * DT);
     s.wobPh = wrap(s.wobPh + 38 * DT);
     if (s.wobble > 0.15) turn += sin(s.wobPh) * s.wobble * 0.9;
@@ -430,6 +440,7 @@ export function createBody(world, kind = 'skater') {
     readSurface(world, s, u); soak(s, u);
     const flying = s.state === STATE.AIR, was = s.low; if (s.dabT > 0) s.dabT--; if (s.dab > 0 && !handDown()) s.dab = approach(s.dab, 0, 0.08);
     s.low += ((handDown() ? 1 : clamp(thr * 1.25, -1, 1)) - s.low) * TUNE.crouchRate;
+    s.press = Math.max(s.press * TUNE.lightKeep, s.state === STATE.SLIDE && s.holdT > 20 ? clamp((s.low - was) * TUNE.lightFrom, 0, 1) : 0);
     s.light = Math.max(s.light * TUNE.lightKeep, clamp((Math.max(was, 0) - Math.max(s.low, 0)) * TUNE.lightFrom, 0, 1));
     if (s.state === STATE.BAIL) lyingDown(pressed);
     else if (flying) airControls(input, steer, pressed);

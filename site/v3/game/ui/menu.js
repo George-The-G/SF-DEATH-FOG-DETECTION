@@ -9,13 +9,14 @@ const CONTROLS = [
 ];
 
 const THUMB_CONTROLS = [
-  ['Push', 'Swipe down at either side of the screen, by the foot. Again to push again'], ['Steer', 'Thumb along the bottom, left and right'], ['Tuck, brake', 'Thumb up a little to tuck, and it stays. Down to stand tall; right down puts the arms out, an air brake that bites when fast'],
-  ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Low slide', 'Swipe fast to a side and stay out there. Thumb further up puts a hand down. Past the mark by the middle the wheels grip'], ['Stand-up slide', 'From the bottom, sweep up over the line and out to a side'], ['180', 'Lean one way and crouch, thumb up a little. Then sweep up over the line to the other side, and bring the thumb back down to catch it. A harder sweep makes it a 360'],
+  ['Push', 'Swipe down at either side of the screen, by the foot. Again to push again'], ['Steer', 'Thumb along the bottom, left and right'], ['Low and tall', 'Thumb forward is low, back is tall. Rolling: forward tucks, and it stays; right back puts the arms out, an air brake that bites when fast'],
+  ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Slide', 'Swipe to a side and stay out there. Past the mark by the middle the wheels grip'], ['Hand down, squat, stand-up', 'Thumb forward, in the middle or back, before or during a slide. Low is steady at speed; standing is loose, and shaky when very fast'],
+  ['180', 'Lean one way with the thumb forward, then swipe to the other side as you pull it back. Forward again to catch it. The further you leaned, the further it goes round'],
   ['Catch, pendulum', 'Ease back while the board goes round to stop it there: late in a 360 that is a 270 check. A fast swipe back swings any slide to the other side'],
   ['Ollie', 'Touch above the line and swipe up. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
 const STICK_CONTROLS = [
-  ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
+  ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
   ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Flip', 'Flick up and to a side, and let go'],
 ];
 const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }; // by scheme; the stick and buttons are in the table with keys and gamepad
