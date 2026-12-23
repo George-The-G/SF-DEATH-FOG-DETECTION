@@ -30,8 +30,8 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
   }
   const api = {
     items, count,
-    /// Once a frame. focus = the point looked at, dist = how far the camera is from it.
-    update(focus, dist, dt, rider = null) {
+    /// Once a frame. focus = the point looked at, dist = how far the camera is from it. riders = others to draw, as models.
+    update(focus, dist, dt, riders = null) {
       const a = city.alpha; let m = 0; count.car = count.bus = count.skater = 0; near.length = 0;
       const add = (kind, i) => { const o = items[m] || (items[m] = {}); Object.assign(o, out); o.type = kind; o.index = i; o.y = lift(o.x, o.z, o.y); o.d2 = (o.x - focus.x) ** 2 + (o.z - focus.z) ** 2; count[kind]++; m++; return o; };
       for (let i = 0; i < traffic.n; i++) { traffic.view(i, a, out); if (!out.parked) add(kindOf(out.kind), i); }
@@ -45,7 +45,7 @@ export function createAbove({ THREE, scene, entities: people, city, heightAt, co
         near.sort((p, q) => p.d2 - q.d2); let cars = 0, sk = 0;
         for (const o of near) { if (o.type === 'skater') { if (sk++ < SKATERS) people.skater(o); } else if (cars++ < MODELS) people.vehicle({ ...o, kind: o.kind, speed: o.speed }); else continue; o.model = true; }
       }
-      if (rider) (rider.kind === 'skater' ? people.skater(rider) : people.vehicle(rider)); // you, waiting where you are about to land
+      if (riders) for (const o of riders) (o.kind === 'skater' ? people.skater(o) : people.vehicle(o)); // you, waiting where you are about to land, or the crew of a flight down a run
       people.end(dt);
       let n = 0;
       // over a model the dot hovers, as a sign that you can tap
