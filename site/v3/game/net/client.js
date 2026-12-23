@@ -16,7 +16,7 @@ export const PEER_ID = 3e6;                           // drawing id of player 0
 export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {} }) {
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
   let link = null, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
-  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
+  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
   const poseBuf = new Uint8Array(POSE_BYTES), poseView = new DataView(poseBuf.buffer);
 
   // @sec: connection
@@ -55,7 +55,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   }
   function event(e) {
     const { seq, tick: at, from, type, payload } = e; q.push({ seq, tick: at, from, type, payload }); recent.push({ seq, tick: at, from, type, payload }); while (recent.length && recent[0].tick < at - 60 * TICK_HZ) recent.shift();
-    const spare = at - tick; if (spare < tight) tight = spare;
+    const spare = at - tick; if (spare < tight) tight = spare; if (spare < least) least = spare;
     if (spare < SPARE) { lag = Math.min(LAG_MAX, lag + SPARE - spare); calmAt = tick; } if (spare < 0) late++; // too late to be applied at its moment: online.js fetches the city again
     const c = from === me && payload.away ? claims.get(payload.player ?? me) : null; if (c && c.payload.node === payload.node) c.stale = true; // the relay took us out while we were silent
   }
@@ -92,7 +92,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
 
   const api = {
     online: true,
-    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, get rtt() { return clock ? clock.rtt : 0; }, names,
+    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
     set kind(k) { kind = k; },
     start: dial,
     close() { closed = true; if (link) link.close(); },

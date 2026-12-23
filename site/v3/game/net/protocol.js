@@ -5,6 +5,7 @@ import { NET } from '../core/const.js';
 export const PROTO = 2;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; a bare 24-byte message is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
+export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 16, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
 const KINDS = ['skater', 'bus', 'car'], PI = Math.PI;
