@@ -1,7 +1,7 @@
 // node tests_js/test_macro.mjs   (no dependencies): pure parts of the macro view (site/v3/macrocalc.js, guide 09 part B)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseWide, wideHeight, seamWeight, inHole, slabSegment, utm10ToLonLat, resampleMacro, macroBracket } from '../site/v3/macrocalc.js';
+import { parseWide, wideHeight, seamWeight, inHole, slabSegment, utm10ToLonLat, resampleMacro, macroBracket, macroNear } from '../site/v3/macrocalc.js';
 
 // header parse on the real file: size, grid, Mount Tamalpais
 const b = readFileSync(new URL('../site/v3/data/terrain_wide.bin', import.meta.url));
@@ -64,4 +64,8 @@ assert.equal(macroBracket(idx, t('10:30:00')), null);
 let m = macroBracket(idx, t('10:02:30')); assert.equal(m.a.file, 'a.png'); assert.equal(m.b.file, 'b.png'); assert.ok(Math.abs(m.mix - 0.5) < 1e-9);
 m = macroBracket(idx, t('10:12:00')); assert.equal(m.a.file, 'c.png'); assert.equal(m.mix, 0);
 assert.equal(macroBracket(null, 0), null); assert.equal(macroBracket({ schema: 2, frames: [] }, 0), null);
+
+// near plane: grows with height from the map, and leaves the street view's own short one alone
+assert.equal(macroNear(5000, 8), 50); assert.equal(macroNear(60000, 8), 250); assert.equal(macroNear(300, 50), 8); assert.equal(macroNear(5100, 50), 50);
+for (const near of [0.3, 2, 7]) assert.equal(macroNear(20, near), near);
 console.log('test_macro: ok');

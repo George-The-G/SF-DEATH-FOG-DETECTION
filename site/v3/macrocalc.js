@@ -99,3 +99,9 @@ export function macroBracket(index, tMs, slackMs = 15 * 60000) {
   let i = 0; while (i + 1 < fr.length && fr[i + 1].ms <= tMs) i++;
   return { a: fr[i], b: fr[i + 1], mix: (tMs - fr[i].ms) / (fr[i + 1].ms - fr[i].ms) };
 }
+
+/** Near plane for a camera camH metres up that now has `near`: rises with height, for depth precision against the 300 km far plane. Below 8 m the street view (city/oneworld.js) has set it, which would otherwise cut away the player and the road at their feet. */
+export function macroNear(camH, near) {
+  const want = Math.max(8, Math.min(250, camH / 100));
+  return near >= 7.9 && Math.abs(want - near) > near * .15 ? want : near;
+}
