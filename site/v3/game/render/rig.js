@@ -41,6 +41,12 @@ export const POSES = {
   // squat slides: right down over the board, no hand on the road
   heelSquat: pose([-0.02, 0.45, -0.24], [0.09, 0.37, 0.29], [74, 64], [0.30, 0, 0, 66, 0], [-0.29, 0, 0, 98, 0], [0.49, -0.12, 0.20], [0.53, 0.06, -0.02]),
   toeSquat: pose([-0.07, 0.49, -0.05], [0.25, 0.34, 0.22], [54, 42], [0.27, 0, 0.03, 50, 0.1], [-0.26, 0, 0.10, 46, 0.6], [0.50, -0.10, 0.18], [0.52, 0.08, -0.10]),
+  // a slide held too long: the board drifts round on its own, the legs go stiff, the weight is left behind and the arms come up
+  heelLate: pose([0.02, 0.90, -0.20], [-0.05, 0.47, -0.02], [84, 88], [0.27, 0, 0.02, 72, 0], [-0.28, 0, 0.03, 94, 0], [0.40, 0.24, 0.16], [0.50, -0.04, -0.12]),
+  toeLate: pose([0.05, 0.92, -0.02], [-0.06, 0.47, 0.04], [42, 30], [0.25, 0, 0.05, 56, 0], [-0.26, 0, 0.09, 58, 0.3], [0.40, 0.22, 0.18], [0.50, -0.02, -0.08]),
+  // a spin caught and held: sunk into the legs, arms wide and level as brakes
+  heelHeld: pose([0.0, 0.70, -0.22], [0.06, 0.43, 0.22], [72, 60], [0.30, 0, 0, 66, 0], [-0.31, 0, 0, 94, 0], [0.58, -0.10, 0.10], [0.58, -0.06, 0.0]),
+  toeHeld: pose([0.0, 0.70, 0.0], [0.18, 0.39, 0.21], [54, 46], [0.27, 0, 0.03, 50, 0.1], [-0.29, 0, 0.10, 46, 0.6], [0.58, -0.10, 0.12], [0.58, 0.0, -0.06]),
   // the same with a hand on the rail: heelside the front hand takes the toe edge, toeside the back hand takes the heel edge
   heelGrab: pose([0.02, 0.42, -0.22], [0.20, 0.24, 0.36], [74, 66], [0.31, 0, 0, 66, 0], [-0.29, 0, 0, 98, 0], [0.1, -0.5, 0.1], [0.48, 0.26, -0.12], { grabL: 1, rail: 1 }),
   toeGrab: pose([-0.06, 0.43, 0.02], [0.17, 0.35, 0.18], [54, 58], [0.27, 0, 0.03, 50, 0.1], [-0.27, 0, 0.11, 46, 0.6], [0.47, 0.14, 0.12], [0.1, -0.5, -0.1], { grabT: 1, rail: -1 }),
@@ -92,6 +98,9 @@ export function slideStyle(p) {
   return mixed;
 }
 
+/** 0..1: how far a slide held too long has got away from the rider (s.creep, rad). A spin thrown on purpose is never late. */
+export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? ease(0.04, 0.5, p.creep) : 0);
+
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, sliding: false, air: false, holdSim: 0, slideT: 0,
@@ -126,9 +135,10 @@ function aim(mem, p, name, drawn) {
     over('coil', Math.max(wound * 0.85, mem.load, Math.abs(p.lean || 0) * 0.6) * (1 - tuck * 0.7) * (p.speed > 2 ? 1 : 0));
     const slide = p.state === STATE.SLIDE ? ease(0.05, 0.4, wide) : ease(0.2, 0.6, wide);
     if (slide > 0) {
-      const m = slideStyle(p), s = side > 0 ? 'toe' : 'heel'; const { stand, squat, grab, glove } = m;
+      const m = slideStyle(p), s = side > 0 ? 'toe' : 'heel', late = lateness(p); const { stand, squat, grab, glove } = m;
       const was = Float32Array.from(acc), wasT = total || 1; acc.fill(0); total = 0;
       add(`${s}Stand`, stand); add(`${s}Squat`, squat); add(`${s}Grab`, grab); add(`${s}Glove`, glove * ease(0.15, 0.6, wide)); add(`${s}Squat`, glove * (1 - ease(0.15, 0.6, wide)));
+      over(`${s}Late`, late * 0.9); over(`${s}Held`, p.hung ? 0.8 * (1 - glove) * (1 - squat - grab) : 0);
       for (let i = 0; i < N; i++) acc[i] = (acc[i] / total) * slide + (was[i] / wasT) * (1 - slide); total = 1;
     }
     // the rise that takes the weight off the wheels: from the physics, or for a third of a second as the slide starts
@@ -206,6 +216,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (live) {
     if (p.sh != null) twist = -eff * (p.sh - (p.slide || 0) - (p.spin || 0));
     if (p.brace == null) twist += eff * drawn * 0.35 * (p.turned ? 0.3 : 1); // a body that does not say where its shoulders are held
+    twist += eff * drawn * 0.3 * lateness(p); // caught out: the chest is still facing where the slide began
     twist = clamp(twist + eff * mem.brake * 0.7, -1.15, 1.15); rate = clamp(p.shV || 0, -10, 10);
   }
   if (p.fakie) twist = -twist;

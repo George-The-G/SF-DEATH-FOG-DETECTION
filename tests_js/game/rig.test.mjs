@@ -52,7 +52,7 @@ test('feet stay on the deck and bones keep their length through every pose and a
   for (const o of [{}, { tuck: 1 }, { low: 1 }, { light: 1 }, slides(0, 1), slides(0, -1), slides(1, 1), slides(1, -1), slides(2, 1), slides(2, -1)]) {
     const j = settle(o); check(j, JSON.stringify(o)); for (const f of [J.ANKN, J.ANKT]) { assert.ok(j[f * 3 + 1] > DECK && j[f * 3 + 1] < DECK + 0.24, 'on the deck'); assert.ok(Math.abs(j[f * 3]) < 0.4 && Math.abs(j[f * 3 + 2]) < 0.13, `within the board ${at(j, f)}`); }
   }
-  assert.ok(Object.keys(POSES).length <= 20);
+  assert.ok(Object.keys(POSES).length <= 24);
 });
 
 test('driven by the real physics nothing jumps, through a check, a 180 and a 360, and the physics is not touched', () => {
@@ -80,6 +80,15 @@ test('coming into a slide the body rises first and the head turns less than the 
 test('style from the physics wins, and without it a held low slide sinks to a hand on the road', () => {
   assert.equal(slideStyle(body({ style: 1, holdT: 10 })).squat, 1); assert.equal(slideStyle(body({ style: 2 })).glove, 1); assert.equal(slideStyle(body({ style: 0 })).stand, 1);
   assert.ok(slideStyle(body({ holdT: 10 })).stand > 0.9); assert.ok(slideStyle(body({ holdT: 100 })).glove > 0.9); assert.ok(slideStyle(body({ holdT: 100, thrown: 8 })).stand > 0.9);
+});
+
+test('a slide held too long looks caught out, a thrown spin does not, and a caught one sinks and spreads', () => {
+  for (const side of [1, -1]) {
+    const o = slides(0, side, { slideV: side * -0.6, holdT: 150 }), plain = settle(o), late = settle({ ...o, creep: 0.6, spun: false, letGo: false }), thrown = settle({ ...o, creep: 0.6, spun: true }), held = settle({ ...o, hung: true });
+    const facing = (j) => Math.atan2(j[J.SHN * 3] - j[J.SHT * 3], j[J.SHN * 3 + 2] - j[J.SHT * 3 + 2]), wide = (j) => dist(at(j, J.HANDN), at(j, J.HANDT));
+    assert.ok(Math.abs(facing(late) - facing(plain)) > 0.2, 'shoulders left behind'); for (let i = 0; i < JOINTS; i++) assert.ok(dist(at(thrown, i), at(plain, i)) < 1e-4);
+    assert.ok(late[J.HIPS * 3 + 1] > plain[J.HIPS * 3 + 1], 'stiff legs'); assert.ok(held[J.HIPS * 3 + 1] < plain[J.HIPS * 3 + 1] - 0.08 && wide(held) > 1.2, `held: ${held[J.HIPS * 3 + 1]}, hands ${wide(held)} apart`);
+  }
 });
 
 test('a fall stays near the simulated body, above the road, with whole bones, whoever falls', () => {

@@ -10,7 +10,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 
 | File | Does |
 |---|---|
-| `site/v3/game/render/rig.js` | 20 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/rig.js` | 24 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
 
@@ -48,6 +48,8 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | `sh` against `slide` | The twist at the waist. Hips turn a third as much |
 | `shV` | Arms flung out, trailing the turn |
 | a spin slowing fast | Shoulders brake against it |
+| `hung` | A caught spin: sunk into the legs, arms wide |
+| `creep`, without `spun` or `letGo` | A slide held too long: stiff legs, arms up, chest left behind |
 | `foot`, `kick` | Which foot pushes, on which side of the board |
 | `vAir` | Nose up off the pop, knees up at the top, legs long to land |
 | end of a slide, a landing | The legs give and come back |
@@ -66,4 +68,4 @@ Before that, `wobble` shows as swaying hips and waving arms.
 
 Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
 
-Cost, measured in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.
+Cost, measured before the last four poses, in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.
