@@ -1,5 +1,5 @@
 /* The multiplayer server: serves the game page and relays players on one port. Setup and options: README.md.
-   node relay.mjs [--port 8787] [--host 127.0.0.1] [--density 0..3] [--players 60] [--tod 1290] [--no-check] */
+   node relay.mjs [--port 8787] [--host 127.0.0.1] [--density 0..3] [--players 60] [--tod 1290] [--no-check] [--max-memory MB] */
 import { createServer } from 'node:http';
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
@@ -39,7 +39,7 @@ async function file(req, res, status) {
 
 // @sec: the server
 /// Start it. Returns { port, room, close() }. options as on the command line; town uses the small test map.
-export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, log = console.log } = {}) {
+export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
   const city = await loadCity({ town }), checker = check ? createChecker({ town }) : null, now = () => performance.now();
   const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log });
   const http = createServer((q, s) => { file(q, s, () => ({ ...room.status(), memoryMB: Math.round(process.memoryUsage().rss / 1e6), upHours: +(process.uptime() / 3600).toFixed(2) })).catch(() => { s.destroy(); }); });
@@ -55,14 +55,16 @@ export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1,
   });
   await new Promise((ok, no) => { http.once('error', no); http.listen(port, host, ok); });
   const round = setInterval(() => { try { room.tick(); } catch (e) { log(`round failed: ${e.stack}`); } }, ROUND_MS);
-  return { port: http.address().port, room, async close() { clearInterval(round); for (const c of wss.clients) c.terminate(); wss.close(); if (checker) await checker.close(); http.closeAllConnections?.(); await new Promise((ok) => http.close(ok)); } };
+  // stop rather than take memory from whatever else runs here: Raspberry Pi OS ships with systemd's own memory limits switched off
+  const guard = maxMemory ? setInterval(() => { const mb = process.memoryUsage().rss / 1e6; if (mb > maxMemory) { log(`using ${Math.round(mb)} MB, over the limit of ${maxMemory}: stopping`); quit(); } }, 2000) : null;
+  return { port: http.address().port, room, async close() { clearInterval(round); clearInterval(guard); for (const c of wss.clients) c.terminate(); wss.close(); if (checker) await checker.close(); http.closeAllConnections?.(); await new Promise((ok) => http.close(ok)); } };
 }
 
 function options(argv) {
   const o = {}, num = (k, v, lo, hi) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`--${k} must be a whole number from ${lo} to ${hi}`); return n; };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, ''); if (k === 'no-check') { o.check = false; continue; } const v = argv[++i];
-    if (k === 'port') o.port = num(k, v, 0, 65535); else if (k === 'host' && v) o.host = v; else if (k === 'density') o.density = num(k, v, 0, 3); else if (k === 'players') o.players = num(k, v, 1, 200); else if (k === 'tod') o.tod = num(k, v, 0, 1439);
+    if (k === 'port') o.port = num(k, v, 0, 65535); else if (k === 'host' && v) o.host = v; else if (k === 'density') o.density = num(k, v, 0, 3); else if (k === 'players') o.players = num(k, v, 1, 200); else if (k === 'tod') o.tod = num(k, v, 0, 1439); else if (k === 'max-memory') o.maxMemory = num(k, v, 200, 65536);
     else throw new Error(`unknown option ${argv[i - 1] ?? k}`);
   }
   return o;
