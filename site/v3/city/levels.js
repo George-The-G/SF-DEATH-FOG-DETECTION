@@ -16,7 +16,7 @@ export function makeLevels(runs, routes, buses = []) {
 
 /** A place to stand that is not a run: a short line along the nearest street, facing downhill or the way `h` points. null when no street is near. */
 export function spotRoute(world, x, z, h = null, name = 'Here') {
-  const r = world.nearestRoad(x, z, 400); if (!r) return null;
+  const r = world.nearestRoad(x, z, 400) || world.nearestRoad(x, z, 1500); if (!r) return null; // the middle of a park: the street beside it
   const s = world.surface(r.x, r.z, r.tx, r.tz, {}); let { tx, tz } = r;
   if (h === null ? s.grade > 0 : cos(h) * tx + sin(h) * tz < 0) { tx = -tx; tz = -tz; }
   return makeRoute({ id: 'here', name, color: '#5ef2ff', poly: [0, 20, 40, 60].map((d) => [r.x + tx * d, s.y, r.z + tz * d]) });
