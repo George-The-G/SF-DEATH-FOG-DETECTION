@@ -144,6 +144,9 @@ h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: .09em; text-transform: up
 #tip .sw { margin-right: 6px; vertical-align: -1px; width: 10px; height: 10px; }
 #overlay { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 20; transition: opacity .5s; }
 #overlay.hide { opacity: 0; pointer-events: none; }
+/* on the way back to the street after a reload (city/trail.js): the cover stays over everything, then fades off the street */
+html.df-back body #overlay#overlay, html.df-there body #overlay#overlay { display: grid !important; opacity: 1 !important; pointer-events: auto !important; transition: opacity .5s !important; }
+html.df-there body #overlay#overlay { opacity: 0 !important; pointer-events: none !important; }
 #overlay .box { text-align: center; padding: 24px; max-width: 360px; }
 .spin { width: 34px; height: 34px; margin: 0 auto 14px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: sp 1s linear infinite; }
 #overlay.err .spin { display: none; }

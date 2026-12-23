@@ -8,6 +8,7 @@ export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 3
 export const MAX = 127;
 /** Digital steering moves this far per tick toward full lock, so a key tap is a small correction. */
 export const KEY_STEER_STEP = 16;
+const KEY_CARVE = 108; // the hardest carve that still grips
 const PAD_DEAD = 0.15, SCHEME = 'deathfog.controls';
 export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls of the skater; a car or bus always has the stick and buttons
 
@@ -69,6 +70,7 @@ export function createInputState() {
         if (keySteer * kx < 0) keySteer = 0; // reversing starts from centre
         keySteer = kx > 0 ? Math.min(MAX, keySteer + KEY_STEER_STEP) : Math.max(-MAX, keySteer - KEY_STEER_STEP);
       }
+      const full = (keyBits() & BTN.SLIDE) ? MAX : KEY_CARVE; keySteer = Math.min(full, Math.max(-full, keySteer)); // a key has no half way: on its own it carves up to the grip, SLIDE goes past it
       const steer = strongest(keySteer, toInt(stickX), toInt(pad.x));
       const thr = strongest(ky * MAX, toInt(stickY), toInt(pad.y));
       let btn = keyBits() | pad.btn | latch; for (const bit of touchBtn.values()) btn |= bit;
@@ -85,9 +87,9 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {} } = {}) {
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
   const state = createInputState();
-  let on = false, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
+  let on = false, deck = 0, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
   if (!SCHEMES[scheme]) scheme = 'thumb';
   const using = () => (on && touch && kind === 'skater' ? (scheme === 'thumb' ? thumb : scheme === 'sticks' ? flick : null) : null); // the gesture reader in use
@@ -96,8 +98,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause });
-    thumb = createThumbUi({ doc, root: touch.el, win });
-    flick = createFlickUi({ doc, root: touch.el, state, win });
+    thumb = createThumbUi({ doc, root: touch.el, win, onTouch });
+    flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     showTouch();
   };
   const kd = (e) => {
@@ -118,10 +120,13 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       if (!on) return { steer: 0, thr: 0, btn: 0 };
       if (state.gamepad(firstPad(win))) pause();
       const i = state.read(), g = using(); if (!g) return i;
-      const t = g.read(win.performance.now()); return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
+      const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
+      return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
     frame(s) { using()?.frame(s); },
+    /** How much of the screen steers with one thumb, 0..1. */
+    setDeck(v) { deck = v; thumb?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
     schemes: () => (touch ? SCHEMES : null), scheme: () => scheme,
     setScheme(v) { if (!SCHEMES[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },

@@ -136,10 +136,10 @@ One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. N
 
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
-- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 20% of the screen steers, and a touch up to 62% of the height counts as a flick. It never sends `thr` above 0.8, which crouches without pushing.
+- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. How much of the bottom steers belongs to the board (`BOARD.steer` in `open/me.js`, 30% unless the player moves the slider under Pause): tall is a longboard, easy to steer and slow to pop; short is a street deck, where the same thumb does more. A touch that begins above it, up to 72% of the screen, is a trick or a push. A steering thumb only steers, wherever it goes, with one exception: thrown up past the line and let go at that speed it pops or flips, and a quick stroke down off the screen pushes. Forward is low and back is tall, rolling and sliding alike: tuck, ride, stand with the arms out; hand down, squat, stand-up. The heights are measured from where the thumb came down, and that middle follows a thumb that goes on past the back but never forward, so a thumb above the line can not end up braking. The stick swings over no faster than the thumb swept, because that is the swing going in. It never sends `thr` above 0.8, which tucks without pushing.
 - **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
 - **Stick and buttons** (`ui/touch.js`): cars and buses, and skaters who pick it under Pause or with `?controls=buttons`.
-- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, and the sign of `steer` on that tick picks the foot.
+- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, with the back foot. While it is held `thr` is its strength, up to 100 for the hardest swipe, not a crouch; 0 is an ordinary push.
 - The tick `JUMP` is let go sets the height of the ollie: how long it was held, or `thr` on that tick (a hard flick) plus the crouch, whichever is more.
 
 ## 6. Rider and vehicle sim (owner P1-C)
@@ -162,10 +162,20 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `burst`, `boosting` | ticks left of the release burst; any boost firing |
 | `pitch`, `lean` | radians: nose up, leaning right |
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
+| `kickF` 0..1 | how hard this push is, held for the stroke |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
-| `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left |
+| `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
+| `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
+| `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
+| `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
+| `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
+| `sit` 0..2 | the body in a slide, smoothly: 0 standing, 1 squatting over the board, 2 leaned in with a hand on the street. Only means something in `SLIDE` |
+| `style` 0..2 | the same in whole numbers: stand-up, squat, glove-down |
+| `wt` -1..1 | which side of the board the weight hangs, + right; it goes about 0.1 s ahead of the board |
+| `press` 0..1 | the weight landing hard after dropping fast in a slide |
+| `sh`, `shV`, `brace` | shoulders: they lead a spin, and stand still to hold a slide |
 | `turned`, `peak`, `thrown` | half turns in this slide, its widest angle, and how hard it was thrown (rad/s) |
 | `gesture` | while blocking: 1 palm, 2 finger |
 | `fakie` | rolling backwards |
@@ -174,9 +184,21 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 
 How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer about half way to run straight down a street and all the way to ease back across it, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
 
-How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and what they carry when the wheels break loose is thrown into the board. No wind-up gives a drift. Wind to one side and flick to the other gives a check: the board goes out to about 80 degrees and is caught. Let `SLIDE` go in mid-swing and it goes on round to a 180, or a 360 with the stick kept over. The same wind-up turns an ollie. Just after the pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
+How a carve becomes a slide (`edgeDrift` in `sim/drift.js`): the stick sets how hard the rider edges. `load` is the sideways force that needs over what the wheels hold; at 1 the tail slips out by itself, wider the more it is too much, and it grips again as you ease off. A full lean asks for a fifth more than ordinary wheels hold. Rising out of a crouch (`light`) lowers the limit for a moment, and `slick`, the player's wheels, moves it: 0 grippy, 0.4 ordinary, 1 slidy (`stick()` in `sim/swing.js`). A key without `SLIDE` stops just short of the limit.
 
-A push is one shove of up to 2.6 m/s within a tenth of a second, and pushing adds nothing above 7.2 m/s (16 mph).
+How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and only its movement turns the board: once, as far as it moves, and moving it back takes that away again. From then on friction slows it and nothing speeds it up. With weight on the wheels the legs hold the angle, however hard the sweep. A 180 takes the whole move: crouch, rise (`light`), sweep the stick over from the other side with `SLIDE`, and crouch again to catch it. How far the stick was wound the other way sets how far it goes. The rise may come up to 8 ticks after the throw; what the wheels were still too planted to take (`wasted`) costs a little speed, and balance when standing and fast. A squat goes round too, from a harder wind-up. Rising in the middle of a hard sweep passes `SWING.more` and becomes a 360. Let `SLIDE` go in mid-swing and it runs on only if it had the speed for it. Just after an ollie's pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
+
+The accidental 180 (`creep`): above 7 m/s, a slide held with the stick past `SWING.edge` for a second and a half starts to come round at a steady 0.4 rad/s. In town it scrubs to a halt first; on a fast hill it ends as a slow 180. Easing the stick back stops it. After a spin with `SLIDE` still held, the skater rolls straight for half a second and no new slide starts until it is let go.
+
+Height in a slide (`sitDown` in `sim/swing.js`): `thr` asks for it, -0.22 and below standing, 0.5 squatting, 0.8 hand down, and `sit` follows like a mass on a spring. Leaned in on the hand, the board reaches a little wider, turns harder and holds its speed. Above 19 m/s a standing slide slowly loses its balance (`wobble`), a squat from 26 m/s, a hand down never. Coming up quickly lets the board wash out wider; dropping quickly lands on the wheels (`press`), which bite, straighten and brake.
+
+A hand down (`dab`): a rider who is crouched (`low` 0.5 or more) when a speed wobble or a crooked landing would throw them drops into a glove-down slide to that side instead. It takes a tenth of the speed at once and brakes for three quarters of a second, pays nothing, and can't happen again for two and a half seconds. Standing, above 30 m/s, off the street, or more than 1.25 rad crooked, it is still a fall; so is hitting a wall or a car.
+
+Pressing `SLIDE` again while the board goes round catches it (`hung`): the shoulders stop and it holds the angle it reached, trimmed by the stick. A 360 caught after three quarters pays as a 270 check and falls back to `fakie`. Snapping the stick right over (0.95 or more, all at once) against the last throw swings a held board to the other side, a pendulum; easing it over only trims.
+
+`RULES.weather` in `core/const.js` is off: wet streets are drawn and heard but change no grip, brakes, traffic or skater numbers, so a ride can be repeated exactly while the skating is tuned. Tests of the wet physics switch it on.
+
+A push is a stroke of `kick` 0..1, 26 ticks for the softest (`kickF` 0) to 40 for the hardest (1). The foot lands at `TUNE.plant` (0.14), where `push` is sent with the speed and the strength, and shoves until `TUNE.leave` (0.5), hardest at first: 1.3 m/s soft, 2.6 ordinary, 3.5 hard. One asked for in mid-stroke waits for the foot. Pushing adds nothing above 7.2 m/s (16 mph).
 
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
@@ -185,6 +207,8 @@ Score: a drift round a crossing or through a drift gate adds 1 to the multiplier
 Drift gates (`modes/gates.js`): laid from the route and road data, about 65 m apart on straights, both posts on the street. One-way streets: left and right in turn. Two-way streets: your own side, by the kerb and by the centre line in turn, and every fourth gate is gold: in the oncoming lane, worth double, and skipping it does not break the chain. Sliding through pays 200 x chain (up to 10), some boost, and a burst on release. `mode.gates` is `{ n, s, x, z, h, side, gold, state }`.
 
 Flats and climbs (`modes/climbs.js`): `mode.climbs` is `{ n, s, e, rise, up, marks }`, worked out in `create()` from the route and `world.surface`, so it is not saved. The hill run, race and group run have it, other modes leave it out. `status.cue` is a short line for the HUD ("Uphill ahead: carry your speed"), and `marks` are arrows on the street 40, 30 and 20 m before each stretch.
+
+A fallen skater gets up where they lie, on the street or off it. `respawn` puts them on the nearest street, and only happens in the bay, wedged in a wall, or on the reset button.
 
 Cars pass through a skater who is down, and for `safeT` ticks (2.5 s, longer while still inside a car) after getting up, a respawn or a standing `place()`. Drawing code can blink the skater while `s.safeT > 0`.
 
@@ -366,6 +390,16 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
 - `game.html?menu=modes` shows the old list of modes, for tests.
 
+### The way down a run
+
+One system marks every run; nothing is placed by hand, so a new run in `routes.json` is marked too.
+
+- `open/lead.js` lays the line over the run's streets and finds the corners where a rider could go wrong: sharper than 45 degrees, or slighter where another street goes straighter on. `createLead().look(s, dt)` says where the rider is on it and which corner is next.
+- After a wrong turn it asks `world/wayfind.js` (`aimRun`, `back`) for a way to rejoin the run, further down if that saves a climb. A way with more than 10 m of climb is not offered; the reset button is named instead.
+- `render/lead.js` draws the line, which turns into arrow heads 45 m before a corner, and arrow heads across the wrong street. `ui/lead.js` puts the next corner into words.
+- It is on in hill run, race and group run, and in `roam` when you came down at the top of a run, until you set another goal or have left the run for 12 s.
+- None of it is read by a simulation. What did change there is `modes/along.js`: after a wrong turn, progress goes on from wherever you ride onto the run again. Street left out, less what you rode meanwhile, goes on the clock at 3 m/s, slower than anyone rides, so a shortcut never beats the run; race places count it too. Gates passed by count as missed.
+
 ## 11. Tests
 
 `node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
@@ -381,6 +415,7 @@ The weather app and the game are one page and one map; there is no play area. Al
 - Every way down but All modes is `start({ modeId: 'roam', route, goal? })`: you land as your own skater and travel to what you want to do. Pins come from `game/world/activities.js`, one pin per `place`.
 - Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
 - `weather.js`: the app's wetness, fog and time in the game's terms. The columns of `live/day*.u8` are the graph's `wetCol`.
+- `trail.js` keeps a small record on the device: where the player is, sizes, frame rate and errors, every 5 s and when the page goes away. A new version of a hosted page, a phone short of memory or a lost picture can load the page again during a ride. If the last visit ended on the street within the last half hour, `goBack()` in `app.js` keeps the loading cover up and `CL.back()` puts the player on the same spot in `roam`; the map is not shown. Only the player's own tap on Map ends that. Two short-lived tries in a row and it gives up. `whyEnded()` names the cause, and the game app's `notes` option puts the record in the "Save this ride" file as `trail`, with the ride that was cut off (`recent()` of the game app) as `trail.ride`.
 - `levels.js`: each run in `data/routes.json` is a level, with the bus line that goes back up. Every level starts high and ends low. `spotRoute(world, x, z)` is a place to land that faces downhill.
 - `above.js`: traffic, buses and skaters seen from above. `arrive.js`: the camera's way down and up.
 

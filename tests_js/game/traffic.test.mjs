@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createTraffic, LEN, WIDTH, PARKED, LANE, BOX } from '../../site/v3/game/traffic/cars.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
-import { NET, KIND } from '../../site/v3/game/core/const.js';
+import { NET, KIND, RULES } from '../../site/v3/game/core/const.js';
 import * as grid from '../../site/v3/game/stubs/world.js';
 import * as city from '../../site/v3/game/world/index.js';
 
@@ -103,7 +103,7 @@ test('buses serve every stop of every hill run', () => {
 });
 test('cars feel the wetness of the hour, counted from the start of the wetness file', () => {
   const asked = [], w = { ...grid.createWorld(town), wet: { startMin: 1080 }, wetAt: (e, s, m) => { asked.push(m); return m < 300 ? 8 : 90; } };
-  const t = createTraffic({ graph: town.graph, world: w, session: makeSession({ seed: 5, density: 1, todStartMin: 1290 }) }); run(t, 300);
+  RULES.weather = true; let t; try { t = createTraffic({ graph: town.graph, world: w, session: makeSession({ seed: 5, density: 1, todStartMin: 1290 }) }); run(t, 300); } finally { RULES.weather = false; }
   assert.ok(asked.length > 200); assert.ok(asked.every((m) => m >= 210 && m < 211), `asked for minute ${asked[0]}`); assert.equal(Math.max(...t.debug.C.wet), 8);
 });
 test('view: moves smoothly between steps and near leaves out parked cars', () => {

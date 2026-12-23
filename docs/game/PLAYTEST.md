@@ -12,6 +12,7 @@ node tools/game/playtest/hills.mjs                # the real hill run on every h
 node tools/game/playtest/hills.mjs --density 2 --seeds 3   # the same with cars, and how each car hit happened
 node tools/game/playtest/hills.mjs --mode race --density 1 --riders casual,gater --goals 1   # another mode, with its finish rows and what the goal line said
 node tools/game/playtest/browser.mjs              # the real page, desktop and phone size
+node tools/game/playtest/ride.mjs ride.json      # a ride a player saved (Pause, Save this ride), played again exactly; --from 12 --to 20 prints that stretch
 node tools/game/playtest/browser.mjs --mode all   # every mode with a finish, each to its finish panel
 node tools/game/playtest/browser.mjs --route all --size phone --clip 10:12   # every route, plus a 12 s video from second 10
 ```

@@ -35,25 +35,42 @@ export function createWayfinder({ world, buses = [] }) {
   const heap = []; const push = (c, n) => { let i = heap.push([c, n]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; for (let i = 0; ;) { let k = 2 * i + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[i][0] <= heap[k][0]) break; [heap[k], heap[i]] = [heap[i], heap[k]]; i = k; } } return top; };
 
+  const set = (n, c, e, k) => { if (c < cost[n]) { cost[n] = c; via[n] = e; last[n] = k; push(c, n); } };
+  const relax = (k) => { const { edge, s, cost: c } = ends[k]; set(g.edgeA[edge], c + span(edge, 0, s).cost, edge, k); set(g.edgeB[edge], c + span(edge, g.edgeLen[edge], s).cost, edge, k); };
+  function settle() {
+    while (heap.length) {
+      const [c, n] = pop(); if (c > cost[n]) continue;
+      for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], toB = g.edgeB[e] === n; set(toB ? g.edgeA[e] : g.edgeB[e], c + cost2[e * 2 + (toB ? 0 : 1)], e, -1); }
+      buses.forEach((b, i) => { if (tops[i] === n) for (let k = 1; k < ends.length; k++) { const t = c + (ends[k].zone === b.zone ? RIDE : ACROSS); if (t < ends[k].cost) { ends[k].cost = t; ends[k].line = b.line; relax(k); } } });
+    }
+  }
   /// Set the place to go to: { x, z, ... }. False when no street is near it. Works out the way from every street at once, so from() is quick and leaving the way costs nothing.
   function aim(q) {
     const r = world.nearestRoad(q.x, q.z, 200); if (!r) return false;
     goal = q; kept = null; cost.fill(Infinity); via.fill(-1); last.fill(-1); heap.length = 0;
-    const set = (n, c, e, k) => { if (c < cost[n]) { cost[n] = c; via[n] = e; last[n] = k; push(c, n); } };
-    const open = (k) => { const { edge, s, cost: c } = ends[k]; set(g.edgeA[edge], c + span(edge, 0, s).cost, edge, k); set(g.edgeB[edge], c + span(edge, g.edgeLen[edge], s).cost, edge, k); };
-    ends[0] = { edge: r.edge, s: r.s, zone: '', cost: 0, line: -1 }; for (let k = 1; k < ends.length; k++) { ends[k].cost = Infinity; ends[k].line = -1; } open(0);
-    while (heap.length) {
-      const [c, n] = pop(); if (c > cost[n]) continue;
-      for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], toB = g.edgeB[e] === n; set(toB ? g.edgeA[e] : g.edgeB[e], c + cost2[e * 2 + (toB ? 0 : 1)], e, -1); }
-      buses.forEach((b, i) => { if (tops[i] === n) for (let k = 1; k < ends.length; k++) { const t = c + (ends[k].zone === b.zone ? RIDE : ACROSS); if (t < ends[k].cost) { ends[k].cost = t; ends[k].line = b.line; open(k); } } });
-    }
+    ends[0] = { edge: r.edge, s: r.s, zone: '', cost: 0, line: -1 }; for (let k = 1; k < ends.length; k++) { ends[k].cost = Infinity; ends[k].line = -1; } relax(0); settle();
     return true;
   }
 
-  /* the cheapest way from a point on a street: { legs: [[edge, from, to]...], end } */
-  function plan(r) {
-    const e0 = r.edge, L = g.edgeLen[e0], a = span(e0, r.s, 0).cost + cost[g.edgeA[e0]], b = span(e0, r.s, L).cost + cost[g.edgeB[e0]];
-    let best = Math.min(a, b), k = -1; ends.forEach((t, i) => { if (t.edge === e0) { const c = span(e0, r.s, t.s).cost + t.cost; if (c <= best) { best = c; k = i; } } }); // the end may be on this very street
+  /// Set a whole run (core/routes.js) as the place to go to: from any street, the way that brings you to its finish soonest, joining it wherever that is best. For back(), on a finder of its own: aim() does not work after it.  Drops the buses.
+  function aimRun(route) {
+    goal = kept = null; cost.fill(Infinity); via.fill(-1); last.fill(-1); heap.length = 0; ends.length = 1; const q = {};
+    for (let d = 0; d < route.length; d += 20) { route.at(d, q); const r = world.nearestRoad(q.x, q.z, 15); if (r) ends.push({ edge: r.edge, s: r.s, zone: '', cost: route.length - d, line: -1, x: q.x, z: q.z }); }
+    ends.shift(); ends.forEach((_, k) => relax(k)); settle(); return ends.length > 0;
+  }
+  /// After aimRun: the way from here to the run, { points: [[x, z]...], end: { x, z }, climb }, or null. around: what turning back from the heading (hx, hz) counts as (m).
+  function back(x, z, hx, hz, around) {
+    const r = world.nearestRoad(x, z, 400), o = {}; if (!r) return null; world.road.along(r.edge, r.s, 0, o);
+    const f = o.tx * hx + o.tz * hz, way = plan(r, f > 0.3 ? around : 0, f < -0.3 ? around : 0); if (!way) return null;
+    const points = []; let climb = 0;
+    for (const [e, s0, s1] of way.legs) { const q = span(e, s0, s1), dir = s1 >= s0 ? 1 : -1, n = Math.max(1, Math.ceil(q.len / 5)); climb += q.up; for (let i = 0; i < n; i++) { world.road.along(e, s0 + (s1 - s0) * i / n, dir * Math.min(2, g.edgeHalfW[e] * 0.4), o); points.push([o.x, o.z]); } }
+    return { points, end: way.end, climb };
+  }
+
+  /* the cheapest way from a point on a street: { legs: [[edge, from, to]...], end }. toA, toB: added to the cost of setting off that way */
+  function plan(r, toA = 0, toB = 0) {
+    const e0 = r.edge, L = g.edgeLen[e0], a = span(e0, r.s, 0).cost + cost[g.edgeA[e0]] + toA, b = span(e0, r.s, L).cost + cost[g.edgeB[e0]] + toB;
+    let best = Math.min(a, b), k = -1; ends.forEach((t, i) => { if (t.edge === e0) { const c = span(e0, r.s, t.s).cost + t.cost + (t.s < r.s ? toA : toB); if (c <= best) { best = c; k = i; } } }); // the end may be on this very street
     if (best === Infinity) return null; if (k >= 0) return { legs: [[e0, r.s, ends[k].s]], end: ends[k] };
     const legs = [[e0, r.s, a < b ? 0 : L]];
     for (let n = a < b ? g.edgeA[e0] : g.edgeB[e0]; ;) {
@@ -98,7 +115,7 @@ export function createWayfinder({ world, buses = [] }) {
     const head = points.find((p, i) => (i > 0 || points.length === 1) && far(p[0] - x, p[2] - z) > step / 2) || points[points.length - 1] || null; // round a hairpin the way comes back past the player
     return { points, head, dist, climb: climb < FLAT ? 0 : climb, down: o.y - y1, line: end.line };
   }
-  return { aim, from, clear() { goal = kept = null; }, get goal() { return goal; } };
+  return { aim, from, aimRun, back, clear() { goal = kept = null; }, get goal() { return goal; } };
 }
 
 /// The buses of createActivities()'s list in the shape createWayfinder() takes. lines = traffic.lines.

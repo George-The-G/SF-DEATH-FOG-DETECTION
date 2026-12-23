@@ -149,6 +149,11 @@ test('a changed score, time, input, event or start is not confirmed', () => {
   assert.match(t((o) => { o.claim.score += 1000; }).why, /score/); assert.match(t((o) => { o.claim.timeMs -= 500; }).why, /score|time/); assert.match(t((o) => { o.claim.hash ^= 1; }).why, /end state/); assert.equal(t((o) => { o.runs[1 + 4 * 40] = o.runs[1 + 4 * 40] > 0 ? -127 : 127; }).ok, false);
   assert.match(t((o) => { o.runs.length = Math.floor(o.runs.length / 8) * 4; }).why, /do not finish/); assert.match(t((o) => { o.mode = 'nope'; }).why, /unknown/); assert.match(t((o) => { o.runs.push(100, 0, 0, 0); }).why, /after the finish/); assert.throws(() => t((o) => { o.runs[1] = 500; }));
 });
+test('a regular-stance rider is confirmed too; a stance the run was not ridden in, or changed on the way, is not', async () => {
+  const L = lab({ checker }), a = await L.join('Ann'); await L.run(6); const ride = async (turn) => { a.results.length = 0; a.begin(run); a.game.mode.body.s.stance = -1; a.drive = rider(); if (turn) { await L.run(3); a.game.mode.body.s.stance = 1; } for (let i = 0; i < 240 && !a.results.length; i++) await L.run(1); return a.results[0]; };
+  const r = await ride(false); assert.equal(r.checked, true, r.why); const j = checker.jobs.at(-1); assert.equal(j.stance, -1); assert.equal(checkRun(town, { ...j, stance: 1 }).ok, false); for (const bad of [0, 2, '1', NaN]) assert.match(checkRun(town, { ...j, stance: bad }).why, /stance/);
+  const n = checker.jobs.length; assert.equal((await ride(true)).checked, null); assert.equal(checker.jobs.length, n, 'not replayed at all');
+});
 test('a run with a pause in it, or played in slow motion, is not confirmed', async () => {
   const L = lab({ checker }), a = await L.join('Ann'); await L.run(3); a.begin(run); a.drive = rider(); await L.run(5); a.active = false; await L.run(8); a.active = true;
   for (let i = 0; i < 240 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, null); assert.match(a.results[0].why, /gap/);

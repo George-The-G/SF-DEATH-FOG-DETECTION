@@ -5,6 +5,10 @@ export const SLOW_EVERY = 6;              // traffic and NPCs step every 6th tic
 export const SLOW_DT = 0.1;
 export const EVENT_DELAY = 12;            // ticks between sending an ordered event and everyone applying it (200 ms)
 
+/* weather: do wet streets change how things ride (grip, brakes, how cars stop, how many skaters are out)? Off, so every ride can be repeated exactly
+   while the skating is tuned; rain, fog and wet streets are still drawn and heard. Everyone in a session, and a replay, must use the same value. */
+export const RULES = { weather: false };
+
 export const BTN = Object.freeze({ JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 });
 export const STATE = Object.freeze({ RIDE: 0, AIR: 1, SLIDE: 2, MANUAL: 3, BAIL: 4, STOPPED: 5, BLOCKING: 6 });
 export const KIND = Object.freeze({ CAR: 0, WAYMO: 1, BUS: 2, VAN: 3 });              // traffic.view().kind

@@ -5,7 +5,7 @@ import { wrap, clamp, lerp } from '../core/dmath.js';
 import { hashInt, hashNum, hashArray, HASH0 } from '../core/hash.js';
 import { rng } from '../core/rng.js';
 import { minuteAt, wetMinute } from '../core/clock.js';
-import { DENSITY, KIND, STREAM, SLOW_DT as DT, SLOW_EVERY } from '../core/const.js';
+import { DENSITY, KIND, STREAM, SLOW_DT as DT, SLOW_EVERY, RULES } from '../core/const.js';
 import { createNetwork, TURN } from './network.js';
 import { createTrips } from './trips.js';
 import { createJunctions, LIGHT, FREE, BLOCKED } from './junctions.js';
@@ -75,7 +75,7 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
     insert(i, l, a); st[i] = PULL_OUT; lane[i] = l; s[i] = at; v[i] = 0; p[i] = 0; nl[i] = -1; drive[i] = net.driveway(laneRoad[l], l - laneOff[laneRoad[l]], at, homes.side[hm], true); soak(i);
     net.curveAt(drive[i], 0, T); x[i] = T.x; y[i] = T.y; z[i] = T.z; h[i] = T.h;
   }
-  const soak = (i) => { const r = laneRoad[lane[i]]; wet[i] = world && world.wetAt ? Math.round(world.wetAt(r >> 1, graph.edgeLen[r >> 1] / 2, wetMinute(world, session, steps * SLOW_EVERY))) : 0; };
+  const soak = (i) => { const r = laneRoad[lane[i]]; wet[i] = RULES.weather && world && world.wetAt ? Math.round(world.wetAt(r >> 1, graph.edgeLen[r >> 1] / 2, wetMinute(world, session, steps * SLOW_EVERY))) : 0; };
 
   // @sec: getting into a box
   const T = {}, near = { gap: 0 };

@@ -18,7 +18,7 @@ test('keys: throttle is immediate, steering ramps and resets', () => {
   s.key('ArrowRight', true);
   assert.deepEqual(s.read(), { steer: KEY_STEER_STEP, thr: MAX, btn: 0 });
   for (let i = 0; i < 20; i++) s.read();
-  assert.equal(s.read().steer, MAX);
+  const held = s.read().steer; assert.ok(held > 100 && held < MAX, 'a key alone carves as hard as the wheels hold'); s.key('Space', true); s.read(); s.read(); assert.equal(s.read().steer, MAX, 'and with SLIDE all the way'); s.key('Space', false); s.read();
   s.key('ArrowRight', false); s.key('ArrowLeft', true);
   assert.equal(s.read().steer, -KEY_STEER_STEP);
   s.key('ArrowLeft', false); s.key('KeyW', false); s.key('KeyS', true);

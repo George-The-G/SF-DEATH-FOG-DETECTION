@@ -112,7 +112,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const runs = readInputs(body); let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });
     if (end > tickNow() + EVENT_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
-    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
+    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, stance: h.stance, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
   }
   /// One message. Returns the player it belongs to, or null after a refusal. Throws on nonsense, and the caller then drops the connection.
   function message(conn, p, m) {

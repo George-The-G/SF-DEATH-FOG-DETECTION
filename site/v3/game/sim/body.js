@@ -1,7 +1,7 @@
 /* Pieces shared by riders and vehicles: tick length, state names, save/load/hash, ground contact, crash tests against traffic.
    No DOM, no three.js, deterministic (docs/game/CONTRACTS.md section 3). */
 import { cos, sin, clamp } from '../core/dmath.js';
-import { DT, STATE, EV } from '../core/const.js';
+import { DT, STATE, EV, RULES } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 
 export const G = 9.81;
@@ -44,7 +44,7 @@ export function readSurface(world, s, u) {
 }
 
 /** Ease s.wetness (0 dry .. 1 soaked) toward the street's wetness, so a puddle edge is not a step in grip. */
-export function soak(s, u) { s.wetness += (clamp(((u.wet || 0) - 20) / 80, 0, 1) - s.wetness) * 0.05; }
+export function soak(s, u) { s.wetness += ((RULES.weather ? clamp(((u.wet || 0) - 20) / 80, 0, 1) : 0) - s.wetness) * 0.05; }
 
 /* Ground contact. The body follows its own free-fall path, and the ground pushes it up whenever that path would go under. So a street that
    drops away faster than the body can fall leaves it airborne by itself: that is how SF crossings launch you.
