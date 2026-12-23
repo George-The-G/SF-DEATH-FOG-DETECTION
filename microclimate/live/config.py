@@ -16,7 +16,7 @@ PHYSICS = ()                          # physics switches (wetness.KNOWN_PHYSICS)
 # Beta preview channel (site/v3/live_beta/, opened with /v3/?beta=1): a second build of the same fetched inputs with these settings. It is applied ONLY by `build --beta`
 # (build.run(beta=True)); the public build never reads it. Staging order (user's decision 2026-11-12): stage 1 = station anchors + clear-sky sun, stage 2 = carry_state,
 # stage 3 = film + pavement. A stage goes to the public settings above only after the user has looked at the preview and approved it.
-BETA = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, goes5=True, fog3d=True, fog_base=True, urban_lift=False, fog_travel=True, top_fusion=True, fog_lid=True, fog_base_2d=True, tile_from_3d=True)
+BETA = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True, goes5=True, fog3d=True, fog_base=True, urban_lift=False, fog_travel=True, top_fusion=True, fog_lid=True, fog_base_2d=True, tile_from_3d=True, sky=True)
 # GOES5 (multi-scale guide 07): 5-minute GOES crop store + macro frames. The beta build reads BETA.get("goes5", False): on for beta since 2026-11-15 (George: "Deploy to beta whenever"); the 24 h gate of the guide is still to be reported. Never in PROMOTED without George.
 # WIND_EAST (guide 14): the east wind-direction fields (22.5 .. 135 deg; 157.5 is an accepted gap) feed the STREET WIND only: station-anchor wind fit and
 # the direction weights. Needs live_east.npz next to the static table; the fog tracer weight for east / offshore wind stays zero. False = the public model, bit for bit.
@@ -41,6 +41,11 @@ FOG_BASE_2D = False
 # TILE_FROM_3D (George 2026-11-16, one source of truth): with a 3D fog file for an hour, the flat 2D tile IS the lowest level (12.5 m) of that volume; an hour without a file has an empty tile.
 # Needs fog3d. Supersedes fog_base_2d where both are on. Public: off; beta reads BETA.get("tile_from_3d"). Moves the beta satellite score input.
 TILE_FROM_3D = False
+# SKY (George 2026-12-23: the wide and the city clouds must feed each other and read as one sky): skyfield.py, one cloud water field from the satellite's 0.5 km pictures and the forecast -> sky/,
+# and the 5-minute city fog (fog5/) takes its amount from it. Needs fog3d for the city's part. Public: off; beta reads BETA.get("sky"). With it on the 5-minute mask store (goes5/, macro/) is only the fallback.
+SKY = False
+SKY_DIR = "sky"                      # folder in the output folder: index.json, s_<time>_<hash>.webp
+SKY_OBS_FILE = "obs.npz"             # ... and the scans the next run starts from
 STREET_Z_M = 6.0
 LID_MARGIN_M = 50.0
 LID_FADE_M = 100.0
@@ -50,6 +55,9 @@ EAST_FILE = "live_east.npz"           # release asset of live-static-v1 (wind ve
 # Settings the PUBLIC build runs with when it is started with `build --promoted` (live_ci/refresh.sh does that when DEATHFOG_LIVE_PROMOTE is true; the job falls back to the old settings,
 # C.PHYSICS / C.NUDGE_ANCHORS / C.CARRY_STATE, if such a build fails). Approved 2026-11-13: stage 1 (clear-sky sun + station anchors), then stage 2 + 3 (carried state, water film, pavement heat) after the beta look. Guides 08 (cloud base), 09, 11, 12 approved 2026-11-14 after the beta look. Not the east wind
 # (wind_east: east street wind promoted 2026-11-14 on George's approval; it moves street wind only, not the fog). Beta (C.BETA) moves on to the next stage on its own; this dict changes only with an explicit approval.
+# The fog switches of BETA (fog3d, fog_base, fog_travel, fog_lid, fog_base_2d, tile_from_3d, top_fusion, sky) and "walls" (the tables of the wind library with walls, live_ci/refresh.sh) work here
+# too; absent = off. To bring them to the public page after George's approval: PROMOTED.update(FOG_SET).
+FOG_SET = dict(fog3d=True, fog_base=True, fog_travel=True, top_fusion=True, fog_lid=True, fog_base_2d=True, tile_from_3d=True, sky=True, walls=True)
 PROMOTED = dict(physics=("sun_clear", "film", "pavement", "cloud_base", "lag_uniform", "drizzle", "insitu_fog"), nudge_anchors=True, carry_state=True, wind_east=True)
 BETA_DIR = "live_beta"                # published folder of the beta channel, next to live/
 
@@ -82,7 +90,8 @@ SOUNDING_URL = "https://www.spc.noaa.gov/exper/soundings/{yy}{mm}{dd}{hh}_OBS/OA
 GOES_BUCKET = "https://noaa-goes18.s3.amazonaws.com/"
 GOES_MASK = "ABI-L2-ACMC"            # clear sky mask (ACM 0 clear, 1 probably clear, 2 probably cloudy, 3 cloudy), 2 km
 GOES_HEIGHT = "ABI-L2-ACHAC"         # cloud top height HT (m), 10 km
-GOES5_MAX_SCANS_PER_RUN = 6          # 5-minute store: at most this many new scans are ingested per run (oldest first)
+GOES5_MAX_SCANS_PER_RUN = 12         # 5-minute store: at most this many new scans are ingested per run (newest first)
+GOES5_CATCHUP_H = 6                  # 5-minute store: a gap is filled back to this many hours (what the page shows); older scans are given up
 GOES5_DEADLINE_S = 60.0              # 5-minute store: no new scan is started after this many seconds
 GOES5_COLD_MIN = 60                  # 5-minute store: a cold start takes only the scans of the last this many minutes
 GOES5_KEEP_H = 48                    # 5-minute store: hour files older than this are deleted

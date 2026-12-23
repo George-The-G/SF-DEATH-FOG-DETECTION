@@ -87,6 +87,7 @@ beta_build() {
   mkdir -p "$NEWB"
   cp "$OUTB"/state_*.npz "$NEWB"/ 2>/dev/null && echo "carried beta state files: $(ls "$NEWB" | grep -c '^state_')" || echo "no carried beta state files: cold start"
   [ -d "$OUTB/goes5" ] && cp -r "$OUTB/goes5" "$NEWB/goes5" && echo "carried the 5-minute GOES store ($(du -sk "$NEWB/goes5" | cut -f1) kB)" || echo "no 5-minute GOES store carried (switch off or cold start)"   # multi-scale guide 07, switch goes5
+  [ -s "$OUTB/sky/obs.npz" ] && mkdir -p "$NEWB/sky" && cp "$OUTB/sky/obs.npz" "$NEWB/sky/" && echo "carried the satellite scans of the sky" || echo "no satellite scans of the sky carried (the build reads a day of them again)"
   if [ "$PROMOTED_RUN" = 1 ] && cp "$OUT"/dsr_cache.json "$NEWB"/ 2>/dev/null; then echo "beta uses the GOES sunlight cache of the public build (same hours, one fetch)"
   else cp "$OUTB"/dsr_cache.json "$NEWB"/ 2>/dev/null && echo "carried the GOES sunlight cache" || echo "no GOES sunlight cache carried"; fi
   # walls wind (2026-11-16): the BETA build alone runs on the tables rebuilt from the new wind library. The *_walls.npz release assets are optional; this runs after the public build and its
@@ -147,7 +148,20 @@ fi
 # One public build: $1 = promoted (build --promoted, 420 s) or legacy (the old settings, 480 s). Sets RC; leaves the result in $NEW.
 public_build() {
   local ARGS="" TO=480
-  if [ "$1" = promoted ]; then ARGS="--promoted"; TO=420; fi
+  local TABLES="$STATIC"
+  if [ "$1" = promoted ]; then
+    ARGS="--promoted"; TO=420
+    # PROMOTED["walls"]: the promoted build runs on the tables of the wind library with walls, in a folder of its own, so the fallback below still finds the old ones
+    if [ "$(python3 -c "from microclimate.live import config as C; print(bool(C.PROMOTED.get('walls')))" 2>/dev/null)" = True ]; then
+      TABLES="$STATIC/walls"; rm -rf "$TABLES"; mkdir -p "$TABLES"
+      for f in "$STATIC"/*.npz "$STATIC"/*.bin "$STATIC"/*.json; do [ -f "$f" ] && ln -s "$(realpath "$f")" "$TABLES/"; done
+      local all=1
+      for f in live_static station_wind live_east live_tracer3d; do
+        if [ -s "$STATIC/${f}_walls.npz" ]; then ln -sf "$(realpath "$STATIC/${f}_walls.npz")" "$TABLES/$f.npz"; else all=0; fi
+      done
+      if [ "$all" = 1 ]; then echo "promoted build uses the walls wind"; else echo "walls tables incomplete: promoted build uses the old wind tables"; TABLES="$STATIC"; fi
+    fi
+  fi
   rm -rf "$NEW" "$ARCH" "$(dirname "$INPUTS")"
   mkdir -p "$NEW"
   cp "$OUT"/state_*.npz "$NEW"/ 2>/dev/null && echo "carried state files: $(ls "$NEW" | grep -c '^state_')" || echo "no carried state files: cold start"
@@ -156,12 +170,16 @@ public_build() {
     cp "$OUT"/dsr_cache.json "$NEW"/ 2>/dev/null && echo "carried the GOES sunlight cache" \
       || { cp "$OUTB"/dsr_cache.json "$NEW"/ 2>/dev/null && echo "seeded the GOES sunlight cache from the beta channel" || echo "no GOES sunlight cache carried"; }
   fi
+  if [ "$1" = promoted ] && [ "$(python3 -c "from microclimate.live import config as C; print(bool(C.PROMOTED.get('sky')))" 2>/dev/null)" = True ]; then   # PROMOTED["sky"]: the satellite scans of the one sky, of this channel or else of the beta one (the build adds what is missing)
+    local obs="$OUT/sky/obs.npz"; [ -s "$obs" ] || obs="$OUTB/sky/obs.npz"
+    [ -s "$obs" ] && mkdir -p "$NEW/sky" && cp "$obs" "$NEW/sky/" && echo "carried the satellite scans of the sky"
+  fi
   local START
   START=$(date +%s)
   if [ -x /usr/bin/time ]; then
-    timeout "$TO" /usr/bin/time -v python3 -m microclimate.live build $ARGS --out "$NEW" --static "$STATIC/live_static.npz" --archive "$ARCH" --save-inputs "$INPUTS" 2> >(tee live_time.log >&2)
+    timeout "$TO" /usr/bin/time -v python3 -m microclimate.live build $ARGS --out "$NEW" --static "$TABLES/live_static.npz" --archive "$ARCH" --save-inputs "$INPUTS" 2> >(tee live_time.log >&2)
   else
-    timeout "$TO" python3 -m microclimate.live build $ARGS --out "$NEW" --static "$STATIC/live_static.npz" --archive "$ARCH" --save-inputs "$INPUTS"
+    timeout "$TO" python3 -m microclimate.live build $ARGS --out "$NEW" --static "$TABLES/live_static.npz" --archive "$ARCH" --save-inputs "$INPUTS"
   fi
   RC=$?
   echo "$1 build exit code $RC after $(( $(date +%s) - START )) s"
