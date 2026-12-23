@@ -104,11 +104,12 @@
 .df-touch.thumb :is(.df-stickzone, .df-pad) { display: none; }
 .df-thumb { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom, 0px); touch-action: none; clip-path: inset(38% 0 0 0); pointer-events: auto; } /* clipped: above that a touch belongs to what is behind */
 .df-touch .df-corner { z-index: 1; }
-.df-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: var(--ui-halo-icon); }
+.df-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; } /* no filter here: a phone would redo the whole screen each frame. Each line has a wider dark one under it instead */
+.df-thumb .under { fill: none; stroke: rgba(var(--ui-deep), .5); stroke-width: 4; }
 .df-thumb .arc, .df-thumb .tie { fill: none; stroke: var(--ui-line); stroke-width: 1.5; }
 .df-thumb .tie { stroke: rgba(255, 255, 255, .75); }
-.df-thumb .ring { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
-.df-thumb .ball { fill: var(--ui-ink); }
+.df-thumb .ring > .line { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
+.df-thumb .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .5); stroke-width: 2; }
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
 .df-thumb.flick .arc { stroke: var(--ui-ink); }
 .df-thumb span { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); font-size: var(--ui-t2); color: var(--ui-soft); pointer-events: none; transition: opacity .6s; }

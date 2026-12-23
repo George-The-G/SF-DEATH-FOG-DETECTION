@@ -64,3 +64,9 @@ test('swipe up, hold and move turns the body; a flick then a hold does both', ()
 test('a turn held into the swipe carries into the air', () => { const h = hand(); h.down(120, 760); h.go(200, 760, 400); h.go(206, 610, 100); h.c.feel(true); h.up(); h.wait(120); assert.ok(h.last().steer > 90); });
 
 test('cancel forgets everything', () => { const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.c.cancel(); h.wait(50); assert.deepEqual(h.last(), { steer: 0, thr: 0, btn: 0 }); });
+
+test('lifting out of a slide and touching again keeps pulling the same way, until the thumb moves', () => {
+  const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.up(); h.wait(100); h.down(260, 760, 2); h.wait(200); assert.equal(h.last().steer, 127); assert.equal(h.last().btn, 0);
+  h.go(220, 760, 200, 2); assert.ok(h.last().steer < 0);
+  const late = hand(); late.down(160, 760); late.go(260, 760, 90); late.up(); late.wait(600); late.down(260, 760, 2); late.wait(100); assert.equal(late.last().steer, 0);
+});

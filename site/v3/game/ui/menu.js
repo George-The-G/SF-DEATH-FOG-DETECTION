@@ -10,7 +10,7 @@ const CONTROLS = [
 
 const THUMB_CONTROLS = [
   ['Push', 'Tap the left or right edge. Swap sides to push faster'], ['Steer', 'Thumb along the bottom, left and right'], ['Crouch, stand', 'Thumb up a little to crouch, down to stand tall and brake'],
-  ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Lean one way, then swipe hard to the other. Lift off in mid-swing to go right round'],
+  ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Lean one way, then swipe hard to the other. Lift off in mid-swing to go round, and touch again and hold for a 360'],
   ['Ollie', 'Swipe up. Crouch first to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
 

@@ -10,14 +10,14 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function createThumbUi({ doc, root, win = doc.defaultView }) {
   const thumb = createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Tap an edge to push, swipe sideways to slide, swipe up to ollie');
-  el.innerHTML = '<svg aria-hidden="true"><path class="arc"/><path class="tie"/><circle class="ring" r="30"/><circle class="ball" r="15"/></svg><span class="l">Push</span><span class="r">Push</span>';
+  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/></svg><span class="l">Push</span><span class="r">Push</span>';
   root.appendChild(el);
   const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), ring = q('.ring'), ball = q('.ball');
   let W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0; // cx, cy: the ball's middle, which goes home when no thumb is down
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
     floor = parseFloat(win.getComputedStyle(el).paddingBottom) || 0; top = H - Math.max(H * DECK, 130) - floor * 0.5; thumb.size(W, H, top);
-    arc.setAttribute('d', `M0 ${top + 26} Q${W / 2} ${top - 18} ${W} ${top + 26}`); cx = W / 2; cy = (top + H - floor) / 2 + 6;
+    for (const a of [q('svg > .under'), arc]) a.setAttribute('d', `M0 ${top + 26} Q${W / 2} ${top - 18} ${W} ${top + 26}`); cx = W / 2; cy = (top + H - floor) / 2 + 6;
   };
   const at = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const ids = new Set();

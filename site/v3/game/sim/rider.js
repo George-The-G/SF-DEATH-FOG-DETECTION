@@ -231,7 +231,7 @@ export function createBody(world, kind = 'skater') {
     if (s.state === STATE.SLIDE) {
       lateFlick(s, steer);
       if (!slideHeld && !s.letGo && inSwing(s)) letGo(s); // still swinging: the board comes round first
-      const caught = Math.abs(s.slide) < 0.35 && s.slideV * s.slide <= 0;
+      const caught = Math.abs(s.slide) < 0.35 && s.slideV * s.slide <= 0 && !(s.letGo && steer * s.slideDir > 0.5 && s.slideV * s.slideDir > 2.5 && Math.abs(s.turned) < 2); // kept over, it goes round once more
       if (along < DRIFT.vEnd || (s.letGo ? caught : !slideHeld) || (s.turned !== 0 && caught && steer * s.slideDir < 0.5)) endHeld(!slideHeld);
     } else {
       const dir = wantsDrift(input, steer, thr, along, s.carve);

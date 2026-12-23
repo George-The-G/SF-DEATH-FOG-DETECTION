@@ -17,6 +17,7 @@ export const SWING = {
                                       // `free` once you let go of SLIDE and ride the swing out, `still` when there is no swing left
   keep: 0.98, late: 14,               // a wind-up fades this much per tick, and a slide begun this many ticks before the flick still counts
   over: 1.75,                         // past this the board goes on round and is caught the other way (rad)
+  round: 7,                           // a rider who keeps pulling after letting go holds the board at about this speed (rad/s)
   drag: 0.9, grab: 26, grabDamp: 10,  // drag on a spinning board (1/s), and the catch at the end of a half turn
   arm: 34, armT: 26, arms: 4.6,       // pulling round after the pop: rad/s2, for this many ticks, up to this speed (rad/s)
   spot: 9, spotMax: 24,               // how strongly a spinning rider corrects toward a clean half turn (1/s, rad/s2)
@@ -57,7 +58,7 @@ export function letGo(s) { s.letGo = true; s.legs = s.slideV * s.slide > 0 && Ma
 /** One tick of the board under a sliding rider. want: the angle the rider asks for; keep: the stick is still pulling round. Returns true when it went past broadside. */
 export function swingBoard(s, want, keep) {
   const dir = s.slideDir, spinning = s.turned !== 0;
-  if (spinning && keep && s.slideV * dir > 2.5) s.slideV -= s.slideV * SWING.drag * DT;                                    // still going round
+  if ((spinning || s.letGo) && keep && s.slideV * dir > 2.5) s.slideV -= (s.letGo ? s.slideV - SWING.round * dir : s.slideV) * SWING.drag * DT;                                    // still going round
   else if (spinning && !keep) s.slideV += clamp(-s.slide * 60 - s.slideV * SWING.grabDamp, -SWING.grab * 2, SWING.grab * 2) * DT; // catch it
   else s.slideV += clamp((want - s.slide) * SWING.hold - s.slideV * SWING.holdDamp, -s.legs, s.legs) * DT;
   s.slide += s.slideV * DT; if (!s.letGo) s.legs = Math.min(SWING.legs, s.legs + SWING.tire * DT); else if (s.slideV * s.slide <= 0) s.legs = SWING.still;
