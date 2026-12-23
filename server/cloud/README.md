@@ -36,6 +36,8 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 
 The address from the log stands in `site/v3/game/net/server.js`. It shows the "Online" switch under Pause; an empty one hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect, and `PAGES` in `server.js` the hosts whose pages show the switch. Keep the two alike.
 
+To see that online play works on the live page, run `node tools/game/playtest/online.mjs` where Playwright is installed with Chromium and WebKit, Safari's engine. Both go online with the button, ride a run together and must get it confirmed.
+
 To remove everything, delete `deathfog-relay` and then `deathfog-check` in the Cloudflare dashboard under Workers, after emptying the address and `publish.json`.
 
 ## What the free plan allows
