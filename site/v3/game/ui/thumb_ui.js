@@ -49,7 +49,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView }) {
       const v = thumb.view, d = v.deck, hx = d ? d.ox : W / 2, hy = d ? d.oy : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
       const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * THUMB.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : s.low || 0) * THUMB.rise, top + 4, H - 16);
       put(ball, x, y); ball.setAttribute('class', v.sliding || s.slide > 0.3 || s.slide < -0.3 ? 'ball loose' : 'ball');
-      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 || v.sliding ? '' : tucked ? 'Tuck' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
+      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 || v.sliding ? '' : tucked ? 'Tuck' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);

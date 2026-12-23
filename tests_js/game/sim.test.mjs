@@ -90,7 +90,7 @@ test('with weather switched off a soaked street rides exactly like a dry one', (
 test('the brake stops the rider, sooner on a dry street than a wet one', () => {
   const stopX = (wet) => { const b = start(plane({ wet }), 10); b.s.wetness = wet / 100; run(b, 900, { steer: 0, thr: -127, btn: 0 }); assert.equal(b.s.state, STATE.STOPPED); return b.s.x; };
   const dry = stopX(0), wet = stopX(100);
-  assert.ok(dry < 14 && wet > dry * 1.4, `${dry} ${wet}`);
+  assert.ok(dry < 17 && wet > dry * 1.4, `${dry} ${wet}`);
 });
 
 // @sec: drift

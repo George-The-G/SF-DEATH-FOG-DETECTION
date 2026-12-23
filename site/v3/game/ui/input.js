@@ -118,7 +118,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       if (!on) return { steer: 0, thr: 0, btn: 0 };
       if (state.gamepad(firstPad(win))) pause();
       const i = state.read(), g = using(); if (!g) return i;
-      const t = g.read(win.performance.now()); return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
+      const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
+      return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
     frame(s) { using()?.frame(s); },

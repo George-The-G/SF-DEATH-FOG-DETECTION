@@ -34,7 +34,8 @@ export const TUNE = {
   roll: 0.12, drag: 0.0038, dragTuck: 0.0019,        // rolling resistance m/s2; air drag per metre, upright and tucked
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
   vMax: 33,                                          // hard cap (m/s), about 74 mph
-  brake: 4.2, brakeWet: 2.4,
+  dragTee: 0.0145, teeRate: 0.09, teeDrop: 0.2,     // air drag per metre standing tall with the arms out, how fast the arms go out, and how fast they drop as a slide begins
+  brake: 4.2, brakeWet: 2.4, brakeSlow: 5, brakeFast: 9, brakeLeft: 0.25, // foot brake: full below brakeSlow m/s, this share of it left from brakeFast on, where the air and slides do the work
   carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
@@ -72,6 +73,7 @@ const newState = () => ({
   low: 0,        // posture: 1 crouched, 0 riding, -1 stood tall
   light: 0,      // 0..1 how much weight is off the wheels: rising out of a crouch does it, for a moment
   lowAvg: 0, style: 0, // this slide: average height, and 0 stand-up, 1 squat, 2 glove-down
+  airbrake: 0,        // 0..1 arms out to catch the air: only rolling with the stick pulled right back. Height (low) has no drag of its own
   stance: 1,     // 1 goofy, right foot forward; -1 regular. Set once, by whoever makes the body
   foot: -1,      // which foot pushes: 1 right, -1 left. Always the one at the back
   safeT: 0,      // ticks left in which cars pass through you
@@ -88,7 +90,7 @@ export function createBody(world, kind = 'skater') {
   function resetMotion() {
     s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.coil = s.wind = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
-    s.light = s.lowAvg = s.style = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
+    s.light = s.lowAvg = s.style = s.airbrake = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
 
   /** Put the rider down at (x, z) facing h, rolling at `speed`. */
@@ -309,8 +311,9 @@ export function createBody(world, kind = 'skater') {
     s.meter = s.boosting;
     if (s.burst > 0 && !sliding) { s.burst--; s.boosting = true; a += burstPush(along); }
     if (s.meter) { a += TUNE.boostAcc; s.boost = Math.max(0, s.boost - TUNE.boostUse * DT); } else s.boost = Math.min(1, s.boost + TUNE.boostRegen * DT);
-    let resist = TUNE.roll + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + (TUNE.dragTuck - TUNE.drag) * s.tuck) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));
-    if (thr < 0 && !manual && !sliding) resist -= thr * (TUNE.brake + (TUNE.brakeWet - TUNE.brake) * wet);
+    s.airbrake = approach(s.airbrake, sliding || manual ? 0 : clamp((-thr - 0.35) / 0.5, 0, 1), sliding ? TUNE.teeDrop : TUNE.teeRate); // a slide is slowed by its wheels alone
+    let resist = TUNE.roll + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + (TUNE.dragTuck - TUNE.drag) * s.tuck + (TUNE.dragTee - TUNE.drag) * s.airbrake) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));
+    if (thr < 0 && !manual && !sliding) resist -= thr * (TUNE.brake + (TUNE.brakeWet - TUNE.brake) * wet) * (1 - (1 - TUNE.brakeLeft) * clamp((along - TUNE.brakeSlow) / (TUNE.brakeFast - TUNE.brakeSlow), 0, 1));
     resist += scrub;
     along += a * DT;
     along = along > 0 ? Math.max(0, along - resist * DT) : 0; // no rolling backwards: a foot goes down

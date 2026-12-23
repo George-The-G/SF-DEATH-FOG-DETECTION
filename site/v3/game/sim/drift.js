@@ -70,7 +70,7 @@ export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   const pull = (D.turn + (D.turnWet - D.turn) * wet) * (s.onRoad ? 1 : 0.6) * 2 * sn * cos(a) * (into > 0 ? 0.45 + 0.55 * into : 0.45 + 0.85 * into);
   const most = s.sh === undefined ? 2.6 : 2.6 * clamp(along / 9, 0.3, 1); // a slow board scrubs to a stop rather than whipping round
   res.turn = side * clamp(pull / Math.max(along, 3), -most, most); // past broadside it pulls the other way
-  res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet) * (1 - BODY.lightScrub * (s.light || 0));
+  res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 || s.sh !== undefined ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet) * (1 - BODY.lightScrub * (s.light || 0));
   s.holdT++; if (s.sh !== undefined && !s.letGo) { s.lowAvg += (s.low - s.lowAvg) / Math.min(s.holdT, 24); s.style = slideStyle(s.lowAvg); }
   s.driftTurn += res.turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
   if (a > 0.2 && !s.letGo) {

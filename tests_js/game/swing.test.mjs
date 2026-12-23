@@ -106,3 +106,13 @@ test('a save in the middle of a catch carries on the same', () => {
   const step = (b, i) => { const [st, thr = 0, btn = 0] = goRound(72, (k) => [k < 95 ? 0.2 : -1, 0, k < 130 ? S : 0])(i); b.step({ steer: Math.round(st * 127), thr, btn }, { tick: i, wetMinute: 0 }, () => {}); };
   const a = createBody(world, 'skater'); a.place(0, 0, 0, 12); for (let i = 0; i < 80; i++) step(a, i); const b = createBody(world, 'skater'); b.load(a.save()); for (let i = 80; i < 200; i++) { step(a, i); step(b, i); } assert.equal(b.hash(), a.hash());
 });
+
+test('arms out is an air brake: strong when fast, weak when slow, and gone in a slide', () => {
+  const lose = (v, thr) => v - ride(v, () => [0, thr], 60).s.speed; assert.ok(lose(18, -1) - lose(18, 0) > 3, `${lose(18, -1)}`); assert.ok(lose(18, -0.3) - lose(18, 0) < 1.2, 'standing tall alone hardly slows');
+  let into = 1; ride(14, (i) => (i < 40 ? [0, -1] : [0.6, 0, S]), 60, {}, (s, i) => { if (i === 39) assert.equal(s.airbrake, 1); if (i >= 40) { assert.ok(s.airbrake <= into); into = s.airbrake; } }); assert.equal(into, 0);
+});
+
+test('a long stand-up slide goes as far standing tall as at riding height', () => {
+  const far = (thr) => { const r = ride(16, (i) => [i < 5 ? 0 : 0.6, i < 5 ? 0 : thr, i >= 5 ? S : 0], 150).s; assert.equal(r.state, STATE.SLIDE); assert.equal(r.airbrake, 0); return [r.x, r.z, r.speed]; };
+  assert.deepEqual(far(-0.25), far(0));
+});
