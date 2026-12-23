@@ -1,0 +1,55 @@
+/* What the online server may touch when it is published: server/cloud/publish.mjs and .github/workflows/server.yml. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { OURS, BRANCHES, clean, disturbed, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
+import { SERVER } from '../../site/v3/game/net/server.js';
+import { NIGHT } from '../../site/v3/game/net/night.js';
+
+const root = new URL('../../', import.meta.url), text = (f) => readFile(new URL(f, root), 'utf8');
+const configs = await Promise.all(OURS.map(async (o) => [o, parse(await text(`server/cloud/${o.file}`))])), chosen = JSON.parse(await text('server/cloud/publish.json')).branch;
+
+test('only the two agreed Workers can be published', () => {
+  assert.deepEqual(OURS.map((o) => o.name), ['deathfog-check', 'deathfog-relay']);
+  for (const [o, c] of configs) {
+    inspect(c, o);
+    assert.throws(() => inspect({ ...c, name: 'bus-proxy' }, o), /only/);
+    for (const k of ['routes', 'triggers', 'd1_databases', 'env', 'account_id', 'tail_consumers']) assert.throws(() => inspect({ ...c, [k]: [] }, o), /not allowed/);
+    assert.throws(() => inspect({ ...c, durable_objects: { bindings: [{ name: 'X', class_name: 'X', script_name: 'bus-proxy' }] } }, o), /not ours/);
+    assert.throws(() => inspect({ ...c, migrations: [{ tag: 'v2', deleted_classes: ['Room'] }] }, o), /stored objects/);
+  }
+});
+
+test('one branch publishes, the other trusted one looks, and no other runs', () => {
+  for (const b of BRANCHES) { assert.equal(modeFor(b, ''), 'look'); assert.equal(modeFor(b, b), 'publish'); }
+  assert.equal(modeFor(BRANCHES[0], BRANCHES[1]), 'look');
+  assert.throws(() => modeFor('claude/other', 'claude/other'), /never/); assert.throws(() => modeFor(undefined, ''), /never/); assert.throws(() => modeFor('v3-dev', 'main'), /may publish/);
+  modeFor('v3-dev', chosen); if (SERVER) assert.equal(chosen, 'v3-dev', 'a page with an address needs its server published along with it');
+});
+
+test('looking at the account only reads, and shows neither token nor account', async () => {
+  const cloud = (more, bindings) => async (url, o = {}) => {
+    assert.equal(o.method ?? 'GET', 'GET'); const p = new URL(url).pathname.replace('/client/v4', '');
+    const result = { '/accounts': [{ id: 'abc123', name: "Somebody's Account" }], '/accounts/abc123/workers/scripts': [{ id: 'bus-proxy', modified_on: '1' }, ...more], '/accounts/abc123/workers/subdomain': { subdomain: 'sub' } }[p] ?? (p.endsWith('/settings') ? { bindings } : null);
+    return { ok: !!result, status: result ? 200 : 403, json: async () => ({ success: !!result, result, errors: [{ message: 'no' }] }) };
+  };
+  const secrets = ['tok'], room = [{ id: 'deathfog-relay', modified_on: '1' }], seen = await look('tok', secrets, cloud([]));
+  assert.deepEqual([...seen.scripts.keys()], ['bus-proxy']); assert.equal(clean("tok abc123 Somebody's Account", secrets), '*** *** ***');
+  await look('tok', [], cloud(room, [{ type: 'durable_object_namespace', class_name: 'Room' }]));
+  await assert.rejects(look('tok', [], cloud(room, [])), /different Worker/);
+  await assert.rejects(look('tok', [], async () => ({ ok: true, json: async () => ({ success: true, result: [] }) })), /0 accounts/);
+  assert.deepEqual(disturbed(new Map([['bus-proxy', '1']]), new Map([['bus-proxy', '2'], ['deathfog-relay', '1']])), ['bus-proxy']);
+});
+
+test('the workflow runs for every file the server is built from, and never for a pull request', async () => {
+  const yml = await text('.github/workflows/server.yml'), paths = [...yml.matchAll(/^ +- "([^"]+)"/gm)].map((m) => m[1]), on = yml.slice(yml.indexOf('\non:'), yml.indexOf('\npermissions:'));
+  assert.doesNotMatch(on, /pull_request|workflow_run|dispatch/); assert.deepEqual(/branches: \[(.*)\]/.exec(on)[1].replaceAll('"', '').split(', ').sort(), [...BRANCHES].sort());
+  assert.equal(yml.match(/secrets\./g).length, 1);
+  const files = new Set(), walk = async (url) => {
+    if (files.has(url.href)) return; files.add(url.href);
+    for (const [, a] of (await readFile(url, 'utf8')).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) await walk(new URL(a, url));
+  };
+  for (const [, c] of configs) await walk(new URL(`server/cloud/${c.main}`, root)); assert.ok(files.size > 30);
+  const used = [...files].map((f) => f.slice(root.href.length)).concat('site/v3/' + NIGHT.file, 'site/v3/data/buildings.bin', 'site/v3/game/data/roads.bin');
+  assert.deepEqual(used.filter((f) => !paths.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p))), []);
+});

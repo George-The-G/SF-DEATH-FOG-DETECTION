@@ -13,26 +13,30 @@ They are two Workers because objects of one Worker can share a thread and 128 MB
 
 ```bash
 cd server/cloud
-npx wrangler@4 dev -c relay.jsonc -c check.jsonc --port 8930
+npm ci --ignore-scripts && npx wrangler dev -c relay.jsonc -c check.jsonc --port 8930
 node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in another terminal, after npm ci in server/relay
 ```
 
 ## Put it on Cloudflare, and take it away
 
-Only with George's yes: this creates things in his account.
+`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account. George saves it himself on GitHub; it never goes into a chat or a file.
 
-```bash
-npx wrangler@4 deploy -c check.jsonc     # first, because the relay is bound to it
-npx wrangler@4 deploy -c relay.jsonc
-npx wrangler@4 delete -c relay.jsonc     # this and the next line remove everything
-npx wrangler@4 delete -c check.jsonc
-```
+`publish.json` names the one branch that may publish. Changing it needs George's yes, like every merge into these branches.
 
-Then put `wss://deathfog-relay.<account>.workers.dev/relay` into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it.
+| `branch` | What happens |
+|---|---|
+| `""` | Every run only reads the account and shows what it would create |
+| `claude/project-thread-3tee9c` | The side branch publishes: for the first test under load, while no page has the address |
+| `v3-dev` | A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
 
-The account also holds `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`), which this never touches. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
+- `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of the two names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
+- The log is public. It shows no account name or number, and no token.
+- The server is ready a few minutes before the page. Until a phone has the new page, the new server may refuse it, and its player rides on alone.
+- If publishing fails, the page still goes live. Press **Re-run jobs** on the run once the cause is fixed.
 
-Deploy both again whenever the map files or anything under `site/v3/game` that moves traffic, skaters or the rider changes. Until then the relay refuses pages with another map, and runs may not be confirmed.
+After the first publishing, put the address from the log into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
+
+To remove everything, delete `deathfog-relay` and then `deathfog-check` in the Cloudflare dashboard under Workers, after emptying the address and `publish.json`.
 
 ## What the free plan allows
 
