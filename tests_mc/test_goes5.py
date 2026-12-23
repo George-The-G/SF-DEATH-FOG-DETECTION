@@ -200,11 +200,12 @@ class TestCropAndIngest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as tmp:
             fetch, lister, calls = self.fake_fetch(src, scans)
             store, cache = Path(tmp) / "goes5", Path(tmp) / "raw"
-            i1 = goes5.ingest(store, now, cache=cache, fetch=fetch, lister=lister, log=lambda *a: None)
+            with mock.patch.object(C, "GOES5_MAX_SCANS_PER_RUN", 6):
+                i1 = goes5.ingest(store, now, cache=cache, fetch=fetch, lister=lister, log=lambda *a: None)
             self.assertTrue(i1["cold"])
-            self.assertEqual(i1["new"], C.GOES5_MAX_SCANS_PER_RUN)             # capped, oldest first
+            self.assertEqual(i1["new"], 6)             # capped, newest first
             self.assertEqual(i1["listed"], len([s for s in scans if s >= now - dt.timedelta(minutes=C.GOES5_COLD_MIN)]))
-            self.assertEqual(goes5.newest_scan(store), int(scans[5].timestamp()))
+            self.assertEqual(goes5.newest_scan(store), int(scans[-1].timestamp()))
             self.assertEqual(list(cache.glob("*.nc")), [])                     # raw downloads deleted
             self.assertTrue((store / "grid.json").exists())
             g = json.loads((store / "grid.json").read_text())

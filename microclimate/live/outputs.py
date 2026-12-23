@@ -224,7 +224,8 @@ def sheet(tiles):
     return Image.fromarray(img, "L"), rows
 
 
-def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=print, tiles_cb=None, fog3d=None, fogbase=None, fog_lid=False, fog_base_2d=False, tile_from_3d=False):
+def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=print, tiles_cb=None, fog3d=None, fogbase=None, fog_lid=False, fog_base_2d=False, tile_from_3d=False, sky=None):
+    """sky(amps, Wts, t_hours, fogbase) -> amps: the one sky (live/skyfield.py) sets how much fog the city's 3D files hold; the score of the satellite keeps the model's own tiles."""
     import datetime as dt
     out = Path(out)
     if Rb is None:
@@ -261,7 +262,10 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
             w2 = _fb2.floor_weight_2d(bst["base"], fog3d[0]["ground_m"], C.STREET_Z_M)
             tiles[f] = np.clip(np.rint(tiles[f].astype(np.float32) * w2), 0, 255).astype(np.uint8)
         fb_info = dict(fb_info or {}, tile_2d=True)
-    f3_early = None
+    f3_early, model_tiles = None, None
+    if fog3d is not None and sky is not None:
+        model_tiles, amps = tiles.copy(), sky(amps, Wts, t_hours, fbo)
+        globals()["last_amps"] = amps
     if fog3d is not None and tile_from_3d:   # one source of truth: the 2D tile is the lowest level of the 3D volume (an hour without a 3D file has no fog)
         obs_u = F.get("obs_until")
         dbg_f = max([f for f in range(nF) if obs_u is None or t_hours[f] <= obs_u] or [nF - 1])
@@ -272,7 +276,7 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
             tiles[f] = levels[f] if levels[f] is not None else np.zeros((replay.FOG_H, replay.FOG_W), np.uint8)
         fb_info = dict(fb_info or {}, tile_from_3d=True)
     if tiles_cb is not None:
-        tiles_cb(tiles, t_hours)        # read-only hand-over for the cloud score (cloud_score.Hook)
+        tiles_cb(tiles if model_tiles is None else model_tiles, t_hours)        # read-only hand-over for the cloud score (cloud_score.Hook)
     files = {}
     frame_files, fog_files, fog_rows = [], [], []
     for d, (a, b) in enumerate(ranges):

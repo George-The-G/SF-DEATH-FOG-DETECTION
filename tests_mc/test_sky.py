@@ -1,0 +1,262 @@
+"""The one sky of the wide view and the city: satellite scans -> cloud water (skyobs), terrain-aware wind (flowwind), the field at any time (skyfield) and its switch in the build.
+Synthetic scans and forcing, no network."""
+import datetime as dt
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+from microclimate import replay
+from microclimate.live import build, config as C, flowwind, skyfield, skyobs
+from microclimate.live import travel as T
+
+UTC = dt.timezone.utc
+NOW = dt.datetime(2026, 8, 8, 19, 0, tzinfo=UTC)
+N = skyobs.N
+
+
+def quiet(*a):
+    pass
+
+
+def scan(low, hi=None, conf=1.0, hitop=8000.0):
+    z = np.zeros((N, N), np.float32)
+    hi = z if hi is None else hi
+    return skyobs.pack(dict(low=low, conf=z + conf, hi=hi, hitop=np.where(hi > 0, hitop, 0)))
+
+
+def forcing(t0, hours=60, s=0.8, speed=5.0, direction=285.0, top=350.0, cover=0.0):
+    n = hours * 60 // C.STEP_MIN + 1
+    f = lambda v: np.full(n, float(v))      # noqa: E731
+    return dict(ser=dict(wind_dir=f(direction), wind_speed_10m=f(speed), cloud_cover_low=f(cover), cloud_cover=f(cover)), s_series=f(s), fog_top=f(top))
+
+
+def tracer(d):
+    """Fog in the west of the city, less with an east wind."""
+    c = np.linspace(1.0, 0.2, replay.FOG_W, dtype=np.float32)
+    return np.broadcast_to(c * (1.0 if 200 < d < 340 else 0.5), (replay.FOG_H, replay.FOG_W)).astype(np.float32)
+
+
+class TestObs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.st = skyobs.load_static()
+
+    def test_albedo_and_depth_are_inverse(self):
+        a = np.linspace(0, 0.9, 10)
+        np.testing.assert_allclose(skyobs.albedo_of_tau(skyobs.tau_of_albedo(a)), a, atol=1e-6)
+
+    def test_static_fields(self):
+        st = self.st
+        sea, sierra = st["foot"][140, 100], st["foot"][60:70, 270:].mean()
+        self.assertGreater(sea, 0.7)                                              # fog off Ocean Beach
+        self.assertLess(sierra, 0.4)                                              # little of it far inland
+        self.assertGreater(st["ground"].max(), 800)                               # Mount Diablo, Tamalpais
+        self.assertLess(st["ground"][140, 60], 8)                                 # the ocean
+
+    def test_day_scene(self):
+        """A bright warm cloud is low cloud, a cold one with a height is high cloud, the clear ground is nothing."""
+        t = dt.datetime(2026, 8, 8, 19, 30, tzinfo=UTC)
+        el = 60.0
+        c02, c13, ht = skyobs.background(self.st, t) * np.sin(np.radians(el)), np.full((N, N), 288.0), np.zeros((N, N))
+        c02, c13 = c02.astype(np.float32).copy(), c13.astype(np.float32)
+        c02[:, :90] = 0.6 * np.sin(np.radians(el))
+        c02[:, 200:], c13[:, 200:], ht[:, 200:] = 0.6 * np.sin(np.radians(el)), 235.0, 9000.0
+        f = skyobs.derive(self.st, t, el, c02=c02, c13=c13, ht=ht.astype(np.float32))
+        self.assertGreater(f["low"][:, 5:85].min(), 0.5)
+        self.assertLess(f["low"][:, 95:190].max(), 0.02)
+        self.assertLess(f["hi"][:, :190].max(), 0.02)
+        self.assertGreater(f["hi"][:, 210:].min(), 0.8)
+        self.assertLess(f["conf"][:, 210:].max(), 0.05)                          # what is under it is not known
+        self.assertGreater(f["conf"][:, :190].min(), 0.95)
+
+    def test_night_and_twilight(self):
+        t = dt.datetime(2026, 8, 8, 11, 0, tzinfo=UTC)
+        c13 = np.full((N, N), 284.0, np.float32)
+        c07 = c13 - np.where(np.arange(N) < 144, 3.0, 0.3).astype(np.float32)     # droplets in the west
+        f = skyobs.derive(self.st, t, -30.0, c07=c07, c13=c13, ht=np.zeros((N, N), np.float32))
+        self.assertGreater(f["low"][:, :140].min(), 0.5)
+        self.assertEqual(f["low"][:, 150:].max(), 0.0)
+        tw = skyobs.derive(self.st, t, 1.0, c13=c13, ht=np.zeros((N, N), np.float32))
+        self.assertEqual(tw["conf"].max(), 0.0)
+
+    def test_wanted_times(self):
+        w = skyobs.wanted(NOW)
+        self.assertEqual(w[0], int(NOW.timestamp()))
+        self.assertEqual(w, sorted(w, reverse=True))
+        self.assertEqual(len(w), len(set(w)))
+        self.assertGreaterEqual(w[-1], NOW.timestamp() - skyobs.HOURLY_H * 3600)
+        self.assertLess(len(w), 60)
+
+    def test_update_fetches_once_keeps_the_rest_and_never_raises(self):
+        good = scan(np.full((N, N), 0.5, np.float32))
+        with tempfile.TemporaryDirectory() as tmp:
+            p, calls = Path(tmp) / "sky" / "obs.npz", []
+
+            def read_scan(st, sampler, t, keys, read=None):
+                calls.append(t)
+                if t.minute == 50:
+                    raise OSError("network")
+                return good
+            with mock.patch.object(skyobs, "read_scan", read_scan):
+                kw = dict(st=self.st, log=quiet, lister=lambda *a: [])
+                s1, i1 = skyobs.update(p, NOW, **kw)
+                n1 = len(calls)
+                self.assertEqual(i1["new"] + sum(t.minute == 50 for t in calls), i1["wanted"])
+                self.assertTrue(i1["errors"])
+                s2, i2 = skyobs.update(p, NOW + dt.timedelta(minutes=20), **kw)
+                self.assertEqual(i2["new"], 2 - 0)                                 # two new ten-minute scans ...
+                self.assertGreater(i2["carried"], 30)                              # ... and the others from the file
+                self.assertLess(len(calls) - n1, 12)
+                np.testing.assert_array_equal(s2[max(s2)]["low"], good["low"])
+                s3, i3 = skyobs.update(Path(tmp) / "x" / "obs.npz", NOW, deadline_s=-1.0, **kw)
+                self.assertEqual((s3, i3["new"]), ({}, 0))
+            p.write_bytes(b"broken")
+            self.assertEqual(skyobs.load(p), {})
+
+
+class TestFlow(unittest.TestCase):
+    def test_flat_ground_keeps_the_wind(self):
+        u, v = flowwind.solve(np.ones((20, 30)), 1.0, 0.0)
+        np.testing.assert_allclose(u, 1.0, atol=1e-3)
+        np.testing.assert_allclose(v, 0.0, atol=1e-3)
+
+    def test_wind_goes_round_a_hill_and_speeds_up_in_a_gap(self):
+        phi = np.ones((60, 60))
+        phi[:, 30] = 0.0                                                          # a ridge across the wind ...
+        phi[26:34, 30] = 1.0                                                      # ... with a gap
+        u, v = flowwind.solve(phi, 1.0, 0.0)
+        self.assertLess(abs(u[10, 30]), 1e-3)
+        self.assertGreater(u[29, 30], 1.5)
+        box = lambda w: w[1:-1].sum() + 0.5 * (w[0] + w[-1])                      # noqa: E731   flux through a side of the box between the cells 5 and 54
+        into, out = box(u[5:55, 5]) + box(v[54, 5:55]), box(u[5:55, 54]) + box(v[5, 5:55])
+        self.assertAlmostEqual(out / into, 1.0, delta=0.02)                       # what comes in goes out: nothing piles up at the ridge
+
+    def test_the_golden_gate_lets_the_sea_wind_through(self):
+        st = skyobs.load_static()
+        u, v = flowwind.Flow(st["ground"]).wind(5.0, 270.0, 300.0)
+        rc = lambda x, y: (int((skyobs.Y0 + skyobs.CELL * N - y) / skyobs.CELL), int((x - skyobs.X0) / skyobs.CELL))      # noqa: E731
+        gate, tam = rc(545800, 4186000), rc(537500, 4197600)
+        self.assertGreater(np.hypot(u, v)[gate[0] - 1:gate[0] + 2, gate[1] - 1:gate[1] + 2].max(), 4.5)
+        self.assertLess(np.hypot(u, v)[tam], 1.0)
+
+
+class TestField(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.st = skyobs.load_static()
+        cls.t0 = NOW - dt.timedelta(hours=24)
+
+    def make(self, scans, tr=tracer, **kw):
+        fc = skyfield.Forcing(forcing(self.t0, **kw), self.t0)
+        mover, box = skyfield.Mover(self.st["ground"], fc), skyfield.CityBox()
+        return skyfield.Sky(scans, skyfield.Prior(self.st, fc, mover, box, tr), mover, NOW)
+
+    def test_an_observed_time_is_the_scan(self):
+        a = np.clip(np.random.default_rng(0).random((N, N)).astype(np.float32), 0, 1)
+        sky = self.make({int(NOW.timestamp()): scan(a)})
+        low, kind, synth, known = sky.low(NOW.timestamp())
+        self.assertEqual((kind, known), ("observed", 1.0))
+        self.assertLess(synth, 0.05)
+        self.assertLess(np.abs(low - a).mean(), 0.03)                             # stored in steps of 1/100; the texture is capped where a field is mostly empty
+
+    def test_after_the_scans_it_goes_over_to_the_forecast(self):
+        sky = self.make({int(NOW.timestamp()): scan(np.zeros((N, N), np.float32))})
+        t = NOW.timestamp()
+        m = [float(sky.low(t + 3600 * h)[0].mean()) for h in (0, 1, 3, 12)]
+        self.assertEqual(m, sorted(m))
+        self.assertAlmostEqual(m[-1], float(sky.prior.low(t + 12 * 3600).mean()), delta=0.02)
+        self.assertEqual(sky.low(t + 12 * 3600)[1], "forecast")
+
+    def test_a_bank_moves_with_the_wind(self):
+        """West wind, open sea: the texture seen in the scan is further east half an hour later."""
+        r, c = np.indices((N, N))
+        a = (0.5 + 0.4 * np.exp(-((r - 200) ** 2 + (c - 40) ** 2) / 18.0)).astype(np.float32)
+        sky = self.make({int(NOW.timestamp()): scan(a)}, direction=270.0, speed=8.0, s=0.5)
+        low = sky.low(NOW.timestamp() + 1800)[0][170:230, 10:110]
+        rr, cc = np.unravel_index(int(np.argmax(low - np.median(low, axis=0))), low.shape)
+        want = 40 + 8.0 * skyfield.LAYER_SPEED * 1800 / skyobs.CELL
+        self.assertAlmostEqual(cc + 10, want, delta=5)
+        self.assertAlmostEqual(rr + 170, 200, delta=4)
+
+    def test_no_scans_at_all(self):
+        low, kind, synth, known = self.make({}).low(NOW.timestamp())
+        self.assertEqual((kind, synth, known), ("forecast", 1.0, 0.0))
+        self.assertTrue(np.isfinite(low).all())
+
+    def test_city_and_wide_hold_the_same_water(self):
+        """The two scales agree: the 2 km mean of the city's fog (amp x tracer) is the wide field there, in an observed hour and in a forecast one."""
+        r, c = np.indices((N, N))
+        a = np.clip(1.2 - c / 220.0, 0, 1).astype(np.float32)
+        sky = self.make({int(NOW.timestamp()): scan(a)})
+        res = skyfield.Result(sky)
+        for h in (0, 9):
+            t, tr = NOW.timestamp() + 3600 * h, tracer(285.0)
+            amp, _, _ = res.city_amp(t, tr)
+            city = T.box_mean(amp * tr)
+            wide = skyfield._at(sky.low(t)[0], res.rc)
+            m = np.s_[30:-30, 30:-30]
+            self.assertLess(np.abs(city - wide)[m].mean() / wide[m].mean(), 0.08)
+
+    def test_the_wind_direction_of_the_simulation_reaches_the_wide_field(self):
+        """East wind: the simulation has half the fog in the city, so the forecast has less there, also downwind of it, and the same far upwind."""
+        t = NOW.timestamp() + 12 * 3600
+        q = self.make({}, direction=90.0).prior.anomaly(t)
+        box = skyfield.CityBox()
+        self.assertLess(q[box.weight > 0.9].mean(), 0.6)
+        rows = np.where(box.weight.max(axis=1) > 0.9)[0]
+        cols = np.where(box.weight.max(axis=0) > 0.9)[0]
+        self.assertLess(q[rows, cols[0] - 14].mean(), 0.93)                       # west of the city = downwind
+        self.assertGreater(q[rows, min(cols[-1] + 40, N - 1)].mean(), 0.99)       # upwind
+
+    def test_run_writes_a_consistent_folder(self):
+        a = np.clip(np.random.default_rng(1).random((N, N)), 0, 1).astype(np.float32)
+        scans = {int(NOW.timestamp()) - 600 * k: scan(a) for k in range(3)}
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "sky"
+            old.mkdir()
+            (old / "s_20200101T0000_00000000.webp").write_bytes(b"old")
+            res, info = skyfield.run(tmp, forcing(self.t0), self.t0, NOW, tracer, 48, log=quiet, scans=scans, st=self.st)
+            idx = json.loads((old / "index.json").read_text())
+            names = [f["file"] for f in idx["frames"]]
+            self.assertEqual(sorted(names + ["index.json"]), sorted(p.name for p in old.iterdir()))
+            ts = [f["t"] for f in idx["frames"]]
+            self.assertEqual(ts, sorted(set(ts)))
+            for k in range(48):                                                   # every hour the page can show has a frame at or around it
+                t = (self.t0 + dt.timedelta(hours=k)).isoformat()
+                self.assertTrue(ts[0] <= t <= ts[-1])
+            self.assertEqual((idx["schema"], idx["n"]), (1, N))
+            from PIL import Image
+            im = np.asarray(Image.open(old / names[ts.index(NOW.isoformat())]).convert("L"), np.float32)
+            self.assertEqual(im.shape, (N, N + N // 2))
+            low = 2.0 * (im[:, :N] / 255.0) ** 2
+            self.assertLess(np.abs(low - res.sky.low(NOW.timestamp())[0]).mean(), 0.06)
+            self.assertTrue(all(np.isfinite(f["wind"]).all() and f["base"] <= f["top"] for f in idx["frames"]))
+
+
+class TestSwitch(unittest.TestCase):
+    def test_beta_only(self):
+        self.assertTrue(C.BETA["sky"])
+        self.assertFalse(C.SKY)
+        self.assertNotIn("sky", C.PROMOTED)                                       # nothing reaches the public build without George
+        self.assertTrue(build.sky_enabled(beta=True))
+        self.assertFalse(build.sky_enabled(beta=False))
+        self.assertFalse(build.sky_enabled(beta=False, promoted=True))
+
+    def test_a_failing_sky_keeps_the_model_fog(self):
+        res = {}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(skyfield, "run", side_effect=RuntimeError("no satellite")):
+            t0 = NOW - dt.timedelta(hours=2)
+            hook = build._sky_hook(Path(tmp), forcing(t0), dict(tr80=np.zeros((1, replay.FOG_H, replay.FOG_W), np.float32), dirs=np.array([285.0])), t0, NOW, quiet, res)
+            amps = [np.ones((2, 2))]
+            out = hook(amps, [np.ones(1)], [t0], None)
+        self.assertIs(out, amps)
+        self.assertFalse(res["info"]["applied"])
+        self.assertIsNone(res["sky"])
+
+
+if __name__ == "__main__":
+    unittest.main()

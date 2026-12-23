@@ -272,7 +272,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
 
   /* called every frame before the fog pass; dist = camera to target */
   function update(dist) {
-    const want = !!(fog.params && fog.params.macro) && !!st.src;
+    const one = !!fog.oneSky, want = !!(fog.params && fog.params.macro) && (!!st.src || one); // one: fog2.js draws the wide clouds itself (skydeck.js); this module then gives the terrain and the camera range
     if (!want) {
       if (st.on) {
         st.on = false; clearSettle(); st.prevDist = -1; U.uMoving.value = 0;
@@ -288,9 +288,10 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     const nearWant = Math.max(8, Math.min(250, camH / 100)); if (Math.abs(nearWant - camera.near) > camera.near * .15) { camera.near = nearWant; camera.updateProjectionMatrix(); }
     // the wide terrain is always there (it loads as soon as the view is on, 0.2 MB, and stays drawn even when the camera is down in the city); the satellite frames are fetched once the camera is pulled back
     if (!st.wide) loadWide();
-    if ((dist > MACRO_FETCH_DIST_M || camH > MACRO_FETCH_ALT_M) && (!st.idx || performance.now() - st.idxAt > INDEX_POLL_MS)) fetchIndex();
+    if (!one && (dist > MACRO_FETCH_DIST_M || camH > MACRO_FETCH_ALT_M) && (!st.idx || performance.now() - st.idxAt > INDEX_POLL_MS)) fetchIndex();
     if (!st.wideMesh) return;
     st.wideMesh.visible = true;
+    if (one) { st.slab.visible = false; edgeFade(false); return; }
     const br = st.idx ? macroBracket(st.idx, st.tMs) : null;
     let show = !!br;
     if (br) {

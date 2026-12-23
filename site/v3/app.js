@@ -1241,6 +1241,7 @@ async function bootLive() {
   setStatus('Loading fog…');
   if (fog.setData3d) fog.setData3d(BETA ? idx.fog3d || null : null, base, V); // beta only (guide 04): 3D fog files, used when the fog lab switch data3d is on
   if (fog.setTravel) fog.setTravel(BETA && idx.fog5 && idx.fog5.index ? { url: base + idx.fog5.index, t0ms: Date.parse(idx.start_iso) } : null); // beta only (guide 08 B): 5-minute fog frames, used when the fog lab switch travel is on
+  if (fog.setSky) fog.setSky(BETA && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // beta: the wide clouds and the city's fog as one sky (skydeck.js)
   MACROSRC = BETA && idx.goes5 && idx.goes5.macro ? base + idx.goes5.macro : null; if (MACRO) MACRO.setSource(MACROSRC); // guide 09: macro cloud frames (live_beta/macro/index.json)
   const ok = await fog.build(base + idx.fog_files[0] + V, fogGrid);
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;

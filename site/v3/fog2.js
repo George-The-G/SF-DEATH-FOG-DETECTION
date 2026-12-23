@@ -16,6 +16,7 @@
 import { createFog as createSheets } from './fog.js';
 import { solveWind } from './fogflow.js';
 import { colMax, volumeHeight, usable, createLru, emptyEntry } from './fog3dview.js';
+import { createSkyDeck, skyShader, CITY_A, CITY_B } from './skydeck.js';
 import { parseIndex, buildLine, bracket, strideFor, kindAt, swapIsInvisible, isNewer } from './fogtravel.js';
 
 const PX_REF = 16; // sprite value that maps to full density after the sqrt stretch (same as fog.js)
@@ -70,6 +71,7 @@ export const DEFAULTS = {
   macro: 1,        // beta: the wide-area view (macro.js, guide 09): wide terrain, the satellite cloud bank out to 60 km, longer camera range; the voxel fog stays the truth inside the city grid. Live data only; the camera range and the wide data load only when the camera is pulled back
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
+  oneSky: 1,       // voxel: 1 = when the build has a sky/ folder (skydeck.js), the wide clouds and the city's fog are one cloud field in one march; 0 = the city's fog alone
   data3d: 1,       // voxel: 1 = the fog takes its shape from the live 3D fog files (index.json fog3d: a cloud floor, a data top, holes behind hills; an hour without a file has NO fog); 0 = the 2D tile with a guessed top. Live data only; replay nights have no 3D files and keep the 2D tile (George 2026-11-16: realism, no fog columns from sky to ground)
 };
 
@@ -84,23 +86,26 @@ const TILE = `
   }`;
 
 /* shared ray setup: view ray, scene depth, slab entry/exit between y = 0 and uYmax */
-const RAY = `
+const RAY_HEAD = `
     vec2 uvR = uSubOn > .5 ? (floor(gl_FragCoord.xy) * 4. + uSub + .5) / uFull : vUv; // 1-in-16 mode: this low-res pixel traces one sub-pixel of its 4x4 block
     float dpx = texture2D(uDepth, uvR).r;
     vec4 v = uInvProj * vec4(uvR * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w);
     vec3 rd = normalize(uCamRot * dv), ro = uCam;
     float tScene = 1e9;
-    if (dpx < .99999) { float vz = (uNear * uFar) / ((uFar - uNear) * dpx - uFar); tScene = -vz / -dv.z; }
+    if (dpx < .99999) { float vz = (uNear * uFar) / ((uFar - uNear) * dpx - uFar); tScene = -vz / -dv.z; }`;
+const RAY_SLAB = `
     float t0, t1;
     if (abs(rd.y) < 1e-4) { if (ro.y < 0. || ro.y > uYmax) { gl_FragColor = vec4(0.); return; } t0 = 0.; t1 = 1e9; }
     else { float a = (0. - ro.y) / rd.y, b = (uYmax - ro.y) / rd.y; t0 = max(min(a, b), 0.); t1 = max(a, b); }
     t1 = min(min(t1, tScene), t0 + ${MAX_RAY_DIST_M.toFixed(1)});
-    if (t1 <= t0) { gl_FragColor = vec4(0.); return; }
+    if (t1 <= t0) { gl_FragColor = vec4(0.); return; }`;
+const RAY_TAIL = `
     float N = float(uSteps);
     float jit = mix(.5, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uJit), uDither);
     float T = 1.; vec3 C = vec3(0.);
     float cs = dot(rd, uSun), ph = .3 + 1.7 * hg(cs, .6) * 12.566 * .35;
     float cm = dot(rd, uMoon), phm = .3 + 1.2 * hg(cm, .55) * 12.566 * .3;`;
+const RAY = RAY_HEAD + RAY_SLAB + RAY_TAIL;
 
 const COMMON_U = `
   precision highp float; varying vec2 vUv;
@@ -389,7 +394,7 @@ function makeNoise3D(THREE) {
     data[o + 3] = 255;
   }
   const t = new THREE.Data3DTexture(data, N, N, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
-  t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.generateMipmaps = false; t.needsUpdate = true;
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.generateMipmaps = true; t.needsUpdate = true; // the mip levels are read by skydeck.js only (textureLod)
   return t;
 }
 
@@ -429,6 +434,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   };
   const quad = (fs, uni, defs) => { const m = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: fs, depthTest: false, depthWrite: false, defines: defs }); const s = new THREE.Scene(), me = new THREE.Mesh(quadGeo, m); me.frustumCulled = false; s.add(me); return s; };
   const marchScene = quad(FOG_FS, U), voxScene = quad(VOX_FS, U), voxMRTScene = quad(VOX_FS, U, { MRT: 1 });
+  const deck = createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin: () => getMeta() });
+  Object.assign(U, deck.uniforms);
+  let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
+  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1)); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
   const compScene = quad(COMP_FS, CU);
@@ -445,6 +454,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     uTex3: { value: null }, uUse3: { value: 0 }, uDz: { value: 25 }, uNz: { value: 24 }, uAt: { value: V2() }, uT3: { value: new THREE.Vector2(214, 203) } };
   const BB = { uA: { value: null }, uLayer: BA.uLayer, uD: BA.uD, uVH: BA.uVH, uK: { value: .0231 } };
   const bakeAScene = quad(BAKE_A, BA), bakeBScene = quad(BAKE_B, BB);
+  BB.uSig = { value: deck.SIG_BAKE };
+  const cityAScene = quad(CITY_A, BA), cityBScene = quad(CITY_B, BB);
 
   let tier = isTouch ? 2 : 3, want = true, ready = false, last = null, lastNow = 0, tex = null, htTex = null, grid = null, lastL = null, wx = null, topM = 200;
   const qs = new URLSearchParams(location.search); if (qs.has('tier')) tier = Math.max(0, Math.min(3, +qs.get('tier') || 0));
@@ -509,7 +520,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   /* ---- hour volumes */
   function ensureVolStore() {
     if (!grid) return false;
-    const w = grid.w * vres(), h = grid.h * vres(), d = vlayers(), key = w + 'x' + h + 'x' + d;
+    const w = grid.w * vres(), h = grid.h * vres(), d = vlayers(), key = w + 'x' + h + 'x' + d + (sky3 ? 'xs' : '');
     if (scratch && key === volKey) return true;
     cache.forEach((e) => e.rt.dispose()); cache.length = 0; if (scratch) scratch.dispose();
     const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, format: THREE.RedFormat };
@@ -520,8 +531,9 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   function setupVolTex(t, f) { t.format = f; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.wrapR = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; }
   function newVolRT() {
     const [w, h, d] = volKey.split('x').map(Number);
-    const r = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, format: THREE.RGFormat });
-    setupVolTex(r.texture, THREE.RGFormat); return r;
+    const f = sky3 ? THREE.RGBAFormat : THREE.RGFormat; // one sky: density, light from above, light through the whole column
+    const r = new THREE.WebGL3DRenderTarget(w, h, d, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, format: f });
+    setupVolTex(r.texture, f); return r;
   }
   const hoursOf = (k) => k * (grid ? grid.frame_min || 60 : 60) / 60; // data hour k -> hours since the start
   function topForHour(hk) { // hk = hours since the start of the fog data
@@ -667,7 +679,9 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   let lastVsig = null;
   function bakeHour(renderer, e, kf, d3e) {
     const t0 = performance.now(); let top = topForHour(kf.hk) * EX, vh = top * (1 + P.bump * .8) + 4; const D = vlayers();
-    if (d3e) {
+    if (d3e && sky3) { // one sky: the data as it is (absolute heights, no noise); skydeck.js puts the billows on while drawing
+      vh = top = Math.min(d3.info.nz, d3e.topLayer + 2) * d3.info.dz_m * EX; BA.uTex3.value = d3e.tex; BA.uUse3.value = 1;
+    } else if (d3e) {
       // Smooth the 3D volume ceiling with topForHour(kf.hk) so integer 25m steps in d3e.topLayer never rescale the 24 voxel layers abruptly between 5-min frames
       const d3Vh = volumeHeight(d3e.topLayer, d3.info, EX);
       vh = kf.src === 'f' ? Math.max(d3Vh, Math.min((d3.info.nz + 1) * d3.info.dz_m * EX, top + 50 * EX)) : d3Vh;
@@ -678,8 +692,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else { BA.uTex.value = U.uTex.value; BA.uTiles.value.copy(U.uTiles.value); BA.uTexel.value.copy(U.uTexel.value); BA.uFrame.value = kf.k; }
     // For 5-minute travel frames, keep uOff anchored to the rounded hour so VOX_FS's terrain-aware wind drift (dA, dB) smoothly carries the billows without fighting a per-5-min night-average uOff shift
     BA.uTop.value = top; BA.uVH.value = vh; windOffset(kf.src === 'f' ? Math.round(kf.hk) : kf.hk, BA.uOff.value);
-    for (let l = 0; l < D; l++) { BA.uLayer.value = l; renderer.setRenderTarget(scratch, l); renderer.render(bakeAScene, ortho); }
-    for (let l = 0; l < D; l++) { BA.uLayer.value = l; renderer.setRenderTarget(e.rt, l); renderer.render(bakeBScene, ortho); }
+    for (let l = 0; l < D; l++) { BA.uLayer.value = l; renderer.setRenderTarget(scratch, l); renderer.render(sky3 ? cityAScene : bakeAScene, ortho); }
+    for (let l = 0; l < D; l++) { BA.uLayer.value = l; renderer.setRenderTarget(e.rt, l); renderer.render(sky3 ? cityBScene : bakeBScene, ortho); }
     e.k = kf.id; e.hk = kf.hk; e.kf = kf; e.ver = bakeVer; e.vh = vh; e.stamp = ++bakes; e.src3 = d3e ? 1 : 0; e.d3 = d3e || null;
     bakeMs = performance.now() - t0; // CPU-side submit time (the GPU work is asynchronous); bench() measures it synchronously
   }
@@ -775,6 +789,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));
     U.uSun.value.set(...L.sunDir); U.uSunCol.value.set(...L.sunCol); U.uSunI.value = (Math.max(L.sunDir[1], 0) > 0 ? 1.1 : 0) * P.sun;
     U.uMoon.value.set(...L.moonDir); U.uMoonCol.value.set(.35, .42, .6).multiplyScalar(.28 * L.illum * P.night);
+    const film = (x) => (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14); // the sky dome's own tone curve (sky.js), so far haze meets the drawn horizon without a line
+    U.uHaze.value.set(...L.hor.map((h) => Math.min(1, film(Math.max(h, 0) * (L.expo || 1)))));
     U.uCity.value = Math.min(1, Math.max(0, (-L.sunEl - 4) / 10));
     lightSig = [U.uAmb.value.toArray(), U.uSun.value.toArray(), U.uSunCol.value.toArray(), U.uSunI.value, U.uMoon.value.toArray(), U.uMoonCol.value.toArray(), U.uCity.value].join();
   }
@@ -820,15 +836,17 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   function setCamUniforms(camera) {
     U.uInvProj.value.copy(camera.projectionMatrixInverse); U.uCamRot.value.setFromMatrix4(camera.matrixWorld); U.uCam.value.copy(camera.position);
+    U.uPix.value = 2 * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(rtH * rtScale, 1);
     U.uNear.value = CU.uNearC.value = camera.near; U.uFar.value = CU.uFarC.value = camera.far;
   }
   function stepsFor(vox) { const T = TIERS[tier]; return Math.min(48, P.steps > 0 ? P.steps : (vox ? T.vsteps : T.steps)); }
   function fogPass(renderer, target, steps, jit) {
     U.uSteps.value = steps; U.uJit.value = jit;
-    renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? voxMRTScene : voxScene) : marchScene, ortho);
+    renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? (sky3 ? skyMRTScene : voxMRTScene) : (sky3 ? skyScene : voxScene)) : marchScene, ortho);
   }
   /* pick and (if needed) bake the hour volumes for the shown time; sets the voxel uniforms; returns a state signature */
   function prepVoxel(renderer) {
+    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
     if (!ensureVolStore()) return null;
     frameNo++;
     const f = Math.max(0, Math.min(U.uNT.value - 1, U.uFrame.value)), now = performance.now();
@@ -875,7 +893,16 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const ds = grid ? 3600 * span * P.advect : 0; U.uDriftS.value = ds;
     if (P.advect > 0 && wx && wx.wind && grid) U.uDrift.value.set(wx.wind[0] * ds / U.uGs.value.x, wx.wind[1] * ds / U.uGs.value.y);
     else U.uDrift.value.set(0, 0);
-    updateWind(eA.hk); updateOcc(eA.kf, eB.kf, d3A && d3B && eA.src3 && eB.src3 ? d3A : null, d3A && d3B && eA.src3 && eB.src3 ? d3B : null, span); // 3D occupancy only when both volumes are 3D
+    updateWind(eA.hk);
+    if (sky3) {
+      const ms = tv.t0ms + hoursOf(f) * 3600000, L = lastL || { sunDir: [0, 1, 0], moonDir: [0, -1, 0] };
+      const ds_ = deck.prep(renderer, { ms, sunDir: L.sunDir, moonDir: L.moonDir, wind: U.uFlowOn.value && windTex ? { tex: windTex, scale: U.uWindScale.value, key: windKey } : null,
+        city: { x: U.uGo.value.x, z: U.uGo.value.y, w: U.uGs.value.x, h: U.uGs.value.y } });
+      if (!ds_) return lastVsig; // the first frame is still loading
+      U.uYmax.value = Math.max(deck.maxTopM * EX, eA.vh, eB.vh); U.uCityOn.value = d3A && d3B ? 1 : 0; U.uDens3.value = P.density3 || 1;
+      return (lastVsig = `sky|${ds_}|${U.uFlowT.value.toFixed(1)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(4)}`);
+    }
+    updateOcc(eA.kf, eB.kf, d3A && d3B && eA.src3 && eB.src3 ? d3A : null, d3A && d3B && eA.src3 && eB.src3 ? d3B : null, span); // 3D occupancy only when both volumes are 3D
     return (lastVsig = `${U.uFlowOn.value}:${U.uFlowT.value.toFixed(2)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(4)}`);
   }
 
@@ -1012,6 +1039,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       lastVsig = null; bakeVer++; occKey = ''; tvSync();
     },
     get travel() { return tvOn(); },
+    /* the one sky of the wide view and the city: src = { url: sky/index.json, t0ms } or null (live nights, beta) */
+    setSky(src) { tv.t0ms = src ? src.t0ms : 0; deck.setSource(src ? { url: src.url } : null, () => { lastVsig = null; }); lastVsig = null; bakeVer++; },
+    get oneSky() { return !!(P.oneSky && deck.on && d3On()); },
+    skyInfo() { return deck.frame; },
     /* the kind (observed | interpolated | forecast) of the 5-minute fog frame at app time f (data hours), or null outside the 5-minute window or with the switch off */
     travelKind(f) { if (!tvOn()) return null; return kindAt(tvLine(), hoursOf(f)); },
     setLight,

@@ -188,7 +188,7 @@ export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky 
     uni.uMoonE.value = E.elong; uni.uSunEl.value = el; uni.uIllum.value = E.illum;
     uni.uExpo.value = el > 4 ? 1 : el < -16 ? 1.5 : Math.exp(Math.log(1.5) * (4 - el) / 20);
     su.uM.value.set(...E.eq2w); su.uVis.value = Math.min(1, Math.max(0, -(el + 5) / 7));
-    L = { zen, hor, sunDir: E.sunDir, sunCol: sc, moonDir: E.moonDir, illum: E.illum, sunEl: el };
+    L = { zen, hor, sunDir: E.sunDir, sunCol: sc, moonDir: E.moonDir, illum: E.illum, sunEl: el, expo: uni.uExpo.value };
     textra = `sun ${el.toFixed(1)}° az ${E.sun.az.toFixed(0)}°  moon ${E.moon.alt.toFixed(1)}° ${(E.illum * 100).toFixed(0)}% lit`;
     if (stars) stars.visible = su.uVis.value > 0.001;
   }

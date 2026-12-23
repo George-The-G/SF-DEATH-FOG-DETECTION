@@ -183,6 +183,43 @@ def fog_travel_enabled(beta=False, promoted=False):
     return bool(C.BETA.get("fog_travel", False)) if beta else (bool(C.FOG_TRAVEL) and not promoted)
 
 
+def sky_enabled(beta=False, promoted=False):
+    """The sky switch (George 2026-12-23): BETA.get("sky", False) for the beta build, C.SKY for the public build (never in a promoted build)."""
+    return bool(C.BETA.get("sky", False)) if beta else (bool(C.SKY) and not promoted)
+
+
+def _sky_hook(out, F, S, t0, now, log, res):
+    """The hook of outputs.write for the one sky (live/skyfield.py): builds sky/ and gives the city's hourly fog amps from it. Never fatal: on any problem the model's own
+    amps stay and res["info"] says why. res (dict) gets "sky" (skyfield.Result) and "info"."""
+    import numpy as np
+
+    from .. import dirlib
+    from . import skyfield
+    dirs = np.asarray(S["dirs"], float)
+
+    def tracer(d):
+        return np.tensordot(dirlib.weights(float(d), dirs)[0], S["tr80"], axes=1).astype(np.float32)
+
+    def hook(amps, Wts, t_hours, fogbase):
+        try:
+            fc = skyfield.Forcing(F, t0)
+
+            def base_m(t):
+                if fogbase is None:
+                    return None
+                f = int(np.clip(round((t - t0.timestamp()) / (C.OUT_STEP_MIN * 60.0)), 0, len(amps) - 1))
+                return fogbase.frame(f, amps[f], fc.top(t))[1]["base_m"]
+            sky, info = skyfield.run(out, F, t0, now, tracer, len(amps), log=log, base_m=base_m)
+            new = [sky.city_amp(t.timestamp(), np.tensordot(w, S["tr80"], axes=1).astype(np.float32))[0] for t, w in zip(t_hours, Wts)]
+            res.update(sky=sky, info=info)
+            return new
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            res.update(sky=None, info=dict(applied=False, reason=repr(e)[:160]))
+            return amps
+    return hook
+
+
 def goes5_enabled(beta=False, promoted=False):
     """The goes5 switch (multi-scale guide 07): BETA["goes5"] for the beta build (absent = off), C.GOES5 for the public build (never in a promoted build). Both off today."""
     return bool(C.BETA.get("goes5", False)) if beta else (bool(C.GOES5) and not promoted)
@@ -280,11 +317,14 @@ def fetch_dsr(st, t0, now, out, log=print):
         return None, dict(error=repr(e)[:200])
 
 
-def _run_fog5(out, F, S, fog3d_pack, t0, now, log, lid=False):
-    """Guide 08 part A: the scans of the 5-minute store on the tile grid (parallax-corrected nearest sample), then the cycle (live/fog5.py)."""
+def _run_fog5(out, F, S, fog3d_pack, t0, now, log, lid=False, sky=None):
+    """Guide 08 part A: the scans of the 5-minute store on the tile grid (parallax-corrected nearest sample), then the cycle (live/fog5.py).
+    sky (skyfield.Result): the amount of fog comes from the one sky instead, and neither the store nor the cycle is needed."""
     import numpy as np
     from . import fog5
     xs, ys, lon, lat = outputs.tile_lonlat()
+    if sky is not None:
+        return fog5.write(out, F, S, fog3d_pack[0], outputs.last_fogbase, t0, now, None, xs, ys, log=log, lid=lid, sky=sky)
     crop = goes5.Crop5(Path(out) / C.GOES5_DIR, t_from=now - dt.timedelta(hours=8))
     cache = {}
 
@@ -427,8 +467,10 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
     log(f"simulate {sim_s:.1f} s, frames {W.shape}")
     # ---- outputs
     cs_hook = cloud_score.Hook()
+    skyd = {}
+    sky_hook = _sky_hook(out, F, S, t0, now, log, skyd) if sky_enabled(beta, promoted) else None
     try:
-        meta = outputs.write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static.parent, log=log, tiles_cb=cs_hook.tiles_cb, fog3d=fog3d_pack, fog_lid=fog_lid_enabled(beta, promoted), fog_base_2d=fog_base_2d_enabled(beta, promoted), tile_from_3d=tile_from_3d_enabled(beta, promoted), fogbase=(dict(urban=ul_on) if (fog3d_pack and fb_on) else None))
+        meta = outputs.write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static.parent, log=log, tiles_cb=cs_hook.tiles_cb, fog3d=fog3d_pack, fog_lid=fog_lid_enabled(beta, promoted), fog_base_2d=fog_base_2d_enabled(beta, promoted), tile_from_3d=tile_from_3d_enabled(beta, promoted), sky=sky_hook, fogbase=(dict(urban=ul_on) if (fog3d_pack and fb_on) else None))
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         return _abort(out, st, now, t_run, f"writing outputs failed: {e!r}")
@@ -471,8 +513,18 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
         sinfo["error"] = repr(e)[:200]
     log(f"state: {sinfo}")
     # ---- 5-minute GOES store + macro frames (multi-scale guide 07, switch goes5: C.GOES5 for the public build, BETA["goes5"] for the beta build; both off): never fatal, nothing else reads it
+    # ---- one sky for the wide view and the city (skyfield.py, switch sky; built by the hook of outputs.write above): when it failed the 5-minute mask store below takes over
+    sky_res, sky_info = skyd.get("sky"), skyd.get("info")
+    if sky_res is not None:
+        try:
+            idx_p = out / "index.json"
+            idx = json.loads(idx_p.read_text())
+            idx["sky"] = dict(index=f"{C.SKY_DIR}/index.json", obs=f"{C.SKY_DIR}/{C.SKY_OBS_FILE}")
+            idx_p.write_text(json.dumps(idx, indent=1))
+        except Exception as e:  # noqa: BLE001
+            sky_info["index_error"] = repr(e)[:160]
     goes5_info = None
-    if goes5_enabled(beta, promoted):
+    if goes5_enabled(beta, promoted) and sky_res is None:
         goes5_info = goes5.run(out, now, cache=cache / "goes5_raw", log=log)
         try:
             idx_p = out / "index.json"
@@ -485,11 +537,11 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
     # ---- fog travel (multi-scale guide 08 part A): needs the goes5 store of this run and the 3D asset; never fatal
     fog5_info = None
     if fog_travel_enabled(beta, promoted):
-        if not (goes5_info and fog3d_pack):
-            fog5_info = dict(applied=False, reason="needs goes5 and fog3d applied in this build")
+        if not ((goes5_info or sky_res) and fog3d_pack):
+            fog5_info = dict(applied=False, reason="needs goes5 or sky, and fog3d, applied in this build")
         else:
             try:
-                fog5_info = _run_fog5(out, F, S, fog3d_pack, t0, now, log, lid=fog_lid_enabled(beta, promoted))
+                fog5_info = _run_fog5(out, F, S, fog3d_pack, t0, now, log, lid=fog_lid_enabled(beta, promoted), sky=sky_res)
                 idx_p = out / "index.json"
                 idx = json.loads(idx_p.read_text())
                 idx["fog5"] = dict(index="fog5/index.json")
@@ -518,6 +570,8 @@ def run(out_dir, static=None, ribbons=None, cache=None, now=None, log=print, phy
         status["goes5"] = goes5_info
     if fog5_info is not None:
         status["fog5"] = fog5_info
+    if sky_info is not None:
+        status["sky"] = sky_info
     if promoted and not beta:   # the public page reads this flag to switch its data layers on; absent = the old public page
         status["promoted"] = dict(label=beta_label(S_set), physics=list(S_set["physics"]), nudge_anchors=S_set["nudge_anchors"], carry_state=S_set["carry_state"],
                                   sun_dsr=bool(C.SUN_DSR and "sun_clear" in P))

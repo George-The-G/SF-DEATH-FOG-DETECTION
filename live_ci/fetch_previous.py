@@ -122,6 +122,28 @@ if EXTRAS and (idx.get("goes5") or {}).get("macro") == "macro/index.json":
     except Exception as e:  # noqa: BLE001
         shutil.rmtree(out / "macro", ignore_errors=True)
         print("macro/ not fetched:", e)
+# The one sky (skyfield.py): sky/index.json + s_<yyyymmddThhmm>_<hash>.webp, and the satellite scans the next build starts from (sky/obs.npz). Best effort: the pictures are what the viewer
+# needs when a build is skipped, the scans only save the next build from reading a day of them again, so a missing scan file does not drop the pictures.
+if EXTRAS and (idx.get("sky") or {}).get("index") == "sky/index.json":
+    (out / "sky").mkdir(parents=True, exist_ok=True)
+    try:
+        raws = get("sky/index.json")
+        ns = [f.get("file") for f in json.loads(raws).get("frames", [])]
+        ns = [n for n in dict.fromkeys(ns) if n and re.fullmatch(r"s_\d{8}T\d{4}_[0-9a-f]{8}\.webp", n)]
+        for n in ns:
+            (out / "sky" / n).write_bytes(get("sky/" + n))
+        (out / "sky" / "index.json").write_bytes(raws)
+        print(f"fetched sky/: {len(ns)} files")
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(out / "sky", ignore_errors=True)
+        print("sky/ not fetched:", e)
+    try:
+        raw_obs = get("sky/obs.npz")
+        (out / "sky").mkdir(parents=True, exist_ok=True)
+        (out / "sky" / "obs.npz").write_bytes(raw_obs)
+        print("fetched the stored satellite scans")
+    except Exception as e:  # noqa: BLE001
+        print("sky/obs.npz not fetched:", e)
 # Carried model state (state_*.npz, listed in index.json "state_files"): best effort, a missing file only means a cold start, never a failure.
 for n in idx.get("state_files", []) or []:
     try:
