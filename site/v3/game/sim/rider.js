@@ -3,13 +3,14 @@
 
    How it plays
      SLIDE     hold and steer: drift, the main way to corner, score and gain speed (drift.js)
-     forward   kick pushes up to about 9 m/s, above that a tuck: less air drag and steadier at speed
+     forward   a push: a quick shove that cannot take you past about 7 m/s (16 mph), so speed comes from the hill. Above that a tuck: less air drag
+     GRAB      on the ground, a tap is one push too
      back      foot brake
      steer     carve; turning is limited by tyre grip, so fast means wide. From a standstill it pivots.
      JUMP      hold to crouch, let go to ollie; a longer hold pops higher. Fast crossings launch you without it.
      TRICK     in the air (or while crouched): a flip picked by the stick. On the ground, held: a manual, balanced with forward and back.
      GRAB      in the air, held: a grab picked by the stick
-     steer in the air spins; let go of the stick and the board settles onto the nearest half turn
+     the stick also swings the shoulders (swing.js): wind them one way and flick to the other as you slide or pop, and the board is thrown round
      BOOST     spends the boost meter, which drifts and tricks fill */
 import { PI, cos, sin, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { DT, STATE, BTN, EV } from '../core/const.js';
@@ -17,6 +18,7 @@ import {
   G, BAIL, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar,
 } from './body.js';
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, recoverDrift, burstPush, endDrift } from './drift.js';
+import { SWING, swingState, windUp, stored, spinAir, lateFlick, inSwing, letGo } from './swing.js';
 import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints } from './tricks.js';
 import { createVehicle } from './vehicle.js';
 
@@ -25,7 +27,9 @@ export { BAIL };
 
 export const TUNE = {
   r: 0.35,                                           // collision radius
-  kickEvery: 42, kickLen: 16, kickAcc: 5.2, kickTop: 9.5, // ticks between kicks, ticks a kick lasts, m/s2 at a standstill, speed where kicking stops helping
+  kickEvery: 40, kickAgain: 20, kickLen: 6, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, soonest a new tap kicks again, ticks a kick takes, m/s it adds, less near the top, speed (m/s, 16 mph) no kick goes past
+  kickThr: 0.9, crouchRate: 0.12,                    // how far forward the stick must be to push (short of that is only a crouch), and how fast the body gets down or up per tick
+  tuckFrom: 7.6,                                     // speed from which leaning forward is a tuck
   roll: 0.12, drag: 0.0038, dragTuck: 0.0019,        // rolling resistance m/s2; air drag per metre, upright and tucked
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
   vMax: 33,                                          // hard cap (m/s), about 74 mph
@@ -33,13 +37,14 @@ export const TUNE = {
   carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
-  spinRate: 8, spinAcc: 0.12,                        // air spin (rad/s) and how fast it follows the stick
   wob: 19, wobWet: 12, wobTuck: 5,                   // speed where wobble starts, dry and soaked, and what a tuck adds
   boostAcc: 4.5, boostUse: 0.4, boostRegen: 0.012,   // m/s2, meter per second
   bailWall: 7.5, bailCar: 4, bailDrop: 9.5,          // closing speed (m/s) that knocks you down
   safeTicks: 150,                                    // after getting up or a respawn, time in which cars pass through you
   bailTicks: 100, bailSkip: 45,                      // time on the ground, and the soonest JUMP gets you up
 };
+
+const KICK_SHOWN = 26; // ticks the leg takes for the whole stroke
 
 // @sec: rider state
 /** Every number that makes up a rider, in save() order. Public ones are described in the contracts; the rest are for replays. */
@@ -48,6 +53,7 @@ const newState = () => ({
   state: STATE.STOPPED, trick: 0, boost: 0.4,
   yaw: 0,        // where the board points: heading + slide angle + spin
   spin: 0,       // spin in this air (radians, + right)
+  ...swingState(), // the shoulders and the throw, see swing.js
   ...driftState(), // slide = drift angle (radians, + right), charge, chargeLvl, burst, driftPts
   flip: 0,       // 0..1 progress of the current flip
   grab: 0,       // grab id while one is held
@@ -61,7 +67,9 @@ const newState = () => ({
   boosting: false, meter: false, // boost of any kind; from the meter
   carve: 0,      // the stick after smoothing, -1..1
   wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
-  popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0,
+  popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0, kickV: 0, leaning: false,
+  low: 0,        // posture: 1 crouched, 0 riding, -1 stood tall
+  foot: 1,       // which foot pushes: 1 right, -1 left
   safeT: 0,      // ticks left in which cars pass through you
 });
 
@@ -74,7 +82,7 @@ export function createBody(world, kind = 'skater') {
   let emit = none;
 
   function resetMotion() {
-    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
+    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = 0; s.peak = 0; s.letGo = false; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
     s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
@@ -118,12 +126,12 @@ export function createBody(world, kind = 'skater') {
     s.trick = 0; s.flip = s.flipT = 0; s.doneFlip = 0; s.doneGrab = 0; s.grabPts = 0;
   }
 
-  function pop(steer) {
-    const c = clamp(s.held / TUNE.popTicks, 0, 1);
+  function pop(steer, snap = 0) {
+    const c = Math.max(clamp(s.held / TUNE.popTicks, 0, 1), clamp(0.5 * snap + 0.5 * Math.max(0, s.low), 0, 1)); // a longer hold, or a hard flick out of a crouch, goes higher
     if (s.state !== STATE.AIR) leaveGround(true); else s.popped = true;
     const up = TUNE.popMin + (TUNE.popMax - TUNE.popMin) * c;
     s.vAir = Math.max(s.vAir, s.gvy) + up;
-    s.spinV = steer * TUNE.spinRate * 0.45; // a stick held at take-off is wind-up
+    if (steer !== 0) s.spinV = (steer < 0 ? -1 : 1) * stored(s, steer < 0 ? -1 : 1) * SWING.air; // the swing in the shoulders leaves the ground with you
     s.held = 0; s.crouch = 0;
     emit(EV.JUMP, up, 0);
   }
@@ -145,7 +153,7 @@ export function createBody(world, kind = 'skater') {
     if (flipping) s.doneFlip = s.trick;
     endGrab();
     if (halves & 1) s.fakie = !s.fakie;
-    s.state = STATE.RIDE; s.slide = rest; s.spin = 0; s.spinV = 0; s.trick = 0; s.flip = 0; s.flipT = 0;
+    s.state = STATE.RIDE; s.slide = rest; s.sh = rest; s.slideV = s.spinV; s.spin = 0; s.spinV = 0; s.trick = 0; s.flip = 0; s.flipT = 0;
     emit(EV.LAND, impact, sketchy ? 0 : 1);
     const k = sketchy ? 0.5 : 1;
     if (sketchy) { s.wobble = Math.min(0.9, s.wobble + 0.35); s.vx *= 0.88; s.vz *= 0.88; }
@@ -167,15 +175,13 @@ export function createBody(world, kind = 'skater') {
     s.airT++;
     // spin: follow the stick, or settle onto the nearest half turn when it is let go
     // it also settles for the landing, and a street that throws you off a crest does not spin you
-    const halves = Math.round(s.spin / PI), left = (s.vAir - s.gvy + Math.sqrt(Math.max(0, (s.vAir - s.gvy) * (s.vAir - s.gvy) + 2 * G * s.air))) / G;
-    const free = steer !== 0 && s.popped && left > 0.22;
-    const want = free ? steer * TUNE.spinRate : clamp((halves * PI - s.spin) * 9, -TUNE.spinRate, TUNE.spinRate);
-    s.spinV += (want - s.spinV) * (free ? TUNE.spinAcc : 0.3);
-    s.spin += s.spinV * DT;
-    if (s.airT < 7 && !s.popped && s.held > 0 && !(input.btn & BTN.JUMP)) pop(steer); // a pop just after the lip still counts
+    const left = (s.vAir - s.gvy + Math.sqrt(Math.max(0, (s.vAir - s.gvy) * (s.vAir - s.gvy) + 2 * G * s.air))) / G;
+    spinAir(s, s.popped ? steer : 0, left, s.airT);
+    if (s.airT < 7 && !s.popped && s.held > 0 && !(input.btn & BTN.JUMP)) pop(steer, Math.max(0, input.thr / 127)); // a pop just after the lip still counts
     if ((pressed & BTN.TRICK) && !s.trick && !s.doneFlip && !s.grab) startFlip(input.steer, input.thr);
     if (s.trick) {
-      s.flipT++; s.flip = Math.min(1, s.flipT / TRICKS[s.trick].ticks);
+      const need = TRICKS[s.trick].ticks * (1 - s.flip), have = Math.max(1, left / DT - 4); // a little short of time, the feet hurry
+      s.flipT++; s.flip = Math.min(1, s.flip + clamp(need / have, 1, 1.5) / TRICKS[s.trick].ticks);
       if (s.flip >= 1) { s.doneFlip = s.trick; s.trick = 0; s.flip = 0; s.flipT = 0; }
     }
     if ((input.btn & BTN.GRAB) && !s.trick) {
@@ -213,7 +219,7 @@ export function createBody(world, kind = 'skater') {
     // standing still: a foot is down, so hills do not roll you away until you push
     if (s.state === STATE.STOPPED || s.state === STATE.BLOCKING) {
       s.vx = s.vz = 0; along = 0; s.wobble = 0; s.tuck = approach(s.tuck, 0, 0.1);
-      if (thr > 0.05 || (btn & BTN.BOOST && s.boost > 0.05)) { s.state = STATE.RIDE; s.gesture = 0; s.kickT = 0; }
+      if (thr > 0.05 || (pressed & BTN.GRAB) || (btn & BTN.BOOST && s.boost > 0.05)) { s.state = STATE.RIDE; s.gesture = 0; s.kickT = 0; }
       else {
         if (steer) { s.gesture = 0; s.state = STATE.STOPPED; }
         s.h = wrap(s.h + steer * 2.4 * DT); s.lean = s.carve = 0; s.kick = 0; s.slide = 0; s.boosting = s.meter = false; s.held = 0; s.crouch = 0;
@@ -222,13 +228,19 @@ export function createBody(world, kind = 'skater') {
     }
 
     // start or end a slide or manual
-    if (s.state === STATE.SLIDE) { if (!slideHeld || along < DRIFT.vEnd) endHeld(!slideHeld); } else {
+    if (s.state === STATE.SLIDE) {
+      lateFlick(s, steer);
+      if (!slideHeld && !s.letGo && inSwing(s)) letGo(s); // still swinging: the board comes round first
+      const caught = Math.abs(s.slide) < 0.35 && s.slideV * s.slide <= 0 && !(s.letGo && steer * s.slideDir > 0.5 && s.slideV * s.slideDir > 2.5 && Math.abs(s.turned) < 2); // kept over, it goes round once more
+      if (along < DRIFT.vEnd || (s.letGo ? caught : !slideHeld) || (s.turned !== 0 && caught && steer * s.slideDir < 0.5)) endHeld(!slideHeld);
+    } else {
       const dir = wantsDrift(input, steer, thr, along, s.carve);
       if (dir) { endHeld(); startDrift(s, dir); s.state = STATE.SLIDE; }
     }
     if (s.state === STATE.RIDE && (btn & BTN.TRICK) && !(btn & BTN.JUMP) && along > 2) {
       s.state = STATE.MANUAL; s.manT = 0; s.bal = s.fakie ? 0.12 : -0.12; s.balV = 0;
     } else if (s.state === STATE.MANUAL) { if (!(btn & BTN.TRICK) || along < 1) { endHeld(); } else balance(thr); }
+    if (s.state !== STATE.SLIDE) windUp(s, steer);
     const sliding = s.state === STATE.SLIDE, manual = s.state === STATE.MANUAL;
 
     // carve: the lean follows the stick, the turn follows the lean, and grip caps it
@@ -266,14 +278,19 @@ export function createBody(world, kind = 'skater') {
 
     // forces along the board
     const down = u.ny * (u.nx * dx + u.nz * dz) * G; // gravity along the heading, + downhill
-    const wantTuck = thr > 0.2 && along > TUNE.kickTop * 0.8 && !manual && (sliding || Math.abs(s.carve) < 0.7) ? 1 : 0;
+    const wantTuck = thr > 0.2 && along > TUNE.tuckFrom && !manual && (sliding || Math.abs(s.carve) < 0.7) ? 1 : 0;
     s.tuck = approach(s.tuck, wantTuck, 0.05);
     let a = down;
-    const canKick = thr > 0.05 && along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP);
-    if (canKick || s.kickT > 0) {
-      if (s.kickT === 0) emit(EV.PUSH, along, 0);
+    const canPush = along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP), canKick = canPush && thr > TUNE.kickThr;
+    // a push is one shove, all of it in a tenth of a second: at once on a tap of the stick or the button, then again and again while the stick is held
+    const button = (pressed & BTN.GRAB) !== 0, shoe = button && Math.abs(steer) > 0.1 ? (steer < 0 ? -1 : 1) : -s.foot, tap = button || (thr > TUNE.kickThr && !s.leaning); s.leaning = thr > TUNE.kickThr;
+    if ((canKick || (tap && canPush)) && (s.kickT === 0 || (tap && s.kickT > (shoe === s.foot ? TUNE.kickAgain * 1.4 : TUNE.kickAgain * 0.7)))) { // the other foot is ready sooner
+      s.kickT = 0; if (button) s.foot = shoe; s.kickV = Math.max(0, Math.min(TUNE.kickPow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, 0);
+    }
+    if (s.kickT > 0 || s.kickV > 0) {
       s.kickT++;
-      if (s.kickT <= TUNE.kickLen && canKick) { a += TUNE.kickAcc * thr * (1 - Math.max(along, 0) / TUNE.kickTop); s.kick = s.kickT / TUNE.kickLen; } else s.kick = 0;
+      if (s.kickT <= TUNE.kickLen && !sliding && !manual) a += s.kickV / (TUNE.kickLen * DT); else s.kickV = 0;
+      s.kick = s.kickT < KICK_SHOWN ? s.kickT / KICK_SHOWN : 0;
       if (s.kickT >= TUNE.kickEvery) s.kickT = 0;
     } else s.kick = 0;
     s.boosting = (btn & BTN.BOOST) !== 0 && s.boost > 0 && !sliding && (s.meter || s.boost > 0.05);
@@ -295,7 +312,7 @@ export function createBody(world, kind = 'skater') {
     if (btn & BTN.JUMP) {
       s.held++; s.crouch = Math.min(1, s.held / TUNE.popTicks);
       if (pressed & BTN.TRICK) { pop(steer); startFlip(input.steer, input.thr); }
-    } else if (s.held > 0 || s.popBuf > 0) { s.popBuf = 0; pop(steer); }
+    } else if (s.held > 0 || s.popBuf > 0) { s.popBuf = 0; pop(steer, Math.max(0, thr)); }
   }
 
   // @sec: crashes
@@ -368,7 +385,7 @@ export function createBody(world, kind = 'skater') {
 
     if (env && env.wetMinute != null) world.minute = env.wetMinute;
     readSurface(world, s, u); soak(s, u);
-    const flying = s.state === STATE.AIR;
+    const flying = s.state === STATE.AIR; s.low += (clamp(thr * 1.25, -1, 1) - s.low) * TUNE.crouchRate;
     if (s.state === STATE.BAIL) lyingDown(pressed);
     else if (flying) airControls(input, steer, pressed);
     else ride(input, steer, thr, pressed);

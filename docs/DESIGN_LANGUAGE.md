@@ -71,7 +71,8 @@ This is the weak side of the style, so it has fixed rules:
 - **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
 - **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.
-- **Touch control:** outlined circle with the road showing through; Drift has the heaviest line.
+- **Touch control:** outlined circle with the road showing through; Drift has the heaviest line. With two sticks, both rest where their thumbs do and Push sits above the right one.
+- **Thumb deck:** the bottom 20% of the screen while riding your own skater, marked by one thin arc. A ring sits under the thumb, and a filled ball shows the skater's weight, trailing it on a thin line; the ball opens to an outline while the wheels slide. Lines get a wider dark line under them, not a filter, because they move every frame. Nothing else goes in this area while riding.
 
 Everything that can be tapped is at least 44 px high, or has a target that size around it.
 

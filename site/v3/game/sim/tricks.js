@@ -6,7 +6,7 @@ export const T = {
   NONE: 0, KICKFLIP: 1, HEELFLIP: 2, SHUVIT: 3, TREFLIP: 4, IMPOSSIBLE: 5,
   INDY: 10, MELON: 11, NOSE: 12, TAIL: 13,
   S180: 20, S360: 21, S540: 22, S720: 23,
-  DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41,
+  DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41, HEEL_CHECK: 42, TOE_CHECK: 43, SLIDE_180: 44, SLIDE_360: 45,
 };
 export const TRICK_MAX = 48;
 export const GOOD_DRIFT = 350; // points that make a drift a good one: about 0.9 s at 12 m/s, or 3 s at 6 m/s
@@ -34,6 +34,10 @@ TRICKS[T.LONG_DRIFT] = plain('Long drift', 'drift', 0);
 TRICKS[T.MONSTER] = plain('Monster drift', 'drift', 0);
 TRICKS[T.CORNER] = plain('Corner drift', 'drift', 400); // one drift that carried you round a crossing
 TRICKS[T.SWITCHBACK] = plain('Switchback', 'drift', 150); // straight into a drift to the other side
+TRICKS[T.HEEL_CHECK] = plain('Heelside check', 'drift', 80);  // chest down the hill
+TRICKS[T.TOE_CHECK] = plain('Toeside check', 'drift', 80);   // back down the hill
+TRICKS[T.SLIDE_180] = plain('180 slide', 'drift', 150);
+TRICKS[T.SLIDE_360] = plain('360 slide', 'drift', 350);
 TRICKS[T.MANUAL] = plain('Manual', 'manual', 50);
 TRICKS[T.BIG_AIR] = plain('Hill launch', 'air', 150);
 TRICKS[T.NEAR_MISS] = plain('Near miss', 'risk', 100);

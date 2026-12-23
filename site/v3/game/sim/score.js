@@ -44,7 +44,8 @@ export function createScore(emit = () => {}) {
     on(type, a, b) {
       if (type === EV.TRICK) {
         const rep = used[a]++, drift = a === T.CORNER || ((a === T.DRIFT || a === T.LONG_DRIFT || a === T.MONSTER) && b >= GOOD_DRIFT);
-        if ((rep === 0 || a === T.CORNER) && s.mult < MULT_MAX) s.mult++;
+        const turn = a >= T.HEEL_CHECK && a <= T.SLIDE_360, first = rep === 0 && !(turn && used[T.HEEL_CHECK] + used[T.TOE_CHECK] + used[T.SLIDE_180] + used[T.SLIDE_360] > 1); // checks and slide spins count as one family
+        if ((first || a === T.CORNER) && s.mult < MULT_MAX) s.mult++;
         const pts = drift ? b : rep > 5 ? 0 : Math.floor(b / (1 << rep));
         s.base += pts; s.tricks++;
         if (s.tricks === 1 || drift || TRICKS[a].kind !== 'drift') s.clock = Math.max(s.clock, COMBO_TICKS); s.landed++;
