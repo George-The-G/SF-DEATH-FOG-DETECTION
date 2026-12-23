@@ -12,12 +12,14 @@ import { hashArray, hashInt } from '../core/hash.js';
 import { rng } from '../core/rng.js';
 import { wetMinute } from '../core/clock.js';
 import { CREW, CREW_ID } from '../traffic/junctions.js';
+import { TUNE } from '../sim/rider.js';
 
 export const PACK_ID = CREW_ID;         // junction and drawing id of the first one: PACK_ID + CREW * player + k. Crowd skaters start at 1e6
 export const NAMES = ['Juno', 'Mako', 'Pepper', 'Dez', 'Wren', 'Otis', 'Lux', 'Rook'];
 const COLORS = [0xff5a4e, 0x39c6ff, 0xffc93c, 0x8cf07a, 0xc58bff, 0xff8fd0, 0xf3f3f3, 0x2fd6b5];
 const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05];       // by traffic kind: car, Waymo, bus, van
 const CARS = 80, SIGHT = 2.6, SAFE = 210, LOST = 25, STUCK = 360;                                // how far they see cars (m) and ahead in time (s), ticks a fallen skater is left alone by cars, how far off the line is lost (m), ticks without progress before a lift back
+const TUCK = 0.77;                                                      // stick for a full tuck, short of a push
 const TELL = 1.2, ARMS = 3;                                             // seconds before a junction at which drivers are told; streets that make one
 
 // @sec: slipstream
@@ -121,6 +123,7 @@ export function createPack(ctx, { count = 5 } = {}) {
     if (s.spent) r.sliding = 0; // spun right round: let go before the next slide
     if (r.sliding) { inp.btn |= BTN.SLIDE; if (r.sliding === 2 && s.state !== STATE.SLIDE) steer = r.dir * 0.5; steer = clamp(steer, -0.68, 0.68); if (thr < 0 && thr > -0.6) thr = 0; } // pulling back turns a slide into a stop; held right over, a slide would come all the way round
     r.boosting = !r.sliding && !soon && cap > go + (r.boosting ? 0.2 : 1.5) && s.boost > (r.boosting ? 0.02 : 0.25) ? 1 : 0; if (r.boosting) inp.btn |= BTN.BOOST;
+    if (!r.sliding) { if (thr < 0) thr = -TUNE.tall + thr * (1 - TUNE.tall); else if (thr > 0.2 && thr < TUCK) thr = TUCK; } // the brake begins past standing tall, and a tuck is right down
     inp.steer = Math.round(steer * 127); inp.thr = Math.round(thr * 127);
   }
   /** Drivers hear about a rider a little before the junction, as they do for the player. */

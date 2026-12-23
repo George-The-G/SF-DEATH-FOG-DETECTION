@@ -19,7 +19,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   let share = LONG, W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, n = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
-    floor = parseFloat(win.getComputedStyle(el).paddingBottom) || 0; top = H - Math.max(H * share, 110) - floor * 0.5; thumb.size(W, H, top, share / LONG); doc.documentElement.style.setProperty('--df-deck', `${Math.round(H - top)}px`); el.style.setProperty('--df-above', `${100 * (1 - REACH_UP)}%`);
+    floor = parseFloat(win.getComputedStyle(el).paddingBottom) || 0; top = H - Math.max(H * share, 84) - floor * 0.5; thumb.size(W, H, top, share / LONG); doc.documentElement.style.setProperty('--df-deck', `${Math.round(H - top)}px`); el.style.setProperty('--df-above', `${100 * (1 - REACH_UP)}%`);
     for (const a of [q('svg > .under'), arc]) a.setAttribute('d', `M0 ${top + 26} Q${W / 2} ${top - 18} ${W} ${top + 26}`); for (const [n, x] of [['l', SIDE], ['r', W - SIDE]]) { const y = H * 0.47; q(`.foot.${n}`).setAttribute('transform', `translate(${x} ${y + 48})${n === 'l' ? ' scale(-1 1)' : ''}`); q(`.side.${n}`).style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; } cx = W / 2; cy = (top + H - floor) / 2 + 6;
   };
   const at = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -51,7 +51,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * v.back : up * v.rise), top + 4, H - 16);
       const near = s.state === 0 ? clamp(((s.load || 0) - 0.8) * 5, 0, 1) : 0, shake = near * 2.5 * Math.sin((n++) * 2.2); // the ball trembles as the wheels near what they can hold
       put(ball, x + shake, y); ball.setAttribute('class', v.sliding || s.edging || s.slide > 0.3 || s.slide < -0.3 ? 'ball loose' : near > 0.3 ? 'ball edge' : 'ball');
-      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
+      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : (s.low || 0) > 0.45 ? 'Crouch' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.8 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);
