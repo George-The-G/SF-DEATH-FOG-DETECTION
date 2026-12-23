@@ -220,3 +220,15 @@ body:has(.df-menu:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-t
 @media (prefers-reduced-motion: reduce) { .df-toast { transition: none; } }
 .df-swipe { display: flex; align-items: center; gap: 10px; }
 .df-swipe svg { flex: none; width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+/* a lesson: the way the thumb should go (lessons.js). A dark line under each white one, so it reads on bright fog */
+.df-lesson { position: fixed; z-index: 11; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.df-lesson.on { opacity: 1; }
+.df-lesson.on.dim { opacity: .3; }
+.df-lesson.on.hit { opacity: 1; }
+.df-lesson svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.df-lesson .under { stroke: rgba(var(--ui-deep), .7); stroke-width: 9; }
+.df-lesson .line { stroke: var(--ui-ink); stroke-width: 3; }
+.df-lesson.hit .line { stroke-width: 6; }
+.df-lesson .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .7); stroke-width: 3; paint-order: stroke; }
+.df-lesson b { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: var(--ui-t4); font-weight: 600; color: var(--ui-ink); text-shadow: var(--ui-halo); }
+body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[data-id="push"]) .df-thumb :is(.foot, .side) { display: none; }
