@@ -12,8 +12,8 @@
 import { cos, sin, clamp } from '../core/dmath.js';
 import { DT, BTN } from '../core/const.js';
 import { approach } from './body.js';
-import { throwBoard, swingBoard, settleBoard, slideStyle, hungAngle, SWING as BODY } from './swing.js';
-import { T, TRICKS, GOOD_DRIFT, speedPoints } from './tricks.js';
+import { throwBoard, swingBoard, settleBoard, slideStyle, hungAngle, creepOn, SWING as BODY } from './swing.js';
+import { T, TRICKS, GOOD_DRIFT, speedPoints, slidePoints } from './tricks.js';
 
 export const DRIFT = {
   vMin: 3, vEnd: 1.6,                         // speed to start, speed where it dies (m/s)
@@ -64,17 +64,17 @@ const res = { turn: 0, scrub: 0 };
 export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   const into = steer * s.slideDir, check = thr < -0.3 && !s.hung;
   const want = s.slideDir * (s.hung ? hungAngle(s, into) : check ? D.check : D.mid + (into > 0 ? into * D.into : into * D.counter));
-  if (s.sh !== undefined) swingBoard(s, s.letGo ? 0 : want, into > 0.5);
+  if (s.sh !== undefined) swingBoard(s, s.letGo ? 0 : want + s.slideDir * creepOn(s, into, along), into > 0.5);
   else { s.slideV += ((want - s.slide) * D.spring - s.slideV * D.damp) * DT; s.slide = clamp(s.slide + s.slideV * DT, -1.45, 1.45); }
   const a = Math.abs(s.slide), sn = sin(a), side = s.slide < 0 ? -1 : 1;
   const pull = (D.turn + (D.turnWet - D.turn) * wet) * (s.onRoad ? 1 : 0.6) * 2 * sn * cos(a) * (into > 0 ? 0.45 + 0.55 * into : 0.45 + 0.85 * into);
   const most = s.sh === undefined ? 2.6 : 2.6 * clamp(along / 9, 0.3, 1); // a slow board scrubs to a stop rather than whipping round
   res.turn = side * clamp(pull / Math.max(along, 3), -most, most); // past broadside it pulls the other way
   res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet) * (1 - BODY.lightScrub * (s.light || 0));
-  s.holdT++; if (s.sh !== undefined) { s.lowAvg += (s.low - s.lowAvg) / Math.min(s.holdT, 24); s.style = slideStyle(s.lowAvg); }
+  s.holdT++; if (s.sh !== undefined && !s.letGo) { s.lowAvg += (s.low - s.lowAvg) / Math.min(s.holdT, 24); s.style = slideStyle(s.lowAvg); }
   s.driftTurn += res.turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
   if (a > 0.2 && !s.letGo) {
-    s.driftPts += Math.min(a, 1) * along * along * 0.08; // speed squared: a slow wiggle is worth little
+    s.driftPts += Math.min(a, 1) * along * along * 0.1; // speed squared: a slow wiggle is worth little
     if (!check) s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * Math.min(1.2, a * 1.35) * (1 + 0.25 * wet) * DT / D.levels[2]);
     s.chargeLvl = s.charge >= 1 ? 3 : s.charge * D.levels[2] >= D.levels[1] ? 2 : s.charge * D.levels[2] >= D.levels[0] ? 1 : 0;
   }
@@ -101,9 +101,9 @@ const CHECKS = [[T.HEEL_CHECK, T.HEEL_SQUAT, T.HEEL_GLOVE], [T.TOE_CHECK, T.TOE_
 /** End a drift and pay for it. `released`: let go on purpose, which fires the burst; a stall or a jump does not. */
 export function endDrift(s, released, trick, D = DRIFT) {
   const turns = Math.abs(s.turned || 0), check = !turns && s.peak >= CHECK && s.holdT <= CHECK_TICKS;
-  if (turns === 1 && s.late) trick(T.CHECK_270, speedPoints(TRICKS[T.CHECK_270].pts, s.speed));
-  else if (turns) trick(turns === 1 ? T.SLIDE_180 : T.SLIDE_360, speedPoints(TRICKS[turns === 1 ? T.SLIDE_180 : T.SLIDE_360].pts, s.speed));
-  else if (check && s.sh !== undefined && s.holdT > 8) { const id = CHECKS[toeside(s) ? 1 : 0][s.style]; trick(id, speedPoints(TRICKS[id].pts, s.speed)); }
+  if (turns === 1 && s.late) trick(T.CHECK_270, slidePoints(TRICKS[T.CHECK_270].pts, s.speed));
+  else if (turns) trick(turns === 1 ? T.SLIDE_180 : T.SLIDE_360, slidePoints(TRICKS[turns === 1 ? T.SLIDE_180 : T.SLIDE_360].pts, s.speed));
+  else if (check && s.sh !== undefined && s.holdT > 8) { const id = CHECKS[toeside(s) ? 1 : 0][s.style]; trick(id, slidePoints(TRICKS[id].pts, s.speed)); }
   if (s.holdT >= D.minTicks) {
     const id = s.holdT >= 240 ? T.MONSTER : s.holdT >= 120 ? T.LONG_DRIFT : T.DRIFT;
     trick(id, Math.round(s.driftPts));

@@ -24,12 +24,26 @@ test('pushes come from the back foot and not too close together, and a crouch ne
   for (const stance of [1, -1]) assert.equal(ride(3, (i) => [0, 0, i === 2 ? BTN.GRAB : 0], 10, { stance }).s.foot, -stance);
 });
 
-test('no wind-up is a drift; wound up and flicked is a check, on either side', () => {
+const held = (d = 1, from = 41, back = 0) => (i) => (i < from ? [flick(i, d), 0, i >= 38 ? S : 0] : i < 90 ? [back * d, 0, S] : [0]); // wound up and thrown, then the stick eased back while SLIDE stays held
+
+test('no wind-up is a drift; wound up and unloaded it goes round by itself; easing back in time makes it a check, on either side', () => {
   for (const v of [8, 14]) for (const d of [1, -1]) {
-    const plain = ride(v, (i) => (i < 50 ? [d, 0, i > 10 ? S : 0] : [0])); assert.ok(plain.wide < 1, `drift ${plain.wide}`); assert.ok(!plain.tricks.includes(T.TOE_CHECK) && !plain.tricks.includes(T.HEEL_CHECK));
-    const check = ride(v, (i) => (i < 90 ? [flick(i, d), 0, i >= 38 ? S : 0] : [0])); assert.ok(check.wide > 1.1 && check.wide < 1.75, `check ${check.wide}`);
-    assert.ok(check.tricks.includes(d > 0 ? T.HEEL_CHECK : T.TOE_CHECK)); // goofy: the chest faces left assert.equal(check.s.fakie, false); assert.notEqual(check.s.state, STATE.BAIL);
+    const plain = ride(v, (i) => (i < 50 ? [d, 0, i > 10 ? S : 0] : [0])); assert.ok(plain.wide < 1.1, `drift ${plain.wide}`); assert.ok(!plain.tricks.includes(T.SLIDE_180));
+    const round = ride(v, (i) => (i < 90 ? [flick(i, d), 0, i >= 38 ? S : 0] : [0])); assert.ok(round.tricks.includes(T.SLIDE_180) || round.tricks.includes(T.SLIDE_360), String(round.tricks)); assert.ok(Math.abs(round.s.slide) < 0.05); assert.notEqual(round.s.state, STATE.BAIL);
+    const check = ride(v, held(d, 48)); assert.ok(check.wide > 1.05 && check.wide < 1.75, `check ${check.wide}`);
+    assert.ok(check.tricks.includes(d > 0 ? T.HEEL_CHECK : T.TOE_CHECK), String(check.tricks)); // goofy: the chest faces left
+    assert.equal(check.s.fakie, false);
   }
+});
+
+test('a longer wind-up spins further', () => {
+  const go = (n) => ride(12, (i) => (i < 20 ? [0] : i < 20 + n ? [-0.8] : i < 24 + n ? [1, 0, i > 21 + n ? S : 0] : i < 110 + n ? [1, 0, S] : [0]), 200).tricks; assert.ok(go(6).includes(T.SLIDE_180), String(go(6))); assert.ok(go(45).includes(T.SLIDE_360), String(go(45)));
+});
+
+test('a slide held right over keeps coming round and ends as a slow 180; easing back in time saves it', () => {
+  let at90 = 0; const lost = ride(12, (i) => (i < 200 ? [1, 0, i > 5 ? S : 0] : [0]), 230, {}, (s, i) => { if (!at90 && Math.abs(s.slide) > 1.5) at90 = i; assert.ok(!s.spun); });
+  assert.ok(at90 > 70 && at90 < 140, `broadside at ${at90}`); assert.ok(lost.tricks.includes(T.SLIDE_180)); assert.equal(lost.s.fakie, true);
+  const saved = ride(12, (i) => (i < 85 ? [1, 0, i > 5 ? S : 0] : i < 170 ? [0.3, 0, S] : [0]), 230); assert.equal(saved.s.fakie, false); assert.ok(saved.wide > 0.95 && saved.wide < 1.6, String(saved.wide));
 });
 
 test('let go in mid-swing and the board goes round to a 180, straight down the hill', () => {
@@ -55,12 +69,12 @@ test('the shoulders lead a spin and stand still, turned back toward the road, to
 });
 
 test('regular swaps toes and heels and rides exactly the same', () => {
-  const go = (stance) => ride(10, (i) => (i < 90 ? [flick(i, 1), 0, i >= 38 ? S : 0] : [0]), 160, { stance }), a = go(1), b = go(-1);
+  const go = (stance) => ride(10, held(1, 48), 160, { stance }), a = go(1), b = go(-1);
   assert.ok(a.tricks.includes(T.HEEL_CHECK) && b.tricks.includes(T.TOE_CHECK)); for (const k of ['x', 'z', 'h', 'speed']) assert.equal(a.s[k], b.s[k]);
 });
 
 test('height through the slide names it: stand-up, squat or glove-down', () => {
-  for (const [thr, id] of [[0, T.HEEL_CHECK], [0.5, T.HEEL_SQUAT], [0.8, T.HEEL_GLOVE]]) { const r = ride(12, (i) => (i < 90 ? [flick(i, 1), thr, i >= 38 ? S : 0] : [0])); assert.ok(r.tricks.includes(id), `${thr}: ${r.tricks}`); }
+  for (const [thr, id] of [[0, T.HEEL_CHECK], [0.5, T.HEEL_SQUAT], [0.8, T.HEEL_GLOVE]]) { const c = held(1, 48), r = ride(12, (i) => { const [a, , b] = c(i); return [a, i < 90 ? thr : 0, b]; }); assert.ok(r.tricks.includes(id), `${thr}: ${r.tricks}`); }
 });
 
 test('rising out of a crouch as the board is thrown swings it wider and costs less speed; a steady crouch has no such lift', () => {

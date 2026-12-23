@@ -122,7 +122,7 @@ test('drift: pulling back is the speed check, and a wet street lengthens it', ()
   assert.ok(dist(0) < 7, 'dry ' + dist(0)); assert.ok(dist(100) > dist(0) + 2);
 });
 test('drift: charge rises through three levels and pays out as a burst only on release', () => {
-  const gain = (hold) => { const b = start(plane({ grade: 0.05 }), 12); run(b, hold, { steer: 127, thr: 127, btn: BTN.SLIDE }); const lvl = b.s.chargeLvl; b.step(NOBTN, {}); const burst = b.s.burst; return [lvl, burst]; };
+  const gain = (hold) => { const b = start(plane({ grade: 0.05 }), 12); run(b, hold, { steer: 84, thr: 127, btn: BTN.SLIDE }); const lvl = b.s.chargeLvl; b.step(NOBTN, {}); const burst = b.s.burst; return [lvl, burst]; };
   const got = [10, 60, 110, 190].map(gain);
   assert.deepEqual(got.map((g) => g[0]), [0, 1, 2, 3]);
   assert.ok(got[0][1] === 0 && got[1][1] > 0 && got[2][1] > got[1][1] && got[3][1] > got[2][1], JSON.stringify(got));
@@ -136,7 +136,7 @@ test('drift: linked drifts score far more than ollie spam, and tapping the butto
 });
 test('drift: wiggling on the spot earns a small fraction of drifting down a hill', () => {
   const play = (grade, on, gap, thr) => { const b = start(plane({ grade }), 6), sc = createScore(); for (let i = 0; i < 3600; i++) { const k = Math.floor(i / (on + gap)); b.step({ steer: k & 1 ? -127 : 127, thr, btn: i % (on + gap) < on ? BTN.SLIDE : 0 }, {}, sc.on); sc.step(b.s, i); } sc.bank(); return sc.total; };
-  const spot = play(0, 45, 6, 127), hill = play(0.1, 90, 30, 127);
+  const spot = play(0, 45, 6, 127), hill = play(0.1, 60, 18, 127);
   assert.ok(spot * 8 < hill, `${spot} ${hill}`);
 });
 test('drift: straight down a street by countersteering, without leaving it', () => {

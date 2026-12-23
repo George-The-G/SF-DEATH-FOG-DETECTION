@@ -18,8 +18,8 @@ import {
   G, BAIL, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar,
 } from './body.js';
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, recoverDrift, burstPush, endDrift } from './drift.js';
-import { SWING, swingState, windUp, noteSwing, catchSpin, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo } from './swing.js';
-import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints } from './tricks.js';
+import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo } from './swing.js';
+import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints, slidePoints } from './tricks.js';
 import { createVehicle } from './vehicle.js';
 
 export { STATE, BTN, EV };
@@ -86,7 +86,7 @@ export function createBody(world, kind = 'skater') {
   let emit = none;
 
   function resetMotion() {
-    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = false; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
+    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.coil = s.wind = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
     s.light = s.lowAvg = s.style = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
@@ -218,6 +218,7 @@ export function createBody(world, kind = 'skater') {
   // @sec: riding
   function ride(input, steer, thr, pressed) {
     const btn = input.btn, wet = s.wetness, slideHeld = (btn & BTN.SLIDE) !== 0;
+    if (!slideHeld) s.spent = 0; else if (s.spent > 1) { s.spent--; steer = 0; } // a spin just came round with the slide still held: roll straight a moment, and no new slide until it is let go
     let dx = cos(s.h), dz = sin(s.h), along = s.vx * dx + s.vz * dz;
 
     // standing still: a foot is down, so hills do not roll you away until you push
@@ -234,17 +235,17 @@ export function createBody(world, kind = 'skater') {
     // start or end a slide or manual
     if (s.state === STATE.SLIDE) {
       lateFlick(s, steer);
-      if (s.letGo && (pressed & BTN.SLIDE)) catchSpin(s, steer);
+      if ((s.letGo && (pressed & BTN.SLIDE)) || (slideHeld && pulledBack(s, steer))) { if (!catchSpin(s, steer)) s.spun = false; }
       const back = slideHeld ? swungBack(s, steer) : 0;
       if (back) { // a pendulum: the held board is thrown back the way it came
-        if (Math.abs(s.slide) > 0.5) trick(T.PENDULUM, speedPoints(TRICKS[T.PENDULUM].pts, s.speed));
+        if (Math.abs(s.slide) > 0.5) trick(T.PENDULUM, slidePoints(TRICKS[T.PENDULUM].pts, s.speed));
         if (s.hung && back === s.slideDir) throwBack(s, back); else { endHeld(); s.snap = back * SWING.back; startDrift(s, back); s.state = STATE.SLIDE; }
       }
       if (!slideHeld && !s.letGo && inSwing(s)) letGo(s); // still swinging: the board comes round first
       const caught = Math.abs(s.slide) < 0.35 && s.slideV * s.slide <= 0 && !(s.letGo && steer * s.slideDir > 0.5 && s.slideV * s.slideDir > 2.5 && Math.abs(s.turned) < 2); // kept over, it goes round once more
-      if (along < DRIFT.vEnd || (s.letGo ? caught : !slideHeld) || (s.turned !== 0 && caught && steer * s.slideDir < 0.5)) endHeld(!slideHeld);
+      if (along < DRIFT.vEnd || (s.letGo ? caught : !slideHeld) || (s.turned !== 0 && caught && !s.more && !s.hung)) { s.spent = slideHeld ? 30 : 0; endHeld(!slideHeld); }
     } else {
-      const dir = wantsDrift(input, steer, thr, along, s.carve);
+      const dir = s.spent ? 0 : wantsDrift(input, steer, thr, along, s.carve);
       if (dir) { noteSwing(s, steer); endHeld(); startDrift(s, dir); s.state = STATE.SLIDE; }
     }
     if (s.state === STATE.RIDE && (btn & BTN.TRICK) && !(btn & BTN.JUMP) && along > 2) {

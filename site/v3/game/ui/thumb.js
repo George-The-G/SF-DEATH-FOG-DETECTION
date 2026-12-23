@@ -5,6 +5,7 @@
      left, right      lean; a fast swipe to a side breaks the wheels loose, and they stay loose while the thumb stays out there.
                       Further out is more sideways; past the mark near the middle they grip. A fast swipe back swings the board to the other side
      up, down         tuck, which stays until the thumb comes back below the middle; stand up tall and lean back, which brakes
+                      lean back first and the board goes round by itself; ease back to stop it. Held right out, any slide slowly comes round
      lift the thumb   lets go: soon after a swipe the board goes on round to a 180. Touch again
                       and hold, and it carries on to a 360; ease back to catch the board where it is
    Above the deck is the flick zone:
@@ -22,6 +23,7 @@ export const THUMB = {
   low: 0.8,                     // the most forward this sends: short of a push (TUNE.kickThr in sim/rider.js)
   hold: 0.55, off: -0.2,        // this much of a crouch locks the tuck, and it stays until the thumb is this far below the middle
   kick: 0.45, kickPx: 48,       // px/ms downward, and px of travel, in the flick zone that make a push
+  unwind: 0.36, unwindMs: 380, wound: 0.35, // after leaning this far the other way, this recently, a slower swipe (px/ms) is a throw too
   swipe: 0.62, swipeOut: 0.42, swipeMs: 90, // px/ms sideways, and share of reach, that break the wheels loose
   stay: 0.3,                    // closer to the middle than this the wheels grip again
   up: 0.55, upPx: 34, upMs: 110, hard: 1.9, // px/ms upward, and least travel, for a flick; px/ms that counts as the hardest
@@ -103,7 +105,9 @@ export function createThumb({ right = false } = {}) {
       if (Math.abs(p.x - p.ox) > THUMB.reach) p.ox = p.x - sgn(p.x - p.ox) * THUMB.reach;
       p.trail[p.trail.length - 1][3] = lean(p); // how far over it was, for a turn carried into the air
       const v = quickest(p, t, 1, THUMB.swipeMs), s = (p.x - p.ox) / THUMB.reach;
-      if (Math.abs(v) >= THUMB.swipe && -quickest(p, t, 2, THUMB.swipeMs) < Math.abs(v) * 0.6 && sgn(v) === sgn(s) && Math.abs(s) >= THUMB.swipeOut) { if (slide !== sgn(s)) { far = 0; tuck = false; } slide = sgn(s); } // the slide lets go of the tuck: rise into it, or keep the thumb forward to stay low
+      if (Math.abs(s) > THUMB.wound) { if (s < 0) p.wl = t; else p.wr = t; }
+      const need = t - ((v > 0 ? p.wl : p.wr) || -1e9) < THUMB.unwindMs ? THUMB.unwind : THUMB.swipe;
+      if (Math.abs(v) >= need && -quickest(p, t, 2, THUMB.swipeMs) < Math.abs(v) * 0.6 && sgn(v) === sgn(s) && Math.abs(s) >= THUMB.swipeOut) { if (slide !== sgn(s)) { far = 0; tuck = false; } slide = sgn(s); } // the slide lets go of the tuck: rise into it, or keep the thumb forward to stay low
       if (p.keep && (p.x - p.ox) * p.keep < -THUMB.hangPx) { p.hang = p.keep; p.keep = 0; p.cx = p.x; }
       if (p.hang) { // caught: small moves trim the angle, a fast one back throws it
         if (v * p.hang < -THUMB.backV && (p.x - p.cx) * p.hang < -THUMB.reach * 0.35) { slide = -p.hang; p.hang = 0; far = 1; p.ox = p.x - slide * THUMB.reach; }

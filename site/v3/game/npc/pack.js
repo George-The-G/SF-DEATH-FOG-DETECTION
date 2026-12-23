@@ -118,7 +118,9 @@ export function createPack(ctx, { count = 5 } = {}) {
       else if (fancy && go > 5.5 && !soon && Math.abs(err) < 0.2 && cap > go - 3 && s.linkT === 0) { r.sliding = 2; r.dir = fancy; }
     } else if (go < 3 || cap < 2) r.sliding = 0;
     else if (r.sliding === 1 ? Math.abs(err) < 0.12 : !fancy || soon || err * r.dir < -0.35) r.sliding = 0;
-    if (r.sliding) { inp.btn |= BTN.SLIDE; if (r.sliding === 2 && s.state !== STATE.SLIDE) steer = r.dir * 0.5; if (thr < 0 && thr > -0.6) thr = 0; } // pulling back turns a slide into a stop
+    s.coil = s.wind = 0; // they steer by the stick alone and never mean to wind up a spin
+    if (s.spent) r.sliding = 0; // spun right round: let go before the next slide
+    if (r.sliding) { inp.btn |= BTN.SLIDE; if (r.sliding === 2 && s.state !== STATE.SLIDE) steer = r.dir * 0.5; steer = clamp(steer, -0.68, 0.68); if (thr < 0 && thr > -0.6) thr = 0; } // pulling back turns a slide into a stop; held right over, a slide would come all the way round
     r.boosting = !r.sliding && !soon && cap > go + (r.boosting ? 0.2 : 1.5) && s.boost > (r.boosting ? 0.02 : 0.25) ? 1 : 0; if (r.boosting) inp.btn |= BTN.BOOST;
     inp.steer = Math.round(steer * 127); inp.thr = Math.round(thr * 127);
   }

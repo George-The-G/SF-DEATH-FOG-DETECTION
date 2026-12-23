@@ -82,3 +82,5 @@ export function heldPoints(id, ticks, speed) {
 export function speedPoints(pts, speed) {
   return Math.round(pts * (1 + Math.min(Math.max(speed, 0), 30) / 30));
 }
+/** Checks, spins and pendulums are worth the speed they are thrown at, squared: next to nothing at walking pace, full at 11 m/s. */
+export const slidePoints = (pts, speed) => Math.round(pts * Math.min(2, Math.max(0.05, speed * speed / 120)));
