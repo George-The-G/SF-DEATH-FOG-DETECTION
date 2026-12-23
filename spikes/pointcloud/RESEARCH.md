@@ -59,5 +59,6 @@ Trap in 9, second one: most of the largest "buildings that the map lacks" in the
 - House fronts by rules (wave function collapse, split grammars). The laser hardly sees fronts, so this needs photos as its yardstick.
 - Parts of a house share hidden inner walls. How much less does the phone draw once they are merged?
 - Curbs and sidewalks from the ground points.
+- True 3D wavelets (solid or empty at each point in space, then a mesh) for landmarks, in one race with FlexiCubes and bred shapes. Only wavelets on roof heights were tested so far (3). Asked by George.
 - FlexiCubes itself for landmarks and for shapes from photos. A mesh costs far more bytes than a recipe, so not for ordinary buildings. Not tested yet.
 - Speed on a real phone: not measured yet.

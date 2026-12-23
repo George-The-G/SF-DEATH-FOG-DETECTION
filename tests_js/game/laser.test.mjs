@@ -51,7 +51,7 @@ test('walls: solid from outside, and the same boxes as the picture', () => {
 });
 
 test('only beta loads it, and the wall shader still has the places it changes', () => {
-  assert.match(text('app.js'), /LASER = featOn\('lasercity', true\) \? /); assert.equal(text('app.js').split('city/laser.js').length, 2); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
+  assert.match(text('app.js'), /LASER = featOn\('lasercity', true\) \? /); assert.match(text('app.js'), /laser: \(\) => DRAWN/); assert.equal(text('app.js').split('city/laser.js').length, 2); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);

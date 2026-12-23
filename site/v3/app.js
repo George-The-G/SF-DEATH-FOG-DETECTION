@@ -187,7 +187,7 @@ function cityHost() {
     calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
     /* city/oneworld.js: the parts of the map that take on street detail */
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
-    ground: () => GROUND, laser: () => LASER, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
+    ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
@@ -256,10 +256,11 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 }
 
 /* ------------------------------------------------------------------ meshes */
-let LASER = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
+let DRAWN = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
 async function loadMeshes() {
-  LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
+  let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
+  const LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets({ base: './' }), 60000, 'streets').catch(() => null); // the ground is laid under the streets
@@ -272,11 +273,12 @@ async function loadMeshes() {
     terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); scene.add(terrainMesh);
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
-    const file = await bld, laser = await LASER;
-    buildingsMesh = laser ? laser.build({ THREE, far: PERFON, farTint: FAR_TINT }) : buildBuildings(file, GROUND && footings(GROUND));
+    let file = await bld, laser = await LASER;
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
-  } catch (e) { console.warn(e); toast('Buildings failed to load'); }
+  } catch (e) { console.warn(e); toast('Buildings failed to load'); } finally { drawn(null); }
 }
 
 /* ------------------------------------------------------------------ buildings (data/buildings.bin, see microclimate/meshes.py)
