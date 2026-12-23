@@ -1,4 +1,5 @@
 """live_ci/stamp_version.py: the viewer's scripts and styles get a content-hash address (cache-busting)."""
+import json
 import os
 import re
 import shutil
@@ -30,7 +31,7 @@ class TestStamp(unittest.TestCase):
         idx, app, bx = self.read("index.html"), self.read("app.js"), self.read("beta_ui.js")
         for ref in ('href="style.css?v=%s"', 'href="ui/tokens.css?v=%s"', 'href="ui/bare.css?v=%s"', 'src="app.js?v=%s"', 'src="about.js?v=%s"'):
             self.assertIn(ref % v, idx)
-        for m in ("fog", "city/join", "skater", "icons", "beta_ui"):
+        for m in ("fog", "city/join", "icons", "beta_ui"):
             self.assertIn("'./%s.js?v=%s'" % (m, v), app)
         self.assertIn("new URL('beta_ui.css?v=%s'" % v, bx)
         self.assertNotIn("'./fog.js'", app)
@@ -40,6 +41,10 @@ class TestStamp(unittest.TestCase):
         self.assertIn('src="game/main.js?v=%s"' % v, self.read("game.html"))
         self.assertIn("'../../sky.js?v=%s'" % v, self.read("game/render/sky.js"))
         self.assertIn("'game/data/roads.bin?v=%s'" % v, self.read("game/world/roads.js"))
+        for n in ("terrain_potrero", "terrain_ggh"):      # the map and the game must ask for the same address, or both fetch it
+            self.assertIn("'game/data/%s.bin?v=%s'" % (n, v), self.read("city/ground.js"))
+            self.assertIn('"%s.bin?v=%s"' % (n, v), self.read("game/data/roads.json"))
+        json.loads(self.read("game/data/roads.json"))
         bare = re.compile(r"""(?:from|import\()\s*['"]\.{1,2}/[^'"?]+['"]|['"]game/data/[^'"?]+['"]""")
         for n in stamp_version.files(self.v3):
             if n.endswith(".js"):

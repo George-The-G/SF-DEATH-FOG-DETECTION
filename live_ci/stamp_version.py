@@ -3,7 +3,7 @@
 The viewer's files are served from plain addresses, so a phone or browser can keep running an old script against new ones for a while. This gives every script, style and
 game data file a ?v=<hash of all of them> address: the hash changes exactly when one of them changes, so a change reaches everyone whole with the next deploy, and nothing is
 downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html and the scripts of the viewer, city/ and game/: relative .js paths,
-.css paths, and game/data/ files. Every place that loads a script must get the same address, or the browser runs it twice.
+.css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
 import os
@@ -12,8 +12,10 @@ import sys
 
 STAMP = re.compile(r"\?v=[0-9a-f]+")
 CODE = ("", "ui", "city", "game")      # "": the files of the viewer itself, without its other folders
+TEXT = (".js", ".css", ".json")
 PAGES = ("index.html", "game.html")
 NAMED = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js|[\w./-]+\.css|game/data/[\w.-]+)(?:\?v=[0-9a-f]+)?\1""")
+BESIDE = re.compile(r"""(")([\w-]+\.bin)(?:\?v=[0-9a-f]+)?(")""")     # a file named inside game/data/*.json: the ground of each district
 TAGS = re.compile(r"""(src=")([\w./-]+\.js)(?:\?v=[0-9a-f]+)?(")""")
 
 
@@ -37,20 +39,21 @@ def version(root):
         with open(os.path.join(root, name), "rb") as f:
             raw = f.read()
         h.update(name.encode())
-        h.update(STAMP.sub("", raw.decode("utf-8")).encode() if name.endswith((".js", ".css")) else raw)
+        h.update(STAMP.sub("", raw.decode("utf-8")).encode() if name.endswith(TEXT) else raw)
     return h.hexdigest()[:10]
 
 
 def stamp(root="site/v3"):
     v = version(root)
     q = "?v=" + v
-    for name in [n for n in files(root) if n.endswith(".js")] + [n for n in PAGES if os.path.exists(os.path.join(root, n))]:
+    for name in [n for n in files(root) if n.endswith((".js", ".json"))] + [n for n in PAGES if os.path.exists(os.path.join(root, n))]:
         path = os.path.join(root, name)
         with open(path, "rb") as f:
             old = f.read().decode("utf-8")
-        text = NAMED.sub(lambda m: m[1] + m[2] + q + m[1], old)
+        swap = lambda m: m[1] + m[2] + q + m[3]  # noqa: E731
+        text = BESIDE.sub(swap, old) if name.endswith(".json") else NAMED.sub(lambda m: m[1] + m[2] + q + m[1], old)
         if name.endswith(".html"):
-            text = TAGS.sub(lambda m: m[1] + m[2] + q + m[3], text)
+            text = TAGS.sub(swap, text)
         if text != old:
             with open(path, "wb") as f:      # bytes: keep LF
                 f.write(text.encode("utf-8"))
