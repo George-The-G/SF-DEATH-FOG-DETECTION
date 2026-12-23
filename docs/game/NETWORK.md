@@ -15,18 +15,20 @@ Last verified: 2026-12-22
 | `site/v3/game/net/protocol.js` | message formats, shared with the relay |
 | `site/v3/game/net/client.js` | `net` for modes: clock, event queue, remote players |
 | `site/v3/game/net/online.js` | joins a game to a session: `join()`, `start()`, `pump()` |
+| `site/v3/game/net/switch.js`, `server.js` | the "Online" switch under Pause, off until chosen and then remembered, and the address of the server. Without an address there is no switch. `app.js` moves the player between the city of their own and the shared one while they roam, never in a run or on a bus. Going up to the map, or a page hidden for a minute, leaves the shared city |
 | `site/v3/game/net/sync.js` | moves the city without a player; used by devices, relay and checker |
 | `site/v3/game/net/night.js` | the wetness file everyone uses |
 | `server/relay/room.mjs` | the session, without sockets or timers |
 | `server/relay/relay.mjs` | web server, sockets, options |
-| `server/relay/validate.mjs` | replays a run in a worker thread |
+| `server/relay/check.mjs`, `validate.mjs` | replays a run; does so in a worker thread |
+| `server/cloud/` | the same session on Cloudflare: one Durable Object for it, one for checking runs |
 | `server/relay/bots.mjs` | scripted players |
 
 ## Time
 
 The relay's tick is the wall clock since the session opened. A device estimates it from the quickest of its last ten pings and runs up to 10% faster or slower to stay on it. More than 2 s off, it fetches the city again.
 
-Events are stamped 12 ticks (200 ms) ahead. If one arrives with under 3 ticks to spare, the device hangs back that much more, up to a second, and eases forward again when all is calm. An event that arrives too late makes the device fetch the city again.
+Events are stamped 30 ticks (500 ms) ahead. It was 200 ms, and on the first test over the internet 8 of 22 runs could not be confirmed, most likely because one lost packet takes 200 to 300 ms to arrive again. If one arrives with under 3 ticks to spare, the device hangs back that much more, up to a second, and eases forward again when all is calm. An event that arrives too late makes the device fetch the city again. So does a city that differs from the relay's, compared every 10 s. Three differences in a row mean that the page has other rules than the relay, because one of them was updated: the relay sends it away, the switch says "reload the page", and the player rides on alone.
 
 ## Messages
 
@@ -37,7 +39,7 @@ JSON text, except poses, snapshots and finished runs.
 | `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
-| pose, 24 bytes at 10 Hz | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
+| pose, 24 bytes at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
 | `sync` | snapshot of traffic and NPCs up to 2 s old, plus the events since |
 | `hash` every 10 s | nothing, or `resync` when it differs |
 | `run_start`, then the run with its inputs | `run`: confirmed, to everyone; not confirmed, to the sender only |

@@ -6,6 +6,8 @@ import { createEventQueue } from '../core/events.js';
 import { PROTO, FRAME, POSE_BYTES, POSE_EVERY, packPose, readPoses, readFrame, packFrame } from './protocol.js';
 
 const PINGS = 10, PING_MS = 2000, FIRST_PINGS = 5, FIRST_MS = 150;
+const ALONE = 30, COMPANY = 200;                      // with nobody within this many metres a pose every 30 ticks (2 Hz) will do: a hosted relay counts the messages it receives
+const PATIENT = 35;                                    // after this many failed calls, about five minutes, one a minute
 const SPARE = 3, LAG_MAX = 60, CALM = 10 * TICK_HZ; // ticks an event should arrive ahead of its moment, most we hang back to get that, and how long all must go well before we hang back less
 const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden
 export const PEER_ID = 3e6;                           // drawing id of player 0
@@ -14,14 +16,14 @@ export const PEER_ID = 3e6;                           // drawing id of player 0
 export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {} }) {
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
   let link = null, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
-  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
+  let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
   const poseBuf = new Uint8Array(POSE_BYTES), poseView = new DataView(poseBuf.buffer);
 
   // @sec: connection
   const say = (o) => { if (link && up) link.send(JSON.stringify(o)); };
   function dial() {
     if (closed) return; let mine = null;
-    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, Math.min(10000, 500 * 2 ** tries++)); };
+    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, tries < PATIENT ? Math.min(10000, 500 * 2 ** tries++) : 60000); };
     mine = link = { send() {}, close() {} };
     const real = open({
       open() { if (link !== mine) return; mine.sentAt = now(); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
@@ -53,7 +55,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   }
   function event(e) {
     const { seq, tick: at, from, type, payload } = e; q.push({ seq, tick: at, from, type, payload }); recent.push({ seq, tick: at, from, type, payload }); while (recent.length && recent[0].tick < at - 60 * TICK_HZ) recent.shift();
-    const spare = at - tick; if (spare < tight) tight = spare;
+    const spare = at - tick; if (spare < tight) tight = spare; if (spare < least) least = spare;
     if (spare < SPARE) { lag = Math.min(LAG_MAX, lag + SPARE - spare); calmAt = tick; } if (spare < 0) late++; // too late to be applied at its moment: online.js fetches the city again
     const c = from === me && payload.away ? claims.get(payload.player ?? me) : null; if (c && c.payload.node === payload.node) c.stale = true; // the relay took us out while we were silent
   }
@@ -82,9 +84,15 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; return out;
   }
 
+  /// Is anyone close enough to see how we move?
+  function company(s) {
+    for (const o of peers.values()) { const p = o.list[o.list.length - 1]; if (p && tick - p.tick < GONE && (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < COMPANY * COMPANY) return true; }
+    return false;
+  }
+
   const api = {
     online: true,
-    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, get rtt() { return clock ? clock.rtt : 0; }, names,
+    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
     set kind(k) { kind = k; },
     start: dial,
     close() { closed = true; if (link) link.close(); },
@@ -98,7 +106,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     step(t) { tick = t; if (t - calmAt > CALM) { if (tight > 2 * SPARE && lag > 0) lag--; calmAt = t; tight = 1e9; } q.drain(t, (e) => { for (const f of fns) f(e); }); },
     save: () => null, load() {},
     pose(s) {
-      if (tick % POSE_EVERY || !up) return; packPose(poseView, 0, tick, s, kind); link.send(poseBuf.slice());
+      if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; packPose(poseView, 0, tick, s, kind); link.send(poseBuf.slice());
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
     },
     peers(t, out) {

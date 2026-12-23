@@ -56,4 +56,4 @@ The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/
 - `live_ci/stamp_version.py` gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases, and writes `version.json`, which the (i) pop-up shows.
 - `main`, `data` and `live-archive` are not touched by a release or an undo, and the weather data keeps updating.
 - GitHub Pages sends `max-age=600`, so a phone can show the old page for up to 10 minutes after a deploy.
-- Online play is off on the live site: the weather app never passes a relay address, and GitHub Pages has no relay to answer `game.html?online=1`.
+- Online play: off until a player turns on "Online" under Pause. Its server is on Cloudflare and is published by the same merge into `v3-dev` ([server/cloud/README.md](../../server/cloud/README.md)).

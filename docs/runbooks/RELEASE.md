@@ -16,6 +16,8 @@ Live page: https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/
 
 A red `release` run means the live page did not pass its check; the last lines of the run say what is wrong.
 
+A second run, `server`, starts next to it when the release changes what the online server is built from. It publishes that server, or only looks, as `server/cloud/publish.json` says ([server/cloud/README.md](../../server/cloud/README.md)). If it goes red, the page is live all the same and online play stays on the old server. A release pull request that changes the server or `publish.json` says so in its text, so that one go covers both.
+
 ## With commands (agents, or a PC)
 
 | Step | Command |

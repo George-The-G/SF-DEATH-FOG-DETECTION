@@ -1,0 +1,63 @@
+name: server
+
+# The online server on Cloudflare, published together with the page. Rules: server/cloud/README.md
+# Runs from the branch it is on, only on the two branches that need George's approval to change, and never for a pull request.
+# server/cloud/publish.json names the one branch that may publish. On the other one, or when it is empty, the run only reads the account and shows what it would do.
+on:
+  push:
+    branches: [v3-dev, "claude/project-thread-3tee9c"]
+    paths:                          # what the server is built from; tests_js/game/cloud.test.mjs checks that nothing is missing
+      - ".github/workflows/server.yml"
+      - "server/**"
+      - "site/v3/game/core/**"
+      - "site/v3/game/data/**"
+      - "site/v3/game/modes/**"
+      - "site/v3/game/net/**"
+      - "site/v3/game/npc/**"
+      - "site/v3/game/sim/**"
+      - "site/v3/game/traffic/**"
+      - "site/v3/game/world/**"
+      - "site/v3/data/**"
+      - "site/v3/replay/2026-09-20/**"   # the wet streets of net/night.js
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server
+  cancel-in-progress: false         # never stop halfway through publishing
+
+jobs:
+  place:                            # outside the environment, so it sees the token only if it was saved where every branch can read it
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      EXPOSED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}   # yes or no, never the token
+    steps:
+      - if: env.EXPOSED == 'true'
+        run: echo "::error::CLOUDFLARE_API_TOKEN is saved as a repository secret, where every branch can read it. Delete it there. It belongs only in the environment cloudflare." && exit 1
+
+  server:
+    needs: place
+    if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cloudflare         # holds the token, and lets only the two branches above have it
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server/cloud
+      - id: publish
+        run: node server/cloud/publish.mjs
+        env:                        # only this step sees the token
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Published from the side branch, it is a test: 20 scripted players for four minutes, without the token.
+      - if: github.ref_name != 'v3-dev' && steps.publish.outputs.at
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT"
+        env:
+          AT: ${{ steps.publish.outputs.at }}
