@@ -35,7 +35,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
     roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, far: host.streets, map: {
       uniforms: { uMap, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
       glsl: { head: `${P.glsl}\n${host.ramp}`, mix: `
-  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : ramp(vWet * 100.) * .93;\n` },
+  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet > .998 ? vec3(.25, .28, .34) : ramp(vWet * 100.4)) * .93;\n` },
     } });
     await pause(); if (gone) return;
     const map = host.terrain(); if (map) { map.material.dispose(); map.geometry.deleteAttribute('color'); map.material = P.ground; }

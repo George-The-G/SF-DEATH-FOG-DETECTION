@@ -57,7 +57,7 @@ const LINE_VERT = `
     float wide = max(aRun.x * ${LINE.toFixed(2)}, uPx * w * (${PX_LINE.toFixed(1)} + 1. * on));
     vAcross = float(gl_VertexID & 1) * 2. - 1.; vArc = aRun.z; vBits = aRun.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(aOff.x, 0., aOff.y) * 2. * wide, 1.);
-    gl_Position = toward(gl_Position, 1.2 + .008 * w + .5 * wide);
+    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (max(aRun.x, uPx * w * ${PX_RUN.toFixed(1)}) - aRun.x) + 24. * (.05 + .0004 * w)); // as its street, and a step above the highest order
   }`;
 const LINE_FRAG = `
   precision highp float;

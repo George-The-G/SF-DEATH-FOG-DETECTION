@@ -43,7 +43,7 @@ const FS_PAINT = `
   if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat));                                                   // gutter
   if (hw < -1.5) col = vec3(.22, .225, .235) * (.9 + .2 * grain);                                                      // skirts and bridge sides
   else if (hw < 0.) { float j = max(band(mod(vA.y, 1.5), 0., .04, wy), band(mod(lat, 1.5), 0., .04, wx)); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
-  float wet = clamp(vWet, 0., 1.); col *= 1. - .42 * wet;
+  float wet = vWet > .998 ? 0. : vWet; col *= 1. - .42 * wet;
   diffuseColor.rgb = col;`;
 const FS_WET = `
   { vec3 V = normalize(vViewPosition); float fr = pow(1. - clamp(dot(normal, V), 0., 1.), 4.);
@@ -198,7 +198,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   // @sec: wetness and tiles
   function wetten(m, minute) {
     const u = m.userData; if (Math.abs(minute - u.wetAt) < WET_EVERY) return false;
-    u.wetAt = minute; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = world.wetAt(u.we[i], u.ws[i], minute) * 2.55; w.needsUpdate = true; return true;
+    u.wetAt = minute; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
   }
   let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };

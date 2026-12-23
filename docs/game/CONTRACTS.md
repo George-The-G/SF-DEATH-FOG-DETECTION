@@ -372,7 +372,12 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 
 - **Buildings** keep the map's instances and boxes and get the game's walls, windows and night lights. Each shader holds the look from above and the look from the street, and `uMap` mixes the two by camera height (1 from above, 0 on the street). To improve how the city looks, change these shaders; do not add a second model.
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
-- **Streets**, kerbs, lamps, trees and parked cars (`game/render/roads.js`) are built around the point you look at once the camera is lower than about 1500 m, a little each frame. The map's coloured wetness ribbons have a hole there, only as wide as the streets built so far. On the street there are no ribbons.
+- **Streets** come from one source, the graph in `game/data/roads.bin`, whose surface is the one you ride on. `loadStreets` (`game/world/roads.js`) reads it once for everybody.
+  - `city/streets.js` draws the whole city from the first picture, in one mesh: true width, but never thinner than a few pixels. `game/render/roads.js` builds 500 m tiles with kerbs, paint and sidewalks near the focus, below about 1500 m, and tells it (`setTile`), so a tile is only ever drawn by one of them. Add no other street layer.
+  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. Close up it fades into asphalt.
+  - The runs are one strip inside their street. Runs that share a street lie side by side in it, in the order of `routes.json`; a chosen run takes the whole strip. The strips fade out between 350 and 80 m.
+  - `ribbons.js`, `ribbons2.js` and `roadnet.js` are no longer used by the page. The files `data/ribbons.bin` and `live/ribbons_city.bin` still say which column of the weather files belongs to which place (`wetCol`), so the live job keeps writing them.
+- Lamps, trees and parked cars are built around the point you look at, like the detailed streets.
 - **Weather and time** are the map's, at the moment the map shows, also in a past night (`createStreetAir` in `weather.js`). The map's own fog volume stays on down to the street wherever there is fog within 5 km, with a thin haze over it; with no fog around it is not drawn at all. Wind moves the wisps and trees, low cloud greys the sky and softens the sun, rain falls when the hour has rain. The game's invented fog banks are for the separate game page only.
 - **People and vehicles** are one set of models (`entities.js`), from above and on the street.
 - `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.

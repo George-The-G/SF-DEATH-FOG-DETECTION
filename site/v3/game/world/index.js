@@ -25,10 +25,10 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
 
   const world = { graph, terrain, minute: 0, road, hasWalls: !!hit };
 
-  /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time.
-  world.wetAt = (edge, s, minute) => {
-    if (!world.wet || edge < 0) return 0;
-    const { data, frames, cols, stepMin } = world.wet, o = g.wetOff[edge], n = g.wetOff[edge + 1] - o; if (n < 1) return 0;
+  /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
+  world.wetAt = (edge, s, minute, none = 0) => {
+    if (!world.wet || edge < 0) return none;
+    const { data, frames, cols, stepMin } = world.wet, o = g.wetOff[edge], n = g.wetOff[edge + 1] - o; if (n < 1) return none;
     const f = Math.min(n - 1, Math.max(0, s / g.edgeLen[edge] * (n - 1))), a = Math.floor(f), b = Math.min(n - 1, a + 1), u = f - a;
     const t = Math.min(frames - 1, Math.max(0, minute / stepMin)), t0 = Math.floor(t), t1 = Math.min(frames - 1, t0 + 1), v = t - t0;
     let sum = 0, w = 0;
@@ -38,7 +38,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
       const d = data[(i & 2 ? t1 : t0) * cols + col]; if (d === 255 || d === undefined) continue;
       sum += k * d; w += k;
     }
-    return w > 0 ? Math.min(100, sum / w) : 0;
+    return w > 0 ? Math.min(100, sum / w) : none;
   };
   /// Replace the wetness data. Everyone in a session must use the same file (session.weatherId).
   world.setWet = (w) => { world.wet = w; };
