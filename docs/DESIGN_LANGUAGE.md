@@ -70,6 +70,7 @@ This is the weak side of the style, so it has fixed rules:
 - **Pin:** a word on a coloured line. Its touch area is larger than the word.
 - **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
+- **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.
 - **Touch control:** outlined circle with the road showing through; Drift has the heaviest line. With two sticks, both rest where their thumbs do and Push sits above the right one.
 - **Thumb deck:** the bottom 20% of the screen while riding your own skater, marked by one thin arc. A ring sits under the thumb, and a filled ball shows the skater's weight, trailing it on a thin line; the ball opens to an outline while the wheels slide and gets a heavy rim in a tuck, with the word Tuck or Brake just above the arc. At both sides, above the arc, the sole of a shoe slides down under the word Push to show the swipe that pushes. It goes away after a few pushes and comes back when the skater has nearly stopped. Lines get a wider dark line under them, not a filter, because they move every frame. Nothing else goes in this area while riding.
 

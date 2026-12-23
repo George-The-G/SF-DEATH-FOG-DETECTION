@@ -390,6 +390,16 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
 - `game.html?menu=modes` shows the old list of modes, for tests.
 
+### The way down a run
+
+One system marks every run; nothing is placed by hand, so a new run in `routes.json` is marked too.
+
+- `open/lead.js` lays the line over the run's streets and finds the corners where a rider could go wrong: sharper than 45 degrees, or slighter where another street goes straighter on. `createLead().look(s, dt)` says where the rider is on it and which corner is next.
+- After a wrong turn it asks `world/wayfind.js` (`aimRun`, `back`) for a way to rejoin the run, further down if that saves a climb. A way with more than 10 m of climb is not offered; the reset button is named instead.
+- `render/lead.js` draws the line, which turns into arrow heads 45 m before a corner, and arrow heads across the wrong street. `ui/lead.js` puts the next corner into words.
+- It is on in hill run, race and group run, and in `roam` when you came down at the top of a run, until you set another goal or have left the run for 12 s.
+- None of it is read by a simulation. What did change there is `modes/along.js`: after a wrong turn, progress goes on from wherever you ride onto the run again. Street left out, less what you rode meanwhile, goes on the clock at 3 m/s, slower than anyone rides, so a shortcut never beats the run; race places count it too. Gates passed by count as missed.
+
 ## 11. Tests
 
 `node --test tests_js/game/*.mjs` must pass before every merge, plus `node --test tests_js/*.mjs`. Rendering is checked with a screenshot from headless Chromium. Its frame rate means nothing (software rendering), so report draw calls and triangles instead.
