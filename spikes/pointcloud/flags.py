@@ -52,7 +52,7 @@ def scan(job):
     """One square -> its flagged places, and small pictures of the largest."""
     run, name = job; d = json.load(open(OUT / run / f"{name}.json")); box = np.array(d["box"]); big = box + [-PAD, -PAD, PAD, PAD]
     g = grids.make(*points(big), big); half = lambda k: g[k][::2, ::2]; gnd = half("gnd"); P = pieces(at_price(d["programs"], PRICE)); z = paint(P, gnd, big, C) if len(P) else gnd.copy()
-    ids = {t["id"] for t in d["programs"]}; near = footprints(big, 30); mine = [b["ring"] for b in near if b["id"] in ids]; n = len(gnd)
+    ids = {t["id"] for t in d["programs"]}; near = [b for b in footprints(big, 400) if (b["ring"].max(0) > big[:2]).all() and (b["ring"].min(0) < big[2:]).all()]; move = {t["id"]: t["move"] for t in d["programs"] if "move" in t}; near = [{**b, "ring": b["ring"] + move.get(b["id"], 0)} for b in near]; mine = [b["ring"] for b in near if b["id"] in ids]; n = len(gnd)
     other = outlines([b["ring"] for b in near if b["id"] not in ids], big, n) > 0       # belongs to the square next door
     own = outlines(mine, big, n); ins = own > 0; ring = ins & ~nd.binary_erosion(ins, iterations=3) | ~ins & nd.binary_dilation(ins, iterations=3)
     h = np.maximum(nd.median_filter(half("solid"), 3), gnd); e = z - h; sm = nd.gaussian_filter(h, 1); slope = np.hypot(*np.gradient(sm, C)); rough = np.abs(h - nd.median_filter(h, 7)) > .4

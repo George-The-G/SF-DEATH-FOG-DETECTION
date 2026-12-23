@@ -154,6 +154,13 @@ def walls(W):
             o = v[:, c] + side; near = tree.query_ball_point(v[:, :2] + nor * o[:, None], 1.6); z = v[:, 2] + v[:, 5] / 10 * o
             end[:, k] = [not any(who[q] != n and abs(P[q, 2] - z[i]) < 1.2 for q in near[i]) for i in range(len(v))]
         if len(v) > 4: end = nd.median_filter(end, (5, 1), mode="nearest")     # no wall of a single station, no hole either
+        v = v.copy()
+        for k, (c, side) in enumerate(((3, -1), (4, 1))):     # an open edge reaches over to its neighbor, so that no gap runs along the road
+            o = v[:, c]; e = np.column_stack([v[:, :2] + nor * o[:, None], v[:, 2] + v[:, 5] / 10 * o]); more = np.zeros(len(v))
+            for i, near in enumerate(tree.query_ball_point(e[:, :2], 3.)):
+                near = [q for q in near if who[q] != n and abs(P[q, 2] - e[i, 2]) < 1.2]
+                if near and not end[i, k]: more[i] = min(2.5, np.hypot(*(P[near, :2] - e[i, :2]).T).min())     # the points of a ribbon stop half a meter inside its edge, so the two overlap a little
+            v[:, c] += side * more
         v = np.column_stack([v, end[:, 0] + 2 * end[:, 1]]); w["s"] = np.round(v[thin(v)], 1).tolist()
     return P
 
