@@ -74,7 +74,7 @@ test('your skater is kept on the device', () => {
 });
 test('the steering area is kept with the board, within what a thumb can use', () => {
   const s = store(), me = createMe({ storage: s }); assert.equal(me.board.steer, 0.3); me.setBoard({ steer: 0.2 }); assert.equal(createMe({ storage: s }).board.steer, 0.2);
-  me.setBoard({ steer: 9 }); assert.equal(me.board.steer, 0.4); me.setBoard({ steer: NaN }); assert.equal(me.board.steer, 0.3);
+  me.setBoard({ steer: 9 }); assert.equal(me.board.steer, 0.4); me.setBoard({ steer: 0 }); assert.equal(me.board.steer, 0.12); me.setBoard({ steer: NaN }); assert.equal(me.board.steer, 0.3);
 });
 test('a damaged or blocked store starts a fresh skater', () => {
   for (const bad of ['{', 'null', '7', '{"look":5,"at":{"x":"a"},"metres":"NaN","drifts":-4}']) { const me = createMe({ storage: store({ 'deathfog.me': bad }) }); assert.equal(me.data.at, null); assert.equal(me.data.metres, 0); assert.equal(me.data.drifts, 0); assert.ok(me.color); }

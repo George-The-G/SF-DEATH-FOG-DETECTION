@@ -16,7 +16,7 @@ export const WHEELS = 0.4;
 
 /* what a board is, for the day a player can own more than one. steer: the share of the screen that steers with one thumb. A tall one is a longboard, easy to
    steer and slow to pop; a short one a street deck, twitchier, with more room for tricks. */
-export const BOARD = { steer: 0.3 }, STEER = [0.18, 0.4];
+export const BOARD = { steer: 0.3 }, STEER = [0.12, 0.4];
 
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);

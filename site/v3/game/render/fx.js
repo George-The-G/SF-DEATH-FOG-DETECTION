@@ -36,7 +36,8 @@ export function runFog(s, length, banks) {
   return Math.min(MAX_FOG, START_FOG + (END_FOG - START_FOG) * Math.min(1, Math.max(0, s / length)) + BANK_FOG * near);
 }
 const KINDS = { // count, spread m/s, rise m/s, gravity m/s2, life s, colour
-  spray: [8, 2.2, 1.4, 6, 0.45, 0xa8c4e0],
+  spray: [2, 1.6, 0.9, 6, 0.35, 0xa8c4e0], // both under a sliding skater, over and over while it lasts
+  dust: [2, 1.4, 0.5, 3, 0.3, 0xb9b0a4],
   land: [18, 2.6, 0.9, 3, 0.5, 0xb9b0a4],
   bail: [30, 4.0, 3.0, 9, 0.8, 0xffc070],
   spark: [10, 3.0, 2.0, 12, 0.35, 0xffd48a],
@@ -189,7 +190,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
         if (!pinned) haze(fog + (runFog(run.s, run.route.length, run.banks) - fog) * Math.min(1, dt * 1.5));
         drawBanks(run.s);
       }
-      if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
+      if (spray) { spray += dt; if (spray > 1.1) { spray = 1; api.burst(wet > 40 ? 'spray' : 'dust', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
       const thick = air ? Math.min(1, Math.max(0, air.real - 0.1) / 0.62) : fog, wx = air ? air.wx * 0.8 : 1, wz = air ? air.wz * 0.8 : 0.35;
       uni.uAmt.value = 0.3 * thick; drawRain(focus, dt); drawWind(dt);
@@ -217,7 +218,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       points.visible = live;
       if (live) pg.attributes.position.needsUpdate = true;
     },
-    /** kind: 'spray' | 'land' | 'bail' | 'spark', at a drawn-space position. */
+    /** kind: 'spray' | 'dust' | 'land' | 'bail' | 'spark', at a drawn-space position. */
     burst(kind, x, y, z) {
       const K = KINDS[kind]; if (!K) return;
       const [n, spread, rise, g, life, hex] = K;
