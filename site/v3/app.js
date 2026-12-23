@@ -84,7 +84,7 @@ const glslRamp = (() => {
 /* ------------------------------------------------------------------ status UI */
 const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
-const TRAIL = createTrail({ page: import.meta.url }), GOBACK = !!TRAIL.back && UI2 && QP.get('street') !== '0' && !QP.has('route');
+const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && QP.get('street') !== '0' && !QP.has('route');
 let covered = GOBACK;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (GOBACK) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
@@ -219,6 +219,7 @@ async function goBack() {
   if (at) $('status').textContent = 'Back to your street…';
   try { const c = await cityView(); if (at && c && covered) { await c.back(at, backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
   TRAIL.settled(); uncover();
+  if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
 TRAIL.start(() => { const at = CL && CL.where, i = renderer.info; return { riding: !!at, place: at, counts: [i.memory.geometries, i.memory.textures, i.programs ? i.programs.length : 0, +(canvas.width * canvas.height / 1e6).toFixed(2)] }; }, () => (CL && CL.app && CL.app.recent ? CL.app.recent() : null));
 const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(goBack, 0); }; // once the map is up

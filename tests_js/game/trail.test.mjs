@@ -37,4 +37,4 @@ test('errors are kept once each, and the record stays small', () => {
   for (let i = 0; i < 1500; i++) { p.fire('error', { message: 'boom', filename: 'x/a.js', lineno: 3 }); tr.report(); } tr.stop();
   const r = tr.report(); assert.equal(r.now.errors.length, 1); assert.ok(r.now.samples.length <= 121); assert.ok(r.now.samples[0][0] < 60); assert.ok(s.getItem('deathfog.trail').length < 9000);
 });
-test('the rest', () => { assert.equal(whyEnded(null), 'first'); assert.equal(whyEnded({ hidden: true }), 'background'); assert.equal(whyEnded({ lost: true, bye: true }), 'graphics'); assert.equal(thin([1, 2, 3], 5).length, 3); assert.match(backWords({ why: 'update' }), /updated/); });
+test('the rest', () => { assert.equal(whyEnded(null), 'first'); assert.equal(whyEnded({ hidden: true }), 'background'); assert.equal(whyEnded({ lost: true, bye: true }), 'graphics'); assert.equal(thin([1, 2, 3], 5).length, 3); assert.match(backWords({ why: 'update' }), /New version/); });

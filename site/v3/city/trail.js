@@ -70,6 +70,8 @@ export function createTrail({ win = window, page = '', now = Date.now, idb } = {
     get back() { return back; },
     /// How the last visit ended, or null on the first.
     get exit() { return exit; },
+    /// The page is a newer version than the last time this device played, as far as can be told.
+    get isNew() { let old = false; try { old = !!storage.getItem('deathfog.me'); } catch { /* blocked */ } return exit ? exit.why === 'update' : old; },
     /// The player is back, or is not going to be: from now on the record says where they really are.
     settled() { back = null; if (!read() || !read().riding) rec.place = null; mark(); },
     /// look() -> { riding, place: { x, z, h, speed, mode, goal }, counts: [numbers] }. recent() -> the ride so far as plain JSON, or null.
@@ -88,5 +90,5 @@ export function createTrail({ win = window, page = '', now = Date.now, idb } = {
 /// What to tell a player who was put back. exit: how the last visit ended.
 export function backWords(exit) {
   const why = exit && exit.why, here = 'You are back where you were.';
-  return why === 'update' ? `The page was updated. ${here}` : why === 'graphics' || why === 'crash' ? `The page had to restart. ${here}` : here;
+  return why === 'update' ? `New version. ${here}` : why === 'graphics' || why === 'crash' ? `The page had to restart. ${here}` : here;
 }
