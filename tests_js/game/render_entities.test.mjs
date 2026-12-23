@@ -27,7 +27,7 @@ test('pose names follow the state', () => {
 
 test('draw calls do not grow with the crowd, and capacity is respected', { skip }, () => {
   const scene = new THREE.Scene();
-  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 40, maxVehicles: 50 });
+  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 40, maxFar: 30, maxVehicles: 50 });
   const draw = (skaters, cars) => {
     ents.begin();
     for (let i = 0; i < skaters; i++) ents.skater(body({ id: i, x: i, state: i % 7, speed: i, gesture: i % 2 ? 'finger' : 'palm' }));
@@ -35,12 +35,12 @@ test('draw calls do not grow with the crowd, and capacity is respected', { skip 
     ents.end(1 / 60);
     return ents.stats();
   };
-  const one = draw(7, 4), many = draw(40, 200);
+  const one = draw(48, 4), many = draw(70, 200);
   assert.equal(many.drawCalls, one.drawCalls);
   assert.ok(many.drawCalls <= 35, `draw calls ${many.drawCalls}`);
   assert.ok(finite(ents.group));
   for (const m of ents.group.children) if (m.isInstancedMesh) assert.ok(m.count <= m.instanceMatrix.count);
-  draw(200, 0); assert.equal(ents.stats().skaters, 40);
+  draw(200, 0); assert.equal(ents.stats().skaters, 70); assert.equal(ents.stats().far, 30, 'past the limit they are drawn simply');
   draw(0, 0); assert.equal(ents.stats().drawCalls, 0);
   ents.dispose(); assert.equal(scene.children.length, 0);
 });
@@ -232,4 +232,12 @@ test('skid marks of a long vehicle lie on the slope, and ignore a different deck
   for (let i = 0; i < on.n; i++) assert.ok(Math.abs(on.at[i * 3 + 1] - drawY(-grade * on.at[i * 3]) - 0.06) < 0.15, 'mark on the road');
   const under = run(() => -40); // the answer is for a street far below the bridge
   for (let i = 0; i < under.n; i++) assert.ok(under.at[i * 3 + 1] > -3, 'mark stays near the vehicle');
+});
+
+test('skaters far from the camera are drawn from one mesh and still move every frame', { skip }, () => {
+  const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt: () => 0 }), camera = new THREE.PerspectiveCamera(); camera.updateMatrixWorld();
+  const draw = (x) => { ents.begin(); ents.skater(body({ id: 1, x: x - 200, move: 'walk', speed: 1.4 })); ents.skater(body({ id: 2, x, move: 'walk', speed: 1.4 })); ents.end(1 / 60); for (const m of ents.group.children) if (m.count) m.onBeforeRender(null, scene, camera); return ents.stats(); };
+  draw(200); let last = null; const far = ents.group.children.find((m) => m.isInstancedMesh && m.count === 0 && m.userData.cap === 320 * 11);
+  for (let i = 1; i < 60; i++) { assert.equal(draw(200 + i * 1.4 / 60).far, 1); assert.equal(far.count, 11); const at = far.instanceMatrix.array[12]; if (last != null) assert.ok(at > last - 0.03 && at < last + 0.2, `${last} ${at}`); last = at; }
+  assert.ok(finite(ents.group)); ents.play(1, 'wave'); draw(201.5); ents.play(1, 'no such move'); draw(201.6); assert.ok(finite(ents.group)); ents.dispose();
 });

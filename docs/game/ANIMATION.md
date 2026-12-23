@@ -11,6 +11,8 @@ The physics decides everything. The body on top only shows it, so a replay of th
 | File | Does |
 |---|---|
 | `site/v3/game/render/rig.js` | 29 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/moves.js` | Everything done on foot, as data: shapes, moves, and how the board is carried |
+| `site/v3/game/render/walk.js` | Where the feet go on foot. Each stays where it was put down |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
@@ -79,6 +81,44 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 
 Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
 
+## On foot
+
+Added 2026-12-23 for George's "walk animation when going to the bus" and "make sure their skeletal rigs are easy to work with". It is the same skeleton, springs and joint limits as riding.
+
+### Making a skater walk
+
+Set these on the body given to `entities.skater(p)`. The player's skater can use them too.
+
+| Field | Meaning |
+|---|---|
+| `move` | Missing: riding. `'walk'`: on foot; stands when it stops, runs above about 2 m/s. `'wait'`: stands about, looks up the street, shifts weight, each person in their own order. Any other name in `MOVES` also works |
+| `act`, with `'wait'` | 1 talking, 2 sitting on the kerb |
+| `x`, `z`, `h` | Steps follow the distance moved, so any speed fits and planted feet do not slide |
+| `rise` | Metres above the street where the next foot lands, for bus steps |
+| `pants`, `hat`, `skin`, `tall` | Looks, fixed per person |
+
+Stepping off, picking the board up, putting it down and stepping on are drawn when `move` appears or goes away. They take about 0.8 s.
+
+`entities.play(id, 'wave')` plays one move once, over whatever that skater is doing on foot.
+
+### Adding a move
+
+1. Add a shape to `SHAPES` in `moves.js`: hips, chest, turn, hand a, hand b, look. Side b carries the board. Never write a mirrored one: `'~name'` is the same shape the other way round.
+2. Add a line to `MOVES`: the seconds it lasts and which shape is reached when.
+3. Run `node --test tests_js/game/walk.test.mjs`. It tries every move in both stances against the joint limits.
+
+```js
+nod: { time: 1.2, keys: [[0, 'stand'], [0.4, 'breathe'], [1.2, 'stand']] },
+```
+
+### The joints
+
+`J` in `rig.js` names the 17 joints: `HIPS`, `CHEST`, `HEAD`, and a pair each of `HIP`, `KNEE`, `ANK`, `TOE`, `SH`, `ELB`, `HAND`. The last letter is the side of the board: `N` nose, `T` tail. On foot the `T` hand carries the board.
+
+### Far away
+
+Beyond 45 m from the camera a skater is eleven boxes in one draw call instead of about 1,500 to 1,900 triangles. Its body is worked out every 2nd, 3rd or 6th frame and only moved along in between. 96 are drawn fully and 320 more simply.
+
 ## Joint limits
 
 Elbows and knees fold one way, and shoulders, hips and waist turn only so far. George saw the first tuck bend its elbows backward, so this is now checked everywhere. `strain(joints, stance)` in `human.js` names every limit a body passes and by how many degrees. Use it on any new pose.
@@ -100,4 +140,4 @@ Before that, `wobble` shows as swaying hips and waving arms.
 
 Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
 
-Cost, in Node on 2026-12-23: 48 skaters take about 0.8 ms a frame (0.44 before this body, 0.72 before the joint limits) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.
+Cost, in Node on 2026-12-23: 48 skaters take about 0.8 ms a frame (0.44 before this body, 0.72 before the joint limits) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. With 20 near and 130 far it takes 1.15 ms and 47,000 triangles, with 40 near and 260 far 2 to 3.5 ms and 94,000. Not yet measured on a phone.
