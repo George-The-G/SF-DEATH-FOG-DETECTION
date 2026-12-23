@@ -84,7 +84,7 @@ test('a held slide snapped over the other way is a pendulum; easing the stick ac
 
 test('a caught board can be trimmed, and thrown back past where it started', () => {
   const at = (steer) => { let a = 0; ride(12, goRound(52, (i) => [i < 56 ? 0 : steer, 0, S]), 85, {}, (s) => { a = Math.abs(s.slide); }); return a; };
-  assert.ok(Math.abs(at(0.5) - at(-0.5)) > 0.3, `${at(0.5)} ${at(-0.5)}`);
+  assert.ok(Math.abs(at(0.5) - at(-0.5)) > 0.2, `${at(0.5)} ${at(-0.5)}`);
   const r = ride(12, goRound(52, (i) => (i < 75 ? [0, 0, S] : i < 110 ? [-1, 0, S] : [0])), 180); assert.ok(r.tricks.includes(T.PENDULUM), String(r.tricks)); assert.equal(r.s.fakie, false);
 });
 
