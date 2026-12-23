@@ -1,10 +1,12 @@
 /* Street life over the weather app, in Bare view (ui/tokens.css, docs/DESIGN_LANGUAGE.md). Everything is prefixed cl-. */
-.cl-bar { position: fixed; z-index: 6; left: max(var(--ui-edge), var(--sal)); bottom: calc(var(--cl-dock, 120px) + 14px); max-width: calc(100vw - 90px); display: flex; align-items: flex-end; gap: 18px; text-shadow: var(--ui-halo); }
+.cl-bar { position: fixed; z-index: 6; left: max(var(--ui-edge), var(--sal)); bottom: calc(var(--cl-dock, 120px) + 14px); max-width: calc(100vw - 90px); display: flex; align-items: flex-start; gap: 18px; text-shadow: var(--ui-halo); }
 .cl-bar > button { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; font-size: var(--ui-t2); }
-.cl-bar .cl-drop { min-width: 0; }
-.cl-drop b { display: inline-block; border-bottom: var(--ui-rule); font-size: var(--ui-t4); line-height: 24px; font-weight: 600; }
-.cl-drop small { display: block; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; font-size: var(--ui-t2); line-height: 18px; color: var(--ui-soft); }
-.cl-bar .cl-all { flex: none; align-self: flex-start; min-height: var(--ui-tap); margin: -7px 0; font-size: var(--ui-t3); line-height: 24px; }
+.cl-bar .cl-drop { flex: none; }
+.cl-drop b { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px 0 11px; border-radius: var(--ui-round); background: var(--ui-ink); color: rgb(var(--ui-deep)); font-size: var(--ui-t4); font-weight: 600; text-shadow: none; box-shadow: 0 1px 12px rgba(var(--ui-deep), .55); } /* the one solid button on the map: the main thing to do */
+.cl-drop b svg { flex: none; width: 24px; height: 24px; }
+.cl-drop:active b { opacity: .8; }
+.cl-drop small { display: block; width: 0; overflow: visible; /* runs on under All modes */ margin-top: 5px; font-size: var(--ui-t2); line-height: 18px; color: var(--ui-soft); }
+.cl-bar .cl-all { flex: none; align-self: flex-start; min-height: 48px; font-size: var(--ui-t3); line-height: 24px; }
 .cl-bar .cl-x { display: none; } /* the Skaters switch on the right turns street life off */
 .cl-card { position: fixed; z-index: 62; left: 0; right: 0; bottom: 0; max-width: 620px; margin: 0 auto; padding: 8px var(--ui-edge) calc(18px + var(--sab)); background: var(--ui-panel); }
 .cl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -14,14 +16,12 @@
 .cl-sub { margin: 2px 0 0; color: var(--ui-soft); font-size: var(--ui-t3); font-weight: 400; }
 .cl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .cl-acts button { min-height: var(--ui-tap); padding: 0 14px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); font-size: var(--ui-t3); font-weight: 600; }
-.cl-acts button.main { box-shadow: var(--ui-ring-on); }
-.cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; clip-path: inset(calc(var(--top-h, 64px) + var(--sat) + 12px) 0 calc(var(--cl-dock, 120px) + 66px) 0); } /* clear of the top row and of Drop in */
+.cl-acts button.main { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); }
+.cl-pins { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; clip-path: inset(calc(var(--top-h, 64px) + var(--sat) + 12px) 0 calc(var(--cl-dock, 120px) + 90px) 0); } /* clear of the top row and of the bar */
 .cl-pin { position: absolute; left: 0; top: 0; pointer-events: auto; height: 26px; padding: 0 1px; border: 0; border-bottom: 2px solid var(--c, var(--ui-ink)); background: none; white-space: nowrap; font-size: var(--ui-t3); line-height: 24px; font-weight: 600; text-shadow: var(--ui-halo); }
 .cl-pin::before { content: ""; position: absolute; inset: -9px -8px; } /* a full-size target around small lettering */
-.cl-place { --c: #ff8ad6; }
-.cl-place.k-ride { --c: #5ef2ff; }
-.cl-place.k-film { --c: #c4adff; }
-.cl-place.k-bumper { --c: #ff9d5c; }
+.cl-pin .n:not(:empty) { margin-left: 5px; } /* +2: how many more are here */
+body:has(#rpop:not([hidden])) :is(.cl-pins, .cl-bar, #rail) { visibility: hidden; } /* the list of runs is open over them */
 .cl-you { font-size: var(--ui-t4); }
 .cl-place.to { border-bottom-width: 4px; font-size: var(--ui-t4); }
 .cl-street { position: fixed; inset: 0; z-index: 30; pointer-events: none; }

@@ -10,7 +10,7 @@ George chose Bare view on 2026-12-22 from three samples. Decisions marked (G) ar
 
 - The 3D city takes centre stage (G). Lettering and thin lines sit straight on it. There are no boxes.
 - Real-time weather, bus routes and skater information are always one tap away or closer (G).
-- The game is found through the city: pins, places and people on the map, and a quiet "Drop in". Never a large play button (G).
+- The game is found through the city: pins, places and people on the map, and one clear "Start skating" button beside the weather. Clearly the main action, never a giant or glowing play button (G).
 - The weather app and the game are one product. They share every value and part below.
 
 ## Where it lives
@@ -62,12 +62,13 @@ This is the weak side of the style, so it has fixed rules:
 
 ## Parts
 
-- **Text button:** 600 weight with a line under it (`--ui-rule`). For the one or two things you can do right now, such as Drop in.
-- **Outlined button:** `--ui-ring`, and `--ui-ring-on` for the main choice. Only inside panels.
+- **Solid button:** white with dark lettering, 48 px. The one main action of a screen: Start skating on the map, Resume, the first choice of a card. Never two on one screen.
+- **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
+- **Outlined button:** `--ui-ring`. The other choices, only inside panels.
 - **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these.
 - **Toggle:** outlined when off, filled white when on. Only in settings.
 - **Row:** name, second line, a 3 px data line, a figure. The chosen row's name is underlined.
-- **Pin:** a word on a coloured line. Its touch area is larger than the word.
+- **Pin:** a word on a coloured line. Its touch area is larger than the word. Pins that would cover each other become one with a count ("Ride +2") and all their colours in its line, and tapping it lists them (`city/cluster.js`). On the street, names are set above each other and read through trees, houses and fog. A marker never disappears because another is near.
 - **Panel:** `--ui-panel`, square corners, flush with the edge it opens from.
 - **Time ruler:** ticks for all of the time, a solid line up to now.
 - **Run guide:** a line on the street in the run's own colour with a dark edge, arrow heads at corners, and an arrow with the street's name beside the score. It never moves other lettering.

@@ -21,7 +21,9 @@
 .df-card.sel { box-shadow: inset 0 2px var(--ui-ink); }
 .df-card.sel b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .df-btn { padding: 10px 14px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; box-shadow: var(--ui-ring); }
-.df-btn.primary { box-shadow: var(--ui-ring-on); font-size: var(--ui-t4); }
+.df-btn.primary { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); font-size: var(--ui-t4); } /* the main choice is the one solid button */
+.df-btn.primary:active { opacity: .8; }
+.df-menu .df-wheels { display: grid; grid-template-columns: 104px 48px 1fr 40px; } /* the sliders line up */
 .df-btn.ghost { min-height: var(--ui-tap); padding: 8px 0; box-shadow: none; font-weight: 500; }
 .df-btn:active, .df-card:active { background: var(--ui-hush); }
 .df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
