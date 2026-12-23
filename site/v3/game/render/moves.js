@@ -34,7 +34,7 @@ export const SHAPES = {
 /** keys: [when, shape]. A `stride` move runs on the distance walked, 0 to 1 over two steps, from foot a landing; the others run on seconds and last `time`.
     loop: goes round. pick: one of these at a time, a different order for each person. fast: the same move at a run. Any move but a stride may be played while walking:
     the feet keep walking and the body does the move. */
-export const MOVES = {
+export const MOVES = { __proto__: null, // only the names below are moves
   walk: { stride: true, loop: true, keys: [[0, 'reach'], [0.25, 'pass'], [0.5, '~reach'], [0.75, '~pass']], fast: 'jog', still: 'stand' },
   jog: { stride: true, loop: true, keys: [[0, 'jogReach'], [0.22, 'jogPass'], [0.5, '~jogReach'], [0.72, '~jogPass']] },
   stand: { loop: true, time: 4, keys: [[0, 'stand'], [2, 'breathe']] },
