@@ -139,7 +139,7 @@ The controls and the physics meet only here, so a control scheme can change with
 - **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 30% of the screen steers (`DECK`, the one number to change), and a touch that begins in the 42% above it is a trick or a push. A steering thumb only steers, wherever it goes. Forward is low and back is tall, rolling and sliding alike: tuck, ride, stand with the arms out; hand down, squat, stand-up. The heights are measured from where the thumb came down, and that middle follows a thumb that goes on past either end. The stick swings over no faster than the thumb swept, because that is the swing going in. It never sends `thr` above 0.8, which tucks without pushing.
 - **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
 - **Stick and buttons** (`ui/touch.js`): cars and buses, and skaters who pick it under Pause or with `?controls=buttons`.
-- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, with the back foot.
+- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, with the back foot. While it is held `thr` is its strength, up to 100 for the hardest swipe, not a crouch; 0 is an ordinary push.
 - The tick `JUMP` is let go sets the height of the ollie: how long it was held, or `thr` on that tick (a hard flick) plus the crouch, whichever is more.
 
 ## 6. Rider and vehicle sim (owner P1-C)
@@ -162,6 +162,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `burst`, `boosting` | ticks left of the release burst; any boost firing |
 | `pitch`, `lean` | radians: nose up, leaning right |
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
+| `kickF` 0..1 | how hard this push is, held for the stroke |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
@@ -197,7 +198,7 @@ Pressing `SLIDE` again while the board goes round catches it (`hung`): the shoul
 
 `RULES.weather` in `core/const.js` is off: wet streets are drawn and heard but change no grip, brakes, traffic or skater numbers, so a ride can be repeated exactly while the skating is tuned. Tests of the wet physics switch it on.
 
-A push is one shove of up to 2.6 m/s within a tenth of a second, and pushing adds nothing above 7.2 m/s (16 mph).
+A push is a stroke of `kick` 0..1, 26 ticks for the softest (`kickF` 0) to 40 for the hardest (1). The foot lands at `TUNE.plant` (0.14), where `push` is sent with the speed and the strength, and shoves until `TUNE.leave` (0.5), hardest at first: 1.3 m/s soft, 2.6 ordinary, 3.5 hard. One asked for in mid-stroke waits for the foot. Pushing adds nothing above 7.2 m/s (16 mph).
 
 Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 

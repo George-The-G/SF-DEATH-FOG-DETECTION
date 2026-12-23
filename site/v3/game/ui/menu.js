@@ -9,7 +9,7 @@ const CONTROLS = [
 ];
 
 const THUMB_CONTROLS = [
-  ['Push', 'Swipe down at either side of the screen, by the foot. Again to push again'], ['Steer', 'Thumb along the bottom, left and right'], ['Low and tall', 'Thumb forward is low, back is tall. Rolling: forward tucks, and it stays; right back puts the arms out, an air brake that bites when fast'],
+  ['Push', 'Swipe down at either side of the screen, by the foot. A longer, faster swipe is a harder push'], ['Steer', 'Thumb along the bottom, left and right'], ['Low and tall', 'Thumb forward is low, back is tall. Rolling: forward tucks, and it stays; right back puts the arms out, an air brake that bites when fast'],
   ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Slide', 'Swipe to a side and stay out there. Past the mark by the middle the wheels grip'], ['Hand down, squat, stand-up', 'Thumb forward, in the middle or back, before or during a slide. Low is steady at speed; standing is loose, and shaky when very fast'],
   ['180', 'Lean one way with the thumb forward, then swipe to the other side as you pull it back. Forward again to catch it. The further you leaned, the further it goes round'],
   ['Catch, pendulum', 'Ease back while the board goes round to stop it there: late in a 360 that is a 270 check. A fast swipe back swings any slide to the other side'],

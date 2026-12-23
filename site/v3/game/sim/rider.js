@@ -27,7 +27,9 @@ export { BAIL };
 
 export const TUNE = {
   r: 0.35,                                           // collision radius
-  kickEvery: 40, kickAgain: 14, kickLen: 6, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, soonest a new tap or swipe kicks again, ticks a kick takes, m/s it adds, less near the top, speed (m/s, 16 mph) no kick goes past
+  kickEvery: 40, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, m/s an ordinary one adds, less near the top, speed (m/s, 16 mph) no kick goes past
+  kickFull: 0.79, kickMid: 0.6, kickSoft: 0.5, kickHard: 1.33,       // thr of the hardest swipe; how hard a tap or a key kicks (0..1); what the softest and the hardest swipe give, as a share of an ordinary kick
+  kickShort: 26, kickLong: 40, plant: 0.14, leave: 0.5, // ticks the whole stroke takes, soft and hard; the share of it at which the foot lands on the street and the shove begins, and at which the shove is over. render/rig.js draws the leg to the same two
   lightFrom: 11, lightKeep: 0.94,                     // weight off the wheels for each bit of rising per tick, and how much of it is left a tick later
   kickThr: 0.9, crouchRate: 0.12,                    // how far forward the stick must be to push (short of that is only a crouch), and how fast the body gets down or up per tick
   tuckFrom: 7.6,                                     // speed from which leaning forward is a tuck
@@ -48,8 +50,6 @@ export const TUNE = {
   bailTicks: 100, bailSkip: 45,                      // time on the ground, and the soonest JUMP gets you up
 };
 
-const KICK_SHOWN = 26; // ticks the leg takes for the whole stroke
-
 // @sec: rider state
 /** Every number that makes up a rider, in save() order. Public ones are described in the contracts; the rest are for replays. */
 const newState = () => ({
@@ -61,7 +61,8 @@ const newState = () => ({
   ...driftState(), // slide = drift angle (radians, + right), charge, chargeLvl, burst, driftPts
   flip: 0,       // 0..1 progress of the current flip
   grab: 0,       // grab id while one is held
-  kick: 0,       // 0..1 through a push stroke, 0 when not pushing
+  kick: 0,       // 0..1 through a push stroke, 0 when not pushing: the foot is on the street from TUNE.plant
+  kickF: 0,      // 0..1 how hard this push is, held for the whole stroke
   tuck: 0,       // 0..1
   crouch: 0,     // 0..1 ollie charge
   bal: 0,        // manual balance, -1 (too far back) .. 1 (nose down)
@@ -71,7 +72,7 @@ const newState = () => ({
   boosting: false, meter: false, // boost of any kind; from the meter
   carve: 0,      // the stick after smoothing, -1..1
   wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
-  popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0, kickV: 0, leaning: false,
+  popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0, kickV: 0, kickN: 0, leaning: false,
   low: 0,        // posture: 1 crouched, 0 riding, -1 stood tall
   light: 0,      // 0..1 how much weight is off the wheels: rising out of a crouch does it, for a moment
   style: 0,      // this slide: 0 stand-up, 1 squat, 2 glove-down
@@ -98,7 +99,7 @@ export function createBody(world, kind = 'skater') {
   let emit = none;
 
   function resetMotion() {
-    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.hand = s.over = s.pace = s.quick = s.wasted = s.lent = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
+    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.hand = s.over = s.pace = s.quick = s.wasted = s.lent = 0; s.st = 0; s.kickV = s.kickF = s.kickN = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
     s.load = 0; s.edging = false; s.light = s.style = s.sit = s.sitV = s.press = s.wt = s.airbrake = s.dab = s.dabT = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
@@ -149,7 +150,7 @@ export function createBody(world, kind = 'skater') {
   function leaveGround(popped) {
     endHeld();
     s.state = STATE.AIR; s.airT = 0; s.spin = s.slide; s.spinV = 0; s.popped = popped; s.slide = 0; // a drift angle carries into the air
-    s.kick = 0; s.boosting = s.meter = false;
+    s.kick = s.kickT = s.kickV = s.kickN = 0; s.boosting = s.meter = false;
     s.trick = 0; s.flip = s.flipT = 0; s.doneFlip = 0; s.doneGrab = 0; s.grabPts = 0;
   }
 
@@ -241,7 +242,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   // @sec: riding
-  function ride(input, steer, thr, pressed) {
+  function ride(input, steer, thr, pressed, force) { // force: how hard a push button or swipe was, -1..1
     const saved = handDown(), btn = saved ? input.btn & ~BTN.JUMP : input.btn, wet = s.wetness, slideHeld = saved || (btn & BTN.SLIDE) !== 0; // the hand holds the slide, and nobody pops off one hand
     if (!slideHeld) s.spent = 0; else if (s.spent > 1) { s.spent--; steer = 0; } // a spin just came round with the slide still held: roll straight a moment, and no new slide until it is let go
     let dx = cos(s.h), dz = sin(s.h), along = s.vx * dx + s.vz * dz;
@@ -336,14 +337,22 @@ export function createBody(world, kind = 'skater') {
     const canPush = along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP), canKick = canPush && thr > TUNE.kickThr;
     // a push is one shove, all of it in a tenth of a second: at once on a tap of the stick or the button, then again and again while the stick is held
     const button = (pressed & BTN.GRAB) !== 0, tap = button || (thr > TUNE.kickThr && !s.leaning); s.leaning = thr > TUNE.kickThr;
-    if ((canKick || (tap && canPush)) && (s.kickT === 0 || (tap && s.kickT > TUNE.kickAgain))) {
-      s.kickT = 0; s.foot = s.fakie ? s.stance : -s.stance; s.kickV = Math.max(0, Math.min(TUNE.kickPow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, 0);
+    const hard = button || (s.kickT > 0 && (btn & BTN.GRAB)) ? (force > 0 ? clamp(force / TUNE.kickFull, 0.01, 1) : TUNE.kickMid) : 0;
+    if (tap && canPush) s.kickN = hard || TUNE.kickMid; // one asked for in mid-stroke waits for the foot to come off the street
+    if ((canKick || s.kickN > 0) && canPush && (s.kickT === 0 || (s.kickN > 0 && s.kick === 0) || (s.kickN > 0 && s.kick >= TUNE.leave))) {
+      s.kickT = 0; s.foot = s.fakie ? s.stance : -s.stance; s.kickF = s.kickN || TUNE.kickMid; s.kickN = s.kickV = s.kick = 0;
     }
-    if (s.kickT > 0 || s.kickV > 0) {
-      s.kickT++;
-      if (s.kickT <= TUNE.kickLen && !sliding && !manual) a += s.kickV / (TUNE.kickLen * DT); else s.kickV = 0;
-      s.kick = s.kickT < KICK_SHOWN ? s.kickT / KICK_SHOWN : 0;
-      if (s.kickT >= TUNE.kickEvery) s.kickT = 0;
+    if (s.kickT > 0 || s.kickF > 0) {
+      if (s.kick < TUNE.plant && hard > s.kickF) s.kickF = hard; // the swipe is still going
+      const was = s.kick, len = TUNE.kickShort + (TUNE.kickLong - TUNE.kickShort) * s.kickF; s.kickT++;
+      s.kick = s.kickT < len ? s.kickT / len : 0;
+      if (sliding || manual) s.kickV = 0;
+      else if (was < TUNE.plant && s.kick >= TUNE.plant) { // the foot lands: the shove is strongest at first and gone by the time it leaves the street
+        const pow = TUNE.kickPow * (s.kickF < TUNE.kickMid ? TUNE.kickSoft + (1 - TUNE.kickSoft) * s.kickF / TUNE.kickMid : 1 + (TUNE.kickHard - 1) * (s.kickF - TUNE.kickMid) / (1 - TUNE.kickMid));
+        s.kickV = Math.max(0, Math.min(pow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, s.kickF);
+      }
+      if (s.kickV > 0) { const left = s.kick > 0 ? Math.max(1, (TUNE.leave - s.kick) * len) : 1, dv = left <= 1.5 ? s.kickV : s.kickV * 2 / (left + 1); a += dv / DT; s.kickV -= dv; }
+      if (s.kickT >= Math.max(len, s.kick > 0 ? 0 : canKick ? TUNE.kickEvery : len)) { s.kickT = 0; s.kick = s.kickF = 0; }
     } else s.kick = 0;
     s.boosting = (btn & BTN.BOOST) !== 0 && s.boost > 0 && !sliding && (s.meter || s.boost > 0.05);
     s.meter = s.boosting;
@@ -358,7 +367,7 @@ export function createBody(world, kind = 'skater') {
     if (along > TUNE.vMax) along = TUNE.vMax;
     if (thr > 0.3 && canKick && along < 1.2) along = Math.min(1.2, along + 3 * DT); // too steep to skate: walk it up
     s.vx = along * dx - side * dz; s.vz = along * dz + side * dx;
-    if (along < 0.3 && !canKick && !s.boosting && down < 0.3 + (thr < 0 ? 9 : 0)) { endHeld(); s.state = STATE.STOPPED; s.vx = s.vz = 0; s.slide = 0; s.kick = 0; s.kickT = 0; }
+    if (along < 0.3 && !canKick && s.kickT === 0 && !s.boosting && down < 0.3 + (thr < 0 ? 9 : 0)) { endHeld(); s.state = STATE.STOPPED; s.vx = s.vz = 0; s.slide = 0; s.kick = 0; s.kickT = 0; }
 
     // crouch and pop
     if (s.state === STATE.STOPPED) return;
@@ -431,7 +440,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function tick(input, env) {
-    const steer = clamp(input.steer, -127, 127) / 127, thr = clamp(input.thr, -127, 127) / 127, pressed = input.btn & ~s.btn;
+    const steer = clamp(input.steer, -127, 127) / 127, force = clamp(input.thr, -127, 127) / 127, thr = (input.btn & BTN.GRAB) && s.kickF + (input.btn & ~s.btn & BTN.GRAB) > 0 && s.state !== STATE.AIR ? Math.min(0, force) : force, pressed = input.btn & ~s.btn; // on a push thr is its strength, not a crouch
     s.btn = input.btn;
     if (pressed & BTN.HORN) emit(EV.HORN, -1, 0);
     if (pressed & BTN.RESPAWN) { respawn(); return; }
@@ -444,7 +453,7 @@ export function createBody(world, kind = 'skater') {
     s.light = Math.max(s.light * TUNE.lightKeep, clamp((Math.max(was, 0) - Math.max(s.low, 0)) * TUNE.lightFrom, 0, 1));
     if (s.state === STATE.BAIL) lyingDown(pressed);
     else if (flying) airControls(input, steer, pressed);
-    else ride(input, steer, thr, pressed);
+    else ride(input, steer, thr, pressed, force);
     if (s.state === STATE.AIR && s.airT > 6) { // JUMP in the air: crouch for the landing; let go just before it and the pop waits for the ground
       if (input.btn & BTN.JUMP) s.held = 1; else if (s.held > 0) { s.held = 0; s.popBuf = 8; }
     }

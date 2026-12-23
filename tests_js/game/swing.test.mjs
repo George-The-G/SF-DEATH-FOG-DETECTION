@@ -16,14 +16,20 @@ function ride(speed, control, ticks = 170, set = {}, look = () => {}) {
 const flick = (i, dir = 1, wind = 0.85) => (i < 10 ? 0 : i < 35 ? -dir * wind : i < 40 ? dir * Math.max(-wind, (i - 35) * 0.4 - 1) : dir), S = BTN.SLIDE; // 0.85: as hard as the wheels hold
 const spin = (i, d = 1, load = 0.65, end = 90, wind = 0.62) => (i < end ? [flick(i, d, wind), i < 35 ? load : -0.2, i >= 38 ? S : 0] : [0]); // crouched and leaning one way, then up and swept over to the other
 
-test('a push is felt at once and pushing alone tops out at 16 mph', () => {
-  const r = ride(1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], 8); assert.ok(r.s.speed > 3, `after 8 ticks: ${r.s.speed}`);
-  const fast = ride(TUNE.kickTop + 1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], 8), coast = ride(TUNE.kickTop + 1, () => [0], 8); assert.ok(Math.abs(fast.s.speed - coast.s.speed) < 0.01);
+test('a push is felt within a tenth of a second and pushing alone tops out at 16 mph', () => {
+  const at = (n) => ride(1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], n).s.speed; assert.ok(at(7) > 1.7, `after 7 ticks: ${at(7)}`); assert.ok(at(18) > 3.2, `after 18: ${at(18)}`);
+  const fast = ride(TUNE.kickTop + 1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], 20), coast = ride(TUNE.kickTop + 1, () => [0], 20); assert.ok(Math.abs(fast.s.speed - coast.s.speed) < 0.01);
 });
 
-test('pushes come from the back foot and not too close together, and a crouch never pushes', () => {
-  const again = (gap) => ride(1, (i) => [0, 0, i === 0 || i === gap ? BTN.GRAB : 0], 40).pushes.length;
-  assert.equal(again(8), 1); assert.equal(again(18), 2); assert.equal(ride(3, () => [0, 0.8], 100).pushes.length, 0);
+test('a harder push gives more and takes longer; the foot lands early in the stroke and gives its strength', () => {
+  const go = (f) => { const b = createBody(world), out = { land: 0, f: 0, ticks: 0 }; b.place(0, 0, 0, 1); for (let i = 0; i < 60; i++) { b.step({ steer: 0, thr: Math.round(f * 100), btn: i < 5 ? BTN.GRAB : 0 }, null, (type, a, k) => { if (type === EV.PUSH) { out.land = b.s.kick; out.f = k; } }); if (b.s.kick > 0) out.ticks++; assert.ok(i > 4 || b.s.low <= 0, 'strength is not a crouch'); if (i === 20) out.v = b.s.speed; if (i > 4) f = 0; } return out; };
+  const soft = go(0.05), mid = go(0.6), hard = go(1); assert.ok(soft.v + 0.6 < mid.v && mid.v + 0.4 < hard.v, `${soft.v} ${mid.v} ${hard.v}`); assert.ok(soft.ticks < mid.ticks && mid.ticks < hard.ticks);
+  for (const r of [soft, mid, hard]) assert.ok(r.land >= TUNE.plant && r.land < TUNE.plant + 0.05, String(r.land)); assert.ok(Math.abs(hard.f - 1) < 0.02 && Math.abs(soft.f - 0.06) < 0.03, `${hard.f} ${soft.f}`);
+});
+
+test('pushes come from the back foot, one asked for in mid-stroke waits for the foot, and a crouch never pushes', () => {
+  const again = (gap) => ride(1, (i) => [0, 0, i === 0 || i === gap ? BTN.GRAB : 0], 60).pushes, early = again(8), late = again(25);
+  assert.equal(early.length, 2); assert.ok(early[1] - early[0] >= 14, String(early)); assert.equal(late.length, 2); assert.equal(ride(3, () => [0, 0.8], 100).pushes.length, 0);
   for (const stance of [1, -1]) assert.equal(ride(3, (i) => [0, 0, i === 2 ? BTN.GRAB : 0], 10, { stance }).s.foot, -stance);
 });
 

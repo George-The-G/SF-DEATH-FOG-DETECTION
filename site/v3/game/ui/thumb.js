@@ -27,6 +27,7 @@ export const THUMB = {
   low: 0.8,                     // the most forward this sends: short of a push (TUNE.kickThr in sim/rider.js)
   hold: 0.42, off: -0.2,        // this much of a crouch locks the tuck, and it stays until the thumb is this far below the middle
   kick: 0.45, kickPx: 48,       // px/ms downward, and px of travel, in the flick zone that make a push
+  kickV: 2, kickLong: 170, kickTicks: 5, // px/ms and px of the hardest push, half of it from each; ticks in which a swipe that goes on still adds to it
   tall: -0.22, squat: 0.5, coilMs: 300, // height sent standing in a slide (short of any brake), and squatting, and how long a tuck is kept for a pop after the thumb lifts
   swipe: 0.62, swipeOut: 0.42, swipeMs: 90, // px/ms sideways, and share of reach, that break the wheels loose
   room: 18, level: 0.25,        // the travel back to standing tall is `rise`, or what is left of the screen, but no less than this (px); share of the travel round the middle that is still a level squat
@@ -56,7 +57,7 @@ export function createThumb({ right = false } = {}) {
   let W = 390, H = 844, top = 675;                // screen and the y where the deck begins
   const touches = new Map();                      // id -> { zone, ox, oy, x, y, t0, moved, trail: [[t, x, y, lean], ...], done }
   const queue = [];                               // whole ticks to send before anything else
-  let deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, far = 0, held = 0, pace = 0, went = 0, gripAt = -1e9, last = { x: 0, y: 0 }; // far: how far out the thumb has been in this slide
+  let deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, far = 0, held = 0, push = null, pace = 0, went = 0, gripAt = -1e9, last = { x: 0, y: 0 }; // far: how far out the thumb has been in this slide
 
   const past = (p, t, ms) => { let o = p.trail[0]; for (const q of p.trail) { if (t - q[0] <= ms) break; o = q; } return o; };
   /* the quickest the thumb went just now, px/ms, sideways (axis 1) or down the screen (axis 2): the best stretch of the last few moments, so resting before a swipe does not slow it */
@@ -80,10 +81,14 @@ export function createThumb({ right = false } = {}) {
 
   /* a swipe down that began above the deck: a push. Up and down cannot be mixed up, and each touch pushes once until it turns back up */
   function kicked(p, t) {
-    if (p.kicked) { if (p.trail[p.trail.length - 2][2] - p.y > 3) { p.kicked = false; p.ky = p.y; p.kx = p.x; } return; }
+    if (p.kicked) { if (push && push.p === p && p.y > push.y) shove(p, t); if (p.trail[p.trail.length - 2][2] - p.y > 3) { p.kicked = false; p.ky = p.y; p.kx = p.x; } return; }
     if (p.y < p.ky) { p.ky = p.y; p.kx = p.x; }
     const dy = p.y - p.ky; if (dy < THUMB.kickPx || dy < Math.abs(p.x - p.kx) * 1.2 || quickest(p, t, 2, THUMB.upMs) < THUMB.kick) return;
-    p.kicked = true; queue.push({ steer: 0, thr: 0, btn: B.GRAB }, { steer: 0, thr: 0, btn: 0 }); // the sim swaps feet by itself
+    p.kicked = true; push = { p, y: p.ky, v: 0, n: THUMB.kickTicks }; shove(p, t); // the sim swaps feet by itself
+  }
+  /* how hard the push is, 0..1: how fast and how long the swipe has been so far */
+  function shove(p, t) {
+    push.v = Math.max(push.v, quickest(p, t, 2, THUMB.upMs)); push.f = 0.5 * clamp((push.v - THUMB.kick) / (THUMB.kickV - THUMB.kick), 0, 1) + 0.5 * clamp((p.y - push.y - THUMB.kickPx) / (THUMB.kickLong - THUMB.kickPx), 0, 1);
   }
   /* a touch that comes to rest on the deck steers, wherever it began */
   function settle(p, y) {
@@ -138,12 +143,14 @@ export function createThumb({ right = false } = {}) {
         if (air === p) air = null;
       }
     },
-    cancel() { touches.clear(); queue.length = 0; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = -1e9; },
+    cancel() { touches.clear(); queue.length = 0; push = null; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = -1e9; },
     stance: 1, // 1 goofy, -1 regular
     side: 1, // the way the last flick went, for a hold that does not move
     /** The input for one tick. t in ms. */
     read(t) {
       if (queue.length) return queue.shift();
+      if (push && (flying || air || slide)) push = null;
+      if (push) { const f = push.f; if (--push.n <= 0) push = null; return { steer: deck ? Math.round(lean(deck) * 127) : 0, thr: Math.max(1, Math.round(f * 100)), btn: B.GRAB }; }
       if (flying || air) {
         let s = twirl;
         if (air) {

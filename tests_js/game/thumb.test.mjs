@@ -11,6 +11,7 @@ function hand(opts) {
   return { c, sent, down(a, b, id = 1) { x = a; y = b; c.down(id, x, y, t); }, go(a, b, ms, id = 1) { const x0 = x, y0 = y; run(ms, (k) => { x = x0 + (a - x0) * k; y = y0 + (b - y0) * k; c.move(id, x, y, t); }); },
     wait(ms) { run(ms, () => {}); }, up(id = 1) { c.up(id, t); }, last: () => sent[sent.length - 1], clear() { sent.length = 0; } };
 }
+const pushes = (h) => h.sent.filter((i, k, a) => (i.btn & 16) && !(k && a[k - 1].btn & 16)).length;
 const any = (h, bit) => h.sent.filter((i) => i.btn & bit).length;
 
 test('a thumb that rests or creeps does nothing sudden, and steering is finer near the middle', () => {
@@ -30,10 +31,15 @@ test('up is a crouch that never pushes, down stands tall and brakes', () => {
 });
 
 test('a swipe down above the deck is one push, again only after coming back up; taps and slow or sideways moves are none', () => {
-  const h = hand(); h.down(195, 480); h.go(195, 620, 120); h.wait(50); assert.equal(any(h, 16), 1); assert.equal(any(h, 1 | 2 | 4), 0);
-  h.go(195, 500, 260); h.clear(); h.go(195, 630, 120); h.up(); h.wait(50); assert.equal(any(h, 16), 1); assert.equal(any(h, 2 | 4), 0);
+  const h = hand(); h.down(195, 480); h.go(195, 620, 120); h.wait(50); assert.equal(pushes(h), 1); assert.equal(any(h, 1 | 2 | 4), 0);
+  h.go(195, 500, 260); h.clear(); h.go(195, 630, 120); h.up(); h.wait(50); assert.equal(pushes(h), 1); assert.equal(any(h, 2 | 4), 0);
   for (const [x, y, ms] of [[195, 620, 900], [330, 540, 120], [195, 500, 60]]) { const n = hand(); n.down(195, 480); n.go(x, y, ms); n.up(); n.wait(60); assert.equal(any(n, 16), 0, `${x} ${y} ${ms}`); }
   for (const x of [20, 195, 370]) { const n = hand(); n.down(x, 770); n.wait(70); n.up(); n.wait(60); n.down(x, 740, 2); n.go(x, 800, 80, 2); assert.equal(any(n, 16), 0, 'the deck is only for steering'); }
+});
+
+test('a longer, faster swipe is a harder push', () => {
+  const go = (px, ms) => { const h = hand(); h.down(60, 420); h.go(60, 420 + px, ms); h.up(); h.wait(100); return Math.max(...h.sent.filter((i) => i.btn & 16).map((i) => i.thr)); };
+  const soft = go(62, 130), mid = go(110, 100), hard = go(200, 85); assert.ok(soft > 0 && soft < 20, String(soft)); assert.ok(mid > soft + 20 && hard > mid + 20 && hard <= 100, `${soft} ${mid} ${hard}`);
 });
 
 test('a push swipe that ends on the deck and rests there steers', () => {
@@ -49,7 +55,7 @@ test('a tuck stays while the thumb eases off or steers, and ends below the middl
 test('a thumb that stays down through a pop steers again on landing', () => {
   const h = hand(); h.down(195, 640); h.go(195, 500, 110); h.c.feel(true); h.wait(200); h.go(195, 755, 300); h.c.feel(false); h.wait(50); h.clear();
   h.go(195 + THUMB.reach, 755, 400); assert.ok(h.last().steer > 110); assert.equal(any(h, 1 | 2 | 4 | 16), 0);
-  const up = hand(); up.down(195, 640); up.go(195, 480, 110); up.c.feel(true); up.wait(300); up.c.feel(false); up.wait(50); up.clear(); up.go(195, 600, 110); up.wait(40); assert.equal(any(up, 16), 1, 'or pushes from above the deck');
+  const up = hand(); up.down(195, 640); up.go(195, 480, 110); up.c.feel(true); up.wait(300); up.c.feel(false); up.wait(50); up.clear(); up.go(195, 600, 110); up.wait(40); assert.equal(pushes(up), 1, 'or pushes from above the deck');
 });
 
 test('a fast swipe to a side slides until the thumb comes back; a slow one only carves', () => {
