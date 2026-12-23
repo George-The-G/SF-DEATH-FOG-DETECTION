@@ -1,6 +1,6 @@
-/* Street life: turns the weather app's city into one you can join. Loaded only when somebody asks for it (see "street life" in app.js).
-   From above it runs and draws the city's traffic, buses and skaters. Tap one, pick a run, or zoom all the way in, and the camera goes
-   down to the street, where the game takes over the camera. It is one scene all the way (oneworld.js): the app's own map gains detail near you. */
+/* The city view: made on every visit, right after the first picture. It gives the app's own map the look and the detail of the game (oneworld.js), then
+   wakes the city up: traffic, buses and skaters, which the Skaters button shows and hides. Tap one, pick a run, or zoom all the way in, and the camera goes
+   down to the street, where the game takes over the camera. It is one scene and one map all the way. */
 import { loadParts } from '../game/wire.js';
 import { createCitySession, WARM_TICKS } from '../game/net/city.js';
 import { wetMinute } from '../game/core/clock.js';
@@ -13,33 +13,62 @@ import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
+const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
 const BASE = new URL('../', import.meta.url).href;
 const css = (href) => new Promise((ok) => { const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: ok }); document.head.append(l); });
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 const pause = () => new Promise((ok) => setTimeout(ok, 0)); // let the page draw between heavy steps
 
-/** host = cityHost() in app.js. Resolves once the city is running. */
-export async function createStreetLife(host, onStep = () => {}) {
+/** host = cityHost() in app.js. show = skaters and traffic are wanted on the map. Resolves once the map has its look; `awake` resolves once the city runs and can be joined. */
+export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  onStep('Loading the streets');
-  const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: BASE }))]);
-  onStep('Waking up the city'); await pause();
+  const files = host.ground().files, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+  const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
+  data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   const world = F.createWorld(data); await pause();
+  const one = createOneWorld({ host, F, data, world, quality, base: BASE }); await one.ready; host.invalidate(4);
+
+  // @sec: weather from the app
+  const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
+  const weather = createStreetAir({ host, fogAt });
+
+  let on = show, life = null;
+  const early = { x: 0, z: 0 };
+  const api = {
+    world, one, fogAt, ratio: host.streetRatio, awake: null,
+    /// Shown or hidden on the map. The map itself, and going down to the street, do not change with it.
+    get on() { return on; }, setOn(v) { if (life && life.state !== 'above') return; on = v; if (life) life.show(v); host.invalidate(4); },
+    /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.
+    get holds() { return !!life && life.state !== 'above'; },
+    /// The player is on the street.
+    get street() { return !!life && life.state === 'street'; },
+    get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
+    /// Camera height over the ground (m).
+    get height() { return one.height; },
+    /// Is there anything to draw though the camera stands still? since = ms since the last picture. From high up things creep, so ten pictures a second will do.
+    moves: (since) => !!life && (life.state !== 'above' || (on && (one.height < NEAR_BY || since > 95))),
+    frame(ts) { life.frame(ts); },
+    /// Once a frame from above, before the app draws.
+    update(ts, focus = controls.target) { if (life) life.update(ts, focus); else { early.x = focus.x; early.z = focus.z; one.update(early, 0, weather.update(focus.x, focus.z)); } },
+    dropIn() { if (life) life.dropIn(); }, leave() { if (life) life.leave(); }, join: (o) => life && life.join(o),
+  };
+  api.awake = pause().then(() => wake({ host, F, data, world, one, weather, fogAt, on: () => on })).then((l) => { life = l; Object.assign(api, { city: l.city, above: l.above, levels: l.levels, guide: l.guide }); return api; });
+  return api;
+}
+
+/* the city that moves, and the way down into it */
+async function wake({ host, F, data, world, one, weather, fogAt, on }) {
+  const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0 });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
   const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
 
-  // @sec: weather from the app
-  const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
-  const weather = createStreetAir({ host, fogAt });
   function feedWeather() { const w = wetWindow(host.wet(), host.frame(), city.session, city.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
-  for (let t = 0; t < WARM_TICKS; t += 600) { city.clock.run(Math.min(WARM_TICKS, t + 600)); if (t % 1800 === 0) await pause(); }
+  for (let t = 0; t < WARM_TICKS;) { const t0 = performance.now(); while (t < WARM_TICKS && performance.now() - t0 < 12) city.clock.run(t = Math.min(WARM_TICKS, t + 30)); await pause(); } // in short bites: the map stays smooth meanwhile
   feedWeather();
 
-  onStep('Building the streets'); await pause();
-  const one = createOneWorld({ host, F, data, world, quality, base: BASE }); await one.ready;
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
   const models = F.createEntities({ THREE, scene, groundAt }), entities = Object.assign(Object.create(models), { dispose() {} });
@@ -51,7 +80,7 @@ export async function createStreetLife(host, onStep = () => {}) {
   const root = el('div', 'cl-street'), backBtn = el('button', 'cl-back', 'Map');
   root.hidden = true; backBtn.type = 'button';
   document.body.append(root);
-  let on = true, trip = null, landing = null, audio = null, state = 'above', app = null, making = null, home = null, armed = true, last = 0, tidy = 0;
+  let trip = null, landing = null, audio = null, state = 'above', app = null, making = null, home = null, armed = true, last = 0, tidy = 0;
 
   /* you always land as your own skater in the open world. goal: a place to be guided to from there */
   const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
@@ -59,7 +88,7 @@ export async function createStreetLife(host, onStep = () => {}) {
 
   // @sec: taps on the map
   let down = null;
-  const onDown = (e) => { down = state === 'above' && on && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; };
+  const onDown = (e) => { down = state === 'above' && on() && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; };
   const onUp = (e) => {
     if (!down || state !== 'above') return; const d = down; down = null;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || e.timeStamp - d.t > 440) return;
@@ -111,45 +140,38 @@ export async function createStreetLife(host, onStep = () => {}) {
   }
   /// Back up to the map, from wherever the camera is. note: something to say once there.
   function rise(note = '') {
-    document.body.classList.remove('cl-on-street'); document.body.classList.add('cl-going'); root.hidden = true; above.setVisible(on); state = 'leaving'; landing = { x: home.target.x, z: home.target.z };
+    document.body.classList.remove('cl-on-street'); document.body.classList.add('cl-going'); root.hidden = true; above.setVisible(on()); state = 'leaving'; landing = { x: home.target.x, z: home.target.z };
     const w = innerWidth < innerHeight ? 62 : 50, m = new THREE.Matrix4().lookAt(home.pos, home.target, new THREE.Vector3(0, 1, 0));
     trip = trips.trip({ p: home.pos, q: new THREE.Quaternion().setFromRotationMatrix(m), fov: w }, poseOf(camera), false);
     trip.done = () => {
       trip = null; landing = null; state = 'above'; last = 0; document.body.classList.remove('cl-going'); camera.position.copy(home.pos); host.give(home.target);
-      guide.show(on); if (note) guide.message(note);
+      guide.show(on()); if (note) guide.message(note);
     };
   }
   backBtn.onclick = leave;
 
   // @sec: detail
   const look = new THREE.Vector3();
-  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), weather.update(f.x, f.z), onStreet, !on && state === 'above');
-  guide.show(true); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
-  const api = {
-    city, above, levels, world, guide, join, leave, dropIn, get app() { return app; }, get state() { return state; }, fogAt,
-    /// The player is on the street.
-    get street() { return state === 'street'; },
-    /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.
-    get holds() { return state !== 'above'; },
-    /// Camera height over the ground (m), and the canvas resolution on the street.
-    get height() { return one.height; }, ratio: host.streetRatio, one,
-    get on() { return on; },
-    setOn(v) { if (state !== 'above') return; on = v; above.setVisible(v); guide.show(v); host.invalidate(); },
+  const refine = (f, onStreet = false) => one.update(f, wetMinute(world, city.session, city.tick), weather.update(f.x, f.z), onStreet);
+  above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
+  const life = {
+    city, above, levels, guide, join, leave, dropIn, get app() { return app; }, get state() { return state; },
+    show(v) { above.setVisible(v); guide.show(v); },
     frame(ts) {
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0;
       if (state === 'street') { last = ts; app.frame(ts); if (state === 'street') refine(app.focus, true); return; }
-      api.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
+      life.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
     },
-    /// Once a frame from above, before the app draws.
-    update(ts, focus = controls.target) {
-      if (!on && state === 'above') { refine(focus); return; }
-      const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt);
-      const dist = camera.position.distanceTo(state === 'above' ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
-      refine(focus); above.update(focus, dist, dt, state === 'going' ? focus.body : null); if (state === 'above') guide.update(dist);
+    update(ts, focus) {
+      const above1 = state === 'above', dist = camera.position.distanceTo(above1 ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
+      if (!above1 || (on() && (dist < NEAR_BY || ts - last > 95))) { // from high up the city moves in ten steps a second
+        const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt); above.update(focus, dist, dt, state === 'going' ? focus.body : null);
+      }
+      refine(focus); if (above1 && on()) guide.update(dist);
       if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); }
       if (!controls.enabled) armed = false; // something else has the camera (a followed bus, the fly-along): being near the street is not zooming in
-      if (state === 'above' && !host.flying()) { if (dist > REARM && controls.enabled) armed = true; else if (armed && dist < DROP) dropIn(); }
+      if (above1 && !host.flying()) { if (dist > REARM && controls.enabled) armed = true; else if (armed && dist < DROP) dropIn(); }
     },
   };
-  return api;
+  return life;
 }

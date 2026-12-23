@@ -55,7 +55,7 @@ export function parseRoads(buffer) {
 const loaded = new Map();
 /// The streets of the city: the graph with its street names and tiles, and the runs. Read once, however many ask for them. base is the URL of site/v3/.
 export function loadStreets({ base = './', read = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); } } = {}) {
-  const key = typeof location === 'object' ? new URL(base, location.href).href : String(base); if (loaded.has(key)) return loaded.get(key);
+  const key = typeof location === 'object' ? new URL(base || './', location.href).href : String(base); if (loaded.has(key)) return loaded.get(key);
   const get = (f) => read(typeof base === 'string' ? base + f : new URL(f, base).href), json = (f) => get(f).then((b) => JSON.parse(new TextDecoder().decode(b)));
   const p = Promise.all([get('game/data/roads.bin'), json('game/data/roads.json'), json('game/data/routes.json')]).then(([bin, meta, runs]) => {
     const graph = parseRoads(bin); graph.streets = meta.streets; graph.tiles = meta.tiles; return { graph, meta, routes: runs.routes };
