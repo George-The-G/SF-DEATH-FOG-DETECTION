@@ -1,0 +1,69 @@
+# How the skater moves
+
+Purpose: how the skater's body is posed, blended and dropped, and how to change it.
+Status: current
+Last verified: 2026-12-23
+
+The physics decides everything. The body on top only shows it, so a replay of the same inputs always rides the same line. Nothing here may write to a `body.s`.
+
+## Files
+
+| File | Does |
+|---|---|
+| `site/v3/game/render/rig.js` | 20 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
+| `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
+
+## What George asked for (2026-12-23)
+
+- Quality movement between poses and falls with intent, from a few poses rather than hand-made clips.
+- Goofy and regular, goofy by default.
+- The weight comes off the board by rising from bent to slightly standing, while the upper body stays steady.
+- Stand-up, squat (sometimes with a hand on the board, never on the ground) and glove-down slides, each toeside and heelside.
+- The upper body controls the turn: still to hold a slide, thrown round for a 180 or 360. Spins can be caught and held, and snapped back.
+
+The slightly stylised look, with big arms and shapes that read on a phone, is our choice.
+
+## What the footage showed
+
+Chase-camera runs of freeride skaters were stepped through frame by frame, for body positions only. No likeness or name is used in the game.
+
+- Before a slide the knees load for about half a second, then the legs lengthen as the board comes round. When the wheels grip again the rider drops into a deep bend and stands up out of it.
+- Toeside: the back heel lifts and the back knee drops in behind the front one, the hips open toward the nose, the chest folds over the front leg, the arms go wide.
+- Heelside: both feet flat, hips behind the heels, chest forward to balance them, back arm raised.
+- Glove-down toeside: the back knee nearly on the board, the back flat, one straight arm to the road.
+- The head looks down the road the whole time.
+
+## How a pose is chosen
+
+A pose is written once as (along the way you travel, up, toward the toes). Goofy, regular and riding switch are that pose turned round, so never write a second one for a stance.
+
+| From the physics | Shows as |
+|---|---|
+| `slide`, `stance`, `fakie` | Toeside or heelside, and how far into the slide pose |
+| `style` 0, 1, 2 | Stand-up, squat, glove-down. Without it: `low` and how long the slide is held |
+| a long squat slide | The hand takes the rail (drawing only) |
+| `light` | The rise that takes weight off the wheels |
+| `sh` winding up, `low`, a hard carve | Loaded legs |
+| `sh` against `slide` | The twist at the waist. Hips turn a third as much |
+| `shV` | Arms flung out, trailing the turn |
+| a spin slowing fast | Shoulders brake against it |
+| `foot`, `kick` | Which foot pushes, on which side of the board |
+| `vAir` | Nose up off the pop, knees up at the top, legs long to land |
+| end of a slide, a landing | The legs give and come back |
+
+Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
+
+## A fall
+
+1. About 0.4 s with working muscles: stays up if it can, hands go out.
+2. Limp. The body tumbles within 0.7 m of the simulated skater, on the drawn road.
+3. The last 0.6 s: up through one knee, back onto the board.
+
+Before that, `wobble` shows as swaying hips and waving arms.
+
+## Changing it
+
+Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
+
+Cost, measured in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.

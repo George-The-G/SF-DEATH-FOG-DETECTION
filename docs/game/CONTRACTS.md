@@ -24,7 +24,7 @@ site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, n
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
 site/v3/game/open/           street.js me.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
-site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
+site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
 site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js city.js
@@ -311,6 +311,7 @@ createCity({ THREE, scene, meta, world, assets: { buildings, terrain }, quality,
 createSky({ THREE, scene, camera, renderer, starsUrl, quality })    // render/sky.js -> { setTime(epochMs), update(), light, dispose, render?() }
 createFx({ THREE, scene, camera, renderer, quality })               // render/fx.js -> { update(focus, dt, wet), setFog(0..1), event?(type, a, b, s), dispose, render?() }
 createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
+// skater(p) reads the fields of section 6 and never writes them; poses, stance and falls: ANIMATION.md
 createEntities({ THREE, scene, groundAt })                          // render/entities.js -> { begin(), skater(p), vehicle(p), end(dt), dispose }
 createTrafficView({ THREE, scene, traffic, entities, quality })     // render/traffic.js -> { update(focus, alpha, dt), dispose }
 createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'tail' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
