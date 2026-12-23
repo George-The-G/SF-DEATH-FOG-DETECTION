@@ -111,7 +111,11 @@ function withTimeout(p, ms, what) { return Promise.race([p, new Promise((_, rej)
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // beta: edges are smoothed in an own multisampled target (see aaRender), not by the canvas
 /* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
-canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', () => location.reload(), { once: true }); }, 4000); });
+function lostForGood() {
+  if (TRAIL.mayReload()) { location.reload(); return; }
+  uncover(); setStatus('This device keeps losing the picture. Closing other apps or tabs can help.', true); $('retry').textContent = 'Reload'; document.documentElement.classList.add('df-back'); // over the street too
+}
+canvas.addEventListener('webglcontextlost', () => { TRAIL.lost(true); clearTimeout(TRAIL.wait); TRAIL.wait = setTimeout(() => { if (!document.hidden) lostForGood(); else document.addEventListener('visibilitychange', lostForGood, { once: true }); }, 4000); });
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(TRAIL.wait); TRAIL.lost(false); TRAIL.fail('picture lost and given back'); invalidate(8); });
 const BASE_PR = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.75);
 renderer.setPixelRatio(BASE_PR);

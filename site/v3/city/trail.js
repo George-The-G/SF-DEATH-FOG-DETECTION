@@ -4,6 +4,7 @@
 const KEY = 'deathfog.trail', EVERY = 5000, KEEP = 120, EXITS = 8, ERRORS = 6;
 const FRESH = 30 * 60e3;            // a ride left longer ago than this is not picked up again
 const SHORT = 60e3, TRIES = 2;      // after this many visits in a row that died within SHORT of coming back, stop putting the player back: it may be the place that breaks the page
+const RELOADS = 'deathfog.reloads', RELOADS_IN = 5 * 60e3;
 const RIDE_EVERY = 15000, RIDE_KEY = 'ride';
 const num = (v, d = 1) => (Number.isFinite(v) ? +v.toFixed(d) : 0);
 const spot = (p) => (p && [p.x, p.z, p.h].every(Number.isFinite) ? { x: num(p.x, 2), z: num(p.z, 2), h: num(p.h, 3), mode: String(p.mode || ''), goal: String(p.goal || '') } : null);
@@ -79,6 +80,13 @@ export function createTrail({ win = window, page = '', now = Date.now, idb } = {
     /// Once a drawn frame, for the frame rate.
     frame() { frames++; },
     lost(v) { rec.lost = v; mark(); }, fail,
+    /// May the page load itself again? Twice in RELOADS_IN, so a phone that cannot hold the picture does not go round for ever; never when that cannot be counted.
+    mayReload() {
+      try {
+        const t = now(), was = (JSON.parse(storage.getItem(RELOADS)) || []).filter((q) => q <= t && t - q < RELOADS_IN); if (was.length >= 2) return false;
+        storage.setItem(RELOADS, JSON.stringify([...was, t])); return true;
+      } catch { return false; }
+    },
     /// For a ride file: this visit and the ones before it. columns names the numbers in a sample.
     report() { mark(); const { exits, ...me } = rec; return { columns: ['s', 'riding', 'x', 'z', 'speed', 'geometries', 'textures', 'programs', 'mpix', 'heapMB', 'fps'], now: me, exits }; },
     /// The ride that was going on when the last visit ended, as far as it was kept.
