@@ -197,8 +197,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
 
   // @sec: wetness and tiles
   function wetten(m, minute) {
-    const u = m.userData; if (world.wet === u.wet && Math.abs(minute - u.wetAt) < WET_EVERY) return false;
-    u.wetAt = minute; u.wet = world.wet; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
+    const u = m.userData, file = world.wet ? world.wet.data.buffer : null; if (file === u.file && Math.abs(minute - u.wetAt) < WET_EVERY) return false;
+    u.wetAt = minute; u.file = file; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
   }
   let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
