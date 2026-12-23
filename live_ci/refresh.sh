@@ -170,7 +170,7 @@ public_build() {
     cp "$OUT"/dsr_cache.json "$NEW"/ 2>/dev/null && echo "carried the GOES sunlight cache" \
       || { cp "$OUTB"/dsr_cache.json "$NEW"/ 2>/dev/null && echo "seeded the GOES sunlight cache from the beta channel" || echo "no GOES sunlight cache carried"; }
   fi
-  if [ "$1" = promoted ]; then   # the satellite scans of the one sky, of this channel or else of the beta one (the build adds what is missing)
+  if [ "$1" = promoted ] && [ "$(python3 -c "from microclimate.live import config as C; print(bool(C.PROMOTED.get('sky')))" 2>/dev/null)" = True ]; then   # PROMOTED["sky"]: the satellite scans of the one sky, of this channel or else of the beta one (the build adds what is missing)
     local obs="$OUT/sky/obs.npz"; [ -s "$obs" ] || obs="$OUTB/sky/obs.npz"
     [ -s "$obs" ] && mkdir -p "$NEW/sky" && cp "$obs" "$NEW/sky/" && echo "carried the satellite scans of the sky"
   fi

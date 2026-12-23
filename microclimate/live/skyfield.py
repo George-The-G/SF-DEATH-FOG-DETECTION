@@ -46,6 +46,7 @@ TAPER_CELLS = 8              # the city box hands over to the wide field over th
 BOX_FLOOR = 0.08             # the 2 km mean of the tracer the wide field is divided by, at least this
 AMP_MAX = 4.0
 DEPTH_MIN_M = 180.0          # a fog layer holds its water in at least this depth
+HI_SIGMA = 10.0             # cells (4.8 km) over which the height of the high cloud is one
 DECK_HEIGHT_M = 900.0        # a forecast cloud deck above the fog layer, and forecast high cloud
 CIRRUS_HEIGHT_M = 7000.0
 TILE_X0, TILE_Y1 = 540100.0, 4171500.0 + 20 * 811       # west and north edge of the city's 80 m tiles
@@ -314,9 +315,11 @@ class Sky:
             o = o * w + o0 * (1 - w)
         else:
             w, o, h = 0.0, np.full((N, N), o0, np.float32), np.zeros((N, N), np.float32)
-        g = lambda a: gaussian_filter(np.asarray(a, np.float32), 5.0)      # noqa: E731   one smooth height for a cloud and its surroundings: a jump would show as a ring
+        # one smooth height for a cloud and its surroundings: a jump would show as a ring or an edge. Away from all high cloud it is the mean height of what there is
+        g = lambda a: gaussian_filter(np.asarray(a, np.float32), HI_SIGMA)      # noqa: E731
         w = o * (h > 500.0)
-        return o.astype(np.float32), ((g(w * h) + 1e-3 * h0) / (g(w) + 1e-3)).astype(np.float32)
+        mean = float((w * h).sum() + 1.0 * h0) / float(w.sum() + 1.0)
+        return o.astype(np.float32), ((g(w * h) + 0.02 * mean) / (g(w) + 0.02)).astype(np.float32)
 
 
 # ------------------------------------------------------------------ files

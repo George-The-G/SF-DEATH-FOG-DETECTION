@@ -30,10 +30,13 @@ Any failure leaves the model's own fog and the older products in place.
 optical depth, so a cloud is as bright as the satellite measured it. What is finer than the data comes from integer-hashed noise, which has no period, and drifts with the wind. The share of
 made-up texture grows with the distance to the nearest scan (`synth`).
 
+High cloud is one flat sheet at the mean height of what there is (a height that changes from place to place tore and folded at flat angles). `city/streets.js` draws the streets in front of the
+ground by up to 1.26 % of the distance; from more than 7 km the march over the city goes on to the ground, or the streets would show through the fog.
+
 ## Checks (2026-12-23)
 - Seen from above at 10:30 on 2026-08-08, against the satellite picture of the same minute: correlation 0.95 (0.98 without the outer rim), texture of the deck 0.061 of its brightness (satellite 0.063).
 - The 2 km mean of the city's fog equals the wide field within 8 %, in observed and forecast hours (`tests_mc/test_sky.py`).
-- Cost of the fog pass at the phone setting: about 1.5 times the old one (software renderer; not yet measured on a phone).
+- Cost of the fog pass at the phone setting (software renderer, not yet measured on a phone): near about the old city fog's; from far 35 to 58 ms, where the old pass had next to nothing to draw (1 to 2 ms).
 
 ## Limits
 The satellite gives 0.5 km by day and 2 km by night; no scan can tell the texture of a forecast hour. In twilight the field is carried over from the last usable scan. The base of the cloud

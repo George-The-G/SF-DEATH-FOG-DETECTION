@@ -171,6 +171,14 @@ class TestField(unittest.TestCase):
         self.assertAlmostEqual(m[-1], float(sky.prior.low(t + 12 * 3600).mean()), delta=0.02)
         self.assertEqual(sky.low(t + 12 * 3600)[1], "forecast")
 
+    def test_the_height_of_high_cloud_has_no_gaps(self):
+        hi = np.zeros((N, N), np.float32)
+        hi[100:140, 60:120] = 0.5
+        o, h = self.make({int(NOW.timestamp()): scan(np.zeros((N, N), np.float32), hi)}).high(NOW.timestamp())
+        self.assertAlmostEqual(float(o[120, 90]), 0.5, delta=0.02)
+        self.assertGreater(float(h.min()), 7900.0)                                # clear sky next to a cloud has no height of its own to pull it down
+        self.assertLess(float(h.max()), 8100.0)
+
     def test_a_bank_moves_with_the_wind(self):
         """West wind, open sea: the texture seen in the scan is further east half an hour later."""
         r, c = np.indices((N, N))

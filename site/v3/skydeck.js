@@ -88,8 +88,8 @@ const DECK = `precision highp float; precision highp int; varying vec2 vUv;
     float fade = 1. - smoothstep(${DECK_FADE_M[0].toFixed(1)}, ${DECK_FADE_M[1].toFixed(1)}, length(xz - uSky.xy - .5 * uSky.zw));
     if (uHiPass > .5) { // high cloud: opacity broken up by streaks along its wind, and its height
       vec2 q = xz - uDriftHi; float n = gn(q / vec2(5200., 2600.), 91u) + .6 * gn(q / vec2(2300., 1200.), 92u) + .4 * gn(q / vec2(900., 520.), 93u);
-      float o = mix(bic(uA, uv).g, bic(uB, uv).g, uMix), h = mix(a.b, b.b, uMix);
-      gl_FragColor = vec4(clamp(o * (1. + 1.5 * n * (1.2 - o)), 0., 1.) * fade, h, 0., 1.); return;
+      float oa = bic(uA, uv).g * (1. - uMix), ob = bic(uB, uv).g * uMix, o = oa + ob, wa = oa * step(.03, a.b), wb = ob * step(.03, b.b);
+      gl_FragColor = vec4(clamp(o * (1. + 1.5 * n * (1.2 - o)), 0., 1.) * fade, wa * a.b + wb * b.b, wa + wb, 1.); return; // height x opacity and opacity: blurred copies then give the height of the cloud in them, not of the gaps
     }
     float e = mix(bic(uA, uv).a, bic(uB, uv).a, uMix); e = e * e * 2.5;
     // the seen texture is carried by the wind from both frames to now, so it moves instead of fading from one picture to the next
@@ -197,6 +197,10 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     pc_depth = vec4(1., 0., 0., 1.);
 #endif
 ` + rayHead + `
+    if (tScene < 1e8 && tScene > 7000. && rd.y < -.02) { // the streets are drawn in front of the ground by up to 1.26 % of the distance (city/streets.js). From far that is more than the depth of the fog: go on to the ground, or they show through it
+      vec3 ps = ro + rd * tScene; vec2 qs = (ps.xz - uGo) / uGs;
+      if (all(greaterThan(qs, vec2(0.))) && all(lessThan(qs, vec2(1.)))) tScene += clamp((ps.y - texture2D(uHt, qs).r * uHtMax) / -rd.y, 0., .0126 * tScene * smoothstep(7000., 14000., tScene));
+    }
     float t0 = 1., t1 = 0.; // the slab of the low cloud; the high layer is drawn even where the ray misses it
     if (abs(rd.y) < 1e-4) { if (ro.y >= 0. && ro.y <= uYmax) { t0 = 0.; t1 = 1e9; } }
     else { float a = (0. - ro.y) / rd.y, b = (uYmax - ro.y) / rd.y; t0 = max(min(a, b), 0.); t1 = max(a, b); }
@@ -204,26 +208,24 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     bool low = t1 > t0;
 ` + rayTail + `
     day_ = smoothstep(-.05, .15, uSun.y); phS = min(hg(cs, .6) * 6.3, 4.); phM = min(hg(cm, .55) * 6.3, 4.);
-    // the high layer: one crossing of its height, found by looking the height up where the ray meets it
+    // the high layer: one sheet at one height
     float tH = 1e9, aH = 0.; vec3 LH = vec3(0.);
     if (uHiOn > .5 && abs(rd.y) > .004) {
-      float h = 5000.; vec2 u = vec2(0.);
-      for (int k = 0; k < 4; k++) { // the height comes from a blurred copy: its 59 m steps would draw rings
-        tH = (h * uEX - ro.y) / rd.y; if (tH < 0.) tH = 1e8;
-        u = (ro.xz + rd.xz * tH - uDeckRW.xy) / uDeckRW.zw;
-        if (k < 3) { float g = textureLod(uHiT, clamp(u, 0., 1.), 5.).g; if (g > .03) h = g * 15000.; }
-      }
+      vec2 all_ = textureLod(uHiT, vec2(.5), 9.).gb; // one height for the whole map, the mean of what there is: a height that changes from place to place folds over at flat angles
+      float h = all_.x / max(all_.y, 1e-5) * 15000.; tH = (h * uEX - ro.y) / rd.y;
+      vec2 u = (ro.xz + rd.xz * tH - uDeckRW.xy) / uDeckRW.zw;
       vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
-      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH < 1e8) {
-        float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6));
+      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {
+        float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6)) * smoothstep(0., 900., abs(h - ro.y / uEX)); // the eye passing through the layer
         float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
         LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
       } else tH = 1e9;
     }
     vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
+    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000., t0) * (1. - smoothstep(1500., 6000., t1 - t0))))); N = float(steps); // from far above the crossing is short and its detail smaller than a pixel
     if (low) for (int i = 0; i < 48; i++) {
-      if (i >= uSteps) break;
+      if (i >= steps) break;
       float u0 = (float(i) + jit) / N, u1 = (float(i) + 1. + jit) / N;
       float ta = t0 + (t1 - t0) * u0 * u0, tb = t0 + (t1 - t0) * u1 * u1, dt = tb - ta, t = .5 * (ta + tb);
       if (!hiDone && t > tH) { C += T * aH * LH; T *= 1. - aH; hiDone = true; }
@@ -232,7 +234,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       vec2 g = (p.xz - uGo) / uGs, em = min(p.xz - uGo, uGo + uGs - p.xz);
       float wc = uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(em.x, em.y));
       vec3 q = vec3(p.x - uNoff.x, z * 1.6, p.z - uNoff.y);
-      float nz = uDetail > 0. ? n3(q, t) * uDetail : 0.;
+      float fd = 1. - smoothstep(70., 130., t * uPix), nz = uDetail * fd > 0. ? n3(q, t) * uDetail * fd : 0.; // billows smaller than a pixel are not looked up
       if (nz != 0. && dt < 220. && t < 5000.) nz += .7 * nFine(vec3(p.x, z * 2., p.z), clamp(g, 0., 1.)) * uDetail * (1. - smoothstep(60., 220., dt)) * (1. - smoothstep(2500., 5000., t));
       float d = 0., tAb = 0., tot = 0.;
       if (wc < 1.) { // the wide field: a column of water spread from the base to the top, denser towards the top as in a real stratus
@@ -283,7 +285,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
     if (rt) return;
     const half = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'); if (!half) { st.bad = true; return; }
     const mk = (n, mip) => new THREE.WebGLRenderTarget(n, n, { ...opt(THREE.HalfFloatType), ...(mip ? { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } : {}) });
-    rt = { tw: mk(sizeW), tn: mk(sizeN), w: mk(sizeW, 1), n: mk(sizeN, 1), hi: new THREE.WebGLRenderTarget(512, 512, { ...opt(THREE.UnsignedByteType), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) };
+    rt = { tw: mk(sizeW), tn: mk(sizeN), w: mk(sizeW, 1), n: mk(sizeN, 1), hi: new THREE.WebGLRenderTarget(512, 512, { ...opt(THREE.HalfFloatType), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) };
     U.uDeckW.value = rt.w.texture; U.uDeckN.value = rt.n.texture; U.uHiT.value = rt.hi.texture;
   }
   async function fetchIndex() {
