@@ -393,6 +393,10 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 - `open/me.js` keeps the skater in `localStorage` under `deathfog.me`: jacket, board, counts and last place. Stars come from the saved bests and goals (D 1 to S 5 per activity and hill, 1 per goal) and unlock colours.
 - `game.html?menu=modes` shows the old list of modes, for tests.
 
+### Filming from your board
+
+`modes/follow.js`, run by `roam`. A rolling NPC skater who has stayed within 22 m for about a second is offered (`mode.film.near`). `film.ask()` and `film.stop()` are called by the page, like `board()`. Three in four agree, chosen from the session seed. Framing is `modes/shot.js`, shared with the film car, and needs no input. Real players will be asked by direct relay messages (`ask(target)`, `answer(to, yes)`, `end(target)`), kept out of simulation state; not built.
+
 ### The way down a run
 
 One system marks every run; nothing is placed by hand, so a new run in `routes.json` is marked too.

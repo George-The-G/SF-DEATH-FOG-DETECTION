@@ -64,6 +64,7 @@ This is the weak side of the style, so it has fixed rules:
 
 - **Solid button:** white with dark lettering, 48 px. The one main action of a screen: Start skating on the map, Resume, the first choice of a card. Never two on one screen.
 - **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
+- **Quiet offer:** a text button one size down, 500 weight, a thinner line, at the left edge (`.df-ask.film`): filming a skater nearby. It waits while joining a place is on offer.
 - **Outlined button:** `--ui-ring`. The other choices, only inside panels.
 - **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these.
 - **Slider:** a thin line with a round white handle; its name and both ends in words on the same row.
