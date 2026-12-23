@@ -357,7 +357,7 @@ One system marks every run; nothing is placed by hand, so a new run in `routes.j
 - After a wrong turn it asks `world/wayfind.js` (`aimRun`, `back`) for a way to rejoin the run, further down if that saves a climb. A way with more than 10 m of climb is not offered; the reset button is named instead.
 - `render/lead.js` draws the line, which turns into arrow heads 45 m before a corner, and arrow heads across the wrong street. `ui/lead.js` puts the next corner into words.
 - It is on in hill run, race and group run, and in `roam` when you came down at the top of a run, until you set another goal or have left the run for 12 s.
-- None of it is read by a simulation. What did change there is `modes/along.js`: after a wrong turn, progress goes on from wherever you ride onto the run again. Gates passed by count as missed.
+- None of it is read by a simulation. What did change there is `modes/along.js`: after a wrong turn, progress goes on from wherever you ride onto the run again. Street left out, less what you rode meanwhile, goes on the clock at 3 m/s, slower than anyone rides, so a shortcut never beats the run; race places count it too. Gates passed by count as missed.
 
 ## 11. Tests
 

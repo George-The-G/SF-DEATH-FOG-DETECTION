@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url';
 import * as W from '../../site/v3/game/world/index.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createLead, layWay, at } from '../../site/v3/game/open/lead.js';
-import { along } from '../../site/v3/game/modes/along.js';
+import { createAlong } from '../../site/v3/game/modes/along.js';
+import { createGame } from '../../site/v3/game/core/game.js';
+import { makeSession } from '../../site/v3/game/core/session.js';
+import { createLoopback } from '../../site/v3/game/net/loopback.js';
+import { loadParts } from '../../site/v3/game/wire.js';
+import { createPath, createRider } from '../../tools/game/playtest/bots.mjs';
 import { leadWords } from '../../site/v3/game/ui/lead.js';
 
 const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -48,10 +53,40 @@ test('on the run the guide counts down to the next corner; after a missed one it
   assert.ok(missed > 5 && back > 5, `${back} of ${missed}`);
 });
 
-test('progress goes on where you ride onto the run again, and not by crossing it or by standing near it', () => {
-  const r = routes.find((q) => q.id === 'ggh-green'), pr = {}, q = r.at(900, {}), h = Math.atan2(q.tz, q.tx);
-  assert.ok(Math.abs(along(r, rider(q.x, q.z, h), 300, pr) - 900) < 1); assert.equal(along(r, rider(q.x, q.z, h + Math.PI / 2), 300, pr), 300); assert.equal(along(r, rider(q.x, q.z, h, 0), 300, pr), 300);
-  assert.equal(along(r, rider(q.x - q.tz * 20, q.z + q.tx * 20, h), 300, pr), 300); assert.equal(along(r, rider(q.x, q.z, h), 1200, pr), 1200, 'never back');
+test('progress goes on where you ride onto the run again, not by crossing it or standing near it, and what was left out goes on the clock', () => {
+  const r = routes.find((q) => q.id === 'ggh-green'), pr = {}, q = r.at(900, {}), h = Math.atan2(q.tz, q.tx), on = (s) => { const w = createAlong(r); w.load([s, 0, 0, 0, 0]); return w; };
+  const w = on(300); w.step(rider(q.x, q.z, h), pr); assert.ok(Math.abs(w.s - 900) < 1); assert.ok(w.late > 180 * 60 && w.late < 201 * 60, `${w.late / 60} s for 600 m`); assert.match(w.cue, /^\+(19\d|200) s/);
+  for (const [b, from] of [[rider(q.x, q.z, h + Math.PI / 2), 300], [rider(q.x, q.z, h, 0), 300], [rider(q.x - q.tz * 20, q.z + q.tx * 20, h), 300], [rider(q.x, q.z, h), 1200]]) { const v = on(from); v.step(b, pr); assert.equal(v.s, from); assert.equal(v.late, 0); }
+  const x = on(300); for (let k = 0; k < 60 * 80; k++) x.step(rider(q.x - q.tz * 60, q.z + q.tx * 60, h), pr); x.step(rider(q.x, q.z, h), pr); assert.ok(x.s > 899); assert.equal(x.late, 0, 'a way round that is as long costs nothing more');
+});
+
+/* the shortest streets from the start of a run to its finish, whatever the climb */
+function shortest(r) {
+  const N = g.nNodes, cost = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), done = new Uint8Array(N), near = (q) => { const e = world.nearestRoad(q.x, q.z, 30); return e.s < g.edgeLen[e.edge] / 2 ? g.edgeA[e.edge] : g.edgeB[e.edge]; }, a = near(r.start), b = near(r.end), open = new Set([a]); cost[a] = 0;
+  while (open.size) {
+    let n = -1; for (const k of open) if (n < 0 || cost[k] < cost[n]) n = k; open.delete(n); if (n === b) break; done[n] = 1;
+    for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], m = g.edgeA[e] === n ? g.edgeB[e] : g.edgeA[e], c = cost[n] + g.edgeLen[e]; if (!done[m] && c < cost[m]) { cost[m] = c; via[m] = e; open.add(m); } }
+  }
+  const pts = [{ x: r.end.x, z: r.end.z }]; for (let n = b; n !== a;) { const e = via[n], back = g.edgeB[e] === n; for (let k = 0; k < g.polyOff[e + 1] - g.polyOff[e]; k++) { const p = back ? g.polyOff[e + 1] - 1 - k : g.polyOff[e] + k; pts.push({ x: g.px[p], z: g.pz[p] }); } n = back ? g.edgeA[e] : g.edgeB[e]; }
+  pts.push({ x: r.start.x, z: r.start.z }); return pts.reverse();
+}
+const F = await loadParts();
+function ride(modeId, r, pts, secs = 420) {
+  const session = makeSession({ seed: 7, epochMs: 0, worldId: data.worldId, density: 0, todStartMin: 1290 }), parts = { world, graph: g, session, net: createLoopback(), createBody: F.createBody, createScore: F.createScore };
+  parts.traffic = F.createTraffic({ graph: g, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: g, session, world, traffic: parts.traffic, routes: data.routes });
+  const make = () => createGame({ parts, mode: F.modes.find((m) => m.meta.id === modeId), route: r }), game = make(), path = createPath(pts), bot = createRider('grip', path, 1), m = game.mode; let kept = null, copy = null;
+  while (!m.done && game.tick < 60 * secs) {
+    const i = bot.next(m.body.s); game.step(i); game.takeEvents(); if (copy) copy.step(i);
+    if (modeId === 'run' && !copy && m.status.cue.includes('you skipped')) { kept = JSON.parse(JSON.stringify(game.save())); copy = make(); copy.load(kept); assert.equal(copy.hash(), game.hash()); } // saved just after a cut
+  }
+  if (copy) assert.equal(copy.hash(), game.hash(), 'a ride loaded after a shortcut ends the same'); return { done: m.done, result: m.result, copied: !!copy };
+}
+test('cutting off half of 14th Avenue does not beat riding it, in the hill run or the race', () => {
+  const r = routes.find((q) => q.id === 'ggh-yellow'), line = r.px.map((x, i) => ({ x, z: r.pz[i] })), cut = shortest(r); assert.ok(createPath(cut).length < r.length - 400);
+  for (const id of ['run', 'race']) {
+    const a = ride(id, r, line), b = ride(id, r, cut); assert.ok(a.done, `${id}: the run is finished`); if (process.env.SHOW) console.log(id, JSON.stringify(a.result), JSON.stringify(b.result));
+    if (!b.done) continue; assert.ok(b.result.timeMs > a.result.timeMs, `${id}: ${b.result.timeMs} against ${a.result.timeMs}`); if (id === 'run') { assert.ok(b.copied); assert.ok(b.result.score <= a.result.score * 1.1); } else assert.ok('SABCDD'.indexOf(b.result.rank) >= 'SABCDD'.indexOf(a.result.rank), `${b.result.title} against ${a.result.title}`);
+  }
 });
 
 test('the words: early enough for the speed, and short', () => {
