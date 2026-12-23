@@ -67,3 +67,28 @@ test('rising out of a crouch as the board is thrown swings it wider and costs le
   const go = (low, rise) => ride(12, (i) => [i >= 40 ? 1 : 0, i < rise ? low : 0, i >= 40 ? S : 0], 56).s, up = go(0.8, 36), tall = go(0, 0), late = go(0.8, 99);
   assert.ok(up.peak > tall.peak + 0.07, `${up.peak} ${tall.peak}`); assert.ok(late.light < 0.02); assert.ok(up.light > 0.1);
 });
+
+const goRound = (caught, then = () => [0, 0, S]) => (i) => (i < caught ? [flick(i), 0, i >= 38 && i < 46 ? S : 0] : then(i));
+
+test('a 360 caught at three quarters holds there as a check, then falls back to switch', () => {
+  let hung = 0; const r = ride(12, goRound(72, (i) => [0, 0, i < 100 ? S : 0]), 170, {}, (s, i) => { if (i > 85 && i < 100) { hung++; assert.ok(s.hung && Math.abs(s.slideV) < 1.5 && Math.abs(s.slide) > 0.8, `${s.slide} ${s.slideV}`); } });
+  assert.equal(hung, 14); assert.ok(r.tricks.includes(T.CHECK_270), String(r.tricks)); assert.ok(!r.tricks.includes(T.SLIDE_360)); assert.equal(r.s.fakie, true); assert.ok(Math.abs(r.s.slide) < 0.05); assert.notEqual(r.s.state, STATE.BAIL);
+});
+
+test('a held slide snapped over the other way is a pendulum; easing the stick across only trims', () => {
+  const swing = ride(12, (i) => (i < 40 ? [1, 0, i > 5 ? S : 0] : i < 80 ? [-1, 0, S] : [0]), 140, {}, (s, i) => { if (i === 70) assert.ok(s.slide < -0.6, String(s.slide)); });
+  assert.ok(swing.tricks.includes(T.PENDULUM)); let last = 9;
+  const ease = ride(12, (i) => (i < 40 ? [1, 0, i > 5 ? S : 0] : [1 - (i - 40) / 25, 0, S]), 85, {}, (s, i) => { if (i > 42) { assert.ok(s.slide > 0 && s.slide < last + 0.01); last = s.slide; } });
+  assert.ok(!ease.tricks.includes(T.PENDULUM)); assert.equal(ease.s.fakie, false);
+});
+
+test('a caught board can be trimmed, and thrown back past where it started', () => {
+  const at = (steer) => { let a = 0; ride(12, goRound(52, (i) => [i < 56 ? 0 : steer, 0, S]), 85, {}, (s) => { a = Math.abs(s.slide); }); return a; };
+  assert.ok(Math.abs(at(0.5) - at(-0.5)) > 0.3, `${at(0.5)} ${at(-0.5)}`);
+  const r = ride(12, goRound(52, (i) => (i < 75 ? [0, 0, S] : i < 110 ? [-1, 0, S] : [0])), 180); assert.ok(r.tricks.includes(T.PENDULUM), String(r.tricks)); assert.equal(r.s.fakie, false);
+});
+
+test('a save in the middle of a catch carries on the same', () => {
+  const step = (b, i) => { const [st, thr = 0, btn = 0] = goRound(72, (k) => [k < 95 ? 0.2 : -1, 0, k < 130 ? S : 0])(i); b.step({ steer: Math.round(st * 127), thr, btn }, { tick: i, wetMinute: 0 }, () => {}); };
+  const a = createBody(world, 'skater'); a.place(0, 0, 0, 12); for (let i = 0; i < 80; i++) step(a, i); const b = createBody(world, 'skater'); b.load(a.save()); for (let i = 80; i < 200; i++) { step(a, i); step(b, i); } assert.equal(b.hash(), a.hash());
+});

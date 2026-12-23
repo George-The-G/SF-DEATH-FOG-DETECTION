@@ -7,7 +7,7 @@ export const T = {
   INDY: 10, MELON: 11, NOSE: 12, TAIL: 13,
   S180: 20, S360: 21, S540: 22, S720: 23,
   DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41, HEEL_CHECK: 42, TOE_CHECK: 43, SLIDE_180: 44, SLIDE_360: 45,
-  HEEL_SQUAT: 46, TOE_SQUAT: 47, HEEL_GLOVE: 48, TOE_GLOVE: 49,
+  HEEL_SQUAT: 46, TOE_SQUAT: 47, HEEL_GLOVE: 48, TOE_GLOVE: 49, PENDULUM: 50, CHECK_270: 51,
 };
 export const TRICK_MAX = 64;
 export const GOOD_DRIFT = 350; // points that make a drift a good one: about 0.9 s at 12 m/s, or 3 s at 6 m/s
@@ -41,6 +41,8 @@ TRICKS[T.HEEL_SQUAT] = plain('Squat heelside', 'drift', 90);
 TRICKS[T.TOE_SQUAT] = plain('Squat toeside', 'drift', 90);
 TRICKS[T.HEEL_GLOVE] = plain('Glove-down heelside', 'drift', 80);
 TRICKS[T.TOE_GLOVE] = plain('Glove-down toeside', 'drift', 80);
+TRICKS[T.PENDULUM] = plain('Pendulum', 'drift', 150);   // a held slide thrown back to the other side
+TRICKS[T.CHECK_270] = plain('270 check', 'drift', 280);  // a 360 caught late and held, then back to switch
 TRICKS[T.SLIDE_180] = plain('180 slide', 'drift', 150);
 TRICKS[T.SLIDE_360] = plain('360 slide', 'drift', 350);
 TRICKS[T.MANUAL] = plain('Manual', 'manual', 50);

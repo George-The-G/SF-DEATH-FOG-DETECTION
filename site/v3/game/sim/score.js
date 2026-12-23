@@ -19,7 +19,7 @@ export function createScore(emit = () => {}) {
   const s = { total: 0, base: 0, mult: 0, tricks: 0, clock: 0, best: 0, landed: 0, lastTrick: 0, alsoTrick: 0, lastPoints: 0, fresh: 0, bails: 0 };
   const KEYS = Object.keys(s);
 
-  const family = () => { let n = 0; for (let i = T.HEEL_CHECK; i <= T.TOE_GLOVE; i++) n += used[i]; return n; };
+  const family = () => { let n = 0; for (let i = T.HEEL_CHECK; i <= T.CHECK_270; i++) n += used[i]; return n; };
   function close() { s.base = 0; s.mult = 0; s.tricks = 0; s.clock = 0; used.fill(0); }
   function drop() {
     if (s.tricks) { s.total += s.base; emit(EV.COMBO_LOST, s.base * (s.mult - 1), s.mult); }
@@ -44,7 +44,7 @@ export function createScore(emit = () => {}) {
     /** Pass every event the body emits. */
     on(type, a, b) {
       if (type === EV.TRICK) {
-        const turn = a >= T.HEEL_CHECK && a <= T.TOE_GLOVE; used[a]++; // checks and slide spins count as one family
+        const turn = a >= T.HEEL_CHECK && a <= T.CHECK_270; used[a]++; // checks and slide spins count as one family
         const rep = (turn ? family() : used[a]) - 1, drift = a === T.CORNER || ((a === T.DRIFT || a === T.LONG_DRIFT || a === T.MONSTER) && b >= GOOD_DRIFT);
         if ((rep === 0 || a === T.CORNER) && s.mult < MULT_MAX) s.mult++;
         const pts = drift ? b : rep > 5 ? 0 : Math.floor(b / (1 << rep));

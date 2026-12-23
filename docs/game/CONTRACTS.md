@@ -180,6 +180,8 @@ How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tight
 
 How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and what they carry when the wheels break loose is thrown into the board. No wind-up gives a drift. Wind to one side and flick to the other gives a check: the board goes out to about 80 degrees and is caught. Let `SLIDE` go in mid-swing and it goes on round to a 180, or a 360 with the stick kept over. The same wind-up turns an ollie. Just after the pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
 
+Pressing `SLIDE` again while the board goes round catches it (`hung`): the shoulders stop and it holds the angle it reached, trimmed by the stick. A 360 caught after three quarters pays as a 270 check and falls back to `fakie`. Snapping the stick right over (0.95 or more, all at once) against the last throw swings a held board to the other side, a pendulum; easing it over only trims.
+
 `RULES.weather` in `core/const.js` is off: wet streets are drawn and heard but change no grip, brakes, traffic or skater numbers, so a ride can be repeated exactly while the skating is tuned. Tests of the wet physics switch it on.
 
 A push is one shove of up to 2.6 m/s within a tenth of a second, and pushing adds nothing above 7.2 m/s (16 mph).

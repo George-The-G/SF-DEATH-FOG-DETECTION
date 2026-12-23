@@ -12,7 +12,7 @@
 import { cos, sin, clamp } from '../core/dmath.js';
 import { DT, BTN } from '../core/const.js';
 import { approach } from './body.js';
-import { throwBoard, swingBoard, settleBoard, slideStyle, SWING as BODY } from './swing.js';
+import { throwBoard, swingBoard, settleBoard, slideStyle, hungAngle, SWING as BODY } from './swing.js';
 import { T, TRICKS, GOOD_DRIFT, speedPoints } from './tricks.js';
 
 export const DRIFT = {
@@ -62,8 +62,8 @@ export function startDrift(s, dir) {
 /** One tick of a held drift. Returns { turn (rad/s), scrub (m/s2) }; the caller moves the body. */
 const res = { turn: 0, scrub: 0 };
 export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
-  const into = steer * s.slideDir, check = thr < -0.3;
-  const want = s.slideDir * (check ? D.check : D.mid + (into > 0 ? into * D.into : into * D.counter));
+  const into = steer * s.slideDir, check = thr < -0.3 && !s.hung;
+  const want = s.slideDir * (s.hung ? hungAngle(s, into) : check ? D.check : D.mid + (into > 0 ? into * D.into : into * D.counter));
   if (s.sh !== undefined) swingBoard(s, s.letGo ? 0 : want, into > 0.5);
   else { s.slideV += ((want - s.slide) * D.spring - s.slideV * D.damp) * DT; s.slide = clamp(s.slide + s.slideV * DT, -1.45, 1.45); }
   const a = Math.abs(s.slide), sn = sin(a), side = s.slide < 0 ? -1 : 1;
@@ -101,7 +101,8 @@ const CHECKS = [[T.HEEL_CHECK, T.HEEL_SQUAT, T.HEEL_GLOVE], [T.TOE_CHECK, T.TOE_
 /** End a drift and pay for it. `released`: let go on purpose, which fires the burst; a stall or a jump does not. */
 export function endDrift(s, released, trick, D = DRIFT) {
   const turns = Math.abs(s.turned || 0), check = !turns && s.peak >= CHECK && s.holdT <= CHECK_TICKS;
-  if (turns) trick(turns === 1 ? T.SLIDE_180 : T.SLIDE_360, speedPoints(TRICKS[turns === 1 ? T.SLIDE_180 : T.SLIDE_360].pts, s.speed));
+  if (turns === 1 && s.late) trick(T.CHECK_270, speedPoints(TRICKS[T.CHECK_270].pts, s.speed));
+  else if (turns) trick(turns === 1 ? T.SLIDE_180 : T.SLIDE_360, speedPoints(TRICKS[turns === 1 ? T.SLIDE_180 : T.SLIDE_360].pts, s.speed));
   else if (check && s.sh !== undefined && s.holdT > 8) { const id = CHECKS[toeside(s) ? 1 : 0][s.style]; trick(id, speedPoints(TRICKS[id].pts, s.speed)); }
   if (s.holdT >= D.minTicks) {
     const id = s.holdT >= 240 ? T.MONSTER : s.holdT >= 120 ? T.LONG_DRIFT : T.DRIFT;

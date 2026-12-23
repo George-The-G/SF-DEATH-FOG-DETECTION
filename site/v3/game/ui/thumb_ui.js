@@ -10,9 +10,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function createThumbUi({ doc, root, win = doc.defaultView }) {
   const thumb = createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb up a little to tuck. Swipe down from the middle of the screen to push, swipe sideways to slide, swipe up to ollie');
-  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="hint-at"><path class="hint" d="M-13 -26L0 -13L13 -26M-13 -8L0 5L13 -8"/></g></svg><span></span>';
+  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="hint-at"><path class="hint" d="M-13 -26L0 -13L13 -26M-13 -8L0 5L13 -8"/></g></svg><span></span>';
   root.appendChild(el);
-  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), ring = q('.ring'), ball = q('.ball'), word = q('span');
+  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('span');
   let W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
@@ -52,6 +52,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView }) {
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', !taught && (s.speed || 0) < 3 && s.state !== 1);
       ring.style.display = tie.style.display = d ? '' : 'none';
+      grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, d.oy); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
       el.classList.toggle('flick', v.flicking);
     },

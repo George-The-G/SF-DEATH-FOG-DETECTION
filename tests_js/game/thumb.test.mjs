@@ -95,3 +95,16 @@ test('the right one of two sticks: down crouches, sideways slides, a flick up po
   const slow = right(); slow.down(330, 720); slow.go(270, 720, 600); assert.deepEqual(slow.last(), { steer: 0, thr: 0, btn: 0 });
   const tap = right(); tap.down(370, 770); tap.wait(60); tap.up(); tap.wait(60); assert.equal(any(tap, 16), 0);
 });
+
+test('small moves trim a slide, past the mark it grips, and easing out again soon after slides again without a swipe', () => {
+  const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.wait(100); const full = h.last().steer; h.go(254, 760, 200); const trim = h.last(); assert.equal(trim.btn, 4); assert.ok(full - trim.steer > 5 && full - trim.steer < 35, `${full} ${trim.steer}`);
+  h.go(200, 760, 400); assert.equal(h.last().btn, 0); assert.equal(h.c.view.grip, null); h.go(240, 760, 250); assert.equal(h.last().btn, 4);
+  h.go(200, 760, 400); h.wait(700); h.go(240, 760, 250); assert.equal(h.last().btn, 0, 'later it takes a swipe');
+});
+
+test('a fast swipe back throws a held slide to the other side', () => { const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.wait(300); h.clear(); h.go(150, 760, 80); h.wait(60); assert.deepEqual([h.last().steer, h.last().btn], [-127, 4]); });
+
+test('easing back while the board goes round catches it, trims it, and a fast move throws it back', () => {
+  const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.up(); h.wait(80); h.down(260, 760, 2); h.wait(100); h.clear(); h.go(232, 760, 60, 2); h.wait(50); assert.equal(h.last().btn, 4); assert.ok(Math.abs(h.last().steer) < 30);
+  h.go(120, 760, 80, 2); assert.equal(h.last().steer, -127); assert.equal(h.last().btn, 4); h.up(2); h.wait(30); assert.equal(h.last().btn, 0);
+});

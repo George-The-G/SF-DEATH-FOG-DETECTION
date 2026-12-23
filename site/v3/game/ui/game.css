@@ -108,6 +108,7 @@
 .df-thumb .under { fill: none; stroke: rgba(var(--ui-deep), .5); stroke-width: 4; }
 .df-thumb .arc, .df-thumb .tie { fill: none; stroke: var(--ui-line); stroke-width: 1.5; }
 .df-thumb .tie { stroke: rgba(255, 255, 255, .75); }
+.df-thumb .grip { fill: none; stroke: var(--ui-ink); stroke-width: 3; stroke-linecap: round; opacity: .8; } /* where the wheels grip again */
 .df-thumb .ring > .line { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
 .df-thumb .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .5); stroke-width: 2; }
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
