@@ -47,13 +47,13 @@ export function createTouch({ doc, root, state, onPause }) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const release = () => { end(); held.clear(); for (const b of el.querySelectorAll('.on')) b.classList.remove('on'); };
-  /* 'skater' (default), 'car' or 'bus': hide what that body ignores. A car hops with the ollie button; a bus cannot. */
+  /* 'skater' (default), 'car' or 'bus': hide what that body ignores. The hop of a car or bus is not on the screen. */
   let kind = 'skater';
   const setKind = (k = 'skater') => {
     if (k === kind) return;
     kind = k; release();
-    const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : ['horn'];
-    for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'Hop' : label; }
+    const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['jump', 'trick', 'grab'] : ['horn'];
+    for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = label; }
   };
   /* scheme: 'buttons'; 'sticks', which keeps the stick and hides the buttons; or 'thumb', which hides both. Pause and respawn always stay */
   return { el, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };

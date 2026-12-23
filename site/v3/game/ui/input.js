@@ -3,6 +3,7 @@
 import { createTouch } from './touch.js';
 import { createThumbUi } from './thumb_ui.js';
 import { createFlickUi } from './flick_ui.js';
+import { createDriveUi } from './drive_ui.js';
 
 export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 };
 export const MAX = 127;
@@ -10,7 +11,7 @@ export const MAX = 127;
 export const KEY_STEER_STEP = 16;
 const KEY_CARVE = 108; // the hardest carve that still grips
 const PAD_DEAD = 0.15, SCHEME = 'deathfog.controls';
-export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls of the skater; a car or bus always has the stick and buttons
+export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls; a car or bus has its own one thumb (drive_ui.js), else the stick and buttons
 
 /** KeyboardEvent.code to action. Physical positions, so WASD works on any layout. Drifting (SLIDE) is the main action, so it gets Space, A and RB. */
 export const KEYS = {
@@ -89,17 +90,19 @@ const firstPad = (win) => {
 
 export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
   const state = createInputState();
-  let on = false, deck = 0, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
+  let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
   if (!SCHEMES[scheme]) scheme = 'thumb';
-  const using = () => (on && touch && kind === 'skater' ? (scheme === 'thumb' ? thumb : scheme === 'sticks' ? flick : null) : null); // the gesture reader in use
-  const showTouch = () => { if (!touch) return; const k = kind === 'skater' ? scheme : 'buttons'; touch.show(on, kind, k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); };
+  const mine = () => (kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
+  const using = () => (on && touch ? { thumb, sticks: flick, drive }[mine()] || null : null); // the gesture reader in use
+  const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); drive.setKind(kind); drive.show(on && k === 'drive'); };
   const pause = () => { if (on) onPause(); };
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause });
     thumb = createThumbUi({ doc, root: touch.el, win, onTouch });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
+    drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
     showTouch();
   };
   const kd = (e) => {
@@ -108,7 +111,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     if (state.key(e.code, true)) e.preventDefault();
   };
   const ku = (e) => { state.key(e.code, false); };
-  const blur = () => { state.reset(); touch?.release(); thumb?.release(); flick?.release(); };
+  const blur = () => { state.reset(); touch?.release(); thumb?.release(); flick?.release(); drive?.release(); };
   const hidden = () => { if (doc.hidden) { blur(); pause(); } };
   const firstTouch = (e) => { if (e.pointerType === 'touch') ensureTouch(); };
   win.addEventListener('keydown', kd); win.addEventListener('keyup', ku); win.addEventListener('blur', blur);
@@ -121,12 +124,12 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       if (state.gamepad(firstPad(win))) pause();
       const i = state.read(), g = using(); if (!g) return i;
       const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
-      return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
+      return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
     frame(s) { using()?.frame(s); },
     /** How much of the screen steers with one thumb, 0..1. */
-    setDeck(v) { deck = v; thumb?.setDeck(v); },
+    setDeck(v) { deck = v; thumb?.setDeck(v); drive?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
     schemes: () => (touch ? SCHEMES : null), scheme: () => scheme,
     setScheme(v) { if (!SCHEMES[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
@@ -143,7 +146,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     destroy() {
       win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur);
       win.removeEventListener('pointerdown', firstTouch); doc.removeEventListener('visibilitychange', hidden);
-      thumb?.destroy(); flick?.destroy(); touch?.destroy(); touch = thumb = flick = null; on = false;
+      thumb?.destroy(); flick?.destroy(); drive?.destroy(); touch?.destroy(); touch = thumb = flick = drive = null; on = false;
     },
   };
 }
