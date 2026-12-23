@@ -17,6 +17,7 @@ if (ticks.some((t, i) => i && t < ticks[i - 1])) bad.push('the session began aga
 if ((full.players || 0) < n) bad.push(`only ${full.players || 0} of ${n} players were in at once`);
 if (got.some((g) => Object.keys(g.said || {}).some((t) => /lost/i.test(t)))) bad.push('connections were lost');
 if (got.some((g) => (g.notConfirmed || []).length)) bad.push('runs were not confirmed'); if (!got.some((g) => g.confirmed)) bad.push('no run was finished and confirmed');
+if (seen.some((s) => s.resyncs)) bad.push('a player had a different city than the server');
 if (seen.some((s) => s.error)) bad.push(`the server did not answer ${seen.filter((s) => s.error).length} times: ${seen.map((s) => s.error).filter(Boolean).join('; ')}`);
 const text = `${bad.length ? 'It did not hold:\n- ' + bad.join('\n- ') : `It held: ${n} players for ${sec} seconds.`}\n\nServer when fullest: ${JSON.stringify(full)}\n\nPlayers: ${JSON.stringify(got, null, 1)}\n`;
 console.log(text); if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, text); process.exit(bad.length ? 1 : 0);

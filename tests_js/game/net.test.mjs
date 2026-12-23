@@ -45,8 +45,8 @@ function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit
       }
     },
     async join(name, { mode = free, drive = () => IDLE, more = {} } = {}) {
-      const own = await loadCity({ town: true }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0 };
-      const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
+      const own = await loadCity({ town: true }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
+      const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
       let o = null, err = null; p.then((x) => { o = x; }, (e) => { err = e; }); for (let i = 0; i < 700 && !o && !err; i++) { await L.run(1 / 60); await new Promise((ok) => setTimeout(ok, 1)); } if (err) throw err; d.online = o;
       d.begin = (m) => { d.mode = m; if (d.game) d.game.dispose(); d.game = o.start({ mode: m, route }); };
       d.frame = () => { const rate = o.pump(d.active); if (!d.active) return; d.acc += rate; while (d.acc >= 1) { d.acc--; d.game.step(d.drive(d.game)); for (const e of d.game.takeEvents()) d.log.push(e); d.max++; } };
@@ -145,10 +145,15 @@ test('the relay stamps who sent an event, and refuses far, foreign, malformed an
   seen.length = 0; for (let i = 0; i < 500; i++) raw({ type: 'VACATE', p: { node: 1 } }); await L.run(1); assert.ok(seen.length <= LIMIT.burst + LIMIT.events + 1, `${seen.length}`);
   a.online.leave(); L.devices.shift(); seen.length = 0; await L.run(1); assert.ok(seen.some((e) => e.type === 'VACATE' && e.payload.player === 2e6 + 16 * me + 3), 'the crew goes too');
 });
+test('a page whose cars drive by other rules is told to reload, and the others stay', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(2); const T = b.online.parts.traffic, hash = T.hash; T.hash = () => hash() ^ 1; await L.run(75);
+  assert.equal(b.old, 1); assert.ok(b.toasts.some((t) => /Reload the page/.test(t))); assert.equal(b.online.net.up, false); assert.equal(L.room.size, 1); assert.equal(a.old, 0); assert.ok(!a.toasts.some((t) => /Reload/.test(t)));
+  const at = b.game.tick; await L.run(2); assert.ok(b.game.tick > at, 'Bo rides on');
+});
 test('other maps, other versions and a full session are refused', async () => {
   const L = lab({ limit: { players: 1 } }), ask = (o) => { let got = null; const conn = { waiting: () => 0, close() {}, send(m) { got = JSON.parse(m); } }; const p = L.room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, name: 'x', ...o })); return [got.t, got.code, !!p]; };
   assert.deepEqual(ask({ v: 99 }), ['refuse', 'version', false]); assert.deepEqual(ask({ worldId: 'x' }), ['refuse', 'map', false]); assert.deepEqual(ask({ weatherId: 'x' }), ['refuse', 'map', false]); assert.deepEqual(ask({}), ['welcome', undefined, true]); assert.deepEqual(ask({}), ['refuse', 'full', false]);
-  await assert.rejects(L.join('Ann', { more: { weatherId: 'other' } }), /different map/); L.down = true; await assert.rejects(L.join('Bo', { more: { timeoutMs: 1000 } }), /no answer/);
+  await assert.rejects(L.join('Ann', { more: { weatherId: 'other' } }), /Reload the page/); L.down = true; await assert.rejects(L.join('Bo', { more: { timeoutMs: 1000 } }), /no answer/);
   for (const bad of ['{', '[]', '{"t":"ev"}']) assert.throws(() => L.room.message({ send() {}, close() {}, waiting: () => 0 }, null, bad));
 });
 
@@ -236,4 +241,5 @@ test('the Online switch is off at first, is remembered, and keeps one session at
   a.toggle(); assert.equal(a.label(), 'joining'); a.open(); assert.equal(wait.length, 1); await settle(); assert.equal(a.session, made[0]); made[0].net.names.set(2, 'Bo'); assert.equal(a.label(), 'on, 2 here');
   a.rest(); assert.equal(made[0].left, 1); assert.equal(a.session, null); a.open(); a.toggle(); await settle(); assert.equal(made[1].left, 1, 'an answer that came too late is let go'); assert.equal(a.session, null); assert.equal(make().wanted, false);
   a.toggle(); bad = true; await settle(); assert.equal(a.label(), 'no answer'); assert.equal(make().wanted, true); bad = false; a.toggle(); await settle(); assert.equal(a.state, 'on', 'pressing it again after a failure tries again');
+  const n = made.length; a.old(); assert.equal(a.label(), 'reload the page'); assert.equal(made[n - 1].left, 1); a.rest(); a.open(); a.toggle(); a.toggle(); await settle(); assert.equal(made.length, n, 'only a reload helps now'); assert.equal(a.session, null); assert.equal(make().wanted, true);
 });
