@@ -13,12 +13,12 @@ import { createChecker } from './validate.mjs';
 import { loadCity, SITE } from './world.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
 
-const ROOT = fileURLToPath(SITE), zip = promisify(gzip);
+const ROOT = await realpath(fileURLToPath(SITE)), zip = promisify(gzip);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
 const HELLO_MS = 5000, ROUND_MS = 50, MAX_PENDING = 32; // time to say hello, the regular round, and connections that have not said it yet
 
 // @sec: files: the public site folder and nothing else
-const packed = new Map(); // gzip copies by path, thrown away when the file changes
+const kept = new Map(); // one copy of each file as sent, shared by all downloads and thrown away when the file changes
 async function file(req, res, status) {
   const done = (code, head = {}, body = '') => { res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', ...head }); res.end(req.method === 'HEAD' ? '' : body); };
   if (req.method !== 'GET' && req.method !== 'HEAD') return done(405);
@@ -31,9 +31,9 @@ async function file(req, res, status) {
     const st = await stat(full); if (!st.isFile()) return done(404);
     const tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, ext = extname(full).toLowerCase(), head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', ETag: tag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === tag) return done(304, head);
-    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '') || ['.png', '.jpg', '.webp'].includes(ext)) return done(200, head, await readFile(full));
-    let z = packed.get(full); if (!z || z.tag !== tag) { z = { tag, body: readFile(full).then((b) => zip(b, { level: 6 })) }; packed.set(full, z); z.body.catch(() => packed.delete(full)); }
-    return done(200, { ...head, 'Content-Encoding': 'gzip' }, await z.body);
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && !['.png', '.jpg', '.webp'].includes(ext), key = (gz ? 'gz:' : '') + full;
+    let c = kept.get(key); if (!c || c.tag !== tag) { c = { tag, body: gz ? readFile(full).then((b) => zip(b, { level: 6 })) : readFile(full) }; kept.set(key, c); c.body.catch(() => kept.delete(key)); }
+    return done(200, gz ? { ...head, 'Content-Encoding': 'gzip' } : head, await c.body);
   } catch { return res.headersSent ? res.end() : done(404); }
 }
 
@@ -69,7 +69,7 @@ function options(argv) {
   }
   return o;
 }
-if (process.argv[1] && (await realpath(process.argv[1])) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (await realpath(process.argv[1])) === (await realpath(fileURLToPath(import.meta.url)))) { // both resolved: Windows keeps the letter case a folder was typed in
   try {
     const o = options(process.argv.slice(2)), r = await startRelay(o); console.log(`Death Fog relay on http://${o.host || '127.0.0.1'}:${r.port}/`);
     for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { r.close().finally(() => process.exit(0)); });

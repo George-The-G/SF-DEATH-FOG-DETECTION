@@ -77,10 +77,9 @@ look() {
 }
 
 # @sec: removing
-take_away() {
-  sudo systemctl disable --now "$NAME" >/dev/null 2>&1 || true
-  sudo rm -f "$UNIT"; sudo systemctl daemon-reload; sudo systemctl reset-failed "$NAME" >/dev/null 2>&1 || true; sudo rm -rf "$DIR"
-}
+# The folder goes before the unit, whose mark says that both are ours: cut short anywhere, --remove can still finish the job.
+GONE="systemctl disable --now $NAME >/dev/null 2>&1; rm -rf $DIR && rm -f $UNIT && systemctl daemon-reload || exit 1; systemctl reset-failed $NAME >/dev/null 2>&1; systemctl stop $NAME-undo.timer >/dev/null 2>&1; exit 0"
+take_away() { sudo "$@" sh -c "$GONE"; }
 if [ $mode = remove ]; then
   if ! ours; then if [ -e "$UNIT" ] || [ -e "$DIR" ]; then echo "$UNIT or $DIR was not made by this script. Left alone." >&2; exit 1; fi; echo "The relay is not installed."; exit 0; fi
   take_away; echo "Removed: the service and $DIR. Nothing else was ever installed."; exit 0
@@ -106,10 +105,13 @@ rm -rf "$work/get" "$work/npm"
 answers() {
   "$1" -e 'const [port, path] = process.argv.slice(1), go = (m, next) => { const q = require(m).get({ host: "127.0.0.1", port, path, timeout: 4000, rejectUnauthorized: false }, (r) => process.exit(r.statusCode < 500 ? 0 : 1)); q.on("timeout", () => q.destroy(new Error("slow"))); q.on("error", next); }; go("http", () => go("https", () => process.exit(1)));' "$2" "$3"
 }
+pause() { sleep "$1" & wait $!; }          # bash acts on a signal at once in wait, but only after a plain sleep has ended
+# is it the relay that answers there, and not some other program?
+relay_answers() { curl -fs --noproxy '*' -m 4 "http://127.0.0.1:$1/status" 2>/dev/null | grep -c '"checking":.*"memoryMB"' >/dev/null; }
 echo "Trying it out before installing"
 for free in $(seq 47870 47899); do listening "$free" || break; done
-"$node" "$work/app/server/relay/relay.mjs" --port "$free" --no-check --max-memory $MEMORY >"$work/trial.log" 2>&1 & trial=$!
-ok=0; for _ in $(seq 30); do if answers "$node" "$free" /status && answers "$node" "$free" /game.html; then ok=1; break; fi; sleep 1; done
+"$node" "$work/app/server/relay/relay.mjs" --port "$free" --players "$players" --max-memory $MEMORY ${args[@]+"${args[@]}"} >"$work/trial.log" 2>&1 & trial=$!
+ok=0; for _ in $(seq 30); do if relay_answers "$free" && answers "$node" "$free" /game.html; then ok=1; break; fi; pause 1; done
 kill "$trial" 2>/dev/null || true; wait "$trial" 2>/dev/null || true; trial=""
 if [ $ok = 0 ]; then cat "$work/trial.log" >&2; echo "The relay does not run here. Nothing was changed." >&2; exit 1; fi
 if [ "$ha" != 0 ] && ! answers "$node" "$ha" /; then echo "Port $ha is open but does not answer like Home Assistant. Give its port with --ha-port N. Nothing was changed." >&2; exit 1; fi
@@ -119,8 +121,7 @@ cat > "$work/unit" <<UNITFILE
 $MARK
 [Unit]
 Description=Death Fog multiplayer relay
-Wants=network-online.target
-After=network-online.target docker.service
+After=network.target docker.service
 StartLimitIntervalSec=600
 StartLimitBurst=4
 
@@ -170,20 +171,30 @@ IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00
 WantedBy=multi-user.target
 UNITFILE
 echo "Installing into $DIR (your password may be asked)"; sudo -v
-undo() { trap - ERR INT TERM; echo "$1 Taking the relay away again." >&2; take_away; exit 1; }
+# Signals are ignored while undoing, and the messages may fail: the terminal can be gone. Without it sudo may want a password it cannot ask
+# for, so systemd holds the same undo on a timer that only a finished install calls off.
+undo() {
+  trap '' HUP INT TERM PIPE; trap - ERR; set +e; echo "$1 Taking the relay away again." >&2
+  take_away -n || echo "That did not work from here. The system does it by itself within five minutes." >&2
+  exit 1
+}
 listening "$port" && ! { ours && running; } && { echo "Port $port was taken meanwhile. Nothing was changed." >&2; exit 1; }
-trap 'undo "Something went wrong."' ERR INT TERM
+trap 'undo "Something went wrong."' ERR HUP INT TERM
+sudo systemctl stop "$NAME-undo.timer" >/dev/null 2>&1 || true
+sudo systemd-run --quiet --unit="$NAME-undo" --on-active=300 --timer-property=AccuracySec=1s /bin/sh -c "$GONE"
 sudo install -m 644 "$work/unit" "$UNIT"                 # first, so that --remove knows the folder is ours
 sudo systemctl stop "$NAME" >/dev/null 2>&1 || true; sudo rm -rf "$DIR"; sudo cp -r --no-preserve=ownership,mode "$work/app" "$DIR"; sudo chown -R root:root "$DIR"; sudo chmod -R u=rwX,go=rX "$DIR"; sudo chmod 755 "$DIR/bin/node"
-sudo systemctl daemon-reload; sudo systemctl disable "$NAME" >/dev/null 2>&1 || true; if [ $boot = 1 ]; then sudo systemctl enable "$NAME" >/dev/null 2>&1; fi
+sudo systemctl daemon-reload; sudo systemctl disable "$NAME" >/dev/null 2>&1 || true
 sudo systemctl reset-failed "$NAME" >/dev/null 2>&1 || true; sudo systemctl start "$NAME"
-ok=0; for _ in $(seq 40); do if answers "$node" "$port" /status; then ok=1; break; fi; sleep 1; done
+ok=0; for _ in $(seq 40); do if relay_answers "$port"; then ok=1; break; fi; pause 1; done
 if [ $ok = 0 ]; then sudo journalctl -u "$NAME" -n 20 --no-pager >&2 || true; undo "The relay did not start."; fi
 if [ "$ha" != 0 ]; then
   echo "Watching Home Assistant for 30 seconds"
-  for _ in 1 2 3; do sleep 10; answers "$node" "$ha" / || { sleep 5; answers "$node" "$ha" /; } || undo "Home Assistant stopped answering."; done; echo "Home Assistant still answers."
+  for _ in 1 2 3; do pause 10; answers "$node" "$ha" / || { pause 5; answers "$node" "$ha" /; } || undo "Home Assistant stopped answering."; done; echo "Home Assistant still answers."
 fi
-trap - ERR INT TERM
+sudo systemctl stop "$NAME-undo.timer" >/dev/null 2>&1 || undo "This took too long."
+if [ $boot = 1 ]; then sudo systemctl enable "$NAME" >/dev/null 2>&1; fi     # last, so that a power cut before this point cannot bring it back
+trap - ERR HUP INT TERM
 if [ $host = 127.0.0.1 ]; then echo "Running, for this machine only: http://127.0.0.1:$port/"; else echo "Running. On the same Wi-Fi, open http://$(hostname -I | awk '{ print $1 }'):$port/"; fi
 if [ $boot = 0 ]; then echo "It will not start by itself after a reboot. Start it with: sudo systemctl start $NAME"; fi
 echo "To take it away: bash server/relay/install.sh --remove"
