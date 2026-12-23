@@ -88,6 +88,7 @@ body.ui2 #legend { grid-column: 2; display: flex; align-items: center; gap: 6px;
 body.ui2 #legend .ramp { order: 1; width: 44px; height: 3px; border: 0; border-radius: 0; }
 body.ui2 #legend .ticks { display: contents; font: 500 var(--ui-t1)/1 var(--ui-font); color: var(--ui-soft); }
 body.ui2 #legend .ticks > :last-child { order: 2; }
+body.ui2.plain-streets #legend { display: none; } /* nothing to explain while the streets are plain */
 body.ui2 #poc { grid-column: 3; order: 0; flex: none; position: relative; display: grid; place-items: center; width: 32px; height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--ui-soft); }
 body.ui2 #poc::before { inset: 0 -6px; }
 body.ui2 #poc .pill { min-height: 0; padding: 0; border: 0; background: none; font-size: 0; color: inherit; }

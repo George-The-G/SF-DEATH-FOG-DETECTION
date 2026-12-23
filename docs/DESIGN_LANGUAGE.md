@@ -65,7 +65,7 @@ This is the weak side of the style, so it has fixed rules:
 - **Solid button:** white with dark lettering, 48 px. The one main action of a screen: Start skating on the map, Resume, the first choice of a card. Never two on one screen.
 - **Text button:** 600 weight, with a line under it (`--ui-rule`) when it is something to do right now, such as joining a place on the street.
 - **Outlined button:** `--ui-ring`. The other choices, only inside panels.
-- **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these.
+- **Switch on the right:** icon over a word; underlined while on. Fog, Skaters and Layers. Add a fourth only if it is used as often as these; the rest go in Layers, like Street weather, and what a switch hides takes its legend with it.
 - **Slider:** a thin line with a round white handle; its name and both ends in words on the same row.
 - **Toggle:** outlined when off, filled white when on. Only in settings.
 - **Row:** name, second line, a 3 px data line, a figure. The chosen row's name is underlined.
