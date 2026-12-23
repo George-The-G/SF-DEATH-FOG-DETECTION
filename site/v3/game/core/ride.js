@@ -23,10 +23,11 @@ export function createRideLog() {
   const ticks = (ps) => ps.reduce((n, p) => n + p.log.ticks, 0);
   const pack = (about, ps, end) => ({ ...about, start: ps[0].start, runs: ps.flatMap((p) => p.log.runs), ticks: ticks(ps), checks: ps.flatMap((p) => p.checks), end, touches: ps.flatMap((p) => p.touches) });
   return {
-    /// A new ride, from this game's state at its next tick. info: { modeId, route, city }, plain JSON. The ride before stays, if it was long enough.
+    /// A new ride, from this game's state at its next tick. info: { modeId, route, city, steer }, plain JSON; steer: the share of the screen that steered, for reading the touches. The ride before stays, if it was long enough.
     begin(g, info) { this.end(); before = before.slice(-1); game = g; about = { session: { ...g.parts.session }, ...info }; },
     /// Something other than the inputs changed the state (another stance, a bus taken): carry on from here as a new ride.
-    changed() { if (!game) return; const g = game; this.end(null); game = g; },
+    /// info: what is different, for the fields begin() was given.
+    changed(info) { if (!game) return; const g = game; this.end(null); game = g; if (info) about = { ...about, ...info }; },
     /// Before every tick, with the input it is about to get.
     push(i) {
       if (!game) return; let p = parts[parts.length - 1]; if (!p) parts.push(p = part()); else if (p.log.ticks >= PART) { parts.push(p = part()); if (parts.length > PARTS) parts.shift(); }

@@ -26,7 +26,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log(`saved ${file.made}, controls ${file.controls}, screen ${file.screen}`);
   for (const [n, ride] of file.rides.entries()) {
     const { F, game } = await gameFor(ride, dir); if (!n && physicsId(F.createBody) !== file.physics) console.log('This copy of the game has other physics than the ride: use --game with the copy it was saved from.');
-    console.log(`\nride ${n + 1} of ${file.rides.length}: ${ride.modeId} ${ride.route.id || 'in the open city'}, ${f(ride.ticks / 60)} s, ${ride.touches.length / 6} touch points`);
+    console.log(`\nride ${n + 1} of ${file.rides.length}: ${ride.modeId} ${ride.route.id || 'in the open city'}, ${f(ride.ticks / 60)} s, ${ride.touches.length / 6} touch points${ride.steer ? `, bottom ${Math.round(ride.steer * 100)}% steers` : ""}`);
     const t0 = ride.start.tick; let state = -1, turned = 0, top = 0;
     const got = replayRide(game, ride, (g, i) => {
       const s = g.mode.body.s, t = (g.tick - t0) / 60; top = Math.max(top, s.speed || 0);

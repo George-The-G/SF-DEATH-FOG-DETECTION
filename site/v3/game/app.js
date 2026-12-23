@@ -13,7 +13,7 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createRideLog, physicsId } from './core/ride.js';
-import { WHEELS } from './open/me.js';
+import { WHEELS, STEER } from './open/me.js';
 import { createFileSaver } from './ui/savefile.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { createLoopback } from './net/loopback.js';
@@ -93,11 +93,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
   const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
   const hud = own(F.createHud({ doc, root }), 'destroy');
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
     resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), changed: () => rides.changed(), saveRide: () => saveRide(), mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+  input.setDeck(street.me.board.steer);
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
   /* a body between two ticks */
@@ -157,7 +158,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Map' : 'Main menu');
     menu.setAgain(HILL_MODES.includes(m.meta.id) ? `Take the ${busNumber(route)} back up` : 'Again');
     runFog(open ? nearestRun(route.start) : route);
-    if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host }); // with others the city is not this device's to save
+    if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
     seen.length = 0; keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); cam.reset(game.mode.body.s); input.reset(); finishAt = 0; resume();
   }

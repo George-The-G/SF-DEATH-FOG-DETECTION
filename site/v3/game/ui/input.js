@@ -89,7 +89,7 @@ const firstPad = (win) => {
 
 export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
   const state = createInputState();
-  let on = false, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
+  let on = false, deck = 0, touch = null, thumb = null, flick = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
   if (!SCHEMES[scheme]) scheme = 'thumb';
   const using = () => (on && touch && kind === 'skater' ? (scheme === 'thumb' ? thumb : scheme === 'sticks' ? flick : null) : null); // the gesture reader in use
@@ -125,6 +125,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
     frame(s) { using()?.frame(s); },
+    /** How much of the screen steers with one thumb, 0..1. */
+    setDeck(v) { deck = v; thumb?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
     schemes: () => (touch ? SCHEMES : null), scheme: () => scheme,
     setScheme(v) { if (!SCHEMES[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },

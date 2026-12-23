@@ -13,7 +13,7 @@ const THUMB_CONTROLS = [
   ['Carve', 'Lean further and the wheels start to tremble, then slip out. Ease off and they grip'], ['Slide', 'Swipe to a side and stay out there. Past the mark by the middle the wheels grip'], ['Hand down, squat, stand-up', 'Thumb forward, in the middle or back, before or during a slide. Low is steady at speed; standing is loose, and shaky when very fast'],
   ['180', 'Lean one way with the thumb forward, then swipe to the other side as you pull it back. Forward again to catch it. The further you leaned, the further it goes round'],
   ['Catch, pendulum', 'Ease back while the board goes round to stop it there: late in a 360 that is a 270 check. A fast swipe back swings any slide to the other side'],
-  ['Ollie', 'Touch above the line and swipe up. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
+  ['Ollie', 'Swipe up above the line. From the steering area, throw the thumb up past the line and off the screen. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
 const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
@@ -41,7 +41,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, wheels = null, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, wheels = null, steering = null, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -94,7 +94,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   const rideBtn = () => (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');
   /* wheels = { get() -> 0 grippy .. 1 slidy or null, set(v) }: the skater's, changed while paused */
-  const wheelRow = () => (wheels && wheels.get() !== null && kindOf() === 'skater' ? `<label class="df-wheels"><span>Wheels</span><small>Grippy</small><input type="range" min="0" max="100" step="5" value="${Math.round(wheels.get() * 100)}" aria-label="Wheels, from grippy to slidy"><small>Slidy</small></label>` : '');
+  /* steering = { get() -> share of the screen that steers, set(v), range: [least, most] }: the board's */
+  const slider = (key, name, lo, hi, min, max, step, v, say) => `<label class="df-wheels"><span>${name}</span><small>${lo}</small><input type="range" data-tune="${key}" min="${min}" max="${max}" step="${step}" value="${Math.round(v * 100)}" aria-label="${say}"><small>${hi}</small></label>`;
+  const wheelRow = () => (kindOf() !== 'skater' ? '' : (wheels && wheels.get() !== null ? slider('wheels', 'Wheels', 'Grippy', 'Slidy', 0, 100, 5, wheels.get(), 'Wheels, from grippy to slidy') : '')
+    + (steering && input?.scheme && input.scheme() === 'thumb' && input.schemes() ? slider('steer', 'Steering area', 'Short', 'Tall', steering.range[0] * 100, steering.range[1] * 100, 2, steering.get(), 'Steering area, from short with more room for tricks to tall and easy to steer') : ''));
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
     `<button type="button" class="df-btn" data-a="restart">Restart</button>${rideBtn()}<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>${wheelRow()}<div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`);
@@ -121,7 +124,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     restart: () => { hide(); onRestart(); },
     quit: () => { if (onQuit() !== false) title(); },
   };
-  el.addEventListener('change', (e) => { if (e.target.closest('.df-wheels')) wheels.set(e.target.value / 100); });
+  el.addEventListener('change', (e) => { const k = e.target.dataset?.tune; if (k) (k === 'steer' ? steering : wheels).set(e.target.value / 100); });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     audio?.unlock(); audio?.play('ui');

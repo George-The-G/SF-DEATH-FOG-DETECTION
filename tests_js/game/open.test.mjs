@@ -72,6 +72,10 @@ test('your skater is kept on the device', () => {
   s.setItem('deathfog.best.run.potrero', '{"rank":"S"}'); s.setItem('deathfog.best.race.potrero', '{"rank":"B"}'); s.setItem('deathfog.goals.potrero', '[true,false,true]');
   const again = createMe({ storage: s, levels: ['potrero'], modes: ['run', 'race'] }); assert.equal(again.fresh, false); assert.equal(again.stars(), 10); assert.equal(again.data.look.jacket, 'teal'); assert.equal(again.color, JACKETS[1][2]); assert.deepEqual(again.data.at, { x: 5, z: 6, h: 1 }); assert.equal(again.data.metres, 1200);
 });
+test('the steering area is kept with the board, within what a thumb can use', () => {
+  const s = store(), me = createMe({ storage: s }); assert.equal(me.board.steer, 0.3); me.setBoard({ steer: 0.2 }); assert.equal(createMe({ storage: s }).board.steer, 0.2);
+  me.setBoard({ steer: 9 }); assert.equal(me.board.steer, 0.4); me.setBoard({ steer: NaN }); assert.equal(me.board.steer, 0.3);
+});
 test('a damaged or blocked store starts a fresh skater', () => {
   for (const bad of ['{', 'null', '7', '{"look":5,"at":{"x":"a"},"metres":"NaN","drifts":-4}']) { const me = createMe({ storage: store({ 'deathfog.me': bad }) }); assert.equal(me.data.at, null); assert.equal(me.data.metres, 0); assert.equal(me.data.drifts, 0); assert.ok(me.color); }
   const none = createMe({ storage: null }); none.save(); assert.equal(none.stars(), 0);
