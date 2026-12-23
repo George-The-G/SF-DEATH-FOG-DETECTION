@@ -39,7 +39,8 @@ export function flickFlip(dx, dy) {
   return a > 0 ? { steer: 127, thr: 0, name: 'shove-it' } : { steer: 0, thr: 127, name: '360 flip' };
 }
 
-export function createThumb() {
+/** right: this is the right one of two sticks (flick_ui.js). It starts anywhere, steers only a slide or a spin, never pushes, and pulling down crouches. */
+export function createThumb({ right = false } = {}) {
   let W = 390, H = 844, top = 675;                // screen and the y where the deck begins
   const touches = new Map();                      // id -> { zone, ox, oy, x, y, t0, moved, trail: [[t, x, y, lean], ...], done }
   const queue = [];                               // whole ticks to send before anything else
@@ -60,7 +61,7 @@ export function createThumb() {
     popAt = t; slide = 0; p.zone = 'air'; p.popped = true; p.fx = past(p, t, THUMB.upMs)[1]; p.hx = p.x; p.held = t; air = p; if (deck === p) deck = null;
   }
   function flicked(p, t) { // upward, fast, far enough, and into the zone above the deck
-    const o = past(p, t, THUMB.upMs), dy = o[2] - p.y; if (dy < THUMB.upPx || p.y > top - 4) return 0;
+    const o = past(p, t, THUMB.upMs), dy = o[2] - p.y; if (dy < THUMB.upPx || (!right && p.y > top - 4)) return 0;
     const v = -quickest(p, t, 2, THUMB.upMs); return v >= THUMB.up && dy > Math.abs(p.x - o[1]) * 0.45 ? v : 0;
   }
 
@@ -70,9 +71,9 @@ export function createThumb() {
     /** Is the skater in the air? Told once a frame. */
     feel(inAir) { flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { air.zone = 'spent'; air = null; } } wasFlying = flying; },
     down(id, x, y, t) {
-      const p = { id, zone: y >= top ? 'deck' : 'zone', ox: x, oy: y, x, y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t }; touches.set(id, p);
+      const p = { id, zone: right || y >= top ? 'deck' : 'zone', ox: x, oy: y, x, y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t }; touches.set(id, p);
       if (flying) { p.zone = 'air'; p.again = true; air = p; return; }
-      if (p.zone === 'deck' && !deck) { deck = p; if (thrown && t - thrownAt < THUMB.againMs) p.keep = thrown; thrown = 0; p.oy = clamp(y, top + THUMB.rise * 0.55, H - THUMB.rise * 0.55); if (Math.abs(p.oy - y) < THUMB.rise * 0.16) p.oy = y; }
+      if (p.zone === 'deck' && !deck) { deck = p; if (thrown && t - thrownAt < THUMB.againMs) p.keep = thrown; thrown = 0; p.oy = right ? y : clamp(y, top + THUMB.rise * 0.55, H - THUMB.rise * 0.55); if (Math.abs(p.oy - y) < THUMB.rise * 0.16) p.oy = y; }
     },
     move(id, x, y, t) {
       const p = touches.get(id); if (!p) return;
@@ -92,7 +93,7 @@ export function createThumb() {
       if (p === deck) {
         thrown = slide; thrownAt = t; deck = null; slide = 0;
         const side = p.trail[0][1] < W * THUMB.edge ? -1 : p.trail[0][1] > W * (1 - THUMB.edge) ? 1 : 0;
-        if (side && t - p.t0 <= THUMB.tapMs && p.moved <= THUMB.tapPx) queue.push({ steer: side * 24, thr: 0, btn: B.GRAB }, { steer: 0, thr: 0, btn: 0 });
+        if (!right && side && t - p.t0 <= THUMB.tapMs && p.moved <= THUMB.tapPx) queue.push({ steer: side * 24, thr: 0, btn: B.GRAB }, { steer: 0, thr: 0, btn: 0 });
         for (const q of touches.values()) if (q.zone === 'deck') { deck = q; break; }
       } else if (p.zone === 'air') {
         const quick = p.again ? t - p.t0 <= THUMB.flickMs && Math.hypot(p.x - p.trail[0][1], p.y - p.trail[0][2]) > 26 : t - popAt <= THUMB.flickMs, f = quick ? (p.again ? flickFlip(p.x - p.ox, p.y - p.oy) || flickFlip(1, -1) : flickFlip(...hook(p, t))) : null;
@@ -117,6 +118,7 @@ export function createThumb() {
       if (deck.keep && deck.moved < 24 && t - deck.t0 < THUMB.keepMs) return { steer: deck.keep * 127, thr: 0, btn: 0 }; // still pulling round
       deck.keep = 0; let s = lean(deck); const y = depth(deck); last.x = s; last.y = y;
       if (slide) { const out = clamp(((deck.x - deck.ox) * slide / THUMB.reach - THUMB.stay) / (1 - THUMB.stay), 0, 1); s = slide * (out * 1.7 - 0.7); } // far out digs in, nearer the middle eases the drift back across the street
+      if (right) return { steer: slide ? Math.round(clamp(s, -1, 1) * 127) : 0, thr: !slide && y < 0 ? Math.round(-y * THUMB.low * 127) : 0, btn: slide ? B.SLIDE : 0 };
       return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round((y > 0 ? y * THUMB.low : y) * 127), btn: slide ? B.SLIDE : 0 };
     },
     /** For drawing: the thumb on the deck and what it is doing. */

@@ -25,7 +25,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   let toastTimer = 0, praiseTimer = 0, praising = false, learned = false, popped = false;
   const win = doc.defaultView;
   try { learned = win.localStorage.getItem(LEARNED) === '1'; popped = win.localStorage.getItem(POPPED) === '1'; } catch { /* blocked */ }
-  const oneThumb = () => !!doc.querySelector('.df-touch.thumb:not([hidden])');
+  const oneThumb = () => !!doc.querySelector('.df-touch:is(.thumb, .sticks):not([hidden])'), twoSticks = () => !!doc.querySelector('.df-touch.sticks:not([hidden])'); // both read gestures, so there are no buttons to name
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
     if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
@@ -38,7 +38,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
     const thumb = oneThumb(), off = (learned && (popped || !thumb)) || (doc.body.dataset.dfKind || 'skater') !== 'skater' || !!s.riding; // in a bus or the film car a drift costs you
     n.coach.hidden = off;
     if (off) return;
-    if (thumb) { set(n.coach, (s.speed || 0) < 3 ? 'Tap the left and right edge to push' : learned ? 'Swipe up to ollie. Flick to a side to flip the board' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : 'Swipe fast to a side to slide'); return; }
+    if (thumb) { set(n.coach, (s.speed || 0) < 3 ? (twoSticks() ? 'Tap Push to get going' : 'Tap the left and right edge to push') : learned ? 'Swipe up to ollie. Flick to a side to flip the board' : s.drift ? (s.drift.level >= 1 ? 'Back to the middle for a boost!' : 'Keep your thumb out there…') : twoSticks() ? 'Flick the right stick to a side to slide' : 'Swipe fast to a side to slide'); return; }
     set(n.coach, s.drift ? (s.drift.level >= 1 ? 'Let go for a boost!' : 'Keep steering…')
       : (s.speed || 0) < 4 ? `Push forward, then hold ${driftKey()} and steer` : `Hold ${driftKey()} and steer`);
   };

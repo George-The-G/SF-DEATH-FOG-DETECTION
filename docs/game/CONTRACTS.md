@@ -137,6 +137,7 @@ One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. N
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
 - **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 20% of the screen steers, and a touch up to 62% of the height counts as a flick. It never sends `thr` above 0.8, which crouches without pushing.
+- **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
 - **Stick and buttons** (`ui/touch.js`): cars and buses, and skaters who pick it under Pause or with `?controls=buttons`.
 - For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, and the sign of `steer` on that tick picks the foot.
 - The tick `JUMP` is let go sets the height of the ollie: how long it was held, or `thr` on that tick (a hard flick) plus the crouch, whichever is more.

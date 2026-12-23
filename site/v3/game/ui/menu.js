@@ -13,6 +13,11 @@ const THUMB_CONTROLS = [
   ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Lean one way, then swipe hard to the other. Lift off in mid-swing to go round, and touch again and hold for a 360'],
   ['Ollie', 'Swipe up. Crouch first to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
+const STICK_CONTROLS = [
+  ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there'], ['Check, 180', 'Wind the left stick one way, then throw both to the other. Let go in mid-swing to go round'],
+  ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Flip', 'Flick up and to a side, and let go'],
+];
+const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }; // by scheme; the stick and buttons are in the table with keys and gamepad
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -56,7 +61,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const goalList = (list) => `<ul class="df-goals">${list.map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '★' : '☆'} ${esc(g.text)}${g.fresh ? ' <em>New!</em>' : ''}</li>`).join('')}</ul>`;
   const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b>${m.blurb ? `<span>${esc(m.blurb)}</span>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
   const rows = (all) => all.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('');
-  const controlRows = () => (input?.schemes?.() && input.scheme() === 'thumb' ? rows(THUMB_CONTROLS) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows(TOUCH_CONTROLS[input.scheme()]) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
   const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll('button, summary')];

@@ -10,14 +10,14 @@ export function createTouch({ doc, root, state, onPause }) {
     '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>';
   root.appendChild(el);
   const zone = el.querySelector('.df-stickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild;
-  let pid = null, ox = 0, oy = 0;
+  let pid = null, ox = 0, oy = 0, lift = 1; // lift: how much of a push forward counts. With two sticks forward only crouches
   const capture = (t, id) => { try { t.setPointerCapture(id); } catch { /* synthetic events */ } };
 
   const move = (e) => {
     let dx = (e.clientX - ox) / RADIUS, dy = (e.clientY - oy) / RADIUS;
     const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     knob.style.transform = `translate(${dx * RADIUS * 0.7}px, ${dy * RADIUS * 0.7}px)`;
-    state.stick(Math.abs(dx) < DEAD ? 0 : dx, Math.abs(dy) < DEAD ? 0 : -dy);
+    state.stick(Math.abs(dx) < DEAD ? 0 : dx, Math.abs(dy) < DEAD ? 0 : dy < 0 ? -dy * lift : -dy);
   };
   const end = () => { pid = null; state.stick(0, 0); knob.style.transform = ''; stick.classList.remove('on'); stick.style.left = stick.style.top = stick.style.bottom = ''; };
   zone.addEventListener('pointerdown', (e) => {
@@ -55,6 +55,6 @@ export function createTouch({ doc, root, state, onPause }) {
     const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['trick', 'grab'] : ['horn'];
     for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = k === 'car' && id === 'jump' ? 'Hop' : label; }
   };
-  /* thumb: only pause and respawn stay, the one-thumb controls do the rest */
-  return { el, show(v, k, thumb = false) { setKind(k); el.classList.toggle('thumb', thumb); el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  /* scheme: 'buttons'; 'sticks', which keeps the stick and hides the buttons; or 'thumb', which hides both. Pause and respawn always stay */
+  return { el, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }

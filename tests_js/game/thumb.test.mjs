@@ -5,8 +5,8 @@ import { TUNE } from '../../site/v3/game/sim/rider.js';
 
 const W = 390, H = 844, TOP = 675, TICK = 1000 / 60;
 /* a thumb with a clock: go() moves it in straight lines at 120 touches a second and collects what each tick sends */
-function hand() {
-  const c = createThumb(); c.size(W, H, TOP); let t = 1000, x = 0, y = 0, due = 0; const sent = [];
+function hand(opts) {
+  const c = createThumb(opts); c.size(W, H, TOP); let t = 1000, x = 0, y = 0, due = 0; const sent = [];
   const run = (ms, f) => { const n = Math.max(1, Math.round(ms / (TICK / 2))); for (let i = 1; i <= n; i++) { t += TICK / 2; f(i / n); due += 0.5; while (due >= 1) { due--; sent.push(c.read(t)); } } };
   return { c, sent, down(a, b, id = 1) { x = a; y = b; c.down(id, x, y, t); }, go(a, b, ms, id = 1) { const x0 = x, y0 = y; run(ms, (k) => { x = x0 + (a - x0) * k; y = y0 + (b - y0) * k; c.move(id, x, y, t); }); },
     wait(ms) { run(ms, () => {}); }, up(id = 1) { c.up(id, t); }, last: () => sent[sent.length - 1], clear() { sent.length = 0; } };
@@ -69,4 +69,13 @@ test('lifting out of a slide and touching again keeps pulling the same way, unti
   const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.up(); h.wait(100); h.down(260, 760, 2); h.wait(200); assert.equal(h.last().steer, 127); assert.equal(h.last().btn, 0);
   h.go(220, 760, 200, 2); assert.ok(h.last().steer < 0);
   const late = hand(); late.down(160, 760); late.go(260, 760, 90); late.up(); late.wait(600); late.down(260, 760, 2); late.wait(100); assert.equal(late.last().steer, 0);
+});
+
+test('the right one of two sticks: down crouches, sideways slides, a flick up pops anywhere, and it never steers or pushes', () => {
+  const right = () => hand({ right: true });
+  const c = right(); c.down(330, 700); c.go(330, 760, 200); assert.ok(c.last().thr > 90 && c.last().thr / 127 < TUNE.kickThr); assert.equal(c.last().steer, 0);
+  c.go(330, 620, 110); assert.equal(any(c, 1), 1);
+  const s = right(); s.down(330, 720); s.go(270, 720, 70); s.wait(50); assert.equal(s.last().btn, 4); assert.ok(s.last().steer < -40);
+  const slow = right(); slow.down(330, 720); slow.go(270, 720, 600); assert.deepEqual(slow.last(), { steer: 0, thr: 0, btn: 0 });
+  const tap = right(); tap.down(370, 770); tap.wait(60); tap.up(); tap.wait(60); assert.equal(any(tap, 16), 0);
 });
