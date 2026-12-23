@@ -101,7 +101,7 @@ test('coming into a slide the body rises and the eyes stay on the road', () => {
 });
 
 test('style from the physics wins, and without it a held low slide sinks to a hand on the road', () => {
-  assert.equal(slideStyle(body({ style: 1, holdT: 10 })).squat, 1); assert.equal(slideStyle(body({ style: 2 })).glove, 1); assert.equal(slideStyle(body({ style: 0 })).stand, 1);
+  assert.equal(slideStyle(body({ style: 1, holdT: 10 })).squat, 1); assert.equal(slideStyle(body({ style: 2 })).glove, 1); assert.equal(slideStyle(body({ style: 0 })).stand, 1); const part = slideStyle(body({ style: 2, down: 0.4, holdT: 10 })); assert.ok(Math.abs(part.glove - 0.4) < 1e-9 && Math.abs(part.squat - 0.6) < 1e-9, 'the hand on its way');
   assert.ok(slideStyle(body({ holdT: 10 })).stand > 0.9); assert.ok(slideStyle(body({ holdT: 100 })).glove > 0.9); assert.ok(slideStyle(body({ holdT: 100, thrown: 8 })).stand > 0.9);
 });
 

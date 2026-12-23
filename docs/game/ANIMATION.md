@@ -55,6 +55,7 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | `turned` changing, `more` false | The crouch that catches a spin, for a third of a second. With `more` true it goes round again and stays tall |
 | the same, lower still (`low` past about 0.5) | Both hands out in front of the knees, near the road, ready to catch a slip |
 | `dab` 0 to 1 | Balance lost: the inside hand is on the road within about 0.15 s and the body drops into glove-down |
+| `down` 0 to 1 (optional) | How far the hand is on its way down in a slide: blends squat into glove-down. Without it `style` decides |
 | `sh` against `slide` | The twist at the waist. Hips turn a third as much |
 | `shV` | Arms flung out, trailing the turn |
 | a spin slowing fast | Shoulders brake against it |

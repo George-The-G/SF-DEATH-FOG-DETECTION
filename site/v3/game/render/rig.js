@@ -96,7 +96,7 @@ export function sideOf(p) { const s = p.slide || 0; return Math.abs(s) < 0.02 ? 
 const mixed = { stand: 1, squat: 0, grab: 0, glove: 0 };
 export function slideStyle(p) {
   const held = p.holdT ?? 90, low = p.low || 0; let squat, glove;
-  if (p.style != null) { glove = clamp(p.style - 1, 0, 1); squat = clamp(1 - Math.abs(p.style - 1), 0, 1); } else {
+  if (p.style != null) { glove = clamp(p.style - 1, 0, 1); squat = clamp(1 - Math.abs(p.style - 1), 0, 1); if (p.down != null) { const low = Math.max(squat, glove); glove = clamp(p.down, 0, 1); squat = low * (1 - glove); } } else { // s.down: how far the hand is on its way, for a blend instead of a step
     const thrown = p.turned || p.thrown > 4.5 || p.peak > 1.05;
     squat = ease(0.25, 0.7, low); glove = thrown ? 0 : (1 - squat) * (1 - ease(0, 0.4, -low)) * ease(20, 65, held);
   }
