@@ -126,6 +126,16 @@ test('a drifting car throws smoke and sparks that die away', { skip }, () => {
   assert.equal(poseName(body({ speed: 8, slide: -1 }), 8), 'slide');
 });
 
+test('a sliding skater raises far less smoke than a drifting car, but some', { skip }, () => {
+  const smoke = (draw, p) => { // how much of the picture it can cover: the summed area of the puffs, averaged over a second
+    const ents = createEntities({ THREE, scene: new THREE.Scene() }), mesh = ents.group.children.find((m) => m.isInstancedMesh && m.material.opacity === 0.17), at = new THREE.Matrix4(); let sum = 0;
+    for (let i = 0; i < 120; i++) { ents.begin(); ents[draw](p); ents.end(1 / 60); if (i >= 60) for (let k = 0; k < mesh.count; k++) { mesh.getMatrixAt(k, at); sum += at.elements[0] ** 2 / 60; } }
+    return sum;
+  };
+  const p = { id: 1, x: 0, y: 0, z: 0, h: 0, yaw: 0.8, slide: 0.8, speed: 12 }, car = smoke('vehicle', { ...p, kind: KIND.CAR }), skater = smoke('skater', body(p));
+  assert.ok(skater > 0.05 && skater < car * 0.06, `${skater} against ${car}`);
+});
+
 test('a driven body names its kind with a string, and only the used buffer part is sent', { skip }, () => {
   const scene = new THREE.Scene(), ents = createEntities({ THREE, scene });
   const drawn = (kind) => {

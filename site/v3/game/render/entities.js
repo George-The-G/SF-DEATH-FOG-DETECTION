@@ -163,24 +163,25 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
   }
   const BOARD_WHEELS = [[0.3, 0], [-0.3, 0]], carWheels = V.map((v) => [[-v.k.len * 0.38, v.k.width * 0.55], [-v.k.len * 0.38, -v.k.width * 0.55]]);
-  const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
+  const TYRES = { rate: 1, size: 1, life: 0.75 }, WHEELS = { rate: 0.22, size: 0.45, life: 0.4 }; // smoke off a car or bus, and the little a skateboard's wheels raise (George, 2026-12-23)
+  const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, size: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
   let next = 0, seq = 0;
   const jitter = () => { const x = Math.sin(++seq * 91.17) * 43758.5453; return x - Math.floor(x) - 0.5; }; // cheap scatter, drawing only
-  function emit(x, y, z, vx, vy, vz, life, spark, hex) {
+  function emit(x, y, z, vx, vy, vz, life, spark, hex, size = 1) {
     const o = pool[next]; next = (next + 1) % PUFFS;
-    o.t = 0; o.life = life; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.spark = spark; o.hex = hex;
+    o.t = 0; o.life = life; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.spark = spark; o.hex = hex; o.size = size;
   }
-  /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels */
-  function drift(p, tail, width) {
+  /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels; smoke = TYRES or WHEELS */
+  function drift(p, tail, width, smoke) {
     const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
     if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
     const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.12;
     const at = (side, hex, spark, life, up) => {
       const x = p.x - c * tail - sn * side, z = p.z - sn * tail + c * side;
-      emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex);
+      emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, 0.75, 0.9);
+    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, smoke.life, 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }
@@ -190,7 +191,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       o.t += dtLast; if (o.t >= o.life) continue;
       o.x += o.vx * dtLast; o.y += o.vy * dtLast; o.z += o.vz * dtLast;
       if (o.spark) o.vy -= 9 * dtLast;
-      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : (0.35 + 1.3 * u01) * (u01 > 0.7 ? (1 - u01) / 0.3 : 1); // swells, then thins out
+      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : o.size * (0.35 + 1.3 * u01) * (u01 > 0.7 ? (1 - u01) / 0.3 : 1); // swells, then thins out
       local.compose(pos.set(o.x, o.y, o.z), q.identity(), scl.setScalar(size));
       push(o.spark ? fx.spark : fx.smoke, null, local, o.hex);
     }
@@ -311,7 +312,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
     local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
     push(shadows, null, local, 0xffffff);
-    drift(p, 0.3, 0.26);
+    drift(p, 0.3, 0.26, WHEELS);
     mark(id, p, facing, BOARD_WHEELS, 0.07);
   }
 
@@ -373,7 +374,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     push(shadows, root, local, 0xffffff);
     local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
     push(beams, root, local, 0x8a7a52);
-    drift(p, k.len * 0.4, k.width);
+    drift(p, k.len * 0.4, k.width, TYRES);
     if (p.slide) mark(`v${p.id ?? nV}`, p, facing, carWheels[kind], 0.16);
   }
 
