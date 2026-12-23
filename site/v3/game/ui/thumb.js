@@ -103,7 +103,7 @@ export function createThumb({ right = false } = {}) {
   }
   /* a touch that comes to rest on the deck steers, wherever it began */
   function settle(p, y) {
-    p.zone = 'deck'; if (deck) return; deck = p; tuck = false; slide = 0; p.ox = p.x; p.oy = right ? y : Math.min(y, H - 2 - THUMB.room);
+    p.zone = 'deck'; if (deck) return; deck = p; tuck = false; slide = 0; p.ox = p.x; p.oy = y;
   }
 
   /* where the weight goes in a slide: 0 standing, thumb back; 1 squatting; 2 thumb forward, leaned in on a hand */
@@ -131,6 +131,7 @@ export function createThumb({ right = false } = {}) {
       if (Math.abs(p.x - p.ox) > R) p.ox = p.x - sgn(p.x - p.ox) * R;
       p.trail[p.trail.length - 1][3] = lean(p); // how far over it was, for a turn carried into the air
       if (!right && p.y - p.oy > RISE) p.oy = p.y - RISE;
+      if (!right && p.oy > H - 2 - THUMB.room) p.oy = Math.min(p.oy, Math.max(p.y, H - 2 - THUMB.room)); // begun at the very foot of the screen: come up a little and there is room behind to go back to
       const v = quickest(p, t, 1, THUMB.swipeMs), s = (p.x - p.ox) / R;
       if (Math.abs(v) >= THUMB.swipe && -quickest(p, t, 2, THUMB.swipeMs) < Math.abs(v) && sgn(v) === sgn(s) && Math.abs(s) >= THUMB.swipeOut) { if (slide !== sgn(s)) { far = 0; tuck = false; went = last.x; slide = sgn(s); pace = Math.abs(v) / R; } else if (pace) pace = Math.max(pace, Math.abs(v) / R); } // the slide lets go of the tuck
       if (p.keep && (p.x - p.ox) * p.keep < -THUMB.hangPx) { p.hang = p.keep; p.keep = 0; p.cx = p.x; }

@@ -109,6 +109,7 @@ test('forward is low and back is tall all through a slide, and it never ends the
   const low = hand(); low.down(160, 740); low.go(160, 684, 200); low.wait(100); low.go(260, 684, 90); low.wait(150); assert.equal(low.last().thr, 102, 'a tuck goes straight into a hand down');
   const far = hand(); far.down(195, 740); far.go(195, 420, 500); far.wait(50); assert.equal(far.last().thr, 102); far.go(195, 500, 150); far.wait(50); assert.equal(far.last().thr, 102, 'easing back from far over the line is still forward');
   const roll = hand(); roll.down(195, 700); roll.go(195, 500, 400); roll.go(195, 640, 300); roll.wait(900); assert.ok(roll.sent.every((i) => i.thr >= 0), 'and never the air brake while rolling'); roll.go(195, 760, 200); roll.wait(50); assert.ok(roll.last().thr < -100, 'behind where it came down is'); roll.go(195, 720, 100); roll.wait(50); assert.ok(roll.last().thr > -90, 'and easing off it is felt at once');
+  for (const y of [830, 836, 840]) { const f = hand(); f.down(160, y); f.wait(200); f.go(190, y, 200); f.wait(50); assert.ok(f.last().thr >= 0, `no brake for touching down at ${y}`); f.go(190, 815, 150); f.go(190, 843, 150); f.wait(50); assert.ok(f.last().thr < -100, `and a way back from ${y}`); }
   const edge = hand(); edge.down(160, 835); edge.wait(50); assert.ok(Math.abs(edge.last().thr) < 90); const near = hand(); near.down(160, 815); near.go(160, 842, 150); near.wait(50); assert.ok(near.last().thr < -100, 'at the foot of the screen there is still room to go right back');
 });
 

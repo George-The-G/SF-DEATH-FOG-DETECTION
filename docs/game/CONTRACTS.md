@@ -167,7 +167,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
-| `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion |
+| `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
 | `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
 | `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
 | `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |

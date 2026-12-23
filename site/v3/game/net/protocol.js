@@ -2,7 +2,7 @@
    finished runs are binary. Shared by the browser and the relay, so no DOM and no Node here. */
 import { NET } from '../core/const.js';
 
-export const PROTO = 1;
+export const PROTO = 2;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; a bare 24-byte message is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const MAX_NAME = 16, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
