@@ -26,6 +26,8 @@ import { spotRoute } from './modes/roam.js';
 import { busNumber } from './world/activities.js';
 import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
 import { createGateView } from './render/gates.js';
+import { createCrowd, CROWD } from './npc/crowd.js';
+import { createCrowdView } from './render/crowd.js';
 import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
 import { createLeadHud, leadWords } from './ui/lead.js';
@@ -100,6 +102,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let city1 = null; // the running city of a single player in the open world
   let away = 0, game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
   let pals = []; // the pack of the run that just ended
+  const crowdSize = setup.crowd ?? CROWD[quality] ?? CROWD.med, crowdView = createCrowdView({ entities }); // skaters on the streets around you
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
@@ -135,7 +138,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
      using = the running city of the game now on, null when it made its own */
   let using = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
   const shared = own(createSwitch({ storage: () => win.localStorage, always: !!setup.online,
-    dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
+    dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', crowd: crowdSize, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
       onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } }), 'rest');
   if (setup.online && !host) { say('Joining the others'); await shared.open(); }
@@ -159,7 +162,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     end(); if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street };
     if (using) game = using.start({ mode: m, route });
     else if (open || c.street) { // one city that carries on from game to game
-      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now() }); }
+      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd: crowdSize }); }
       game = city1.start({ mode: m, route });
     } else {
       city1 = null;
@@ -167,6 +170,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: setup.tod ?? 1290 });
       const parts = { world, graph: data.graph, session, net: createLoopback() };
       parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
+      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize });
       parts.createBody = F.createBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }
@@ -265,7 +269,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const riding = !!g.ride; if (riding) s.kind = 'bus'; else if (s.kind === 'skater') { s.color = street.me.color; s.deck = street.me.deck; } // aboard a bus the traffic view draws, not a skater
       if (!riding && !(s.safeT > 0 && s.speed > 0.5 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
       drawPals(dt, s); mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
-      const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
+      const { npc, net, crowd: others } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
+      if (others) crowdView.draw(others, s, a10, dt);
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });

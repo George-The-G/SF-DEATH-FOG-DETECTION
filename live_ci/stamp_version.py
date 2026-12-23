@@ -4,8 +4,10 @@ The viewer's files are served from plain addresses, so a phone or browser can ke
 game data file a ?v=<hash of all of them> address: the hash changes exactly when one of them changes, so a change reaches everyone whole with the next deploy, and nothing is
 downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html and the scripts of the viewer, city/ and game/: relative .js paths,
 .css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
+Also writes version.json ({version, commit, changed}), which the "(i)" pop-up shows; the commit comes from $DEATHFOG_COMMIT as "<hash> <ISO date>".
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
 import hashlib
+import json
 import os
 import re
 import sys
@@ -57,6 +59,9 @@ def stamp(root="site/v3"):
         if text != old:
             with open(path, "wb") as f:      # bytes: keep LF
                 f.write(text.encode("utf-8"))
+    commit, _, changed = os.environ.get("DEATHFOG_COMMIT", "").strip().partition(" ")
+    with open(os.path.join(root, "version.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"version": v, "commit": commit[:10], "changed": changed}, f)
     return v
 
 

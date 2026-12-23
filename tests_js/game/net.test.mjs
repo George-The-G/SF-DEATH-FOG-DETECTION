@@ -104,7 +104,8 @@ test('online, going from the open world into a run and back leaves the city the 
 test('one player blocks a junction, the other rides through, and both are paid', async () => {
   const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(6); await hold(L, a);
   assert.ok(people(b).some((p) => p.who === a.online.net.player && p.node === NODE), 'Bo sees her there'); b.drive = () => PUSH;
-  for (const [dx, dz, h] of [[-25, 2, 0], [25, -2, Math.PI], [-2, -25, Math.PI / 2], [2, 25, -Math.PI / 2]]) { b.game.mode.body.place(X + dx, Z + dz, h, 12); await L.run(5); if (b.of(EV.PASS_SCORE).length) break; } // whichever arm has room beside the queue
+  const arms = [[-25, 2, 0], [25, -2, Math.PI], [-2, -25, Math.PI / 2], [2, 25, -Math.PI / 2]];
+  for (const [dx, dz, h] of [...arms, ...arms, ...arms]) { b.game.mode.body.place(X + dx, Z + dz, h, 12); await L.run(5); if (b.of(EV.PASS_SCORE).length) break; } // whichever arm has room beside the queue, which moves on
  
   const got = a.of(EV.BLOCK_SCORE), pass = b.of(EV.PASS_SCORE); assert.equal(got.length, 1); assert.ok(got[0].a >= 500); assert.equal(pass.length, 1); assert.equal(c.of(EV.BLOCK_SCORE).length + c.of(EV.PASS_SCORE).length, 0);
   assert.equal(c.game.parts.net.peers(c.game.tick, []).length, 2); await same(L, [a, b, c]);

@@ -7,6 +7,7 @@ import { makeSession, mismatch } from '../core/session.js';
 import { createInputLog, cleanInput } from '../core/inputlog.js';
 import { createClient, webSocketOpener } from './client.js';
 import { createCityClock, cityHash } from './sync.js';
+import { createCrowd } from '../npc/crowd.js';
 import { readState, packInputs, cleanName, MAX_RUN_TICKS } from './protocol.js';
 
 const FAR = 2 * TICK_HZ;            // further than this from where we should be: fetch the city instead of hurrying
@@ -21,7 +22,7 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
 /** Connect and get ready to play. Rejects if the relay cannot be reached or runs another map, and the game then stays single player.
     F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data) with its wetness set.
     onToast(text) is for the HUD; onReset() means the relay began a new session, so start the mode again. */
-export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, timeoutMs = 8000 }) {
+export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, timeoutMs = 8000, crowd = 0 }) {
   let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1;
   const canInflate = typeof DecompressionStream === 'function';
   const net = createClient({ open, now, later, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
@@ -38,6 +39,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
     sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
     parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
+    if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd }); // everyone meets their own: it is no part of what is shared
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
   }
   function ask() { if (loading || now() - askedAt < ASK_AGAIN) return; askedAt = now(); net.askSnapshot(); }

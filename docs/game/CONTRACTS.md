@@ -268,6 +268,15 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 - `near(x, z, r, out)` gives indices for `view`, lowest first, hidden ones left out.
 - A skater calls `traffic.occupy(1e6 + i, node)` shortly before each junction and `vacate` after it.
 
+### Skaters on every other street (`npc/crowd.js`)
+
+- `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
+- They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door; elsewhere they rest on the kerb.
+- **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
+- `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
+- `view(i, alpha, out)` is a `body.s` as in `npc.view`, with looks and `move`, `act`, `rise` (docs/game/ANIMATION.md, "On foot"). `near(x, z, r, out)` works as in `npc`.
+- `render/crowd.js` draws them, nearest first within 210 m, and draws fewer while pictures come slowly. That never changes the simulation.
+
 ## 8. Blocking rule
 
 - **Starts by itself** when a player skater is inside a junction, has been under 0.3 m/s for 0.3 s, and a car on one of its arms is within 40 m or 4 s.

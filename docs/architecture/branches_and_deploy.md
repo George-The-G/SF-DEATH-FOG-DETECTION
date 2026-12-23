@@ -50,10 +50,10 @@ In GitHub **Settings > Secrets and variables > Actions > Variables**:
 
 ## 4. Releasing and Rolling Back the Game
 
-The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/project-thread-3tee9c`. It goes live when that branch is merged into `v3-dev` with a pull request, and only then: the next `collect` run copies `v3-dev` to the site.
+The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/project-thread-3tee9c` and goes live when that branch is merged into `v3-dev`. How to publish, check and undo: [`../runbooks/RELEASE.md`](../runbooks/RELEASE.md).
 
-- **Check a release first:** copy `site/v3` somewhere, run `python3 live_ci/stamp_version.py <copy>`, serve it, and open it. The stamp gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases. The private test pages are not stamped.
-- **Roll back:** open the merged release pull request on GitHub, press **Revert**, and merge the pull request that this makes into `v3-dev`. Nothing else has to change. `main`, `data` and `live-archive` stay as they are, and the weather data keeps updating.
-- **How long either takes:** up to about 20 minutes until the next run, 4 to 7 minutes for the run itself, then up to 10 minutes until browsers ask for the page again (GitHub Pages sends `max-age=600`). Starting **Actions > collect > Run workflow** by hand skips the first wait.
-- **See the map without the game, without a deploy:** open `/v3/?street=0`. This only affects that one visit.
+- `.github/workflows/release.yml` lives on `v3-dev`, not `main`. It tests pull requests, and after a merge into `v3-dev` it starts `collect` and checks the live page. It never merges anything.
+- `live_ci/stamp_version.py` gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases, and writes `version.json`, which the (i) pop-up shows.
+- `main`, `data` and `live-archive` are not touched by a release or an undo, and the weather data keeps updating.
+- GitHub Pages sends `max-age=600`, so a phone can show the old page for up to 10 minutes after a deploy.
 - Online play is off on the live site: the weather app never passes a relay address, and GitHub Pages has no relay to answer `game.html?online=1`.

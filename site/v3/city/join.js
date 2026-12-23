@@ -7,6 +7,7 @@ import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
 import { createAbove } from './above.js';
+import { CROWD } from '../game/npc/crowd.js';
 import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
 import { createTrips, poseOf } from './arrive.js';
 import { createOneWorld } from './oneworld.js';
@@ -62,7 +63,7 @@ export async function createCityView(host, { show = true } = {}) {
 /* the city that moves, and the way down into it */
 async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0 });
+  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
   const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
@@ -181,7 +182,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     update(ts, focus) {
       const above1 = state === 'above', dist = camera.position.distanceTo(above1 ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
       if (!above1 || (on() && (dist < NEAR_BY || ts - last > 95))) { // from high up the city moves in ten steps a second
-        const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt); const crew = above1 ? host.crew() : null; if (crew) for (const o of crew) o.y = groundAt(o.x, o.z);
+        const dt = last ? Math.min(0.25, (ts - last) / 1000) : 0; last = ts; city.advance(dt, focus); const crew = above1 ? host.crew() : null; if (crew) for (const o of crew) o.y = groundAt(o.x, o.z);
         above.update(focus, dist, dt, state === 'going' ? [focus.body] : crew);
       }
       refine(focus); if (above1 && on()) guide.update(dist);

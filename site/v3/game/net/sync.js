@@ -20,7 +20,7 @@ export function createCityClock(parts, drain) {
     save: () => ({ tick: c.tick, due: c.due.map((e) => ({ ...e })), traffic: traffic.save(), npc: npc.save() }),
     load(o) { c.tick = o.tick; c.due = (o.due || []).map((e) => ({ ...e })); traffic.load(o.traffic); npc.load(o.npc); },
     /// Put a game that shares these parts at this moment of the city. Its player keeps riding from where they are.
-    enter(game) { game.load({ tick: c.tick, due: c.due, net: null, traffic: traffic.save(), npc: npc.save(), mode: game.mode.save() }); },
+    enter(game) { game.load({ tick: c.tick, due: c.due, net: null, traffic: traffic.save(), npc: npc.save(), mode: game.mode.save(), ...(parts.crowd ? { crowd: parts.crowd.save() } : {}) }); },
     /// Take over again from a game that has been moving the city.
     leave(game) { c.tick = game.tick; c.due = game.save().due; },
   };
