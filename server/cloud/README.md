@@ -48,4 +48,4 @@ Looked up on 2026-12-23 in Cloudflare's [pricing](https://developers.cloudflare.
 
 2026-12-23, in Cloudflare's own runtime on a cloud container (`wrangler dev`), not on Cloudflare. 20 scripted players on hill runs at Low traffic: the session held 65 MB after a clean-up and 100 MB at most in between. The checker held 72 MB, at most 99. Both together used about a tenth of one core. All 13 finished runs were confirmed. The local runtime does not enforce the 128 MB limit, so the first test on Cloudflare must watch it.
 
-A Worker cannot see how much waits on a slow connection. Instead, whoever has been silent for 3 seconds gets no poses until they speak again.
+A Worker cannot see how much waits on a slow connection. Instead, whoever has been silent for 3 seconds gets no poses until they speak again. One connection may send 15 messages a second on average and about 600 kB at once; past that it is dropped.

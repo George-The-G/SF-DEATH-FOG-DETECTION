@@ -22,7 +22,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   const say = (o) => { if (link && up) link.send(JSON.stringify(o)); };
   function dial() {
     if (closed) return; let mine = null;
-    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, Math.min(10000, 500 * 2 ** tries++)); };
+    const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, Math.min(60000, 500 * 2 ** tries++)); };
     mine = link = { send() {}, close() {} };
     const real = open({
       open() { if (link !== mine) return; mine.sentAt = now(); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },

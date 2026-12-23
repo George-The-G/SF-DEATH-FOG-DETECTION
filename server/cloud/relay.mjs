@@ -7,7 +7,8 @@ import { cityFrom } from './parts.mjs';
 
 const ROUND_MS = 50, HELLO_MS = 5000, MAX_PENDING = 32;
 const QUIET_MS = 3000;              // a Worker cannot see how much waits on a socket, so whoever has been silent this long gets no poses until they speak
-const TALK = 40, TALK_BURST = 400;  // messages a second: a phone sends about 11. One faulty page must not use up the day's allowance
+const TALK = 15, TALK_BURST = 300;  // messages a second: a phone sends about 11. One faulty page must not use up the day's allowance
+const WEIGHT = 2048, MAX_TEXT = 4096; // bytes that count as one more message, so nobody can send more than 600 kB at once; only finished runs are large, and they are binary
 
 export class Room extends DurableObject {
   room = null; loading = null; timer = null; pending = 0; busy = 0;
@@ -39,8 +40,8 @@ export class Room extends DurableObject {
     const end = () => { if (over) return; over = true; settle(); room.drop(me); try { ws.close(1000); } catch { /* already gone */ } };
     const conn = { send(m) { if (!over && ws.readyState === WebSocket.OPEN) ws.send(m); }, waiting: () => (performance.now() - heardAt > QUIET_MS ? LIMIT.clogged + 1 : 0), close: () => setTimeout(end) }; // later, so that room.mjs is done with this player first
     ws.addEventListener('message', ({ data }) => {
-      if (over) return; const t = performance.now(), size = typeof data === 'string' ? data.length : data.byteLength; talk = Math.min(TALK_BURST, talk + (t - heardAt) * TALK / 1000) - 1; heardAt = t;
-      try { if (talk < 0 || size > MAX_MESSAGE) throw new Error('too much'); me = room.message(conn, me, typeof data === 'string' ? data : new Uint8Array(data)); if (me) { settle(); this.wake(); } } catch (e) { console.log(`dropped a connection: ${e.message}`); end(); }
+      if (over) return; const t = performance.now(), text = typeof data === 'string', size = text ? data.length : data.byteLength; talk = Math.min(TALK_BURST, talk + (t - heardAt) * TALK / 1000) - 1 - size / WEIGHT; heardAt = t;
+      try { if (talk < 0 || size > (text ? MAX_TEXT : MAX_MESSAGE)) throw new Error('too much'); me = room.message(conn, me, text ? data : new Uint8Array(data)); if (me) { settle(); this.wake(); } } catch (e) { console.log(`dropped a connection: ${e.message}`); end(); }
     });
     ws.addEventListener('close', end); ws.addEventListener('error', end);
   }

@@ -2,9 +2,10 @@
    app.js then lets the player ride on in the other city. No DOM. */
 const KEY = 'deathfog.online';
 
-/** dial() -> Promise of what online.js join() gives. always: on whatever was remembered, for an address with ?online=. onChange(error) after every change. */
-export function createSwitch({ dial, storage = null, always = false, onChange = () => {} }) {
-  let kept = null; try { kept = storage && storage.getItem(KEY); } catch { /* blocked */ }
+/** dial() -> Promise of what online.js join() gives. always: on whatever was remembered, for an address with ?online=. onChange(error) after every change.
+    storage() -> localStorage; a function because only asking for it already throws where it is blocked. */
+export function createSwitch({ dial, storage = () => null, always = false, onChange = () => {} }) {
+  let kept = null; try { kept = storage()?.getItem(KEY); } catch { /* blocked */ }
   let wanted = always || kept === '1', session = null, state = 'off', turn = 0; // turn: an answer to an older call is dropped
   const api = {
     get session() { return session; }, get state() { return state; }, get wanted() { return wanted; },
@@ -17,7 +18,7 @@ export function createSwitch({ dial, storage = null, always = false, onChange = 
     },
     /// Leave, but come back at the next open(): out of the street, or a hidden page.
     rest() { turn++; const s = session; session = null; state = 'off'; if (s) s.leave(); onChange(); },
-    toggle() { wanted = !(wanted && state !== 'failed'); try { if (storage) storage.setItem(KEY, wanted ? '1' : '0'); } catch { /* private mode */ } if (wanted) api.open(); else api.rest(); },
+    toggle() { wanted = !(wanted && state !== 'failed'); try { storage()?.setItem(KEY, wanted ? '1' : '0'); } catch { /* private mode */ } if (wanted) api.open(); else api.rest(); },
     label() {
       if (state !== 'on') return { off: 'off', joining: 'joining', failed: 'no answer' }[state];
       const n = session.net.names.size; return !session.net.up ? 'joining' : n ? `on, ${n + 1} here` : 'on, just you';

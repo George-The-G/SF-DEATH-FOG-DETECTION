@@ -224,7 +224,8 @@ test('a player with nobody near sends fewer poses, and all of them when someone 
 test('the Online switch is off at first, is remembered, and keeps one session at a time', async () => {
   const kept = {}, storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, made = []; let bad = false, wait = [];
   const dial = () => new Promise((ok, no) => { wait.push(() => { if (bad) no(new Error('no answer')); else { const s = { left: 0, net: { up: true, names: new Map() }, leave() { this.left++; } }; made.push(s); ok(s); } }); });
-  const settle = async () => { for (const f of wait) f(); wait = []; await breathe(); }, make = () => createSwitch({ dial, storage }), a = make();
+  const settle = async () => { for (const f of wait) f(); wait = []; await breathe(); }, make = () => createSwitch({ dial, storage: () => storage }), a = make();
+  const blocked = createSwitch({ dial, storage: () => { throw new Error('blocked'); } }); assert.equal(blocked.wanted, false); blocked.toggle(); assert.equal(blocked.wanted, true, 'blocked storage only means that it is not remembered'); blocked.rest(); wait = [];
   await a.open(); assert.equal(wait.length, 0, 'nothing is dialled until the player asks'); assert.equal(a.label(), 'off');
   a.toggle(); assert.equal(a.label(), 'joining'); a.open(); assert.equal(wait.length, 1); await settle(); assert.equal(a.session, made[0]); made[0].net.names.set(2, 'Bo'); assert.equal(a.label(), 'on, 2 here');
   a.rest(); assert.equal(made[0].left, 1); assert.equal(a.session, null); a.open(); a.toggle(); await settle(); assert.equal(made[1].left, 1, 'an answer that came too late is let go'); assert.equal(a.session, null); assert.equal(make().wanted, false);

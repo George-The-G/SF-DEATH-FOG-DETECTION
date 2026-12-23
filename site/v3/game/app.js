@@ -132,7 +132,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* online play: the other skaters are in a city of the relay's, so coming and going online moves you to another running city, on the spot and in mid-ride.
      using = the running city of the game now on, null when it made its own */
   let using = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
-  const crowd = own(createSwitch({ storage: win.localStorage, always: !!setup.online,
+  const crowd = own(createSwitch({ storage: () => win.localStorage, always: !!setup.online,
     dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!crowd.session || using !== crowd.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
       onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (crowd.state === 'on') hud.toast(`Online: ${crowd.label().slice(4)}`, 'good'); } }), 'rest');
