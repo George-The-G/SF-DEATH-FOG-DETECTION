@@ -139,7 +139,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let using = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
   const shared = own(createSwitch({ storage: () => win.localStorage, always: !!setup.online,
     dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', crowd: crowdSize, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
-      onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
+      onOld: () => shared.old(), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } }), 'rest');
   if (setup.online && !host) { say('Joining the others'); await shared.open(); }
   const cityNow = () => shared.session || host;

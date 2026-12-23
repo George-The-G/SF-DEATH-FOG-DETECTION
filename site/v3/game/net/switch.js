@@ -11,16 +11,18 @@ export function createSwitch({ dial, storage = () => null, always = false, onCha
     get session() { return session; }, get state() { return state; }, get wanted() { return wanted; },
     /// Join if the player wants to. Resolves when that has worked or failed.
     async open() {
-      if (!wanted || session || state === 'joining') return;
+      if (!wanted || session || state === 'joining' || state === 'old') return;
       const mine = ++turn; state = 'joining'; onChange(); let got = null, error = null; try { got = await dial(); } catch (e) { error = e; }
       if (mine !== turn) { if (got) got.leave(); return; }
-      session = got; state = got ? 'on' : 'failed'; onChange(error);
+      session = got; state = got ? 'on' : error && error.old ? 'old' : 'failed'; onChange(error);
     },
+    /// The server was updated and this page was not: only a reload helps.
+    old() { turn++; const s = session; session = null; state = 'old'; if (s) s.leave(); onChange(); },
     /// Leave, but come back at the next open(): out of the street, or a hidden page.
-    rest() { turn++; const s = session; session = null; state = 'off'; if (s) s.leave(); onChange(); },
+    rest() { turn++; const s = session; session = null; if (state !== 'old') state = 'off'; if (s) s.leave(); onChange(); },
     toggle() { wanted = !(wanted && state !== 'failed'); try { storage()?.setItem(KEY, wanted ? '1' : '0'); } catch { /* private mode */ } if (wanted) api.open(); else api.rest(); },
     label() {
-      if (state !== 'on') return { off: 'off', joining: 'joining', failed: 'no answer' }[state];
+      if (state !== 'on') return { off: 'off', joining: 'joining', failed: 'no answer', old: 'reload the page' }[state];
       const n = session.net.names.size; return !session.net.up ? 'joining' : n ? `on, ${n + 1} here` : 'on, just you';
     },
   };

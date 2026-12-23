@@ -11,6 +11,7 @@ import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { RELAY_DELAY, PROTO, FRAME, POSE_BYTES, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
 import { makeParts } from './city.mjs';
 
+const OTHER = 'Online play was just updated. Reload the page in a few minutes to join again.', ODD = 3; // ODD: this many different cities in a row, 10 s apart, are no accident but a page with other rules
 export const LIMIT = Object.freeze({
   players: 60, near: 20, farEvery: 5,          // the nearest 20 come at 10 Hz, the rest every 5th pose (2 Hz)
   away: 3 * TICK_HZ, silent: 15000,            // ticks without a pose before a player is out of the street; ms without a word before the connection is dropped
@@ -71,15 +72,15 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   const bucket = (rate, burst) => { let n = burst, at = now(); return () => { const t = now(); n = Math.min(burst, n + (t - at) * rate / 1000); at = t; if (n < 1) return false; n--; return true; }; };
   function hello(conn, m) {
     const no = (code, text) => { conn.send(JSON.stringify({ t: 'refuse', code, text })); conn.close(); return null; };
-    if (m.v !== PROTO) return no('version', 'This page and the relay are different versions. Reload the page.');
-    if (m.worldId !== data.worldId || m.weatherId !== weatherId) return no('map', 'This page has a different map than the relay. Reload the page.');
+    if (m.v !== PROTO) return no('version', OTHER);
+    if (m.worldId !== data.worldId || m.weatherId !== weatherId) return no('map', OTHER);
     const back = S && S.tokens.get(String(m.token)), old = back !== undefined && back !== null ? players.get(back.id) : null;
     if (!old && players.size >= L.players) return no('full', 'The session is full.');
     if (!S) open(); if (old) { old.conn.close(); drop(old, false); }
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), checking: false, run: null };
+    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -92,9 +93,10 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
     },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
-    hash(p, m) {
-      const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) return;
-      stats.resyncs++; p.run = null; log(`${p.name} had a different city at tick ${m.tick}`); tell(p, { t: 'resync' });
+    hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
+      advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }
+      stats.resyncs++; p.run = null; log(`${p.name} had a different city at tick ${m.tick}`); if (++p.odd < ODD) return tell(p, { t: 'resync' });
+      tell(p, { t: 'refuse', code: 'version', text: OTHER }); p.conn.close(); drop(p);
     },
     run_start(p, m) {
       p.run = null; if (!Number.isInteger(m.tick) || Math.abs(m.tick - tickNow()) > RUN_SLACK) return;
