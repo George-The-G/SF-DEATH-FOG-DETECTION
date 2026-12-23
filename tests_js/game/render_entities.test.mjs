@@ -255,3 +255,16 @@ test('someone who walks off the street stands on the sidewalk as it is drawn, no
   const street = lowest(-2), side = lowest(1.5), beyond = lowest(5);
   assert.ok(Math.abs(side - street - 0.165) < 0.01, `street ${street.toFixed(3)}, sidewalk ${side.toFixed(3)}`); assert.ok(Math.abs(beyond - street) < 0.01);
 });
+
+test('a walker is drawn the same whoever was drawn before', () => {
+  const draw = (before) => {
+    const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt: () => 0 }), walker = [];
+    for (let i = 0; i < 80; i++) {
+      const x = i * 0.02; ents.begin(1 / 60);
+      if (before) ents.skater({ id: 90, x, y: 0, z: 9, h: 0, yaw: 0, speed: 1.2, state: 0, move: 'walk', stance: -1, slide: 1, lean: 0.5, tuck: 1, kick: 0.4, kickF: 1, low: 0.9 });
+      ents.skater({ id: 3, x, y: 0, z: 0, h: 0, yaw: 0, speed: 1.2, state: 0, move: 'walk', npc: 0 }); ents.end();
+    }
+    const m = new THREE.Matrix4(); scene.traverse((k) => { if (k.isInstancedMesh) for (let i = 0; i < k.count; i++) { k.getMatrixAt(i, m); if (Math.abs(m.elements[14]) < 3) walker.push(...m.elements); } }); return walker;
+  };
+  const alone = draw(false), after = draw(true); assert.ok(alone.length > 100); assert.deepEqual(after, alone);
+});
