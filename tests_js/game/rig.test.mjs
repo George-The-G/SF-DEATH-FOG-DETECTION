@@ -256,3 +256,13 @@ test('low on the heels the back knee is folded down and in toward the front one'
   }
   const j = settle({}); assert.ok(j[J.KNEET * 3] > j[J.ANKT * 3], 'just rolling, it points somewhat forward too');
 });
+
+test('the hardest push follows through with the leg out behind and the chest tipped against it, and anything else cuts it short', () => {
+  const push = (kickF, len, after = {}, tail = 40) => { const mem = createRig(), p = (o) => body({ foot: -1, kickF, speed: 5, ...o }); let held = 0; for (let i = 0; i < 60; i++) stepRig(mem, p({}), 'ride', 1 / 60);
+    for (let i = 1; i < len + tail; i++) { const o = i < len ? { kick: i / len } : { kickF: 0, ...after }, q = p(o); stepRig(mem, q, poseName(q, q.speed), 1 / 60); const j = mem.j; assert.ok(Object.values(strain(j, 1)).every((d) => d < 12), JSON.stringify(strain(j, 1)));
+      if (j[J.ANKT * 3 + 1] > 0.45 && j[J.HIPS * 3] - j[J.ANKT * 3] > 0.55 && j[J.CHEST * 3] - j[J.HIPS * 3] > 0.3) held++; } return { held, j: mem.j }; };
+  const hard = push(1, 40), free = push(1, 40, { state: STATE.SLIDE, slide: 1, sh: 0.5, sit: 0 }, 12); assert.ok(hard.held > 12 && hard.held < 32, `held for ${hard.held} frames`); assert.equal(push(0.6, 34).held, 0); assert.equal(push(0.1, 26).held, 0);
+  assert.ok(Math.abs(hard.j[J.ANKT * 3] + 0.24) < 0.04 && hard.j[J.ANKT * 3 + 1] < 0.25, 'and then home'); assert.ok(free.j[J.ANKT * 3 + 1] < 0.3 && free.j[J.ANKT * 3] > -0.4, 'a slide has both feet down within 0.2 s');
+  // riding: elbows bent, hands in front and near the body, not touching it
+  const j = settle({}); for (const [a, b, c] of [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]]) { const reach = dist(at(j, a), at(j, c)); assert.ok(reach < 0.46 && reach > 0.25, `bent, ${reach}`); assert.ok(dist(at(j, b), at(j, a)) > 0.2); }
+});

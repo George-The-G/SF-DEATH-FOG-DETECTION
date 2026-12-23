@@ -39,6 +39,7 @@ Chase-camera runs of freeride skaters were stepped through frame by frame, for b
 - Heelside: both feet flat, hips behind the heels, chest forward to balance them, back arm raised.
 - Glove-down: the hand on the road is the one inside the turn, the front hand heelside and the back hand toeside (goofy: right turn right hand, left turn left hand). A board grab uses the other hand. Toeside the back knee is nearly on the board and the back flat.
 - The back knee points somewhat forward. In a heelside squat or glove-down it folds down and in toward the front knee, which stands up by the chest, with the arms open (from George's photo, 2026-12-23).
+- Arms stay near the ribs with bent elbows, loose rather than pinned. They go wide only for the air brake, thrown spins, a deep lean and the low heelside squat.
 - The head looks down the road the whole time.
 
 ## How a pose is chosen
@@ -55,7 +56,7 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | a crouch with `sh` wound past 0.4 rad | Loaded legs with the arms free. Straight ahead the same crouch is the speed tuck, hands behind the back |
 | `turned` changing, `more` false | The crouch that catches a spin, for a third of a second. With `more` true it goes round again and stays tall |
 | the same, lower still (`low` past about 0.5) | Both hands out in front of the knees, near the road, ready to catch a slip |
-| `kick` 0 to 1, `kickF` 0 to 1 | One push, and how hard. The foot is on the road from 0.14 to 0.55 (`PLANT`, `LEAVE`), then trails and comes home to the tail. Harder is deeper, longer and with more arms. Without `kickF` it is 0.6 |
+| `kick` 0 to 1, `kickF` 0 to 1 | One push, and how hard. The foot is on the road from 0.14 to 0.55 (`PLANT`, `LEAVE`), then trails and comes home to the tail. Harder is deeper and longer. Above about 0.6 the leg follows through: held out behind for a beat with the chest tipped forward against it (George: "a modified warrior 3"). The beat is drawing only, runs on after `kick` ends, and a new push, slide, tuck or hard carve cuts it short. Without `kickF` it is 0.6 |
 | `dab` 0 to 1 | Balance lost: the inside hand is on the road within about 0.15 s and the body drops into glove-down |
 | `sit` 0 to 2, in a slide | One scale for the body: 0 stand-up, 1 squat, 2 hand down. Any value between is a blend, so slides flow into each other. Without it `style` decides |
 | `wt` -1 to 1 | The rider's weight, ahead of the board: hips and shoulders go to that side before the board turns. Signed like `slide`. Without it the shoulders stand in |
