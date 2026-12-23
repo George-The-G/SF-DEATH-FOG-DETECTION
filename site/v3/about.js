@@ -140,6 +140,8 @@ const promoHtml = () => '<h3 id="ab-layers">Data layers</h3>' +
   '<li><b>Road temp:</b> modelled surface temperature of the street, 40 to 80°F. It keeps heat from earlier hours and days, so it needs about three days to warm up after a restart.</li></ul>' +
   '<p>Sunshine, street wetness, water depth and road temperature are modelled, not measured, and have not been checked against real wet-road reports yet. This is a guide, not a forecast guarantee.</p>';
 /* first block of the pop-up: link to the full pipeline write-up (pipeline.html, one self-contained page next to index.html) */
+/* beta only for now: the 3D story page (site/v3/story/, stands on its own) */
+const STORY_HTML = '<p class="ab-pipe"><a href="story/" target="_blank" rel="noopener"><b>How the fog is made</b></a>: a 3D model of the city that shows each step while you scroll.</p>';
 const PIPELINE_HTML = '<p class="ab-pipe"><a href="pipeline.html" target="_blank" rel="noopener"><b>Fog pipeline atlas</b></a>: every stage from city geometry and wind simulation to the fog on screen, with real data in and out, every setting, and the sources.</p>';
 const BETA_CSS = '.ab-btag{display:inline-block;margin-right:6px;vertical-align:1px;font:650 9px/12px var(--sans,system-ui,sans-serif);letter-spacing:.07em;text-transform:uppercase;color:var(--cy-ink,#7fe3f0);border:1px solid rgba(94,242,255,.55);border-radius:4px;padding:0 4px}';
 /** One line under the write-up: which version this page runs (from its own address), and whether the site already has a newer one. Nothing on unstamped pages. */
@@ -207,7 +209,7 @@ export async function openAbout() {
   if (state.trigger) state.trigger.setAttribute('aria-expanded', 'true');
 
   const [html, version] = await Promise.all([loadHtml(), versionLine()]);
-  if (state.root === root) { body.innerHTML = PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html) + version; body.scrollTop = 0; }
+  if (state.root === root) { body.innerHTML = (BETA_ABOUT ? STORY_HTML : '') + PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html) + version; body.scrollTop = 0; }
 }
 
 export function closeAbout() {
