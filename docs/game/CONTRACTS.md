@@ -168,6 +168,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion |
 | `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
+| `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
 | `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
 | `style` 0..2 | this slide: stand-up, squat or glove-down, from the height held through it |
 | `sh`, `shV`, `brace` | shoulders: they lead a spin, and stand still to hold a slide |
@@ -184,6 +185,8 @@ How a carve becomes a slide (`edgeDrift` in `sim/drift.js`): the stick sets how 
 How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and only its movement turns the board: once, as far as it moves, and moving it back takes that away again. From then on friction slows it and nothing speeds it up. With weight on the wheels the legs hold the angle, however hard the sweep. A 180 takes the whole move: crouch, rise (`light`), sweep the stick over from the other side with `SLIDE`, and crouch again to catch it. Rising in the middle of a hard sweep passes `SWING.more` and becomes a 360. Let `SLIDE` go in mid-swing and it runs on only if it had the speed for it. Just after an ollie's pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
 
 The accidental 180 (`creep`): above 7 m/s, a slide held with the stick past `SWING.edge` for a second and a half starts to come round at a steady 0.4 rad/s. In town it scrubs to a halt first; on a fast hill it ends as a slow 180. Easing the stick back stops it. After a spin with `SLIDE` still held, the skater rolls straight for half a second and no new slide starts until it is let go.
+
+A hand down (`dab`): a rider who is crouched (`low` 0.5 or more) when a speed wobble or a crooked landing would throw them drops into a glove-down slide to that side instead. It takes a tenth of the speed at once and brakes for three quarters of a second, pays nothing, and can't happen again for two and a half seconds. Standing, above 30 m/s, off the street, or more than 1.25 rad crooked, it is still a fall; so is hitting a wall or a car.
 
 Pressing `SLIDE` again while the board goes round catches it (`hung`): the shoulders stop and it holds the angle it reached, trimmed by the stick. A 360 caught after three quarters pays as a 270 check and falls back to `fakie`. Snapping the stick right over (0.95 or more, all at once) against the last throw swings a held board to the other side, a pendulum; easing it over only trims.
 

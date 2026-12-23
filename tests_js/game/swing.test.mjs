@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createBody, STATE, BTN, TUNE } from '../../site/v3/game/sim/rider.js';
 import { SWING } from '../../site/v3/game/sim/swing.js';
 import { T } from '../../site/v3/game/sim/tricks.js';
+import { EV } from '../../site/v3/game/core/const.js';
 import { createScore } from '../../site/v3/game/sim/score.js';
 
 /* a wide, dry, straight 8% hill */
@@ -129,4 +130,18 @@ test('arms out is an air brake: strong when fast, weak when slow, and gone in a 
 test('a long stand-up slide goes as far standing tall as at riding height', () => {
   const far = (thr) => { const r = ride(16, (i) => [i < 5 ? 0 : 0.6, i < 5 ? 0 : thr, i >= 5 ? S : 0], 150).s; assert.equal(r.state, STATE.SLIDE); assert.equal(r.airbrake, 0); return [r.x, r.z, r.speed]; };
   assert.deepEqual(far(-0.25), far(0));
+});
+
+test('a crouched rider in a speed wobble is caught by the hand: a glove-down slide that costs speed, once', () => {
+  const go = (thr, v = 27) => { const b = createBody(world); b.place(0, 0, 0, v); b.s.low = thr > 0 ? 1 : 0; const falls = [], log = []; for (let i = 0; i < 900; i++) { const w = b.s.wobble; if (b.s.dabT === 0 && i < 400) b.s.wobble = Math.max(b.s.wobble, 0.9); b.step({ steer: 0, thr, btn: 0 }, null, (t, x, y) => { if (t === EV.BAIL) falls.push([i, y]); }); log.push({ i, w, dab: b.s.dab, st: b.s.state, style: b.s.style, slide: b.s.slide, v: b.s.speed, low: b.s.low }); if (falls.length) break; } return { falls, log, b }; };
+  const low = go(80), at = low.log.findIndex((l) => l.dab === 1), l = low.log;
+  assert.ok(at >= 0 && l[at].st === STATE.SLIDE && l[at].style === 2 && Math.abs(l[at].slide) >= 0.1, 'caught at once');
+  assert.ok(l[at + 44].v < l[at].v - 1.5, 'it costs speed'); assert.ok(l[at].v < 27 * 0.95); assert.ok(l.slice(at, at + 40).every((x) => x.dab === 1 && x.style === 2));
+  assert.equal(l[at + 70].st, STATE.RIDE); assert.equal(l[at + 70].dab, 0, 'and back up');
+  assert.deepEqual(go(0).falls.map((f) => f[1]), [2], 'standing up it is a fall'); assert.equal(go(80, 32).falls.length, 1, 'and too fast it is too');
+  const b = createBody(world); b.place(0, 0, 0, 27); b.s.low = 1; b.s.dabT = 100; b.s.wobble = 0.999; let fell = 0; for (let i = 0; i < 20; i++) b.step({ steer: 0, thr: 80, btn: 0 }, null, (t) => { fell += t === EV.BAIL; }); assert.equal(fell, 1, 'no second save right after the first');
+});
+test('a crooked landing is saved crouched and not standing, and pays no check for it', () => {
+  const go = (low, off) => { const b = createBody(world), out = []; b.place(0, 0, 0, 12); b.step({ steer: 0, thr: 0, btn: 0 }); Object.assign(b.s, { state: STATE.AIR, air: 0.02, vAir: -4, airT: 30, spin: off, spinV: 0, low, popped: true }); for (let i = 0; i < 90; i++) b.step({ steer: 0, thr: low ? 80 : 0, btn: 0 }, null, (t, x) => { if (t === EV.BAIL) out.push('fell'); if (t === EV.TRICK) out.push(x); if (b.s.dab === 1 && !out.includes('dab')) out.push('dab'); }); return out; };
+  for (const d of [1, -1]) { const r = go(1, 1.1 * d); assert.ok(r.includes('dab') && !r.includes('fell'), String(r)); assert.ok(!r.some((x) => [T.HEEL_GLOVE, T.TOE_GLOVE, T.DRIFT].includes(x)), String(r)); assert.ok(go(0, 1.1 * d).includes('fell')); assert.ok(go(1, 1.45 * d).includes('fell')); }
 });
