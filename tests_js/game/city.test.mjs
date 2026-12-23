@@ -92,3 +92,12 @@ test('the drawn ground never covers a street', async () => {
   assert.ok(Math.abs(h(ni - 1, nj - 1) - 19.5) < 1e-3); // away from streets, and over the tunnel, it stays
   assert.ok(Math.abs(h(2, 4) - 19.5) < 1e-3);
 });
+
+test('the ground is there without its finer patches, not without the city file', async () => {
+  const { loadGround } = await import('../../site/v3/city/ground.js'), { readFile } = await import('node:fs/promises');
+  const read = (bad) => async (p) => { if (p.includes(bad)) throw new Error(p); const b = await readFile(new URL(`../../site/v3/${p}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  const all = await loadGround(read('nothing')), some = await loadGround(read('terrain_ggh')), none = await loadGround(async (p) => { if (!p.includes('city')) throw new Error(p); return read('nothing')(p); });
+  assert.equal(all.files.size, 3); assert.equal(some.files.size, 2); assert.equal(none.files.size, 1);
+  for (const g of [some, none]) assert.ok(Math.abs(g.at(8000, -8000) - all.at(8000, -8000)) < 5 && g.at(8000, -8000) > 1);
+  await assert.rejects(loadGround(read('terrain_city')));
+});
