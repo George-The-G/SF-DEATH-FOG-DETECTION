@@ -3,7 +3,7 @@
    (live_beta/macro/index.json: R = probability, G = confidence, B = top / 8 m, every 5 minutes) and a longer camera range. Near the city the voxel fog is the truth:
    the macro layer fades out over the outer 2 km of the city fog grid, and the wide terrain sinks 30 m under the detailed terrain.
    The wide terrain loads as soon as the switch is on and is always drawn; the cloud frames are fetched once the camera is pulled back (> 6 km from its target). Pure parts: macrocalc.js. */
-import { parseWide, wideHeight, inHole, resampleMacro, macroBracket } from './macrocalc.js';
+import { parseWide, wideHeight, inHole, resampleMacro, macroBracket, macroNear } from './macrocalc.js';
 import { WATER_GLSL } from './city/water.js';
 import { lightFor } from './game/render/sky.js';
 
@@ -297,7 +297,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     if (!st.on) { st.on = true; limits(true); if (st.light) setLight(st.light); }
     const camH = camera.position.y / EX;
     // near plane rises with the camera height so the buildings keep their depth precision with the far plane at 300 km
-    const nearWant = Math.max(8, Math.min(250, camH / 100)); if (Math.abs(nearWant - camera.near) > camera.near * .15) { camera.near = nearWant; camera.updateProjectionMatrix(); }
+    const near = macroNear(camH, camera.near); if (near !== camera.near) { camera.near = near; camera.updateProjectionMatrix(); }
     // the wide terrain is always there (it loads as soon as the view is on, 0.2 MB, and stays drawn even when the camera is down in the city); the satellite frames are fetched once the camera is pulled back
     if (!st.wide) loadWide();
     if (!one && (dist > MACRO_FETCH_DIST_M || camH > MACRO_FETCH_ALT_M) && (!st.idx || performance.now() - st.idxAt > INDEX_POLL_MS)) fetchIndex();
