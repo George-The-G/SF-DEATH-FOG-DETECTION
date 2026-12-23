@@ -84,8 +84,8 @@ function builder() {
 
 const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0];
 
-/// Draw the streets. world must come from world/index.js createWorld (its road surface is used directly).
-export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null }) {
+/// Draw the streets near a point in detail. far (city/streets.js) draws the whole city: it is told which tiles are built here, so no street is drawn twice. world must come from world/index.js createWorld (its road surface is used directly).
+export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null, far = null }) {
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, mat = makeMaterial(THREE, uniforms, map);
@@ -95,7 +95,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   // each junction belongs to the tile of its first street
   const nodeTile = new Int32Array(g.nNodes).fill(-1);
   g.tiles.forEach(([tx, tz, first, count], t) => {
-    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, first, count, nodes: [], road: null, walk: null }; tiles.push(T);
+    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, i: t, first, count, nodes: [], road: null, walk: null }; tiles.push(T);
     for (let e = first; e < first + count; e++) for (const n of [g.edgeA[e], g.edgeB[e]]) if (nodeTile[n] < 0) { nodeTile[n] = t; T.nodes.push(n); }
   });
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
@@ -209,12 +209,14 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     lastAt.x = focus.x; lastAt.z = focus.z;
     let budget = started ? 1 : 1e9, wets = started ? 2 : 1e9;
     const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
+    const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
       if (want && !T.road && budget > 0) { T.road = buildRoad(T); group.add(T.road); budget--; }
       if (walk && !T.walk && budget > 0) { T.walk = buildWalk(T); group.add(T.walk); budget--; }
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');
-      if (T.road) T.road.visible = want; if (T.walk) T.walk.visible = walk;
+      if (T.road) T.road.visible = want && !alone; if (T.walk) T.walk.visible = walk && !alone;
+      if (far) far.setTile(T.i, !!T.road && T.road.visible);
       for (const m of [T.road, T.walk]) if (m && m.visible && wets > 0 && wetten(m, minute)) wets--;
     }
     started = true;
@@ -222,9 +224,10 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   /// Are all the streets within r metres of a point built?
   const covers = (x, z, r) => tiles.every((T) => T.road || Math.hypot(Math.max(0, Math.abs(x - T.x) - 250), Math.max(0, Math.abs(z - T.z) - 250)) >= r);
   return {
-    covers, group, material: mat, uniforms, update,
+    covers, group, material: mat, uniforms, update, wholeCity: !!far,
+    setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
-    dispose() { for (const T of tiles) { drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); },
+    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); },
   };
 }
