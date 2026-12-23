@@ -43,7 +43,7 @@ test('a street with several runs has one line strip that carries them all', () =
 });
 
 test('the wetness figures of a run read every column of the run in ribbons.bin, both sides, as they always have', async () => {
-  const b = await read(new URL('data/ribbons.bin', base)), dv = new DataView(b), S = dv.getUint32(4, true), pad = (n) => Math.ceil(n / 4) * 4, mask = 24 + S * 24, cls = mask + pad(S * 2) + pad(S);
+  const b = await read(new URL('data/ribbons.bin', base)), dv = new DataView(b), S = dv.getUint32(4, true), pad = (n) => Math.ceil(n / 4) * 4, mask = 24 + S * 24 + pad(S * 2), cls = mask + pad(S * 2) + pad(S);
   routes.forEach((r, i) => {
     const want = []; for (let k = 0; k < S; k++) if (dv.getUint16(mask + k * 2, true) >> i & 1 && !dv.getUint8(cls + k)) want.push(k);
     assert.deepEqual(r.wetCols.flat().sort((p, q) => p - q), want, r.id); assert.ok(want.length > 200);
