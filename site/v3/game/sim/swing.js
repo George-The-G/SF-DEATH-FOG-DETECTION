@@ -2,32 +2,28 @@
 
    Two turning weights: the shoulders (s.sh, angle from the way you travel) and the board (s.slide). The stick pulls the shoulders round
    through a soft spring, so they lag, build speed and overshoot. How fast they are turning when the wheels break loose is what throws the board:
-     stick held to a side, then SLIDE     no swing left in the shoulders: a drift
-     stick one way, flicked to the other  the board is thrown out to broadside. Keep SLIDE held and the legs catch it there: a check, or a deep drift
-     stick snapped over from the middle   a smaller throw, still enough to go round
-     either, SLIDE let go early           nothing holds it: the legs whip it on round, a 180, or a 360 if you keep the stick over
-   The legs can only push so hard, so a hard throw carries on past where you point it. */
+     weight on the wheels                 they grip and the legs hold the angle, however hard the swing: a drift or a check
+     risen out of a crouch first          the wheels are light for a moment and the legs have little to push on, so the swing carries the board on round:
+                                          a 180 from a good sweep, a 360 from one wound up the other way. Crouch again and the wheels bite: caught
+   The only thing that turns the board is the sweep of the shoulders, once, by as much as the stick moves, and moving it back takes that away again.
+   From then on friction only slows it: a slide begun with little spin cannot find more. */
 import { PI, clamp } from '../core/dmath.js';
 import { DT } from '../core/const.js';
 
 export const SWING = {
   reach: 1, spring: 60, damp: 8,      // shoulders while rolling: how far the stick winds them (rad), 1/s2, 1/s
-  coil: 7, flick: 6, lag: 0.12, give: 0.95, air: 0.6, max: 10.5,      // rad/s from each radian wound the other way, rad/s from snapping the stick right over at once and how soon that is forgotten (per tick), share handed to the board on the street and in a pop, top throw (rad/s)
-  hold: 130, holdDamp: 19, legs: 80, tire: 60,  // drift angle: 1/s2, 1/s, hardest push of the legs (rad/s2), and how fast they get it back after a throw (1/s)
-  from: 4.5, fade: 27, loose: 22, free: 5, still: 45, whip: 6.4, early: 26,     // throws above `from` rad/s weaken the legs by `fade` per rad/s, down to `loose`;
-                                      // `free` once you let go of SLIDE and ride the swing out, `still` when there is no swing left.
-                                      // let go within `early` ticks of a throw, stick still over, and the board turns at least at `whip` rad/s
+  coil: 7, flick: 5, lag: 0.12, give: 0.95, air: 0.6, max: 10.5,      // rad/s from each radian wound the other way, rad/s from snapping the stick right over at once and how soon that is forgotten (per tick), share handed to the board on the street and in a pop, top throw (rad/s)
+  hold: 130, holdDamp: 19, legs: 80,  // drift angle: 1/s2, 1/s, hardest push of the legs (rad/s2)
+  from: 4.5, free: 7, still: 45,      // a throw faster than `from` rad/s is more than a drift; drag on a board nothing holds (rad/s2); the legs once let go with no swing left
+  enter: 5.6, sweep: 4, unload: 0.95, // most a throw gives a board with weight on it (rad/s); rad/s for each whole stick swept while sliding; how much of the legs' push is lost while the wheels are light
   keep: 0.98, late: 14,               // a wind-up fades this much per tick, and a slide begun this many ticks before the flick still counts
   over: 1.75,                         // past this the board goes on round and is caught the other way (rad)
-  round: 7,                           // a rider who keeps pulling after letting go holds the board at about this speed (rad/s)
-  drag: 0.9, grab: 26, grabDamp: 10,  // drag on a spinning board (1/s), and the catch at the end of a half turn
+  grab: 26, grabDamp: 10, roll: 2,    // the catch at the end of a half turn (rad/s2, 1/s): the wheels straighten the board, but never faster than it came past broadside, or than `roll` (rad/s)
   arm: 34, armT: 26, arms: 4.6,       // pulling round after the pop: rad/s2, for this many ticks, up to this speed (rad/s)
   spot: 9, spotMax: 24,               // how strongly a spinning rider corrects toward a clean half turn (1/s, rad/s2)
-  light: 0.45, lightScrub: 0.6,        // rising out of a crouch takes the weight off the wheels: this much harder a throw, and this much less braking and pull at first
-  wind: 0.12, wound: 0.15, spin: 6.4, spinMore: 2.6, spinLight: 0.15, snapped: 2.6, // how fast holding the stick to a side winds you up (per tick); wound this far and snapped (rad/s) the other way, the board goes round by itself: rad/s, more for a deeper wind-up, more when unweighted
-  settle: 20,                         // ticks after a slide before winding up counts again, so drifts can be linked side to side
-  more: 6.7, pull: 0.4,              // passing broadside this fast it goes on to a 360; easing the stick back to here stops it
-  edge: 0.7, slip: 0.12, slipOn: 1.6, slipBack: 1.6, // stick kept further over than `edge` in a slide: the board creeps on round (rad/s) and runs away (1/s); eased back, it returns (rad/s)
+  light: 0.1, lightScrub: 0.6,        // rising out of a crouch takes the weight off the wheels: this much harder a throw, and this much less braking and pull at first
+  more: 7.4, bite: 0.3, pull: 0.4,   // passing broadside this fast it goes on to a 360, unless crouched this low; easing the stick back to here stops it
+  edge: 0.92, slipT: 90, slip: 0.4, slipMax: 1, slipFrom: 7, slipBack: 1.6, // stick kept over further than `edge` for slipT ticks, faster than slipFrom m/s: the board creeps on round at a steady `slip` rad/s; eased back, it returns (rad/s)
   catchFrom: 1.5, stop: 0.05, trim: 0.5, // a spin faster than this (rad/s) can be caught; how far ahead (s) the shoulders pick the angle it stops at; what the whole stick trims there (rad)
   back: 7, backSnap: 1.1,             // throwing a held slide back the other way: rad/s, and how sudden the stick must be, so that easing it across only trims
   brace: 0.5, braceRate: 0.09,        // holding a slide, the shoulders stand still this much closer to the way you travel than the board, and settle there this fast (per tick)
@@ -35,21 +31,20 @@ export const SWING = {
 };
 
 /** Fields this model keeps on s. turned: half turns made since the slide began, signed. peak: widest angle. */
-export const swingState = () => ({ sh: 0, shV: 0, st: 0, snap: 0, brace: 0, spinDir: 1, coil: 0, wind: 0, since: 99, spun: false, more: false, creep: 0, spent: 0, hung: false, hungAt: 0, hungBy: 0, late: false, pulled: false, legs: SWING.legs, thrown: 0, wound: 0, pow: 0, turned: 0, peak: 0, letGo: false });
+export const swingState = () => ({ sh: 0, shV: 0, st: 0, snap: 0, brace: 0, spinDir: 1, hand: 0, over: 0, pace: 0, spun: false, more: false, creep: 0, spent: 0, hung: false, hungAt: 0, hungBy: 0, late: false, pulled: false, legs: SWING.legs, thrown: 0, wound: 0, pow: 0, turned: 0, peak: 0, letGo: false });
 
 /** Rolling: the stick winds the shoulders. s.pow remembers the best swing of the last moments, signed, so the button need not be on the exact tick. */
 export function windUp(s, steer) {
   s.shV += ((steer * SWING.reach - s.sh) * SWING.spring - s.shV * SWING.damp) * DT;
   s.sh += s.shV * DT; s.pow *= SWING.keep; s.snap *= SWING.keep;
   noteSwing(s, steer); if (steer !== 0) { const dir = steer < 0 ? -1 : 1, p = swingNow(s, dir); if (p > s.pow * dir) s.pow = p * dir; }
-  s.st += (steer - s.st) * SWING.lag; // where the stick has been
-  s.creep = 0; if (s.since < SWING.settle) s.since++; else s.coil += (steer - s.coil) * SWING.wind;
-  s.wind *= SWING.keep; if (Math.abs(s.coil) > Math.abs(s.wind)) s.wind = s.coil; // how far, and for how long, you have wound back
+  s.st += (steer - s.st) * SWING.lag; s.hand = steer; // where the stick has been
+  s.creep = s.over = 0;
 }
 
 /** Remember the best snap of the stick. Also called on the tick the wheels break loose, for a swipe that turns the stick and starts the slide at once. */
 export function noteSwing(s, steer) {
-  if (steer === 0) return; const dir = steer < 0 ? -1 : 1, snap = clamp(s.shV * dir + Math.min(1, (steer - s.st) * dir) * SWING.flick, 0, SWING.max);
+  if (steer === 0) return; const dir = steer < 0 ? -1 : 1, snap = clamp(s.shV * dir + Math.min(1.8, (steer - s.st) * dir) * SWING.flick, 0, SWING.max);
   if (snap > s.snap * dir) s.snap = snap * dir; // for slides only: a pop needs a real wind-up
 }
 
@@ -59,13 +54,9 @@ export const stored = (s, dir) => Math.max(swingNow(s, dir), s.pow * dir);
 
 /** The wheels break loose toward dir: hand the swing to the board. */
 export function throwBoard(s, dir) {
-  const lift = 1 + SWING.light * (s.light || 0), back = -s.wind * dir;
-  let v = Math.min(SWING.max, Math.max(stored(s, dir), s.snap * dir) * lift); s.spun = back >= SWING.wound && s.snap * dir >= SWING.snapped;
-  if (s.spun) v = Math.max(v, SWING.spin + SWING.spinMore * (back - SWING.wound)) * (1 + SWING.spinLight * (s.light || 0));
+  const light = s.light || 0, v = Math.min(SWING.enter + (SWING.max - SWING.enter) * light, Math.max(stored(s, dir), s.snap * dir) * (1 + SWING.light * light)); // planted wheels take the rest
   s.wound = s.sh; s.pow = s.snap = 0;
-  s.thrown = v; s.legs = Math.max(SWING.loose, SWING.legs - Math.max(0, v - SWING.from) * SWING.fade);
-  s.wind = s.coil = s.since = 0; if (s.spun) s.legs = SWING.free; // wound back and unloaded: nothing holds it until the rider pulls back
-  s.more = false; s.creep = 0; s.slideV += dir * v * SWING.give; s.turned = 0; s.peak = 0; s.letGo = false; s.pulled = false; s.brace = 0; s.spinDir = dir; s.hung = s.late = false;
+  s.thrown = v; s.legs = SWING.legs; s.spun = s.more = false; s.over = s.pace = 0; s.creep = 0; s.slideV += dir * v * SWING.give; s.turned = 0; s.peak = 0; s.letGo = false; s.pulled = false; s.brace = 0; s.spinDir = dir; s.hung = s.late = false;
 }
 
 /** SLIDE was a touch early and the stick has only now come across: use the wind-up for the other side. True when it did. */
@@ -74,10 +65,11 @@ export function lateFlick(s, steer) {
   s.slideDir = -s.slideDir; s.sh = s.wound; s.shV = 2.5 * s.slideDir; s.slideV = 0; s.pow = s.snap = 0; throwBoard(s, s.slideDir); s.wound = 0; return true;
 }
 
+/** How well the wheels stick, from the wheels a skater chose: s.slick 0 grippy to 1 slidy, 0.4 as it always was. Moves what a carve holds, and how fast a slide slows and stops turning. */
+export const stick = (s) => (s.slick === undefined ? 1 : 1.2 - 0.5 * s.slick);
+
 /** Is the board still being carried round, so that letting go of SLIDE should ride it out? */
-export const inSwing = (s) => (s.slideV * s.slide > 0 && s.thrown > SWING.from && Math.abs(s.slideV) > 2) || Math.abs(s.slide) > 1.25 || s.turned !== 0 || early(s);
-/* thrown a moment ago and the stick still over: they want it to go round, not to hold it there */
-const early = (s) => s.pulled && s.thrown > SWING.from && s.holdT < SWING.early;
+export const inSwing = (s) => s.turned !== 0 || (s.slideV * s.slide > 0 && s.slideV * s.slideV > 2 * SWING.free * (SWING.over - Math.abs(s.slide))); // enough swing to get past broadside on its own
 
 /** SLIDE pressed again while the board is going round: the shoulders stop and the board hangs at the angle it has reached. Past broadside that is
     a slide on the other side: let go there and it comes the rest of the way. s.late: a 360 stopped after three quarters, which falls back to a half. */
@@ -89,11 +81,11 @@ export function catchSpin(s, steer) {
 }
 /** Eased back while the board is going round by itself: stop it there. */
 export const pulledBack = (s, steer) => !s.letGo && !s.hung && (s.spun || s.turned !== 0) && steer * s.spinDir < SWING.pull && s.holdT > 3;
-/** Leftover turning. The wheels have no grip to stop it, so a slide held right over keeps coming round, slowly and then all at once, unless the rider eases back. */
+/** Leftover turning: a fast slide held right over for long keeps coming round, slowly and never faster, unless the rider eases back. */
 export function creepOn(s, into, along) {
   if (s.spun || s.hung || s.letGo || s.turned !== 0) return 0;
-  const over = clamp((into - SWING.edge) / (1 - SWING.edge), 0, 1) * clamp((along - 4) / 3, 0, 1);
-  s.creep = over > 0 ? s.creep + (over * SWING.slip + s.creep * SWING.slipOn) * DT : Math.max(0, s.creep - SWING.slipBack * DT); return s.creep;
+  const on = into > SWING.edge && along > SWING.slipFrom; s.over = on ? s.over + 1 : 0;
+  s.creep = !on ? Math.max(0, s.creep - SWING.slipBack * DT) : s.over > SWING.slipT ? Math.min(SWING.slipMax, s.creep + SWING.slip * DT) : s.creep; return s.creep;
 }
 /** The angle a caught board is asked to keep, trimmed by the stick. */
 export const hungAngle = (s, into) => clamp(s.hungAt + (into - s.hungBy) * SWING.trim, 0.2, 1.5);
@@ -104,30 +96,33 @@ export function swungBack(s, steer) {
   return s.letGo || s.holdT < 8 || Math.abs(steer) < 0.95 || snap * dir < SWING.backSnap * (s.hung ? 0.5 : 1) || dir === s.spinDir || (!s.hung && (s.spun || s.turned !== 0)) ? 0 : dir;
 }
 /** A board caught past broadside swings back the way it came. */
-export function throwBack(s, dir) { s.hung = s.late = false; s.spinDir = s.slideDir = dir; s.slideV = dir * SWING.back; s.thrown = SWING.back; s.spun = s.more = true; s.legs = SWING.free; }
+export function throwBack(s, dir) { s.hung = s.late = false; s.spinDir = s.slideDir = dir; s.slideV = dir * SWING.back; s.thrown = SWING.back; s.spun = s.more = true; }
 
 /** How a slide is ridden, from the rider's height averaged over it (s.low): 0 stand-up, 1 squat, hands free or on the board, 2 glove-down, a hand on the street. */
 export const slideStyle = (low) => (low > 0.88 ? 2 : low > 0.4 ? 1 : 0);
 
 export function letGo(s) {
-  s.letGo = true; if (early(s)) { s.slideV = s.slideDir * Math.max(s.slideV * s.slideDir, SWING.whip); s.legs = SWING.free; return; }
-  s.legs = s.slideV * s.slide > 0 && Math.abs(s.slideV) > 2 ? SWING.free : SWING.still; }
+  s.letGo = true; s.legs = s.slideV * s.slide > 0 ? SWING.free : SWING.still; }
 
-/** One tick of the board under a sliding rider. want: the angle the rider asks for; keep: the stick is still pulling round. Returns true when it went past broadside. */
-export function swingBoard(s, want, keep) {
+/** One tick of the board under a sliding rider. want: the angle the rider asks for; steer: the stick, whose movement is the sweep of the shoulders; keep: it is still pulling round. Returns true when it went past broadside. */
+export function swingBoard(s, want, steer, keep) {
   const dir = s.slideDir, spinning = s.turned !== 0 && !s.hung; if (!s.letGo) s.pulled = keep;
-  if (spinning && s.more) s.slideV -= dir * SWING.free * DT; // thrown hard enough for a whole turn
-  else if ((spinning || s.letGo) && keep && s.letGo && s.slideV * dir > 2.5) s.slideV -= (s.slideV - SWING.round * dir) * SWING.drag * DT;                                    // still going round
-  else if (spinning && !(keep && s.letGo)) s.slideV += clamp(-s.slide * 60 - s.slideV * SWING.grabDamp, -SWING.grab * 2, SWING.grab * 2) * DT; // catch it
-  else s.slideV += clamp((want - s.slide) * SWING.hold - s.slideV * SWING.holdDamp, -s.legs, s.legs) * DT;
-  s.slide += s.slideV * DT; if (!s.letGo) { if (!s.spun) s.legs = Math.min(SWING.legs, s.legs + SWING.tire * DT); } else if (s.slideV * s.slide <= 0) s.legs = SWING.still;
+  if (!s.hung && !s.letGo && !s.more && s.holdT > 0) s.slideV = clamp(s.slideV + (steer - s.hand) * SWING.sweep, -SWING.max, SWING.max); // the shoulders swept on, or back
+  s.hand = steer; if (spinning && s.more && s.low > SWING.bite) s.more = false; // crouched into it: the wheels bite and it stops at the half turn
+  const hold = 1 - SWING.unload * (s.light || 0); if (!s.letGo) s.legs = SWING.legs * (s.hung ? 1.5 : hold * hold);
+  if (s.more || (s.letGo && keep && s.slideV * dir > 2.5)) s.slideV -= dir * SWING.free * stick(s) * DT; // nothing holds it: it runs on, always slower
+  else if (spinning) {
+    const v = s.slideV + clamp(-s.slide * 60 - s.slideV * SWING.grabDamp, -SWING.grab * 2, SWING.grab * 2) * DT; s.slideV = clamp(v, -Math.max(s.pace, Math.abs(s.slideV)), Math.max(s.pace, Math.abs(s.slideV))); // caught
+  } else s.slideV += clamp((want - s.slide) * SWING.hold - s.slideV * SWING.holdDamp, -s.legs, s.legs) * DT;
+  s.slide += s.slideV * DT; if (s.letGo && s.slideV * s.slide <= 0) s.legs = SWING.still;
+  if (!s.hung && !s.letGo && s.slideV * dir > 3 && Math.abs(s.slide) > 1.15) s.spun = true; // going round
   // a spin is led by the shoulders, with the board coming round after them; a held angle is braced by shoulders that stand still
   s.brace += ((s.letGo || spinning || Math.abs(s.slideV) > 2.5 ? 0 : 1) - s.brace) * SWING.braceRate;
   s.sh = s.slide * (1 - SWING.brace * s.brace) + clamp(s.slideV * SWING.lead, -0.6, 0.6) * (1 - s.brace); s.shV = s.slideV * (1 - s.brace);
   s.peak = Math.max(s.peak, Math.abs(s.slide));
   if (Math.abs(s.slide) < SWING.over || s.slideV * s.slide <= 0) return false;
-  const side = s.slide < 0 ? -1 : 1; s.slide -= side * PI; s.sh -= side * PI; s.turned += side; s.fakie = !s.fakie; if (s.turned === 0) { s.spun = false; s.legs = SWING.loose; } // back where it started: held again
-  s.more = !s.letGo && s.turned === side && Math.abs(s.slideV) > SWING.more; // decided as it passes broadside the first time
+  const side = s.slide < 0 ? -1 : 1; s.slide -= side * PI; s.sh -= side * PI; s.turned += side; s.fakie = !s.fakie; s.pace = Math.max(Math.abs(s.slideV), SWING.roll); if (s.turned === 0) { s.spun = false; s.slideDir = s.slide < 0 ? -1 : 1; } // back where it started: held again, on the side it came in on
+  s.more = !s.letGo && s.turned === side && Math.abs(s.slideV) > SWING.more && !(s.low > SWING.bite); // decided as it passes broadside the first time
   return true;
 }
 

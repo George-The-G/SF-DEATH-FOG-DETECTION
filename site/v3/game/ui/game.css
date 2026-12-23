@@ -26,6 +26,9 @@
 .df-btn:active, .df-card:active { background: var(--ui-hush); }
 .df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
 .df-row { display: flex; gap: 24px; }
+.df-wheels { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.df-wheels input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--ui-ink); }
+.df-wheels small { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-help { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-help summary { cursor: pointer; padding: 10px 0; }
 .df-help table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -111,6 +114,7 @@
 .df-thumb .grip { fill: none; stroke: var(--ui-ink); stroke-width: 3; stroke-linecap: round; opacity: .8; } /* where the wheels grip again */
 .df-thumb .ring > .line { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
 .df-thumb .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .5); stroke-width: 2; }
+.df-thumb .ball.edge { stroke: var(--ui-ink); stroke-width: 6; stroke-opacity: .7; } /* the grip is running out */
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
 .df-thumb.flick .arc { stroke: var(--ui-ink); }
 .df-thumb .ball.tuck { stroke: var(--ui-ink); stroke-width: 9; stroke-opacity: .45; } /* tucked: heavier and lower */

@@ -8,6 +8,7 @@ export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 3
 export const MAX = 127;
 /** Digital steering moves this far per tick toward full lock, so a key tap is a small correction. */
 export const KEY_STEER_STEP = 16;
+const KEY_CARVE = 108; // the hardest carve that still grips
 const PAD_DEAD = 0.15, SCHEME = 'deathfog.controls';
 export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls of the skater; a car or bus always has the stick and buttons
 
@@ -69,6 +70,7 @@ export function createInputState() {
         if (keySteer * kx < 0) keySteer = 0; // reversing starts from centre
         keySteer = kx > 0 ? Math.min(MAX, keySteer + KEY_STEER_STEP) : Math.max(-MAX, keySteer - KEY_STEER_STEP);
       }
+      const full = (keyBits() & BTN.SLIDE) ? MAX : KEY_CARVE; keySteer = Math.min(full, Math.max(-full, keySteer)); // a key has no half way: on its own it carves up to the grip, SLIDE goes past it
       const steer = strongest(keySteer, toInt(stickX), toInt(pad.x));
       const thr = strongest(ky * MAX, toInt(stickY), toInt(pad.y));
       let btn = keyBits() | pad.btn | latch; for (const bit of touchBtn.values()) btn |= bit;

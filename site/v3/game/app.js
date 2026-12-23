@@ -13,6 +13,7 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createRideLog, physicsId } from './core/ride.js';
+import { WHEELS } from './open/me.js';
 import { createFileSaver } from './ui/savefile.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { createLoopback } from './net/loopback.js';
@@ -92,7 +93,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
   const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
   const hud = own(F.createHud({ doc, root }), 'destroy');
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
@@ -124,8 +125,9 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (online) own(online, 'leave');
   }
 
-  /* the way your own skater stands is theirs to choose, and part of the ride's state from then on */
-  const stand = () => { const s = game && game.mode.body.s; if (s && s.stance && s.stance !== street.me.stance) { s.stance = street.me.stance; rides.changed(); } };
+  /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
+  const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
+    const slick = game.parts.net.online ? WHEELS : me.wheels; if (s.stance !== me.stance || s.slick !== slick) { s.stance = me.stance; s.slick = slick; rides.changed(); } }; // with others everyone rides the same wheels, or their results could not be checked
   /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const saveRide = () => {
     const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '' });

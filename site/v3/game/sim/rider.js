@@ -17,8 +17,8 @@ import { DT, STATE, BTN, EV } from '../core/const.js';
 import {
   G, BAIL, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar,
 } from './body.js';
-import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, recoverDrift, burstPush, endDrift } from './drift.js';
-import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo } from './swing.js';
+import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, edgeDrift, recoverDrift, burstPush, endDrift } from './drift.js';
+import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo, stick, throwBoard } from './swing.js';
 import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints, slidePoints } from './tricks.js';
 import { createVehicle } from './vehicle.js';
 
@@ -36,6 +36,7 @@ export const TUNE = {
   vMax: 33,                                          // hard cap (m/s), about 74 mph
   dragTee: 0.0145, teeRate: 0.09, teeDrop: 0.2,     // air drag per metre standing tall with the arms out, how fast the arms go out, and how fast they drop as a slide begins
   brake: 4.2, brakeWet: 2.4, brakeSlow: 5, brakeFast: 9, brakeLeft: 0.25, // foot brake: full below brakeSlow m/s, this share of it left from brakeFast on, where the air and slides do the work
+  edge: 13.2,                                        // sideways force a full lean asks for (m/s2), more than the wheels hold: that is where a carve breaks loose
   carve: 11, carveWet: 7.5, turnMax: 2.8, leanRate: 0.14, // sideways grip (m/s2), top turn rate (rad/s), how fast lean follows the stick per tick
   assist: 1.3,                                       // how firmly a centred stick lines you up with the street (1/s)
   popMin: 2.6, popMax: 4.3, popTicks: 28,            // take-off speed for a tap and a full crouch, ticks to full
@@ -74,6 +75,9 @@ const newState = () => ({
   light: 0,      // 0..1 how much weight is off the wheels: rising out of a crouch does it, for a moment
   lowAvg: 0, style: 0, // this slide: average height, and 0 stand-up, 1 squat, 2 glove-down
   airbrake: 0,        // 0..1 arms out to catch the air: only rolling with the stick pulled right back. Height (low) has no drag of its own
+  slick: 0.4,    // the wheels, 0 grippy to 1 slidy: slidy ones let go in a gentler carve. The player's choice, like the stance
+  load: 0,       // sideways force over what the wheels can hold: from 0.8 they start to complain, at 1 they let go
+  edging: false, // this slide is a carve pushed past the grip, not one that was thrown
   stance: 1,     // 1 goofy, right foot forward; -1 regular. Set once, by whoever makes the body
   foot: -1,      // which foot pushes: 1 right, -1 left. Always the one at the back
   safeT: 0,      // ticks left in which cars pass through you
@@ -88,9 +92,9 @@ export function createBody(world, kind = 'skater') {
   let emit = none;
 
   function resetMotion() {
-    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.coil = s.wind = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
+    s.air = s.vAir = s.gvy = 0; s.lean = s.carve = 0; s.spin = s.spinV = 0; clearDrift(s); s.sh = s.shV = s.pow = s.wound = s.thrown = 0; s.legs = SWING.legs; s.turned = s.snap = s.brace = 0; s.peak = 0; s.letGo = s.pulled = s.hung = s.late = s.spun = s.more = false; s.spent = s.creep = s.hand = s.over = s.pace = 0; s.st = 0; s.kickV = 0; s.trick = 0; s.flip = s.flipT = 0; s.grab = s.grabT = 0;
     s.doneFlip = s.doneGrab = s.grabPts = 0; s.kick = s.kickT = s.tuck = s.crouch = s.held = 0; s.bal = s.balV = 0; s.manT = 0; s.wobble = 0;
-    s.light = s.lowAvg = s.style = s.airbrake = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
+    s.load = 0; s.edging = false; s.light = s.lowAvg = s.style = s.airbrake = 0; s.airT = s.downT = s.popBuf = 0; s.popped = false; s.gesture = 0; s.boosting = s.meter = false; s.fakie = false;
   }
 
   /** Put the rider down at (x, z) facing h, rolling at `speed`. */
@@ -202,7 +206,7 @@ export function createBody(world, kind = 'skater') {
     if (s.state === STATE.SLIDE) endDrift(s, released, trick);
     else if (s.state === STATE.MANUAL) trick(T.MANUAL, heldPoints(T.MANUAL, s.manT, s.speed));
     else return;
-    s.manT = 0; s.bal = s.balV = 0; s.state = STATE.RIDE;
+    s.manT = 0; s.bal = s.balV = 0; s.edging = false; s.state = STATE.RIDE;
   }
 
   function balance(thr) {
@@ -235,7 +239,12 @@ export function createBody(world, kind = 'skater') {
     }
 
     // start or end a slide or manual
-    if (s.state === STATE.SLIDE) {
+    if (s.state !== STATE.SLIDE) s.edging = false;
+    if (s.edging) { // it grips again as you ease off; SLIDE throws it into a real one from here
+      const dir = s.spent ? 0 : wantsDrift(input, steer, thr, along, s.carve);
+      if (dir) { noteSwing(s, steer); s.edging = false; if (dir === s.slideDir) throwBoard(s, dir); else { endHeld(); startDrift(s, dir); s.state = STATE.SLIDE; } } // the same slide, thrown on, or another
+      else if (along < DRIFT.vEnd || (s.load < 1 && Math.abs(s.slide) < 0.05) || s.carve * s.slideDir <= 0) { endHeld(s.chargeLvl > 0); s.edging = false; }
+    } else if (s.state === STATE.SLIDE) {
       lateFlick(s, steer);
       if ((s.letGo && (pressed & BTN.SLIDE)) || (slideHeld && pulledBack(s, steer))) { if (!catchSpin(s, steer)) s.spun = false; }
       const back = slideHeld ? swungBack(s, steer) : 0;
@@ -253,19 +262,22 @@ export function createBody(world, kind = 'skater') {
     if (s.state === STATE.RIDE && (btn & BTN.TRICK) && !(btn & BTN.JUMP) && along > 2) {
       s.state = STATE.MANUAL; s.manT = 0; s.bal = s.fakie ? 0.12 : -0.12; s.balV = 0;
     } else if (s.state === STATE.MANUAL) { if (!(btn & BTN.TRICK) || along < 1) { endHeld(); } else balance(thr); }
-    if (s.state !== STATE.SLIDE) windUp(s, steer);
-    const sliding = s.state === STATE.SLIDE, manual = s.state === STATE.MANUAL;
+    if (s.state !== STATE.SLIDE || s.edging) windUp(s, steer);
+    const manual = s.state === STATE.MANUAL;
 
     // carve: the lean follows the stick, the turn follows the lean, and grip caps it
-    const grip = (1 - 0.35 * s.light) * (TUNE.carve + (TUNE.carveWet - TUNE.carve) * wet) * (s.onRoad ? 1 : 0.6) * (manual ? 0.5 : 1);
+    const grip = (1 - 0.35 * s.light) * (TUNE.carve + (TUNE.carveWet - TUNE.carve) * wet) * (s.onRoad ? 1 : 0.6) * (manual ? 0.5 : 1) * stick(s);
     const curve = steer * (0.45 + 0.55 * Math.abs(steer));
-    s.carve += ((sliding ? 0 : curve) - s.carve) * TUNE.leanRate;
-    const sp = Math.max(along, 0.1);
-    let turn = s.carve * Math.min(TUNE.turnMax, grip / sp);
+    s.carve += ((s.state === STATE.SLIDE && !s.edging ? 0 : curve) - s.carve) * TUNE.leanRate;
+    const sp = Math.max(along, 0.1), ask = Math.abs(s.carve) * Math.min(TUNE.turnMax * sp, TUNE.edge); // the sideways force this lean needs at this speed
+    s.load = s.state === STATE.SLIDE && !s.edging ? 0 : ask / grip;
+    if (s.load > 1 && s.state === STATE.RIDE && along > DRIFT.vMin && s.onRoad) { startDrift(s, s.carve < 0 ? -1 : 1, true); s.edging = true; s.state = STATE.SLIDE; }
+    const sliding = s.state === STATE.SLIDE;
+    let turn = (s.carve < 0 ? -1 : 1) * Math.min(ask, grip) / sp;
     let scrub = 0;
-    if (sliding) { const d = holdDrift(s, steer, thr, along, wet); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s, along) / DT;
+    if (s.edging) scrub = edgeDrift(s, s.load, along, turn); else if (sliding) { const d = holdDrift(s, steer, thr, along, wet); turn = d.turn; scrub = d.scrub; } else turn += recoverDrift(s, along) / DT;
     if (s.onRoad && s.node < 0 && along > 1) { // stick near centre: ease onto the street's direction. In a drift this works while you countersteer, so a held drift follows the street
-      const free = sliding ? clamp(-steer * s.slideDir, 0, 1) : 1 - Math.min(1, Math.abs(steer) * 3), side = dx * u.tx + dz * u.tz < 0 ? -1 : 1, cross = (dx * u.tz - dz * u.tx) * side;
+      const free = sliding && !s.edging ? clamp(-steer * s.slideDir, 0, 1) : 1 - Math.min(1, Math.abs(steer) * 3), side = dx * u.tx + dz * u.tz < 0 ? -1 : 1, cross = (dx * u.tz - dz * u.tx) * side;
       turn += clamp(cross, -0.5, 0.5) * TUNE.assist * free;
       const edgeIn = clamp(Math.abs(u.lat) - (u.halfW - 1.2), 0, 1.2) * free; // and away from the kerb
       if (edgeIn > 0) { // u.lat is to the right of travel along (tx, tz); side turns that into the rider's own right
@@ -309,7 +321,7 @@ export function createBody(world, kind = 'skater') {
     } else s.kick = 0;
     s.boosting = (btn & BTN.BOOST) !== 0 && s.boost > 0 && !sliding && (s.meter || s.boost > 0.05);
     s.meter = s.boosting;
-    if (s.burst > 0 && !sliding) { s.burst--; s.boosting = true; a += burstPush(along); }
+    if (s.burst > 0 && (!sliding || s.edging)) { s.burst--; s.boosting = true; a += burstPush(along); }
     if (s.meter) { a += TUNE.boostAcc; s.boost = Math.max(0, s.boost - TUNE.boostUse * DT); } else s.boost = Math.min(1, s.boost + TUNE.boostRegen * DT);
     s.airbrake = approach(s.airbrake, sliding || manual ? 0 : clamp((-thr - 0.35) / 0.5, 0, 1), sliding ? TUNE.teeDrop : TUNE.teeRate); // a slide is slowed by its wheels alone
     let resist = TUNE.roll + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + (TUNE.dragTuck - TUNE.drag) * s.tuck + (TUNE.dragTee - TUNE.drag) * s.airbrake) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));

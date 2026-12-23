@@ -25,7 +25,10 @@ test('only the last minutes are kept, and the ride before this one', async () =>
   const about = { modeId: 'run', route: { id: 'potrero' }, city: false }, { game } = await gameFor({ session: { ...session, density: 0 }, ...about }), log = createRideLog(); log.begin(game, about);
   ride(game, log, 60 * 60 * 5 + 10); let f = log.file(); assert.ok(f.rides[0].ticks > 60 * 60 * 3 && f.rides[0].ticks <= 60 * 60 * 4); assert.ok(replayRide((await gameFor(f.rides[0])).game, f.rides[0]).ok);
   log.changed(); ride(game, log, 400); f = log.file(); assert.equal(f.rides.length, 2); assert.equal(f.rides[1].ticks, 400);
-  log.changed(); ride(game, log, 20); log.changed(); f = log.file(); assert.equal(f.rides.length, 1, 'nothing ridden yet since'); assert.equal(f.rides[0].ticks, 400, 'a blink is not kept in place of a ride');
+  log.changed(); ride(game, log, 20); log.changed(); f = log.file(); assert.deepEqual(f.rides.slice(1).map((r) => r.ticks), [400], 'a blink is not kept');
+  for (let k = 0; k < 6; k++) { game.mode.body.s.slick = k / 6; log.changed(); ride(game, log, 400); } f = log.file(); assert.equal(f.rides.length, 5, 'the last pieces between changes');
+  for (const r of f.rides.slice(2)) assert.ok(replayRide((await gameFor(r)).game, r).ok, 'and the wheels chosen on the way replay too');
+  log.begin(game, about); ride(game, log, 400); assert.equal(log.file().rides.length, 2);
 });
 
 test('the physics number changes with the physics', async () => {

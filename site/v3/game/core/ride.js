@@ -18,13 +18,13 @@ export function physicsId(createBody) {
 }
 
 export function createRideLog() {
-  let game = null, about = null, parts = [], before = null;
+  let game = null, about = null, parts = [], before = [];
   const part = () => ({ start: game.save(), log: createInputLog(), checks: [], touches: [] });
   const ticks = (ps) => ps.reduce((n, p) => n + p.log.ticks, 0);
   const pack = (about, ps, end) => ({ ...about, start: ps[0].start, runs: ps.flatMap((p) => p.log.runs), ticks: ticks(ps), checks: ps.flatMap((p) => p.checks), end, touches: ps.flatMap((p) => p.touches) });
   return {
     /// A new ride, from this game's state at its next tick. info: { modeId, route, city }, plain JSON. The ride before stays, if it was long enough.
-    begin(g, info) { this.end(); game = g; about = { session: { ...g.parts.session }, ...info }; },
+    begin(g, info) { this.end(); before = before.slice(-1); game = g; about = { session: { ...g.parts.session }, ...info }; },
     /// Something other than the inputs changed the state (another stance, a bus taken): carry on from here as a new ride.
     changed() { if (!game) return; const g = game; this.end(null); game = g; },
     /// Before every tick, with the input it is about to get.
@@ -35,10 +35,10 @@ export function createRideLog() {
     /// A raw touch: kind 0 down, 1 move, 2 up; x and y in px, t in ms. For looking at what the thumb did, not for the replay.
     touch(kind, id, x, y, t) { if (!parts.length) return; const p = parts[parts.length - 1]; if (p.touches.length < TOUCHES * 6) p.touches.push(game.tick, kind, id, Math.round(x), Math.round(y), Math.round(t)); },
     /// The game is about to be thrown away, or (null) has been changed already, so its last state is not known.
-    end(last = game && game.hash()) { if (game && ticks(parts) >= LEAST) before = pack(about, parts, last); game = null; parts = []; },
+    end(last = game && game.hash()) { if (game && ticks(parts) >= LEAST) before = [...before, pack(about, parts, last)].slice(-4); game = null; parts = []; },
     get ticks() { return ticks(parts); },
-    /// The file: this ride and the one before it, newest last.
-    file(extra = {}) { const now = ticks(parts) ? pack(about, parts, game.hash()) : null; return { ride: RIDE_V, ...extra, rides: [before, now].filter(Boolean) }; },
+    /// The file: this ride, in up to four pieces where something was changed on the way, and the one before it. Newest last.
+    file(extra = {}) { const now = ticks(parts) ? pack(about, parts, game.hash()) : null; return { ride: RIDE_V, ...extra, rides: now ? [...before, now] : before }; },
   };
 }
 

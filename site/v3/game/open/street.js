@@ -121,7 +121,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   function pause(focus) {
     offer(''); save();
     const spots = go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
-    menu.showPanel({ head: 'Paused', tag: summary(), settings: true, sections: spots,
+    menu.showPanel({ head: 'Paused', tag: summary(), settings: true, wheels: true, sections: spots,
       buttons: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'me', label: 'Your skater' }, { id: 'ride', label: 'Save this ride' }, { id: 'quit', label: go.leaveLabel }],
       onPick: (_, id) => { menu.hide(); aim(id); go.resume(); }, onBack: () => { menu.hide(); go.resume(); },
       onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else go.resume(); } } }, focus);

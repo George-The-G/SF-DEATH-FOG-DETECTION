@@ -95,9 +95,9 @@ export function createAudio({ win = window } = {}) {
       to(loops.wheels.g.gain, roll * (s.onRoad === false || s.onRoad === 0 ? 0.9 : 0.6)); to(loops.wheels.f.frequency, 110 + v * 22);
       to(loops.hiss.g.gain, 0.18 * roll * wet);
       // the drift is the loudest thing on the road: a screech that rises with angle and speed, over a low scrub
-      const angle = clamp01(Math.abs(s.slide ?? 0.6)), grip = state === SLIDE ? clamp01(v / 10) : 0;
-      to(loops.slide.g.gain, grip * (0.3 + 0.45 * angle)); to(loops.slide.f.frequency, 1400 + v * 50 + angle * 900);
-      to(loops.scrub.g.gain, grip * 0.6);
+      const angle = clamp01(Math.abs(s.slide ?? 0.6)), grip = state === SLIDE ? clamp01(v / 10) : 0, near = down && state !== SLIDE ? clamp01(((s.load || 0) - 0.8) * 5) * clamp01(v / 10) : 0; // near: a carve about to let go chirps
+      to(loops.slide.g.gain, s.edging ? grip * (0.2 + 0.55 * angle) : grip * (0.3 + 0.45 * angle) + near * 0.16); to(loops.slide.f.frequency, 1400 + v * 50 + angle * 900);
+      to(loops.scrub.g.gain, grip * 0.6 * (s.edging ? clamp01(angle * 3) : 1) + near * 0.12);
       const next = state === SLIDE ? s.chargeLvl | 0 : 0;
       if (next > level) play('charge', next); // one chime per charge colour
       level = next;

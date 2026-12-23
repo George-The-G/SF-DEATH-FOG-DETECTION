@@ -11,6 +11,9 @@ export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 
 /* which foot goes in front: the number is what the simulation calls it */
 export const STANCES = [['goofy', 'Goofy', 1, 'Right foot forward'], ['regular', 'Regular', -1, 'Left foot forward']];
 
+/* how slidy the wheels are, 0 to 1, until the player moves the slider */
+export const WHEELS = 0.4;
+
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 
@@ -18,7 +21,7 @@ const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 export function createMe({ storage = null, levels = [], modes = [] }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
-  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance) }, metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
   const api = {
     get data() { return me; },
     /// True the first time somebody plays on this device.
@@ -36,6 +39,8 @@ export function createMe({ storage = null, levels = [], modes = [] }) {
     /// 1 goofy, -1 regular.
     get stance() { return STANCES.find((q) => q[0] === me.look.stance)[2]; },
     setStance(id) { me.look.stance = known(STANCES, id); api.save(); },
+    get wheels() { return me.look.wheels; },
+    setWheels(v) { me.look.wheels = Math.min(1, count(v)); api.save(); },
     /// Put on a jacket or deck. False when it still needs stars.
     wear(kind, id) { const q = (kind === 'jacket' ? JACKETS : DECKS).find((r) => r[0] === id); if (!q || api.stars() < q[3]) return false; me.look[kind] = id; api.save(); return true; },
   };
