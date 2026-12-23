@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-23, at 94dae06
+Last verified: 2026-12-23, at 489ecc2
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -89,7 +89,7 @@ The first version is built. These choices are ours **(us)**:
 
 **To a place (us).** You pick a destination on the map from above. Arrows on the road and a tall light lead you there. The way avoids climbing: one metre up counts as 80 m of street, so hills above you are reached by bus, also across town.
 
-**Down a run.** Wrong turns should not happen, and one general system prevents them on every run **(G)**. Built in PR 108, reviewed and not merged **(us)**:
+**Down a run.** Wrong turns should not happen, and one general system prevents them on every run **(G)**. How it works **(us)**:
 
 - The run's line lies on the street ahead in its own colour, and turns into arrow heads before a corner. Arrow heads also stand across the street that would be wrong.
 - The street's name and the distance show about 6 seconds before the corner.
@@ -108,32 +108,30 @@ The first version is built, with a [private test page](https://claude.ai/artifac
 **(G)** The real weather in the map is also in the game world, and so is the current time of day.
 
 - The street has the map's own fog banks, wind, clouds and rain, and its time of day. When the map plays back a past night, the street follows it.
-- **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only. This is on the test page and not merged; the merged version still slides longer on wet streets.
+- **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only.
 - Fog must never hide a drift gate or a car close enough to matter.
 
 ## 4. How it should feel
 
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
 
-This section describes where the skating is going. The first version is merged; what is only on the test page is marked **(test page)**.
-
 ### The thumb is the rider's weight
 
 **(G)** One thumb first, two sticks as an option. The bottom of the screen steers, and the zone above it is for tricks. Controls must allow finesse: fine changes of slide angle, and corrections that decide between gripping a corner and sliding round it.
 
-- **Forward is low, back is tall (test page).** Rolling: forward is a tuck, all the way back is a T pose that brakes with air. Sliding: forward is a glove-down slide, the middle a squat, back a stand-up slide. You can move between them during a slide.
-- **Pushing.** One shove gives speed at once, with a low top speed (16 mph, **us**). You swipe down at the side of the screen, and a stronger swipe pushes harder **(test page)**. The merged version still uses edge taps.
+- **Forward is low, back is tall.** Rolling: forward is a tuck, all the way back is a T pose that brakes with air. Sliding: forward is a glove-down slide, the middle a squat, back a stand-up slide. You can move between them during a slide.
+- **Pushing.** One shove gives speed at once, with a low top speed (16 mph, **us**). You swipe down at the side of the screen, and a stronger swipe pushes harder.
 - **Tricks.** Swipe up for an ollie, flick and let go for a flip.
 
 ### Slides and spins
 
 **(G)**
 
-- **Carving to the limit.** Turn harder and the wheels let go into a gradual slide; ease off and they keep gripping **(test page)**.
-- **Any slide can start calmly or with built-up spin.** Nothing spins faster by itself; only the thumb turns the board **(test page)**.
+- **Carving to the limit.** Turn harder and the wheels let go into a gradual slide; ease off and they keep gripping.
+- **Any slide can start calmly or with built-up spin.** Nothing spins faster by itself; only the thumb turns the board.
 - **The shoulders lead.** They stand still to hold a slide angle, and are thrown round to spin.
 - **A real 180:** bend the knees, rise to take the weight off the board, turn with the shoulders, crouch to catch it.
-- **Low is stable.** Losing balance while low puts a hand down and becomes a glove-down slide instead of a fall **(test page)**.
+- **Low is stable.** Losing balance while low puts a hand down and becomes a glove-down slide instead of a fall.
 - Mistiming costs speed, angle or balance. A calm slide always works **(us)**.
 
 ### The rider's body
@@ -144,9 +142,13 @@ This section describes where the skating is going. The first version is merged; 
 
 **(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
 
+### Buses and cars, next
+
+**(G)** They need their own one-thumb controls with a similar feeling, with vehicle actions in the trick area. The horn stays, and the jump stays as a hidden extra. Stop times should come from the real bus data where the app has it.
+
 ### Gear, later
 
-**(G)** Two settings are sliders on the test page now and should become properties of what you ride:
+**(G)** Two settings are sliders under Pause now and should become properties of what you ride:
 
 | Setting | Becomes | What it means |
 |---|---|---|
@@ -157,7 +159,7 @@ This gives the player's gear a real effect on the ride, beyond the colours that 
 
 ### Saved rides
 
-**(G asked, first step built)** "Save this ride" in the pause menu writes your inputs to a file that replays exactly **(test page)**. George's first saved ride did. Racing your own ghost and checked leaderboards can follow from it.
+**(G asked, first step built)** "Save this ride" in the pause menu writes your inputs to a file that replays exactly. George's first saved ride did. Racing your own ghost and checked leaderboards can follow from it.
 
 ### Scoring
 
@@ -204,17 +206,17 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 ## 8. Playing together
 
-**(G)** 30 to 60 players in one open city, run by a Raspberry Pi 5. The Pi also runs George's Home Assistant, which must not break. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
+**(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the relay does not go there; the plan is Cloudflare's free plan. Our estimate is that it covers about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
 **(us)** One open session, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 
 ## 9. Still being refined
 
-**Being tuned with George, who rides the test page on his phone.** He said the steering feels better with the taller area and the new 180 looks good, while flips got harder. Waiting for his word on:
+**Being tuned with George, who rides the test page on his phone.**
 
-- Flips and braking after the latest fix, and the steering area slider.
-- The feel of speed, and the arms, knees and hardest push of the skater.
-- Smoothness and heat on the phone in fog, and reading the lettering over bright fog.
+- Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
+- Change: more in-between body heights from full tuck to standing. The air brake comes on too easily where a stand-up slide needs the thumb. Stand-up slides are harder to reach than the low ones. Flips beyond the kickflip and heelflip are hard to find. The kick should match the swipe: small and quick is weak, long and deliberate is strong. The steering area must go smaller than 18%.
+- Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
 **Tried by scripted players only.**
 
@@ -229,7 +231,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
-| Relay on the Pi | tested in a cloud container only; nothing is installed until it is safe beside George's Home Assistant (PR 109) |
+| Online play | works between scripted players; a Cloudflare version runs locally and is not deployed. There is no way to join from the app yet |
+| Buses and cars with one thumb | they still use a stick and buttons |
 
 **Open design questions.**
 

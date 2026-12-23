@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-23 05:55 UTC, at 94dae06
+Last verified: 2026-12-23 09:25 UTC, at 489ecc2
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -35,11 +35,17 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Physical skating with one-thumb controls, two sticks as an option | landed (PR 104) | tests, scripted riders on all six hills; George's phone |
 | The skater's body moved by the physics, both stances, falls | landed (PR 106) | tests; George's phone |
 | Speed camera, push shove, wind streaks | landed (PR 107) | tests |
+| Skating, second round: slides from grip and thumb height, swipe pushes, wheels and steering area sliders | landed (PR 112) | tests; George's phone |
+| Save this ride, with exact replay | landed (PR 112) | tests; a ride from George's phone |
+| Skater's body, second round | landed (PR 110) | tests; George's phone |
+| A guide down every run | landed (PR 108) | tests, screenshots at phone size |
+| Back on your street after a reload; flyover through the living city | landed (PR 103) | headless browser |
+| Clear start button, map markers that never hide each other | landed (PR 114) | headless browser |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
 "Landed" means merged into `claude/project-thread-3tee9c`. Nothing here is on the live site.
 
-Checked for this update: of 322 tests (game and viewer), 295 pass, none fail and 27 are skipped in a cloud container. The game page downloads 9.0 MB at start, against a limit of 12.
+Checked for this update: of 398 tests (game and viewer), 371 pass, none fail and 27 are skipped in a cloud container. The game page downloads 9.0 MB at start, against a limit of 12.
 
 ### What became of the road problems
 
@@ -55,13 +61,11 @@ Checked for this update: of 322 tests (game and viewer), 295 pass, none fail and
 
 George plays the City test page on his phone, and what he says drives this list. A new version of that page reloads it for whoever has it open, so updates are bundled and not published while he rides.
 
-**Skating, second round.** On the test page, not merged: slides chosen by thumb height, pushes as strong as the swipe, sliders for wheels and steering area, "Save this ride", weather switched off for the skating, and the next round of the skater's body. The code is in patches in the project folder until it becomes pull requests. Threads "Build skating feel and tricks" and "Build physics-driven skater animations".
+**Release to the live site.** George asked for it on 2026-12-22. The parts are merged and the deploy step is being tried without publishing. The step that changes the live site still needs his approval on its own card. Online play stays off for visitors. Thread "Build game shell and integration".
 
-**Showing the way down a run.** PR 108, reviewed, on the test page in a slightly older version. Thread "Guide riders through each run".
+**After the release, from George's ride on 2026-12-23.** One-thumb controls for buses and cars, real stop times, in-between body heights, easier stand-up slides and flips, kicks that match the swipe, a smaller steering area, and a clearer pause menu. These must not delay the release.
 
-**No more sudden jumps out of the ride.** George was thrown back to the map mid-ride. The likely cause is the test page being updated while open; memory is not ruled out. The last part of PR 103 puts you back on the street after a reload and is not reviewed yet. Thread "Join the game and weather app".
-
-**A Pi installer that is safe beside Home Assistant.** PR 109, in review. Thread "Build multiplayer for the Pi".
+**Online play.** The relay is ported to Cloudflare and works locally with 20 scripted players. Nothing is deployed. Next are the go to create two test Workers in George's account, and an "Online" switch under Pause. Thread "Build multiplayer for the Pi".
 
 **The look of the map.** Moving the live map toward video game quality by improving what the app has. Thread "Make the live map look like a game".
 
@@ -71,8 +75,7 @@ George plays the City test page on his phone, and what he says drives this list.
 2. **Gear:** wheels and boards that change the ride, in place of the two sliders.
 3. **More life in the world:** activities beyond the six runs, if George wants them.
 4. **Gaps in the brief:** film and ride with real players, a traffic setting, NPC skaters beyond the six runs.
-5. **Pi relay** with real phones on home Wi-Fi, once PR 109 is merged and George says go.
-6. **Going live**, on George's word only. It needs a check of the weather app's own tests and of load time on the public page.
+5. **Online play** with real phones, once the Cloudflare test runs.
 
 Later: players from outside the home network, looks for the rest of the city, racing your own saved ride, checked leaderboards.
 
@@ -89,11 +92,9 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | What | For |
 |---|---|
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| Approval of the next batch: PRs 108 and 109, and the second round of skating when it is ready | Merging |
+| Approval of the live release, on its own card | Release |
 | Whether there should be activities beyond the six runs | What to build next in the world |
-| How Home Assistant is installed on the Pi, and a go before anything is installed there | Real multiplayer. Do not run the installer merged with PR 82 |
-| How players reach the Pi from outside, if they should | Play beyond his home |
-| An OK before anything goes on the live site | Release |
+| A go for two Cloudflare test Workers, and Cloudflare reconnected with the right to edit Workers | Online play. Nothing goes on the Pi |
 
 Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.
 
@@ -101,7 +102,8 @@ Outside the game: PR 25, building detail data for the weather app, has been open
 
 - **Phone speed and memory** with the weather app and the game on one page. A headless browser measured 92 MB of JavaScript memory for the weather alone and 204 MB on the street. Graphics memory was not measured. Only a real phone can show whether that is comfortable.
 - **Feel.** Only George's rides can judge it; scripted riders only show that it works.
-- **The Pi** also runs George's Home Assistant. The relay must never put that at risk.
-- **Unmerged work** on the test page lives in patches, so the test page and the side branch differ.
+- **The Pi** runs George's Home Assistant. The relay must not go on it, and the installer merged with PR 82 must not be run there.
+- **Rank limits** in `modes/run.js` only roughly fit the new physics.
+- **Cloudflare's memory limit** of 128 MB is close to the 100 MB peak measured locally.
 - **Two kinds of bus** on one map, real and simulated, may confuse people.
 - **Usage limit.** It stalled all work from 16:39 to 17:36 UTC on 2026-12-22.
