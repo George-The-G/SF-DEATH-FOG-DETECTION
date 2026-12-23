@@ -145,7 +145,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (filmed !== f) { filmed = f; told = f.notes; }
     if (told !== f.notes) { told = f.notes; const said = FILM_SAID[f.note]; if (said) hud.toast(said[0], said[1]); }
     if (mode.ride || here.length || nextBus()) return;
-    if (f.state === FILM.ON) offer('Stop filming', true); else if (f.near >= 0) offer('Film them', true); else if (ask.classList.contains('film')) offer('');
+    if (f.state === FILM.ON) offer('Stop filming', true); else if (f.near >= 0) offer('Film them', true); else offer('');
   }
   return {
     me, home, pause, save, learn, aim, titleOf,

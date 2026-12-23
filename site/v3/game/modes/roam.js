@@ -59,7 +59,7 @@ export function create(ctx) {
       fill();
     },
     save: () => ({ ...p.save(), own: [t, ride, line, car, ghost], film: film.save() }),
-    load(o) { p.load(o); [t, ride, line, car, ghost] = o.own; film.load(o.film); fill(); },
+    load(o) { p.load(o); [t, ride, line, car, ghost] = o.own; if (o.film) film.load(o.film); fill(); },
     hash: () => film.hash(hashFields(p.hash(), t, ride, line, car, ghost)),
   };
   function fill() {
