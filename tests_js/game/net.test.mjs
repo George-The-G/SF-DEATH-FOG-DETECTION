@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createRoom, LIMIT } from '../../server/relay/room.mjs';
 import { checkRun } from '../../server/relay/validate.mjs';
 import { loadCity } from '../../server/relay/world.mjs';
@@ -180,4 +182,13 @@ test('over real sockets: the page is served, nothing outside it is, and two devi
     for (let i = 0; i < 240; i++) { two.forEach((o, k) => { o.pump(true); while (games[k].tick < o.net.target()) games[k].step(PUSH); }); await nap(8); } games[0].parts.net.peers(games[0].tick, out); assert.equal(out.length, 1); assert.equal(out[0].name, 'Bo'); assert.equal(two[0].stale, false); two.forEach((o) => o.leave());
     const w = new WebSocket(`ws://127.0.0.1:${r.port}/relay`), shut = new Promise((ok) => { w.onclose = ok; }); w.onopen = () => w.send('nonsense'); await shut; assert.equal((await get('/status')).code, 200, 'nonsense only costs its sender');
   } finally { await r.close(); }
+});
+test('the relay stops itself when it uses too much memory', async (t) => {
+  let relay; try { ({ startRelay: relay } = await import('../../server/relay/relay.mjs')); } catch (e) { if (e.code === 'ERR_MODULE_NOT_FOUND') return t.skip('run npm ci in server/relay first'); throw e; }
+  const lines = []; let r; await new Promise((ok) => { relay({ port: 0, town: true, check: false, maxMemory: 1, log: (x) => lines.push(x), quit: ok }).then((x) => { r = x; }); }); await r.close(); assert.match(lines.join(), /over the limit of 1/);
+});
+test('the installer only looks unless told to install, and refuses ports Home Assistant uses', { skip: process.platform !== 'linux' }, () => {
+  const sh = fileURLToPath(new URL('../../server/relay/install.sh', import.meta.url)), run = (...a) => spawnSync('bash', [sh, ...a], { encoding: 'utf8' });
+  for (const p of ['8123', '1883', '80']) { const r = run('--port', p); assert.equal(r.status, 1); assert.match(r.stdout, new RegExp(`STOP  Port ${p} `)); assert.match(r.stdout, /Nothing was changed/); }
+  assert.match(run('--install', '--port', '8123').stdout, /Not safe to install/); assert.equal(run('--port', '1;ls').status, 2); assert.equal(run('--nope').status, 2);
 });

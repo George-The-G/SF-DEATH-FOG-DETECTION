@@ -1,5 +1,5 @@
 /* The multiplayer server: serves the game page and relays players on one port. Setup and options: README.md.
-   node relay.mjs [--port 8787] [--host 127.0.0.1] [--density 0..3] [--players 60] [--tod 1290] [--no-check] */
+   node relay.mjs [--port 8787] [--host 127.0.0.1] [--density 0..3] [--players 60] [--tod 1290] [--no-check] [--max-memory MB] */
 import { createServer } from 'node:http';
 import { readFile, stat, realpath } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
@@ -13,12 +13,12 @@ import { createChecker } from './validate.mjs';
 import { loadCity, SITE } from './world.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
 
-const ROOT = fileURLToPath(SITE), zip = promisify(gzip);
+const ROOT = await realpath(fileURLToPath(SITE)), zip = promisify(gzip);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
 const HELLO_MS = 5000, ROUND_MS = 50, MAX_PENDING = 32; // time to say hello, the regular round, and connections that have not said it yet
 
 // @sec: files: the public site folder and nothing else
-const packed = new Map(); // gzip copies by path, thrown away when the file changes
+const kept = new Map(); // one copy of each file as sent, shared by all downloads and thrown away when the file changes
 async function file(req, res, status) {
   const done = (code, head = {}, body = '') => { res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', ...head }); res.end(req.method === 'HEAD' ? '' : body); };
   if (req.method !== 'GET' && req.method !== 'HEAD') return done(405);
@@ -31,15 +31,15 @@ async function file(req, res, status) {
     const st = await stat(full); if (!st.isFile()) return done(404);
     const tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, ext = extname(full).toLowerCase(), head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', ETag: tag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === tag) return done(304, head);
-    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '') || ['.png', '.jpg', '.webp'].includes(ext)) return done(200, head, await readFile(full));
-    let z = packed.get(full); if (!z || z.tag !== tag) { z = { tag, body: readFile(full).then((b) => zip(b, { level: 6 })) }; packed.set(full, z); z.body.catch(() => packed.delete(full)); }
-    return done(200, { ...head, 'Content-Encoding': 'gzip' }, await z.body);
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && !['.png', '.jpg', '.webp'].includes(ext), key = (gz ? 'gz:' : '') + full;
+    let c = kept.get(key); if (!c || c.tag !== tag) { c = { tag, body: gz ? readFile(full).then((b) => zip(b, { level: 6 })) : readFile(full) }; kept.set(key, c); c.body.catch(() => kept.delete(key)); }
+    return done(200, gz ? { ...head, 'Content-Encoding': 'gzip' } : head, await c.body);
   } catch { return res.headersSent ? res.end() : done(404); }
 }
 
 // @sec: the server
 /// Start it. Returns { port, room, close() }. options as on the command line; town uses the small test map.
-export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, log = console.log } = {}) {
+export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
   const city = await loadCity({ town }), checker = check ? createChecker({ town }) : null, now = () => performance.now();
   const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log });
   const http = createServer((q, s) => { file(q, s, () => ({ ...room.status(), memoryMB: Math.round(process.memoryUsage().rss / 1e6), upHours: +(process.uptime() / 3600).toFixed(2) })).catch(() => { s.destroy(); }); });
@@ -55,19 +55,21 @@ export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1,
   });
   await new Promise((ok, no) => { http.once('error', no); http.listen(port, host, ok); });
   const round = setInterval(() => { try { room.tick(); } catch (e) { log(`round failed: ${e.stack}`); } }, ROUND_MS);
-  return { port: http.address().port, room, async close() { clearInterval(round); for (const c of wss.clients) c.terminate(); wss.close(); if (checker) await checker.close(); http.closeAllConnections?.(); await new Promise((ok) => http.close(ok)); } };
+  // stop rather than take memory from whatever else runs here: Raspberry Pi OS ships with systemd's own memory limits switched off
+  const guard = maxMemory ? setInterval(() => { const mb = process.memoryUsage().rss / 1e6; if (mb > maxMemory) { log(`using ${Math.round(mb)} MB, over the limit of ${maxMemory}: stopping`); quit(); } }, 2000) : null;
+  return { port: http.address().port, room, async close() { clearInterval(round); clearInterval(guard); for (const c of wss.clients) c.terminate(); wss.close(); if (checker) await checker.close(); http.closeAllConnections?.(); await new Promise((ok) => http.close(ok)); } };
 }
 
 function options(argv) {
   const o = {}, num = (k, v, lo, hi) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`--${k} must be a whole number from ${lo} to ${hi}`); return n; };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, ''); if (k === 'no-check') { o.check = false; continue; } const v = argv[++i];
-    if (k === 'port') o.port = num(k, v, 0, 65535); else if (k === 'host' && v) o.host = v; else if (k === 'density') o.density = num(k, v, 0, 3); else if (k === 'players') o.players = num(k, v, 1, 200); else if (k === 'tod') o.tod = num(k, v, 0, 1439);
+    if (k === 'port') o.port = num(k, v, 0, 65535); else if (k === 'host' && v) o.host = v; else if (k === 'density') o.density = num(k, v, 0, 3); else if (k === 'players') o.players = num(k, v, 1, 200); else if (k === 'tod') o.tod = num(k, v, 0, 1439); else if (k === 'max-memory') o.maxMemory = num(k, v, 200, 65536);
     else throw new Error(`unknown option ${argv[i - 1] ?? k}`);
   }
   return o;
 }
-if (process.argv[1] && (await realpath(process.argv[1])) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (await realpath(process.argv[1])) === (await realpath(fileURLToPath(import.meta.url)))) { // both resolved: Windows keeps the letter case a folder was typed in
   try {
     const o = options(process.argv.slice(2)), r = await startRelay(o); console.log(`Death Fog relay on http://${o.host || '127.0.0.1'}:${r.port}/`);
     for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { r.close().finally(() => process.exit(0)); });
