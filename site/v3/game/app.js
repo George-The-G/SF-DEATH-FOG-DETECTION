@@ -94,7 +94,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
   /* a body between two ticks */
@@ -122,6 +122,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (online) own(online, 'leave');
   }
 
+  /* the way your own skater stands is theirs to choose, and part of the ride's state from then on */
+  const stand = () => { const s = game && game.mode.body.s; if (s && s.stance) s.stance = street.me.stance; };
   function start(c = {}) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
@@ -139,6 +141,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       parts.createBody = F.createBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }
+    stand();
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
     if (open && c.goal !== undefined) street.aim(c.goal);

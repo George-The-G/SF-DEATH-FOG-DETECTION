@@ -6,7 +6,7 @@
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
-import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
+import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, SKATER_SCALE, KIND, drawY, drawnPitch } from './models.js';
 import { STATE } from '../core/const.js';
 
 export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
@@ -88,8 +88,8 @@ export function poseTarget(q, name, p, phase) {
     set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
     set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);
   } else if (name === 'tuck') {
-    q[YAW] = 0.8; set3(q, HIP, -0.08, 0.56, -0.08); set3(q, CHEST, 0.36, 0.22, 0.12);
-    set3(q, HANDF, -0.34, -0.14, -0.08); set3(q, HANDB, -0.42, -0.1, 0.02);
+    q[YAW] = 0.7; set3(q, HIP, -0.12, 0.47, -0.08); set3(q, CHEST, 0.42, 0.13, 0.12); // thighs folded, back flat, hands behind: a different outline from riding, also seen from behind
+    set3(q, HANDF, -0.42, -0.06, -0.12); set3(q, HANDB, -0.5, -0.02, 0.02);
   } else if (name === 'air') {
     set3(q, HIP, 0, 0.72, -0.06); set3(q, CHEST, 0.05, 0.45, 0.17);
     set3(q, FOOTF, 0.25, 0.24, 0); set3(q, FOOTB, -0.24, 0.24, 0);
@@ -125,6 +125,7 @@ export function poseTarget(q, name, p, phase) {
     if (p.aim != null) q[TURN] = Math.atan2(Math.sin(p.aim - facing), Math.cos(p.aim - facing));
   }
   if (name === 'manual' && p.bal) q[BPITCH] -= p.bal * 0.12;
+  if (name === 'ride' && p.low > 0) { q[HIP + 1] -= 0.2 * p.low; q[CHEST] += 0.12 * p.low; q[CHEST + 1] -= 0.08 * p.low; }
   if (p.crouch && (name === 'ride' || name === 'tuck')) { q[HIP + 1] -= 0.2 * p.crouch; q[CHEST] += 0.08 * p.crouch; }
   const turns = p.trick ? FLIPS[p.trick] : null;
   if (turns) {
@@ -232,7 +233,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z;
     }
   }
-  const BOARD_WHEELS = [[0.36, 0], [-0.36, 0]], carWheels = V.map((v) => [[-v.k.len * 0.38, v.k.width * 0.55], [-v.k.len * 0.38, -v.k.width * 0.55]]);
+  const BOARD_WHEELS = [[0.3, 0], [-0.3, 0]], carWheels = V.map((v) => [[-v.k.len * 0.38, v.k.width * 0.55], [-v.k.len * 0.38, -v.k.width * 0.55]]);
   const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
   let next = 0, seq = 0;
   const jitter = () => { const x = Math.sin(++seq * 91.17) * 43758.5453; return x - Math.floor(x) - 0.5; }; // cheap scatter, drawing only
@@ -343,7 +344,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const facing = (p.yaw ?? p.h) + drawnExtra;
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
     q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
-    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(ENTITY_SCALE));
+    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
     // in a drift the rider (not the board) hangs into the turn, about the direction of travel: this is what reads from behind
     const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, Math.sin(2 * (p.slide || 0)) * 0.17)) + Math.max(-0.35, Math.min(0.35, (mem.lean - (p.lean || 0)) * 0.9));
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
@@ -400,10 +401,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     const fade = Math.max(0.35, 1 - (p.air || 0) / 4);
     q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
-    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade, 1, 0.9 * fade));
+    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.28 * fade, 1, 0.77 * fade));
     push(shadows, null, local, 0xffffff);
-    drift(p, 0.35, 0.3);
-    mark(id, p, facing, BOARD_WHEELS, 0.07);
+    drift(p, 0.3, 0.26);
+    mark(id, p, facing, BOARD_WHEELS, 0.06);
   }
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it

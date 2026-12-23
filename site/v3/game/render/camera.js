@@ -24,7 +24,7 @@ const CLEAR = 0.7; // the camera and its sight line stay this far above ground a
 
 export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
-  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, kick = 0, wasBurst = false, lens = 0;
+  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0;
 
   const ground = (x, z) => (groundAt ? drawY(groundAt(x, z)) : -Infinity);
   const roof = (x, z) => (roofAt ? roofAt(x, z) : -Infinity);
@@ -94,6 +94,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
     wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
     if (mode === 'chase') { back += Math.min(3, (s.speed || 0) * 0.1); fov += Math.min(12, (s.speed || 0) * 0.45); }
+    low += ((follows ? s.tuck || 0 : 0) - low) * (snap ? 1 : 1 - Math.exp(-dt * 5)); up -= 0.55 * low; back -= 0.5 * low; fov += 5 * low; // down with the rider in a tuck, and the street rushes by
     up -= Math.min(0.5, Math.abs(slide) * 0.6);      // a little lower while sliding
     back += kick * 1.4 - Math.min(1.8, Math.abs(slide) * 2.2); fov += Math.min(4, Math.abs(slide) * 6);
     if (mode === 'pack' && others && others.length) {
@@ -121,7 +122,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     get mode() { return mode; },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
-    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; kick = 0; wasBurst = false; if (s) hdg = travel(s); },
+    reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; wasBurst = false; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },
     update(s, dt, { others } = {}) {

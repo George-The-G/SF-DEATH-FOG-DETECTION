@@ -9,9 +9,9 @@ const CONTROLS = [
 ];
 
 const THUMB_CONTROLS = [
-  ['Push', 'Tap the left or right edge. Swap sides to push faster'], ['Steer', 'Thumb along the bottom, left and right'], ['Crouch, stand', 'Thumb up a little to crouch, down to stand tall and brake'],
-  ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Lean one way, then swipe hard to the other. Lift off in mid-swing to go round, and touch again and hold for a 360'],
-  ['Ollie', 'Swipe up. Crouch first to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
+  ['Push', 'Swipe down toward your thumb, from the middle of the screen. Again to push again'], ['Steer', 'Thumb along the bottom, left and right'], ['Tuck, brake', 'Thumb up a little to tuck, and it stays. Down to stand tall and brake'],
+  ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Swipe hard to a side and lift off to go round. Lean the other way first for a bigger swing; hold on to it for a check. Touch again and hold for a 360'],
+  ['Ollie', 'Swipe up. Tuck first to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
 const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there'], ['Check, 180', 'Wind the left stick one way, then throw both to the other. Let go in mid-swing to go round'],

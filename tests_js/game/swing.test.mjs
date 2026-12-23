@@ -6,9 +6,9 @@ import { createScore } from '../../site/v3/game/sim/score.js';
 
 /* a wide, dry, straight 8% hill */
 const world = { minute: 0, surface: (x, z, hx, hz, o) => Object.assign(o, { y: 100 - 0.08 * x, nx: 0.08, ny: 0.997, nz: 0, onRoad: true, edge: 0, s: x, lat: z, halfW: 500, tx: 1, tz: 0, grade: -0.08, node: -1, wet: 0 }), collide: (x, z, r, o) => Object.assign(o || {}, { hit: false }), nearestRoad: () => null, roofAt: () => -1 };
-function ride(speed, control, ticks = 170) {
-  const b = createBody(world, 'skater'), tricks = [], pushes = []; let wide = 0; b.place(0, 0, 0, speed);
-  for (let i = 0; i < ticks; i++) { const [steer, thr = 0, btn = 0] = control(i); b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn }, { tick: i, wetMinute: 0 }, (type, a) => { if (type === 'trick') tricks.push(a); if (type === 'push') pushes.push(i); }); wide = Math.max(wide, Math.abs(b.s.slide)); }
+function ride(speed, control, ticks = 170, set = {}, look = () => {}) {
+  const b = createBody(world, 'skater'), tricks = [], pushes = []; let wide = 0; Object.assign(b.s, set); b.place(0, 0, 0, speed);
+  for (let i = 0; i < ticks; i++) { const [steer, thr = 0, btn = 0] = control(i); b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn }, { tick: i, wetMinute: 0 }, (type, a) => { if (type === 'trick') tricks.push(a); if (type === 'push') pushes.push(i); }); wide = Math.max(wide, Math.abs(b.s.slide)); look(b.s, i); }
   return { s: b.s, tricks, pushes, wide };
 }
 const flick = (i, dir = 1) => (i < 10 ? 0 : i < 35 ? -dir : i < 40 ? dir * ((i - 35) * 0.4 - 1) : dir), S = BTN.SLIDE;
@@ -18,16 +18,17 @@ test('a push is felt at once and pushing alone tops out at 16 mph', () => {
   const fast = ride(TUNE.kickTop + 1, (i) => [0, 0, i === 0 ? BTN.GRAB : 0], 8), coast = ride(TUNE.kickTop + 1, () => [0], 8); assert.ok(Math.abs(fast.s.speed - coast.s.speed) < 0.01);
 });
 
-test('the other foot can push sooner than the same one, and a crouch never pushes', () => {
-  const at = (foot) => ride(1, (i) => [i === 16 ? foot * 0.2 : i === 0 ? 0.2 : 0, 0, i === 0 || i === 16 ? BTN.GRAB : 0], 30).pushes.length;
-  assert.equal(at(-1), 2); assert.equal(at(1), 1); assert.equal(ride(3, () => [0, 0.8], 100).pushes.length, 0);
+test('pushes come from the back foot and not too close together, and a crouch never pushes', () => {
+  const again = (gap) => ride(1, (i) => [0, 0, i === 0 || i === gap ? BTN.GRAB : 0], 40).pushes.length;
+  assert.equal(again(8), 1); assert.equal(again(18), 2); assert.equal(ride(3, () => [0, 0.8], 100).pushes.length, 0);
+  for (const stance of [1, -1]) assert.equal(ride(3, (i) => [0, 0, i === 2 ? BTN.GRAB : 0], 10, { stance }).s.foot, -stance);
 });
 
 test('no wind-up is a drift; wound up and flicked is a check, on either side', () => {
   for (const v of [8, 14]) for (const d of [1, -1]) {
     const plain = ride(v, (i) => (i < 50 ? [d, 0, i > 10 ? S : 0] : [0])); assert.ok(plain.wide < 1, `drift ${plain.wide}`); assert.ok(!plain.tricks.includes(T.TOE_CHECK) && !plain.tricks.includes(T.HEEL_CHECK));
     const check = ride(v, (i) => (i < 90 ? [flick(i, d), 0, i >= 38 ? S : 0] : [0])); assert.ok(check.wide > 1.1 && check.wide < 1.75, `check ${check.wide}`);
-    assert.ok(check.tricks.includes(d > 0 ? T.TOE_CHECK : T.HEEL_CHECK)); assert.equal(check.s.fakie, false); assert.notEqual(check.s.state, STATE.BAIL);
+    assert.ok(check.tricks.includes(d > 0 ? T.HEEL_CHECK : T.TOE_CHECK)); // goofy: the chest faces left assert.equal(check.s.fakie, false); assert.notEqual(check.s.state, STATE.BAIL);
   }
 });
 
@@ -47,3 +48,22 @@ test('at walking pace a held slide scrubs to a stop and does not whip round uphi
 test('checks and slide spins raise the multiplier once between them', () => { const c = createScore(); for (const id of [T.HEEL_CHECK, T.TOE_CHECK, T.SLIDE_180, T.SLIDE_360]) c.on('trick', id, 100); assert.equal(c.multiplier, 1); c.on('trick', T.KICKFLIP, 100); assert.equal(c.multiplier, 2); });
 
 test('let go in mid-swing with the stick kept over goes round twice as far', () => { for (const d of [1, -1]) { const r = ride(10, (i) => (i < 95 ? [flick(i, d), 0, i >= 38 && i < 46 ? S : 0] : [0])); assert.ok(r.tricks.includes(T.SLIDE_360), String(r.tricks)); assert.equal(r.s.fakie, false); assert.notEqual(r.s.state, STATE.BAIL); } });
+
+test('the shoulders lead a spin and stand still, turned back toward the road, to hold a slide', () => {
+  let led = 0; ride(10, (i) => (i < 60 ? [flick(i), 0, i >= 38 && i < 46 ? S : 0] : [0]), 60, {}, (s) => { if (s.state === STATE.SLIDE && !s.turned && s.slideV > 4) { assert.ok(s.sh > s.slide); led++; } }); assert.ok(led > 5);
+  let still = 0; ride(10, (i) => [1, 0, i > 10 ? S : 0], 100, {}, (s, i) => { if (i > 65) { assert.ok(Math.abs(s.sh - s.slide * 0.5) < 0.06 && Math.abs(s.shV) < 0.3, `${s.sh} ${s.slide} ${s.shV}`); still++; } }); assert.ok(still > 20);
+});
+
+test('regular swaps toes and heels and rides exactly the same', () => {
+  const go = (stance) => ride(10, (i) => (i < 90 ? [flick(i, 1), 0, i >= 38 ? S : 0] : [0]), 160, { stance }), a = go(1), b = go(-1);
+  assert.ok(a.tricks.includes(T.HEEL_CHECK) && b.tricks.includes(T.TOE_CHECK)); for (const k of ['x', 'z', 'h', 'speed']) assert.equal(a.s[k], b.s[k]);
+});
+
+test('height through the slide names it: stand-up, squat or glove-down', () => {
+  for (const [thr, id] of [[0, T.HEEL_CHECK], [0.5, T.HEEL_SQUAT], [0.8, T.HEEL_GLOVE]]) { const r = ride(12, (i) => (i < 90 ? [flick(i, 1), thr, i >= 38 ? S : 0] : [0])); assert.ok(r.tricks.includes(id), `${thr}: ${r.tricks}`); }
+});
+
+test('rising out of a crouch as the board is thrown swings it wider and costs less speed; a steady crouch has no such lift', () => {
+  const go = (low, rise) => ride(12, (i) => [i >= 40 ? 1 : 0, i < rise ? low : 0, i >= 40 ? S : 0], 56).s, up = go(0.8, 36), tall = go(0, 0), late = go(0.8, 99);
+  assert.ok(up.peak > tall.peak + 0.07, `${up.peak} ${tall.peak}`); assert.ok(late.light < 0.02); assert.ok(up.light > 0.1);
+});

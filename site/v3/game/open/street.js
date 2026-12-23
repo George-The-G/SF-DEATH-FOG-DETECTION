@@ -5,7 +5,7 @@
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
 import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
-import { createMe, JACKETS, DECKS } from './me.js';
+import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { ABOARD } from '../modes/roam.js';
 import { TRICKS } from '../sim/tricks.js';
 import { EV, STATE, KIND } from '../core/const.js';
@@ -129,9 +129,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   function skater(back, focus) {
     const n = me.stars(), d = me.data, hex = (c) => `#${c.toString(16).padStart(6, '0')}`, cards = (all) => all.map(([id, name, c, need]) => ({ id, name, color: hex(c), blurb: '', note: n >= need ? '' : `Needs ★ ${need}` }));
     menu.showPanel({ head: 'Your skater', tag: `${summary()} · best combo ${Math.round(d.bestCombo).toLocaleString('en-US')} · ${d.rides} bus ${d.rides === 1 ? 'ride' : 'rides'}`,
-      sections: [{ title: 'Jacket', kind: 'jacket', sel: d.look.jacket, cards: cards(JACKETS) }, { title: 'Board', kind: 'deck', sel: d.look.deck, cards: cards(DECKS) }],
+      sections: [{ title: 'Stance', kind: 'stance', sel: d.look.stance, cards: STANCES.map(([id, name, , blurb]) => ({ id, name, blurb, note: '' })) }, { title: 'Jacket', kind: 'jacket', sel: d.look.jacket, cards: cards(JACKETS) }, { title: 'Board', kind: 'deck', sel: d.look.deck, cards: cards(DECKS) }],
       buttons: [{ id: 'back', label: 'Done', primary: true }], onButton: back, onBack: back,
-      onPick: (kind, id) => { me.wear(kind, id); skater(back, `[data-pick="${kind}"][data-id="${id}"]`); } }, focus);
+      onPick: (kind, id) => { if (kind === 'stance') { me.setStance(id); go.stance(); } else me.wear(kind, id); skater(back, `[data-pick="${kind}"][data-id="${id}"]`); } }, focus);
   }
 
   // @sec: play

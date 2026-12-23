@@ -12,7 +12,7 @@
 import { cos, sin, clamp } from '../core/dmath.js';
 import { DT, BTN } from '../core/const.js';
 import { approach } from './body.js';
-import { throwBoard, swingBoard, settleBoard } from './swing.js';
+import { throwBoard, swingBoard, settleBoard, slideStyle, SWING as BODY } from './swing.js';
 import { T, TRICKS, GOOD_DRIFT, speedPoints } from './tricks.js';
 
 export const DRIFT = {
@@ -70,8 +70,8 @@ export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   const pull = (D.turn + (D.turnWet - D.turn) * wet) * (s.onRoad ? 1 : 0.6) * 2 * sn * cos(a) * (into > 0 ? 0.45 + 0.55 * into : 0.45 + 0.85 * into);
   const most = s.sh === undefined ? 2.6 : 2.6 * clamp(along / 9, 0.3, 1); // a slow board scrubs to a stop rather than whipping round
   res.turn = side * clamp(pull / Math.max(along, 3), -most, most); // past broadside it pulls the other way
-  res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet);
-  s.holdT++;
+  res.scrub = (check ? D.scrubCheck : D.scrub * (thr > 0 ? 0.8 : 1)) * sn * sn * sn * (1 + (D.wetScrub - 1) * wet) * (1 - BODY.lightScrub * (s.light || 0));
+  s.holdT++; if (s.sh !== undefined) { s.lowAvg += (s.low - s.lowAvg) / Math.min(s.holdT, 24); s.style = slideStyle(s.lowAvg); }
   s.driftTurn += res.turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
   if (a > 0.2 && !s.letGo) {
     s.driftPts += Math.min(a, 1) * along * along * 0.08; // speed squared: a slow wiggle is worth little
@@ -94,11 +94,15 @@ export function recoverDrift(s, along, D = DRIFT) {
   return d * D.swing * Math.min(1, 10 / Math.max(along, 1)); // fast, the same swing would throw you across the street
 }
 
+/** Is this slide on the toes? Goofy faces the left of the way they ride, regular the right, and riding fakie turns that round. */
+export const toeside = (s) => (s.slideDir > 0) !== !!s.fakie !== s.stance > 0;
+const CHECKS = [[T.HEEL_CHECK, T.HEEL_SQUAT, T.HEEL_GLOVE], [T.TOE_CHECK, T.TOE_SQUAT, T.TOE_GLOVE]]; // by slideStyle()
+
 /** End a drift and pay for it. `released`: let go on purpose, which fires the burst; a stall or a jump does not. */
 export function endDrift(s, released, trick, D = DRIFT) {
   const turns = Math.abs(s.turned || 0), check = !turns && s.peak >= CHECK && s.holdT <= CHECK_TICKS;
   if (turns) trick(turns === 1 ? T.SLIDE_180 : T.SLIDE_360, speedPoints(TRICKS[turns === 1 ? T.SLIDE_180 : T.SLIDE_360].pts, s.speed));
-  else if (check && s.sh !== undefined && s.holdT > 8) { const id = (s.slideDir > 0) !== !!s.fakie ? T.TOE_CHECK : T.HEEL_CHECK; trick(id, speedPoints(TRICKS[id].pts, s.speed)); }
+  else if (check && s.sh !== undefined && s.holdT > 8) { const id = CHECKS[toeside(s) ? 1 : 0][s.style]; trick(id, speedPoints(TRICKS[id].pts, s.speed)); }
   if (s.holdT >= D.minTicks) {
     const id = s.holdT >= 240 ? T.MONSTER : s.holdT >= 120 ? T.LONG_DRIFT : T.DRIFT;
     trick(id, Math.round(s.driftPts));

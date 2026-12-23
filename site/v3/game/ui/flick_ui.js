@@ -28,5 +28,5 @@ export function createFlickUi({ doc, root, state, win = doc.defaultView }) {
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) push.addEventListener(n, (e) => { push.classList.remove('on'); state.button(0, e.pointerId, false); });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   const release = () => { rest(); push.classList.remove('on'); thumb.cancel(); };
-  return { read: (now) => thumb.read(now), frame(s) { thumb.feel(s.state === 1); }, show(v) { el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  return { read: (now) => thumb.read(now), frame(s) { thumb.feel(s.state === 1); thumb.stance = s.stance || 1; }, show(v) { el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }

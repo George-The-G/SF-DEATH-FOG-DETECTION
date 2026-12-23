@@ -29,11 +29,27 @@ test('up is a crouch that never pushes, down stands tall and brakes', () => {
   h.go(195, 840, 600); assert.equal(h.last().thr, -127); assert.equal(any(h, 1), 0);
 });
 
-test('a tap on an edge is one push with that foot; a tap in the middle or a longer hold is none', () => {
-  for (const [x, ms, want] of [[30, 80, -1], [365, 80, 1], [195, 80, 0], [30, 500, 0]]) {
-    const h = hand(); h.down(x, 770); h.wait(ms); h.up(); h.wait(100);
-    const p = h.sent.filter((i) => i.btn & 16); assert.equal(p.length, want ? 1 : 0, `x ${x}`); if (want) assert.equal(Math.sign(p[0].steer), want);
-  }
+test('a swipe down above the deck is one push, again only after coming back up; taps and slow or sideways moves are none', () => {
+  const h = hand(); h.down(195, 480); h.go(195, 620, 120); h.wait(50); assert.equal(any(h, 16), 1); assert.equal(any(h, 1 | 2 | 4), 0);
+  h.go(195, 500, 260); h.clear(); h.go(195, 630, 120); h.up(); h.wait(50); assert.equal(any(h, 16), 1); assert.equal(any(h, 2 | 4), 0);
+  for (const [x, y, ms] of [[195, 620, 900], [330, 540, 120], [195, 500, 60]]) { const n = hand(); n.down(195, 480); n.go(x, y, ms); n.up(); n.wait(60); assert.equal(any(n, 16), 0, `${x} ${y} ${ms}`); }
+  for (const x of [20, 195, 370]) { const n = hand(); n.down(x, 770); n.wait(70); n.up(); n.wait(60); n.down(x, 740, 2); n.go(x, 800, 80, 2); assert.equal(any(n, 16), 0, 'the deck is only for steering'); }
+});
+
+test('a push swipe that ends on the deck and rests there steers', () => {
+  const h = hand(); h.down(195, 520); h.go(195, 745, 160); h.wait(40); h.go(196, 746, 120); h.clear(); h.go(196 + THUMB.reach, 746, 400); assert.equal(h.last().steer, 127); assert.equal(any(h, 16 | 1), 0);
+});
+
+test('a tuck stays while the thumb eases off or steers, and ends below the middle or on lifting', () => {
+  const h = hand(); h.down(195, 760); h.go(195, 730, 200); assert.ok(h.c.view.tucked); h.go(195, 758, 200); h.go(240, 758, 300); assert.ok(h.last().thr > 90 && h.last().steer > 20); assert.ok(h.c.view.tucked);
+  h.go(240, 785, 200); h.wait(30); assert.ok(h.last().thr < 0); assert.ok(!h.c.view.tucked);
+  h.go(240, 735, 300); h.up(); h.wait(30); assert.equal(h.last().thr, 0);
+});
+
+test('a thumb that stays down through a pop steers again on landing', () => {
+  const h = hand(); h.down(195, 760); h.go(195, 600, 110); h.c.feel(true); h.wait(200); h.go(195, 755, 300); h.c.feel(false); h.wait(50); h.clear();
+  h.go(195 + THUMB.reach, 755, 400); assert.ok(h.last().steer > 110); assert.equal(any(h, 1 | 2 | 4 | 16), 0);
+  const up = hand(); up.down(195, 760); up.go(195, 560, 110); up.c.feel(true); up.wait(300); up.c.feel(false); up.wait(50); up.clear(); up.go(195, 660, 110); up.wait(40); assert.equal(any(up, 16), 1, 'or pushes from above the deck');
 });
 
 test('a fast swipe to a side slides until the thumb comes back; a slow one only carves', () => {
@@ -52,7 +68,7 @@ test('swipe up pops once, and a harder one or a crouch before it sends more', ()
 
 test('flick and let go picks the flip by its direction', () => {
   for (const [dx, dy, name] of [[60, -60, 'kickflip'], [-60, -60, 'heelflip'], [80, -8, 'shove-it'], [-80, -8, '360 flip'], [5, 80, 'impossible']]) assert.equal(flickFlip(dx, dy).name, name);
-  assert.equal(flickFlip(8, -80), null);
+  assert.equal(flickFlip(60, -60, -1).name, 'heelflip', 'a regular rider mirrors it'); assert.equal(flickFlip(8, -80), null);
   const h = hand(); h.down(195, 760); h.go(270, 640, 110); h.c.feel(true); h.up(); h.wait(60); assert.equal(any(h, 1), 1); assert.equal(any(h, 2), 1);
 });
 

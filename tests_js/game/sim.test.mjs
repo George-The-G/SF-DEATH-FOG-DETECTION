@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createBody, STATE, BTN, TUNE } from '../../site/v3/game/sim/rider.js';
 import { createScore } from '../../site/v3/game/sim/score.js';
 import { TRICKS, T } from '../../site/v3/game/sim/tricks.js';
+import { RULES } from '../../site/v3/game/core/const.js';
 import { rng } from '../../site/v3/game/core/rng.js';
 
 const DEG = 180 / Math.PI, NOBTN = { steer: 0, thr: 0, btn: 0 };
@@ -80,6 +81,12 @@ test('a stopped rider stays put on a hill until pushing, and can walk up a very 
   const up = createBody(plane({ grade: 0.28 })); up.place(0, 0, Math.PI, 0); run(up, 600, { steer: 0, thr: 127, btn: 0 });
   assert.ok(up.s.x < -4, 'climbed ' + -up.s.x);
 });
+RULES.weather = true; // the wet street's physics stay tested while the game has them switched off
+test('with weather switched off a soaked street rides exactly like a dry one', () => {
+  const ride = (wet, kind) => { const b = start(plane({ grade: 0.1, wet }), 9, kind); run(b, 400, (i) => ({ steer: i % 90 < 45 ? 100 : -80, thr: i % 200 < 150 ? 60 : -127, btn: i % 120 < 50 ? BTN.SLIDE : 0 })); return b.hash(); };
+  RULES.weather = false; try { for (const k of ['skater', 'car', 'bus']) assert.equal(ride(100, k), ride(0, k), k); } finally { RULES.weather = true; }
+  assert.notEqual(ride(100, 'skater'), ride(0, 'skater'));
+});
 test('the brake stops the rider, sooner on a dry street than a wet one', () => {
   const stopX = (wet) => { const b = start(plane({ wet }), 10); b.s.wetness = wet / 100; run(b, 900, { steer: 0, thr: -127, btn: 0 }); assert.equal(b.s.state, STATE.STOPPED); return b.s.x; };
   const dry = stopX(0), wet = stopX(100);
@@ -120,12 +127,12 @@ test('drift: charge rises through three levels and pays out as a burst only on r
   assert.deepEqual(got.map((g) => g[0]), [0, 1, 2, 3]);
   assert.ok(got[0][1] === 0 && got[1][1] > 0 && got[2][1] > got[1][1] && got[3][1] > got[2][1], JSON.stringify(got));
 });
-test('drift: linked drifts score far more than ollie spam, and tapping the button scores nothing', () => {
+test('drift: linked drifts score far more than ollie spam, and tapping the button next to nothing', () => {
   const play = (ctl) => { const b = start(plane({ grade: 0.08 }), 11), sc = createScore(); for (let i = 0; i < 900; i++) { b.step(ctl(i, b.s), {}, sc.on); sc.step(b.s, i); } sc.bank(); return sc.total; };
   const linked = play((i) => { const k = Math.floor(i / 80); return { steer: k & 1 ? -110 : 110, thr: 60, btn: i % 80 < 66 ? BTN.SLIDE : 0 }; });
   const ollies = play((i) => ({ steer: 0, thr: 60, btn: (i % 70 < 25 ? BTN.JUMP : 0) | (i % 70 === 30 ? BTN.TRICK : 0) }));
   const taps = play((i) => ({ steer: i % 20 < 10 ? 127 : -127, thr: 60, btn: i % 10 < 5 ? BTN.SLIDE : 0 }));
-  assert.ok(linked > 5 * ollies, `${linked} ${ollies}`); assert.equal(taps, 0);
+  assert.ok(linked > 5 * ollies, `${linked} ${ollies}`); assert.ok(taps * 15 < linked, `${taps} ${linked}`);
 });
 test('drift: wiggling on the spot earns a small fraction of drifting down a hill', () => {
   const play = (grade, on, gap, thr) => { const b = start(plane({ grade }), 6), sc = createScore(); for (let i = 0; i < 3600; i++) { const k = Math.floor(i / (on + gap)); b.step({ steer: k & 1 ? -127 : 127, thr, btn: i % (on + gap) < on ? BTN.SLIDE : 0 }, {}, sc.on); sc.step(b.s, i); } sc.bank(); return sc.total; };

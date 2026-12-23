@@ -6,7 +6,7 @@ import { wrap, clamp, lerp, atan2, cos, sin } from '../core/dmath.js';
 import { hashArray, hashInt, HASH0 } from '../core/hash.js';
 import { rng } from '../core/rng.js';
 import { minuteAt, wetMinute } from '../core/clock.js';
-import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY } from '../core/const.js';
+import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY, RULES } from '../core/const.js';
 
 export const NPC = { FREE: 0, OUT: 1, SKATE: 2, ARRIVE: 3, WAIT: 4, BOARD: 5, RIDE: 6 }; // OUT = just out of the door
 export const WHO = 1e6;            // traffic.occupy id and view id of slot 0
@@ -87,7 +87,7 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
   /** How many skaters this run wants rolling right now: the hour, then the weather on its streets. */
   function target(l) {
     const { path } = runs[l], tick = steps * SLOW_EVERY, minute = wetMinute(world, session, tick); let wet = 0; // wetAt counts from the start of its file
-    if (world.wetAt) for (let k = 0; k < 4; k++) { const i = Math.floor((k + 0.5) * path.n / 4); wet += world.wetAt(path.e[i], graph.edgeLen[path.e[i]] / 2, minute) / 4; }
+    if (RULES.weather && world.wetAt) for (let k = 0; k < 4; k++) { const i = Math.floor((k + 0.5) * path.n / 4); wet += world.wetAt(path.e[i], graph.edgeLen[path.e[i]] / 2, minute) / 4; }
     return Math.round(PER_LINE * todShare(minuteAt(session, tick)) * wetShare(wet));
   }
   const leave = (i) => { if (held[i] >= 0) { traffic.vacate(WHO + i, held[i]); held[i] = -1; } };

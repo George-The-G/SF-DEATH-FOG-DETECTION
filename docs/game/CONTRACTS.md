@@ -136,10 +136,10 @@ One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. N
 
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
-- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 20% of the screen steers, and a touch up to 62% of the height counts as a flick. It never sends `thr` above 0.8, which crouches without pushing.
+- **One thumb** (`ui/thumb.js` reads the gestures, `ui/thumb_ui.js` draws them): the default on touch for a skater. The bottom 20% of the screen steers, and a touch up to 62% of the height counts as a flick. A swipe down in the flick zone is one push; the deck itself only steers, tucks and brakes. It never sends `thr` above 0.8, which tucks without pushing.
 - **Two sticks** (`ui/flick_ui.js` beside the stick of `ui/touch.js`): picked under Pause or with `?controls=sticks`. The left stick steers, the right one uses the same gesture reader as one thumb for slides, crouch, ollies and flips, and a button pushes.
 - **Stick and buttons** (`ui/touch.js`): cars and buses, and skaters who pick it under Pause or with `?controls=buttons`.
-- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, and the sign of `steer` on that tick picks the foot.
+- For a skater, `thr` above 0.9 pushes, again and again while held. A press of `GRAB` on the ground is one push, with the back foot.
 - The tick `JUMP` is let go sets the height of the ollie: how long it was held, or `thr` on that tick (a hard flick) plus the crouch, whichever is more.
 
 ## 6. Rider and vehicle sim (owner P1-C)
@@ -165,7 +165,11 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
 | `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
-| `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left |
+| `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
+| `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion |
+| `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
+| `style` 0..2 | this slide: stand-up, squat or glove-down, from the height held through it |
+| `sh`, `shV`, `brace` | shoulders: they lead a spin, and stand still to hold a slide |
 | `turned`, `peak`, `thrown` | half turns in this slide, its widest angle, and how hard it was thrown (rad/s) |
 | `gesture` | while blocking: 1 palm, 2 finger |
 | `fakie` | rolling backwards |
@@ -175,6 +179,8 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 How a drift plays (`sim/drift.js`): hold `SLIDE` and steer. Steer in for a tighter arc, countersteer about half way to run straight down a street and all the way to ease back across it, pull back for a hard speed check, let go for the burst. `SLIDE` without steering does nothing until you steer. The car and the bus use the same model with their own numbers.
 
 How a skater swings (`sim/swing.js`): the stick winds the shoulders through a spring, and what they carry when the wheels break loose is thrown into the board. No wind-up gives a drift. Wind to one side and flick to the other gives a check: the board goes out to about 80 degrees and is caught. Let `SLIDE` go in mid-swing and it goes on round to a 180, or a 360 with the stick kept over. The same wind-up turns an ollie. Just after the pop the stick can still pull round a 180, and the rider corrects toward a clean half turn.
+
+`RULES.weather` in `core/const.js` is off: wet streets are drawn and heard but change no grip, brakes, traffic or skater numbers, so a ride can be repeated exactly while the skating is tuned. Tests of the wet physics switch it on.
 
 A push is one shove of up to 2.6 m/s within a tenth of a second, and pushing adds nothing above 7.2 m/s (16 mph).
 

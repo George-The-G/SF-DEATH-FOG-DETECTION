@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createNpc, todShare, wetShare, NPC, WHO } from '../../site/v3/game/npc/skaters.js';
 import { createTraffic } from '../../site/v3/game/traffic/cars.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
-import { STATE } from '../../site/v3/game/core/const.js';
+import { STATE, RULES } from '../../site/v3/game/core/const.js';
 import * as city from '../../site/v3/game/world/index.js';
 
 const base = new URL('../../site/v3/', import.meta.url).href;
@@ -57,17 +57,18 @@ test('what view and near give', () => {
   const i = C.st.findIndex((s) => s === NPC.SKATE); g.npc.near(C.x[i], C.z[i], 5, ids); assert.ok(ids.includes(i)); assert.deepEqual(ids, [...ids].sort((a, b) => a - b));
 });
 
-test('fewer skaters at night and in the wet', () => {
+const weatherOn = (f) => () => { RULES.weather = true; try { f(); } finally { RULES.weather = false; } };
+test('fewer skaters at night and in the wet', weatherOn(() => {
   assert.ok(todShare(180) < 0.2 && todShare(960) === 1 && todShare(1290) > 0.4); assert.equal(wetShare(0), 1); assert.ok(wetShare(100) < 0.25);
   const rolling = (g) => counts(g.npc)[NPC.SKATE], day = make(), night = make({ todStartMin: 180 });
   assert.ok(rolling(day) >= 4 * rolling(night), `${rolling(day)} by day, ${rolling(night)} by night`);
   const wet = city.createWorld(sf); wet.wetAt = () => 100; assert.ok(rolling(make({}, wet)) * 3 <= rolling(day));
-});
+}));
 
-test('wetness is read at the minute of the wetness file, not the time of day', () => {
+test('wetness is read at the minute of the wetness file, not the time of day', weatherOn(() => {
   const w = city.createWorld(sf), asked = []; w.setWet({ startMin: 1080 }); w.wetAt = (e, s, m) => { asked.push(m); return 0; }; make({ todStartMin: 1290 }, w);
   assert.ok(asked.length > 0 && asked.every((m) => m === 210), `asked for minute ${asked[0]}`);
-});
+}));
 
 test('two devices agree, and a late joiner carries on the same', () => {
   const a = make(), b = make(); for (let k = 0; k < 2500; k++) { a.step(); b.step(); if (k % 250 === 0) assert.equal(a.npc.hash(), b.npc.hash()); }
