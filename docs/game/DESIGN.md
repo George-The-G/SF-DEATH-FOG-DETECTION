@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-22
+Last verified: 2026-12-23, at 94dae06
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -31,15 +31,16 @@ Both stay as they are **(G)**: they follow the real runs, the player sees the cl
 
 **(G)** **The game plays in the weather app's own map. The levels and the open world are the same 3D place.** Going from the sky to the street must never feel like loading another world.
 
-- The app's map is the base. The detail made for the game (lit windows, parked cars, trees, wires, crosswalks, fog banks) comes into that map.
-- Extra detail may load as you get close, and things only the game needs may load when you play. The buildings, hills, streets, light and fog you saw from above must still be the ones you land among.
+- **There is no separate play area.** The game's city is the app's map on every visit, with no button that loads the game. Going down is only the camera moving and detail growing. Ending a run never sends you back to the overview.
+- **Every surface street in San Francisco can be skated.** Rough areas and grey boxes are fine. Effort goes to the parts people play.
+- **One street surface.** Streets, run lines and weather colours must never lie over each other in layers. Fix this for the whole city with rules in code, not by hand.
 - **You reach activities by travelling to them.** The map shows where they are, and you skate or ride there. One button that lists every mode is fine as a shortcut, but it is not how the game is meant to be played.
 - No second set of controls for something the app already has. The runs are already listed at the top of the app, so the game must not add another menu for them.
 
 - **(G)** The map itself should reach video game quality over time. Improve and reuse what the app has. Do not build copies or parallel worlds.
 - **(G)** The game is found through the 3D city: pins, places and people. Never a giant play button. The app and the game share one look, Bare view, with its rules in [DESIGN_LANGUAGE.md](../DESIGN_LANGUAGE.md).
 
-**Today:** one scene and one camera from bird's eye to street, on all six runs, with the app's own list of runs. How it works is in CONTRACTS.md section 12.
+**Today:** one ground, one street surface and one camera from bird's eye to street. 1,904 of the 1,946 km of surface street were on the drawn street when PR 103 was measured, and PR 105 has since added Treasure Island and Yerba Buena Island. The Skaters button only shows or hides what moves, and it is on from the start **(us)**. A finished activity shows its result and you ride on. How it works is in CONTRACTS.md section 12.
 
 ## 2. Vision
 
@@ -50,7 +51,7 @@ Both stay as they are **(G)**: they follow the real runs, the player sees the cl
 Three things make it this game and not another skating game:
 
 1. **The city is real.** Real streets, hills, buildings, bus lines and fog.
-2. **The weather is the difficulty.** Fog wets the street, and a wet street slides further.
+2. **The sky is real.** The fog, rain and time of day around you are the ones in the weather app.
 3. **You share the street.** Skaters hold off traffic for each other, and the bus takes everyone back up.
 
 ## 3. The world
@@ -79,24 +80,26 @@ The first version is built. These choices are ours **(us)**:
 - **Your skater.** Look, best results, stars and last place are kept on the device only. No accounts.
 - **Free roam first.** The game opens in the city, not on a list of modes.
 - **Activities are places, each marked by a light.** At the top of each run: Hill run, Race and Group run. Parked just below: Film car and Bumper car. At the bottom stop: ride the bus up, or drive one (Bus line, Crazy bus). Runs that start together share a place.
-- **Finishing keeps you in the world.** You are back on the street where you ended, facing downhill, in the same running city.
+- **Finishing keeps you in the world (G).** The result shows in a line and you ride on from where you are.
 - **The bus is how you choose the next hill.** The five Sunset runs share a bottom stop. You board a bus that is already climbing, so there is seldom a wait, and it drops you where the run starts. You can skip the ride at any time.
 - **Stars.** Each activity on each hill gives 1 star for rank D up to 5 for S, and each hill goal gives 1. Stars unlock jacket and board colors and nothing else.
 - **Low traffic everywhere** in free roam and activities, the setting the hill modes were tuned at.
 
 ### Finding your way
 
-These choices are ours **(us)**:
+**To a place (us).** You pick a destination on the map from above. Arrows on the road and a tall light lead you there. The way avoids climbing: one metre up counts as 80 m of street, so hills above you are reached by bus, also across town.
 
-- You pick a destination on the map from above. Arrows on the road and a tall light then lead you there.
-- The way there avoids climbing: one metre up counts as 80 m of street. Hills above you are reached by bus, also across town.
-- The pause menu no longer jumps to hilltops.
+**Down a run.** Wrong turns should not happen, and one general system prevents them on every run **(G)**. Built in PR 108, reviewed and not merged **(us)**:
+
+- The run's line lies on the street ahead in its own colour, and turns into arrow heads before a corner. Arrow heads also stand across the street that would be wrong.
+- The street's name and the distance show about 6 seconds before the corner.
+- After a wrong turn you get a way back that does not climb. Cutting a corner costs more time than it saves.
 
 ### From the sky to the street
 
-The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). Not tried on a real phone or with real live weather yet:
+The first version is built, with a [private test page](https://claude.ai/artifact/SehP5PhGm2gjT9yHsCNSFy). George rides it on his phone; it has not been tried with real live weather:
 
-- The weather app is the one page, and the map and the street are one 3D scene (section 1). Game code loads only when you tap **Street life**.
+- The weather app is the one page, and the map and the street are one 3D scene (section 1).
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 
@@ -104,24 +107,65 @@ The first version is built, with a [private test page](https://claude.ai/artifac
 
 **(G)** The real weather in the map is also in the game world, and so is the current time of day.
 
-- The street has the map's own fog banks, wind, clouds and rain, and its time of day. Built and on the test page; its pull request comes next. The merged version already takes wetness, fog and time from the app, with a plainer fog.
-- When the map plays back a past night, the street follows it **(us)**.
-
-Wet streets give longer, looser slides, longer braking and speed wobble, and bring out fewer NPC skaters. Fog thickens down a run in banks, but must never hide a drift gate or a car close enough to matter. On the separate game page every street uses one recorded fog night, 2026-09-20.
+- The street has the map's own fog banks, wind, clouds and rain, and its time of day. When the map plays back a past night, the street follows it.
+- **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only. This is on the test page and not merged; the merged version still slides longer on wet streets.
+- Fog must never hide a drift gate or a car close enough to matter.
 
 ## 4. How it should feel
 
-**(G)** Fun drift physics come first, ahead of ollie tricks.
+**(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
 
-- **One main button.** Hold DRIFT and steer. Easy to start, steerable while it lasts, and worth holding.
-- **Letting go is the reward.** A held slide stores a boost in three levels, and release fires it.
-- **Lines beat button mashing.** Points grow with angle, time and speed. Corners and drift gates raise the multiplier up to 10. Wiggling and circling must never pay.
-- **A fall costs the multiplier, not the run.** You keep the plain points and get up quickly.
-- Ollies, flips, grabs and manuals are extras on top.
+This section describes where the skating is going. The first version is merged; what is only on the test page is marked **(test page)**.
+
+### The thumb is the rider's weight
+
+**(G)** One thumb first, two sticks as an option. The bottom of the screen steers, and the zone above it is for tricks. Controls must allow finesse: fine changes of slide angle, and corrections that decide between gripping a corner and sliding round it.
+
+- **Forward is low, back is tall (test page).** Rolling: forward is a tuck, all the way back is a T pose that brakes with air. Sliding: forward is a glove-down slide, the middle a squat, back a stand-up slide. You can move between them during a slide.
+- **Pushing.** One shove gives speed at once, with a low top speed (16 mph, **us**). You swipe down at the side of the screen, and a stronger swipe pushes harder **(test page)**. The merged version still uses edge taps.
+- **Tricks.** Swipe up for an ollie, flick and let go for a flip.
+
+### Slides and spins
+
+**(G)**
+
+- **Carving to the limit.** Turn harder and the wheels let go into a gradual slide; ease off and they keep gripping **(test page)**.
+- **Any slide can start calmly or with built-up spin.** Nothing spins faster by itself; only the thumb turns the board **(test page)**.
+- **The shoulders lead.** They stand still to hold a slide angle, and are thrown round to spin.
+- **A real 180:** bend the knees, rise to take the weight off the board, turn with the shoulders, crouch to catch it.
+- **Low is stable.** Losing balance while low puts a hand down and becomes a glove-down slide instead of a fall **(test page)**.
+- Mistiming costs speed, angle or balance. A calm slide always works **(us)**.
+
+### The rider's body
+
+**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who tries to save it first. The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
+
+### Speed
+
+**(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
+
+### Gear, later
+
+**(G)** Two settings are sliders on the test page now and should become properties of what you ride:
+
+| Setting | Becomes | What it means |
+|---|---|---|
+| Wheel stickiness | a choice of wheels | slidier wheels let go in a gentler carve |
+| Height of the steering area | a property of the board | a longboard has a tall area: easy steering, hard and deliberate ollies. A street deck has a small one: slightly wilder turns, easier ollies |
+
+This gives the player's gear a real effect on the ride, beyond the colours that stars unlock. Online, everyone uses ordinary wheels for now, because the check of finished runs assumes them.
+
+### Saved rides
+
+**(G asked, first step built)** "Save this ride" in the pause menu writes your inputs to a file that replays exactly **(test page)**. George's first saved ride did. Racing your own ghost and checked leaderboards can follow from it.
+
+### Scoring
+
+Points grow with angle, time and speed. Corners and drift gates raise the multiplier up to 10. Wiggling and circling must never pay. A fall costs the multiplier, not the run **(us)**.
 
 Drift gates **(us)** give straight hills a reason to slide. Two-way streets keep them on your side; every fourth is gold, in the oncoming lane, worth double and safe to skip.
 
-Skaters, cars and buses are close to life size **(us)**. The weather app's older "Take control" skater is a giant toy and stays as it is.
+Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older "Take control" skater is a giant toy and stays as it is.
 
 ## 5. Modes
 
@@ -160,34 +204,36 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 ## 8. Playing together
 
-**(G)** 30 to 60 players in one open city, run by a Raspberry Pi 5. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
+**(G)** 30 to 60 players in one open city, run by a Raspberry Pi 5. The Pi also runs George's Home Assistant, which must not break. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
 **(us)** One open session, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 
 ## 9. Still being refined
 
-**Needs George's hands.** No person has judged these for us yet; scripted players have.
+**Being tuned with George, who rides the test page on his phone.** He said the steering feels better with the taller area and the new 180 looks good, while flips got harder. Waiting for his word on:
 
-- Is drifting fun, and is DRIFT easy to reach while steering?
-- Are Race and Crazy bus fair? Scripted bus drivers are too clumsy to tell.
-- Is it smooth after five minutes on his phone, without getting hot?
+- Flips and braking after the latest fix, and the steering area slider.
+- The feel of speed, and the arms, knees and hardest push of the skater.
+- Smoothness and heat on the phone in fog, and reading the lettering over bright fog.
+
+**Tried by scripted players only.**
+
+- Are Race and Crazy bus fair?
 - Is rank A on Hill run too easy? A clumsy scripted rider reaches it on most hills without traffic.
 
 **Gaps against George's brief.**
 
 | Gap | Now |
 |---|---|
-| The map's full weather on the street | built, pull request next |
 | Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
 | NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
-| Relay on the Pi | tested in a cloud container only |
+| Relay on the Pi | tested in a cloud container only; nothing is installed until it is safe beside George's Home Assistant (PR 109) |
 
 **Open design questions.**
 
-- Should street life stay behind its button in the weather app, or be on from the start?
-- Are stars that unlock colors enough reward, or should levels open something bigger?
+- How do you get new wheels and boards: from stars, from levels, or are all open from the start?
 - What draws you away from the six runs?
 - Can multiplayer be joined from inside the weather app?
 
