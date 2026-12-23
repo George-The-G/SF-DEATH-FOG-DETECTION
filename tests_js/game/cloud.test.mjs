@@ -46,7 +46,7 @@ test('looking at the account only reads, and shows neither token nor account', a
 test('the workflow runs for every file the server is built from, and never for a pull request', async () => {
   const yml = await text('.github/workflows/server.yml'), paths = [...yml.matchAll(/^ +- "([^"]+)"/gm)].map((m) => m[1]), on = yml.slice(yml.indexOf('\non:'), yml.indexOf('\npermissions:'));
   assert.doesNotMatch(on, /pull_request|workflow_run|dispatch/); assert.deepEqual(/branches: \[(.*)\]/.exec(on)[1].replaceAll('"', '').split(', ').sort(), [...BRANCHES].sort());
-  assert.equal(yml.match(/secrets\./g).length, 1); assert.match(yml, /^    environment: cloudflare\b/m); assert.doesNotMatch(yml, /upload-artifact/);
+  assert.deepEqual(yml.match(/\$\{\{[^}]*secrets\.[^}]*\}\}/g), ["${{ secrets.CLOUDFLARE_API_TOKEN != '' }}", '${{ secrets.CLOUDFLARE_API_TOKEN }}']); assert.match(yml, /^    environment: cloudflare\b/m); assert.doesNotMatch(yml, /upload-artifact/);
   const files = new Set(), walk = async (url) => {
     if (files.has(url.href)) return; files.add(url.href);
     for (const [, a] of (await readFile(url, 'utf8')).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) await walk(new URL(a, url));

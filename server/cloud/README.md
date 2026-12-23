@@ -19,7 +19,7 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 
 ## Put it on Cloudflare, and take it away
 
-`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the secret `CLOUDFLARE_API_TOKEN` in the GitHub environment `cloudflare`, which only `v3-dev` and the side branch may use. Do not make it a repository secret: a workflow on any branch could read that. It is a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account and without the zone policy. George saves it himself; it never goes into a chat or a file.
+`.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the secret `CLOUDFLARE_API_TOKEN` in the GitHub environment `cloudflare`, which only `v3-dev` and the side branch may use. Do not make it a repository secret: a workflow on any branch could read that, so the run stops when it finds one there. It is a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account and without the zone policy. George saves it himself; it never goes into a chat or a file.
 
 `publish.json` names the one branch that may publish. Changing it needs George's yes, like every merge into these branches.
 

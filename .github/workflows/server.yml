@@ -28,7 +28,17 @@ concurrency:
   cancel-in-progress: false         # never stop halfway through publishing
 
 jobs:
+  place:                            # outside the environment, so it sees the token only if it was saved where every branch can read it
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      EXPOSED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}   # yes or no, never the token
+    steps:
+      - if: env.EXPOSED == 'true'
+        run: echo "::error::CLOUDFLARE_API_TOKEN is saved as a repository secret, where every branch can read it. Delete it there. It belongs only in the environment cloudflare." && exit 1
+
   server:
+    needs: place
     if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
     runs-on: ubuntu-latest
     timeout-minutes: 10
