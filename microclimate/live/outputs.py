@@ -281,6 +281,8 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
             except Exception as e:  # noqa: BLE001   never fatal: the model's own fog instead; build.py then leaves the sky out
                 traceback.print_exc()
                 one_sky.failed = repr(e)[:160]
+                if levels is not None:                                           # an hour the model has no fog in must not keep the failed sky's tile
+                    levels[:] = [None] * nF
         return write_fog3d(out, fog3d, S, F, amps, Wts, spf, t_hours, now, log, **kw)
     if fog3d is not None and tile_from_3d:   # one source of truth: the 2D tile is the lowest level of the 3D volume (an hour without a 3D file has no fog)
         obs_u = F.get("obs_until")
