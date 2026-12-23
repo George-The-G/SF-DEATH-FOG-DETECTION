@@ -1,4 +1,5 @@
-/* Bus line: drive a stretch of the real 19 (Potrero) or 66 (Golden Gate Heights) to its real timetable. Stop at each stop, let
+/* Bus line: drive a stretch of the real 19 (Potrero) or 66 (Golden Gate Heights) to Muni's scheduled times
+   (tools/game/build_bus_lines.mjs; a hop too tight to drive in the game is lengthened). Stop at each stop, let
    riders on and off, do not leave early, and drive so they stay comfortable. */
 import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, STATE, STREAM, EV, BTN } from '../core/const.js';
@@ -9,8 +10,8 @@ import { LINES } from './bus_line_data.js';
 export const meta = { id: 'bus_line', name: 'Bus line', blurb: 'Potrero drives the 19, Sunset hills drive the 66. Keep to time, pick everyone up, drive gently.', kind: 'bus', needsRoute: true, order: 31 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ,
-  ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long. PACE: the real timetable tightened to this share
-  PACE = 0.7, EARLY = 10, ON_TIME = 20, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
+  ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long
+  EARLY = 20, ON_TIME = 20, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
   EARLY_COST = 200, COMFORT_PTS = 300, MISS_AFTER = 70,            // leaving early; comfort bonus per stop; this close to the stop after: the one before is missed
   NOTE = 2 * TICK_HZ, GIVE_UP = 75;                               // a stop this many seconds overdue is dropped, so a shift always ends
 const RANKS = [[0.85, 'S'], [0.7, 'A'], [0.5, 'B'], [0.3, 'C'], [0, 'D']]; // share of the points on offer
@@ -22,7 +23,7 @@ export function lineFor(world, route) {
   const def = LINES[String(route.zone || route.id).startsWith('potrero') ? 'potrero' : 'ggh'];
   const stops = def.stops.map(([x, z, t]) => {
     const r = world.nearestRoad(x, z, 60), q = r ? world.surface(r.x, r.z, r.tx, r.tz, {}) : world.surface(x, z, 0, 0, {});
-    return { x: r ? r.x : x, z: r ? r.z : z, y: q.y, tx: r ? r.tx : 1, tz: r ? r.tz : 0, halfW: q.halfW || 5, t: Math.round(t * PACE) };
+    return { x: r ? r.x : x, z: r ? r.z : z, y: q.y, tx: r ? r.tx : 1, tz: r ? r.tz : 0, halfW: q.halfW || 5, t };
   });
   return { line: def.line, stops };
 }
@@ -33,6 +34,7 @@ export function create(ctx) {
     if (type === EV.CAR_HIT || (type === EV.WALL_HIT && a > 3)) comfort = Math.max(0, comfort - 8);
     ctx.emit(type, a, b);
   } }, 'bus');
+  p.body.s.hasDoors = 1; // the one-thumb controls name the doors swipe
   const { route, session, world } = ctx, { line, stops } = lineFor(world, route), status = {}, inp = { steer: 0, thr: 0, btn: 0 };
   const markers = { n: 0, x: [], z: [], h: [], state: [] };
   let t = -COUNT_IN, next = 0, doors = 0, arrived = -1, draws = 0, aboard = 0, waiting = 0, onTime = 0, missed = 0, early = 0, earned = 0, noteT = 0, note = '', endT = 0, lastV = 0, paid = 0; // paid: this stop's points and riders are settled, once
@@ -95,6 +97,8 @@ export function create(ctx) {
       if (noteT > 0) noteT--;
       if (m.done) { inp.steer = 0; inp.btn = 0; inp.thr = p.body.s.along > 0.6 ? -127 : 0; p.step(tick, inp); fill(); return; }
       if (t < 0) { p.step(tick, { steer: 0, thr: 0, btn: 0 }, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
+      const doorsKey = input.btn & ~p.body.s.btn & BTN.GRAB; // closing the doors by hand cuts the wait
+      if (doorsKey && arrived >= 0 && doors > TICK_HZ / 3) doors = TICK_HZ / 3;
       t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(jam, p.body.s, input) ? BTN.RESPAWN : 0);
       p.step(tick, inp, t < GHOST); cabAssist(p.body.s, inp);
       if (arrived >= 0 && t % 15 === 0) refresh();
