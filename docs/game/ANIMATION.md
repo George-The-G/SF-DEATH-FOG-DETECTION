@@ -11,6 +11,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 | File | Does |
 |---|---|
 | `site/v3/game/render/rig.js` | 25 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
 
@@ -66,6 +67,15 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 
 Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
 
+## Joint limits
+
+Elbows and knees fold one way, and shoulders, hips and waist turn only so far. George saw the first tuck bend its elbows backward, so this is now checked everywhere. `strain(joints, stance)` in `human.js` names every limit a body passes and by how many degrees. Use it on any new pose.
+
+- On the board, arms and waist are held inside the limits. Legs are not moved, because the feet are on the deck: the knee turns instead, and the hips stay far enough up.
+- With a hand behind the back the elbow points out to the side. Elbows swing round over a few frames, so they cannot flip.
+- In a fall the limits work on the tumbling body and once more on what is drawn.
+- A held pose may pass a leg limit by 6 degrees, and a leg halfway between two poses by 20 for a moment. The tests allow no more.
+
 ## A fall
 
 1. About 0.4 s with working muscles: stays up if it can, hands go out.
@@ -78,4 +88,4 @@ Before that, `wobble` shows as swaying hips and waving arms.
 
 Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
 
-Cost, measured before the last five poses and the balance step, in Node on 2026-12-23: 48 skaters take 0.66 ms a frame (0.44 before) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.
+Cost, in Node on 2026-12-23: 48 skaters take about 0.8 ms a frame (0.44 before this body, 0.72 before the joint limits) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.

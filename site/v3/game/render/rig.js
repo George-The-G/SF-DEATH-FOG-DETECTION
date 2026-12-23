@@ -10,6 +10,7 @@
     Angles of the hips, chest and feet are in degrees from "along" (0) toward the toe side (90).
     How the poses were chosen: docs/game/ANIMATION.md. */
 import { STATE } from '../core/const.js';
+import { tameArms, kneeStrained, tameWaist, LIMIT } from './human.js';
 
 export const BONE = { thigh: 0.44, shin: 0.44, spine: 0.48, upper: 0.29, fore: 0.28, shoulder: 0.19, hip: 0.1, neck: 0.2 };
 /** Joint numbers in mem.j (three numbers each). N is the limb on the side of the board's nose, T on the side of its tail. */
@@ -32,7 +33,7 @@ export const POSES = {
   // riding: loose knees, shoulders half open to the road
   ride: pose([0.02, 0.91, -0.06], [0.04, 0.46, 0.12], [60, 46], [0.25, 0, 0, 45, 0], [-0.24, 0, 0, 74, 0], [0.09, -0.44, 0.13], [0.10, -0.43, 0.09]),
   // speed tuck: front thigh to the chest, back knee tucked in behind the front one, hands behind the back
-  tuck: pose([-0.13, 0.56, -0.03], [0.44, 0.14, 0.07], [34, 14], [0.24, 0, 0, 45, 0], [-0.13, 0, 0.09, 40, 0.8], [-0.02, -0.03, -0.45], [-0.02, 0.0, -0.45]),
+  tuck: pose([-0.13, 0.56, -0.03], [0.44, 0.14, 0.07], [34, 14], [0.24, 0, 0, 45, 0], [-0.13, 0, 0.09, 40, 0.8], [-0.11, -0.02, -0.42], [-0.13, 0.0, -0.40]),
   // loading the legs before a slide or a throw
   coil: pose([0.0, 0.66, -0.13], [0.10, 0.42, 0.20], [60, 46], [0.27, 0, 0, 45, 0], [-0.25, 0, 0, 76, 0], [0.16, -0.38, 0.22], [0.18, -0.36, 0.10]),
   // coming up off the board: legs long, arms lifting. This takes the weight off the wheels
@@ -53,9 +54,9 @@ export const POSES = {
   toeHeld: pose([0.0, 0.70, -0.02], [0.16, 0.39, 0.20], [54, 44], [0.27, 0, 0.03, 45, 0.1], [-0.28, 0.03, 0.10, 45, 0.6], [0.42, -0.20, 0.14], [0.44, -0.14, -0.02]),
   // the same with a hand on the rail: heelside the front hand takes the toe edge, toeside the back hand takes the heel edge
   heelGrab: pose([0.02, 0.42, -0.22], [0.20, 0.24, 0.36], [74, 66], [0.31, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.1, -0.5, 0.1], [0.36, 0.10, -0.06], { grabL: 1, rail: 1 }),
-  toeGrab: pose([-0.05, 0.43, 0.02], [0.17, 0.35, 0.18], [54, 58], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.11, 45, 0.6], [0.36, 0.0, 0.14], [0.1, -0.5, -0.1], { grabT: 1, rail: -1 }),
+  toeGrab: pose([-0.07, 0.50, -0.02], [0.26, 0.12, 0.20], [54, 66], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.11, 45, 0.6], [0.36, 0.0, 0.14], [0.1, -0.5, -0.1], { grabT: 1, rail: -1 }),
   // glove down: low to the inside with a hand on the road
-  heelGlove: pose([-0.05, 0.42, -0.25], [-0.10, 0.40, -0.10], [72, 84], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.34, -0.06, 0.22], [0.3, -0.4, -0.2], { groundT: 1, at: [-0.36, -0.60] }),
+  heelGlove: pose([-0.16, 0.42, -0.25], [-0.14, 0.29, -0.19], [92, 84], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.34, -0.06, 0.22], [0.3, -0.4, -0.2], { groundT: 1, at: [-0.38, -0.62] }),
   toeGlove: pose([-0.05, 0.46, 0.04], [0.24, 0.22, 0.32], [36, 40], [0.27, 0, 0.03, 45, 0.1], [-0.24, 0.04, 0.12, 40, 1], [0.1, -0.5, 0.1], [0.32, 0.08, -0.20], { groundL: 1, at: [0.24, 0.62] }),
   air: pose([0.01, 0.80, -0.09], [0.07, 0.42, 0.20], [62, 50], [0.25, 0, 0.02, 45, 0], [-0.24, 0, 0.02, 74, 0], [0.36, -0.14, 0.12], [0.38, -0.10, 0.04]),
   manual: pose([-0.13, 0.92, -0.04], [0.06, 0.46, 0.12], [62, 50], [0.24, 0, 0, 45, 0], [-0.24, 0, 0, 78, 0], [0.34, -0.16, 0.12], [0.36, -0.12, 0.04]),
@@ -67,7 +68,7 @@ export const POSES = {
   getUp: pose([0, 0.46, 0.18], [0.28, 0.38, 0.04], [20, 10], [0.24, 0.10, 0, 15, 0], [-0.32, 0.26, 0.14, 15, 0.9], [0.14, -0.30, 0.24], [0.1, -0.5, 0.1], { offL: 1, offT: 1, groundT: 1, at: [0.24, 0.42] }),
 };
 
-const RAD = Math.PI / 180;
+const RAD = Math.PI / 180, WAIST = (LIMIT.waist - 4) * RAD, NEAR = (BONE.thigh + BONE.shin) * Math.cos((LIMIT.knee - 4) * RAD / 2);
 /** Pose object -> channels, in the travel frame with the leading limb in the N block. */
 function compile(o) {
   const q = new Float32Array(N); q.set(o.hip, HIP); q.set(o.chest, CHEST); q[HYAW] = o.turn[0] * RAD; q[CYAW] = o.turn[1] * RAD;
@@ -108,7 +109,7 @@ export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? 
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, sliding: false, air: false, holdSim: 0, slideT: 0,
-    arm: 0, armV: 0, rate: 0, pitch: 0, offX: 0, offT: 0 };
+    arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), still: true, dt: 0, pitch: 0, offX: 0, offT: 0 };
 }
 
 /* spring stiffness and damping of each channel: feet are quick and dead, legs firm, the chest slower, the arms last. A foot turns on the board slower than it steps */
@@ -259,7 +260,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
     mem.dipV += (clamp(lift, -40, 40) * 0.95 - mem.dip * 45 - mem.dipV * 9) * h; mem.dip = clamp(mem.dip + mem.dipV * h, -0.12, 0.34); // the knees take the road's ups and downs, so the hips and head hardly do
     mem.surgeV += (clamp(gain, -12, 12) * 0.9 - mem.surge * 110 - mem.surgeV * 13) * h; mem.surge = clamp(mem.surge + mem.surgeV * h, -0.16, 0.16);
   }
-  mem.rate += (rate - mem.rate) * (1 - Math.exp(-dt * 16)); mem.fresh = false; // arms fly out over a few frames, not in one
+  mem.still = mem.fresh || mem.stance !== mem.was; mem.was = mem.stance; mem.dt = dt; mem.rate += (rate - mem.rate) * (1 - Math.exp(-dt * 16)); mem.fresh = false; // arms fly out over a few frames, not in one
   if (pushing || name === 'manual') for (const i of [FN, FT]) if (goal[i + ON] > 0.99 && q[i + ON] > 0.9) { q[i] = q[i] + (goal[i] - q[i]) * Math.min(1, dt * 14); }
   solve(mem, p, name, drawn);
   return mem;
@@ -281,7 +282,7 @@ function balance(mem, name, lead, zs, hx, hz, bx, bz) {
   stray[0] = stray[1] = 0; if (name === 'bail' || name === 'air' || name === 'manual' || name === 'block') return stray;
   const q = mem.q, j = mem.j, n = q[FN + ON] * (lead > 0 ? FRONT : 1 - FRONT), t = q[FT + ON] * (lead > 0 ? 1 - FRONT : FRONT), sum = n + t; if (sum < 0.05) return stray;
   const A = J.ANKN * 3, B = J.ANKT * 3, toX = (q[FN] * n + q[FT] * t) / sum + mem.offX, toZ = (q[FN + 2] * n + q[FT + 2] * t) / sum * zs + mem.offT * zs, w = 1 / 0.76; // moving the hips moves all but the feet
-  const x = hx + bx * 0.46 + ((j[A] + j[B]) / 2 - hx) * 0.24, z = hz + bz * 0.46 + ((j[A + 2] + j[B + 2]) / 2 - hz) * 0.24, k = w * Math.min(1, sum * 2);
+  const x = hx + bx * 0.46 + ((j[A] + j[B]) / 2 - hx) * 0.24, z = hz + bz * 0.46 + ((j[A + 2] + j[B + 2]) / 2 - hz) * 0.24, k = w * Math.min(1, sum * 2) * (1 - 0.9 * Math.min(1, q[HN + GROUND] + q[HT + GROUND])); // a hand on the road carries some of it
   stray[0] = slack(x - toX, 0.03) * k; stray[1] = slack(z - toZ, 0.025) * k; return stray;
 }
 
@@ -304,20 +305,25 @@ function solve(mem, p, name, drawn) {
   const sx = Math.sin(hy) * BONE.hip, sz = -Math.cos(hy) * zs * BONE.hip; // the nose-side hip, from the middle
   let bx = q[CHEST] - mem.surge * 0.7 * lead, bu = q[CHEST + 1], bz = q[CHEST + 2] * zs; const bl = BONE.spine / (Math.sqrt(bx * bx + bu * bu + bz * bz) || 1); bx *= bl; bz *= bl;
   const held = balance(mem, name, lead, zs, hx, hz, bx, bz); hx -= held[0]; hz -= held[1];
-  for (let n = 0; n < 3; n++) for (const [s, a] of [[1, J.ANKN], [-1, J.ANKT]]) {
+  const reach = () => { for (let n = 0; n < 4; n++) for (const [s, a] of [[1, J.ANKN], [-1, J.ANKT]]) {
     const dx = j[a * 3] - hx - s * sx, dy = j[a * 3 + 1] - hu, dz = j[a * 3 + 2] - hz - s * sz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), max = (BONE.thigh + BONE.shin) * 0.985;
-    if (d > max) { const k = (d - max) / d; hx += dx * k * 0.5; hu += dy * k; hz += dz * k * 0.5; }
-  }
+    if (d > max) { const k = (d - max) / d; hx += dx * k * 0.5; hu += dy * k; hz += dz * k * 0.5; } else if (d < NEAR) hu += NEAR - d; // a knee folds only so far
+  } }; reach();
 
   // chest: the spine keeps its length whatever the blend says
   let cx = q[CHEST] - mem.surge * 0.7 * lead, cu = q[CHEST + 1], cz = q[CHEST + 2] * zs; let cl = BONE.spine / (Math.sqrt(cx * cx + cu * cu + cz * cz) || 1); cx = hx + cx * cl; cu = hu + cu * cl; cz = hz + cz * cl;
-  const cy = q[CYAW] + mem.twist, fx = Math.cos(cy), fz = Math.sin(cy) * zs, ox = Math.sin(cy), oz = -Math.cos(cy) * zs; // chest forward, and out to the nose-side shoulder
+  const cy = hy + clamp(q[CYAW] + mem.twist - hy, -WAIST, WAIST), fx = Math.cos(cy), fz = Math.sin(cy) * zs, ox = Math.sin(cy), oz = -Math.cos(cy) * zs; // chest forward, and out to the nose-side shoulder
   // hands
   const fling = ease(2.5, 9, Math.abs(mem.rate || 0)), arm = mem.arm * zs * -1, tc = Math.cos(arm), ts = Math.sin(arm), hand = [0, 0, 0, 0, 0, 0];
   const first = Math.max(q[HT + GROUND], q[HT + GRAB]) > Math.max(q[HN + GROUND], q[HN + GRAB]) ? 1 : 0; // the hand that holds something moves the chest, so it goes first
   for (let n = 0; n < 2; n++) {
     const s = n ? 1 - first : first, i = s ? HT : HN, sg = s ? -1 : 1, out = (q[i] + BONE.shoulder) * (1 + 0.25 * fling) * sg, f = q[i + 2], O = out * tc + f * ts, F = f * tc - out * ts, w = p.wobble ? Math.sin(mem.clock * 13 + s * 2.6 + (p.id | 0)) * 0.22 * p.wobble : 0;
     let x = cx + ox * O + fx * F, u = cu + q[i + 1] + 0.2 * fling + w, z = cz + oz * O + fz * F;
+    const tuckd = ease(0.06, 0.34, -q[i + 2]) * (1 - Math.max(q[i + GROUND], q[i + GRAB])); // a hand that goes behind stays on the small of the back, however far up the back has come
+    if (tuckd > 0.01) {
+      const X = (cx - hx) / BONE.spine, Y = (cu - hu) / BONE.spine, Z = (cz - hz) / BONE.spine, d = fx * X + fz * Z, l = Math.sqrt(Math.max(0.05, 1 - d * d)), side = 0.07 * sg;
+      x += (hx + X * 0.13 - (fx - d * X) / l * 0.14 + ox * side - x) * tuckd; u += (hu + Y * 0.13 + d * Y / l * 0.14 - u) * tuckd; z += (hz + Z * 0.13 - (fz - d * Z) / l * 0.14 + oz * side - z) * tuckd;
+    }
     const gr = clamp(q[i + GROUND], 0, 1), rl = clamp(q[i + GRAB], 0, 1);
     if (gr > 0.01) { x += (q[GX] - x) * gr; u += (0.03 - u) * gr; z += (q[GT] * zs - z) * gr; }
     if (rl > 0.01) { const nose = p.grab === 12, tail = p.grab === 13, rx = nose ? 0.42 * lead : tail ? -0.42 * lead : 0.05 * sg; x += (rx - x) * rl; u += (DECK + 0.02 + rx * sp - u) * rl; z += (q[RAIL] * 0.13 * zs - z) * rl; }
@@ -327,18 +333,31 @@ function solve(mem, p, name, drawn) {
       if (d > max) { const k = ((d - max) / d) * w2; cx += dx * k; cu += dy * k; cz += dz * k; cl = Math.sqrt((cx - hx) ** 2 + (cu - hu) ** 2 + (cz - hz) ** 2) || 1; const e = 1 - BONE.spine / cl; hx += (cx - hx) * e * 0.6; hu = Math.max(0.24, hu + (cu - hu) * e * 0.6); hz += (cz - hz) * e * 0.6; cl = BONE.spine / (Math.sqrt((cx - hx) ** 2 + (cu - hu) ** 2 + (cz - hz) ** 2) || 1); cx = hx + (cx - hx) * cl; cu = hu + (cu - hu) * cl; cz = hz + (cz - hz) * cl; }
     }
   }
+  const ox0 = hx, ou0 = hu, oz0 = hz; reach(); cx += hx - ox0; cu += hu - ou0; cz += hz - oz0; // the hands may have pulled the hips past what the legs allow
   P(j, J.HIPS, hx, hu, hz); P(j, J.HIPN, hx + sx, hu, hz + sz); P(j, J.HIPT, hx - sx, hu, hz - sz); P(j, J.CHEST, cx, cu, cz);
   P(j, J.SHN, cx + ox * BONE.shoulder, cu, cz + oz * BONE.shoulder); P(j, J.SHT, cx - ox * BONE.shoulder, cu, cz - oz * BONE.shoulder);
   // the head carries on up from the spine but stays more upright, and is set further forward the lower the back is
   let nx = cx - hx, nu = cu - hu + 0.35, nz = cz - hz; const nl = BONE.neck / (Math.sqrt(nx * nx + nu * nu + nz * nz) || 1); P(j, J.HEAD, cx + nx * nl, cu + nu * nl, cz + nz * nl);
+  tameWaist(j); // a bent back twists about itself, not about the upright
+  // the trunk's own frame: t up the back, g out of the chest
+  const tx = (cx - hx) / BONE.spine, ty = (cu - hu) / BONE.spine, tz = (cz - hz) / BONE.spine; let gx = fx - (fx * tx + fz * tz) * tx, gy = -(fx * tx + fz * tz) * ty, gz = fz - (fx * tx + fz * tz) * tz; const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= gl; gy /= gl; gz /= gl;
   for (let s = 0; s < 2; s++) {
     const i = s ? FT : FN, a = s ? J.ANKT : J.ANKN, k = clamp(q[i + KNEE], 0, 1), yaw = q[i + YAW], sg = s ? -1 : 1;
     // knees go over the toes, and a little outward when deep; a dropped knee goes in and down behind the other one
     const deep = clamp((0.8 - hu) * 1.2, 0, 0.6), kx = Math.cos(yaw) * (1 - k) + sg * deep * (1 - k) + -sg * 0.9 * k, kz = (Math.sin(yaw) * (1 - k) + 0.55 * k) * zs;
-    bend(j, s ? J.HIPT : J.HIPN, s ? J.KNEET : J.KNEEN, a, BONE.thigh, BONE.shin, kx, 0.15 - 0.6 * k, kz);
+const hip = s ? J.HIPT : J.HIPN, knee = s ? J.KNEET : J.KNEEN, ky = 0.15 - 0.6 * k; bend(j, hip, knee, a, BONE.thigh, BONE.shin, kx, ky, kz);
+    const bad = live ? kneeStrained(j, s, -zs) : 0; if (bad) { // turn the knee back toward the front of the hips, only as far as it takes
+      const aside = (0.4 + 0.9 * bad) * sg, ax = Math.cos(hy) + Math.sin(hy) * aside, az = (Math.sin(hy) - Math.cos(hy) * aside) * zs; let lo = 0, hi = 1;
+      for (let n = 0; n < 6; n++) { const m = n === 5 ? hi : (lo + hi) / 2; bend(j, hip, knee, a, BONE.thigh, BONE.shin, kx + (ax - kx) * m, ky + (0.1 - ky) * m, kz + (az - kz) * m); if (kneeStrained(j, s, -zs) === bad) lo = m; else hi = m; }
+    }
     P(j, s ? J.HANDT : J.HANDN, hand[s * 3], hand[s * 3 + 1], hand[s * 3 + 2]);
-    bend(j, s ? J.SHT : J.SHN, s ? J.ELBT : J.ELBN, s ? J.HANDT : J.HANDN, BONE.upper, BONE.fore, -fx * 0.6 + ox * sg * 0.35, -0.9, -fz * 0.6 + oz * sg * 0.35);
+    // elbows hang down the back and a little out; with the hand behind the back they stick out sideways, as they must to get it there
+    const H3 = (s ? J.HANDT : J.HANDN) * 3, S3 = (s ? J.SHT : J.SHN) * 3, bk = ease(-0.02, 0.2, -((j[H3] - j[S3]) * gx + (j[H3 + 1] - j[S3 + 1]) * gy + (j[H3 + 2] - j[S3 + 2]) * gz)), dn = -0.9 + 0.55 * bk, ba = -0.6 + 0.2 * bk, ou = (0.35 + 0.4 * bk) * sg;
+    const e = mem.elbow, E3 = s * 3, soft = mem.still ? 1 : 1 - Math.exp(-mem.dt * 18); // the elbow swings round, it does not flip
+    e[E3] += (gx * ba + ox * ou + tx * dn - e[E3]) * soft; e[E3 + 1] += (gy * ba + ty * dn - e[E3 + 1]) * soft; e[E3 + 2] += (gz * ba + oz * ou + tz * dn - e[E3 + 2]) * soft;
+    bend(j, s ? J.SHT : J.SHN, s ? J.ELBT : J.ELBN, s ? J.HANDT : J.HANDN, BONE.upper, BONE.fore, e[E3], e[E3 + 1], e[E3 + 2]);
   }
+  tameArms(j, stanceOf(p));
   // the eyes stay on the road: toward the way of travel, as far as the neck allows
   const travel = live ? Math.atan2(-Math.sin(drawn), Math.cos(drawn)) + (lead < 0 ? Math.PI : 0) : 0, chestTo = Math.atan2(fz, fx);
   mem.face = chestTo + clamp(wrap(travel - chestTo), -1.35, 1.35);

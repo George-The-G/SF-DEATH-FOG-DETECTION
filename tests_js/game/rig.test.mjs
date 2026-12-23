@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRig, stepRig, slideStyle, sideOf, J, JOINTS, BONE, DECK, POSES } from '../../site/v3/game/render/rig.js';
+import { strain, tameLimbs, waist, LIMIT } from '../../site/v3/game/render/human.js';
 import { startFall, stepFall, FALL } from '../../site/v3/game/render/ragdoll.js';
 import { poseName } from '../../site/v3/game/render/entities.js';
 import { createBody, STATE, BTN } from '../../site/v3/game/sim/rider.js';
@@ -123,6 +124,41 @@ test('arms are quiet when riding, and out in a T to brake on the wind', () => {
   assert.ok(wide(some) > wide(ride) + 0.1 && wide(some) < wide(t) - 0.1); assert.ok(t[J.HEAD * 3 + 1] > ride[J.HEAD * 3 + 1] + 0.04, 'taller');
 });
 
+/* a person standing straight, arms hanging; hand: where the nose-side hand is, from the shoulder: [out to its side, up, forward]; elb: the same for the elbow */
+function person(stance, elb, hand) {
+  const j = new Float32Array(JOINTS * 3), put = (i, x, y, z) => j.set([x, y, -z * stance], i * 3);
+  put(J.HIPS, 0, 0.9, 0); put(J.CHEST, 0, 1.38, 0); for (const [s, hip, knee, ank, sh, el, ha] of [[1, J.HIPN, J.KNEEN, J.ANKN, J.SHN, J.ELBN, J.HANDN], [-1, J.HIPT, J.KNEET, J.ANKT, J.SHT, J.ELBT, J.HANDT]]) {
+    put(hip, 0.1 * s, 0.9, 0); put(knee, 0.1 * s, 0.47, 0.05); put(ank, 0.1 * s, 0.04, 0); put(sh, 0.19 * s, 1.38, 0); put(el, (0.19 + elb[0]) * s, 1.38 + elb[1], elb[2]); put(ha, (0.19 + hand[0]) * s, 1.38 + hand[1], hand[2]);
+  }
+  return j;
+}
+const HANG = [0, -0.29, 0], named = (o) => Object.keys(o).join(', ');
+
+test('the joint limits know what an arm can do', () => {
+  for (const stance of [1, -1]) {
+    for (const [what, e, h] of [['forearm forward', HANG, [0, -0.29, 0.28]], ['hand on the belly', HANG, [-0.27, -0.29, 0.05]], ['hands on the small of the back', [0.14, -0.23, -0.1], [-0.12, -0.33, -0.12]], ['a T', [0.29, 0, 0], [0.57, 0, 0]], ['a throw', [0.29, 0, 0], [0.29, 0.28, 0]]]) assert.deepEqual(strain(person(stance, e, h), stance), {}, what);
+    for (const [what, e, h] of [['an elbow folded backward', HANG, [0, -0.29, -0.28]], ['forearm backward from a T', [0.29, 0, 0], [0.29, 0, -0.28]], ['arm straight back', [0, -0.05, -0.285], [0, -0.1, -0.56]]]) { const v = named(strain(person(stance, e, h), stance)); assert.match(v, /armN/, what); assert.match(v, /armT/, what); }
+  }
+});
+
+test('no pose, no change from one to another, and no spin bends a joint past what a person can do', () => {
+  const all = { ride: {}, tuck: { tuck: 1 }, half: { tuck: 0.5 }, low: { low: 1 }, rise: { light: 1 }, tee: { airbrake: 1 }, carve: { lean: 0.4 }, push: { kick: 0.5, foot: -1 }, air: { state: STATE.AIR, air: 1 }, indy: { state: STATE.AIR, air: 1, grab: 10 }, melon: { state: STATE.AIR, air: 1, grab: 11 }, tail: { state: STATE.AIR, air: 1, grab: 13 }, stopped: { state: STATE.STOPPED, speed: 0 } };
+  for (const side of [1, -1]) for (let style = 0; style < 3; style++) for (const holdT of [40, 130]) all[`slide ${side} ${style} ${holdT}`] = slides(style, side, { holdT });
+  const worst = (j, stance, most, what) => { const v = strain(j, stance); for (const k in v) assert.ok(v[k] <= most, `${what}: ${k} by ${v[k]} degrees`); };
+  const run = (mem, o, stance, fakie, n, each) => { const f = stance * (fakie ? -1 : 1), p = body({ ...o, stance, fakie, slide: (o.slide || 0) * f, sh: (o.sh || 0) * f, lean: (o.lean || 0) * f }); for (let i = 0; i < n; i++) { stepRig(mem, p, poseName(p, p.speed), 1 / 60); each?.(i); } };
+  for (const [stance, fakie] of [[1, false], [-1, true]]) for (const a in all) { const held = createRig(); run(held, all[a], stance, fakie, 90); worst(held.j, stance, 6, a); for (const b in all) { const mem = structuredClone(held); run(mem, all[b], stance, fakie, 24, (i) => { if (i % 3 === 0) worst(mem.j, stance, 20, `${a} to ${b}, frame ${i}`); }); } }
+  for (const until of [60, 95]) for (const d of [1, -1]) { const b = createBody(world, 'skater'), mem = createRig(); b.place(0, 0, 0, 10); for (let i = 0; i < 170; i++) { b.step({ steer: Math.round((i < until ? flick(i, d) : 0) * 127), thr: 0, btn: i >= 38 && i < 46 ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60); worst(mem.j, 1, 15, `spin, tick ${i}`); } }
+});
+
+test('in the tuck the hands rest behind the back, on the body', () => {
+  for (const stance of [1, -1]) {
+    const j = settle({ tuck: 1, stance }), hips = at(j, J.HIPS), chest = at(j, J.CHEST), up = chest.map((v, i) => (v - hips[i]) / BONE.spine), out = [0, 1, 2].map((i) => j[J.SHN * 3 + i] - j[J.SHT * 3 + i]);
+    const front = [up[1] * out[2] - up[2] * out[1], up[2] * out[0] - up[0] * out[2], up[0] * out[1] - up[1] * out[0]].map((v) => v * stance / Math.hypot(...out));
+    for (const h of [J.HANDN, J.HANDT]) { const d = at(j, h).map((v, i) => v - hips[i]), back = -d.reduce((s, v, i) => s + v * front[i], 0); assert.ok(back > 0.03 && back < 0.25, `hand ${back.toFixed(2)} behind the back`); }
+    assert.ok(dist(at(j, J.HANDN), at(j, J.HANDT)) < 0.3, 'hands together'); assert.deepEqual(strain(j, stance), {});
+  }
+});
+
 test('a fall stays near the simulated body, above the road, with whole bones, whoever falls', () => {
   const K = 1.06, ground = (x) => -0.12 * x;
   for (let seed = 0; seed < 12; seed++) for (const fps of [60, 24]) {
@@ -131,6 +167,7 @@ test('a fall stays near the simulated body, above the road, with whole bones, wh
       sim.vx = Math.max(0, sim.vx - 7 / fps); sim.x += sim.vx / fps; stepFall(f, sim, j, ground, 1 / fps);
       assert.ok(f.at.every(Number.isFinite)); assert.ok(Math.hypot(f.at[0] - sim.x, f.at[2] - sim.z) <= FALL.leash * K + 0.01);
       for (let i = 0; i < JOINTS; i++) assert.ok(f.at[i * 3 + 1] > ground(f.at[i * 3]) - 0.12, `joint ${i} under the road by ${ground(f.at[i * 3]) - f.at[i * 3 + 1]}`);
+      if (Math.round(t * fps) % 4 === 0) { const drawn = Float32Array.from(f.at); tameLimbs(drawn, 1); const v = strain(drawn, 1); for (const k in v) assert.ok(v[k] < 25, `falling: ${k} by ${v[k]}`); assert.ok(Math.abs(waist(drawn)) < LIMIT.waist + 1); }
       const high = f.at[J.HEAD * 3 + 1] - ground(f.at[J.HEAD * 3]); if (t < 0.15) upright = high; else flat = Math.min(flat, high);
     }
     assert.ok(upright > 1, `still up at first, ${upright}`); assert.ok(flat < 0.6, `down in the end, ${flat}`);

@@ -2,6 +2,7 @@
     For the first moments the muscles still work: the body tries to stay up and gets its hands out. Then it goes limp and tumbles, and near the
     end it gathers itself. No DOM, no three.js. Drawing only: the fall is pulled along by the simulated body and never moves it. */
 import { J, JOINTS } from './rig.js';
+import { tameLimbs } from './human.js';
 
 export const FALL = { fight: 0.42, limp: 0.3, gravity: 9.8, r: 0.07, drag: 0.6, slide: 5, tether: 26, leash: 0.7, muscle: 150, curl: 16, up: 0.6 };
 /* pairs of joints that keep their distance */
@@ -13,7 +14,7 @@ const APART = [[J.HIPN, J.ANKN, 0.34], [J.HIPT, J.ANKT, 0.34], [J.CHEST, J.KNEEN
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /** joints: world positions now. vel: { x, y, z } of the body. scale: drawn size of a metre of person. seed: any number, so two people do not fall alike. */
-export function startFall(joints, vel, scale, seed = 0) {
+export function startFall(joints, vel, scale, seed = 0, stance = 1) {
   const at = Float32Array.from(joints), was = new Float32Array(at.length), len = BONES.map(([a, b]) => Math.hypot(at[a * 3] - at[b * 3], at[a * 3 + 1] - at[b * 3 + 1], at[a * 3 + 2] - at[b * 3 + 2]));
   const foot = Math.min(at[J.ANKN * 3 + 1], at[J.ANKT * 3 + 1]), speed = Math.hypot(vel.x, vel.z), h = 1 / 120;
   const wob = (n) => { const x = Math.sin((seed + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x) - 0.5; }, roll = wob(1) * 1.6;
@@ -22,7 +23,7 @@ export function startFall(joints, vel, scale, seed = 0) {
     const up = (at[i * 3 + 1] - foot) / (1.6 * scale), k = clamp(0.55 + 0.6 * up, 0.5, 1.15), side = roll * up;
     was[i * 3] = at[i * 3] - (vel.x * k + px * side) * h; was[i * 3 + 1] = at[i * 3 + 1] - ((vel.y || 0) + 0.5) * h; was[i * 3 + 2] = at[i * 3 + 2] - (vel.z * k + pz * side) * h;
   }
-  return { at, was, len, t: 0, left: 0, scale, seed };
+  return { at, was, len, t: 0, left: 0, scale, seed, stance };
 }
 
 /** Pull the bones back to their lengths. Also used on a blend of two poses, which would otherwise shrink the limbs. */
@@ -46,7 +47,7 @@ export function stepFall(f, body, pose, ground, dt) {
   const ox = at[H], oz = at[H + 2], g0 = ground(ox, oz), e = 0.5, sx = clamp((ground(ox + e, oz) - g0) / e, -1, 1), sz = clamp((ground(ox, oz + e) - g0) / e, -1, 1);
   const last = f.h || h; f.h = h;
   for (let s = 0; s < n; s++) {
-    f.t += h;
+    f.t += h; const old = f.old || (f.old = new Float32Array(at.length));
     const fight = clamp(1 - f.t / FALL.fight, 0, 1), curl = f.t > FALL.fight + FALL.limp ? 1 : 0, r = s ? 1 : h / last, keep = Math.exp(-FALL.drag * h) * r;
     const dx = body.x - at[H], dz = body.z - at[H + 2], hvx = (at[H] - was[H]) / (s ? h : last), hvz = (at[H + 2] - was[H + 2]) / (s ? h : last);
     const pullX = clamp(dx * FALL.tether + (body.vx - hvx) * 4, -40, 40), pullZ = clamp(dz * FALL.tether + (body.vz - hvz) * 4, -40, 40);
@@ -60,6 +61,7 @@ export function stepFall(f, body, pose, ground, dt) {
     }
     for (let c = 0; c < 3; c++) {
       tieBones(at, f.len, scale, 1);
+      if (c === 1) { old.set(at); tameLimbs(at, f.stance, true); for (let i = 0; i < at.length; i++) was[i] += at[i] - old[i]; } // joints stop where a person's do, without adding any speed
       for (let i = 0; i < JOINTS; i++) {
         const k = i * 3, r1 = (i === J.HEAD ? 0.14 : i === J.HIPS || i === J.CHEST ? 0.12 : FALL.r) * scale, floor = g0 + (at[k] - ox) * sx + (at[k + 2] - oz) * sz + r1; if (at[k + 1] >= floor) continue;
         at[k + 1] = floor; const rub = c ? 0 : clamp(FALL.slide * h, 0, 1); // clothes on tarmac
