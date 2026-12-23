@@ -203,6 +203,12 @@ test('the bay and the respawn button put the rider back on the street, once per 
   const b = createBody(plane({ water: true, halfW: 6 })); b.place(0, 9, Math.PI / 2, 9); assert.ok(types(run(b, 240, { steer: 0, thr: 127, btn: 0 })).includes('respawn')); assert.ok(b.s.onRoad);
   assert.equal(types(run(start(plane(), 5), 60, { steer: 0, thr: 0, btn: BTN.RESPAWN })).filter((t) => t === 'respawn').length, 1);
 });
+test('a skater who falls off the street gets up where they lie and can push on', () => {
+  const b = createBody(plane({ halfW: 6, wallX: 12 })); b.place(8, 20, 0.05, 12); let fell = 0, jump = 0, x = 8, z = 20;
+  const e = run(b, 600, (i, s) => { jump = Math.max(jump, Math.hypot(s.x - x, s.z - z)); x = s.x; z = s.z; if (s.state === STATE.BAIL) fell = 1; return NOBTN; });
+  assert.ok(fell, 'the wall threw them'); assert.equal(b.s.state, STATE.STOPPED); assert.equal(types(e).includes('respawn'), false); assert.ok(jump < 0.4, `moved ${jump} m in one tick`); assert.ok(!b.s.onRoad && Math.abs(b.s.z - 20) < 3);
+  b.s.h = Math.PI; run(b, 60, { steer: 0, thr: 127, btn: 0 }); assert.ok(b.s.speed > 1);
+});
 test('every on event is matched by an off event, through crashes and respawns', () => {
   const b = start(plane({ grade: 0.1, wallX: 200 }), 10), r = rng(5, 5, 0);
   let inp = NOBTN; const ev = run(b, 20000, (i) => { if (i % 13 === 0) inp = { steer: r.int(255) - 127, thr: r.int(255) - 127, btn: r.int(64) & (i % 400 ? 31 : 63) }; return inp; });

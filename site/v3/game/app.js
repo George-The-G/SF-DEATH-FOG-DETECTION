@@ -43,7 +43,7 @@ export async function createGameApp(options) {
   try { return await build(options, undo, dispose); } catch (e) { dispose(); throw e; }
 }
 
-async function build({ renderer, canvas, render, root = document.body, scene: hostScene = null, camera: hostCamera = null, base = new URL('../', import.meta.url).href, quality = 'med', say = () => {}, F, data, world, buildings, meta, session: host = null, sky: outside = {}, onExit = null, setup = {} }, undo, dispose) {
+async function build({ renderer, canvas, render, root = document.body, scene: hostScene = null, camera: hostCamera = null, base = new URL('../', import.meta.url).href, quality = 'med', say = () => {}, F, data, world, buildings, meta, session: host = null, sky: outside = {}, onExit = null, notes = null, setup = {} }, undo, dispose) {
   const win = window, doc = document, isTouch = matchMedia('(pointer: coarse)').matches, ownRenderer = !renderer;
   const own = (part, free = 'dispose') => { undo.push(() => part[free]()); return part; };
   const on = (target, type, f) => { target.addEventListener(type, f); undo.push(() => target.removeEventListener(type, f)); };
@@ -131,8 +131,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const slick = game.parts.net.online ? WHEELS : me.wheels; if (s.stance !== me.stance || s.slick !== slick) { s.stance = me.stance; s.slick = slick; rides.changed(); } }; // with others everyone rides the same wheels, or their results could not be checked
   /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const saveRide = () => {
-    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '' });
-    return f.rides.length ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
+    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });
+    return f.rides.length || notes ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
   };
   function start(c = {}) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
@@ -235,6 +235,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   }
 
   return {
+    /// The last minutes ridden, without the raw thumb points: city/trail.js keeps a copy in case the page dies.
+    recent: () => { const f = rides.file({ made: new Date().toISOString() }); for (const q of f.rides) q.touches = []; return f.rides.length ? f : null; },
+    /// Say something to the player, in passing.
+    say: (text) => hud.toast(text),
     start, title, pause, resume, stop, dispose, frame, draw, resize,
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,

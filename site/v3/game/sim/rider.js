@@ -384,9 +384,9 @@ export function createBody(world, kind = 'skater') {
     s.downT++;
     if (s.air > 0) return;
     if (s.downT >= TUNE.bailTicks || (s.downT >= TUNE.bailSkip && (pressed & BTN.JUMP))) {
-      if (!s.onRoad) { respawn(); return; }
+      world.collide(s.x, s.z, TUNE.r, hit); if (hit.wedged) { respawn(); return; } // only out of a wall is anybody moved; everywhere else they get up where they lie
       const f = cos(s.h) * u.tx + sin(s.h) * u.tz < 0 ? -1 : 1;
-      resetMotion(); s.safeT = TUNE.safeTicks; s.h = atan2(u.tz * f, u.tx * f); s.vx = s.vz = 0; s.state = STATE.STOPPED;
+      resetMotion(); s.safeT = TUNE.safeTicks; if (s.onRoad) s.h = atan2(u.tz * f, u.tx * f); s.vx = s.vz = 0; s.state = STATE.STOPPED;
     }
   }
 
