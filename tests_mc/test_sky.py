@@ -297,23 +297,26 @@ class TestField(unittest.TestCase):
 
 
 class TestSwitch(unittest.TestCase):
-    def test_beta_only(self):
+    def test_beta_and_the_promoted_public_build(self):
         self.assertTrue(C.BETA["sky"])
         self.assertFalse(C.SKY)
-        self.assertNotIn("sky", C.PROMOTED)                                       # nothing reaches the public build without George
+        self.assertTrue(C.PROMOTED["sky"])                                        # George, 2026-12-23
         self.assertTrue(build.sky_enabled(beta=True))
         self.assertFalse(build.sky_enabled(beta=False))
-        self.assertFalse(build.sky_enabled(beta=False, promoted=True))
+        self.assertTrue(build.sky_enabled(beta=False, promoted=True))
 
-    def test_the_promoted_build_turns_the_whole_set_on_with_one_line(self):
-        """PROMOTED.update(FOG_SET): the public build then has the same fog switches as beta, and without it none of them."""
+    def test_the_whole_set_goes_on_and_off_together(self):
+        """With FOG_SET in PROMOTED the public build has the same fog switches as beta, and without it (the undo) none of them."""
         on = (build.fog3d_enabled, build.tile_from_3d_enabled, build.fog_base_2d_enabled, build.fog_lid_enabled, build.fog_travel_enabled, build.sky_enabled)
-        self.assertFalse(any(f(False, True) for f in on))
-        with mock.patch.dict(C.PROMOTED, C.FOG_SET):
-            self.assertTrue(all(f(False, True) for f in on))
-            self.assertEqual(build.fog_base_switches(False, True), build.fog_base_switches(True))
-            self.assertTrue(build.settings(False, promoted=True)["top_fusion"])
-            self.assertFalse(any(f(False, False) for f in on))                    # the plain public build stays the old one
+        self.assertTrue(all(f(False, True) for f in on))
+        self.assertEqual(build.fog_base_switches(False, True), build.fog_base_switches(True))
+        self.assertTrue(build.settings(False, promoted=True)["top_fusion"])
+        self.assertFalse(any(f(False, False) for f in on))                        # the plain public build stays the old one
+        with mock.patch.dict(C.PROMOTED):
+            for k in C.FOG_SET:
+                del C.PROMOTED[k]
+            self.assertFalse(any(f(False, True) for f in on))
+            self.assertFalse(build.settings(False, promoted=True)["top_fusion"])
         for k in set(C.FOG_SET) - {"walls"}:
             self.assertTrue(C.BETA[k], k)                                         # nothing goes public that beta has not shown
 

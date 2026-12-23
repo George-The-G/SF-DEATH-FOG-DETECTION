@@ -75,14 +75,15 @@ class TestFog5(unittest.TestCase):
 
     def test_switch_defaults(self):
         self.assertFalse(C.FOG_TRAVEL)
-        self.assertTrue(C.BETA["fog_travel"])                        # beta only (George 2026-11-16); the gate runs on beta data afterwards
+        self.assertTrue(C.BETA["fog_travel"])
+        self.assertTrue(build.fog_travel_enabled(False, promoted=True))      # with the new clouds (George 2026-12-23)
         self.assertTrue(build.fog_travel_enabled(True))
         self.assertFalse(build.fog_travel_enabled(False))
         saved = dict(C.BETA)
         try:
-            C.BETA["fog_travel"] = True
-            self.assertTrue(build.fog_travel_enabled(True))
-            self.assertFalse(build.fog_travel_enabled(False, promoted=True))
+            C.BETA["fog_travel"] = False
+            self.assertFalse(build.fog_travel_enabled(True))
+            self.assertTrue(build.fog_travel_enabled(False, promoted=True))      # each build reads its own set
         finally:
             C.BETA.clear()
             C.BETA.update(saved)

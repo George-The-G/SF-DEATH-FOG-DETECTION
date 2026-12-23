@@ -127,7 +127,7 @@ class TestSwitchesAndOutput(unittest.TestCase):
     def test_defaults_and_pairing(self):
         self.assertFalse(C.FOG_BASE or C.URBAN_LIFT)
         self.assertEqual(build.fog_base_switches(False), (False, False))
-        self.assertEqual(build.fog_base_switches(False, promoted=True), (False, False))
+        self.assertEqual(build.fog_base_switches(False, promoted=True), (True, False))
         self.assertEqual(build.fog_base_switches(True), (True, False))
         saved = dict(C.BETA)
         try:

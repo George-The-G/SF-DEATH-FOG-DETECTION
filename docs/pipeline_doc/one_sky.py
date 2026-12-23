@@ -10,9 +10,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 PAGES = (ROOT / "docs/fog_pipeline.html", ROOT / "site/v3/pipeline.html")
 BEGIN, END = "<!--one-sky-->", "<!--/one-sky-->"
-NAV = '<a href="#onesky">New cloud system (beta)</a>'
+NAV = '<a href="#onesky">New cloud system</a>'
 # what the new system means for a stage, and the entries of "Where the code and the guides disagree" that no longer hold (docs/STATUS.md)
-STAGES = dict(b2="on beta its 5-minute store is only the fallback", b8="on beta only the fallback", b9="on beta fed by the new system", c1="on beta drawn by the new system", c2="on beta drawn by the new system")
+STAGES = dict(b2="its 5-minute store is only the fallback", b8="now only the fallback", b9="now fed by the new system", c1="now drawn by the new system", c2="now drawn by the new system")
 FIXED = ("Wind solver walls.", "Tracer diffusivity.", "TRACER_REF.", "fog5 tiles vs hourly tiles.", "fog5 wind.")
 
 
