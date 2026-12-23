@@ -129,9 +129,9 @@ test('drift: charge rises through three levels and pays out as a burst only on r
 });
 test('drift: linked drifts score far more than ollie spam, and tapping the button next to nothing', () => {
   const play = (ctl) => { const b = start(plane({ grade: 0.08 }), 11), sc = createScore(); for (let i = 0; i < 900; i++) { b.step(ctl(i, b.s), {}, sc.on); sc.step(b.s, i); } sc.bank(); return sc.total; };
-  const linked = play((i) => { const k = Math.floor(i / 80); return { steer: k & 1 ? -110 : 110, thr: 60, btn: i % 80 < 66 ? BTN.SLIDE : 0 }; });
-  const ollies = play((i) => ({ steer: 0, thr: 60, btn: (i % 70 < 25 ? BTN.JUMP : 0) | (i % 70 === 30 ? BTN.TRICK : 0) }));
-  const taps = play((i) => ({ steer: i % 20 < 10 ? 127 : -127, thr: 60, btn: i % 10 < 5 ? BTN.SLIDE : 0 }));
+  const linked = play((i) => { const k = Math.floor(i / 80); return { steer: k & 1 ? -110 : 110, thr: 100, btn: i % 80 < 66 ? BTN.SLIDE : 0 }; });
+  const ollies = play((i) => ({ steer: 0, thr: 100, btn: (i % 70 < 25 ? BTN.JUMP : 0) | (i % 70 === 30 ? BTN.TRICK : 0) }));
+  const taps = play((i) => ({ steer: i % 20 < 10 ? 127 : -127, thr: 100, btn: i % 10 < 5 ? BTN.SLIDE : 0 }));
   assert.ok(linked > 5 * ollies, `${linked} ${ollies}`); assert.ok(taps * 15 < linked, `${taps} ${linked}`);
 });
 test('drift: wiggling on the spot earns a small fraction of drifting down a hill', () => {
@@ -172,6 +172,15 @@ test('steering through a launch does not spin you, and a held drift carries on a
   assert.ok(flew && back); assert.ok(!types(ev2).includes('bail'));
 });
 
+test('a push lasts as long as the swipe behind it: the foot stays down, and kicks harder, until the thumb is done', () => {
+  const kick = (ticks, f) => { const b = start(plane(), 2); let n = 0, top = 0, last = 0, back = false; run(b, 90, (i, s) => { if (s.kick > 0) n++; if (s.kick > 0 && s.kick < last) back = true; last = s.kick; top = Math.max(top, s.speed); return { steer: 0, thr: i < ticks ? Math.round(f * (i + 1) / ticks) : 0, btn: i < ticks ? BTN.GRAB : 0 }; }); assert.ok(!back, 'the leg never jumps back'); return [n, top - 2]; };
+  const [a, va] = kick(5, 10), [b, vb] = kick(14, 55), [c, vc] = kick(28, 100); assert.ok(a < 24 && b > a + 6 && c > b + 14 && c < 62, `${a} ${b} ${c}`); assert.ok(vb > va * 1.6 && vc > vb * 1.3, `${va} ${vb} ${vc}`);
+});
+test('only a stick pulled right back brakes, and the tuck comes with the last of the crouch', () => {
+  const roll = (thr, n = 120) => { const b = start(plane(), 12); run(b, n, { steer: 0, thr, btn: 0 }); return b.s; };
+  assert.ok(Math.abs(roll(-62).speed - roll(0).speed) < 0.05); assert.equal(roll(-62).airbrake, 0); assert.ok(roll(-127).speed < roll(0).speed - 2); assert.ok(roll(-127).airbrake > 0.9);
+  const t = [40, 65, 85, 100].map((v) => roll(v).tuck); assert.equal(t[0], 0); assert.ok(t[1] < 0.2 && t[2] > 0.4 && t[2] < 0.8 && t[3] > 0.95, String(t));
+});
 // @sec: crashes and odds and ends
 test('walls: a head-on hit is a bail, a glancing one is not, and nobody ends up inside', () => {
   const b = start(plane({ wallX: 20 }), 12), ev = run(b, 200, NOBTN);
@@ -234,7 +243,7 @@ test('Potrero run: a rider who only pushes gets down the real slope with no bail
     let off = 0, n = 0, top = 0; const end = P[P.length - 1], ev = [];
     while (n < 60 * 240 && Math.hypot(b.s.x - end[0], b.s.z - end[2]) > 12) { // look ahead along the route, like a casual player
       const k = w.near(b.s.x + b.s.vx * 0.6, b.s.z + b.s.vz * 0.6), want = Math.atan2(k.pz + k.tz * 6 - b.s.z, k.px + k.tx * 6 - b.s.x); let d = want - b.s.h; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-      b.step({ steer: Math.max(-127, Math.min(127, Math.round(d * 160))), thr: b.s.speed > 15 ? -40 : 127, btn: 0 }, { tick: n }, (t, a, c) => ev.push({ i: n, type: t, a, b: c }));
+      b.step({ steer: Math.max(-127, Math.min(127, Math.round(d * 160))), thr: b.s.speed > 15 ? -90 : 127, btn: 0 }, { tick: n }, (t, a, c) => ev.push({ i: n, type: t, a, b: c }));
       if (!b.s.onRoad) off++; top = Math.max(top, b.s.speed); n++;
     }
     assert.ok(n < 60 * 150, `${n / 60} s`); assert.ok(wet ? off < 240 : off === 0, `${wet} ${off}`); assert.ok(top > 11); // in the wet, taking the last corner without slowing runs wide
