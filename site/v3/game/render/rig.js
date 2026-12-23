@@ -161,7 +161,7 @@ const blendKeys = (m, t, w) => { if (w <= 0) return; if (w >= 1) { keys(m, t, 1)
 function onFoot(mem, p, dt) {
   const w = mem.walk, walk = MOVES.walk, id = typeof p.id === 'number' ? p.id : 7; let name = MOVES[p.move] ? p.move : mem.move && !p.move ? mem.move : 'walk';
   if (name !== mem.move) { mem.move = name; mem.moveT = 0; mem.turnNo = id % 11; mem.seed = id; } else mem.moveT += dt;
-  let m = MOVES[name]; w.ahead = m.feet && w.v < 0.3 ? m.feet[0] : 0; w.half = m.feet ? m.feet[1] : 0.095; const holds = m.hold || CARRY; mem.hold = holds[id % holds.length];
+  let m = MOVES[name]; w.goAhead = m.feet && w.v < 0.3 ? m.feet[0] : 0; w.goHalf = m.feet ? m.feet[1] : 0.095; const holds = m.hold || CARRY; mem.hold = holds[id % holds.length];
   const pace = ease(0.15, 0.7, w.v), go = m.stride ? 1 : 0; keys(MOVES[walk.still], (mem.clock + id) % MOVES[walk.still].time, 1);
   if (m.pick) { m = MOVES[m.pick[(mem.turnNo * 5 + mem.seed) % m.pick.length]]; if (mem.moveT > m.time) { mem.moveT = 0; mem.turnNo++; } }
   if (!go) blendKeys(m, m.loop ? mem.moveT % m.time : Math.min(mem.moveT, m.time), 1);

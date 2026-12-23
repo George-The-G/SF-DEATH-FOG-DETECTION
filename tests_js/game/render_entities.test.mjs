@@ -241,3 +241,17 @@ test('skaters far from the camera are drawn from one mesh and still move every f
   for (let i = 1; i < 60; i++) { assert.equal(draw(200 + i * 1.4 / 60).far, 1); assert.equal(far.count, 11); const at = far.instanceMatrix.array[12]; if (last != null) assert.ok(at > last - 0.03 && at < last + 0.2, `${last} ${at}`); last = at; }
   assert.ok(finite(ents.group)); ents.play(1, 'wave'); draw(201.5); ents.play(1, 'no such move'); draw(201.6); assert.ok(finite(ents.group)); ents.dispose();
 });
+
+test('someone who walks off the street stands on the sidewalk as it is drawn, not inside it', () => {
+  // street for z < 0, then 3 m of sidewalk; the height under both is the same to the physics
+  const o = {}, groundAt = (x, z) => { o.onRoad = z < 0; o.edge = 1; o.halfW = 4; o.lat = 4 + z; return 0; }; groundAt.o = o;
+  const lowest = (z) => {
+    const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, groundAt }), box = new THREE.Box3(); let y = 1e9;
+    for (let i = 0; i < 90; i++) { ents.begin(1 / 60); ents.skater({ id: 3, x: i * 0.02, y: 0, z, h: 0, yaw: 0, speed: 1.2, state: 0, move: 'walk' }); ents.end(); }
+    scene.updateMatrixWorld(true); const m = new THREE.Matrix4(), v = new THREE.Vector3();
+    scene.traverse((k) => { if (!k.isInstancedMesh || !k.count || k.material.transparent) return; const a = k.geometry.attributes.position; for (let i = 0; i < k.count; i++) { k.getMatrixAt(i, m); for (let n = 0; n < a.count; n++) { v.fromBufferAttribute(a, n).applyMatrix4(m); if (v.y < y) y = v.y; } } });
+    return y;
+  };
+  const street = lowest(-2), side = lowest(1.5), beyond = lowest(5);
+  assert.ok(Math.abs(side - street - 0.165) < 0.01, `street ${street.toFixed(3)}, sidewalk ${side.toFixed(3)}`); assert.ok(Math.abs(beyond - street) < 0.01);
+});

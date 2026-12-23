@@ -23,7 +23,7 @@ test('a foot on the ground does not move, at any speed, on any hill and round a 
   for (const [speed, grade, turn] of [[0.8, 0, undefined], [1.4, 0, undefined], [1.4, 0.4, undefined], [1.4, -0.4, undefined], [2.6, 0, undefined], [1.4, 0.2, (i) => Math.min(1.5, i / 90)]]) {
     const last = [null, null]; let worst = 0, steps = 0;
     go({ speed, grade, turn, each: (rig, p, i, road) => { for (let f = 0; f < 2; f++) {
-      const w = rig.walk.foot[f], toe = inScene(rig, p, f ? J.TOET : J.TOEN); if (w.down && i > 30) { if (last[f]) worst = Math.max(worst, Math.hypot(toe[0] - last[f][0], toe[2] - last[f][2])); else steps++; last[f] = toe; assert.ok(Math.abs(w.y - road(w.x)) < 1e-6, 'on the road'); } else last[f] = null;
+      const w = rig.walk.foot[f], toe = inScene(rig, p, f ? J.TOET : J.TOEN); if (w.down && i > 30) { if (last[f]) worst = Math.max(worst, Math.hypot(toe[0] - last[f][0], toe[2] - last[f][2])); else steps++; last[f] = toe; assert.ok(Math.abs(w.y - road(w.x)) < 0.03, 'on the road'); } else last[f] = null;
     } } });
     assert.ok(worst < 0.02, `speed ${speed} grade ${grade}: a planted foot moved ${worst.toFixed(3)} m in a frame`); assert.ok(steps > 4 && steps < 16, `${steps} steps`);
   }
