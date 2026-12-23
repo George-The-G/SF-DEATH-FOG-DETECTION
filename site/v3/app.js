@@ -693,7 +693,7 @@ const fog = (FOGV ? createFogVol : createFog)({ THREE, scene, EX, isTouch, getMe
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
-  import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
+  import('./macro.js').then((m) => { MACRO = m.createMacro({ THREE, scene, camera, controls, EX, getMeta: () => meta, getFogGrid: () => fogGrid, getTerrainH: () => terrainH, fog, invalidate }); if (MACROSRC) MACRO.setSource(MACROSRC); if (SKY && SKY.light) MACRO.setLight(SKY.light); invalidate(); }).catch((e) => console.warn('macro view unavailable', e));
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)

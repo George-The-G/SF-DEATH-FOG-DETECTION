@@ -3,7 +3,7 @@
    (live_beta/macro/index.json: R = probability, G = confidence, B = top / 8 m, every 5 minutes) and a longer camera range. Near the city the voxel fog is the truth:
    the macro layer fades out over the outer 2 km of the city fog grid, and the wide terrain sinks 30 m under the detailed terrain.
    The wide terrain loads as soon as the switch is on and is always drawn; the cloud frames are fetched once the camera is pulled back (> 6 km from its target). Pure parts: macrocalc.js. */
-import { parseWide, wideHeight, inHole, resampleMacro, macroBracket, macroNear } from './macrocalc.js';
+import { parseWide, wideHeight, inHole, resampleMacro, macroBracket, macroNear, shoreHeights, wideAt, apronRings } from './macrocalc.js';
 import { WATER_GLSL } from './city/water.js';
 import { lightFor } from './game/render/sky.js';
 
@@ -22,6 +22,7 @@ const SKY_GAP_RAMP_M = 150.0;          // vertical ramp (m) over which an upper 
 const SKY_CIRRUS_FADE_START_M = 3000.0;// altitude (m) where high cirrus decks start fading out
 const SKY_CIRRUS_MAX_M = 4000.0;       // altitude (m) above which cirrus decks are fully transparent
 const CITY_HOLE_DROP_M = 30;           // metres the wide terrain drops beneath the detailed city footprint to avoid z-fighting
+const APRON_M = 1000, APRON_STEP_M = 60, APRON_ROWS = 14; // the strip round the city's map in which its ground (60 m) goes over into the wide terrain (400 m)
 const SLAB_BOX_HEIGHT_M = 1500;        // bounding box height (m) for the BackSide analytic slab mesh
 const MACRO_CITY_EDGE_FADE_M = 2800;   // fog2.js edgeFade (m) when the macro cloud deck is actively visible around the city (soft overlap, no razor-sharp square city border)
 const MACRO_FETCH_DIST_M = 3500;       // camera distance (m) that triggers fetching macro satellite frames
@@ -135,7 +136,7 @@ const FRAG = `
   }`;
 
 export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFogGrid, getTerrainH, fog, invalidate }) {
-  const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
+  const st = { src: null, base: '', srcGen: 0, idx: null, idxAt: 0, fetching: false, wide: null, wideBuild: false, wideMesh: null, apron: null, slab: null, on: false, edgeBackup: null, tMs: 0, lim: null, near: 8, light: null, prevDist: -1, settleTimer: null };
   const texCache = new Map(); // file -> { tex, bmp, used } | 'loading' | 'failed'
   const sample = new THREE.Vector3();
   const prevPos = new THREE.Vector3();
@@ -148,7 +149,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     uCity: { value: new THREE.Vector4() }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Vector3() }, uSunI: { value: 0 },
   };
 
-  const nightW = { value: 1 };
+  const nightW = { value: 1 }, timeW = { value: 0 }, hole = { value: new THREE.Vector4(1, 1, 0, 0) }; // hole: xmin, zmin, xmax, zmax where the wide terrain is not drawn
   async function loadWide() {
     if (st.wide || st.wideBuild) return; st.wideBuild = true;
     try {
@@ -156,30 +157,51 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
       st.wide = parseWide(await r.arrayBuffer()); buildWide(); buildSlab(); invalidate && invalidate();
     } catch (e) { console.warn('macro: wide terrain failed', e); st.wideBuild = false; st.failed = true; }
   }
+  const lo = new THREE.Color().setRGB(.060, .068, .088), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'); // low land as in the city's map (mapGround in game/render/city.js); it was the blue of water
+  const tone = (h, c) => (h < 0.6 ? c.copy(sea) : c.copy(lo).lerp(hi, Math.min(1, h / 260)));
+  function groundMesh(pos, col, shore, idx, cut) { // land and water of the wide terrain and of its apron, in one look
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aShore', new THREE.BufferAttribute(shore, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (sh) => { // the same water as in the city's map (city/water.js), at the same time of day and with the same ripples, so that map does not lie in the sea as a square
+      Object.assign(sh.uniforms, { uNightW: nightW, uTimeW: timeW, uHole: hole });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aShore; varying float vShore; varying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShore = aShore; vWw = (modelMatrix * vec4(position, 1.)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWw; varying float vShore; uniform float uNightW, uTimeW; uniform vec4 uHole;\n${WATER_GLSL}`)
+        .replace('#include <opaque_fragment>', 'outgoingLight = waterShade(outgoingLight, vWw, vShore, uTimeW, uNightW);\n#include <opaque_fragment>');
+      if (cut) sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'void main() {\nif (vWw.x > uHole.x && vWw.x < uHole.z && vWw.z > uHole.y && vWw.z < uHole.w) discard;');
+    };
+    mat.customProgramCacheKey = () => 'wideground' + cut;
+    const m = new THREE.Mesh(g, mat); m.renderOrder = -1; m.visible = false;
+    m.onBeforeRender = () => { const L = scene.userData.gameLight; if (L) nightW.value = L.night; timeW.value = scene.userData.waterTime || 0; }; // as the city's own water in this very picture
+    scene.add(m); return m;
+  }
   function buildWide() {
-    const W = st.wide, meta = getMeta(), nv = W.nx * W.ny, pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array((W.nx - 1) * (W.ny - 1) * 6);
-    const lo = new THREE.Color().setRGB(.060, .068, .088), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'), c = new THREE.Color();
-    // low land as in the city's map (mapGround in game/render/city.js); it was the blue of water
+    const W = st.wide, meta = getMeta(), nv = W.nx * W.ny, pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array((W.nx - 1) * (W.ny - 1) * 6), c = new THREE.Color();
     const rect = [0, -meta.ny * meta.cell_m, meta.nx * meta.cell_m, 0]; // the detailed terrain's footprint in scene metres
+    st.height = new Float32Array(nv); st.shore = shoreHeights(W);
     for (let r = 0; r < W.ny; r++) for (let q = 0; q < W.nx; q++) {
-      const i = r * W.nx + q, h = wideHeight(W, r, q), x = W.x0 + (q + .5) * W.cell - meta.x0, z = -(W.y0 - (r + .5) * W.cell - meta.y0);
+      const i = r * W.nx + q, h = st.height[i] = wideHeight(W, r, q), x = W.x0 + (q + .5) * W.cell - meta.x0, z = -(W.y0 - (r + .5) * W.cell - meta.y0);
       pos[i * 3] = x; pos[i * 3 + 1] = h * EX - (inHole(x, z, rect, W.cell) ? CITY_HOLE_DROP_M * EX : 0); pos[i * 3 + 2] = z;
-      if (h < 0.6) c.copy(sea); else c.copy(lo).lerp(hi, Math.min(1, h / 260));
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      tone(h, c).toArray(col, i * 3);
     }
     let k = 0;
     for (let r = 0; r < W.ny - 1; r++) for (let q = 0; q < W.nx - 1; q++) { const i = r * W.nx + q; idx[k++] = i; idx[k++] = i + W.nx; idx[k++] = i + 1; idx[k++] = i + 1; idx[k++] = i + W.nx; idx[k++] = i + W.nx + 1; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals(); g.computeBoundingSphere();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    mat.onBeforeCompile = (sh) => { // the same water as around the city (city/water.js), so its map does not lie in the sea as a square
-      sh.uniforms.uNightW = nightW; sh.uniforms.uTimeW = { value: 0 };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWw; uniform float uNightW, uTimeW;\n${WATER_GLSL}`)
-        .replace('#include <opaque_fragment>', `outgoingLight = waterShade(outgoingLight, vWw, vWw.y / ${EX.toFixed(3)}, uTimeW, uNightW);\n#include <opaque_fragment>`);
-    };
-    const m = new THREE.Mesh(g, mat);
-    m.renderOrder = -1; m.visible = false; scene.add(m); st.wideMesh = m;
+    st.wideMesh = groundMesh(pos, col, st.shore, idx, true);
+  }
+  /** Once the city's ground is there too: its edge heights go over into the wide terrain, and the wide terrain is cut out below. Before that (or without it) the wide terrain only lies lower under the city. */
+  function buildApron() {
+    const T = getTerrainH && getTerrainH(), W = st.wide, meta = getMeta(); if (st.apron || !T || !st.wideMesh) return;
+    const rect = [0, -(T.nj - 1) * T.step, (T.ni - 1) * T.step, 0], A = apronRings(rect, APRON_M, APRON_STEP_M, APRON_ROWS), nv = A.pts.length;
+    const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), shore = new Float32Array(nv), idx = new Uint32Array(A.n * (A.rings - 1) * 6), c = new THREE.Color();
+    A.pts.forEach((p, i) => {
+      const k = p.t * p.t * (3 - 2 * p.t), e = T.at(p.ex, p.ez) / EX, h = e + (wideAt(W, st.height, meta, p.x, p.z) - e) * k, s = Math.max(-6, Math.min(6, e));
+      pos.set([p.x, (h - p.drop) * EX, p.z], i * 3); shore[i] = s + (wideAt(W, st.shore, meta, p.x, p.z) - s) * k; tone(shore[i] < .6 ? 0 : Math.max(h, .6), c).toArray(col, i * 3);
+    });
+    let k = 0;
+    for (let r = 0; r < A.rings - 1; r++) for (let q = 0; q < A.n; q++) { const a = r * A.n + q, b = r * A.n + (q + 1) % A.n; idx.set([a, b, a + A.n, b, b + A.n, a + A.n], k); k += 6; }
+    st.apron = groundMesh(pos, col, shore, idx, false); st.apron.material.side = THREE.DoubleSide;
+    hole.value.set(rect[0] - APRON_M, rect[1] - APRON_M, rect[2] + APRON_M, rect[3] + APRON_M);
+    invalidate && invalidate();
   }
   function buildSlab() {
     const W = st.wide, meta = getMeta(), w = W.nx * W.cell, h = W.ny * W.cell, x0 = W.x0 - meta.x0, zN = -(W.y0 - meta.y0), yTop = SLAB_BOX_HEIGHT_M * EX;
@@ -290,6 +312,7 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
         st.on = false; clearSettle(); st.prevDist = -1; U.uMoving.value = 0;
         limits(false); edgeFade(false);
         if (st.wideMesh) st.wideMesh.visible = false;
+        if (st.apron) st.apron.visible = false;
         if (st.slab) st.slab.visible = false;
       }
       return;
@@ -302,7 +325,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
     if (!st.wide) loadWide();
     if (!one && (dist > MACRO_FETCH_DIST_M || camH > MACRO_FETCH_ALT_M) && (!st.idx || performance.now() - st.idxAt > INDEX_POLL_MS)) fetchIndex();
     if (!st.wideMesh) return;
-    st.wideMesh.visible = true;
+    if (!st.apron) buildApron();
+    st.wideMesh.visible = true; if (st.apron) st.apron.visible = true;
     if (one) { st.slab.visible = false; edgeFade(false); return; }
     const br = st.idx ? macroBracket(st.idx, st.tMs) : null;
     let show = !!br;

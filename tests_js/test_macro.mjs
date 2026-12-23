@@ -1,7 +1,7 @@
 // node tests_js/test_macro.mjs   (no dependencies): pure parts of the macro view (site/v3/macrocalc.js, guide 09 part B)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseWide, wideHeight, seamWeight, inHole, slabSegment, utm10ToLonLat, resampleMacro, macroBracket, macroNear } from '../site/v3/macrocalc.js';
+import { parseWide, wideHeight, seamWeight, inHole, slabSegment, utm10ToLonLat, resampleMacro, macroBracket, macroNear, shoreHeights, wideAt, apronRings } from '../site/v3/macrocalc.js';
 
 // header parse on the real file: size, grid, Mount Tamalpais
 const b = readFileSync(new URL('../site/v3/data/terrain_wide.bin', import.meta.url));
@@ -68,4 +68,21 @@ assert.equal(macroBracket(null, 0), null); assert.equal(macroBracket({ schema: 2
 // near plane: grows with height from the map, and leaves the street view's own short one alone
 assert.equal(macroNear(5000, 8), 50); assert.equal(macroNear(60000, 8), 250); assert.equal(macroNear(300, 50), 8); assert.equal(macroNear(5100, 50), 50);
 for (const near of [0.3, 2, 7]) assert.equal(macroNear(20, near), near);
+// the shore between 400 m cells: land stays above the water shader's 0.6 m, sea below, a lone island too
+{
+  const nx = 12, ny = 10, h = new Uint16Array(nx * ny); for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) h[r * nx + c] = c + r < 8 ? 40 : 0; h[8 * nx + 10] = 9;
+  const W = { nx, ny, x0: 1000, y0: 9000, cell: 400, zs: 1, h }, S = shoreHeights(W);
+  for (let k = 0; k < h.length; k++) assert.ok(h[k] ? S[k] > 0.6 : S[k] < 0.6);
+  // the reading of the wide mesh: exact at its points, and a plane stays a plane
+  const org = { x0: 500, y0: 2000 }, A = Float32Array.from({ length: nx * ny }, (_, k) => 3 * (k % nx) - 2 * Math.floor(k / nx)), X = (c) => W.x0 + (c + .5) * 400 - org.x0, Z = (r) => -(W.y0 - (r + .5) * 400 - org.y0);
+  assert.ok(Math.abs(wideAt(W, A, org, X(4), Z(3)) - 6) < 1e-3); assert.ok(Math.abs(wideAt(W, A, org, X(4.3), Z(3.9)) - (12.9 - 7.8)) < 1e-3);
+}
+// the apron closes round the city: ring 1 is the edge itself, the last full ring lies `width` outside, no point falls between them
+{
+  const R2 = [0, -600, 900, 0], A = apronRings(R2, 300, 60, 5), ring = (k) => A.pts.slice(k * A.n, (k + 1) * A.n), out = (p) => Math.max(R2[0] - p.x, p.x - R2[2], R2[1] - p.z, p.z - R2[3]);
+  assert.equal(A.n, 2 * (15 + 10)); assert.equal(A.pts.length, A.n * A.rings);
+  for (const p of ring(1)) { assert.ok(Math.abs(out(p)) < 1e-6 && p.t === 0 && Math.hypot(p.x - p.ex, p.z - p.ez) < 1e-6); }
+  for (const p of ring(6)) assert.ok(Math.abs(out(p) - 300) < 1e-6 && p.t === 1);
+  assert.ok(ring(0).every((p) => out(p) < 0 && p.drop > 0) && ring(7).every((p) => out(p) > 300 && p.drop > 0));
+}
 console.log('test_macro: ok');
