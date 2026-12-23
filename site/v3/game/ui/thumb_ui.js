@@ -4,20 +4,22 @@
 import { createThumb, THUMB } from './thumb.js';
 
 export const DECK = 0.2, REACH_UP = 0.62; // share of the height for steering, and how far up a touch still counts
-const TAUGHT = 4;                         // pushes until the arrow above the deck goes away
+const TAUGHT = 4;                         // pushes until the feet at the sides only come back for a skater who has nearly stopped
+const FOOT = '<path d="M1 -23C9 -23 11 -14 10 -6C9 0 7 3 7 7H-5C-5 3 -8 0 -9 -7C-10 -16 -7 -23 1 -23ZM-5 11H7V16C7 24 -5 24 -5 16Z"/>'; // the sole of a shoe
+const SIDE = 46;                           // px from the side of the screen to the push hints
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function createThumbUi({ doc, root, win = doc.defaultView }) {
   const thumb = createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
-  el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb up a little to tuck. Swipe down from the middle of the screen to push, swipe sideways to slide, swipe up to ollie');
-  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="hint-at"><path class="hint" d="M-13 -26L0 -13L13 -26M-13 -8L0 5L13 -8"/></g></svg><span></span>';
+  el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb up a little to tuck. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
+  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
   root.appendChild(el);
-  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('span');
+  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose');
   let W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
     floor = parseFloat(win.getComputedStyle(el).paddingBottom) || 0; top = H - Math.max(H * DECK, 130) - floor * 0.5; thumb.size(W, H, top);
-    for (const a of [q('svg > .under'), arc]) a.setAttribute('d', `M0 ${top + 26} Q${W / 2} ${top - 18} ${W} ${top + 26}`); put(q('.hint-at'), W / 2, top - 74); cx = W / 2; cy = (top + H - floor) / 2 + 6;
+    for (const a of [q('svg > .under'), arc]) a.setAttribute('d', `M0 ${top + 26} Q${W / 2} ${top - 18} ${W} ${top + 26}`); for (const [n, x] of [['l', SIDE], ['r', W - SIDE]]) { const y = H * 0.47; q(`.foot.${n}`).setAttribute('transform', `translate(${x} ${y + 48})${n === 'l' ? ' scale(-1 1)' : ''}`); q(`.side.${n}`).style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; } cx = W / 2; cy = (top + H - floor) / 2 + 6;
   };
   const at = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const ids = new Set();
@@ -50,7 +52,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView }) {
       const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 || v.sliding ? '' : tucked ? 'Tuck' : s.low < -0.5 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
-      el.classList.toggle('push', !taught && (s.speed || 0) < 3 && s.state !== 1);
+      el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }

@@ -114,12 +114,13 @@
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
 .df-thumb.flick .arc { stroke: var(--ui-ink); }
 .df-thumb .ball.tuck { stroke: var(--ui-ink); stroke-width: 9; stroke-opacity: .45; } /* tucked: heavier and lower */
-.df-thumb .hint { fill: none; stroke: var(--ui-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .4s; }
-.df-thumb.push .hint { opacity: .85; animation: df-pull 1.3s ease-in infinite; } /* swipe down here to push */
-@keyframes df-pull { from { transform: translateY(-34px); } 70%, to { transform: translateY(22px); } }
-@media (prefers-reduced-motion: reduce) { .df-thumb.push .hint { animation: none; } }
+.df-thumb .foot { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .6); stroke-width: 2; paint-order: stroke; opacity: 0; transition: opacity .4s; }
+.df-thumb.push .foot { opacity: .9; } /* swipe down here to push */
+.df-thumb.push .foot > g { animation: df-shove 1.5s ease-in infinite; }
+@keyframes df-shove { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 65% { transform: translateY(64px); opacity: 1; } 85%, 100% { transform: translateY(74px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .df-thumb.push .foot > g { animation: none; } }
 .df-thumb span { position: absolute; left: 0; top: 0; font-size: var(--ui-t3); font-weight: 600; color: var(--ui-ink); text-shadow: 0 1px 4px rgba(var(--ui-deep), .7); pointer-events: none; opacity: 0; transition: opacity .15s; }
-.df-thumb span.on { opacity: 1; }
+.df-thumb span.on, .df-thumb.push .side { opacity: 1; }
 body:has(.df-touch:is(.thumb, .sticks):not([hidden])) .df-boost { display: none; }
 body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(env(safe-area-inset-bottom, 0px) + max(20vh, 130px) + 18px); }
 
