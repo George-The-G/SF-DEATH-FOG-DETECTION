@@ -73,7 +73,7 @@ async function main() {
     for (const o of OURS) { await wrangler(['deploy', '-c', o.file], { ...env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: before.id }, secrets); say(`${o.name} is published.`); }
     const touched = disturbed(before.scripts, (await look(token, secrets)).scripts); if (touched.length) say(`Note: ${touched.length} other Workers changed during this run. This run did not name them.`);
     for (let i = 0; ; i++) { // a new address can take a minute to answer
-      const r = await fetch(`https://${at}/status`).catch(() => null); if (r?.ok) { say(`It answers: ${JSON.stringify(await r.json())}`); break; }
+      const r = await fetch(`https://${at}/status`).catch(() => null); if (r?.ok) { say(`It answers: ${JSON.stringify(await r.json())}`); if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, `at=https://${at}\n`); break; }
       if (i === 12) throw new Error(`published, but https://${at}/status does not answer (${r?.status ?? 'no connection'})`); await new Promise((d) => setTimeout(d, 10000));
     }
   } catch (e) { say(`Stopped: ${e.message}`); process.exitCode = 1; } finally {
