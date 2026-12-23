@@ -101,7 +101,7 @@ test('coming into a slide the body rises and the eyes stay on the road', () => {
 });
 
 test('style from the physics wins, and without it a held low slide sinks to a hand on the road', () => {
-  assert.equal(slideStyle(body({ style: 1, holdT: 10 })).squat, 1); assert.equal(slideStyle(body({ style: 2 })).glove, 1); assert.equal(slideStyle(body({ style: 0 })).stand, 1); const part = slideStyle(body({ style: 2, down: 0.4, holdT: 10 })); assert.ok(Math.abs(part.glove - 0.4) < 1e-9 && Math.abs(part.squat - 0.6) < 1e-9, 'the hand on its way');
+  assert.equal(slideStyle(body({ style: 1, holdT: 10 })).squat, 1); assert.equal(slideStyle(body({ style: 2 })).glove, 1); assert.equal(slideStyle(body({ style: 0 })).stand, 1);
   assert.ok(slideStyle(body({ holdT: 10 })).stand > 0.9); assert.ok(slideStyle(body({ holdT: 100 })).glove > 0.9); assert.ok(slideStyle(body({ holdT: 100, thrown: 8 })).stand > 0.9);
 });
 
@@ -195,4 +195,29 @@ test('a fall stays near the simulated body, above the road, with whole bones, wh
     assert.ok(upright > 1, `still up at first, ${upright}`); assert.ok(flat < 0.6, `down in the end, ${flat}`);
     assert.ok(Math.abs(dist(at(f.at, J.HIPN), at(f.at, J.KNEEN)) - BONE.thigh * K) < 0.08);
   }
+});
+
+test('one scale carries a slide from standing to squat to hand down and back, without a jump', () => {
+  for (const [sit, want] of [[0, 'stand'], [1, 'squat'], [2, 'glove']]) assert.equal(slideStyle(body({ sit, holdT: 10 }))[want], 1);
+  for (const side of [1, -1]) for (const stance of [1, -1]) {
+    const slide = -side * stance * 1.1, mem = createRig(), at = (sit) => body({ stance, state: STATE.SLIDE, slide, sh: slide * 0.5, sit, wt: Math.sign(slide) * 0.8, holdT: 40 });
+    for (let i = 0; i < 120; i++) stepRig(mem, at(2), 'slide', 1 / 60);
+    const hand = () => Math.min(mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]), head = () => mem.j[J.HEAD * 3 + 1], low = head(); assert.ok(hand() < 0.12, `hand down ${hand()}`);
+    let last = Float32Array.from(mem.j), most = 0; const run = (from, to) => { for (let i = 0; i < 60; i++) { stepRig(mem, at(from + (to - from) * Math.min(1, i / 18)), 'slide', 1 / 60); for (let k = 0; k < JOINTS; k++) most = Math.max(most, Math.hypot(mem.j[k * 3] - last[k * 3], mem.j[k * 3 + 1] - last[k * 3 + 1], mem.j[k * 3 + 2] - last[k * 3 + 2])); last = Float32Array.from(mem.j); } };
+    run(2, 0); assert.ok(head() > low + 0.4 && hand() > 0.5, 'up to standing'); run(0, 2); assert.ok(Math.abs(head() - low) < 0.06 && hand() < 0.12, 'and back down'); assert.ok(most < 0.16, `no joint jumps, ${most}`);
+  }
+});
+
+test('the weight goes first: the hips are off to the side before the board turns', () => {
+  for (const stance of [1, -1]) for (const way of [1, -1]) {
+    const hips = (wt) => { const mem = createRig(); for (let i = 0; i < 40; i++) stepRig(mem, body({ stance, wt, sh: 0, slide: 0 }), 'ride', 1 / 60); return mem.j[J.HIPS * 3 + 2]; };
+    const moved = (hips(way) - hips(0)) * way; assert.ok(moved > 0.05 && moved < 0.25, `stance ${stance} way ${way}: ${moved}`); // the board's right is where a slide > 0 hangs the weight
+  }
+});
+
+test('a calm start stays quiet where a built-up one throws the arms and the body up', () => {
+  const start = (built) => { const mem = createRig(); let arms = 0; for (let i = 0; i < 50; i++) {
+    const t = Math.min(1, Math.max(0, (i - 20) / (built ? 10 : 28))), sh = built ? -0.9 + 1.6 * t : 0.45 * t, was = built ? -0.9 + 1.6 * Math.max(0, t - 0.1) : sh, light = built ? Math.sin(Math.PI * t) : 0;
+    stepRig(mem, body({ slide: 0, wt: t, sh, shV: (sh - was) * 60, light }), 'ride', 1 / 60); arms = Math.max(arms, mem.j[J.HANDN * 3 + 1], mem.j[J.HANDT * 3 + 1]); } return arms; };
+  assert.ok(start(true) > start(false) + 0.12, `${start(true)} against ${start(false)}`);
 });

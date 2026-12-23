@@ -92,27 +92,34 @@ export const stanceOf = (p) => (p.stance ? (p.stance < 0 ? -1 : 1) : p.npc != nu
 /** 1 toeside, -1 heelside, 0 straight. A goofy rider faces left of travel, so a nose turned right is a heelside. */
 export function sideOf(p) { const s = p.slide || 0; return Math.abs(s) < 0.02 ? 0 : (s > 0) === (stanceOf(p) * (p.fakie ? -1 : 1) > 0) ? -1 : 1; }
 
-/** How much of a slide is stand-up, squat, squat with a grab, and glove-down (adds up to 1). The physics says so in s.style (0, 1, 2) when it knows. */
+/** How much of a slide is stand-up, squat, squat with a grab, and glove-down (adds up to 1). s.sit is one sliding scale from 0 standing tall through 1 squat to
+    2 hand down, so any slide can flow into any other. A body without it says s.style (0, 1, 2). */
 const mixed = { stand: 1, squat: 0, grab: 0, glove: 0 };
-export function slideStyle(p) {
+export function slideStyle(p, sit = p.sit) {
   const held = p.holdT ?? 90, low = p.low || 0; let squat, glove;
-  if (p.style != null) { glove = clamp(p.style - 1, 0, 1); squat = clamp(1 - Math.abs(p.style - 1), 0, 1); if (p.down != null) { const low = Math.max(squat, glove); glove = clamp(p.down, 0, 1); squat = low * (1 - glove); } } else { // s.down: how far the hand is on its way, for a blend instead of a step
+  if (sit != null) { glove = clamp(sit - 1, 0, 1); squat = clamp(sit, 0, 1) - glove; }
+  else if (p.style != null) { glove = clamp(p.style - 1, 0, 1); squat = clamp(1 - Math.abs(p.style - 1), 0, 1); }
+  else {
     const thrown = p.turned || p.thrown > 4.5 || p.peak > 1.05;
     squat = ease(0.25, 0.7, low); glove = thrown ? 0 : (1 - squat) * (1 - ease(0, 0.4, -low)) * ease(20, 65, held);
   }
   if (p.dab > 0) { const d = clamp(p.dab, 0, 1); squat *= 1 - d; glove += (1 - glove) * d; } // balance lost: the hand goes down to catch it
-  const grab = squat * ease(45, 75, p.holdT == null ? 0 : held) * (p.turned || Math.abs(p.slideV || 0) > 3 ? 0 : 1);
+  const grab = squat * ease(0.8, 1, squat) * ease(45, 75, p.holdT == null ? 0 : held) * (p.turned || Math.abs(p.slideV || 0) > 3 ? 0 : 1);
   mixed.grab = grab; mixed.squat = squat - grab; mixed.glove = glove; mixed.stand = Math.max(0, 1 - squat - glove);
   return mixed;
 }
+
+/** Where the rider's weight hangs off the board, -1 heels .. 1 toes. It goes first and the board answers it. s.wt says so (signed like s.slide); without it, the
+    shoulders do until the slide has opened. */
+export const weightOf = (p) => -stanceOf(p) * (p.fakie ? -1 : 1) * clamp(p.wt ?? (p.sh || 0) * 0.8 * (1 - ease(0.05, 0.5, Math.abs(p.slide || 0))), -1, 1);
 
 /** 0..1: how far a slide held too long has got away from the rider (s.creep, rad). A spin thrown on purpose is never late. */
 export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? ease(0.04, 0.5, p.creep) : 0);
 
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
-    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, sliding: false, air: false, holdSim: 0, slideT: 0,
-    arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
+    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
+    arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
 }
 
 /* spring stiffness and damping of each channel: feet are quick and dead, legs firm, the chest slower, the arms last. A foot turns on the board slower than it steps */
@@ -147,7 +154,7 @@ function aim(mem, p, name, drawn) {
     mem.tuck = tuck; over('ready', p.sh != null && !p.slide ? ease(0.45, 0.75, p.low || 0) * ease(0.3, 0.6, Math.abs(p.sh)) * 0.9 : 0);
     const slide = p.state === STATE.SLIDE ? Math.max(ease(0.05, 0.4, wide), clamp(p.dab || 0, 0, 1)) : ease(0.2, 0.6, wide);
     if (slide > 0) {
-      const m = slideStyle(p), s = side > 0 ? 'toe' : 'heel', late = lateness(p), down = Math.max(ease(0.15, 0.6, wide), clamp(p.dab || 0, 0, 1)); const { stand, squat, grab, glove } = m;
+      const m = slideStyle(p, mem.sit), s = side > 0 ? 'toe' : 'heel', late = lateness(p), down = Math.max(ease(0.15, 0.6, wide), clamp(p.dab || 0, 0, 1)); const { stand, squat, grab, glove } = m;
       const was = Float32Array.from(acc), wasT = total || 1; acc.fill(0); total = 0;
       add(`${s}Stand`, stand); add(`${s}Squat`, squat); add(`${s}Grab`, grab); add(`${s}Glove`, glove * down); add(`${s}Squat`, glove * (1 - down));
       over(`${s}Late`, late * 0.9); over(`${s}Held`, p.hung ? 0.8 * (1 - glove) * (1 - squat - grab) : 0);
@@ -155,7 +162,8 @@ function aim(mem, p, name, drawn) {
     }
     // the rise that takes the weight off the wheels: from the physics, or for a third of a second as the slide starts
     const rise = p.light != null ? p.light : p.state === STATE.SLIDE && mem.slideT < 0.34 ? Math.sin((mem.slideT / 0.34) * Math.PI) : 0;
-    if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? slideStyle(p).stand : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1)); }
+    if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? slideStyle(p, mem.sit).stand : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1) * (p.shV != null ? 0.55 + 0.45 * mem.thrown : 1)); } // eased into, the body only floats up a little
+    if (p.press > 0 && p.state === STATE.SLIDE) { const w = clamp(p.press, 0, 1); acc[HIP + 1] -= 0.13 * w * total; acc[HN + 1] += 0.10 * w * total; acc[HT + 1] += 0.10 * w * total; } // the weight lands: the knees take it and the arms float
     over('coil', mem.caught * 0.8); // the crouch that catches a spin
   }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g;
@@ -170,11 +178,12 @@ function aim(mem, p, name, drawn) {
 
   // the board leans the rider: into a carve, and uphill in a slide, against the way it is dragged. Everything else keeps the weight over it (balance, in solve)
   const riding = name !== 'bail' && name !== 'air' && name !== 'stopped' && name !== 'block', sn = riding ? Math.sin(wide) : 0, carve = riding && name !== 'push' ? clamp(-eff * (p.lean || 0), -0.6, 0.6) * (1 - sn) : 0; // carve: + to the toes
-  const k = (0.03 + 0.05 * clamp((p.speed || 0) / 14, 0, 1)) * sn, ux = -Math.cos(wide), ut = side * sn, hand = Math.min(1, acc[HN + GROUND] + acc[HT + GROUND]);
-  mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand); if (hand > 0.05) acc[GX] += ux * 0.12;
+  const wt = riding && name !== 'push' ? weightOf(p) * ease(1.5, 4, p.speed || 0) : 0, ahead = wt * (1 - sn), put = ahead * (1 - 0.6 * ease(0.1, 0.6, mem.tuck)); // ahead: weight already moved that the board has not answered yet
+  const k = (0.03 + 0.05 * clamp((p.speed || 0) / 14, 0, 1)) * (p.wt != null ? 0.6 + 0.6 * Math.abs(wt) : 1), ux = -Math.cos(wide) * sn, ut = side * sn, hand = Math.min(1, acc[HN + GROUND] + acc[HT + GROUND]);
+  mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
   // hips go into the carve first and the chest stays above the board
-  acc[HIP + 2] += carve * 0.10; acc[CHEST + 2] -= carve * 0.16;
-  if (riding) { feet(p, carve, side, sn); counter(ut * 0.35 + carve * 0.8, 1 - Math.max(ease(0.1, 0.6, mem.tuck), airBrake(p) * 0.7)); if (airBrake(p) > 0 && name !== 'push') steady(mem, p, carve); }
+  acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
+  if (riding) { feet(p, carve, side, sn); counter(ut * 0.35 + carve * 0.8 + put * 0.22, 1 - Math.max(ease(0.1, 0.6, mem.tuck), airBrake(p) * 0.7)); if (airBrake(p) > 0 && name !== 'push') steady(mem, p, carve); }
   // turn it from the travel frame into the board's: riding switch swaps which limb is on the nose
   const q = mem.goal; q.set(acc);
   if (lead < 0) {
@@ -238,6 +247,8 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   const caughtIt = p.turned && p.turned !== mem.turned && !p.more && sliding && !mem.fresh; mem.turned = p.turned || 0; if (caughtIt || (mem.more && !p.more && p.turned)) mem.catching = 0.32; mem.more = !!p.more;
   mem.catching = Math.max(0, mem.catching - dt); mem.caught += ((mem.catching > 0 ? 1 : 0) - mem.caught) * (1 - Math.exp(-dt * (mem.catching > 0 ? 16 : 5)));
   mem.load *= Math.exp(-dt * 4.5); if (mem.load < 0.01) mem.load = 0;
+  if (sliding || p.sit == null) mem.sit = p.sit; // it says nothing between slides, so the way out keeps the last one
+  mem.thrown = Math.max(mem.thrown * Math.exp(-dt * 1.6), ease(2.5, 7, Math.abs(p.shV || 0))); // a built-up release: the shoulders whipped round
   const eff = aim(mem, p, name, drawn), q = mem.q, v = mem.v, goal = mem.goal;
   if (mem.fresh) { q.set(goal); mem.y = y; mem.speed = p.speed; mem.lean = p.lean || 0; mem.look = q[CYAW]; mem.stance = stanceOf(p); mem.slideV = slideV; mem.sliding = sliding; mem.air = inAir; }
   if (mem.stance !== stanceOf(p)) { mem.stance = stanceOf(p); q.set(goal); v.fill(0); } // changed in the menu: no passing through the board
@@ -296,6 +307,30 @@ function balance(mem, name, lead, zs, hx, hz, bx, bz) {
   const A = J.ANKN * 3, B = J.ANKT * 3, toX = (q[FN] * n + q[FT] * t) / sum + mem.offX, toZ = (q[FN + 2] * n + q[FT + 2] * t) / sum * zs + mem.offT * zs, w = 1 / 0.76; // moving the hips moves all but the feet
   const x = hx + bx * 0.46 + ((j[A] + j[B]) / 2 - hx) * 0.24, z = hz + bz * 0.46 + ((j[A + 2] + j[B + 2]) / 2 - hz) * 0.24, k = w * Math.min(1, sum * 2) * (1 - 0.9 * Math.min(1, q[HN + GROUND] + q[HT + GROUND])); // a hand on the road carries some of it
   stray[0] = slack(x - toX, 0.03) * k; stray[1] = slack(z - toZ, 0.025) * k; return stray;
+}
+
+/** An arm swings no faster than an arm can. Where a joint limit lets go of it on one side and takes it on the other, it would jump: instead it goes there a step
+    at a time, each step kept inside the limits. Remembered against the trunk: t up the back, g out of the chest. */
+const SWING = 15, ARM = [[J.SHN, J.ELBN, J.HANDN], [J.SHT, J.ELBT, J.HANDT]], AX = new Float32Array(9), got = new Float32Array(3);
+const local = (j, a, b, L) => { const x = j[b] - j[a], y = j[b + 1] - j[a + 1], z = j[b + 2] - j[a + 2]; for (let i = 0; i < 3; i++) got[i] = (x * AX[i * 3] + y * AX[i * 3 + 1] + z * AX[i * 3 + 2]) / L; };
+function steadyArms(mem, stance, quick, tx, ty, tz, gx, gy, gz) {
+  const j = mem.j, m = mem.arms, most = (quick ? 9 : 1) * SWING * Math.max(mem.dt, 1 / 240); AX.set([tx, ty, tz, gx, gy, gz, ty * gz - tz * gy, tz * gx - tx * gz, tx * gy - ty * gx]);
+  if (!mem.still) {
+    let held = false;
+    for (let s = 0; s < 2; s++) {
+      const [S, E, H] = ARM[s], fx = j[H * 3] - j[E * 3], fy = j[H * 3 + 1] - j[E * 3 + 1], fz = j[H * 3 + 2] - j[E * 3 + 2]; let slow = false;
+      for (let b = 0; b < 2; b++) {
+        const L = b ? BONE.fore : BONE.upper, A = (b ? E : S) * 3, B = (b ? H : E) * 3, k = s * 6 + b * 3; local(j, A, B, L);
+        const turn = Math.acos(clamp(got[0] * m[k] + got[1] * m[k + 1] + got[2] * m[k + 2], -1, 1));
+        if (turn > most) { const t = Math.min(turn, 3), p = Math.sin(t - most) / Math.sin(t), q = Math.sin(most) / Math.sin(t); for (let i = 0; i < 3; i++) got[i] = m[k + i] * p + got[i] * q; const l = Math.hypot(got[0], got[1], got[2]) || 1; for (let i = 0; i < 3; i++) got[i] /= l; slow = true; }
+        if (slow) for (let i = 0; i < 3; i++) j[B + i] = j[A + i] + (got[0] * AX[i] + got[1] * AX[3 + i] + got[2] * AX[6 + i]) * L;
+        if (slow && !b) { j[H * 3] = j[E * 3] + fx; j[H * 3 + 1] = j[E * 3 + 1] + fy; j[H * 3 + 2] = j[E * 3 + 2] + fz; }
+      }
+      held = held || slow;
+    }
+    if (held) tameArms(j, stance);
+  }
+  for (let s = 0; s < 2; s++) for (let b = 0; b < 2; b++) { local(j, ARM[s][b] * 3, ARM[s][b + 1] * 3, b ? BONE.fore : BONE.upper); m.set(got, s * 6 + b * 3); }
 }
 
 /** Channels -> joints. The feet are placed first, on the board; the hips come down until both legs reach; hands on the road or the rail pull the chest after them. */
@@ -369,7 +404,7 @@ const hip = s ? J.HIPT : J.HIPN, knee = s ? J.KNEET : J.KNEEN, ky = 0.15 - 0.6 *
     e[E3] += (gx * ba + ox * ou + tx * dn - e[E3]) * soft; e[E3 + 1] += (gy * ba + ty * dn - e[E3 + 1]) * soft; e[E3 + 2] += (gz * ba + oz * ou + tz * dn - e[E3 + 2]) * soft;
     bend(j, s ? J.SHT : J.SHN, s ? J.ELBT : J.ELBN, s ? J.HANDT : J.HANDN, BONE.upper, BONE.fore, e[E3], e[E3 + 1], e[E3 + 2]);
   }
-  tameArms(j, stanceOf(p));
+  tameArms(j, stanceOf(p)); steadyArms(mem, stanceOf(p), p.dab > 0 || p.state === STATE.BAIL, tx, ty, tz, gx, gy, gz);
   // the eyes stay on the road: toward the way of travel, as far as the neck allows
   const travel = live ? Math.atan2(-Math.sin(drawn), Math.cos(drawn)) + (lead < 0 ? Math.PI : 0) : 0, chestTo = Math.atan2(fz, fx);
   mem.face = chestTo + clamp(wrap(travel - chestTo), -1.35, 1.35);
