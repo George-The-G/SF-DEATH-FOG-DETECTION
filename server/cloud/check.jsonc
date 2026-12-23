@@ -1,6 +1,6 @@
 {
   // Replays finished runs for relay.jsonc. No public address.
-  "name": "deathfog-check-test",
+  "name": "deathfog-check",
   "main": "check.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

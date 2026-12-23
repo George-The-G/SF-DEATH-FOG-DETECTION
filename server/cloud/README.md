@@ -4,8 +4,8 @@ The relay of [server/relay](../relay/README.md) on Cloudflare's free plan, as tw
 
 | Worker | Does | Public address |
 |---|---|---|
-| `deathfog-relay-test` | Durable Object `Room`: the one open session | `deathfog-relay-test.<account>.workers.dev`, with `/relay` for players and `/status` |
-| `deathfog-check-test` | Durable Object `Checker`: replays finished runs | none |
+| `deathfog-relay` | Durable Object `Room`: the one open session | `deathfog-relay.<account>.workers.dev`, with `/relay` for players and `/status` |
+| `deathfog-check` | Durable Object `Checker`: replays finished runs | none |
 
 They are two Workers because objects of one Worker can share a thread and 128 MB of memory. A check takes up to 1.7 s, and the session would stand still for it. Both carry 8 MB of map files, copied from `site/v3` by `files.mjs`. Nothing is stored about players.
 
@@ -28,7 +28,7 @@ npx wrangler@4 delete -c relay.jsonc     # this and the next line remove everyth
 npx wrangler@4 delete -c check.jsonc
 ```
 
-Then put `wss://deathfog-relay-test.<account>.workers.dev/relay` into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it.
+Then put `wss://deathfog-relay.<account>.workers.dev/relay` into `site/v3/game/net/server.js`. That shows the "Online" switch under Pause. Empty hides it.
 
 The account also holds `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`), which this never touches. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect.
 
