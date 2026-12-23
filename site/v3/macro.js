@@ -158,7 +158,8 @@ export function createMacro({ THREE, scene, camera, controls, EX, getMeta, getFo
   }
   function buildWide() {
     const W = st.wide, meta = getMeta(), nv = W.nx * W.ny, pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array((W.nx - 1) * (W.ny - 1) * 6);
-    const lo = new THREE.Color('#25405a'), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'), c = new THREE.Color();
+    const lo = new THREE.Color().setRGB(.060, .068, .088), hi = new THREE.Color('#5f7563'), sea = new THREE.Color('#10263f'), c = new THREE.Color();
+    // low land as in the city's map (mapGround in game/render/city.js); it was the blue of water
     const rect = [0, -meta.ny * meta.cell_m, meta.nx * meta.cell_m, 0]; // the detailed terrain's footprint in scene metres
     for (let r = 0; r < W.ny; r++) for (let q = 0; q < W.nx; q++) {
       const i = r * W.nx + q, h = wideHeight(W, r, q), x = W.x0 + (q + .5) * W.cell - meta.x0, z = -(W.y0 - (r + .5) * W.cell - meta.y0);
