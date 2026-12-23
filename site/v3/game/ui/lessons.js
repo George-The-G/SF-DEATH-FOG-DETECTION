@@ -18,7 +18,7 @@ export const LESSONS = [
   { id: 'shuvit', name: 'Pop shove-it', say: 'Flat to a side, let go', at: 'above', path: [[-65, 30], [65, 30, 150]], flips: true, min: 3, tricks: [T.SHUVIT] },
   { id: 'treflip', name: '360 flip', say: 'Flat to the other side, let go', at: 'above', path: [[65, 30], [-65, 30, 150]], flips: true, min: 3, tricks: [T.TREFLIP] },
   { id: 'impossible', name: 'Impossible', say: 'Up and straight back down', at: 'above', path: [[-9, 0], [-9, 110, 140], [9, 110, 20], [9, 40, 80]], min: 3, tricks: [T.IMPOSSIBLE] },
-  { id: 'spin', name: 'Ollie 180', say: 'Up, then hold to a side', at: 'above', path: [[-40, 0], [-45, 115, 115], [45, 115, 150]], hold: 500, min: 3, tricks: [T.S180, T.S360] },
+  { id: 'spin', name: 'Ollie 180', say: 'Up, then hold to a side', at: 'above', path: [[-50, 0], [-50, 115, 100], [50, 115, 180]], hold: 500, min: 3, tricks: [T.S180, T.S360] },
   { id: 'squat', name: 'Squat slide', say: 'A quick swipe to a side, and stay', at: 'deck', path: [[0, 0], [1.2, 0, 110]], hold: 900, min: 6, slide: 1 },
   { id: 'glove', name: 'Hand down', say: 'Forward, then a quick swipe', at: 'deck', path: [[0, 0], [0, 1, 250], [1.2, 1, 110]], hold: 900, min: 6, slide: 2 },
   { id: 'stand', name: 'Stand-up slide', say: 'Back, then a quick swipe', at: 'deck', path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110]], hold: 900, min: 6, slide: 0 },
@@ -32,7 +32,7 @@ export const byId = (id) => LESSONS.find((q) => q.id === id) || null;
 export function pathOf(q, deck, stance = 1) {
   const { W, H, top, home, held, reach, rise } = deck, m = q.flips && stance < 0 ? -1 : 1; let t = 0, at, kx = 1, ky = 1, pace = 1;
   if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else { at = [W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
-  const pts = q.path.map(([x, y, ms = 0]) => [at[0] + m * x * kx, Math.min(H - 4, at[1] - y * ky), (t += ms < 200 || q.at !== 'deck' ? ms * pace : ms)]);
+  const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + m * x * kx, Math.min(H - 4, at[1] - y * ky), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
   return { pts, end: t };
 }
 /** The thumb on the path at t ms. */
