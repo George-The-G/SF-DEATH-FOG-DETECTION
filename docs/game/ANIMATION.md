@@ -37,7 +37,8 @@ Chase-camera runs of freeride skaters were stepped through frame by frame, for b
 - Before a slide the knees load for about half a second, then the legs lengthen as the board comes round. When the wheels grip again the rider drops into a deep bend and stands up out of it.
 - Toeside: the back heel lifts and the back knee drops in behind the front one, the hips open toward the nose, the chest folds over the front leg, the arms go wide.
 - Heelside: both feet flat, hips behind the heels, chest forward to balance them, back arm raised.
-- Glove-down toeside: the back knee nearly on the board, the back flat, one straight arm to the road.
+- Glove-down: the hand on the road is the one inside the turn, the front hand heelside and the back hand toeside (goofy: right turn right hand, left turn left hand). A board grab uses the other hand. Toeside the back knee is nearly on the board and the back flat.
+- The back knee points somewhat forward. In a heelside squat or glove-down it folds down and in toward the front knee, which stands up by the chest, with the arms open (from George's photo, 2026-12-23).
 - The head looks down the road the whole time.
 
 ## How a pose is chosen

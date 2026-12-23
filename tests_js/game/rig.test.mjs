@@ -238,3 +238,21 @@ test('a push plants the foot, drives it back and brings it home; a harder one go
     const easy = run(0.1, 26), hard = run(1, 40); assert.ok(eff && hard.back < easy.back - 0.2 && hard.low < easy.low - 0.05 && hard.lift > easy.lift + 0.05, JSON.stringify([easy, hard]));
   }
 });
+
+test('the hand on the road is the one inside the turn: front hand heelside, back hand toeside, in every stance', () => {
+  for (const stance of [1, -1]) for (const fakie of [false, true]) for (const side of [1, -1]) {
+    const eff = stance * (fakie ? -1 : 1), slide = -side * eff * 1.1, leads = fakie ? J.HANDT : J.HANDN, trails = fakie ? J.HANDN : J.HANDT, want = side < 0 ? leads : trails;
+    for (const o of [{ sit: 2 }, { style: 2 }, { sit: 2, dab: 1 }]) { const j = settle({ state: STATE.SLIDE, stance, fakie, slide, sh: slide * 0.5, holdT: 30, ...o }), other = want === J.HANDN ? J.HANDT : J.HANDN;
+      assert.ok(j[want * 3 + 1] < 0.1 && j[other * 3 + 1] > 0.4, `stance ${stance} switch ${fakie} side ${side}`); }
+    // goofy going forward: a right turn (slide > 0) puts the right hand down, and the right hand is on the nose side
+    if (stance > 0 && !fakie) assert.equal(want, slide > 0 ? J.HANDN : J.HANDT);
+  }
+});
+
+test('low on the heels the back knee is folded down and in toward the front one', () => {
+  for (const sit of [1, 2]) for (const fakie of [false, true]) {
+    const eff = fakie ? -1 : 1, slide = eff * 1.1, j = settle({ state: STATE.SLIDE, fakie, slide, sh: slide * 0.5, sit, holdT: 30 }), [bk, ba, fk] = fakie ? [J.KNEEN, J.ANKN, J.KNEET] : [J.KNEET, J.ANKT, J.KNEEN], x = (n) => j[n * 3] * eff;
+    assert.ok(x(bk) > x(ba) + 0.12, `knee ahead of its own foot, ${x(bk) - x(ba)}`); assert.ok(j[bk * 3 + 1] < j[fk * 3 + 1] - 0.12, 'and lower than the front knee'); assert.deepEqual(Object.values(strain(j, 1)).filter((d) => d > 6), []);
+  }
+  const j = settle({}); assert.ok(j[J.KNEET * 3] > j[J.ANKT * 3], 'just rolling, it points somewhat forward too');
+});

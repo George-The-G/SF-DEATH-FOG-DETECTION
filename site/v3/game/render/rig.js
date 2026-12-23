@@ -45,21 +45,22 @@ export const POSES = {
   // stand-up slides. Heelside the back foot is flat and straight across; toeside it is up on its toes and points forward (see `feet` below)
   heelStand: pose([0.05, 0.85, -0.15], [0.05, 0.45, 0.17], [66, 54], [0.27, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.24, -0.30, 0.18], [0.28, -0.24, 0.04]),
   toeStand: pose([0.05, 0.87, 0.0], [0.14, 0.43, 0.15], [52, 42], [0.25, 0, 0.02, 45, 0.1], [-0.27, 0.03, 0.09, 45, 0.55], [0.24, -0.30, 0.14], [0.28, -0.24, 0.0]),
-  // squat slides: right down over the board, no hand on the road
-  heelSquat: pose([-0.02, 0.45, -0.22], [0.09, 0.37, 0.29], [72, 60], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.24, -0.16, 0.26], [0.30, -0.08, 0.06]),
-  toeSquat: pose([-0.05, 0.49, -0.06], [0.22, 0.35, 0.21], [54, 42], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.10, 45, 0.6], [0.26, -0.16, 0.20], [0.30, -0.06, -0.02]),
+  // squat slides: right down over the board, no hand on the road. Heelside the front knee is up by the chest and the back knee is folded down and in toward it
+  heelSquat: pose([-0.04, 0.44, -0.20], [0.10, 0.41, 0.20], [42, 36], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0.03, 90, 0.65], [0.32, 0.14, 0.14], [0.42, -0.02, 0.08]),
+  toeSquat: pose([-0.05, 0.49, -0.06], [0.22, 0.35, 0.21], [54, 42], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.10, 45, 0.6], [0.26, -0.16, 0.20], [0.38, -0.02, 0.06]),
   // a slide held too long: the board drifts round on its own, the legs go stiff, the weight is left behind and the arms come up
   heelLate: pose([0.02, 0.90, -0.18], [-0.05, 0.47, -0.01], [84, 88], [0.27, 0, 0.02, 50, 0], [-0.28, 0, 0.03, 90, 0], [0.34, 0.10, 0.16], [0.40, -0.12, -0.06]),
   toeLate: pose([0.05, 0.92, -0.02], [-0.06, 0.47, 0.04], [42, 30], [0.25, 0, 0.05, 50, 0], [-0.26, 0.02, 0.09, 52, 0.3], [0.34, 0.08, 0.18], [0.40, -0.10, -0.04]),
   // a spin caught and held: sunk into the legs, arms out as brakes
   heelHeld: pose([0.0, 0.70, -0.20], [0.06, 0.43, 0.22], [72, 58], [0.30, 0, 0, 45, 0], [-0.30, -0.01, 0, 90, 0], [0.42, -0.20, 0.14], [0.44, -0.16, 0.02]),
   toeHeld: pose([0.0, 0.70, -0.02], [0.16, 0.39, 0.20], [54, 44], [0.27, 0, 0.03, 45, 0.1], [-0.28, 0.03, 0.10, 45, 0.6], [0.42, -0.20, 0.14], [0.44, -0.14, -0.02]),
-  // the same with a hand on the rail: heelside the front hand takes the toe edge, toeside the back hand takes the heel edge
-  heelGrab: pose([0.02, 0.42, -0.22], [0.20, 0.24, 0.36], [74, 66], [0.31, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.1, -0.5, 0.1], [0.36, 0.10, -0.06], { grabL: 1, rail: 1 }),
-  toeGrab: pose([-0.07, 0.50, -0.02], [0.26, 0.12, 0.20], [54, 66], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.11, 45, 0.6], [0.36, 0.0, 0.14], [0.1, -0.5, -0.1], { grabT: 1, rail: -1 }),
-  // glove down: low to the inside with a hand on the road
-  heelGlove: pose([-0.16, 0.42, -0.25], [-0.14, 0.29, -0.19], [92, 84], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0, 90, 0], [0.34, -0.06, 0.22], [0.3, -0.4, -0.2], { groundT: 1, at: [-0.38, -0.62] }),
-  toeGlove: pose([-0.05, 0.46, 0.04], [0.24, 0.22, 0.32], [36, 40], [0.27, 0, 0.03, 45, 0.1], [-0.24, 0.04, 0.12, 40, 1], [0.1, -0.5, 0.1], [0.32, 0.08, -0.20], { groundL: 1, at: [0.24, 0.62] }),
+  // the same with the outside hand on the rail, so that the inside one stays free for the road: heelside the back hand on the toe edge, toeside the front hand on the heel edge
+  heelGrab: pose([-0.02, 0.43, -0.20], [0.10, 0.32, 0.32], [44, 40], [0.31, 0, 0, 45, 0], [-0.28, -0.01, 0.03, 90, 0.6], [0.38, 0.14, 0.04], [0.1, -0.5, 0.1], { grabT: 1, rail: 1 }),
+  toeGrab: pose([-0.07, 0.50, -0.02], [0.24, 0.10, 0.02], [54, 62], [0.27, 0, 0.03, 45, 0.1], [-0.27, 0.03, 0.11, 45, 0.6], [0.1, -0.5, -0.1], [0.38, 0.06, 0.06], { grabL: 1, rail: -1 }),
+  // glove down: low to the inside of the turn with the inside hand on the road. That is the front hand heelside and the back hand toeside (goofy: right turn right hand,
+  // left turn left hand). The chest opens down the road, which brings that shoulder over the hand
+  heelGlove: pose([-0.05, 0.42, -0.26], [0.12, 0.26, -0.27], [36, 24], [0.30, 0, 0, 45, 0], [-0.28, -0.01, 0.03, 90, 0.55], [0.3, -0.4, 0.1], [0.40, 0.10, 0.06], { groundL: 1, at: [0.28, -0.66] }),
+  toeGlove: pose([-0.08, 0.46, 0.04], [0.14, 0.26, 0.32], [48, 46], [0.27, 0, 0.03, 45, 0.1], [-0.24, 0.04, 0.12, 40, 0.9], [0.36, 0.10, 0.04], [0.1, -0.5, 0.1], { groundT: 1, at: [-0.06, 0.62] }),
   air: pose([0.01, 0.80, -0.09], [0.07, 0.42, 0.20], [62, 50], [0.25, 0, 0.02, 45, 0], [-0.24, 0, 0.02, 74, 0], [0.36, -0.14, 0.12], [0.38, -0.10, 0.04]),
   manual: pose([-0.13, 0.92, -0.04], [0.06, 0.46, 0.12], [62, 50], [0.24, 0, 0, 45, 0], [-0.24, 0, 0, 78, 0], [0.34, -0.16, 0.12], [0.36, -0.12, 0.04]),
   stopped: pose([0.02, 0.96, 0.05], [0.01, 0.48, 0.03], [42, 34], [0.18, 0, 0, 48, 0], [-0.07, 0.25, 0, 44, 0], [0.10, -0.50, 0.12], [0.10, -0.50, 0.08], { offT: 1 }),
@@ -118,7 +119,7 @@ export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? 
 
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
-    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
+    twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
     arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
 }
 
@@ -167,7 +168,7 @@ function aim(mem, p, name, drawn) {
     over('coil', mem.caught * 0.8); // the crouch that catches a spin
   }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g;
-  if (name === 'push') pushStroke(p, eff);
+  if (name === 'push') pushStroke(p, eff, mem); else mem.stroke = 0;
   if (name === 'manual') { acc[HIP] -= (p.bal || 0) * 0.08; acc[CHEST] += (p.bal || 0) * 0.12; }
   if (name === 'air' && p.vAir != null) { // knees come up under the rider at the top, legs reach for the landing
     const rise = p.vAir - (p.gvy || 0), top = 1 - clamp(Math.abs(rise) / 3.2, 0, 1), reach = clamp((-rise - 1.5) / 3, 0, 1);
@@ -222,7 +223,7 @@ function steady(mem, p, carve) {
     s.kick runs 0..1 through it: the foot is on the road from PLANT to LEAVE. s.kickF 0..1 is how hard: an easy kick is short and upright, a hard one is sunk deep into
     the front knee, reaches far ahead, drives far behind and throws the arms. */
 export const PLANT = 0.14, LEAVE = 0.55;
-function pushStroke(p, eff) {
+function pushStroke(p, eff, mem) {
   const t = clamp(p.kick || mPhase, 0, 0.999), f = clamp(p.kickF ?? 0.6, 0, 1), right = (p.foot ?? -eff) > 0, front = right === eff > 0, fi = front ? FN : FT, st = front ? FT : FN; // goofy: the right foot is in front
   const ahead = 0.20 + 0.14 * f, behind = -0.26 - 0.44 * f, home = front ? 0.25 : -0.22, side = front ? -0.22 : 0.22, off = ease(0, PLANT, t), k = clamp((t - PLANT) / (LEAVE - PLANT), 0, 1), back = ease(LEAVE + 0.08, 0.97, t); // k: the sweep; back: the way home
   const sink = ease(0, PLANT + 0.1, t) * (1 - ease(LEAVE, 1, t)), drive = Math.sin(k * Math.PI) * (t < LEAVE ? 1 : 0), trail = ease(LEAVE - 0.03, LEAVE + 0.1, t) * (1 - ease(0.72, 1, t));
@@ -231,8 +232,9 @@ function pushStroke(p, eff) {
   const swing = (0.5 - k) * sink * (0.35 + 0.95 * f); // arms and shoulders go against the leg
   acc[HYAW] = 0.9 - 0.72 * sink; acc[CYAW] = 0.75 - 0.58 * sink + (front ? -1 : 1) * swing * 0.45;
   acc[st] = front ? -0.04 : 0.17; acc[st + 1] = DECK; acc[st + 2] = 0; acc[st + HEEL] = 0; acc[st + YAW] = 0.78 - 0.5 * sink; acc[st + ON] = 1; acc[st + KNEE] = 0;
-  const x = t < PLANT ? home + (ahead - home) * off : behind + (ahead - behind) * (1 - k), x1 = x + (home - x) * back, on = t < PLANT ? 1 - off : back;
-  acc[fi] = x1; acc[fi + 1] = DECK * (t < PLANT ? 1 - off * off : back) + (0.08 + 0.20 * f) * trail + 0.09 * Math.sin(back * Math.PI); acc[fi + 2] = side * (1 - on * on);
+  if (t < mem.stroke) { mem.fromX = mem.footX; mem.fromOn = mem.footOn; } else if (!mem.stroke) { mem.fromX = home; mem.fromOn = 1; } mem.stroke = t || 1e-3; // pushing again before the foot is home: it swings straight through to the next one
+  const x = t < PLANT ? mem.fromX + (ahead - mem.fromX) * off : behind + (ahead - behind) * (1 - k), x1 = x + (home - x) * back, on = t < PLANT ? mem.fromOn * (1 - off) : back; mem.footX = x1; mem.footOn = on;
+  acc[fi] = x1; acc[fi + 1] = (t < PLANT ? DECK * mem.fromOn * (1 - off * off) + (1 - mem.fromOn) * 0.10 * Math.sin(off * Math.PI) : DECK * back) + (0.08 + 0.20 * f) * trail + 0.09 * Math.sin(back * Math.PI); acc[fi + 2] = side * (1 - on * on);
   acc[fi + HEEL] = t < PLANT ? 0.02 : 0.03 + (0.07 + 0.07 * f) * k * (1 - back); acc[fi + YAW] = 0.1 + 1.15 * on * on; acc[fi + ON] = on > 0.97 ? 1 : 0; acc[fi + KNEE] = 0;
   const same = front ? HN : HT, other = front ? HT : HN; // the hand on the pushing side goes forward as the foot goes back
   for (const [h, w] of [[same, -swing], [other, swing]]) { acc[h] = 0.12 + 0.05 * f * sink; acc[h + 1] = -0.40 + (0.05 + 0.25 * Math.abs(w)) * sink; acc[h + 2] = 0.12 + w * 0.62; }
@@ -282,7 +284,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps, pushing = name === 'push';
   for (let n = 0; n < steps; n++) {
     for (let i = 0; i < N; i++) { v[i] += ((goal[i] - q[i]) * STIFF[i] - v[i] * DAMP[i]) * h; q[i] += v[i] * h; }
-    if (p.dab > 0) for (let i = HN; i < RAIL; i++) q[i] += (goal[i] - q[i]) * Math.min(1, h * 22); // a hand put out to save a fall is quick
+    if (p.dab > 0) for (let i = HN; i < RAIL; i++) q[i] += (goal[i] - q[i]) * Math.min(1, h * 30); // a hand put out to save a fall is quick
     mem.twistV += ((twist - mem.twist) * 260 - mem.twistV * 26) * h; mem.twist += mem.twistV * h;
     mem.armV += ((armGoal - mem.arm) * 90 - mem.armV * 9) * h; mem.arm += mem.armV * h;
     mem.leanV += (((p.lean || 0) - mem.lean) * 95 - mem.leanV * 11) * h; mem.lean += mem.leanV * h;
@@ -396,8 +398,8 @@ function solve(mem, p, name, drawn) {
   const tx = (cx - hx) / BONE.spine, ty = (cu - hu) / BONE.spine, tz = (cz - hz) / BONE.spine; let gx = fx - (fx * tx + fz * tz) * tx, gy = -(fx * tx + fz * tz) * ty, gz = fz - (fx * tx + fz * tz) * tz; const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= gl; gy /= gl; gz /= gl;
   for (let s = 0; s < 2; s++) {
     const i = s ? FT : FN, a = s ? J.ANKT : J.ANKN, k = clamp(q[i + KNEE], 0, 1), yaw = q[i + YAW], sg = s ? -1 : 1;
-    // knees go over the toes, and a little outward when deep; a dropped knee goes in and down behind the other one
-    const deep = clamp((0.8 - hu) * 1.2, 0, 0.6), kx = Math.cos(yaw) * (1 - k) + sg * deep * (1 - k) + -sg * 0.9 * k, kz = (Math.sin(yaw) * (1 - k) + 0.55 * k) * zs;
+    // knees go over the toes, and a little outward when deep, but the back knee points somewhat forward, toward the front one; a dropped knee goes in and down behind the other one
+    const deep = clamp((0.8 - hu) * 1.2, 0, 0.6), rear = live && (lead > 0) === (s === 1), kx = (Math.cos(yaw) + (rear ? -0.4 : deep) * sg) * (1 - k) - sg * 0.9 * k, kz = (Math.sin(yaw) * (1 - k) + 0.55 * k) * zs;
 const hip = s ? J.HIPT : J.HIPN, knee = s ? J.KNEET : J.KNEEN, ky = 0.15 - 0.6 * k; bend(j, hip, knee, a, BONE.thigh, BONE.shin, kx, ky, kz);
     const bad = live ? kneeStrained(j, s, -zs) : 0; if (bad) { // turn the knee back toward the front of the hips, only as far as it takes
       const aside = (0.4 + 0.9 * bad) * sg, ax = Math.cos(hy) + Math.sin(hy) * aside, az = (Math.sin(hy) - Math.cos(hy) * aside) * zs; let lo = 0, hi = 1;

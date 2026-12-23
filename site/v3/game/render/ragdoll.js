@@ -4,7 +4,7 @@
 import { J, JOINTS } from './rig.js';
 import { tameLimbs } from './human.js';
 
-export const FALL = { fight: 0.42, limp: 0.3, gravity: 9.8, r: 0.07, drag: 0.6, slide: 5, tether: 26, leash: 0.7, muscle: 150, curl: 16, up: 0.6 };
+export const FALL = { fight: 0.42, limp: 0.3, gravity: 11, r: 0.07, drag: 0.6, slide: 5, tether: 26, leash: 0.7, muscle: 150, curl: 16, up: 0.6 };
 /* pairs of joints that keep their distance */
 const BONES = [[J.HIPN, J.KNEEN], [J.KNEEN, J.ANKN], [J.HIPT, J.KNEET], [J.KNEET, J.ANKT], [J.ANKN, J.TOEN], [J.ANKT, J.TOET], [J.KNEEN, J.TOEN, 0.7], [J.KNEET, J.TOET, 0.7],
   [J.SHN, J.ELBN], [J.ELBN, J.HANDN], [J.SHT, J.ELBT], [J.ELBT, J.HANDT], [J.SHN, J.SHT], [J.HIPN, J.HIPT], [J.CHEST, J.SHN], [J.CHEST, J.SHT], [J.HIPS, J.HIPN], [J.HIPS, J.HIPT],
