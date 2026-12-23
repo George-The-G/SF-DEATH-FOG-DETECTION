@@ -41,7 +41,7 @@ jobs:
     needs: place
     if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: cloudflare         # holds the token, and lets only the two branches above have it
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +52,12 @@ jobs:
           node-version: "22"
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: server/cloud
-      - run: node server/cloud/publish.mjs
+      - id: publish
+        run: node server/cloud/publish.mjs
         env:                        # only this step sees the token
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Published from the side branch, it is a test: 20 scripted players for four minutes, without the token.
+      - if: github.ref_name != 'v3-dev' && steps.publish.outputs.at
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT"
+        env:
+          AT: ${{ steps.publish.outputs.at }}

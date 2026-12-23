@@ -26,7 +26,7 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 | `branch` | What happens |
 |---|---|
 | `""` | Every run only reads the account and shows what it would create |
-| `claude/project-thread-3tee9c` | The side branch publishes: for the first test under load, while no page has the address |
+| `claude/project-thread-3tee9c` | The side branch publishes, and `load.mjs` then fills the server with 20 scripted players for four minutes: for tests while no page has the address |
 | `v3-dev` | A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
 
 - `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of the two names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
