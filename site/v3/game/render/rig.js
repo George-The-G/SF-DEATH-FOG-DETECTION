@@ -108,7 +108,7 @@ export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? 
 export function createRig() {
   return { q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, sliding: false, air: false, holdSim: 0, slideT: 0,
-    arm: 0, armV: 0, pitch: 0, offX: 0, offT: 0 };
+    arm: 0, armV: 0, rate: 0, pitch: 0, offX: 0, offT: 0 };
 }
 
 /* spring stiffness and damping of each channel: feet are quick and dead, legs firm, the chest slower, the arms last. A foot turns on the board slower than it steps */
@@ -259,7 +259,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
     mem.dipV += (clamp(lift, -40, 40) * 0.95 - mem.dip * 45 - mem.dipV * 9) * h; mem.dip = clamp(mem.dip + mem.dipV * h, -0.12, 0.34); // the knees take the road's ups and downs, so the hips and head hardly do
     mem.surgeV += (clamp(gain, -12, 12) * 0.9 - mem.surge * 110 - mem.surgeV * 13) * h; mem.surge = clamp(mem.surge + mem.surgeV * h, -0.16, 0.16);
   }
-  mem.rate = rate; mem.fresh = false;
+  mem.rate += (rate - mem.rate) * (1 - Math.exp(-dt * 16)); mem.fresh = false; // arms fly out over a few frames, not in one
   if (pushing || name === 'manual') for (const i of [FN, FT]) if (goal[i + ON] > 0.99 && q[i + ON] > 0.9) { q[i] = q[i] + (goal[i] - q[i]) * Math.min(1, dt * 14); }
   solve(mem, p, name, drawn);
   return mem;

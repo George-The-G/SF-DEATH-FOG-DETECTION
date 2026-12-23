@@ -57,14 +57,14 @@ test('feet stay on the deck and bones keep their length through every pose and a
 
 test('driven by the real physics nothing jumps, through a check, a 180 and a 360, and the physics is not touched', () => {
   for (const [until, off] of [[90, 200], [60, 46], [95, 46]]) for (const d of [1, -1]) for (const stance of [1, -1]) {
-    const b = createBody(world, 'skater'), mem = createRig(); b.place(0, 0, 0, 10); let last = null, worst = 0;
+    const b = createBody(world, 'skater'), mem = createRig(); b.place(0, 0, 0, 10); let last = null, worst = 0, who = '';
     for (let i = 0; i < 170; i++) {
       b.step({ steer: Math.round((i < until ? flick(i, d) : 0) * 127), thr: 0, btn: i >= 38 && i < Math.min(off, until) ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); b.s.stance = stance;
       const h = b.hash(); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60); assert.equal(b.hash(), h);
-      assert.ok(mem.j.every(Number.isFinite)); if (last) for (const k of [J.HIPS, J.CHEST, J.KNEEN, J.KNEET, J.HANDN, J.HANDT]) worst = Math.max(worst, dist(at(mem.j, k), at(last, k)) * 60);
+      assert.ok(mem.j.every(Number.isFinite)); if (last) for (const k of [J.HIPS, J.CHEST, J.KNEEN, J.KNEET, J.HANDN, J.HANDT]) { const v = dist(at(mem.j, k), at(last, k)) * 60; if (v > worst) { worst = v; who = `joint ${k}, tick ${i}, until ${until}, side ${d}, stance ${stance}`; } }
       last = Float32Array.from(mem.j);
     }
-    assert.ok(worst < 14, `a joint moved at ${worst.toFixed(1)} m/s against the board`);
+    assert.ok(worst < 14, `a joint moved at ${worst.toFixed(1)} m/s against the board: ${who}`);
   }
 });
 
@@ -72,7 +72,7 @@ test('coming into a slide the body rises first and the head turns less than the 
   const b = createBody(world, 'skater'), mem = createRig(); b.place(0, 0, 0, 10); let coil = 9, rise = 0; const face = [];
   for (let i = 0; i < 80; i++) {
     b.step({ steer: Math.round(flick(i, 1) * 127), thr: 0, btn: i >= 38 ? BTN.SLIDE : 0 }, { tick: i, wetMinute: 0 }); stepRig(mem, b.s, poseName(b.s, b.s.speed), 1 / 60);
-    const hip = mem.j[J.HIPS * 3 + 1]; if (i > 25 && i < 40) coil = Math.min(coil, hip); if (i > 40 && i < 62) rise = Math.max(rise, hip); if (i > 45) face.push(Math.abs(mem.face + b.s.slide));
+    const hip = mem.j[J.HIPS * 3 + 1]; if (i > 25 && i < 40) coil = Math.min(coil, hip); if (i > 40 && i < 62) rise = Math.max(rise, hip); if (i > 45 && !b.s.turned) face.push(Math.abs(mem.face + b.s.slide)); // once the board has gone past broadside the head has to come round too
   }
   assert.ok(rise > coil + 0.12, `coil ${coil}, rise ${rise}`); assert.ok(Math.max(...face) < 0.6, `eyes off the road by ${Math.max(...face)}`);
 });
