@@ -21,7 +21,9 @@ const STEEP = 0.09, FALL = 0.4, RISE = 1.2;  // the steepest street a beginner t
 const TO_STOP = 240, STEP_T = 9, QUEUE = 7;  // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one stop or waiting there
 const HANGING = 0.35;                        // no new ones come to hang out when this share does
 const RESTED = 250, REST_SEEN = 65;          // steps after which somebody resting at the bottom may go, and only this far from the player (m)
-const KERB = 1.5;                            // where they walk and stand, this far onto the sidewalk (m)
+const KERB = 2.4;                            // where they walk and stand, this far onto the sidewalk: between the parked cars and the houses (m)
+const CORNER = 1.4;                          // no cars are parked this near a junction (render/dress.js), so here they cross to and from the street (m)
+const BAY = 18, ASHORE = 14;                 // nor this near a bus stop; and from here they walk straight to their place in the queue
 const DOOR = 6.1, SIDE = 2, LIFT = 0.35, FLOOR = 0.35; // the bus's front door from its middle as drawn (render/scale.js), and its floor
 const OLLIE_T = 6, MARK = 8;                 // steps in the air; group members' spacing (m)
 
@@ -43,7 +45,7 @@ const I = ['st', 'e', 'dir', 'group', 'mate', 'skill', 'timer', 'drift', 'side',
 export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med }) {
   let n = size, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
   const make = () => { C = {}; for (const k of F) C[k] = new Float64Array(n); for (const k of I) C[k] = new Int32Array(n); }; make();
-  const P = {}, car = {}, bus = {}, cars = [];
+  const P = {}, W = {}, car = {}, bus = {}, cars = [];
 
   // @sec: streets they use
   const E = g.nEdges, climbF = new Float32Array(E), climbB = new Float32Array(E); // metres climbed on the way, A to B and B to A
@@ -75,6 +77,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const k = l.stops.findIndex((q) => q.end === 'low'), q = l.stops[k], r = q && world.nearestRoad(q.x, q.z, 60); if (!r) return null;
     const m = Math.sqrt((r.x - q.x) * (r.x - q.x) + (r.z - q.z) * (r.z - q.z)) || 1; return { line, k, x: q.x, y: q.y, z: q.z, nx: (r.x - q.x) / m, nz: (r.z - q.z) / m }; // n: toward the street
   }).filter(Boolean);
+  world.bays = stops.map((q) => ({ x: q.x, z: q.z, r: BAY })); // drawing only: nobody parks at a bus stop (render/dress.js)
   const free = (i) => { C.st[i] = ON.FREE; C.v[i] = 0; };
   const d2 = (i, x, z) => (C.x[i] - x) * (C.x[i] - x) + (C.z[i] - z) * (C.z[i] - z);
   const settle = (i) => { for (const k of ['x', 'y', 'z', 'h', 'slide']) C[k + '0'][i] = C[k][i]; };
@@ -102,14 +105,14 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     }
     if (e < 0) return;
     let idle = 0; for (let i = 0; i < n; i++) if (C.st[i] === ON.HANG) idle++;
-    const kind = idle < n * HANGING ? r.f() : 0.27 + 0.73 * r.f(), group = born++ & 0xffffff, L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + 5) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - 5); // top: by the upper corner of the street
+    const kind = idle < n * HANGING ? r.f() : 0.27 + 0.73 * r.f(), group = born++ & 0xffffff, L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + CORNER) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - CORNER); // top: by the upper corner of the street
     spot(e, dir, top, 0, P); const away = Math.sqrt((P.x - at.x) * (P.x - at.x) + (P.z - at.z) * (P.z - at.z)), hang = kind < 0.27 && away < FAR && away > (first ? FIRST : AHEAD), many = Math.min(room, hang ? 1 + r.int(3) : kind < 0.62 ? 2 + r.int(3) : 1); if (hang) s = top;
     for (let k = 0; k < many; k++) {
       const i = free1(); if (i < 0) return; const sk = k ? clamp(skill + r.int(3) - 1, skill ? 1 : 0, 3) : skill;
       if (!hang) { const at1 = s - dir * k * MARK * (0.6 + 0.5 * r.f()); add(i, r, ON.ROLL, e, dir, clamp(at1, 0, L), lineOf(e, k), group, k, sk); C.top[i] = k ? C.top[i] * 0.4 + C.top[free0(group)] * 0.6 : C.top[i]; continue; }
       add(i, r, ON.HANG, e, dir, clamp(s + dir * (k === 2 ? 0.6 : k * 1.25), 0, L), hw + KERB - (k === 2 ? 1.1 : 0), group, k, sk);
       C.act[i] = r.f() < 0.3 && k < 2 ? 2 : 1; C.timer[i] = 80 + r.int(500) + k * 12; if (C.act[i] === 2) { spot(e, dir, C.s[i], hw + 0.35, P); C.x[i] = P.x; C.y[i] = P.y; C.z[i] = P.z; }
-      C.h[i] = C.act[i] === 2 ? wrap(atan2(P.tz, P.tx) - 1.57) : wrap(C.h[i] + [0.2, 3.0, 1.6][k]); settle(i); // sitting: feet to the street; standing: facing each other
+      C.h[i] = C.act[i] === 2 ? wrap(atan2(P.tz, P.tx) - 1.57) : wrap(C.h[i] + [0.2, 3.0, 1.6][k]); shy(i); settle(i); // sitting: feet to the street; standing: facing each other
     }
   }
   const free0 = (group) => { for (let i = 0; i < n; i++) if (C.st[i] && C.group[i] === group && C.mate[i] === 0) return i; return 0; };
@@ -177,18 +180,23 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   }
 
   // @sec: on foot
+  /** Not through a house: they are held off the wall, and keep nearer to the street from there on. Whoever makes no way for 4 s goes on regardless. */
+  function shy(i) {
+    world.collide(C.x[i], C.z[i], 0.25, W, C.y[i]); if (!W.hits) { C.slow[i] = Math.max(0, C.slow[i] - 1); return; }
+    if (C.slow[i] < 40) { C.x[i] = W.x; C.z[i] = W.z; const side = g.edgeHalfW[C.e[i]]; if (C.lat[i] > side + 0.5) C.lat[i] -= 0.1; else if (C.lat[i] < -side - 0.5) C.lat[i] += 0.1; C.slow[i] += 2; }
+  }
   /** Walk toward a point; true once there. */
   function step(i, x, z, pace) {
     const dx = x - C.x[i], dz = z - C.z[i], m = Math.sqrt(dx * dx + dz * dz); if (m < 0.15) { C.v[i] = 0; return true; }
-    C.v[i] = Math.min(pace, C.v[i] + 0.35, m / DT); C.h[i] = wrap(C.h[i] + clamp(wrap(atan2(dz, dx) - C.h[i]), -0.5, 0.5)); C.x[i] += dx / m * C.v[i] * DT; C.z[i] += dz / m * C.v[i] * DT; ground(i); return false;
+    C.v[i] = Math.min(pace, C.v[i] + 0.35, m / DT); C.h[i] = wrap(C.h[i] + clamp(wrap(atan2(dz, dx) - C.h[i]), -0.5, 0.5)); C.x[i] += dx / m * C.v[i] * DT; C.z[i] += dz / m * C.v[i] * DT; shy(i); ground(i); return false;
   }
   const going = (i, stop) => { let k = 0; for (let j = 0; j < n; j++) if (j !== i && C.stop[j] === stop && C.st[j] >= ON.WALK) k++; return k; };
   /** Off the board and what now: the bus if one stops near here, or a rest on the kerb. */
   function off(i) {
     let best = -1, bd = TO_STOP * TO_STOP; stops.forEach((q, k) => { const d = d2(i, q.x, q.z); if (d < bd && q.y - C.y[i] < 8 && going(i, k) < QUEUE) { bd = d; best = k; } });
     const same = free0(C.group[i]); if (C.mate[i] && C.group[same] === C.group[i] && C.stop[same] >= 0) best = C.stop[same]; // friends stay together
-    C.stop[i] = best; C.st[i] = ON.WALK; C.timer[i] = 0; C.lat[i] = g.edgeHalfW[C.e[i]] + KERB; // to the sidewalk, and along it
-    if (best < 0) { spot(C.e[i], C.dir[i], clamp(C.s[i] - C.dir[i] * (3 + C.mate[i] * 1.3), 0, g.edgeLen[C.e[i]]), g.edgeHalfW[C.e[i]] + (C.look[i] % 3 ? KERB : 0.35), P); C.tx[i] = P.x; C.tz[i] = P.z; }
+    C.stop[i] = best; C.st[i] = ON.WALK; C.timer[i] = C.slow[i] = 0; C.lat[i] = g.edgeHalfW[C.e[i]] + KERB; // to the sidewalk, and along it
+    if (best < 0) { const e = C.e[i], end = CORNER + (C.mate[i] % 4) * 1.2, s = C.dir[i] > 0 ? g.edgeLen[e] - g.nodeR[g.edgeB[e]] - end : g.nodeR[g.edgeA[e]] + end; C.s[i] = Math.abs(s - C.s[i]) < 12 ? clamp(s, 0, g.edgeLen[e]) : C.s[i]; spot(e, C.dir[i], C.s[i], g.edgeHalfW[C.e[i]] + (C.look[i] % 3 ? KERB : 0.35), P); C.tx[i] = P.x; C.tz[i] = P.z; }
     else { const q = stops[best], k = going(i, best); // behind those of the run, who queue at the kerb
       const back = 1.6 + (k % 2) * 0.9, along = (k >> 1) * 1.1 - 1; C.tx[i] = q.x - q.nx * back + q.nz * along; C.tz[i] = q.z - q.nz * back - q.nx * along; }
   }
@@ -199,7 +207,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     if (best) C.lat[i] = g.edgeHalfW[Math.abs(best) - 1] + KERB; return best;
   }
   function walk(i) {
-    const far = d2(i, C.tx[i], C.tz[i]), near = C.stop[i] < 0 || far < 26 * 26; C.timer[i]++;
+    const far = d2(i, C.tx[i], C.tz[i]), near = C.stop[i] < 0 || far < ASHORE * ASHORE; C.timer[i]++;
     if (!near && C.timer[i] < 4000) {
       if (C.timer[i] === 1) { // set off toward the end of the street that is nearer to the stop
         const e = C.e[i], q = (v) => (g.nodeX[v] - C.tx[i]) * (g.nodeX[v] - C.tx[i]) + (g.nodeZ[v] - C.tz[i]) * (g.nodeZ[v] - C.tz[i]), to = q(g.edgeB[e]) < q(g.edgeA[e]) ? 1 : -1; if (to !== C.dir[i]) { C.dir[i] = to; C.lat[i] = -C.lat[i]; }

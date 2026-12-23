@@ -7,6 +7,7 @@ import * as city from '../../site/v3/game/world/index.js';
 import * as roam from '../../site/v3/game/modes/roam.js';
 import * as run from '../../site/v3/game/modes/run.js';
 import { createCrowd, together, ON, LOOKS } from '../../site/v3/game/npc/crowd.js';
+import { dressEdge } from '../../site/v3/game/render/dress.js';
 import { createCrowdView, LEAST } from '../../site/v3/game/render/crowd.js';
 import { FILM } from '../../site/v3/game/modes/follow.js';
 import { createGame } from '../../site/v3/game/core/game.js';
@@ -66,6 +67,18 @@ test('they are not all alike: alone and together, looks, stances, slides, and pe
   for (let t = 0; t < 1500; t++) { traffic.step([]); crowd.step(at); for (let i = 0; i < crowd.n; i++) { crowd.view(i, 1, v); if (v.hidden) continue; assert.ok(v.id >= LOOKS); colors.add(v.color); stances.add(v.stance); states.add(v.state); if (v.move === 'wait') acts.add(v.act); const gr = crowd.debug.C.group[i]; sizes.set(gr, Math.max(sizes.get(gr) || 0, crowd.debug.C.mate[i] + 1)); } }
   assert.ok(colors.size > 8); assert.equal(stances.size, 2); assert.ok(acts.has(1) && acts.has(2)); for (const s of [STATE.RIDE, STATE.SLIDE, STATE.AIR, STATE.STOPPED]) assert.ok(states.has(s), `state ${s}`);
   const n = [...sizes.values()]; assert.ok(n.includes(1) && n.some((k) => k >= 3));
+});
+
+test('on foot they go round parked cars and houses', () => {
+  const { traffic, crowd } = streets(5), v = {}, hit = {}, dressed = new Map(), parked = (e) => { if (!dressed.has(e)) dressed.set(e, dressEdge(world, e).cars); return dressed.get(e); }; let foot = 0, inCar = 0, inWall = 0;
+  for (const q of [crowd.debug.stops[0], crowd.debug.stops[2], { x: g.nodeX[5955], z: g.nodeZ[5955] }]) for (let t = 0; t < 1500; t++) {
+    traffic.step([]); crowd.step({ x: q.x, z: q.z, vx: 0, vz: 0, h: 0 }); if (t % 5) continue;
+    for (let i = 0; i < crowd.n; i++) {
+      const e = crowd.debug.C.e[i]; crowd.view(i, 1, v); if (v.hidden || !v.move) continue; foot++; if (world.collide(v.x, v.z, 0.2, hit, v.y).hits) inWall++;
+      for (const [x, , z, tx, , tz] of parked(e)) { const l = Math.hypot(tx, tz), a = ((v.x - x) * tx + (v.z - z) * tz) / l, b = ((v.z - z) * tx - (v.x - x) * tz) / l; if (Math.abs(a) < 2.6 && Math.abs(b) < 1.1) inCar++; }
+    }
+  }
+  assert.ok(foot > 1000); assert.ok(inCar < foot * 0.005, `${inCar} of ${foot} in a parked car`); assert.ok(inWall < foot * 0.02, `${inWall} of ${foot} in a house`);
 });
 
 test('at the bottom they walk to the stop, wait, and get on through the front door', () => {
