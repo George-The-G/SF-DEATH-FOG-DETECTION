@@ -31,7 +31,7 @@ optical depth, so a cloud is as bright as the satellite measured it. What is fin
 made-up texture grows with the distance to the nearest scan (`synth`).
 
 ## Checks (2026-12-23)
-- Seen from above at 10:30 on 2026-08-08, against the satellite picture of the same minute: correlation 0.97, texture of the deck 0.060 of its brightness (satellite 0.063).
+- Seen from above at 10:30 on 2026-08-08, against the satellite picture of the same minute: correlation 0.95 (0.98 without the outer rim), texture of the deck 0.061 of its brightness (satellite 0.063).
 - The 2 km mean of the city's fog equals the wide field within 8 %, in observed and forecast hours (`tests_mc/test_sky.py`).
 - Cost of the fog pass at the phone setting: about 1.5 times the old one (software renderer; not yet measured on a phone).
 
