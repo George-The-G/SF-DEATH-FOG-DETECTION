@@ -77,6 +77,8 @@ This is the weak side of the style, so it has fixed rules:
 - **Touch control:** outlined circle with the road showing through; Drift has the heaviest line. With two sticks, both rest where their thumbs do and Push sits above the right one.
 - **Thumb deck:** the bottom 20% of the screen while riding your own skater, marked by one thin arc. A ring sits under the thumb, and a filled ball shows the skater's weight, trailing it on a thin line; the ball opens to an outline while the wheels slide and gets a heavy rim in a tuck, with the word Tuck or Brake just above the arc. At both sides, above the arc, the sole of a shoe slides down under the word Push to show the swipe that pushes. It goes away after a few pushes and comes back when the skater has nearly stopped. Lines get a wider dark line under them, not a filter, because they move every frame. Nothing else goes in this area while riding.
 
+- **Swipe path:** a lesson drawn where the thumb should go, at real size (`game/ui/lessons.js`). White 3 px line over a dark 9 px one, an open ring where the thumb starts, an arrow head at the end, and a filled ball that runs along it as fast as the thumb should, then rests. The only word is the trick's name. It pales while a thumb is there, turns heavy for a moment on a hit, and stands still with reduced motion. White only.
+
 Everything that can be tapped is at least 44 px high, or has a target that size around it.
 
 ## Adding something
