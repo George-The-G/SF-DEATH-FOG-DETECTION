@@ -16,7 +16,7 @@
 import { createFog as createSheets } from './fog.js';
 import { solveWind } from './fogflow.js';
 import { colMax, volumeHeight, usable, createLru, emptyEntry } from './fog3dview.js';
-import { createSkyDeck, skyShader, CITY_A, CITY_B } from './skydeck.js';
+import { createSkyDeck, skyShader, LAND_HAZE, CITY_A, CITY_B } from './skydeck.js';
 import { parseIndex, buildLine, bracket, strideFor, kindAt, swapIsInvisible, isNewer } from './fogtravel.js';
 
 const PX_REF = 16; // sprite value that maps to full density after the sqrt stretch (same as fog.js)
@@ -31,9 +31,9 @@ const MAX_VOLUME_SHIFT_FRAC = 0.35;      // maximum UV advection shift (fraction
 const MOTION_LINGER_MS = 150;            // ms after camera motion stops before still-frame accumulation starts
 const STILL_REFRESH_MS = 3000;           // ms interval for periodic refresh when still-frame accumulation is complete
 const TIERS = [null, // 0 = old sheets
-  { scale: 0.5, steps: 5, vsteps: 10, oct: 1, ms: 0 },
-  { scale: 0.5, steps: 10, vsteps: 18, oct: 2, ms: 0 },
-  { scale: 1.0, steps: 12, vsteps: 26, oct: 3, ms: 4 }];
+  { scale: 0.5, steps: 5, vsteps: 10, ssteps: 9, oct: 1, ms: 0 },
+  { scale: 0.5, steps: 10, vsteps: 18, ssteps: 14, oct: 2, ms: 0 },
+  { scale: 1.0, steps: 12, vsteps: 26, ssteps: 24, oct: 3, ms: 4 }];
 
 // @sec: settings & defaults
 /* Settings. DEFAULTS is what beta shows (George's chosen look, 2026-11-14); foglab.js offers presets and edits them live. */
@@ -352,7 +352,7 @@ const ACC_FS = `precision highp float; varying vec2 vUv; uniform sampler2D uPrev
   void main(){ gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNew, vUv), uW); }`;
 
 const COMP_FS = `
-  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;
+  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;` + LAND_HAZE + `
   float lin(vec2 uv){ float d = texture2D(uDepthC, uv).r; return -(uNearC * uFarC) / ((uFarC - uNearC) * d - uFarC); }
   void main(){
     vec4 s = texture2D(uScene, vUv), f = texture2D(uFog, vUv);
@@ -371,6 +371,7 @@ const COMP_FS = `
     f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
     // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
     f *= 1. - uGlow * smoothstep(.05, .3, dot(s.rgb, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
+    if (uSkyC.z > .5 && texture2D(uDepthC, vUv).r < .99999) s.rgb = landHaze(s.rgb, vUv, lin(vUv), uMix);
     gl_FragColor = vec4(s.rgb * (1. - f.a) + f.rgb, 1.);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
@@ -440,6 +441,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1)); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
+  Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
   const compScene = quad(COMP_FS, CU);
   const AU = { uPrev: { value: null }, uNew: { value: null }, uW: { value: 1 } };
   const TU = { uSmall: { value: null }, uSmallD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uHasD: { value: 0 }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam,
@@ -839,7 +841,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uPix.value = 2 * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(rtH * rtScale, 1);
     U.uNear.value = CU.uNearC.value = camera.near; U.uFar.value = CU.uFarC.value = camera.far;
   }
-  function stepsFor(vox) { const T = TIERS[tier]; return Math.min(48, P.steps > 0 ? P.steps : (vox ? T.vsteps : T.steps)); }
+  function stepsFor(vox) { const T = TIERS[tier]; return Math.min(48, P.steps > 0 ? P.steps : (vox ? (deck.on ? T.ssteps : T.vsteps) : T.steps)); }
   function fogPass(renderer, target, steps, jit) {
     U.uSteps.value = steps; U.uJit.value = jit;
     renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? (sky3 ? skyMRTScene : voxMRTScene) : (sky3 ? skyScene : voxScene)) : marchScene, ortho);
@@ -958,7 +960,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       }
     }
     if (vox) { lastFogTex = CU.uFog.value; lastFogDepth = nextFogDepth; nextFogDepth = null; lastVP.copy(curVP); }
-    CU.uGlow.value = scene.userData.fogGlow || 0;
+    CU.uGlow.value = scene.userData.fogGlow || 0; CU.uSkyC.value.z = sky3 && vox ? 1 : 0;
+    if (CU.uSkyC.value.z) { const r = deck.uniforms.uDeckRW.value; CU.uSkyC.value.x = r.x + r.z / 2; CU.uSkyC.value.y = r.y + r.w / 2; }
     renderer.setRenderTarget(prev); renderer.render(compScene, ortho);
   }
 

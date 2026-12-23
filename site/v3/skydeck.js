@@ -132,6 +132,22 @@ const SHADE = `precision highp float; varying vec2 vUv; uniform sampler2D uD; un
     gl_FragColor = vec4(d.r, d.g, clamp(lit, 0., 2.5), d.a);
   }`;
 
+const HAZE = `
+  float hazePath(float y, float dy, float t){ // metres of the haze of the lowest 1500 m on the first t metres of a ray
+    float H = 1500. * uEX, y1 = max(y + dy * t, 0.); y = max(y, 0.);
+    return max(abs(dy) > .002 ? (exp(-y1 / H) - exp(-y / H)) / -dy * H : t * exp(-y / H), 0.);
+  }
+`;
+/// For the last pass of fog2.js, at full resolution: the land and sea at the end of a ray (tS metres away) sink into the haze, and the edge of the terrain with them. uSkyC: centre x, z of the data, 1 = on, exaggeration
+export const LAND_HAZE = `
+  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam, uHaze, uHazeLo; uniform vec4 uSkyC;` + HAZE.replaceAll('uEX', 'uSkyC.w') + `
+  vec3 landHaze(vec3 land, vec2 uv, float vz, float k){
+    vec4 v = uInvProj * vec4(uv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRot * dv); float tS = vz / -dv.z;
+    float a = 1. - exp(-hazePath(uCam.y, rd.y, tS) / 52000.);
+    a = max(a, smoothstep(50000., 61000., length(uCam.xz + rd.xz * tS - uSkyC.xy)));
+    return mix(land, mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)), a * k); // the colour of the sky dome there
+  }`;
+
 /* the city's 3D fog as data only: R = share of full fog in the voxel, from the 25 m levels of the simulation's files. Layer v of the volume = height v * uVH (scene units) */
 export const CITY_A = `precision highp float; varying vec2 vUv; uniform sampler2D uTex3; uniform float uDz, uNz, uLayer, uD, uVH, uEX; uniform vec2 uAt, uT3;
   float lay3(float k, vec2 q){ float c = mod(k, uAt.x), r = floor(k / uAt.x); vec2 tp = clamp(q * uT3, vec2(.5), uT3 - .5); return texture2D(uTex3, (vec2(c * uT3.x, r * uT3.y) + tp) / (uAt * uT3)).r; }
@@ -156,7 +172,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     return textureLod(uNoise, a, max(l, 0.)).g + textureLod(uNoise, b + .37, max(l + .5, 0.)).g - 1.;
   }
   float nFine(vec3 q, vec2 qg){ // 30 to 7 m, near the camera; over the city it runs with the wind simulation's flow
-    if (uFlowOn < .5) return texture(uNoise, (q - vec3(uNoff.x, 0., uNoff.y)) / 230.).g - .5;
+    if (uFlowOn < .5 || uOct < 3) return texture(uNoise, (q - vec3(uNoff.x, 0., uNoff.y)) / 230.).g - .5;
     vec2 wv = (texture(uWind, qg).rg * 255. - 128.) * uWindScale; vec3 vel = vec3(wv.x, 0., -wv.y);
     float x = uFlowT / 120., f0 = fract(x), f1 = fract(x + .5), w0 = 1. - abs(2. * f0 - 1.), w1 = 1. - w0;
     float a = texture(uNoise, (q - vel * f0 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * floor(x))).g, b = texture(uNoise, (q - vel * f1 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * (floor(x + .5) + 37.))).g;
@@ -176,11 +192,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
     return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
-  float hazePath(float y, float dy, float t){ // metres of the haze of the lowest 1500 m on the first t metres of a ray
-    float H = 1500. * uEX, y1 = max(y + dy * t, 0.); y = max(y, 0.);
-    return max(abs(dy) > .002 ? (exp(-y1 / H) - exp(-y / H)) / -dy * H : t * exp(-y / H), 0.);
-  }
-  void main(){
+` + HAZE + `  void main(){
 #ifdef MRT
     pc_depth = vec4(1., 0., 0., 1.);
 #endif
@@ -195,8 +207,13 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
     // the high layer: one crossing of its height, found by looking the height up where the ray meets it
     float tH = 1e9, aH = 0.; vec3 LH = vec3(0.);
     if (uHiOn > .5 && abs(rd.y) > .004) {
-      float h = 5000., lh = 0.; vec2 u = vec2(0.); vec4 s = vec4(0.);
-      for (int k = 0; k < 4; k++) { float t = (h * uEX - ro.y) / rd.y; if (t < 0.) { t = 1e8; } u = (ro.xz + rd.xz * t - uDeckRW.xy) / uDeckRW.zw; s = textureLod(uHiT, clamp(u, 0., 1.), lh); lh = clamp(log2(t * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.); float g = textureLod(uHiT, clamp(u, 0., 1.), max(lh, 5.)).g; if (g > .03) h = g * 15000.; tH = t; } // the height comes from a blurred copy: its 59 m steps would draw rings
+      float h = 5000.; vec2 u = vec2(0.);
+      for (int k = 0; k < 4; k++) { // the height comes from a blurred copy: its 59 m steps would draw rings
+        tH = (h * uEX - ro.y) / rd.y; if (tH < 0.) tH = 1e8;
+        u = (ro.xz + rd.xz * tH - uDeckRW.xy) / uDeckRW.zw;
+        if (k < 3) { float g = textureLod(uHiT, clamp(u, 0., 1.), 5.).g; if (g > .03) h = g * 15000.; }
+      }
+      vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
       if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH < 1e8) {
         float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6));
         float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
@@ -211,7 +228,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       float ta = t0 + (t1 - t0) * u0 * u0, tb = t0 + (t1 - t0) * u1 * u1, dt = tb - ta, t = .5 * (ta + tb);
       if (!hiDone && t > tH) { C += T * aH * LH; T *= 1. - aH; hiDone = true; }
       vec3 p = ro + rd * t; float z = p.y / uEX;
-      vec4 dk = deckAt(p.xz, t); if (dk.r < .002 && dk.g < .002) continue;
+      vec4 dk = deckAt(p.xz, t); if ((dk.r < .002 && dk.g < .002) || z > dk.a + 100.) continue; // no cloud in this column, or above its top
       vec2 g = (p.xz - uGo) / uGs, em = min(p.xz - uGo, uGo + uGs - p.xz);
       float wc = uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(em.x, em.y));
       vec3 q = vec3(p.x - uNoff.x, z * 1.6, p.z - uNoff.y);
@@ -229,7 +246,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
         v = mix(sA, sB, uMixT);
         float zt = dk.a + 40. + nz * 55., ed = clamp(1. + nz * 1.1, .1, 2.);
         float df = v.r * uSig * uEX * dk.g * ed, dc = df * (1. - smoothstep(-70., 20., z - zt)), tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
-        d = mix(d, dc, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, min(tu, df * max(zt - 25. - z, 0.)), wc); // the bumps take water off the top: what is above is counted from there
+        d = mix(d, dc, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, mix(min(tu, df * max(zt - 25. - z, 0.)), tu, smoothstep(40., 160., zt - z)), wc); // the bumps take water off the top: near it, what is above is counted from there
       }
       d *= uDens3; if (d < 1e-6) continue;
       float a = 1. - exp(-d / uEX * dt);
@@ -239,11 +256,6 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       if (T < .015) break;
     }
     if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
-    if (tScene < 1e8) { // the haze of the lowest 1500 m between the eye and what lies behind the cloud: far land and sea sink into the horizon
-      float ah = 1. - exp(-hazePath(ro.y, rd.y, tScene) / 52000.);
-      ah = max(ah, smoothstep(50000., 61000., length(ro.xz + rd.xz * tScene - uDeckRW.xy - .5 * uDeckRW.zw))); // and the edge of the terrain with them
-      C += T * ah * hz; T *= 1. - ah;
-    }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }
