@@ -321,6 +321,7 @@ createHud({ doc, root })                                            // ui/hud.js
 createAudio({ win })                                                // audio/audio.js -> { unlock(), update({ speed, air, state, onRoad, wet }, status, traffic), event(type, a, b), play(name), setMuted, muted, suspend, resume, destroy }
 ```
 
+- Feeling of speed (`render/camera.js`): `rushAt(speed)` is 0 up to 1 mph, 0.17 at 15, 0.48 at 30, 1 at 50, and drives the lens, the camera's distance and height, and the shake (none under `prefers-reduced-motion`). `SHOVE` answers each push with the foot, as strong as the speed gained while `s.kick` is above 0. `camera.userData.rush = { amount, vx, vz }` hands it to the wind streaks in `render/fx.js`. Skaters only, in the chase and pack views; drawing only, never read by the simulation.
 - `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.
 - `groundAt(x, z)` is true metres. `focus` is `{ x, y, z }` in drawn space.
 - `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, wobble, goal, wrongWay }`, where `combo` is the multiplier, `pot` the points not yet banked and `trick` a display string. `drift` is null or `{ angle, pts, charge, level }`. Leave out what a mode does not use.
