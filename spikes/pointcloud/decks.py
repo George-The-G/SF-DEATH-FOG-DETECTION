@@ -1,6 +1,7 @@
 """Spike: bridges, freeways, ramps and footbridges as ribbons. The street map gives the centre line of every bridge; the laser points marked as deck
 give the height, the tilt and where the deck ends on both sides. Stacked decks are told apart by following the line with a limited slope.
 
+python spikes/pointcloud/decks.py all            every bridge of the city -> decks.json
 python spikes/pointcloud/decks.py <square name of city.py's test set | i_j> [out.png]
 """
 import json
@@ -101,23 +102,50 @@ def grade(R, pts):
     return on, empty / max(1, area)
 
 
+def thin(q):
+    """Which stations to keep: only those where the line, height, edges or tilt bend."""
+    keep = [0]
+    while keep[-1] < len(q) - 1:
+        a = keep[-1]; b = a + 1
+        while b + 1 < len(q) and (np.abs(q[a + 1:b + 1] - q[a] - (q[b + 1] - q[a]) * (np.arange(1, b - a + 1) / (b + 1 - a))[:, None]) < (.3, .3, .15, .5, .5, .2)).all(): b += 1
+        keep.append(b)
+    return keep
+
+
 def pack(R):
     """Bytes: only stations where the line, height or edges really bend are kept; 0.1 m steps."""
     import brotli
     out, kept = [], 0
     for w in R:
-        q = np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10]); keep = [0]
-        while keep[-1] < len(q) - 1:
-            a = keep[-1]; b = a + 1
-            while b + 1 < len(q) and (np.abs(q[a + 1:b + 1] - q[a] - (q[b + 1] - q[a]) * (np.arange(1, b - a + 1) / (b + 1 - a))[:, None]) < (.3, .3, .15, .5, .5, .2)).all(): b += 1
-            keep.append(b)
-        v = np.round(q[keep] * 10).astype("i4"); v[1:] -= v[:-1].copy(); out.append(v); kept += len(keep)
+        q = np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10]); keep = thin(q); v = np.round(q[keep] * 10).astype("i4"); v[1:] -= v[:-1].copy(); out.append(v); kept += len(keep)
     if not out: return 0, 0
     v = np.concatenate(out); u = ((v << 1) ^ (v >> 31)).astype("<u4").T; return len(brotli.compress(b"".join((u >> s & 255).astype("u1").tobytes() for s in (0, 8, 16)), quality=11)), kept
 
 
+def square(q):
+    """One square of the city run -> its ribbons, cut down to the stations that matter, and how much they explain."""
+    from city import points
+    from download import SQ
+    box = np.array([q[0], q[1], q[0] + 1, q[1] + 1.]) * SQ
+    if not any(((w["p"] > box[:2] - 5) & (w["p"] < box[2:] + 5)).all(1).any() for w in lines()): return q, [], 0, 0, 0
+    big = box + [-20, -20, 20, 20]; xyz, att = points(big); pts = xyz[att[:, 0] == 17].astype("f8")
+    if len(pts) < 50: return q, [], 0, 0, 0
+    R = ribbons(pts, box); on, _ = grade(R, pts); ins = ((pts[:, :2] >= box[:2]) & (pts[:, :2] < box[2:])).all(1); out = []
+    for w in R: v = np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10]); out.append({"id": w["id"], "kind": w["kind"], "s": np.round(v[thin(v)], 1).tolist()})
+    return q, out, int(on[ins].sum()), int(ins.sum()), pack(R)[0]
+
+
+def whole():
+    from concurrent.futures import ProcessPoolExecutor
+    from download import squares
+    with ProcessPoolExecutor(4) as ex: rows = [r for r in ex.map(square, squares(), chunksize=4) if r[3]]
+    f = RAW.parent / "spikes" / "pointcloud" / "decks.json"; f.write_text(json.dumps([w for r in rows for w in r[1]], separators=(",", ":")))
+    print(f"{len(rows)} squares with decks, {sum(len(r[1]) for r in rows)} ribbons, {sum(r[2] for r in rows)/sum(r[3] for r in rows):.1%} of {sum(r[3] for r in rows):,} deck points within {NEAR} m, {sum(r[4] for r in rows)/1000:.1f} KB; weakest", [(r[0], round(r[2] / r[3], 2), r[3]) for r in sorted(rows, key=lambda r: r[2] - r[3])[:6]])
+
+
 def main():
     from city import TEST, points
+    if sys.argv[1] == "all": return whole()
     from download import SQ
     name = sys.argv[1]
     if name in TEST: x, y = Transformer.from_crs(4326, 32610, always_xy=True).transform(*TEST[name][::-1]); x, y = round(x - X0), round(y - Y0); box = np.array([x - 250, y - 250, x + 250, y + 250.])

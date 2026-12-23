@@ -1,6 +1,6 @@
 """Spike: a finished city run -> the files of the city page. One small file for the whole city seen from far, one file per square for close by.
 
-python spikes/pointcloud/build_page.py <run> <folder>      then serve city.html as index.html in that folder
+python spikes/pointcloud/build_page.py <run> <folder> [run of flags.py]      then serve city.html as index.html in that folder
 """
 import base64
 import gzip
@@ -25,13 +25,13 @@ HERE = Path(__file__).resolve().parent
 z = lambda b: base64.b64encode(gzip.compress(b, 9)).decode()
 
 
-def ways():
+def ways(built):
     tf = Transformer.from_crs(4326, 32610, always_xy=True); city = json.load(open(RAW / "osm_city.json", encoding="utf8"))["elements"]
     ids = {e["id"]: k for k, e in enumerate(e for e in city if e["type"] == "node")}; nodes = [e for e in city if e["type"] == "node"]
     x, y = tf.transform([e["lon"] for e in nodes], [e["lat"] for e in nodes]); xy = np.column_stack([x, y]) - (X0, Y0); out = []
     for e in city:
         t = e.get("tags", {}); w = WIDTH.get(t.get("highway", "").replace("_link", "")); q = [ids[k] for k in e.get("nodes", []) if k in ids]
-        if w and len(q) > 1 and "tunnel" not in t: out.append((w, xy[q]))
+        if w and len(q) > 1 and "tunnel" not in t and e["id"] not in built: out.append((w, xy[q]))
     return out
 
 
@@ -49,21 +49,42 @@ def picture(lines, x0, y0, side, n, planted=None):
     out = io.BytesIO(); im.quantize(12).save(out, "PNG", optimize=True); return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
 
 
-def main(run, to):
-    (to / "s").mkdir(parents=True, exist_ok=True); lines = ways(); far, near_b, green, tot = [], [], np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
+def drawing(lines, b):
+    """Streets of a square as numbers instead of a picture, for the page to draw: per street its width in 0.5 m, how many points, then the points in 0.25 m steps from the one before."""
+    out = []
+    for w, p in lines:
+        if p[:, 0].max() < b[0] - 20 or p[:, 0].min() > b[0] + SQ + 20 or p[:, 1].max() < b[1] - 20 or p[:, 1].min() > b[1] + SQ + 20: continue
+        near = ((p > np.array(b[:2]) - 300) & (p < np.array(b[:2]) + SQ + 300)).all(1); i = np.where(near)[0]
+        if not len(i): continue
+        q = np.round((p[max(0, i[0] - 1):i[-1] + 2] - b[:2]) * 4).clip(-32000, 32000).astype(int); d = np.diff(q, axis=0, prepend=0); out.append(np.r_[round(w * 2), len(q), d.ravel().clip(-32768, 32767)])
+    return z(np.concatenate(out).astype("<i2").tobytes()) if out else z(b"")
+
+
+def extras(marks):
+    """The other layers: bridge ribbons (decks.py), and the places flags.py found, as [east, north, height, cause, m3, m2]."""
+    f = OUT.parent / "decks.json"; decks = json.loads(f.read_text()) if f.exists() else []; flags = {"what": {}, "places": []}; f = OUT.parent / f"flags_{marks}" / "flags.json"
+    if f.exists():
+        d = json.loads(f.read_text()); tf = Transformer.from_crs(4326, 32610, always_xy=True); d["places"] = d["places"][:1500]; x, y = tf.transform([p["lon"] for p in d["places"]], [p["lat"] for p in d["places"]])
+        flags = {"what": d["what"], "squares": d["squares"], "places": [[round(a - X0), round(b - Y0), p["cause"], p["volume"], p["area"], p["off"]] for a, b, p in zip(x, y, d["places"])]}
+    return decks, flags
+
+
+def main(run, to, marks):
+    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0}
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
         t = np.array(d["trees"]).reshape(-1, 5); tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
         if d["score"].get("seconds") and min(b[:2]) >= 0: i, j = int(b[0] // 5), int(b[1] // 5); q = np.array(d["planted"])[:3424 - i, :3424 - j]; green[i:i + q.shape[0], j:j + q.shape[1]] = q
-        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "tex": picture(lines, b[0], b[1], SQ, 768, d["planted"])}, separators=(",", ":"))
-        (to / "s" / f"{f.stem}.json").write_text(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p))
+        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
+        i, j = int(b[0] // SQ) // 3, int(b[1] // SQ) // 3; blocks.setdefault(f"{i}_{j}", {})[f.stem] = json.loads(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p))
         for k in ("buildings", "pieces", "trees", "good", "cells"): tot[k] += s.get(k, 0)
         tot["programs"] += s.get("bytes", 0)
+    for k, v in blocks.items(): (to / "s" / f"{k}.json").write_text(json.dumps(v, separators=(",", ":")))  # nine squares in a file, so that there are few files to publish
     ter = np.load(RAW.parent / "grids" / "terrain_20m.npy")[::2, ::2]; g = np.round(ter * 10).clip(-300, 32000).astype("<i2")
     blob = b"".join(p for *_, p in far); side = max(g.shape) * 40; assert side == 5 * len(green)
-    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot}
+    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot, "decks": [[int(w["kind"] in ("footway", "path", "cycleway", "steps", "pedestrian")), w["s"]] for w in decks], "flags": flags}
     (to / "city.json").write_text(json.dumps(head, separators=(",", ":"))); (to / "index.html").write_bytes((HERE / "city.html").read_bytes())
-    print(len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
+    print(len(blocks), "files,", len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
 
 
-main(sys.argv[1], Path(sys.argv[2]))
+main(sys.argv[1], Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else sys.argv[1])

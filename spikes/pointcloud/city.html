@@ -11,14 +11,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Nunito",syst
 #wait{position:absolute;inset:0;display:grid;place-items:center;color:#1d2b45;font-weight:700}#wait[hidden]{display:none}
 #panel{padding:10px 16px 14px;display:grid;gap:8px;width:100%;max-width:1100px;margin:auto}
 h1{font-size:20px;line-height:1.15;margin:0;font-weight:800}p{margin:0}
-#go{display:flex;gap:6px;overflow-x:auto}#go button{flex:none;min-height:44px;border:2px solid var(--line);border-radius:12px;background:none;color:inherit;font:700 15px/1.1 inherit;font-family:inherit;cursor:pointer;padding:4px 14px}
-#go button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#go,#show{display:flex;gap:6px;overflow-x:auto}#go button,#show button{flex:none;min-height:44px;border:2px solid var(--line);border-radius:12px;background:none;color:inherit;font:700 15px/1.1 inherit;font-family:inherit;cursor:pointer;padding:4px 14px}
+#go button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}#show button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
 </head><body>
 <div id="stage"><div id="wait" role="status">Loading San Francisco</div></div>
-<div id="panel"><h1>Cartoon San Francisco</h1><div id="go" role="group" aria-label="Go to"></div><p id="say"></p><p id="speed"></p></div>
+<div id="panel"><h1>Cartoon San Francisco</h1><div id="go" role="group" aria-label="Go to"></div><div id="show" role="group" aria-label="Layers"></div><p id="say" role="status"></p><p id="speed"></p></div>
 <script type="module">
 import * as THREE from 'three';
 import { MapControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/MapControls.js';
@@ -114,7 +114,16 @@ function sheet(h, ni, nj, step, x0, y0, tex, side, u0) {
   for (let i = 0, k = 0; i < ni; i++) for (let j = 0; j < nj; j++, k++) { p.set([x0 + i * step, h[k], -(y0 + j * step)], k * 3); uv.set([(i * step + u0) / side, (j * step + u0) / side], k * 2); }
   for (let i = 0, n = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++, n += 6) { const a = i * nj + j, b = a + nj; ix.set([a, b, a + 1, b, b + 1, a + 1], n); }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeVertexNormals();
-  const t = new THREE.TextureLoader().load(tex); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t }));
+  const t = tex.getContext ? new THREE.CanvasTexture(tex) : new THREE.TextureLoader().load(tex); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t }));
+}
+/* The ground picture of a square, drawn here from street lines: blocks, planted ground, sidewalks with a curb line, streets, center lines. */
+function paint(u8, plant) {
+  const N = innerWidth < 700 ? 1024 : 2048, k = N / SQ, c = document.createElement('canvas'), d = c.getContext('2d'), v = new Int16Array(u8.buffer), L = []; c.width = c.height = N; d.fillStyle = '#c9bea8'; d.fillRect(0, 0, N, N);
+  const m = document.createElement('canvas'), e = m.getContext('2d'), im = e.createImageData(100, 100); m.width = m.height = 100;
+  for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) { const b = i * 100 + j, o = ((99 - j) * 100 + i) * 4; im.data.set([134, 170, 98, plant[b >> 3] >> (7 - (b & 7)) & 1 ? 255 : 0], o); } e.putImageData(im, 0, 0); d.drawImage(m, 0, 0, N, N);
+  for (let i = 0; i < v.length;) { const w = v[i] / 2, n = v[i + 1], p = new Path2D(); let x = 0, y = 0; i += 2; for (let q = 0; q < n; q++, i += 2) { x += v[i]; y += v[i + 1]; p[q ? 'lineTo' : 'moveTo'](x / 4 * k, N - y / 4 * k); } L.push([w, p]); }
+  d.lineCap = d.lineJoin = 'round'; const draw = (f, extra, col) => { d.strokeStyle = col; for (const [w, p] of L) if (f(w)) { d.lineWidth = (w + extra) * k; d.stroke(p); } }, big = (w) => w >= 6;
+  draw(big, 7, '#ded6c6'); draw(big, .5, '#a9a294'); draw(() => true, 0, '#60626c'); d.setLineDash([3 * k, 5 * k]); d.lineCap = 'butt'; d.strokeStyle = '#d9c46a'; for (const [w, p] of L) if (w >= 11) { d.lineWidth = .22 * k; d.stroke(p); } return c;
 }
 const ICO = new THREE.IcosahedronGeometry(1, 0), leafMat = new THREE.MeshLambertMaterial({ flatShading: true }), col = new THREE.Color();
 function woods(u8, box) {
@@ -127,10 +136,12 @@ let W = null, ter = null; const squares = new Map(), busy = new Set();
 const groundAt = (x, z) => { const i = Math.round(x / ter.step), j = Math.round(-z / ter.step); return ter.h[Math.max(0, Math.min(ter.ni - 1, i)) * ter.nj + Math.max(0, Math.min(ter.nj - 1, j))] || 0; };
 const cell = (s) => Math.floor(s.box[1] / SQ) * 64 + Math.floor(s.box[0] / SQ);
 function drop(s) { scene.remove(s.near); s.near.traverse((o) => { if (o.geometry && o.geometry !== ICO) { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); } if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); s.near = null; s.far.visible = true; mask.image.data[cell(s)] = 0; mask.needsUpdate = true; }
+const blocks = new Map(); // files hold nine squares; the last few stay in memory
+function block(s) { const k = [s.box[0], s.box[1]].map((v) => Math.floor(Math.floor(v / SQ) / 3)).join('_'); let b = blocks.get(k); blocks.delete(k); if (!b) { b = load('s/' + k + '.json'); b.catch(() => blocks.delete(k)); } blocks.set(k, b); if (blocks.size > 12) blocks.delete(blocks.keys().next().value); return b; }
 async function bring(s) {
   busy.add(s); try {
-    const d = await load('s/' + s.name + '.json'), [a, t, h] = await Promise.all([open(d.programs), open(d.trees), open(d.ground)]), g = new THREE.Group();
-    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], d.tex, SQ, 0)); s.near = g; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
+    const d = (await block(s))[s.name], [a, t, h, l, pl] = await Promise.all([d.programs, d.trees, d.ground, d.streets, d.planted].map(open)), g = new THREE.Group();
+    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], paint(l, pl), SQ, 0)); s.near = g; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
   } catch (e) { s.failed = performance.now(); console.error(e); } finally { busy.delete(s); }
 }
 /* Close squares come in full, nearest first; squares left behind are let go. The reach grows a little with height, and from high up none are needed. */
@@ -139,13 +150,39 @@ function stream() {
   const want = [...squares.values()].map((s) => [d(s), s]).sort((a, b) => a[0] - b[0]);
   for (const [r, s] of want) { if (s.near && r > reach + 350) drop(s); else if (!s.near && r < reach && busy.size < 4 && !busy.has(s) && !(performance.now() - s.failed < 10000)) bring(s); }
 }
+/* Bridges and freeways: every station is [east, north, height, left edge, right edge, tilt * 10]. Road, underside, sides, low walls, and columns down to the ground. */
+function decks(list) {
+  const p = [], c = [], quad = (a, b, d, e, k) => { for (const v of [a, b, d, b, e, d]) p.push(...v); for (let i = 0; i < 6; i++) c.push(...k); }, rgb = (h) => new THREE.Color(h).toArray(), road = rgb('#666a78'), walk = rgb('#d9ccb0'), side = rgb('#e3d9c2'), under = rgb('#8d867a');
+  for (const [foot, s] of list) {
+    const n = s.length, at = s.map((v, i) => { const a = s[Math.max(0, i - 1)], b = s[Math.min(n - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d; return (o, up) => [v[0] + nx * o, v[2] + v[5] / 10 * o + up, -(v[1] + ny * o)]; }), T = foot ? .5 : 1.4, wall = foot ? 1.1 : .8;
+    let run = 0;
+    for (let i = 0; i < n - 1; i++) {
+      const [a, b, u, v] = [at[i], at[i + 1], s[i], s[i + 1]], [l, r, m, q] = [u[3], u[4], v[3], v[4]];
+      quad(a(l, 0), a(r, 0), b(m, 0), b(q, 0), foot ? walk : road); quad(a(l, -T), b(m, -T), a(r, -T), b(q, -T), under);
+      for (const [x, y] of [[l, m], [r, q]]) quad(a(x, -T), b(y, -T), a(x, wall), b(y, wall), side);
+      const L = Math.hypot(v[0] - u[0], v[1] - u[1]);
+      for (let t = 30 - run; t < L; t += 30) { const f = t / L, x = u[0] + (v[0] - u[0]) * f, y = u[1] + (v[1] - u[1]) * f, top = u[2] + (v[2] - u[2]) * f - T + .1, g = groundAt(x, -y) - 1, h = foot ? .4 : 1.1; if (top - g > 4) for (let e = 0; e < 4; e++) { const [j, k] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][e], [o, w] = [[1, -1], [1, 1], [-1, 1], [-1, -1]][e]; quad([x + j * h, g, -y + k * h], [x + o * h, g, -y + w * h], [x + j * h, top, -y + k * h], [x + o * h, top, -y + w * h], side); } }
+      run = (run + L) % 30;
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(c), 3)); g.computeVertexNormals(); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+}
+/* Places where the city is still wrong, larger dots for more missing volume. Tap one to read about it. */
+const TINT = { deck: '#d8452e', unmapped: '#7a3fc4', outline: '#e08a00', 'too high': '#c2187a', stepped: '#1666c5', leaves: '#2e8b3d', rough: '#5b4636', 'no shape': '#111111', curved: '#0b8f8f' };
+function dots(list) {
+  const n = list.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), z = new Float32Array(n); list.forEach((f, i) => { p.set([f[0], groundAt(f[0], -f[1]) + 25, -f[1]], i * 3); c.set(new THREE.Color(TINT[f[2]] || '#000').toArray(), i * 3); z[i] = Math.min(26, 7 + Math.sqrt(f[3]) / 12); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('tint', new THREE.BufferAttribute(c, 3)); g.setAttribute('size', new THREE.BufferAttribute(z, 1));
+  return new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, uniforms: { k: { value: R.getPixelRatio() } }, vertexShader: 'attribute vec3 tint; attribute float size; uniform float k; varying vec3 v; void main(){ v = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = size * k; }', fragmentShader: 'varying vec3 v; void main(){ float r = length(gl_PointCoord - .5); if (r > .5) discard; gl_FragColor = vec4(r > .38 ? vec3(1.) : v, 1.); \n#include <colorspace_fragment>\n }' }));
+}
 const mb = (n) => (n / 1e6).toFixed(1) + ' MB'; let frames = 0, since = performance.now(), fps = 0;
 function tell() { const now = performance.now(); fps = Math.round(frames * 1000 / (now - since)); frames = 0; since = now; if (!W) return; const near = [...squares.values()].filter((s) => s.near).length; $('speed').textContent = `${fps} pictures a second, ${mb(got)} loaded, ${near} ${near === 1 ? 'square' : 'squares'} in full detail`; }
 
-const PLACES = { 'Whole city': [8600, 7600, 9500, 0], 'Alamo Square': null, Downtown: null, 'Twin Peaks': null, Sunset: null, Bernal: null, 'Pacific Heights': null };
-const LL = { 'Alamo Square': [37.7762, -122.4327, 150, 250], Downtown: [37.7937, -122.4000, 900, 200], 'Twin Peaks': [37.7530, -122.4450, 900, 45], Sunset: [37.7530, -122.4900, 420, 300], Bernal: [37.7390, -122.4150, 420, 20], 'Pacific Heights': [37.7925, -122.4350, 420, 200] };
-for (const [n, [la, lo, r, a]] of Object.entries(LL)) { const f = la * Math.PI / 180, dl = (lo + 123) * Math.PI / 180, e2 = .00669438, N = 6378137 / Math.sqrt(1 - e2 * Math.sin(f) ** 2), A = Math.cos(f) * dl, M = 6367449.146 * f - 16038.509 * Math.sin(2 * f) + 16.833 * Math.sin(4 * f), T = Math.tan(f) ** 2, C = .00673949 * Math.cos(f) ** 2; PLACES[n] = [.9996 * N * (A + (1 - T + C) * A ** 3 / 6) + 500000 - 540100, .9996 * (M + N * Math.tan(f) * (A * A / 2 + (5 - T + 9 * C) * A ** 4 / 24)) - 4171500, r, a]; }
-function goTo(n) { const [x, y, r, a] = PLACES[n], g = groundAt(x, -y), t = a * Math.PI / 180, e = n === 'Whole city' ? .85 : .42; ctl.target.set(x, g + 6, -y); cam.position.set(x + Math.sin(t) * Math.cos(e) * r, g + 6 + Math.sin(e) * r, -y + Math.cos(t) * Math.cos(e) * r); for (const b of $('go').children) b.setAttribute('aria-pressed', String(b.textContent === n)); stream(); }
+const PLACES = { 'Whole city': [8600, 7600, 9500, 0], 'Alamo Square': null, Downtown: null, 'Twin Peaks': null, Sunset: null, Bernal: null, 'Pacific Heights': null, 'Freeway interchange': null };
+const LL = { 'Alamo Square': [37.7762, -122.4327, 150, 250], Downtown: [37.7937, -122.4000, 900, 200], 'Twin Peaks': [37.7530, -122.4450, 900, 45], Sunset: [37.7530, -122.4900, 420, 300], Bernal: [37.7390, -122.4150, 420, 20], 'Pacific Heights': [37.7925, -122.4350, 420, 200], 'Freeway interchange': [37.7335, -122.4065, 480, 200] };
+const site = (la, lo) => { const f = la * Math.PI / 180, dl = (lo + 123) * Math.PI / 180, e2 = .00669438, N = 6378137 / Math.sqrt(1 - e2 * Math.sin(f) ** 2), A = Math.cos(f) * dl, M = 6367449.146 * f - 16038.509 * Math.sin(2 * f) + 16.833 * Math.sin(4 * f), T = Math.tan(f) ** 2, C = .00673949 * Math.cos(f) ** 2; return [.9996 * N * (A + (1 - T + C) * A ** 3 / 6) + 500000 - 540100, .9996 * (M + N * Math.tan(f) * (A * A / 2 + (5 - T + 9 * C) * A ** 4 / 24)) - 4171500]; };
+for (const [n, [la, lo, r, a]] of Object.entries(LL)) PLACES[n] = [...site(la, lo), r, a];
+function view(x, y, r, a, e = .42) { const g = groundAt(x, -y), t = a * Math.PI / 180; ctl.target.set(x, g + 6, -y); cam.position.set(x + Math.sin(t) * Math.cos(e) * r, g + 6 + Math.sin(e) * r, -y + Math.cos(t) * Math.cos(e) * r); stream(); }
+function goTo(n) { view(...PLACES[n], n === 'Whole city' ? .85 : .42); for (const b of $('go').children) b.setAttribute('aria-pressed', String(b.textContent === n)); }
 for (const n in PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goTo(n); $('go').append(b); }
 const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(fit); ro.observe(stage); fit();
 try {
@@ -153,9 +190,13 @@ try {
   const land = sheet(ter.h, ni, nj, d.step, 0, 0, d.tex, d.side, 0);
   land.material.onBeforeCompile = (s) => { s.uniforms.uMask = { value: mask }; s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vSq; varying float vH;\nvoid main() {\n vH = position.y; vSq = vec2(position.x, -position.z) / 500.;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vSq; varying float vH; uniform sampler2D uMask;\nvoid main() {\n if (vH < .8 || texture2D(uMask, (floor(vSq) + .5) / 64.).r > .5) discard;'); }; scene.add(land);
   for (const [name, box, count, len] of d.squares) { const rows = unpack(far.slice(o, o + len), count); o += len; n += rows.length; const m = city(rows, box, true); scene.add(m); squares.set(name, { name, box, far: m, near: null, x: (box[0] + box[2]) / 2, z: -(box[1] + box[3]) / 2, failed: -1e9 }); }
-  W = d; const t = d.total; $('say').textContent = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
+  const more = { 'Freeways and bridges': decks(d.decks), 'Places to improve': dots(d.flags.places) }; let intro = '';
+  for (const [name, m] of Object.entries(more)) { const b = document.createElement('button'), on = name !== 'Places to improve'; m.visible = on; scene.add(m); b.textContent = name; b.setAttribute('aria-pressed', String(on)); b.onclick = () => { m.visible = !m.visible; b.setAttribute('aria-pressed', String(m.visible)); $('say').textContent = m.visible && name === 'Places to improve' ? `${d.flags.places.length.toLocaleString('en-US')} places the program flagged itself, in ${d.flags.squares} squares. Larger dots miss more. Tap a dot to read about it.` : intro; }; $('show').append(b); }
+  let down = null; R.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+  R.domElement.addEventListener('pointerup', (e) => { const m = more['Places to improve']; if (!m.visible || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const b = R.domElement.getBoundingClientRect(), v = new THREE.Vector3(), pos = m.geometry.attributes.position; let best = 24, hit = -1; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).project(cam); if (v.z > 1) continue; const q = Math.hypot((v.x + 1) / 2 * b.width + b.left - e.clientX, (1 - v.y) / 2 * b.height + b.top - e.clientY); if (q < best) { best = q; hit = i; } } if (hit >= 0) { const f = d.flags.places[hit], w = d.flags.what[f[2]] || f[2]; $('say').textContent = `${w[0].toUpperCase()}${w.slice(1)}. ${f[4].toLocaleString('en-US')} square meters, on average ${Math.abs(f[5])} m too ${f[5] < 0 ? 'low' : 'high'}. The cause is a first guess.`; } });
+  W = d; const t = d.total; $('say').textContent = intro = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
 } catch (e) { console.error(e); $('wait').textContent = 'The city did not load. Reload the page to try again.'; }
-window.__city = { goTo, squares, busy, info: () => R.info.render, cam, ctl };
+window.__city = { goTo, look: (lo, la, r, a) => view(...site(la, lo), r, a), squares, busy, info: () => R.info.render, cam, ctl };
 setInterval(stream, 300); setInterval(tell, 1000);
 R.setAnimationLoop(() => { ctl.update(); const far = cam.position.distanceTo(ctl.target), near = Math.min(40, Math.max(1, far / 200)); if (Math.abs(near - cam.near) > near * .1) { cam.near = near; cam.updateProjectionMatrix(); } scene.fog.near = Math.max(4000, far * 1.3); scene.fog.far = scene.fog.near * 3; if (ter) { const g = groundAt(cam.position.x, cam.position.z) + 3; if (cam.position.y < g) cam.position.y = g; } R.render(scene, cam); frames++; });
 </script></body></html>
