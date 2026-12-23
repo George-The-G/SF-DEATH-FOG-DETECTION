@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createThumb, flickFlip, THUMB } from '../../site/v3/game/ui/thumb.js';
+import { TUNE } from '../../site/v3/game/sim/rider.js';
+
+const W = 390, H = 844, TOP = 675, TICK = 1000 / 60;
+/* a thumb with a clock: go() moves it in straight lines at 120 touches a second and collects what each tick sends */
+function hand() {
+  const c = createThumb(); c.size(W, H, TOP); let t = 1000, x = 0, y = 0, due = 0; const sent = [];
+  const run = (ms, f) => { const n = Math.max(1, Math.round(ms / (TICK / 2))); for (let i = 1; i <= n; i++) { t += TICK / 2; f(i / n); due += 0.5; while (due >= 1) { due--; sent.push(c.read(t)); } } };
+  return { c, sent, down(a, b, id = 1) { x = a; y = b; c.down(id, x, y, t); }, go(a, b, ms, id = 1) { const x0 = x, y0 = y; run(ms, (k) => { x = x0 + (a - x0) * k; y = y0 + (b - y0) * k; c.move(id, x, y, t); }); },
+    wait(ms) { run(ms, () => {}); }, up(id = 1) { c.up(id, t); }, last: () => sent[sent.length - 1], clear() { sent.length = 0; } };
+}
+const any = (h, bit) => h.sent.filter((i) => i.btn & bit).length;
+
+test('a thumb that rests or creeps does nothing sudden, and steering is finer near the middle', () => {
+  const h = hand(); h.down(195, 760); h.wait(200); assert.deepEqual(h.last(), { steer: 0, thr: 0, btn: 0 });
+  h.go(195 + THUMB.reach / 2, 760, 400); const half = h.last(); assert.ok(half.steer > 25 && half.steer < 60, `half way: ${half.steer}`);
+  h.go(195 + THUMB.reach, 760, 400); assert.equal(h.last().steer, 127); assert.equal(any(h, 4 | 1 | 2 | 16), 0);
+});
+
+test('past the end the middle comes along, so turning back is felt at once', () => {
+  const h = hand(); h.down(120, 760); h.go(330, 760, 1500); assert.equal(h.last().steer, 127);
+  h.go(330 - THUMB.reach * 1.5, 760, 900); assert.ok(h.last().steer < -30);
+});
+
+test('up is a crouch that never pushes, down stands tall and brakes', () => {
+  const h = hand(); h.down(195, 780); h.go(195, 720, 500); assert.ok(h.last().thr > 90 && h.last().thr / 127 < TUNE.kickThr);
+  h.go(195, 840, 600); assert.equal(h.last().thr, -127); assert.equal(any(h, 1), 0);
+});
+
+test('a tap on an edge is one push with that foot; a tap in the middle or a longer hold is none', () => {
+  for (const [x, ms, want] of [[30, 80, -1], [365, 80, 1], [195, 80, 0], [30, 500, 0]]) {
+    const h = hand(); h.down(x, 770); h.wait(ms); h.up(); h.wait(100);
+    const p = h.sent.filter((i) => i.btn & 16); assert.equal(p.length, want ? 1 : 0, `x ${x}`); if (want) assert.equal(Math.sign(p[0].steer), want);
+  }
+});
+
+test('a fast swipe to a side slides until the thumb comes back; a slow one only carves', () => {
+  const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.wait(300); assert.equal(h.last().btn, 4); assert.ok(h.last().steer > 100);
+  h.go(215, 760, 250); assert.equal(h.last().btn, 4); assert.ok(h.last().steer < 40, 'nearer the middle eases it');
+  h.go(180, 760, 250); assert.equal(h.last().btn, 0);
+  const s = hand(); s.down(160, 760); s.go(260, 760, 500); assert.equal(any(s, 4), 0);
+});
+
+test('lifting off lets go of the slide in the same tick', () => { const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.wait(60); assert.equal(h.last().btn, 4); h.up(); h.clear(); h.wait(20); assert.equal(h.last().btn, 0); });
+
+test('swipe up pops once, and a harder one or a crouch before it sends more', () => {
+  const pop = (ms) => { const h = hand(); h.down(195, 780); h.wait(100); h.go(195, 560, ms); h.up(); h.c.feel(true); h.wait(60); assert.equal(any(h, 1), 1); assert.equal(any(h, 2), 0, 'straight up is no flip'); return h.sent[h.sent.findIndex((i) => i.btn & 1) + 1].thr; };
+  assert.ok(pop(100) > pop(300));
+});
+
+test('flick and let go picks the flip by its direction', () => {
+  for (const [dx, dy, name] of [[60, -60, 'kickflip'], [-60, -60, 'heelflip'], [80, -8, 'shove-it'], [-80, -8, '360 flip'], [5, 80, 'impossible']]) assert.equal(flickFlip(dx, dy).name, name);
+  assert.equal(flickFlip(8, -80), null);
+  const h = hand(); h.down(195, 760); h.go(270, 640, 110); h.c.feel(true); h.up(); h.wait(60); assert.equal(any(h, 1), 1); assert.equal(any(h, 2), 1);
+});
+
+test('swipe up, hold and move turns the body; a flick then a hold does both', () => {
+  const h = hand(); h.down(195, 760); h.go(195, 600, 110); h.c.feel(true); h.go(250, 600, 150); h.wait(150); assert.ok(h.last().steer > 90); h.up(); h.wait(50); assert.equal(any(h, 2), 0, 'held too long for a flick');
+  const f = hand(); f.down(195, 760); f.go(120, 640, 100); f.c.feel(true); f.up(); f.wait(60); assert.equal(any(f, 2), 1); f.down(200, 600, 2); f.wait(200); assert.ok(f.last().steer < -90, 'turns the way of the flick'); f.c.feel(false); f.wait(40); assert.equal(f.last().steer, 0);
+});
+
+test('a turn held into the swipe carries into the air', () => { const h = hand(); h.down(120, 760); h.go(200, 760, 400); h.go(206, 610, 100); h.c.feel(true); h.up(); h.wait(120); assert.ok(h.last().steer > 90); });
+
+test('cancel forgets everything', () => { const h = hand(); h.down(160, 760); h.go(260, 760, 90); h.c.cancel(); h.wait(50); assert.deepEqual(h.last(), { steer: 0, thr: 0, btn: 0 }); });

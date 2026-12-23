@@ -28,6 +28,7 @@ export { BAIL };
 export const TUNE = {
   r: 0.35,                                           // collision radius
   kickEvery: 40, kickAgain: 20, kickLen: 6, kickPow: 2.6, kickNear: 0.8, kickTop: 7.2, // ticks between kicks while held, soonest a new tap kicks again, ticks a kick takes, m/s it adds, less near the top, speed (m/s, 16 mph) no kick goes past
+  kickThr: 0.9, crouchRate: 0.12,                    // how far forward the stick must be to push (short of that is only a crouch), and how fast the body gets down or up per tick
   tuckFrom: 7.6,                                     // speed from which leaning forward is a tuck
   roll: 0.12, drag: 0.0038, dragTuck: 0.0019,        // rolling resistance m/s2; air drag per metre, upright and tucked
   offRoll: 1.6,                                      // extra resistance off the street (m/s2)
@@ -67,6 +68,8 @@ const newState = () => ({
   carve: 0,      // the stick after smoothing, -1..1
   wetness: 0, gvy: 0, btn: 0, toldState: STATE.STOPPED, toldBoost: false, kickT: 0, held: 0, spinV: 0, airT: 0, flipT: 0, grabT: 0, doneFlip: 0, doneGrab: 0, grabPts: 0,
   popped: false, balV: 0, manT: 0, wobPh: 0, downT: 0, popBuf: 0, missT: 0, carT: 0, kickV: 0, leaning: false,
+  low: 0,        // posture: 1 crouched, 0 riding, -1 stood tall
+  foot: 1,       // which foot pushes: 1 right, -1 left
   safeT: 0,      // ticks left in which cars pass through you
 });
 
@@ -123,8 +126,8 @@ export function createBody(world, kind = 'skater') {
     s.trick = 0; s.flip = s.flipT = 0; s.doneFlip = 0; s.doneGrab = 0; s.grabPts = 0;
   }
 
-  function pop(steer) {
-    const c = clamp(s.held / TUNE.popTicks, 0, 1);
+  function pop(steer, snap = 0) {
+    const c = Math.max(clamp(s.held / TUNE.popTicks, 0, 1), clamp(0.5 * snap + 0.5 * Math.max(0, s.low), 0, 1)); // a longer hold, or a hard flick out of a crouch, goes higher
     if (s.state !== STATE.AIR) leaveGround(true); else s.popped = true;
     const up = TUNE.popMin + (TUNE.popMax - TUNE.popMin) * c;
     s.vAir = Math.max(s.vAir, s.gvy) + up;
@@ -173,11 +176,12 @@ export function createBody(world, kind = 'skater') {
     // spin: follow the stick, or settle onto the nearest half turn when it is let go
     // it also settles for the landing, and a street that throws you off a crest does not spin you
     const left = (s.vAir - s.gvy + Math.sqrt(Math.max(0, (s.vAir - s.gvy) * (s.vAir - s.gvy) + 2 * G * s.air))) / G;
-    spinAir(s, s.popped ? steer : 0, left);
-    if (s.airT < 7 && !s.popped && s.held > 0 && !(input.btn & BTN.JUMP)) pop(steer); // a pop just after the lip still counts
+    spinAir(s, s.popped ? steer : 0, left, s.airT);
+    if (s.airT < 7 && !s.popped && s.held > 0 && !(input.btn & BTN.JUMP)) pop(steer, Math.max(0, input.thr / 127)); // a pop just after the lip still counts
     if ((pressed & BTN.TRICK) && !s.trick && !s.doneFlip && !s.grab) startFlip(input.steer, input.thr);
     if (s.trick) {
-      s.flipT++; s.flip = Math.min(1, s.flipT / TRICKS[s.trick].ticks);
+      const need = TRICKS[s.trick].ticks * (1 - s.flip), have = Math.max(1, left / DT - 4); // a little short of time, the feet hurry
+      s.flipT++; s.flip = Math.min(1, s.flip + clamp(need / have, 1, 1.5) / TRICKS[s.trick].ticks);
       if (s.flip >= 1) { s.doneFlip = s.trick; s.trick = 0; s.flip = 0; s.flipT = 0; }
     }
     if ((input.btn & BTN.GRAB) && !s.trick) {
@@ -277,11 +281,11 @@ export function createBody(world, kind = 'skater') {
     const wantTuck = thr > 0.2 && along > TUNE.tuckFrom && !manual && (sliding || Math.abs(s.carve) < 0.7) ? 1 : 0;
     s.tuck = approach(s.tuck, wantTuck, 0.05);
     let a = down;
-    const canPush = along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP), canKick = canPush && thr > 0.05;
+    const canPush = along < TUNE.kickTop && !sliding && !manual && !(btn & BTN.JUMP), canKick = canPush && thr > TUNE.kickThr;
     // a push is one shove, all of it in a tenth of a second: at once on a tap of the stick or the button, then again and again while the stick is held
-    const tap = (pressed & BTN.GRAB) !== 0 || (thr > 0.3 && !s.leaning); s.leaning = thr > 0.3;
-    if ((canKick || (tap && canPush)) && (s.kickT === 0 || (tap && s.kickT > TUNE.kickAgain))) {
-      s.kickT = 0; s.kickV = Math.max(0, Math.min(TUNE.kickPow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, 0);
+    const button = (pressed & BTN.GRAB) !== 0, shoe = button && Math.abs(steer) > 0.1 ? (steer < 0 ? -1 : 1) : -s.foot, tap = button || (thr > TUNE.kickThr && !s.leaning); s.leaning = thr > TUNE.kickThr;
+    if ((canKick || (tap && canPush)) && (s.kickT === 0 || (tap && s.kickT > (shoe === s.foot ? TUNE.kickAgain * 1.4 : TUNE.kickAgain * 0.7)))) { // the other foot is ready sooner
+      s.kickT = 0; if (button) s.foot = shoe; s.kickV = Math.max(0, Math.min(TUNE.kickPow, (TUNE.kickTop - along) * TUNE.kickNear)); emit(EV.PUSH, along, 0);
     }
     if (s.kickT > 0 || s.kickV > 0) {
       s.kickT++;
@@ -308,7 +312,7 @@ export function createBody(world, kind = 'skater') {
     if (btn & BTN.JUMP) {
       s.held++; s.crouch = Math.min(1, s.held / TUNE.popTicks);
       if (pressed & BTN.TRICK) { pop(steer); startFlip(input.steer, input.thr); }
-    } else if (s.held > 0 || s.popBuf > 0) { s.popBuf = 0; pop(steer); }
+    } else if (s.held > 0 || s.popBuf > 0) { s.popBuf = 0; pop(steer, Math.max(0, thr)); }
   }
 
   // @sec: crashes
@@ -381,7 +385,7 @@ export function createBody(world, kind = 'skater') {
 
     if (env && env.wetMinute != null) world.minute = env.wetMinute;
     readSurface(world, s, u); soak(s, u);
-    const flying = s.state === STATE.AIR;
+    const flying = s.state === STATE.AIR; s.low += (clamp(thr * 1.25, -1, 1) - s.low) * TUNE.crouchRate;
     if (s.state === STATE.BAIL) lyingDown(pressed);
     else if (flying) airControls(input, steer, pressed);
     else ride(input, steer, thr, pressed);

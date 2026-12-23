@@ -8,6 +8,12 @@ const CONTROLS = [
   ['Back on street', 'R', 'Back', '↻'], ['Pause', 'Esc', 'Start', '❚❚'],
 ];
 
+const THUMB_CONTROLS = [
+  ['Push', 'Tap the left or right edge. Swap sides to push faster'], ['Steer', 'Thumb along the bottom, left and right'], ['Crouch, stand', 'Thumb up a little to crouch, down to stand tall and brake'],
+  ['Slide', 'Swipe fast to a side and stay out there. Come back to the middle to grip'], ['Check, 180', 'Lean one way, then swipe hard to the other. Lift off in mid-swing to go right round'],
+  ['Ollie', 'Swipe up. Crouch first to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], ['Flip', 'Flick up and to a side, and let go'], ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
+];
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** m:ss.cc */
@@ -28,7 +34,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onRestart = () => {}, onQuit = () => {}, audio = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -38,6 +44,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
   const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
+  const touchBtn = () => (input?.schemes?.() ? `<button type="button" class="df-btn ghost" data-a="touch">Controls: ${input.schemes()[input.scheme()]}</button>` : '');
   const musicBtn = () => (audio?.setMusicMuted ? `<button type="button" class="df-btn ghost" data-a="music" aria-pressed="${!audio.musicMuted()}">Music: ${audio.musicMuted() ? 'off' : 'on'}</button>` : '');
   const bestOf = (route) => { try { return JSON.parse(storage.getItem(`deathfog.best.${modeId}.${route}`)); } catch { return null; } };
   const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
@@ -48,8 +55,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   }), routeId, 'route');
   const goalList = (list) => `<ul class="df-goals">${list.map((g) => `<li class="${g.done ? 'done' : ''}">${g.done ? '★' : '☆'} ${esc(g.text)}${g.fresh ? ' <em>New!</em>' : ''}</li>`).join('')}</ul>`;
   const cards = (list, sel, kind) => list.map((m) => `<button type="button" class="df-card${m.id === sel ? ' sel' : ''}" data-${kind}="${esc(m.id)}" aria-pressed="${m.id === sel}"><b>${m.color ? `<i class="df-sw" style="background:${esc(m.color)}"></i>` : ''}${esc(m.name)}</b>${m.blurb ? `<span>${esc(m.blurb)}</span>` : ''}${m.note ? `<small>${esc(m.note)}</small>` : ''}</button>`).join('');
-  const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table><tr><th></th><th>Keys</th><th>Gamepad</th><th>Touch</th></tr>' +
-    CONTROLS.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('') + '</table></details>';
+  const rows = (all) => all.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`).join('');
+  const controlRows = () => (input?.schemes?.() && input.scheme() === 'thumb' ? rows(THUMB_CONTROLS) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
+  const controlsTable = () => '<details class="df-help"><summary>Controls</summary><table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll('button, summary')];
   const open = (name, html, focus) => {
@@ -66,7 +74,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
       (modeId === GOAL_MODE && routeId ? `<h2>Goals on this hill</h2>${goalList(goals().map((g, i) => ({ text: g.text, done: earned(storage, routeId)[i] })))}` : '') +
       (list.length ? `<h2>Hill</h2><div class="df-cards">${hillCards(list)}</div>` : '') +
-      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`, focus);
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`, focus);
   };
   let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
   /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
@@ -75,10 +83,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
       (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`).join('') +
       `<div class="df-foot">${(p.buttons || []).map((b) => `<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
-      (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}` : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
+      (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}` : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><button type="button" class="df-btn primary" data-a="resume">Resume</button>' +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button><div class="df-row">${soundBtn()}${musicBtn()}</div>${controlsTable()}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button><button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}</div>${controlsTable()}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
     const next = nextRank(r.ranks, r.score || 0);
@@ -109,6 +117,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.custom !== undefined) { custom?.onButton?.(b.dataset.custom); return; }
     if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
+    if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; el.querySelector('.df-help tbody').innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();

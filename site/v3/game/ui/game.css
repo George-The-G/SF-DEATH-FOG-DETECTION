@@ -100,6 +100,23 @@
 .df-corner { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 8px); right: max(6px, env(safe-area-inset-right, 0px)); display: flex; gap: 4px; }
 .df-small { position: static; width: var(--ui-tap); height: var(--ui-tap); border: 0; background: none; font-size: 20px; }
 
+/* one thumb: the deck along the bottom. The ring is the thumb, the filled ball the skater's weight, pulled along behind it */
+.df-touch.thumb :is(.df-stickzone, .df-pad) { display: none; }
+.df-thumb { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom, 0px); touch-action: none; clip-path: inset(38% 0 0 0); pointer-events: auto; } /* clipped: above that a touch belongs to what is behind */
+.df-touch .df-corner { z-index: 1; }
+.df-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: var(--ui-halo-icon); }
+.df-thumb .arc, .df-thumb .tie { fill: none; stroke: var(--ui-line); stroke-width: 1.5; }
+.df-thumb .tie { stroke: rgba(255, 255, 255, .75); }
+.df-thumb .ring { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
+.df-thumb .ball { fill: var(--ui-ink); }
+.df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
+.df-thumb.flick .arc { stroke: var(--ui-ink); }
+.df-thumb span { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); font-size: var(--ui-t2); color: var(--ui-soft); pointer-events: none; transition: opacity .6s; }
+.df-thumb .l { left: 16px; } .df-thumb .r { right: 16px; }
+.df-thumb.taught span { opacity: 0; }
+body:has(.df-touch.thumb:not([hidden])) .df-boost { display: none; }
+body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(env(safe-area-inset-bottom, 0px) + max(20vh, 130px) + 18px); }
+
 /* ---------- open world: the button for what is in reach */
 .df-ask { position: fixed; z-index: 14; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); max-width: 46vw; min-height: 48px; padding: 6px 2px; border: 0; border-bottom: 2.5px solid var(--ui-ink); background: none; font-size: 22px; line-height: 1.15; font-weight: 600; pointer-events: auto; touch-action: none; cursor: pointer; }
 .df-ask:active { opacity: .7; }

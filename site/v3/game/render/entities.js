@@ -21,10 +21,10 @@ const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16
 export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
 export const SPARKS = [0x4fc3ff, 0xffa62b, 0xd66bff]; // drift charge levels 1, 2, 3
 const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge colour, so a charging drift reads on a dark road
-/** The drift angle as drawn: the true one is widened so a small drift still reads from behind (25 degrees shows as about 43).
+/** The drift angle as drawn: the true one is widened so a small drift still reads from behind (25 degrees shows as about 45).
     Drawing only; the sim's angle is untouched. */
 export function shownSlide(slide = 0, gain = 0.8) {
-  return slide + gain * 0.5 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
+  return slide + gain * 0.568 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
 }
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
 
@@ -80,6 +80,10 @@ export function poseTarget(q, name, p, phase) {
   q[BY] = 0.1;
   if (name === 'push') {
     const t = p.kick != null ? Math.min(0.999, p.kick) : phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
+    if (p.foot < 0) { // with the front foot, on the other side of the board
+      q[YAW] = -0.25; set3(q, HIP, -0.06, 0.83, -0.03); set3(q, CHEST, 0.14, 0.46, 0); set3(q, FOOTB, -0.1, 0.19, 0.02); set3(q, FOOTF, 0.25 - 0.7 * k, planted ? 0.07 : 0.24, -0.22);
+      set3(q, HANDF, 0.25 - 0.5 * k, -0.42, -0.05); set3(q, HANDB, -0.25 + 0.5 * k, -0.42, 0.05); return q;
+    }
     q[YAW] = 0.3; set3(q, HIP, 0.08, 0.83, 0.03); set3(q, CHEST, 0.12, 0.46, 0);
     set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
     set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);

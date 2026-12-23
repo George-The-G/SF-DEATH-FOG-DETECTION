@@ -18,6 +18,8 @@ export const SWING = {
   keep: 0.98, late: 14,               // a wind-up fades this much per tick, and a slide begun this many ticks before the flick still counts
   over: 1.75,                         // past this the board goes on round and is caught the other way (rad)
   drag: 0.9, grab: 26, grabDamp: 10,  // drag on a spinning board (1/s), and the catch at the end of a half turn
+  arm: 34, armT: 26, arms: 4.6,       // pulling round after the pop: rad/s2, for this many ticks, up to this speed (rad/s)
+  spot: 9, spotMax: 24,               // how strongly a spinning rider corrects toward a clean half turn (1/s, rad/s2)
   lead: 0.07,                         // how far ahead of the board the shoulders turn, in seconds of swing
 };
 
@@ -75,10 +77,12 @@ export function settleBoard(s) {
   return was - s.slide;
 }
 
-/** In the air the rider can add a little spin, but most of it comes from the wind-up at take-off. Hands off the stick, they spot the landing. left: seconds to touch-down. */
-export function spinAir(s, steer, left) {
-  if (steer !== 0 && left > 0.2) s.spinV = clamp(s.spinV + steer * 7 * DT, -SWING.max, SWING.max);
-  else {
+/** In the air the wind-up at take-off does most of it. Just after the pop the arms and shoulders can still pull round into a half turn; later the rider only adds a little. Hands off the stick, they spot the landing. left: seconds to touch-down, t: ticks in the air. */
+export function spinAir(s, steer, left, t = 99) {
+  if (steer !== 0 && left > 0.2) s.spinV = clamp(s.spinV + steer * (t < SWING.armT && s.spinV * steer < SWING.arms ? SWING.arm : 7) * DT, -SWING.max, SWING.max);
+  if (steer !== 0 && left > 0.2) { // they see where it will come round, and open or tuck to land on a half turn
+    if (t > 10) { const end = s.spin + s.spinV * left, goal = Math.round(end / PI) * PI; s.spinV += clamp((goal - end) / left * SWING.spot, -SWING.spotMax, SWING.spotMax) * DT; }
+  } else {
     const goal = Math.round((s.spin + s.spinV * Math.min(left, 0.25) * 0.6) / PI) * PI;
     s.spinV += clamp((goal - s.spin) * 110 - s.spinV * 19, -70, 70) * DT;
   }
