@@ -200,6 +200,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 **(us)** High is 1,800 cars, 24% of cars are Waymos, and most live near the levels, so the rest of the city is quiet. Each mode sets its own density, and the open world uses Low; there is no player setting yet.
 
 **NPC skaters (G).** They skate down, wait at the stop, board the bus, and leave the game when it reaches the top. There are more in the late afternoon and fewer at night or in the wet.
+
+**Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices.
 **(us)** They appear only on the six levels. George's brief has them at various parts of the city.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
@@ -229,7 +231,6 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 |---|---|
 | Things to find beyond the six runs | not started |
 | Film other players, ride in a pack with them | the film car and group run work with NPC skaters only |
-| NPC skaters around the city | on the six levels only |
 | Player chooses traffic density | set by the mode |
 | Online play | works between scripted players; a Cloudflare version runs locally and is not deployed. There is no way to join from the app yet |
 | Buses and cars with one thumb | they still use a stick and buttons |

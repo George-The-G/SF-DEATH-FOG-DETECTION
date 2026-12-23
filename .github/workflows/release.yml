@@ -1,0 +1,68 @@
+name: release
+
+# Runs from the branch it is on, so it needs nothing on main. How releases work: docs/runbooks/RELEASE.md
+# - Pull request into v3-dev or the side branch: every test, and a play-through of the page as it would be deployed.
+# - Merge into v3-dev (a release, or an undo): starts the collect workflow at once, waits for the new version, and checks the live page.
+on:
+  pull_request:
+    branches: [v3-dev, "claude/project-thread-3tee9c"]
+  push:
+    branches: [v3-dev]
+    paths: ["site/v3/**", "live_ci/**", "microclimate/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: release-check-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # the history shows if v3-dev carries an undo
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python tools/release.py check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: artifacts/release/check
+          if-no-files-found: ignore
+
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write               # start the collect workflow
+    concurrency:
+      group: release-publish
+      cancel-in-progress: true     # a newer merge replaces this one
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python tools/release.py deploy --wait 35
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: artifacts/release/live
+          if-no-files-found: ignore

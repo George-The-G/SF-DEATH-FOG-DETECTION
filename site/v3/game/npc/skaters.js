@@ -241,6 +241,8 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
       const rolling = s === NPC.SKATE;
       out.kick = rolling && !drift[i] && v[i] < 6 ? ((steps + i * 3) % 7) / 7 : 0; out.tuck = rolling && !drift[i] && v[i] > 10 ? 1 : 0; out.crouch = 0;
       out.lean = drift[i] ? clamp(-slide[i] * 0.3, -0.3, 0.3) : 0; out.pitch = 0; out.chargeLvl = lvl[i]; out.burst = burst[i]; out.gesture = 0; out.trick = 0; out.grab = 0; out.bal = 0; out.wobble = 0;
+      if (s === NPC.BOARD) out.speed = Math.sqrt(out.vx * out.vx + out.vz * out.vz); // drawing only, like move: 'wait' standing on foot, 'walk' (docs/game/ANIMATION.md)
+      out.move = s === NPC.WAIT || (s === NPC.OUT && timer[i] > 8) ? 'wait' : s === NPC.BOARD || (s === NPC.ARRIVE && v[i] < 3.2) ? 'walk' : undefined;
       out.riding = s === NPC.BOARD || s === NPC.RIDE; out.node = node[i]; out.edge = rolling ? sample(runs[line[i]].path, d[i], lat[i], Q).edge : -1; out.onRoad = rolling; out.npc = s;
       return out;
     },

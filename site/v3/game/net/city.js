@@ -6,17 +6,20 @@ import { makeSession } from '../core/session.js';
 import { createGame } from '../core/game.js';
 import { createCityClock } from './sync.js';
 import { createLoopback } from './loopback.js';
+import { createCrowd } from '../npc/crowd.js';
 
 export const WARM_TICKS = 90 * TICK_HZ; // every car starts indoors: run this much first, so the streets are busy at first sight
 const MAX_STEP = 0.25;                  // seconds of city moved in one frame at most: after a hidden tab the city does not race to catch up
 
-/** F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data). minute = the time of day shown in the app. */
-export function createCitySession({ F, data, world, minute = 1290, density = 2, seed = 1, weatherId, epochMs }) {
+/** F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data). minute = the time of day shown in the app.
+    crowd = how many skaters to keep around the player, or around what the map looks at (npc/crowd.js CROWD). */
+export function createCitySession({ F, data, world, minute = 1290, density = 2, seed = 1, weatherId, epochMs, crowd = 0 }) {
   const session = makeSession({ seed: seed >>> 0, worldId: data.worldId, weatherId, epochMs, todStartMin: Math.min(1439, Math.max(0, Math.floor(minute))), density });
   const net = createLoopback(), send = net.send, listen = net.onOrdered; let offs = []; // offs: what the mode now playing listens to
   const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes });
   const npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
   const parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
+  if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd });
   const clock = createCityClock(parts, (tick, fn) => { const off = listen(fn); net.step(tick); off(); });
   /* junctions the player or their crew told traffic they are standing in: given back when they leave, or a Waymo would wait there for ever */
   const claims = new Map();
@@ -40,11 +43,12 @@ export function createCitySession({ F, data, world, minute = 1290, density = 2, 
     get playing() { return !!game; },
     /// How far between two traffic steps we are, 0..1, for traffic.view and npc.view.
     get alpha() { return Math.min(1, (((clock.tick + SLOW_EVERY - 1) % SLOW_EVERY) + extra) / SLOW_EVERY); },
-    /// Move the city by real seconds while nobody is playing in it.
-    advance(sec) {
+    /// Move the city by real seconds while nobody is playing in it. at = { x, z }: what is being looked at, where the crowd gathers.
+    advance(sec, at = null) {
       if (game) return;
       const t = Math.min(MAX_STEP, Math.max(0, sec)) * TICK_HZ + extra, n = Math.floor(t + 1e-6); extra = Math.max(0, t - n);
-      if (n) clock.run(clock.tick + n);
+      if (!n) return; const steps = Math.ceil((clock.tick + n) / SLOW_EVERY) - Math.ceil(clock.tick / SLOW_EVERY); clock.run(clock.tick + n);
+      if (parts.crowd && at) for (let k = 0; k < steps; k++) parts.crowd.step(at);
     },
     /// A game in the running city, in place of any before it.
     start({ mode, route }) {
