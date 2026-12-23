@@ -12,8 +12,16 @@ Last verified: 2026-11-18
 - [`AGENT_ERGONOMICS_PLAN.md`](AGENT_ERGONOMICS_PLAN.md) — Plan for drift-safe code navigation (`tools/codemap.py`), token efficiency, local previewing, and agent skills.
 - [`AGENTIC_WORKFLOW_PLAN.md`](AGENTIC_WORKFLOW_PLAN.md) — Self-contained parallel worktree, DAG task tracker (`tools/task.py`), per-feature beta switch, and model-agnostic `.agents/skills/` workflow.
 - [`STATUS.md`](STATUS.md) — Current production/beta status and active engineering backlog.
+- [`DESIGN_LANGUAGE.md`](DESIGN_LANGUAGE.md) — How the app's and the game's 2D interface looks (Bare view), and the rules for adding to it.
 - [`PIPELINE_DISCREPANCIES.md`](PIPELINE_DISCREPANCIES.md) — Graded audit (H1–H5, M1–M4, L1–L3) of code and data vs. guides and config.
 - [`../data/MANIFEST.md`](../data/MANIFEST.md) — Inventory of the local `data/` directory (`$DEATHFOG_DATA`), file hashes, and regeneration commands.
+
+## Game
+- [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
+- [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
+- [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
+- [`game/CONTRACTS.md`](game/CONTRACTS.md) — Shared rules for game code: branch, file ownership, determinism, module interfaces.
+- [`game/NETWORK.md`](game/NETWORK.md) — Multiplayer: how devices and the relay stay in one city, messages, what is trusted. Setup: [`server/relay/README.md`](../server/relay/README.md).
 
 ## Architecture & Pipeline Atlas
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.

@@ -20,7 +20,7 @@ const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d 
 const LANE = ENTITIES.bus.tune.lane; // metres right of the centre line, for display and for driving
 const BUS_SCALE = 1.1; // buses are drawn 10% larger than first built
 
-export async function createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground, getTerrain, getCol, getG, getDist, QP, toast, replay = false }) {
+export async function createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground, getTerrain, getCol, getG, getRoad, getDist, QP, toast, replay = false }) {
   const RP = !!replay; // beta replay mode: bus positions are a function of the SIMULATION clock passed to update(sim), from a log of every GPS report (bustimeline.js)
   const cfg = await getJSON('data/bus_config.json');
   const rj = await getJSON('data/routes.json');
@@ -121,7 +121,7 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   function ensureWorld() { // the shared chase camera needs ground height and building roofs (skate.js world); built on first use, rebuilt once buildings have loaded
     const th = getTerrain && getTerrain(), col = getCol && getCol(); if (!th) return null;
     const G = getG ? getG() : null;
-    if (!S.world || (!S.hasB && col && col.bh) || (!S.hasG && G && G.n)) { S.world = createWorld({ terrainH: th, EX, G, col }); S.hasB = !!(col && col.bh); S.hasG = !!(G && G.n); S.cam = null; S.camStarted = false; }
+    if (!S.world || (!S.hasB && col && col.bh) || (!S.hasG && G && G.n)) { S.world = createWorld({ terrainH: th, EX, G, col, worldRoad: getRoad ? getRoad() : null }); S.hasB = !!(col && col.bh); S.hasG = !!(G && G.n); S.cam = null; S.camStarted = false; }
     return S.world;
   }
   const simOf = (b, st) => ({ x: st.x, y: b.mesh.position.y + 2, z: st.z, h: Math.PI / 2 - b.hs, speed: st.speed }); // skate.js heading: forward = (cos h, sin h); ours: (sin t, cos t)
@@ -300,7 +300,11 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   /* debugging and tests: the buses at simulation time t (epoch s) in replay mode */
   const replayState = (t) => D.map((o) => ({ district: o.d.id, buses: o.rp ? o.rp.active(t).map(([id, tr]) => { const st = tr.step(t); return st ? { id, x: +st.x.toFixed(1), z: +st.z.toFixed(1), est: !!st.est, ghost: !!tr.ghost } : null; }).filter(Boolean) : [] }));
   const debug = () => ({ api: demo ? 'DEMO (no feed address)' : 'set', feedOk, feedErr, lastErr, feedVehicles: feed ? (feed.vehicles || []).length : -1, schedTrips: schN, history: histN.trim() || 'none', districts: D.map((o) => ({ line: o.d.line, buses: o.buses.size, ghosts: o.rp ? o.rp.ghosts.size : -1 })) });
-  return { debug, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
+  /// Close the card and let go of the camera, as the card's own close button does.
+  const unfollow = () => { if (S.b) { S.card.close(); if (S.b) stopFollow(); } };
+  /// Out of the picture until the next update(): the city view has its own buses on the street.
+  const hide = () => { for (const o of D) for (const b of o.buses.values()) if (b.mesh) b.mesh.visible = false; };
+  return { debug, unfollow, hide, get following() { return !!S.b; }, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
 }
 
 /* small beta-only selector to try the mock scenarios (only shown when the mock source is in use) */

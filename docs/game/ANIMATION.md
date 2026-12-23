@@ -1,0 +1,103 @@
+# How the skater moves
+
+Purpose: how the skater's body is posed, blended and dropped, and how to change it.
+Status: current
+Last verified: 2026-12-23
+
+The physics decides everything. The body on top only shows it, so a replay of the same inputs always rides the same line. Nothing here may write to a `body.s`.
+
+## Files
+
+| File | Does |
+|---|---|
+| `site/v3/game/render/rig.js` | 29 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
+| `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
+| `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |
+
+## What George asked for (2026-12-23)
+
+- Quality movement between poses and falls with intent, from a few poses rather than hand-made clips.
+- Goofy and regular, goofy by default.
+- The weight comes off the board by rising from bent to slightly standing, while the upper body stays steady.
+- Stand-up, squat (sometimes with a hand on the board, never on the ground) and glove-down slides, each toeside and heelside.
+- The upper body controls the turn: still to hold a slide, thrown round for a 180 or 360. Spins can be caught and held, and snapped back.
+
+From George, a rider, later the same day:
+
+- Movements are small and controlled, with the centre of balance over the board.
+- Arms move weight off the board to turn it, balance a body that leans off it, or brake on the wind in a T. Nothing else.
+- Knees are the suspension. Hips and upper body place the weight and set the tuck.
+- Most of the weight is on the front foot, which stands at 45 degrees. The back foot pivots: straight across on a heelside, turned to 45 to 25 degrees off the nose and up on the toes on a toeside.
+
+## What the footage showed
+
+Chase-camera runs of freeride skaters were stepped through frame by frame, for body positions only. No likeness or name is used in the game.
+
+- Before a slide the knees load for about half a second, then the legs lengthen as the board comes round. When the wheels grip again the rider drops into a deep bend and stands up out of it.
+- Toeside: the back heel lifts and the back knee drops in behind the front one, the hips open toward the nose, the chest folds over the front leg, the arms go wide.
+- Heelside: both feet flat, hips behind the heels, chest forward to balance them, back arm raised.
+- Glove-down: the hand on the road is the one inside the turn, the front hand heelside and the back hand toeside (goofy: right turn right hand, left turn left hand). A board grab uses the other hand. Toeside the back knee is nearly on the board and the back flat.
+- The back knee points somewhat forward. In a heelside squat or glove-down it folds down and in toward the front knee, which stands up by the chest, with the arms open (from George's photo, 2026-12-23).
+- Arms stay near the ribs with bent elbows, loose rather than pinned. They go wide only for the air brake, thrown spins, a deep lean and the low heelside squat.
+- The head looks down the road the whole time.
+
+## How a pose is chosen
+
+A pose is written once as (along the way you travel, up, toward the toes). Goofy, regular and riding switch are that pose turned round, so never write a second one for a stance.
+
+| From the physics | Shows as |
+|---|---|
+| `slide`, `stance`, `fakie` | Toeside or heelside, and how far into the slide pose |
+| `style` 0, 1, 2 | Stand-up, squat, glove-down. Without it: `low` and how long the slide is held |
+| a long squat slide | The hand takes the rail (drawing only) |
+| `light` | The rise that takes weight off the wheels |
+| `sh` winding up, `low`, a hard carve | Loaded legs |
+| a crouch with `sh` wound past 0.4 rad | Loaded legs with the arms free. Straight ahead the same crouch is the speed tuck, hands behind the back |
+| `turned` changing, `more` false | The crouch that catches a spin, for a third of a second. With `more` true it goes round again and stays tall |
+| the same, lower still (`low` past about 0.5) | Both hands out in front of the knees, near the road, ready to catch a slip |
+| `low`, riding straight | The rider's height, any value held: standing tall from -0.6, riding at 0, leaning forward at 0.3, crouched at 0.6 with the arms free, then the tuck by `tuck` as `low` goes from 0.6 to 0.95 |
+| `kick` 0 to 1, `kickF` 0 to 1 | One push, and how hard. The foot is on the road from 0.14 to 0.55 (`PLANT`, `LEAVE`), then trails and comes home to the tail. Harder is deeper and longer. Above about 0.6 the leg follows through: held out behind for a beat with the chest tipped forward against it (George: "a modified warrior 3"). The beat is drawing only, runs on after `kick` ends, and a new push, slide, tuck or hard carve cuts it short. `kickF` may grow while the foot is on the road, and the kick grows with it. Without `kickF` it is 0.6 |
+| `dab` 0 to 1 | Balance lost: the inside hand is on the road within about 0.15 s and the body drops into glove-down |
+| `sit` 0 to 2, in a slide | One scale for the body: 0 stand-up, 1 squat, 2 hand down. Any value between is a blend, so slides flow into each other. Without it `style` decides |
+| `wt` -1 to 1 | The rider's weight, ahead of the board: hips and shoulders go to that side before the board turns. Signed like `slide`. Without it the shoulders stand in |
+| `press` 0 to 1, in a slide | The weight lands: the knees give and the arms float up |
+| `shV` fast, or not | A built-up start throws the arms and rises tall; a calm one only sinks and leans into the slide |
+| `sh` against `slide` | The twist at the waist. Hips turn a third as much |
+| `shV` | Arms flung out, trailing the turn |
+| a spin slowing fast | Shoulders brake against it |
+| `hung` | A caught spin: sunk into the legs, arms wide |
+| `creep`, without `spun` or `letGo` | A slide held too long: stiff legs, arms up, chest left behind |
+| `airbrake` 0 to 1 | Standing tall, chest to the wind, arms in a T with small corrections |
+| `lean` | Hips into the carve, chest over the board, arms the other way, back foot pivots |
+| `y` | Knees fold and stretch so the hips and head stay level over bumps |
+| `foot` | Which foot pushes, on which side of the board |
+| `vAir` | Nose up off the pop, knees up at the top, legs long to land |
+| end of a slide, a landing | The legs give and come back |
+
+`balance` in `rig.js` keeps the weight over the board, 62% of it toward the front foot, plus what a slide holds off it. `feet` turns the feet, `counter` moves the arms against a lean.
+
+Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
+
+## Joint limits
+
+Elbows and knees fold one way, and shoulders, hips and waist turn only so far. George saw the first tuck bend its elbows backward, so this is now checked everywhere. `strain(joints, stance)` in `human.js` names every limit a body passes and by how many degrees. Use it on any new pose.
+
+- On the board, arms and waist are held inside the limits. Legs are not moved, because the feet are on the deck: the knee turns instead, and the hips stay far enough up.
+- With a hand behind the back the elbow points out to the side. Elbows swing round over a few frames, so they cannot flip.
+- In a fall the limits work on the tumbling body and once more on what is drawn.
+- A held pose may pass a leg limit by 6 degrees, and a leg halfway between two poses by 20 for a moment. The tests allow no more.
+
+## A fall
+
+1. About 0.4 s with working muscles: stays up if it can, hands go out.
+2. Limp. The body tumbles within 0.7 m of the simulated skater, on the drawn road.
+3. The last 0.6 s: up through one knee, back onto the board.
+
+Before that, `wobble` shows as swaying hips and waving arms.
+
+## Changing it
+
+Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
+
+Cost, in Node on 2026-12-23: 48 skaters take about 0.8 ms a frame (0.44 before this body, 0.72 before the joint limits) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. Not yet measured on a phone.

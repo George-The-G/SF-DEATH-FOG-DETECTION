@@ -1,0 +1,281 @@
+/* The game as a part another page can hold: game.html (main.js) and the weather app's city view both start it from here. Importing this file starts nothing.
+     const app = await createGameApp({ renderer, canvas, root, base, quality, onExit, ... });
+     app.start({ modeId, routeId | route, seed, activity, goal, street }); modeId 'roam' is the open world: with activity, the id of one in world/activities.js, that begins at once, on `route` if given, and ends back in the street.
+     every frame: app.frame(now); then app.stop(), later app.dispose().
+   goal, for 'roam': the `place` of an activity to be guided to ('' for none; left out, the last one stays). street: this game was picked from the open world and ends back in it.
+   It never asks for frames itself. Whatever is passed in (renderer, F, data, world, buildings, meta, session) is used as it is and never freed here; what is left out is loaded or made.
+   Rendering reads the simulation and never writes it. */
+import * as THREE from 'three';
+import { loadParts } from './wire.js';
+import { createGame } from './core/game.js';
+import { makeSession } from './core/session.js';
+import { makeRoute } from './core/routes.js';
+import { createTicker, minuteAt } from './core/clock.js';
+import { createInputLog, cleanInput } from './core/inputlog.js';
+import { createRideLog, physicsId } from './core/ride.js';
+import { WHEELS, STEER } from './open/me.js';
+import { createFileSaver } from './ui/savefile.js';
+import { SLOW_EVERY, TICK_HZ } from './core/const.js';
+import { createLoopback } from './net/loopback.js';
+import { createCitySession } from './net/city.js';
+import { createStreet } from './open/street.js';
+import { spotRoute } from './modes/roam.js';
+import { busNumber } from './world/activities.js';
+import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the streets are wet from: real wetness for both districts
+import { createGateView } from './render/gates.js';
+import { createLead } from './open/lead.js';
+import { createLeadView } from './render/lead.js';
+import { createLeadHud, leadWords } from './ui/lead.js';
+import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
+
+const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
+const STRAY = 12; // in the open world nobody is called back to a run they left longer ago than this (s), until they ride onto it again
+const HILL_MODES = ['run', 'race', 'group']; // skated from top to bottom, so going again means a bus ride
+const optional = (p) => p.catch((e) => { console.warn('game:', e.message); return null; });
+
+/// options, all optional unless marked:
+///   canvas (needed without renderer), renderer, render(scene, camera): draws a frame in place of renderer.render
+///   scene, camera: draw into another page's scene through its camera. That page then owns sky, city, streets and size, and draws after frame()
+///   root: element for the menus and controls. base: URL of site/v3/. quality: 'low' | 'med' | 'high'. say(text): loading progress
+///   F (wire.js loadParts), data (loadWorld), world (createWorld), buildings (ArrayBuffer), meta: already loaded parts
+///   session: a running city with start({ mode, route }) -> game and pump(active) -> rate, like net/online.js. Without it each start makes its own
+///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic } (what game.html takes from its address). classic: the title is the list of modes, for tests
+export async function createGameApp(options) {
+  const undo = []; // frees everything made here, newest first
+  const dispose = () => { while (undo.length) undo.pop()(); };
+  try { return await build(options, undo, dispose); } catch (e) { dispose(); throw e; }
+}
+
+async function build({ renderer, canvas, render, root = document.body, scene: hostScene = null, camera: hostCamera = null, base = new URL('../', import.meta.url).href, quality = 'med', say = () => {}, F, data, world, buildings, meta, session: host = null, sky: outside = {}, onExit = null, notes = null, setup = {} }, undo, dispose) {
+  const win = window, doc = document, isTouch = matchMedia('(pointer: coarse)').matches, ownRenderer = !renderer;
+  const own = (part, free = 'dispose') => { undo.push(() => part[free]()); return part; };
+  const on = (target, type, f) => { target.addEventListener(type, f); undo.push(() => target.removeEventListener(type, f)); };
+  const getData = async (path, as) => { const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r[as](); };
+
+  // @sec: loading
+  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub });
+  say('Loading the streets');
+  const ownWorld = !world, realCity = F.from.city === 'real';
+  let night; [data, meta, buildings, night] = await Promise.all([
+    data || F.loadWorld({ base, district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
+    meta || optional(getData('data/meta.json', 'json')), buildings || (realCity && !hostScene ? optional(getData('data/buildings.bin', 'arrayBuffer')) : null),
+    !ownWorld || F.stubRoutes ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
+  ]);
+  if (ownWorld) world = F.createWorld(data);
+  const routes = (F.stubRoutes || data.routes).map(makeRoute);
+  routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
+  const weatherId = weatherIdOf(night);
+  if (night) world.setWet(wetOf(night));
+  say('Building the city');
+
+  // @sec: renderer and scene
+  if (ownRenderer) renderer = own(new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' }));
+  const scene = hostScene || new THREE.Scene(), camera = hostCamera || new THREE.PerspectiveCamera(60, 1, 0.3, 12000), size = new THREE.Vector2();
+  /* our own renderer fills the window; a renderer that was passed in is sized by its owner, and only the camera follows */
+  const resize = () => {
+    if (hostCamera) return;
+    if (ownRenderer) { renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1.25 : quality === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight, false); }
+    renderer.getSize(size); camera.aspect = size.x / Math.max(1, size.y); camera.updateProjectionMatrix();
+  };
+  resize(); if (ownRenderer) on(win, 'resize', resize);
+  const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
+  const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
+  const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality }));
+  const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: null }, quality, base }));
+  const roads = own(F.createRoads({ THREE, scene, graph: data.graph, world, quality, base }));
+  const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
+  const entities = own(F.createEntities({ THREE, scene, groundAt })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
+
+  // @sec: game state. phase: idle (not showing), title, play, pause, finish
+  const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
+  let city1 = null; // the running city of a single player in the open world
+  let game = null, tview = null, phase = 'idle', last = 0, alpha = 0, finishAt = 0, choice = null, readInput = () => input.read();
+  let pals = []; // the pack of the run that just ended
+  const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
+  if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
+  const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
+  const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
+  const hud = own(F.createHud({ doc, root }), 'destroy');
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, stance: () => street.me.stance, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
+  const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
+  const roaming = () => !!game && game.modeId === 'roam';
+  const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
+    roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), changed: () => rides.changed(), saveRide: () => saveRide(), mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+  input.setDeck(street.me.board.steer);
+  const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
+  const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
+  /* a body between two ticks */
+  const between = (s, a, prev, pose) => {
+    Object.assign(pose, s); const dx = s.x - prev.x, dz = s.z - prev.z; if (dx * dx + dz * dz > 25) return pose; // respawned: do not sweep across the map
+    for (const k of SMOOTH) if (typeof s[k] === 'number') pose[k] = prev[k] + (s[k] - prev[k]) * a;
+    for (const k of TURNS) {
+      if (typeof s[k] !== 'number' || typeof prev[k] !== 'number') continue;
+      let d = s[k] - prev[k]; if (k === 'h' || k === 'yaw') d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
+      if (Math.abs(d) < 0.6) pose[k] = prev[k] + d * a; // a bigger step is a restart, not motion
+    }
+    return pose;
+  };
+  const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
+  const tick = () => {
+    keepAll(); const i = cleanInput(readInput()); log.rec.push(i); rides.push(i); game.step(i);
+  };
+  const ticker = createTicker(tick);
+  /* multiplayer: setup.online is '1' (the relay that served the page) or ws://host:port/relay. Without an answer the game stays single player. */
+  let online = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
+  if (!host && setup.online) {
+    say('Joining the others'); const { join, relayUrl } = await import('./net/online.js');
+    online = await optional(join({ url: relayUrl(setup.online, location), F, data, world, weatherId, name: setup.name || '', onToast: (t) => hud.toast(t), onReset: () => { if (phase !== 'play' && phase !== 'pause') return; const was = phase; start(choice); if (was === 'pause') pause(); },
+      onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }));
+    if (online) own(online, 'leave');
+  }
+
+  /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
+  const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
+    const slick = game.parts.net.online ? WHEELS : me.wheels; if (s.stance !== me.stance || s.slick !== slick) { s.stance = me.stance; s.slick = slick; rides.changed(); } }; // with others everyone rides the same wheels, or their results could not be checked
+  /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
+  const saveRide = () => {
+    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });
+    return f.rides.length || notes ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
+  };
+  /* c.on = { body, kind }: the game before this one ended here, so ride on from it without a cut */
+  function start(c = {}) {
+    const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
+    const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
+    end(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street };
+    if (online) game = online.start({ mode: m, route });
+    else if (open || c.street) { // one city that carries on from game to game
+      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now() }); }
+      game = city1.start({ mode: m, route });
+    } else {
+      city1 = null;
+      const seed = (c.seed ?? setup.seed ?? Math.random() * 4294967296) >>> 0;
+      const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: setup.tod ?? 1290 });
+      const parts = { world, graph: data.graph, session, net: createLoopback() };
+      parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
+      parts.createBody = F.createBody; parts.createScore = F.createScore;
+      game = createGame({ parts, mode: m, route });
+    }
+    stand();
+    if (open || c.street) street.learn(game.parts.traffic);
+    if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
+    if (open && c.goal !== undefined) street.aim(c.goal);
+    menu.select(m.meta.id, route.id); menu.setQuit(choice.street ? 'Back to the street' : onExit ? 'Map' : 'Main menu');
+    menu.setAgain(againText(m.meta.id, route)); if (!c.on) { menu.endPassing(); pals.length = 0; }
+    runFog(open ? nearestRun(route.start) : route);
+    if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
+    log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
+    lead.set((open || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
+    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; }
+    keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
+    cam.reset(game.mode.body.s); input.reset(); resume();
+  }
+  const againText = (id, route) => (HILL_MODES.includes(id) ? `Take the ${busNumber(route)} back up` : 'Again');
+  const nearestRun = (q) => routes.reduce((a, r) => { const d = (r.start.x - q.x) ** 2 + (r.start.z - q.z) ** 2; return d < a.d ? { d, r } : a; }, { d: Infinity, r: routes[0] }).r;
+  const runFog = (route) => { if (fx.setRun) fx.setRun({ route, groundAt }); };
+  /* out of an activity: your own skater again, where it ended, on the street and facing downhill */
+  function toStreet(on = false) {
+    const s = game.mode.body.s, r = world.nearestRoad(s.x, s.z, 300); let { x, z, h } = s;
+    if (r) { x = r.x; z = r.z; const down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; h = Math.atan2(r.tz * down, r.tx * down); }
+    start({ modeId: 'roam', route: spotRoute(x, z, h), on: on ? {} : null });
+  }
+  /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
+  function rideOn() {
+    const { body, result, actors } = game.mode, was = choice, b = body.s, kind = body.kind || 'skater';
+    menu.showPassing(result || {}, () => start({ ...was }), againText(was.modeId, was.route)); pals = kind === 'skater' ? actors.slice(0, 8).map((p) => ({ ...p, left: 15 })) : [];
+    if (kind !== 'skater') { toStreet(true); return; } // out of the bus or the car, onto the board
+    start({ modeId: 'roam', route: spotRoute(b.x, b.z, b.speed > 1 ? Math.atan2(b.vz, b.vx) : b.h), on: { body: body.save(), kind } });
+  }
+  /* whoever you skated with rolls on down the street for a while */
+  function drawPals(dt, s) {
+    for (let i = pals.length - 1; i >= 0; i--) {
+      const p = pals[i], r = world.nearestRoad(p.x, p.z, 40); if ((p.left -= dt) < 0 || !r || (p.x - s.x) ** 2 + (p.z - s.z) ** 2 > 150 ** 2) { pals.splice(i, 1); continue; }
+      const f = Math.cos(p.h) * r.tx + Math.sin(p.h) * r.tz < 0 ? -1 : 1, v = p.speed = Math.max(4, p.speed - dt * 0.4), to = Math.atan2(r.tz * f, r.tx * f); p.h += Math.atan2(Math.sin(to - p.h), Math.cos(to - p.h)) * Math.min(1, dt * 3);
+      p.vx = Math.cos(p.h) * v; p.vz = Math.sin(p.h) * v; p.x += p.vx * dt; p.z += p.vz * dt; p.yaw = p.h; p.y = groundAt(p.x, p.z); p.air = p.slide = p.lean = p.pitch = p.spin = p.flip = 0; p.state = 0; drawOne(p);
+    }
+  }
+  /* all the way out: to the page that holds the game, or the title */
+  function leave() { if (roaming()) street.save(); if (onExit) { stop(); onExit(); } else title(); }
+  /* let go of the game that was on */
+  function end() { rides.end(); if (game) game.dispose(); if (tview) tview.dispose(); game = tview = null; }
+  function resume() { if (!game) return; phase = 'play'; menu.hide(); hud.show(true); input.show(true, game.mode.body.kind); audio.resume(); ticker.reset(); last = 0; }
+  function hold() { phase = 'pause'; input.show(false); input.reset(); audio.suspend(); }
+  function pause() { if (phase !== 'play') return; hold(); if (roaming()) street.pause(); else menu.showPause(); }
+  function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
+  function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
+  /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
+  function stop() { if (phase === 'idle') return; menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); last = 0; clear(); }
+  /* nothing of a finished game stays in a scene that is still drawn */
+  function clear() { entities.begin(); entities.end(0); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
+  undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
+  on(doc, 'visibilitychange', () => { if (doc.hidden) { if (roaming()) street.save(); pause(); } });
+
+  // @sec: frame
+  const vehicle = (p) => p.kind === 'bus' || p.kind === 'car';
+  const mark = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ef2ff, toneMapped: false })); mark.visible = false; scene.add(mark); // over the player in the pack view
+  const CREW = 14, m2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2; // the pack view keeps only skaters this near in the picture, so one straggler does not pull it far back
+  const drawOne = (p) => (vehicle(p) ? entities.vehicle(p) : entities.skater(p));
+  const orbit = { x: routes[0].start.x, z: routes[0].start.z, h: routes[0].start.h, speed: 0, air: 0, vx: 0, vz: 0, y: groundAt(routes[0].start.x, routes[0].start.z), state: 0 };
+  undo.push(() => { scene.remove(mark); mark.geometry.dispose(); mark.material.dispose(); });
+  /* the way down the run: the line, the corner signs and the words. s = the player, null for nothing. Reads the game, never changes it */
+  function guide(s, dt, t) {
+    const off = !s || !game || !!game.mode.ride || game.mode.done || (roaming() && !!street.goal), q = off ? null : lead.look(s, dt), c = q && roaming() && q.lost > STRAY ? null : q, v = c ? s.speed : 0;
+    leadView.update(c, lead.route && lead.route.color, v, dt, t); leadHud.show(phase === 'play' ? leadWords(c, v, !roaming()) : null); return c;
+  }
+  /// One frame: steps the game by the time since the last call and draws it. now in ms, as requestAnimationFrame gives it.
+  function frame(now) {
+    if (phase === 'idle') return;
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
+    const live = phase === 'play' || phase === 'finish', rate = online ? online.pump(live) : 1; // rate: a touch faster or slower to stay with the others
+    if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
+    draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
+  }
+  /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
+  function pump() {
+    const s = game.mode.body.s;
+    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); audio.event(e.type, e.a, e.b); street.event(e.type, e.a, e.b, roaming());
+      if (e.type === 'arrive') { runFog(nearestRun(s)); keepAll(); cam.reset(s); }
+      if (fx.event) fx.event(e.type, e.a, e.b, s); if (setup.events && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
+    if (game.mode.done && phase === 'play' && choice.street) { rideOn(); return; }
+    if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
+  }
+  /// Draws without stepping. dt in seconds moves the camera and effects, 0 holds them still.
+  function draw(dt = 0, t = performance.now() / 1000) {
+    if (phase === 'idle') return;
+    entities.begin(); let s = orbit, wet = 0, minute = 1290;
+    if (game) {
+      const g = game.mode; s = between(g.body.s, alpha, prev, pose); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
+      const a10 = Math.min(1, (((game.tick + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
+      focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y, s.air);
+      const riding = !!g.ride; if (riding) s.kind = 'bus'; else if (s.kind === 'skater') { s.color = street.me.color; s.deck = street.me.deck; } // aboard a bus the traffic view draws, not a skater
+      if (!riding && !(s.safeT > 0 && s.speed > 0.5 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
+      drawPals(dt, s); mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
+      const { npc, net } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
+      mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
+      net.peers(game.tick, peers); for (const p of peers) drawOne(p);
+      street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
+      tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
+      wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { if (input.frame) input.frame(s); hud.stance = s.stance || 1; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); }
+    } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
+    entities.end(dt);
+    if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));
+    sky.setTime(outside.epochMs ? outside.epochMs() : Date.UTC(2026, 9, 1, 7) + minute * 60000); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);
+    if (render) render(scene, camera); else if (fx.render) fx.render(); else if (sky.render) sky.render(renderer, scene, camera); else renderer.render(scene, camera);
+  }
+
+  return {
+    /// The last minutes ridden, without the raw thumb points: city/trail.js keeps a copy in case the page dies.
+    recent: () => { const f = rides.file({ made: new Date().toISOString() }); for (const q of f.rides) q.touches = []; return f.rides.length ? f : null; },
+    /// Say something to the player, in passing.
+    say: (text) => hud.toast(text),
+    start, title, pause, resume, stop, dispose, frame, draw, resize,
+    get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
+    from: F.from, renderer, camera, scene, world, routes, online, events: seen, log,
+    /// For scripted play: read(f) takes the controls from f(input) instead of the player, step(n) runs n ticks at once.
+    read(f) { readInput = () => f(input); },
+    step(n) { for (let k = 0; k < n && game; k++) tick(); alpha = 1; pump(); },
+  };
+}

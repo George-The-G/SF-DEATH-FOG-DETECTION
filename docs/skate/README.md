@@ -1,5 +1,7 @@
 # Skate mode ("Take control")
 
+**Removed 2026-12-23.** The flyover now shows the running city, and its Skate here button lands in the game (`site/v3/city/flyover.js`, docs/game/CONTRACTS.md section 12). `skater.js` is gone. `skate.js` keeps the ground, simulation, camera and controls, because `buses.js` uses them to drive a followed bus. The rest of this file describes how it was.
+
 A side feature of the 3-D viewer. It does not touch the wetness model, the fog, the sky or any data build.
 Feature list, ideas and suggestions live in [FEATURES.md](FEATURES.md), not in the main docs.
 

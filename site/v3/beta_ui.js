@@ -149,7 +149,7 @@ function loadSun() {
     const bufs = await Promise.all(idx.sun.files.map((f) => X.getBuf(X.base + f + LV.V)));
     let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
     if (o !== nF * ST) throw new Error(`sun files have ${o} bytes, expected ${nF * ST}`);
-    X.rib.setAlt(all, nF, 0, ST); X.rib2.setAlt(all, nF, LV.S1, ST);
+    X.rib.setAlt(all, nF, ST);
     sunArr = all; sunErr = false; syncColorUi(); return true;
   })().catch((e) => { console.warn('sunshine data', e); sunErr = true; sunP = null; S.color = 'slick'; syncColorUi(); return false; });
   syncColorUi();
@@ -165,7 +165,7 @@ function loadTs() {
     const bufs = await Promise.all(idx.tsurf.files.map((f) => X.getBuf(X.base + f + LV.V)));
     let o = 0; for (const b of bufs) { all.set(new Uint8Array(b), o); o += b.byteLength; }
     if (o !== nF * ST) throw new Error(`road temperature files have ${o} bytes, expected ${nF * ST}`);
-    X.rib.setAlt(all, nF, 0, ST, 'ts'); if (X.rib2) X.rib2.setAlt(all, nF, LV.S1, ST, 'ts');
+    X.rib.setAlt(all, nF, ST, 'ts');
     tsArr = all; tsErr = false; syncColorUi(); return true;
   })().catch((e) => { console.warn('road temperature data', e); tsErr = true; tsP = null; S.color = 'slick'; syncColorUi(); colorMode(X.curF, true); return false; });
   syncColorUi();
@@ -181,7 +181,7 @@ function colorMode(f, force) {
   if (!force && want === modeOn && wantTs === tsOn) return;
   modeOn = want; tsOn = wantTs;
   const mode = wantTs ? 2 : want ? 1 : 0;
-  X.rib.setMode(mode); if (X.rib2) X.rib2.setMode(mode);
+  X.rib.setMode(mode);
   legend(); syncColorUi();
 }
 function legend() {

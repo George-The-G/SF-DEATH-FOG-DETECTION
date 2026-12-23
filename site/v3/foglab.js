@@ -2,6 +2,7 @@
    Settings are saved in this browser only (localStorage 'foglab.v2'); Reset returns to the defaults in fog2.js DEFAULTS.
    The Advanced section holds technique, quality and speed-up switches, a cost measurement and "Copy settings" (JSON). */
 import { DEFAULTS } from './fog2.js';
+import { ICON_FOG } from './icons.js';
 
 export const KEY = 'foglab.v2';
 const PRESETS = {
@@ -91,7 +92,8 @@ export function mountFogLab({ fog, densEl, extraControls }) {
   #foglab .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}`;
   document.head.appendChild(css);
 
-  const btn = document.createElement('button'); btn.id = 'fogbtn'; btn.type = 'button'; btn.innerHTML = CLOUD;
+  const rail = document.getElementById('rail'); // the switches on the right (app.js); without it the button floats by itself
+  const btn = document.createElement('button'); btn.id = 'fogbtn'; btn.type = 'button'; btn.innerHTML = rail ? `${ICON_FOG}<span>Fog</span>` : CLOUD;
   btn.setAttribute('aria-label', 'Fog settings'); btn.title = 'Fog settings'; btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'foglab');
   const el = document.createElement('div'); el.id = 'foglab'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Fog settings');
   el.innerHTML = `<div class="hd"><b>Fog</b><button class="x" data-a="close" aria-label="Close">×</button></div>
@@ -101,7 +103,7 @@ export function mountFogLab({ fog, densEl, extraControls }) {
       <div class="row"><button data-a="bench" title="Times the fog drawing alone (a few seconds)">Measure cost</button><button data-a="copy">Copy settings</button></div>
     </details>
     <div class="row"><button data-a="reset">Reset to default</button></div>`;
-  document.body.appendChild(btn); document.body.appendChild(el);
+  if (rail) rail.prepend(btn); else document.body.appendChild(btn); document.body.appendChild(el);
   if (densEl && densEl.parentElement) { // the density slider lives at the top of this menu now (same element, same listener)
     const row = densEl.parentElement; row.querySelector('label').textContent = 'Fog density'; el.querySelector('.hd').after(row);
     const dv = document.createElement('span'); dv.className = 'v'; row.appendChild(dv);

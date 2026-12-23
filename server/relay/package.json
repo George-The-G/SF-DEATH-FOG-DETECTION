@@ -1,0 +1,10 @@
+{
+  "name": "deathfog-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer relay for Death Fog: The Game",
+  "type": "module",
+  "scripts": { "start": "node relay.mjs", "bots": "node bots.mjs" },
+  "engines": { "node": ">=18.17" },
+  "dependencies": { "ws": "8.23.4" }
+}

@@ -1,0 +1,413 @@
+/** Instanced people and vehicles. Immediate mode, once per frame:
+      ents.begin(); ents.skater(p); ents.vehicle(p); ... ents.end(dt);
+    skater(p): a body.s. y = ground height (true metres), h = direction of travel, yaw = which way the board and rider point.
+      The body itself is in rig.js (key poses, springs, feet on the board) and ragdoll.js (falls); this file places and draws it.
+      Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture,
+      stance (1 goofy, the default, or -1 regular), foot, low, style, light, sh, shV, brace, downT,
+      and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
+      Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
+    vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
+    Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
+import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
+import { SKATER_SCALE } from './scale.js';
+import { tameLimbs } from './human.js';
+import { J, JOINTS, createRig, stepRig, stanceOf } from './rig.js';
+import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
+import { STATE } from '../core/const.js';
+
+export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
+const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
+const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a, 0x9a3b2a];
+
+/* turns of the board over one flip trick (roll, yaw, pitch), indexed by s.trick */
+export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
+export const SPARKS = [0x4fc3ff, 0xffa62b, 0xd66bff]; // drift charge levels 1, 2, 3
+const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge colour, so a charging drift reads on a dark road
+/** The drift angle as drawn: the true one is widened so a small drift still reads from behind (25 degrees shows as about 45).
+    Drawing only; the sim's angle is untouched. */
+export function shownSlide(slide = 0, gain = 0.8) {
+  return slide + gain * 0.568 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
+}
+const BAIL_TIME = 100 / 60; // seconds on the ground, TUNE.bailTicks in sim/rider.js
+const ease01 = (t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
+
+/** Which named pose a skater state shows. 'push' and 'tuck' are inferred when the caller does not say. */
+export function poseName(p, prevSpeed) {
+  switch (p.state) {
+    case STATE.AIR: return 'air';
+    case STATE.SLIDE: return 'slide';
+    case STATE.MANUAL: return 'manual';
+    case STATE.BAIL: return 'bail';
+    case STATE.BLOCKING: return 'block';
+    case STATE.STOPPED: return gestureOf(p) ? 'block' : 'stopped';
+    default:
+      if (Math.abs(p.slide || 0) > 0.7) return 'slide';
+      if (p.pose) return p.pose;
+      if (p.kick != null) return p.kick > 0 ? 'push' : p.tuck > 0.5 ? 'tuck' : 'ride';
+      if (p.speed > 11) return 'tuck';
+      if (p.speed < 6 && prevSpeed != null && p.speed > prevSpeed + 0.003) return 'push';
+      return 'ride';
+  }
+}
+
+/* soft round texture for shadows and headlight pools, built without a canvas */
+function dotTexture(THREE) {
+  const n = 32, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) / (n / 2), a = Math.max(0, 1 - r * r);
+    data.set([255, 255, 255, Math.round(255 * a)], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); t.needsUpdate = true; t.magFilter = t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxVehicles = 400 }) {
+  const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
+  const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
+  const meshes = [], owned = [], tmpC = new THREE.Color();
+  const lit = (opts = {}) => { // Lambert that keeps some of its own colour at night
+    const m = new THREE.MeshLambertMaterial(opts);
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.32;'); };
+    owned.push(m); return m;
+  };
+  const inst = (geo, mat, cap) => {
+    const m = new THREE.InstancedMesh(geo, mat, cap);
+    for (let i = 0; i < cap; i++) m.setColorAt(i, tmpC.setHex(0xffffff));
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.userData = { cap, n: 0 };
+    group.add(m); meshes.push(m); return m;
+  };
+  const own = (x) => { owned.push(x); return x; };
+
+  /* ------------------------------------------------------------------ people */
+  const cube = own(new THREE.BoxGeometry(1, 1, 1));
+  const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
+  const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
+  const wheelG = own(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateX(Math.PI / 2));
+  /* a box with its corners rounded off, narrower at the bottom by `taper` */
+  const soft = (round, taper = 0) => {
+    const g = own(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2)), at = g.attributes.position, nor = g.attributes.normal, p = new THREE.Vector3(), o = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i); o.copy(p).normalize().multiplyScalar(0.62); p.lerp(o, round);
+      const w = 1 - taper * (0.5 - p.y); at.setXYZ(i, p.x * w, p.y, p.z * w); o.copy(p).normalize(); nor.setXYZ(i, o.x, o.y, o.z);
+    }
+    return g;
+  };
+  /* a limb: round, thicker at the lower end of its own axis (where the bone starts), with closed ends */
+  const limbG = own(new THREE.LatheGeometry([[0, -0.53], [0.3, -0.51], [0.5, -0.4], [0.46, 0], [0.36, 0.42], [0.22, 0.51], [0, 0.53]].map(([x, y]) => new THREE.Vector2(x, y)), 7));
+  const chestG = soft(0.5, 0.22), hipG = soft(0.5), shoeG = soft(0.35);
+  const skin = lit(), cloth = lit();
+  const S = maxSkaters;
+  const P = {
+    deck: inst(cube, cloth, S), grip: inst(cube, cloth, S), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
+    shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S),
+    hands: inst(shoeG, skin, S * 2), head: inst(ball, skin, S), hat: inst(shell, cloth, S), finger: inst(cube, skin, S),
+  };
+
+  /* ------------------------------------------------------------------ vehicles */
+  const kit = buildVehicleKit(THREE);
+  const paintMat = lit({ vertexColors: true }), trimMat = lit({ vertexColors: true });
+  const glow = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
+  const V = kit.kinds.map((k) => ({
+    k, paint: inst(k.paint, paintMat, maxVehicles), trim: inst(k.trim, trimMat, maxVehicles),
+    head: inst(k.head, glow, maxVehicles), tail: inst(k.tail, glow, maxVehicles),
+    lidar: k.lidar ? inst(k.lidar, trimMat, maxVehicles) : null,
+  }));
+  const dot = own(dotTexture(THREE));
+  const flat = own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const shadowMat = own(new THREE.MeshBasicMaterial({ map: dot, color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const beamMat = own(new THREE.MeshBasicMaterial({ map: dot, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+  const shadows = inst(flat, shadowMat, maxSkaters + maxVehicles * 4);
+  const beams = inst(flat, beamMat, maxVehicles);
+
+  /* ------------------------------------------------------------------ drift effects: a fixed pool of puffs and sparks */
+  const smokeMat = own(new THREE.MeshBasicMaterial({ color: 0xc3ccd9, transparent: true, opacity: 0.17, depthWrite: false }));
+  const puff = own(new THREE.SphereGeometry(0.5, 7, 5)); // few triangles: there are a lot of these
+  const PUFFS = 320;
+  const fx = { smoke: inst(puff, smokeMat, PUFFS), spark: inst(cube, glow, PUFFS) };
+
+  /* skid marks: a ring of flat quads that stay on the road until newer ones replace them; one draw call */
+  const SKIDS = 1600, skidPos = new THREE.BufferAttribute(new Float32Array(SKIDS * 18), 3), skidCol = new THREE.BufferAttribute(new Float32Array(SKIDS * 18), 3);
+  const skidGeo = own(new THREE.BufferGeometry());
+  skidPos.setUsage(THREE.DynamicDrawUsage); skidCol.setUsage(THREE.DynamicDrawUsage);
+  skidGeo.setAttribute('position', skidPos); skidGeo.setAttribute('color', skidCol); skidGeo.setDrawRange(0, 0);
+  const skidMat = own(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const skids = new THREE.Mesh(skidGeo, skidMat); skids.name = 'skids'; skids.frustumCulled = false; skids.renderOrder = 1; group.add(skids);
+  const tracks = new Map(); // body -> where its two marking wheels were last
+  let skidNext = 0, skidUsed = 0, skidNew = 0;
+  function quad(ax, ay, az, bx, by, bz, half, hex) {
+    let dx = bx - ax, dz = bz - az; const len = Math.hypot(dx, dz) || 1; const nx = (-dz / len) * half, nz = (dx / len) * half;
+    const o = skidNext * 18, v6 = [ax + nx, ay, az + nz, ax - nx, ay, az - nz, bx + nx, by, bz + nz, bx + nx, by, bz + nz, ax - nx, ay, az - nz, bx - nx, by, bz - nz];
+    skidPos.array.set(v6, o); tmpC.setHex(hex);
+    for (let i = 0; i < 18; i += 3) { skidCol.array[o + i] = tmpC.r; skidCol.array[o + i + 1] = tmpC.g; skidCol.array[o + i + 2] = tmpC.b; }
+    skidNext = (skidNext + 1) % SKIDS; skidUsed = Math.min(SKIDS, skidUsed + 1); skidNew = Math.min(SKIDS, skidNew + 1);
+  }
+  /* wheels: [along, across] offsets from the body centre, along the way it points */
+  function mark(key, p, yaw, wheels, half) {
+    // only a real slide marks the road: the sim can carry a small angle while rolling or pulling away
+    if ((p.state != null && p.state !== STATE.SLIDE) || Math.abs(p.slide || 0) < 0.25 || (p.speed || 0) < 3 || (p.air || 0) > 0.05) return;
+    let t = tracks.get(key);
+    const c = Math.cos(yaw), sn = Math.sin(yaw), fresh = !t || frame - t.frame > 2;
+    if (!t) { t = { at: [0, 0, 0, 0, 0, 0], frame }; tracks.set(key, t); }
+    t.frame = frame;
+    const hex = p.chargeLvl ? SKID_HOT[Math.min(3, p.chargeLvl) - 1] : 0x020205;
+    for (let w = 0; w < 2; w++) {
+      const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
+      // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
+      // body's own height is another deck of a split street or bridge
+      const g = groundAt ? groundAt(x, z) : p.y, y = drawY(Math.abs(g - p.y) < 2.5 ? g : p.y) + 0.06;
+      const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]);
+      if (!fresh && gap < 0.25) continue;                       // wait until there is something to draw
+      if (!fresh && gap < 4) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
+      t.at[i] = x; t.at[i + 1] = y; t.at[i + 2] = z;
+    }
+  }
+  const BOARD_WHEELS = [[0.3, 0], [-0.3, 0]], carWheels = V.map((v) => [[-v.k.len * 0.38, v.k.width * 0.55], [-v.k.len * 0.38, -v.k.width * 0.55]]);
+  const TYRES = { rate: 1, size: 1, life: 0.75 }, WHEELS = { rate: 0.22, size: 0.45, life: 0.4 }; // smoke off a car or bus, and the little a skateboard's wheels raise (George, 2026-12-23)
+  const pool = Array.from({ length: PUFFS }, () => ({ t: 1, life: 0, size: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hex: 0, spark: false }));
+  let next = 0, seq = 0;
+  const jitter = () => { const x = Math.sin(++seq * 91.17) * 43758.5453; return x - Math.floor(x) - 0.5; }; // cheap scatter, drawing only
+  function emit(x, y, z, vx, vy, vz, life, spark, hex, size = 1) {
+    const o = pool[next]; next = (next + 1) % PUFFS;
+    o.t = 0; o.life = life; o.x = x; o.y = y; o.z = z; o.vx = vx; o.vy = vy; o.vz = vz; o.spark = spark; o.hex = hex; o.size = size;
+  }
+  /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels; smoke = TYRES or WHEELS */
+  function drift(p, tail, width, smoke) {
+    const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
+    if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
+    const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.12;
+    const at = (side, hex, spark, life, up) => {
+      const x = p.x - c * tail - sn * side, z = p.z - sn * tail + c * side;
+      emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
+    };
+    const rate = dtLast * 60;
+    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, smoke.life, 0.9);
+    if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
+    if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
+  }
+  function drawFx() {
+    for (const o of pool) {
+      if (o.t >= o.life) continue;
+      o.t += dtLast; if (o.t >= o.life) continue;
+      o.x += o.vx * dtLast; o.y += o.vy * dtLast; o.z += o.vz * dtLast;
+      if (o.spark) o.vy -= 9 * dtLast;
+      const u01 = o.t / o.life, size = o.spark ? 0.16 * (1 - u01) + 0.03 : o.size * (0.35 + 1.3 * u01) * (u01 > 0.7 ? (1 - u01) / 0.3 : 1); // swells, then thins out
+      local.compose(pos.set(o.x, o.y, o.z), q.identity(), scl.setScalar(size));
+      push(o.spark ? fx.spark : fx.smoke, null, local, o.hex);
+    }
+  }
+
+  /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
+  const v = () => new THREE.Vector3();
+  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), leanM = new THREE.Matrix4(), turnM = new THREE.Matrix4();
+  const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
+  const a = v(), b = v(), c = v(), X = v(), Y = v(), Z = v(), basis = new THREE.Matrix4();
+
+  const push = (mesh, parent, matrix, hex) => {
+    const i = mesh.userData.n; if (i >= mesh.userData.cap) return;
+    mesh.userData.n = i + 1;
+    if (parent) m.multiplyMatrices(parent, matrix); else m.copy(matrix);
+    mesh.setMatrixAt(i, m); mesh.setColorAt(i, tmpC.setHex(hex));
+  };
+  const local = new THREE.Matrix4();
+  const box = (mesh, parent, x, y, z, sx, sy, sz, hex, rx = 0, ry = 0, rz = 0) => {
+    local.compose(pos.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), scl.set(sx, sy, sz));
+    push(mesh, parent, local, hex);
+  };
+  /* a box or limb from one point to another. `side` (optional) says which way its own z axis faces */
+  const bone = (mesh, from, to, w, d, hex, side = null, grow = 0.04) => {
+    Y.subVectors(to, from); const len = Y.length() || 1e-4; Y.multiplyScalar(1 / len);
+    if (side) Z.copy(side); else Z.set(Math.abs(Y.x) < 0.9 ? 1 : 0, 0, Math.abs(Y.x) < 0.9 ? 0 : 1);
+    X.crossVectors(Y, Z); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
+    basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
+    local.compose(pos.addVectors(from, to).multiplyScalar(0.5), q, scl.set(w, len + grow, d));
+    push(mesh, null, local, hex);
+  };
+
+  let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nV = 0;
+  const memory = new Map(); // id -> { rig, board, joints (world), fall, seen }
+  const world = new Float32Array(JOINTS * 3), sim = { x: 0, z: 0, vx: 0, vz: 0 }, simV = { x: 0, y: 0, z: 0 };
+  const roadAt = (p) => (x, z) => { const g = groundAt ? groundAt(x, z) : p.y; return drawY(Math.abs(g - p.y) < 2.5 ? g : p.y); };
+  const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
+
+  /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
+  function boardGoal(p, name, out, down, lead) {
+    out.fill(0); out[5] = 0.1;
+    if (name === 'manual') { out[1] = (0.28 - (p.bal || 0) * 0.12) * lead; out[5] = 0.18; } else if (name === 'air') { out[5] = 0.12; if (p.popped !== false && !p.trick) out[1] = lead * Math.max(-0.12, Math.min(0.5, ((p.vAir || 0) - (p.gvy || 0)) * 0.13)); } // nose up off the pop, level at the top
+    else if (name === 'bail') { const k = down < 0 ? 1 : down; out[4] = 1.5 * k; out[6] = 0.6 * k; out[2] = 1.1 * k; } // it rolls on without you, and is back by the time you are up
+    else if (name === 'block' && p.aim != null) { const facing = p.yaw ?? p.h; out[0] = Math.atan2(Math.sin(p.aim - facing), Math.cos(p.aim - facing)); }
+    const turns = p.trick ? FLIPS[p.trick] : null;
+    if (turns) { const k = 2 * Math.PI * (p.flip || 0) * lead; out[3] = turns[0] * k; out[2] += turns[1] * k; out[1] += turns[2] * k; }
+    return out;
+  }
+  const goal = new Float32Array(7);
+
+  function skater(p) {
+    if (nS >= maxSkaters) return;
+    const id = p.id ?? `#${nS}`; nS++;
+    let mem = memory.get(id);
+    let name = poseName(p, mem ? mem.speed : null);
+    const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
+    // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
+    let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
+    if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
+    if (jumped) { mem.fall = null; mem.rig.fresh = true; }
+    const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
+    mem.rig.up = bailing && left < FALL.up + 0.15;
+    boardGoal(p, name, goal, bailing ? Math.min(1, Math.max(0, left / FALL.up)) : 0, lead);
+    const k = 1 - Math.exp(-dtLast * (bailing ? 7 : 11)), s = mem.board;
+    if (s[1] > Math.PI || s[1] < -Math.PI) s[1] = 0; if (Math.abs(s[2]) > Math.PI) s[2] = 0; // left over from a flip
+    for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
+    mem.rig.pitch = p.trick ? 0 : s[1];
+    const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
+    stepRig(mem.rig, p, name, dtLast, drawn);
+
+    const n = typeof p.id === 'number' ? p.id : nS - 1;
+    const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
+    const gy = drawY(p.y, 0), yy = drawY(p.y, p.air || 0);
+    // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
+    const facing = (p.yaw ?? p.h) + drawnExtra;
+    const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
+    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
+    // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board, about the direction of travel
+    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
+    dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
+    body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
+
+    // board: the feet are placed on it, so it takes no part in the hang
+    local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
+    board.multiplyMatrices(root, local);
+    box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, p.deck ?? 0xefe6cf);
+    box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
+    for (const sx of [-1, 1]) {
+      box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, p.deck ?? 0xefe6cf, 0, 0, sx * 0.35);
+      for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
+    }
+
+    // joints to the scene. Feet stay with the board, the body above them leans, and nothing goes through the road
+    const j = mem.rig.j;
+    for (let i = 0; i < JOINTS; i++) {
+      a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
+      a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
+    }
+    if (bailing && !mem.fall && !jumped) {
+      const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
+      mem.fall = startFall(mem.joints, simV, SKATER_SCALE, n, stanceOf(p));
+    }
+    if (mem.fall) {
+      const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
+      if (bailing) stepFall(f, sim, world, roadAt(p), dtLast); else f.left += dtLast;
+      const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
+      if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, SKATER_SCALE, 3); } else world.set(f.at);
+      if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's
+      if (!bailing && mix >= 1) mem.fall = null;
+    }
+    mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
+    figure(world, mem, p, name, facing, hoodie, pants);
+
+    const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
+    q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
+    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
+    push(shadows, null, local, 0xffffff);
+    drift(p, 0.3, 0.26, WHEELS);
+    mark(id, p, facing, BOARD_WHEELS, 0.07);
+  }
+
+  /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
+  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v();
+  function figure(w, mem, p, name, facing, hoodie, pants) {
+    const K = SKATER_SCALE; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const L = (from, to, w0, hex) => bone(P.limbs, at[from], at[to], w0 * K, w0 * K, hex);
+    for (const [hip, knee, ank, toe] of LEGS) {
+      L(hip, knee, 0.185, pants); L(knee, ank, 0.145, pants);
+      a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
+      Z.copy(up); bone(P.shoes, b, c, 0.105 * K, 0.095 * K, 0xf2f2f2, up);
+    }
+    // the back: across the shoulders, and up from the hips
+    out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize();
+    a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(P.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out);
+    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(spine, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(spine, 0.16 * K); bone(P.hips, a, b, 0.235 * K, 0.35 * K, pants, c);
+    L(J.SHN, J.ELBN, 0.135, hoodie); L(J.ELBN, J.HANDN, 0.115, hoodie); L(J.SHT, J.ELBT, 0.135, hoodie); L(J.ELBT, J.HANDT, 0.115, hoodie);
+
+    // the raised hand of the blocking gesture is the front one
+    const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
+    fwd.crossVectors(spine, out).multiplyScalar(stanceOf(p)).normalize(); // out of the chest
+    for (const [elb, hand] of ARMS) {
+      Y.subVectors(at[hand], at[elb]).normalize(); a.copy(at[hand]).addScaledVector(Y, 0.02 * K);
+      if (hand === front && gesture) { b.copy(a); b.y += 0.17 * K; a.y -= 0.02 * K; bone(P.hands, a, gesture === 'palm' ? b : c.copy(a).addScaledVector(up, 0.1 * K), 0.05 * K, 0.13 * K, 0xe2a77a, out, 0); if (gesture === 'finger') { a.y += 0.08 * K; b.y += 0.05 * K; bone(P.finger, a, b, 0.035 * K, 0.035 * K, 0xe2a77a, out, 0); } } else { b.copy(a).addScaledVector(Y, 0.1 * K); a.addScaledVector(Y, -0.03 * K); bone(P.hands, a, b, 0.07 * K, 0.095 * K, 0xe2a77a, out, 0); }
+    }
+    // head: the eyes on the road, or wherever the fall leaves them
+    const limp = mem.fall ? Math.max(0, 1 - (mem.fall.left || 0) * 3) : 0, face = facing + mem.rig.face; look.set(Math.cos(face), -0.12, Math.sin(face)); if (limp) look.lerp(fwd, limp).normalize();
+    Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
+    basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
+    a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(P.head, null, local, 0xe2a77a);
+    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(P.hat, null, local, 0x1d2b52);
+    bone(P.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, 0xe2a77a);
+  }
+  function vehicle(p) {
+    const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
+    const kind = V[wanted] ? wanted : KIND.CAR, set = V[kind], k = set.k;
+    if (set.paint.userData.n >= maxVehicles) return;
+    const id = typeof p.id === 'number' ? Math.abs(p.id | 0) : nV; nV++;
+    let pitch = p.pitch != null ? drawnPitch(p.pitch) : 0;
+    if (p.pitch == null && groundAt) {
+      const cx = Math.cos(p.h) * k.len * 0.4, cz = Math.sin(p.h) * k.len * 0.4;
+      pitch = Math.atan2(drawY(groundAt(p.x + cx, p.z + cz)) - drawY(groundAt(p.x - cx, p.z - cz)), k.len * 0.8);
+      // groundAt has no height hint, so where streets cross on two levels it can answer for the other one: no street is this steep
+      pitch = Math.max(-0.5, Math.min(0.5, pitch));
+    }
+    const facing = (p.yaw ?? p.h) + shownSlide(p.slide || 0, 0.35) - (p.slide || 0);
+    q.setFromEuler(e.set(p.lean || 0, -facing, pitch, 'YZX'));
+    root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
+    const paint = p.color ?? (kind === KIND.WAYMO ? WHITE : kind === KIND.BUS ? BUS_SILVER : kind === KIND.VAN ? VAN_COLORS[id % VAN_COLORS.length] : CAR_COLORS[id % CAR_COLORS.length]);
+    const stop = p.braking || p.held;
+    push(set.paint, null, root, paint); push(set.trim, null, root, 0xffffff);
+    push(set.head, null, root, 0xfff1c9); push(set.tail, null, root, stop ? 0xff2a1f : 0x5a1210);
+    if (set.lidar) {
+      local.makeTranslation(k.lidarX, 0, 0).multiply(turnM.makeRotationY(clock * 9 + id));
+      push(set.lidar, root, local, 0xffffff);
+    }
+    local.compose(pos.set(0, 0.05, 0), q.identity(), scl.set(k.len * 1.25, 1, k.width * 1.4));
+    push(shadows, root, local, 0xffffff);
+    local.compose(pos.set(k.len / 2 + 3.4, 0.08, 0), q.identity(), scl.set(7, 1, k.width * 1.7));
+    push(beams, root, local, 0x8a7a52);
+    drift(p, k.len * 0.4, k.width, TYRES);
+    if (p.slide) mark(`v${p.id ?? nV}`, p, facing, carWheels[kind], 0.16);
+  }
+
+  return {
+    group,
+    stats: () => ({ skaters: nS, vehicles: nV, drawCalls: meshes.filter((x) => x.count > 0).length }),
+    begin() { nS = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
+    skater, vehicle,
+    end(dt = 1 / 60) {
+      dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
+      drawFx();
+      if (skidNew) { // send only what was written, unless the ring wrapped
+        const first = (skidNext - skidNew + SKIDS) % SKIDS;
+        for (const at of [skidPos, skidCol]) {
+          at.clearUpdateRanges();
+          if (first + skidNew <= SKIDS) at.addUpdateRange(first * 18, skidNew * 18);
+          at.needsUpdate = true;
+        }
+        skidGeo.setDrawRange(0, skidUsed * 6); skidNew = 0;
+      }
+      for (const x of meshes) {
+        x.count = x.userData.n; x.visible = x.count > 0;
+        for (const at of [x.instanceMatrix, x.instanceColor]) { // send only the used part of each buffer
+          at.clearUpdateRanges(); at.addUpdateRange(0, x.count * at.itemSize); at.needsUpdate = x.count > 0;
+        }
+      }
+      if (frame % 120 === 0) {
+        for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
+        for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
+      }
+    },
+    dispose() {
+      scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
+    },
+  };
+}
