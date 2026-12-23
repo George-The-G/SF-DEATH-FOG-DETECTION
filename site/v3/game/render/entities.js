@@ -1,21 +1,22 @@
 /** Instanced people and vehicles. Immediate mode, once per frame:
       ents.begin(); ents.skater(p); ents.vehicle(p); ... ents.end(dt);
     skater(p): a body.s. y = ground height (true metres), h = direction of travel, yaw = which way the board and rider point.
+      The body itself is in rig.js (key poses, springs, feet on the board) and ragdoll.js (falls); this file places and draws it.
       Optional fields from the sim: trick + flip (progress 0..1), grab, kick (push stroke 0..1), tuck, crouch, bal, wobble, gesture,
+      stance (1 goofy, the default, or -1 regular), foot, low, style, light, sh, shV, brace, downT,
       and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
-import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, SKATER_SCALE, KIND, drawY, drawnPitch } from './models.js';
+import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
+import { SKATER_SCALE } from './scale.js';
+import { J, JOINTS, createRig, stepRig, stanceOf } from './rig.js';
+import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
 
 export const HOODIES = [0xff7a2f, 0x35c7b8, 0xe0527a, 0x8d6cf0, 0xf2c531, 0x55b347, 0x4a8fe8, 0xd8453a];
 const PANTS = [0x2f5fb8, 0x3a3f4b, 0x6b5a45, 0x24303f];
 const WHITE = 0xf0f2f5, BUS_SILVER = 0xc9ced6, VAN_COLORS = [0xd9dde2, 0x2c4a7a, 0x9a3b2a];
-
-/* pose vector slots */
-const HIP = 0, CHEST = 3, YAW = 6, FOOTF = 7, FOOTB = 10, HANDF = 13, HANDB = 16, BPITCH = 19, BYAW = 20, BROLL = 21,
-  BX = 22, BY = 23, BZ = 24, TURN = 25, N = 26;
 
 /* turns of the board over one flip trick (roll, yaw, pitch), indexed by s.trick */
 export const FLIPS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0.5, 0], [1, 1, 0], [0, 0, 1]];
@@ -26,9 +27,9 @@ const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge
 export function shownSlide(slide = 0, gain = 0.8) {
   return slide + gain * 0.568 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
 }
+const BAIL_TIME = 100 / 60; // seconds on the ground, TUNE.bailTicks in sim/rider.js
+const ease01 = (t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
-
-const set3 = (q, i, x, y, z) => { q[i] = x; q[i + 1] = y; q[i + 2] = z; };
 
 /** Which named pose a skater state shows. 'push' and 'tuck' are inferred when the caller does not say. */
 export function poseName(p, prevSpeed) {
@@ -49,92 +50,6 @@ export function poseName(p, prevSpeed) {
   }
 }
 
-/** The powerslide, deeper as the drift angle grows: hips down and back, body hung away from the direction of travel,
-    the uphill hand brushing the road and the other arm reaching down the hill. low 0 is the stand-up slide: tall, leaning
-    back on the wheels, both arms out. */
-export function slidePose(q, slide, low = 1) {
-  const tall = 1 - low, a = Math.min(1, 0.2 + Math.abs(slide) / 1.4), yaw = 1.25 - 0.45 * a;
-  const lx = -Math.cos(slide), lz = Math.sin(slide);        // uphill (against travel), in the board's frame
-  const ux = Math.sin(yaw), uz = -Math.cos(yaw), fx = Math.cos(yaw), fz = Math.sin(yaw); // shoulders and chest of the stance
-  q[YAW] = yaw;
-  set3(q, HIP, lx * (0.14 + 0.1 * tall) * a, 0.72 - 0.32 * a + tall * (0.06 + 0.2 * a), lz * (0.14 + 0.1 * tall) * a);
-  set3(q, CHEST, lx * (0.36 - 0.12 * tall) * a, 0.44 - 0.16 * a + 0.12 * a * tall, lz * (0.36 - 0.12 * tall) * a + 0.05);
-  set3(q, FOOTF, 0.31, 0.19, 0); set3(q, FOOTB, -0.31, 0.19, 0);
-  // hand targets are given in the board's frame, then turned into (along shoulders, up, forward) from the chest
-  const hand = (slot, x, y, z) => { const dx = x - q[CHEST] - q[HIP], dz = z - q[CHEST + 2] - q[HIP + 2]; set3(q, slot, dx * ux + dz * uz, y - q[CHEST + 1] - q[HIP + 1], dx * fx + dz * fz); };
-  const trailing = lx * ux + lz * uz >= 0 ? HANDF : HANDB, leading = trailing === HANDF ? HANDB : HANDF; // which hand is on the uphill side
-  hand(trailing, lx * (0.5 + 0.12 * a + 0.1 * tall), 0.8 - 0.66 * a + tall * (0.3 + 0.5 * a), lz * (0.5 + 0.12 * a + 0.1 * tall) + 0.2);
-  hand(leading, -lx * 0.55, 1.05 - 0.1 * a, -lz * 0.55 + 0.2);
-  return q;
-}
-
-/** 0 standing up .. 1 hand on the road: a drift held for a while sinks low, a check or a thrown slide stays tall. */
-export const lowness = (p) => (p.holdT == null ? 1 : p.thrown > 4.5 || p.peak > 1.05 || p.turned ? 0 : Math.max(0, Math.min(1, (p.holdT - 20) / 45)));
-
-/** Fill q with the target pose. Coordinates are model metres: +X travel, +Y up, +Z right. */
-export function poseTarget(q, name, p, phase) {
-  q.fill(0);
-  set3(q, HIP, 0, 0.86, 0); set3(q, CHEST, 0, 0.48, 0.07); q[YAW] = 1.25;
-  set3(q, FOOTF, 0.25, 0.19, 0); set3(q, FOOTB, -0.24, 0.19, 0);
-  set3(q, HANDF, 0.3, -0.34, 0.1); set3(q, HANDB, -0.3, -0.34, 0.1);
-  q[BY] = 0.1;
-  if (name === 'push') {
-    const t = p.kick != null ? Math.min(0.999, p.kick) : phase - Math.floor(phase), planted = t < 0.6, k = planted ? t / 0.6 : 1 - (t - 0.6) / 0.4; // 0 = foot ahead, 1 = foot behind
-    if (p.foot < 0) { // with the front foot, on the other side of the board
-      q[YAW] = -0.25; set3(q, HIP, -0.06, 0.83, -0.03); set3(q, CHEST, 0.14, 0.46, 0); set3(q, FOOTB, -0.1, 0.19, 0.02); set3(q, FOOTF, 0.25 - 0.7 * k, planted ? 0.07 : 0.24, -0.22);
-      set3(q, HANDF, 0.25 - 0.5 * k, -0.42, -0.05); set3(q, HANDB, -0.25 + 0.5 * k, -0.42, 0.05); return q;
-    }
-    q[YAW] = 0.3; set3(q, HIP, 0.08, 0.83, 0.03); set3(q, CHEST, 0.12, 0.46, 0);
-    set3(q, FOOTF, 0.14, 0.19, -0.02); set3(q, FOOTB, 0.2 - 0.7 * k, planted ? 0.07 : 0.24, 0.22);
-    set3(q, HANDF, -0.25 + 0.5 * k, -0.42, -0.05); set3(q, HANDB, 0.25 - 0.5 * k, -0.42, 0.05);
-  } else if (name === 'tuck') {
-    q[YAW] = 0.7; set3(q, HIP, -0.12, 0.47, -0.08); set3(q, CHEST, 0.42, 0.13, 0.12); // thighs folded, back flat, hands behind: a different outline from riding, also seen from behind
-    set3(q, HANDF, -0.42, -0.06, -0.12); set3(q, HANDB, -0.5, -0.02, 0.02);
-  } else if (name === 'air') {
-    set3(q, HIP, 0, 0.72, -0.06); set3(q, CHEST, 0.05, 0.45, 0.17);
-    set3(q, FOOTF, 0.25, 0.24, 0); set3(q, FOOTB, -0.24, 0.24, 0);
-    set3(q, HANDF, 0.5, 0.04, 0.1); set3(q, HANDB, -0.5, 0.02, 0.1); q[BY] = 0.15;
-    if (p.grab === 11) set3(q, HANDB, 0.42, -0.9, -0.2);       // melon: back hand, heel edge, front
-    else if (p.grab === 12) set3(q, HANDF, 0.36, -0.92, 0.02);  // nose
-    else if (p.grab === 13) set3(q, HANDB, -0.36, -0.92, 0.02); // tail
-    else if (p.grab) set3(q, HANDF, 0.02, -0.92, 0.12);        // indy
-  } else if (name === 'slide') {
-    if (p.yaw == null) { // no sim fields: a fixed powerslide
-      q[TURN] = -1.35; set3(q, HIP, 0, 0.6, -0.08); set3(q, CHEST, 0, 0.4, 0.26);
-      set3(q, FOOTF, 0.3, 0.19, 0); set3(q, FOOTB, -0.3, 0.19, 0);
-      set3(q, HANDF, 0.4, -0.2, 0.2); set3(q, HANDB, -0.15, -0.55, 0.3);
-    } else { const ang = p.slide == null ? -1.1 : p.fakie ? p.slide + Math.PI : p.slide; slidePose(q, p.slide == null ? ang : ang + shownSlide(p.slide) - p.slide, lowness(p)); }
-  } else if (name === 'manual') {
-    q[BPITCH] = 0.28; q[BY] = 0.18; set3(q, HIP, -0.14, 0.86, 0);
-    set3(q, FOOTF, 0.24, 0.34, 0); set3(q, FOOTB, -0.24, 0.2, 0);
-    set3(q, HANDF, 0.52, -0.08, 0.1); set3(q, HANDB, -0.52, -0.08, 0.1);
-  } else if (name === 'bail') {
-    q[YAW] = 0.2; set3(q, HIP, 0, 0.18, 0); set3(q, CHEST, 0.52, 0.06, 0.08);
-    set3(q, FOOTF, -0.75, 0.09, -0.28); set3(q, FOOTB, -0.6, 0.09, 0.34);
-    set3(q, HANDF, 0.42, -0.1, -0.3); set3(q, HANDB, 0.2, -0.1, 0.45);
-    q[BX] = 1.35; q[BZ] = 0.7; q[BYAW] = 1.0;
-  } else if (name === 'stopped') {
-    q[YAW] = 0.6; set3(q, HIP, 0, 0.92, 0.04); set3(q, CHEST, 0, 0.5, 0.02);
-    set3(q, FOOTF, 0.18, 0.19, 0); set3(q, FOOTB, -0.1, 0.07, 0.24);
-    set3(q, HANDF, 0.12, -0.55, -0.12); set3(q, HANDB, -0.12, -0.55, 0.12);
-  } else if (name === 'block') {
-    q[YAW] = 0; set3(q, HIP, 0, 0.93, 0.02); set3(q, CHEST, 0.02, 0.5, 0);
-    set3(q, FOOTF, 0.18, 0.19, -0.02); set3(q, FOOTB, -0.08, 0.07, 0.24);
-    set3(q, HANDF, 0.5, gestureOf(p) === 'finger' ? 0.16 : 0.04, -0.14); set3(q, HANDB, 0.02, -0.55, 0.22);
-    const facing = p.yaw ?? p.h;
-    if (p.aim != null) q[TURN] = Math.atan2(Math.sin(p.aim - facing), Math.cos(p.aim - facing));
-  }
-  if (name === 'manual' && p.bal) q[BPITCH] -= p.bal * 0.12;
-  if (name === 'ride' && p.low > 0) { q[HIP + 1] -= 0.2 * p.low; q[CHEST] += 0.12 * p.low; q[CHEST + 1] -= 0.08 * p.low; }
-  if (p.crouch && (name === 'ride' || name === 'tuck')) { q[HIP + 1] -= 0.2 * p.crouch; q[CHEST] += 0.08 * p.crouch; }
-  const turns = p.trick ? FLIPS[p.trick] : null;
-  if (turns) {
-    const k = 2 * Math.PI * (p.flip || 0);
-    q[BROLL] = turns[0] * k; q[BYAW] += turns[1] * k; q[BPITCH] += turns[2] * k;
-  }
-  return q;
-}
-
 /* soft round texture for shadows and headlight pools, built without a canvas */
 function dotTexture(THREE) {
   const n = 32, data = new Uint8Array(n * n * 4);
@@ -147,6 +62,7 @@ function dotTexture(THREE) {
 }
 
 export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxVehicles = 400 }) {
+  const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
   const lit = (opts = {}) => { // Lambert that keeps some of its own colour at night
@@ -165,14 +81,26 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* ------------------------------------------------------------------ people */
   const cube = own(new THREE.BoxGeometry(1, 1, 1));
   const ball = own(new THREE.SphereGeometry(0.5, 10, 8));
-  const cap = own(new THREE.SphereGeometry(0.5, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.55));
+  const shell = own(new THREE.SphereGeometry(0.5, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.6)); // helmet
   const wheelG = own(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateX(Math.PI / 2));
+  /* a box with its corners rounded off, narrower at the bottom by `taper` */
+  const soft = (round, taper = 0) => {
+    const g = own(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2)), at = g.attributes.position, nor = g.attributes.normal, p = new THREE.Vector3(), o = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i); o.copy(p).normalize().multiplyScalar(0.62); p.lerp(o, round);
+      const w = 1 - taper * (0.5 - p.y); at.setXYZ(i, p.x * w, p.y, p.z * w); o.copy(p).normalize(); nor.setXYZ(i, o.x, o.y, o.z);
+    }
+    return g;
+  };
+  /* a limb: round, thicker at the lower end of its own axis (where the bone starts), with closed ends */
+  const limbG = own(new THREE.LatheGeometry([[0, -0.53], [0.3, -0.51], [0.5, -0.4], [0.46, 0], [0.36, 0.42], [0.22, 0.51], [0, 0.53]].map(([x, y]) => new THREE.Vector2(x, y)), 7));
+  const chestG = soft(0.5, 0.22), hipG = soft(0.5), shoeG = soft(0.35);
   const skin = lit(), cloth = lit();
   const S = maxSkaters;
   const P = {
     deck: inst(cube, cloth, S), grip: inst(cube, cloth, S), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
-    shoes: inst(cube, cloth, S * 2), legs: inst(cube, cloth, S * 4), hips: inst(cube, cloth, S), torso: inst(cube, cloth, S),
-    arms: inst(cube, cloth, S * 4), hands: inst(cube, skin, S * 2), head: inst(ball, skin, S), hat: inst(cap, cloth, S), finger: inst(cube, skin, S),
+    shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S),
+    hands: inst(shoeG, skin, S * 2), head: inst(ball, skin, S), hat: inst(shell, cloth, S), finger: inst(cube, skin, S),
   };
 
   /* ------------------------------------------------------------------ vehicles */
@@ -269,9 +197,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
   const v = () => new THREE.Vector3();
-  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), turnM = new THREE.Matrix4(), leanM = new THREE.Matrix4();
+  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), leanM = new THREE.Matrix4(), turnM = new THREE.Matrix4();
   const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
-  const hip = v(), chest = v(), u = v(), f = v(), footF = v(), footB = v(), handF = v(), handB = v(), shF = v(), shB = v(), joint = v(), bend = v(), a = v(), b = v();
+  const a = v(), b = v(), c = v(), X = v(), Y = v(), Z = v(), basis = new THREE.Matrix4();
 
   const push = (mesh, parent, matrix, hex) => {
     const i = mesh.userData.n; if (i >= mesh.userData.cap) return;
@@ -284,58 +212,55 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     local.compose(pos.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), scl.set(sx, sy, sz));
     push(mesh, parent, local, hex);
   };
-  const bone = (mesh, parent, from, to, w, d, hex) => { // box stretched between two joints
-    dir.subVectors(to, from); const len = dir.length() || 1e-4;
-    q.setFromUnitVectors(up, dir.multiplyScalar(1 / len));
-    local.compose(pos.addVectors(from, to).multiplyScalar(0.5), q, scl.set(w, len + 0.03, d));
-    push(mesh, parent, local, hex);
-  };
-  /* two equal bones of length L from `from` to `to`; the middle joint bulges towards `bend` */
-  const limb = (mesh, parent, from, to, L, w, hex, prefer) => {
-    dir.subVectors(to, from); let d = dir.length() || 1e-4; dir.multiplyScalar(1 / d);
-    if (d > L * 2.1) { d = L * 2.1; to.copy(from).addScaledVector(dir, d); } // limbs do not stretch far past their length
-    bend.copy(prefer).addScaledVector(dir, -prefer.dot(dir)); if (bend.lengthSq() < 1e-6) bend.set(0, 0, 1); bend.normalize();
-    joint.addVectors(from, to).multiplyScalar(0.5).addScaledVector(bend, Math.sqrt(Math.max(0, L * L - d * d / 4)));
-    a.copy(joint);
-    bone(mesh, parent, from, a, w, w * 1.05, hex); bone(mesh, parent, a, to, w * 0.85, w * 0.9, hex);
+  /* a box or limb from one point to another. `side` (optional) says which way its own z axis faces */
+  const bone = (mesh, from, to, w, d, hex, side = null, grow = 0.04) => {
+    Y.subVectors(to, from); const len = Y.length() || 1e-4; Y.multiplyScalar(1 / len);
+    if (side) Z.copy(side); else Z.set(Math.abs(Y.x) < 0.9 ? 1 : 0, 0, Math.abs(Y.x) < 0.9 ? 0 : 1);
+    X.crossVectors(Y, Z); if (X.lengthSq() < 1e-8) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
+    basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
+    local.compose(pos.addVectors(from, to).multiplyScalar(0.5), q, scl.set(w, len + grow, d));
+    push(mesh, null, local, hex);
   };
 
   let dtLast = 1 / 60, clock = 0, frame = 0, nS = 0, nV = 0;
-  const memory = new Map(); // id -> { pose, speed, phase, seen }
-  const target = new Float32Array(N);
+  const memory = new Map(); // id -> { rig, board, joints (world), fall, seen }
+  const world = new Float32Array(JOINTS * 3), sim = { x: 0, z: 0, vx: 0, vz: 0 }, simV = { x: 0, y: 0, z: 0 };
+  const roadAt = (p) => (x, z) => { const g = groundAt ? groundAt(x, z) : p.y; return drawY(Math.abs(g - p.y) < 2.5 ? g : p.y); };
+  const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
-  /* The body has weight: joints follow the pose on springs with a little overshoot, the hips sink when the ground comes up or a landing hits,
-     the chest rocks when speed changes, and the lean arrives after the board's. Drawing only. */
-  function weigh(mem, p, name) {
-    const s = mem.pose, w = mem.vel, steps = Math.max(1, Math.ceil(dtLast * 90)), h = dtLast / steps, pushing = name === 'push';
-    const y = p.y + (p.air || 0), vy = dtLast > 0 ? Math.max(-12, Math.min(12, (y - mem.y) / dtLast)) : 0, landed = mem.state === STATE.AIR && p.state !== STATE.AIR;
-    const lift = dtLast > 0 ? (vy - mem.vy) / dtLast : 0, gain = dtLast > 0 ? (p.speed - mem.speed) / dtLast : 0; mem.y = y; mem.vy = vy;
-    if (landed) mem.dipV += 1.8;
-    for (let n = 0; n < steps; n++) {
-      for (let i = 0; i < BPITCH; i++) { const stiff = pushing && i >= FOOTF && i < HANDF ? 700 : 230; w[i] += ((target[i] - s[i]) * stiff - w[i] * (stiff > 300 ? 50 : 22)) * h; s[i] += w[i] * h; }
-      mem.leanV += (((p.lean || 0) - mem.lean) * 95 - mem.leanV * 11) * h; mem.lean += mem.leanV * h;
-      mem.dipV += (Math.max(-15, Math.min(25, lift)) * 0.35 - mem.dip * 160 - mem.dipV * 15) * h; mem.dip = Math.max(-0.08, Math.min(0.32, mem.dip + mem.dipV * h));
-      mem.surgeV += (Math.max(-12, Math.min(12, gain)) * 0.9 - mem.surge * 110 - mem.surgeV * 13) * h; mem.surge = Math.max(-0.16, Math.min(0.16, mem.surge + mem.surgeV * h));
-    }
+  /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
+  function boardGoal(p, name, out, down, lead) {
+    out.fill(0); out[5] = 0.1;
+    if (name === 'manual') { out[1] = (0.28 - (p.bal || 0) * 0.12) * lead; out[5] = 0.18; } else if (name === 'air') { out[5] = 0.12; if (p.popped !== false && !p.trick) out[1] = lead * Math.max(-0.12, Math.min(0.5, ((p.vAir || 0) - (p.gvy || 0)) * 0.13)); } // nose up off the pop, level at the top
+    else if (name === 'bail') { const k = down < 0 ? 1 : down; out[4] = 1.5 * k; out[6] = 0.6 * k; out[2] = 1.1 * k; } // it rolls on without you, and is back by the time you are up
+    else if (name === 'block' && p.aim != null) { const facing = p.yaw ?? p.h; out[0] = Math.atan2(Math.sin(p.aim - facing), Math.cos(p.aim - facing)); }
+    const turns = p.trick ? FLIPS[p.trick] : null;
+    if (turns) { const k = 2 * Math.PI * (p.flip || 0) * lead; out[3] = turns[0] * k; out[2] += turns[1] * k; out[1] += turns[2] * k; }
+    return out;
   }
+  const goal = new Float32Array(7);
 
   function skater(p) {
     if (nS >= maxSkaters) return;
     const id = p.id ?? `#${nS}`; nS++;
     let mem = memory.get(id);
     let name = poseName(p, mem ? mem.speed : null);
-    const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0);
+    const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
-    if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && pushHold > 0) name = 'push';
-    const phase = ((mem ? mem.phase : 0) + dtLast * 1.3) % 1000;
-    poseTarget(target, name, p, phase);
-    if (!mem) { mem = { pose: Float32Array.from(target), vel: new Float32Array(N), lean: p.lean || 0, leanV: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, vy: 0, y: p.y + (p.air || 0), speed: p.speed, phase, seen: frame, pushHold }; memory.set(id, mem); }
-    if (mem.pose[BPITCH] > Math.PI || mem.pose[BPITCH] < -Math.PI) mem.pose[BPITCH] = 0; // left over from an impossible
-    const k = 1 - Math.exp(-dtLast * (name === 'bail' ? 16 : 11)), s = mem.pose;
-    for (let i = 0; i < N; i++) if (i >= BPITCH || name === 'bail') { s[i] += (target[i] - s[i]) * (i === BROLL || i === BYAW || (i === BPITCH && p.trick) ? 1 : k); mem.vel[i] = 0; }
-    if (name !== 'bail') weigh(mem, p, name);
-    mem.speed = p.speed; mem.phase = phase; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state;
+    if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
+    if (jumped) { mem.fall = null; mem.rig.fresh = true; }
+    const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
+    mem.rig.up = bailing && left < FALL.up + 0.15;
+    boardGoal(p, name, goal, bailing ? Math.min(1, Math.max(0, left / FALL.up)) : 0, lead);
+    const k = 1 - Math.exp(-dtLast * (bailing ? 7 : 11)), s = mem.board;
+    if (s[1] > Math.PI || s[1] < -Math.PI) s[1] = 0; if (Math.abs(s[2]) > Math.PI) s[2] = 0; // left over from a flip
+    for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
+    mem.rig.pitch = p.trick ? 0 : s[1];
+    const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
+    stepRig(mem.rig, p, name, dtLast, drawn);
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = PANTS[n % PANTS.length];
@@ -343,16 +268,16 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     const facing = (p.yaw ?? p.h) + drawnExtra;
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set(p.lean || 0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(SKATER_SCALE));
-    // in a drift the rider (not the board) hangs into the turn, about the direction of travel: this is what reads from behind
-    const hang = name === 'bail' ? 0 : Math.max(-0.25, Math.min(0.25, Math.sin(2 * (p.slide || 0)) * 0.17)) + Math.max(-0.35, Math.min(0.35, (mem.lean - (p.lean || 0)) * 0.9));
+    // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board, about the direction of travel
+    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.5 - 0.28 * sl, lean = bailing ? 0 : most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
-    body.copy(root).multiply(turnM.makeRotationAxis(dir, hang)).multiply(leanM.makeRotationY(s[TURN]));
+    body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
 
-    // board
-    local.compose(pos.set(s[BX], s[BY], s[BZ]), q.setFromEuler(e.set(s[BROLL], s[BYAW], s[BPITCH], 'YZX')), scl.set(1, 1, 1));
-    board.multiplyMatrices(body, local);
+    // board: the feet are placed on it, so it takes no part in the hang
+    local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
+    board.multiplyMatrices(root, local);
     box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, p.deck ?? 0xefe6cf);
     box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
     for (const sx of [-1, 1]) {
@@ -360,51 +285,64 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
     }
 
-    hip.fromArray(s, HIP);
-    if (p.wobble) hip.z += Math.sin(clock * 15 + n) * 0.09 * p.wobble; chest.fromArray(s, CHEST).add(hip);
-    // the shoulders turn ahead of the board or behind it (s.sh in sim/swing.js), the hips a third as much, and the arms are flung out and trail
-    const live = p.sh != null && name !== 'bail' && name !== 'block' && name !== 'stopped';
-    const twist = live ? Math.max(-1.1, Math.min(1.1, (p.sh - (p.slide || 0) - (p.spin || 0)) * 0.9)) : 0, rate = live ? Math.max(-9, Math.min(9, p.shV || 0)) : 0;
-    chest.y -= mem.dip * 0.35; hip.y = Math.max(0.3, hip.y - mem.dip); hip.x -= mem.surge * 0.4; chest.x -= mem.surge;
-    const yawH = s[YAW] + twist * 0.35, yaw = s[YAW] + twist; u.set(Math.sin(yaw), 0, -Math.cos(yaw)); f.set(Math.cos(yaw), 0, Math.sin(yaw));
-    footF.fromArray(s, FOOTF); footB.fromArray(s, FOOTB);
-    box(P.shoes, body, footF.x, footF.y - 0.025, footF.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
-    box(P.shoes, body, footB.x, footB.y - 0.025, footB.z, 0.12, 0.07, 0.26, 0xf2f2f2, 0, -s[YAW] * 0.4, 0);
-    for (const [foot, side] of [[footF, 1], [footB, -1]]) {
-      b.copy(hip).addScaledVector(u, side * 0.09);
-      limb(P.legs, body, b, foot, 0.44, 0.14, pants, f);
+    // joints to the scene. Feet stay with the board, the body above them leans, and nothing goes through the road
+    const j = mem.rig.j;
+    for (let i = 0; i < JOINTS; i++) {
+      a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
+      a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
     }
-    box(P.hips, body, hip.x, hip.y, hip.z, 0.22, 0.17, 0.3, pants, 0, -yawH, 0);
-    dir.subVectors(chest, hip).normalize(); q.setFromUnitVectors(up, dir);
-    local.compose(pos.addVectors(hip, chest).multiplyScalar(0.5), q.multiply(yawQ.setFromAxisAngle(up, -yaw)), scl.set(0.22, hip.distanceTo(chest) + 0.06, 0.38));
-    push(P.torso, body, local, hoodie);
-    shF.copy(chest).addScaledVector(u, 0.2); shB.copy(chest).addScaledVector(u, -0.2);
-    // hand slots are (along the shoulders, up, forward of the chest) relative to the chest
-    const fling = Math.abs(rate) / 9, trail = -rate * 0.055, tc = Math.cos(trail), ts = Math.sin(trail);
-    const hand = (out, i) => { // outward along the shoulders and upward with the speed of the turn, then turned back by how far they trail
-      const along = s[i] * (1 + 0.5 * fling), fwd = s[i + 2]; return out.copy(chest).addScaledVector(u, along * tc + fwd * ts).addScaledVector(up, s[i + 1] + 0.22 * fling).addScaledVector(f, fwd * tc - along * ts);
-    };
-    hand(handF, HANDF); hand(handB, HANDB);
-    b.set(-f.x * 0.6, -1, -f.z * 0.6);
-    limb(P.arms, body, shF, handF, 0.3, 0.095, hoodie, b);
-    b.set(-f.x * 0.6, -1, -f.z * 0.6);
-    limb(P.arms, body, shB, handB, 0.3, 0.095, hoodie, b);
-    const gesture = name === 'block' ? gestureOf(p) || 'palm' : null;
-    if (gesture === 'palm') box(P.hands, body, handF.x + f.x * 0.04, handF.y + 0.05, handF.z + f.z * 0.04, 0.045, 0.19, 0.15, 0xe2a77a, 0, -yaw, 0);
-    else box(P.hands, body, handF.x, handF.y, handF.z, 0.09, 0.09, 0.09, 0xe2a77a);
-    box(P.hands, body, handB.x, handB.y, handB.z, 0.09, 0.09, 0.09, 0xe2a77a);
-    if (gesture === 'finger') box(P.finger, body, handF.x, handF.y + 0.11, handF.z, 0.035, 0.15, 0.035, 0xe2a77a);
-    dir.subVectors(chest, hip).normalize();
-    a.copy(chest).addScaledVector(dir, 0.18);
-    box(P.head, body, a.x, a.y, a.z, 0.23, 0.25, 0.23, 0xe2a77a);
-    box(P.hat, body, a.x, a.y + 0.025, a.z, 0.255, 0.25, 0.255, 0x1d2b52);
+    if (bailing && !mem.fall && !jumped) {
+      const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
+      mem.fall = startFall(mem.joints, simV, SKATER_SCALE, n);
+    }
+    if (mem.fall) {
+      const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
+      if (bailing) stepFall(f, sim, world, roadAt(p), dtLast); else f.left += dtLast;
+      const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
+      if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, SKATER_SCALE, 3); } else world.set(f.at);
+      if (!bailing && mix >= 1) mem.fall = null;
+    }
+    mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
+    figure(world, mem, p, name, facing, hoodie, pants);
 
-    const fade = Math.max(0.35, 1 - (p.air || 0) / 4);
+    const fade = Math.max(0.35, 1 - (p.air || 0) / 4), sc = SKATER_SCALE / ENTITY_SCALE;
     q.setFromEuler(e.set(0, -facing, 0, 'YZX'));
-    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.28 * fade, 1, 0.77 * fade));
+    local.compose(pos.set(p.x, gy + 0.05, p.z), q, scl.set(1.5 * fade * sc, 1, 0.9 * fade * sc));
     push(shadows, null, local, 0xffffff);
     drift(p, 0.3, 0.26);
-    mark(id, p, facing, BOARD_WHEELS, 0.06);
+    mark(id, p, facing, BOARD_WHEELS, 0.07);
+  }
+
+  /* the figure, from its joints alone, so a pose and a fall are drawn the same way */
+  const at = Array.from({ length: JOINTS }, v), fwd = v(), out = v(), spine = v(), look = v();
+  function figure(w, mem, p, name, facing, hoodie, pants) {
+    const K = SKATER_SCALE; for (let i = 0; i < JOINTS; i++) jointAt(at[i], w, i);
+    const L = (from, to, w0, hex) => bone(P.limbs, at[from], at[to], w0 * K, w0 * K, hex);
+    for (const [hip, knee, ank, toe] of LEGS) {
+      L(hip, knee, 0.185, pants); L(knee, ank, 0.145, pants);
+      a.copy(at[toe]).sub(at[ank]).normalize(); b.copy(at[ank]).addScaledVector(a, -0.05 * K); b.y -= 0.02 * K; c.copy(at[toe]).addScaledVector(a, 0.03 * K); // the shoe, heel to toe
+      Z.copy(up); bone(P.shoes, b, c, 0.105 * K, 0.095 * K, 0xf2f2f2, up);
+    }
+    // the back: across the shoulders, and up from the hips
+    out.subVectors(at[J.SHN], at[J.SHT]).normalize(); spine.subVectors(at[J.CHEST], at[J.HIPS]).normalize();
+    a.copy(at[J.HIPS]).addScaledVector(spine, 0.10 * K); b.copy(at[J.CHEST]).addScaledVector(spine, 0.09 * K); bone(P.torso, a, b, 0.25 * K, 0.45 * K, hoodie, out);
+    c.subVectors(at[J.HIPN], at[J.HIPT]).normalize(); a.copy(at[J.HIPS]).addScaledVector(spine, -0.10 * K); b.copy(at[J.HIPS]).addScaledVector(spine, 0.16 * K); bone(P.hips, a, b, 0.235 * K, 0.35 * K, pants, c);
+    L(J.SHN, J.ELBN, 0.135, hoodie); L(J.ELBN, J.HANDN, 0.115, hoodie); L(J.SHT, J.ELBT, 0.135, hoodie); L(J.ELBT, J.HANDT, 0.115, hoodie);
+
+    // the raised hand of the blocking gesture is the front one
+    const gesture = name === 'block' ? gestureOf(p) || 'palm' : null, front = p.fakie ? J.HANDT : J.HANDN;
+    fwd.crossVectors(spine, out).multiplyScalar(-stanceOf(p)).normalize(); // out of the chest
+    for (const [elb, hand] of ARMS) {
+      Y.subVectors(at[hand], at[elb]).normalize(); a.copy(at[hand]).addScaledVector(Y, 0.02 * K);
+      if (hand === front && gesture) { b.copy(a); b.y += 0.17 * K; a.y -= 0.02 * K; bone(P.hands, a, gesture === 'palm' ? b : c.copy(a).addScaledVector(up, 0.1 * K), 0.05 * K, 0.13 * K, 0xe2a77a, out, 0); if (gesture === 'finger') { a.y += 0.08 * K; b.y += 0.05 * K; bone(P.finger, a, b, 0.035 * K, 0.035 * K, 0xe2a77a, out, 0); } } else { b.copy(a).addScaledVector(Y, 0.1 * K); a.addScaledVector(Y, -0.03 * K); bone(P.hands, a, b, 0.07 * K, 0.095 * K, 0xe2a77a, out, 0); }
+    }
+    // head: the eyes on the road, or wherever the fall leaves them
+    const limp = mem.fall ? Math.max(0, 1 - (mem.fall.left || 0) * 3) : 0, face = facing + mem.rig.face; look.set(Math.cos(face), -0.12, Math.sin(face)); if (limp) look.lerp(fwd, limp).normalize();
+    Y.subVectors(at[J.HEAD], at[J.CHEST]).normalize().lerp(up, 0.35 * (1 - limp)).normalize(); X.copy(look).addScaledVector(Y, -look.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0); X.normalize(); Z.crossVectors(X, Y);
+    basis.makeBasis(X, Y, Z); q.setFromRotationMatrix(basis);
+    a.copy(at[J.HEAD]).addScaledVector(Y, 0.03 * K).addScaledVector(X, 0.015 * K); local.compose(a, q, scl.set(0.225 * K, 0.26 * K, 0.2 * K)); push(P.head, null, local, 0xe2a77a);
+    a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(P.hat, null, local, 0x1d2b52);
+    bone(P.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, 0xe2a77a);
   }
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it

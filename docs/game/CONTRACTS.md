@@ -24,7 +24,7 @@ site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, n
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
 site/v3/game/open/           street.js me.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
-site/v3/game/render/         city.js roads.js sky.js entities.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
+site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
 site/v3/game/net/            protocol.js client.js online.js sync.js night.js loopback.js city.js
@@ -335,6 +335,7 @@ createCity({ THREE, scene, meta, world, assets: { buildings, terrain }, quality,
 createSky({ THREE, scene, camera, renderer, starsUrl, quality })    // render/sky.js -> { setTime(epochMs), update(), light, dispose, render?() }
 createFx({ THREE, scene, camera, renderer, quality })               // render/fx.js -> { update(focus, dt, wet), setFog(0..1), event?(type, a, b, s), dispose, render?() }
 createRoads({ THREE, scene, graph, world, quality, base })          // render/roads.js -> { update(focus, minute), dispose, stats }
+// skater(p) reads the fields of section 6 and never writes them; poses, stance and falls: ANIMATION.md
 createEntities({ THREE, scene, groundAt })                          // render/entities.js -> { begin(), skater(p), vehicle(p), end(dt), dispose }
 createTrafficView({ THREE, scene, traffic, entities, quality })     // render/traffic.js -> { update(focus, alpha, dt), dispose }
 createChaseCamera({ THREE, camera, groundAt, roofAt })              // render/camera.js -> { setMode('chase' | 'film' | 'pack' | 'tail' | 'orbit'), reset(s), update(s, dt, { others }), nudge(dYaw, dUp), zoomBy(f) }
@@ -344,6 +345,7 @@ createHud({ doc, root })                                            // ui/hud.js
 createAudio({ win })                                                // audio/audio.js -> { unlock(), update({ speed, air, state, onRoad, wet }, status, traffic), event(type, a, b), play(name), setMuted, muted, suspend, resume, destroy }
 ```
 
+- Feeling of speed (`render/camera.js`): `rushAt(speed)` is 0 up to 1 mph, 0.17 at 15, 0.48 at 30, 1 at 50, and drives the lens, the camera's distance and height, and the shake (none under `prefers-reduced-motion`). `SHOVE` answers each push with the foot, as strong as the speed gained while `s.kick` is above 0. `camera.userData.rush = { amount, vx, vz }` hands it to the wind streaks in `render/fx.js`. Skaters only, in the chase and pack views; drawing only, never read by the simulation.
 - `sky.render()` or `fx.render()`, if present, replaces the plain `renderer.render(scene, camera)`; `fx` wins.
 - `groundAt(x, z)` is true metres. `focus` is `{ x, y, z }` in drawn space.
 - `status = { speed, score, combo, pot, trick, timeMs, limitMs, progress, boost, wobble, goal, wrongWay }`, where `combo` is the multiplier, `pot` the points not yet banked and `trick` a display string. `drift` is null or `{ angle, pts, charge, level }`. Leave out what a mode does not use.
@@ -394,10 +396,11 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 ## 12. The city view (`site/v3/city/`)
 
-The weather app and the game are one page. `app.js` has a Street life button; until it is tapped nothing below is fetched. `?street=0` hides it.
+The weather app and the game are one page and one map; there is no play area. All of San Francisco can be skated, and only the player's own tap on Map goes back up. `app.js` makes the city view on every visit, right after the first picture (`cityView()`). The Skaters button shows and hides what moves on the map (traffic, buses, skaters and the pins); the map itself, and zooming in to land, do not change with it. The choice is kept on the device. `?street=0` leaves the city view out.
 
 - `guide.js` is everything you read and tap from above: the bar (Drop in, All modes, off), the pins and the card of a tapped pin. It has no list of runs: the app's route picker is the only place to choose one, and Drop in lands at the top of the chosen run, or in the middle of the map with none. All modes starts a mode at once on that run, as a shortcut for testing. A pin offers Guide me there, from where your skater was left, or Drop in here.
-- `join.js` runs the rest: taps on the map, the way down and back. `app.js` hands it the camera (`CL.frame(ts)`) while `CL.holds` is true, then draws as always. `CL.street` is true only while you play.
+- `ground.js` is the one ground: the game's height files, read in the first load. The map's terrain, the feet of the buildings, `terrainH` and `world.terrain` all come from it, so nothing has to move later.
+- `join.js` works in two steps. `createCityView` gives the map its look and detail (`oneworld.js`). `wake` then starts the running city and the way down, in bites of about 12 ms so the map stays smooth; `CL.awake` resolves when it can be joined. From more than 3.5 km away the city moves in ten steps a second, to spare the battery. It runs the rest too: taps on the map, the way down and back. `app.js` hands it the camera (`CL.frame(ts)`) while `CL.holds` is true, then draws as always. `CL.street` is true only while you play.
 - The running city is `game/net/city.js`, one `createCitySession`, moved with `advance(sec)` while you look from above.
 - Every way down but All modes is `start({ modeId: 'roam', route, goal? })`: you land as your own skater and travel to what you want to do. Pins come from `game/world/activities.js`, one pin per `place`.
 - Coming back up, the map is over the place the player skated to, so dropping in again puts them back there. Zooming in lands only while the map's own controls have the camera: not while a live bus is followed or during the fly-along. Going down closes a followed bus (`BUSES.unfollow()`).
@@ -411,9 +414,14 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 
 - **Buildings** keep the map's instances and boxes and get the game's walls, windows and night lights. Each shader holds the look from above and the look from the street, and `uMap` mixes the two by camera height (1 from above, 0 on the street). To improve how the city looks, change these shaders; do not add a second model.
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
-- **Streets**, kerbs, lamps, trees and parked cars (`game/render/roads.js`) are built around the point you look at once the camera is lower than about 1500 m, a little each frame. The map's coloured wetness ribbons have a hole there, only as wide as the streets built so far. On the street there are no ribbons.
+- **Streets** come from one source, the graph in `game/data/roads.bin`, whose surface is the one you ride on. `loadStreets` (`game/world/roads.js`) reads it once for everybody.
+  - `city/streets.js` draws the whole city from the first picture, in one mesh: true width, but never thinner than a few pixels. `game/render/roads.js` builds 500 m tiles with kerbs, paint and sidewalks near the focus, below about 1500 m, and tells it (`setTile`), so a tile is only ever drawn by one of them. Add no other street layer.
+  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. Close up it fades into asphalt.
+  - The runs are one strip inside their street. Runs that share a street lie side by side in it, in the order of `routes.json`; a chosen run takes the whole strip. The strips fade out between 350 and 80 m.
+  - `ribbons.js`, `ribbons2.js` and `roadnet.js` are no longer used by the page. The files `data/ribbons.bin` and `live/ribbons_city.bin` still say which column of the weather files belongs to which place (`wetCol`), so the live job keeps writing them.
+- Lamps, trees and parked cars are built around the point you look at, like the detailed streets.
 - **Weather and time** are the map's, at the moment the map shows, also in a past night (`createStreetAir` in `weather.js`). The map's own fog volume stays on down to the street wherever there is fog within 5 km, with a thin haze over it; with no fog around it is not drawn at all. Wind moves the wisps and trees, low cloud greys the sky and softens the sun, rain falls when the hour has rain. The game's invented fog banks are for the separate game page only.
 - **People and vehicles** are one set of models (`entities.js`), from above and on the street.
 - `water.js`, `roof.js`, `lights.js`: water and shore, roof detail, street lamps over the whole city at night.
 
-Nothing here is fetched until Street life is on. For someone who never turns it on, the map draws as it did before. Turned off again, the map goes back to its look from above but keeps the better walls, roofs and ground until the page is reloaded.
+An activity that ends in the open world (`choice.street`) does not stop the game: `rideOn()` in `game/app.js` shows the result in a line at the top (`menu.showPassing`) and carries the same body on in `roam`, at the same speed and with the thumb still on the stick. The full finish panel is only for the game's own page.

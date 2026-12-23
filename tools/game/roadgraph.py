@@ -288,8 +288,12 @@ def split_loops(edges, pos):
     return split_at(edges, cuts, pos)
 
 
-def main_component(edges):
-    """Keep only the largest connected piece. -> (edges, pieces dropped, nodes dropped)."""
+ISLAND_M = 1000               # an unconnected piece this long is worth skating,
+BAY_E, BAY_N = 14000, -12000  # if it lies in the bay, east of this x and north of this z: Treasure Island and Yerba Buena Island
+
+
+def main_component(edges, pos):
+    """Keep the largest connected piece, and San Francisco's islands. -> (edges, pieces dropped, nodes dropped, pieces kept beside the city)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
@@ -297,9 +301,16 @@ def main_component(edges):
     a = [ids[e["a"]] for e in edges]
     b = [ids[e["b"]] for e in edges]
     nc, lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(ids),) * 2), directed=False)
-    size = np.bincount(lab)
-    big = int(size.argmax())
-    return [e for e, k in zip(edges, a) if lab[k] == big], nc - 1, int(len(ids) - size[big])
+    size, long = np.bincount(lab), np.zeros(nc)
+    for e, k in zip(edges, a):
+        long[lab[k]] += length(e["xy"])
+    P = np.array([pos[n] for n in ids])
+    keep = {int(size.argmax())}
+    for k in np.flatnonzero(long > ISLAND_M):
+        x, z = P[lab == k].mean(0)
+        if x > BAY_E and z < BAY_N:
+            keep.add(int(k))
+    return [e for e, k in zip(edges, a) if lab[k] in keep], nc - len(keep), int(len(ids) - sum(size[k] for k in keep)), len(keep) - 1
 
 
 def close_traps(edges):
@@ -341,10 +352,10 @@ def build_topology(osm_path, land, log=print):
         if not k:
             break
     edges = split_loops(chain(edges), pos)
-    edges, n_isl, n_isl_nodes = main_component(edges)
+    edges, n_isl, n_isl_nodes, n_isl_kept = main_component(edges, pos)
     edges = [flip(e) if e["lf"] == 0 else e for e in edges]  # one-way always runs A to B
     n_trap = close_traps(edges)
-    st = {"crossings_joined": n_cross, "dead_ends_joined": n_dead, "stubs_collapsed": n_stub, "islands_dropped": n_isl,
+    st = {"crossings_joined": n_cross, "dead_ends_joined": n_dead, "stubs_collapsed": n_stub, "islands_dropped": n_isl, "islands_kept": n_isl_kept,
           "island_nodes_dropped": n_isl_nodes, "edges_closed_as_traps": n_trap, "edges": len(edges), "nodes": len(incident(edges)),
           "km": round(sum(length(e["xy"]) for e in edges) / 1000, 1)}
     log(json.dumps(st))

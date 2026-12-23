@@ -1,8 +1,8 @@
 /** Geometry for people and vehicles (game/render). Life size, +X forward, +Y up, +Z right. THREE is passed in so Node tests can load it.
     Also used by traffic drawing: buildVehicleKit(THREE).kinds[kind] = { paint, trim, head, tail, len, width }. */
-import { VIEW_EX, ENTITY_SCALE, SKATER_SCALE, drawY } from './scale.js';
+import { VIEW_EX, ENTITY_SCALE, drawY } from './scale.js';
 import { KIND } from '../core/const.js';
-export { VIEW_EX, ENTITY_SCALE, SKATER_SCALE, drawY, KIND };
+export { VIEW_EX, ENTITY_SCALE, drawY, KIND };
 
 /** Slope angle as it looks in the stretched scene. */
 export const drawnPitch = (pitch) => Math.atan(VIEW_EX * Math.tan(pitch));

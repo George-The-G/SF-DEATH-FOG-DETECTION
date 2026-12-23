@@ -7,6 +7,7 @@ import { drawY } from './scale.js';
 
 export const WISPS = { low: 14, med: 32, high: 60 };
 const AREA = 140, SPARKS = 240;
+const STREAKS = 90, STREAK_BOX = 34; // wind at speed: how many, and how far ahead of the lens they start (m)
 const RAIN = { low: 500, med: 800, high: 1200 }, RAIN_BOX = 36, RAIN_UP = 14; // streaks, and the box around the player they fall in (m)
 export const BANK_PUFFS = { low: 12, med: 18, high: 26 };
 const BANKS_DRAWN = 3, BANK_REACH = 420, ROLL = 70, STEP = 10; // nearest banks drawn, how far (m), length a puff rolls (m), route sampling (m)
@@ -131,6 +132,23 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
     rainGeo.setDrawRange(0, n * 2); rainGeo.attributes.position.needsUpdate = true; rainMat.opacity = 0.4 + Math.min(0.3, mm * 0.06);
   }
 
+  // @sec: wind streaks. Specks that hang in the air around the lens, drawn as long as the camera passes them in a moment
+  const windPos = new Float32Array(STREAKS * 6), windGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(windPos, 3)), S = [];
+  const windMat = new THREE.LineBasicMaterial({ color: 0xc4d2e4, transparent: true, depthWrite: false }), wind = new THREE.LineSegments(windGeo, windMat);
+  wind.frustumCulled = false; wind.visible = false; wind.renderOrder = 21; wind.name = 'wind'; scene.add(wind);
+  for (let i = 0; i < STREAKS; i++) { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 5; S.push([Math.random() * STREAK_BOX, Math.cos(a) * r, Math.sin(a) * r]); } // along the way, right, up: a tunnel, clear in the middle
+  function drawWind(dt) {
+    const rush = camera && camera.userData.rush, v = rush ? Math.hypot(rush.vx, rush.vz) : 0, k = rush && v > 1 ? Math.min(1, Math.max(0, (rush.amount - 0.25) / 0.75)) : 0; // from about 20 mph, all of it at 50
+    wind.visible = k > 0.01; if (!wind.visible) return;
+    const fx = rush.vx / v, fz = rush.vz / v, c = camera.position, long = v * (0.02 + 0.05 * k), n = Math.round(STREAKS * (0.3 + 0.7 * k));
+    for (let i = 0; i < n; i++) {
+      const d = S[i]; d[0] -= v * dt; if (d[0] < 0) d[0] += STREAK_BOX * Math.ceil(-d[0] / STREAK_BOX);
+      const x = c.x - fz * d[1], y = c.y + d[2], z = c.z + fx * d[1], o = i * 6, far = d[0] + long;
+      windPos[o] = x + fx * d[0]; windPos[o + 1] = y; windPos[o + 2] = z + fz * d[0]; windPos[o + 3] = x + fx * far; windPos[o + 4] = y; windPos[o + 5] = z + fz * far;
+    }
+    windGeo.setDrawRange(0, n * 2); windGeo.attributes.position.needsUpdate = true; windMat.opacity = 0.45 * k;
+  }
+
   let fog = TITLE_FOG, wet = 0, spray = 0, rider = null, pinned = false, air = null;
   const haze = (v) => { fog = Math.min(1, Math.max(0, v)); scene.userData.fogAmount = fog; };
   haze(TITLE_FOG);
@@ -174,7 +192,7 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       if (spray) { spray += dt; if (spray > 1.05) { spray = 1; api.burst(wet > 40 ? 'spray' : 'land', focus.x, focus.y + 0.1, focus.z); } }
       const color = scene.fog && scene.fog.color;
       const thick = air ? Math.min(1, Math.max(0, air.real - 0.1) / 0.62) : fog, wx = air ? air.wx * 0.8 : 1, wz = air ? air.wz * 0.8 : 0.35;
-      uni.uAmt.value = 0.3 * thick; drawRain(focus, dt);
+      uni.uAmt.value = 0.3 * thick; drawRain(focus, dt); drawWind(dt);
       if (color) { uni.uColor.value.copy(color).convertLinearToSRGB(); bankUni.uColor.value.copy(uni.uColor.value).multiplyScalar(2.1); uni.uColor.value.multiplyScalar(1.3); }
       bankUni.uAmt.value = 0.55 + 0.4 * fog;
       wisps.visible = thick > 0.03; wisps.count = count;
@@ -213,9 +231,9 @@ export function createFx({ THREE, scene, camera, quality = 'med' }) {
       pg.attributes.color.needsUpdate = true; points.visible = true;
     },
     /// Out of the picture until the next update.
-    hide() { wisps.visible = points.visible = rain.visible = false; bankMesh.count = 0; },
+    hide() { wisps.visible = points.visible = rain.visible = wind.visible = false; bankMesh.count = 0; },
     setQuality(name) { count = WISPS[name] || count; per = BANK_PUFFS[name] || per; },
-    dispose() { scene.remove(wisps, points, bankMesh, rain); rainGeo.dispose(); rainMat.dispose(); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
+    dispose() { scene.remove(wisps, points, bankMesh, rain, wind); windGeo.dispose(); windMat.dispose(); rainGeo.dispose(); rainMat.dispose(); bankGeo.dispose(); bankMat.dispose(); bankMesh.dispose(); geo.dispose(); mat.dispose(); wisps.dispose(); pg.dispose(); pm.dispose(); delete scene.userData.fogAmount; },
   };
   return api;
 }

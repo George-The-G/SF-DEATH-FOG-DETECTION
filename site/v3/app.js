@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
 import { createFogVol } from './fog2.js'; // beta volumetric fog, used only with ?beta=1&fog=vol (falls back to fog.js sheets by itself)
-import { createRibbons as createRibbonsPublic } from './ribbons.js';
-import { createRibbons as createRibbonsBeta } from './ribbons2.js'; // smoothed, joined, capped, tile-culled streets: beta only (?beta=1)
-import { createRoadnet } from './roadnet.js'; // pre-baked city-wide continuous SF road ribbons (?beta=1&feat=city_roadnet)
+import { createStreets } from './city/streets.js';
+import { loadStreets } from './game/world/roads.js';
 import { createSkater } from './skater.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
 
@@ -32,7 +31,6 @@ const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: r
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
 /* The data layers UI (beta_ui.js) is on for everyone whose public live output says it was built with the promoted settings (status.json "promoted", written by `build --promoted`).
    If the scheduled job falls back to the old settings (or DEATHFOG_LIVE_PROMOTE is false) that flag is absent and the page is exactly the old public page. ?beta=1 is unchanged. */
-const createRibbons = (o) => (BETA ? createRibbonsBeta : createRibbonsPublic)(o);
 const PROMO_P = BETA ? Promise.resolve(null) : (() => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000); return fetch('live/status.json', { cache: 'no-store', signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(() => clearTimeout(tm)); })();
 const PST = await PROMO_P; // the public live status (small); bootLive reuses it
 const PROMO = !!(PST && PST.promoted && !BETA);
@@ -159,10 +157,10 @@ let BUSES = null;
   if (!on && QP.get('buses') !== '0') { try { on = !!(await getJSON('data/bus_config.json')).api; } catch (e) { on = false; if (dbgEl) dbgEl.textContent = 'buses: cannot read data/bus_config.json (' + e.message + ')'; } }
   if (!on) { if (dbgEl && !/cannot/.test(dbgEl.textContent)) dbgEl.textContent = 'buses: OFF (no feed address in bus_config.json, or ?buses=0)'; return; }
   if (dbgEl) dbgEl.textContent = 'buses: loading buses.js';
-  return import('./buses.js').then((m) => m.createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground: (x, z) => (terrainH ? terrainH.at(x, z) : null), getTerrain: () => terrainH, getCol: () => buildingsMesh && buildingsMesh.userData.col, getG: () => G, getDist: () => camera.position.distanceTo(controls.target), QP, toast, replay: NEWPB }))
+  return import('./buses.js').then((m) => m.createBuses({ THREE, scene, camera, controls, canvas, EX, getJSON, ground: (x, z) => (terrainH ? terrainH.at(x, z) : null), getTerrain: () => terrainH, getCol: () => buildingsMesh && buildingsMesh.userData.col, getG: () => G, getRoad: () => rib && rib.worldRoad, getDist: () => camera.position.distanceTo(controls.target), QP, toast, replay: NEWPB }))
     .then((b) => { BUSES = b; if (dbgEl) { const show = () => { dbgEl.textContent = 'buses: loaded\n' + JSON.stringify(b.debug(), null, 1).replace(/[{}\\"]/g, ''); }; show(); setInterval(show, 1500); } });
 })().catch((e) => { console.warn('buses unavailable', e); const d = document.getElementById('busdbg'); if (d) d.textContent = 'buses: FAILED ' + (e && e.message); });
-/* Street life (city/join.js): the running city over the map, and joining it at street level. Nothing of it is fetched until its button is tapped; ?street=0 hides the button. */
+/* The city view (city/join.js): the game's look and detail on this map, the running city over it, and joining it at street level. Made on every visit once the first picture is up; ?street=0 leaves it out. */
 let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wetness of a past night, as loaded (the live one is in LV)
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
@@ -170,7 +168,7 @@ function cityHost() {
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,
-    wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: rib.samples.S, stepMin: night.step_min } : null),
+    wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: wetRib.length / night.n_frames, stepMin: night.step_min } : null),
     fogSheet: (f) => {
       if (!LV) return night.fog ? { url: base + night.fog, grid: night.fog_grid, first: 0, every: night.fog_grid.frame_min / night.step_min } : null;
       const k = LV.idx.frame_ranges.findIndex(([a, b]) => f >= a && f < b); return k < 0 ? null : { url: base + LV.idx.fog_files[k] + LV.V, grid: { ...LV.idx.fog_grid, rows: LV.idx.fog_grid.rows[k] }, first: LV.idx.frame_ranges[k][0], every: LV.idx.fog_grid.frame_min / LV.idx.step_min };
@@ -178,18 +176,21 @@ function cityHost() {
     calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
     /* city/oneworld.js: the parts of the map that take on street detail */
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
-    setHeight: (x, z, y) => { const t = terrainH; t.h[Math.round(x / t.step) * t.nj + Math.round(-z / t.step)] = y; },
-    restand: (...a) => (buildingsMesh ? buildingsMesh.userData.restand(...a).then(() => invalidate(4)) : null),
-    streetLayers: () => { const a = []; for (const r of [rib, rib2]) if (r && r.mesh) r.mesh.traverse((o) => { if (o.material && o.material.fragmentShader && !a.includes(o.material)) a.push(o.material); }); if (roadnet && roadnet.mesh) roadnet.mesh.traverse((o) => { if (o.material && !a.includes(o.material)) a.push(o.material); }); return a; },
+    ground: () => GROUND, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
+    get streets() { return rib; },
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };
 }
-function streetLife() { // the button: load, then on and off
-  const b = $('lifebtn'); if (CL) { CL.setOn(!CL.on); b.classList.toggle('on', CL.on); return Promise.resolve(CL); }
-  if (!clBusy) { b.disabled = true; clBusy = import('./city/join.js').then((m) => m.createStreetLife(cityHost(), (t) => { b.dataset.note = t; })).then((c) => { CL = c; b.classList.add('on'); return c; }).catch((e) => { console.error(e); clBusy = null; toast('Street life could not load. Check the connection and try again.'); }).finally(() => { b.disabled = false; delete b.dataset.note; }); }
-  return clBusy;
+const lifePref = (v) => { try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
+function cityView() {
+  if (!GROUND || !UI2 || QP.get('street') === '0') return Promise.resolve(null); // the old look (?ui=1) has no place for its controls
+  return clBusy || (clBusy = import('./city/join.js').then((m) => m.createCityView(cityHost(), { show: lifePref() })).then((c) => { CL = c; c.setOn(lifePref()); return c.awake; }).catch((e) => { console.error(e); clBusy = null; toast('Part of the city could not load. Check the connection and reload.'); }));
+}
+function streetLife() { // the Skaters button: what moves in the city, shown or hidden. Before the city is awake the choice waits for it
+  if (CL && CL.holds) return Promise.resolve(CL);
+  const v = lifePref(!lifePref()); if (CL) CL.setOn(v); $('lifebtn').classList.toggle('on', v); return cityView();
 }
 /* The switches on the right (ui/bare.css): fog (foglab.js adds it), skaters, layers (ui2Build adds it). They stand on the bottom bar, whatever its height. */
 const rail = document.createElement('div'); rail.id = 'rail';
@@ -200,7 +201,7 @@ if (UI2) {
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
-function lifeReady() { const b = $('lifebtn'); if (b) b.hidden = false; } // once the map is up
+const lifeReady = () => { const b = $('lifebtn'); if (b) { b.hidden = false; b.classList.toggle('on', lifePref()); } setTimeout(cityView, 0); }; // once the map is up
 function skyTime(f) { if (SKY && night) { SKY.setTime(Date.parse(night.start_iso) + f * night.step_min * 60000); if (FOGV && SKY.light) { fog.setLight(SKY.light); if (MACRO) MACRO.setLight(SKY.light); } } }
 
 let meta = null, pts = null, terrainH = null, T = null;
@@ -220,12 +221,9 @@ function setBandVars() { // heights of the glass stacks, used to place popovers 
 addEventListener('resize', resize); { const ro = new ResizeObserver(() => requestAnimationFrame(setBandVars)); ro.observe($('controls')); ro.observe($('top')); } resize();
 
 /* ------------------------------------------------------------------ terrain height lookup */
-function buildHeightGrid(geom, step) {
-  const p = geom.attributes.position;
-  let maxI = 0, maxJ = 0;
-  for (let k = 0; k < p.count; k++) { maxI = Math.max(maxI, Math.round(p.getX(k) / step)); maxJ = Math.max(maxJ, Math.round(-p.getZ(k) / step)); }
-  const ni = maxI + 1, nj = maxJ + 1, h = new Float32Array(ni * nj).fill(-9999);
-  for (let k = 0; k < p.count; k++) h[Math.round(p.getX(k) / step) * nj + Math.round(-p.getZ(k) / step)] = p.getY(k) * EX;
+function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched already
+  const p = geom.attributes.position, h = new Float32Array(ni * nj);
+  for (let k = 0; k < h.length; k++) h[k] = p.getY(k);
   return {
     ni, nj, step, h,
     at(x, z) {
@@ -237,26 +235,22 @@ function buildHeightGrid(geom, step) {
 }
 
 /* ------------------------------------------------------------------ meshes */
-const loader = new GLTFLoader();
-const loadGLB = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
-let terrainMesh = null, buildingsMesh = null;
+let terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
 async function loadMeshes() {
+  const bld = withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); bld.catch(() => {});
   try {
-    const gl = await withTimeout(loadGLB('data/terrain.glb'), 60000, 'terrain');
-    gl.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      const g = o.geometry; if (!g.attributes.normal) g.computeVertexNormals();
-      const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color('#25405a'), hi = new THREE.Color('#5f7563'), c = new THREE.Color();
-      for (let k = 0; k < p.count; k++) { c.copy(lo).lerp(hi, clamp(p.getY(k) / 260, 0, 1)); if (p.getY(k) < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-      terrainH = buildHeightGrid(g, meta.cell_m * 3);
-    });
-    terrainMesh = gl.scene; terrainMesh.scale.y = EX; scene.add(terrainMesh);
+    const roads = withTimeout(loadStreets({ base: './' }), 60000, 'streets').catch(() => null); // the ground is laid under the streets
+    GROUND = await withTimeout(loadGround(getBuf), 60000, 'terrain'); const under = await roads;
+    const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
+    const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    terrainH = heightGrid(g, step, ni, nj);
+    terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); scene.add(terrainMesh);
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
-    buildingsMesh = buildBuildings(await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'));
+    buildingsMesh = buildBuildings(await bld, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
   } catch (e) { console.warn(e); toast('Buildings failed to load'); }
@@ -264,8 +258,8 @@ async function loadMeshes() {
 
 /* ------------------------------------------------------------------ buildings (data/buildings.bin, see microclimate/meshes.py)
    Near-rectangular footprints are instanced oriented boxes (one InstancedMesh per 1 km tile so off-screen tiles are culled);
-   complex or very large footprints are simplified true polygons, extruded into one mesh. Bases come from the terrain mesh. */
-function buildBuildings(buf) {
+   complex or very large footprints are simplified true polygons, extruded into one mesh. */
+function buildBuildings(buf, stand) { // stand: city/ground.js footings(). Without it the heights in the file are used
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x31444c42) throw new Error('bad buildings.bin');
   const nb = dv.getUint32(4, true), np = dv.getUint32(8, true), nvt = dv.getUint32(12, true);
@@ -319,7 +313,7 @@ function buildBuildings(buf) {
   for (const [key, ids] of tiles) {
     const im = new THREE.InstancedMesh(boxGeo, mat, ids.length);
     ids.forEach((k, n) => {
-      dummy.position.set(cx[k] * xyQ, bb[k] * hQ, -cn[k] * xyQ);
+      const x = cx[k] * xyQ, z = -cn[k] * xyQ; dummy.position.set(x, stand ? stand.mean(x, z, bw[k] * wdQ, bd[k] * wdQ, ba[k] * Math.PI / 256) : bb[k] * hQ, z);
       dummy.rotation.set(0, ba[k] * Math.PI / 256, 0);
       dummy.scale.set(bw[k] * wdQ, bh[k] * hQ, bd[k] * wdQ);
       dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); im.setColorAt(n, tint(bh[k] * hQ, k));
@@ -337,7 +331,8 @@ function buildBuildings(buf) {
   }
 
   // true polygons: walls + flat roof, non-indexed. Beta: one walls mesh and one roof mesh per km tile (culls when zoomed in, far tiles drop the walls). Public: one mesh, as before.
-  function buildPolys(polyMat, ringMean) { // ringMean: the city view's version, with the foot of the wall below the ground and aStand = [foot, height] on each vertex
+  { // the foot of a wall goes below the ground; aStand = [foot, height] on each vertex, for the look of the walls (game/render/city.js)
+  const polyMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide }), ringMean = stand && stand.ringMean;
   const pw = new Map(); // tile key -> { wp, wc, rp, rc }
   const pos = [], colr = [];
   let vi = 0;
@@ -382,21 +377,9 @@ function buildBuildings(buf) {
     }
   } else if (pos.length) polyMesh(pos, colr, polyMat);
   }
-  buildPolys(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0b1224, side: THREE.DoubleSide }));
   group.userData.col = colData;
-  /* City view (city/oneworld.js): stand every building on the finer ground and give the walls their street look. mean(x, z, w, d, a) and ringMean(ring) = true height under one. */
-  group.userData.restand = async (mean, ringMean, boxMat, polyMat2, pause) => {
-    let done = 0; const e = dummy.matrix.elements;
-    for (const [im, ids] of boxTiles) {
-      const m = im.instanceMatrix.array;
-      ids.forEach((k, n) => { m[n * 16 + 13] = mean(cx[k] * xyQ, -cn[k] * xyQ, bw[k] * wdQ, bd[k] * wdQ, ba[k] * Math.PI / 256); });
-      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.material = boxMat; if ((done += ids.length) > 25000) { done = 0; await pause(); }
-    }
-    for (const t of lodTiles) for (let i = 0; i < t.far.length; i++) t.far[i].boundingSphere = t.near[i].boundingSphere;
-    const old = polyMeshes.splice(0); for (const t of lodTiles) t.near = t.near.filter((m) => !old.includes(m));
-    buildPolys(polyMat2, ringMean); for (const m of old) { group.remove(m); m.geometry.dispose(); }
-    for (const t of lodTiles) for (const m of t.near) m.visible = !t.isFar;
-  };
+  /* City view (city/oneworld.js): the walls take on the look that carries from the map to the street */
+  group.userData.dress = (boxMat, polyMat) => { for (const [im] of boxTiles) im.material = boxMat; for (const m of polyMeshes) m.material = polyMat; };
   group.userData.lod = lodTiles;
   return group;
 }
@@ -609,6 +592,7 @@ function startFly() {
 function stopFly() { skater.setVisible(false); if (SK) SK.stop(); if (!fly) return; fly = null; controls.enabled = true; controls.update(); flyUI(); }
 function routeBins(R) {
   if (R.bins) return R.bins;
+  if (useRib) return (R.bins = rib.runColumns(R.def.id));
   const ri = R.def.index, p = R.def.poly, s = R.def.s, bins = new Map();
   for (let k = 0; k < G.n; k++) {
     if (!((G.mask[k] >> ri) & 1) || G.cls[k]) continue;
@@ -669,7 +653,7 @@ async function takeControl() {
   try {
     const m = await (SKP || (SKP = import('./skate.js')));
     if (!fly) return;
-    if (!SK) SK = m.createSkate({ THREE, camera, controls, renderer, terrainH, EX, getG: () => G, getCol: () => buildingsMesh && buildingsMesh.userData.col, getRoad: () => roadnet && roadnet.worldRoad, skater, isTouch, toast, readout: skateReadout });
+    if (!SK) SK = m.createSkate({ THREE, camera, controls, renderer, terrainH, EX, getG: () => G, getCol: () => buildingsMesh && buildingsMesh.userData.col, getRoad: () => rib && rib.worldRoad, skater, isTouch, toast, readout: skateReadout });
     if (!SK.start(skater.group.position, _sf, null)) { toast('Skating needs street data: try again in a moment'); tk.disabled = false; delete tk.dataset.busy; return; }
     fly.control = true; fly.paused = true; skRead = ''; $('flyfill').style.width = '0%'; flyUI();
     $('fpnm').textContent = 'Free skate'; fly.nm = 'Free skate';
@@ -790,26 +774,21 @@ async function loadIndex() {
 
 /* ---- street renderer mode: continuous ribbons (default when the night has streets_r + ribbons) or the old instanced quads (?ribbons=0).
    G is the renderer-neutral sample table used by picking, route binning and the fly readout. */
-let rib = null, ribPath = '', ribMeta = null, useRib = false, wetDirty = true, curF = 0;
+let rib = null, useRib = false, wetDirty = true, curF = 0;
 let G = { n: 0, x: null, y: null, z: null, mask: null, cls: null, st: null, side: null, names: [] };
-async function ensureRibbons(n) {
-  if (rib && ribPath === n.ribbons) return;
-  const mp = n.ribbons.replace(/\.bin$/, '_meta.json');
-  const [buf, m] = await Promise.all([withTimeout(getBuf(n.ribbons), 60000, 'ribbons'), getJSON(mp)]);
-  const r = createRibbons({ THREE, scene, EX, terrainH, glslRamp, isTouch, alt: UIX });
-  r.build(buf, m);
-  if (rib) rib.dispose();
-  rib = r; ribMeta = m; ribPath = n.ribbons; r.setDistrictVisible($('disttoggle').checked); r.setRouteColors(ROUTES.map((R) => R.def.color));
-  if (selRoute >= 0) setRouteHighlight(selRoute);
+async function ensureStreets() { // every street of the city, once: the graph the skater rides on (city/streets.js)
+  if (rib) return;
+  const { graph, routes } = await withTimeout(loadStreets({ base: './' }), 60000, 'streets');
+  rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp });
+  rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); if (selRoute >= 0) setRouteHighlight(selRoute);
 }
+const showStreets = () => { if (rib) rib.setShown($('disttoggle').checked, !LV || LV.cityOn); };
 function setMode(r) {
   useRib = r;
   if (r) {
     if (pointsMesh) pointsMesh.visible = false;
     rib.setVisible(true);
-    const S = rib.samples, x = new Float32Array(S.S), y = new Float32Array(S.S), z = new Float32Array(S.S);
-    for (let k = 0; k < S.S; k++) { x[k] = S.pos[k * 3]; y[k] = S.pos[k * 3 + 1]; z[k] = S.pos[k * 3 + 2]; }
-    G = { n: S.S, x, y, z, mask: S.mask, cls: S.cls, st: S.st, side: S.side, names: ribMeta.streets };
+    const S = rib.samples; G = { n: S.S, x: S.x, y: S.y, z: S.z, mask: S.mask, cls: S.cls, st: S.st, side: null, names: S.names };
     wetNow = new Float32Array(S.S).fill(-1);
   } else {
     buildPoints(); pointsMesh.visible = true; if (rib) rib.setVisible(false);
@@ -822,7 +801,7 @@ function setMode(r) {
   if (selRoute >= 0) setRouteHighlight(selRoute);
   wetDirty = true; document.body.classList.toggle('ribbons', r);
 }
-function ensureWet() { if (useRib && wetDirty) { rib.fillWet(wetNow, curF); if (rib2) rib2.fillWet(wetNow.subarray(rib.samples.S), curF); wetDirty = false; } }
+function ensureWet() { if (useRib && wetDirty) { rib.fillWet(wetNow, curF); wetDirty = false; } }
 
 async function selectNight(i) {
   const n = index.nights[i]; setStatus(`Loading ${nightLabel(n)}…`); overlay.classList.remove('hide');
@@ -832,9 +811,9 @@ async function selectNight(i) {
   let sb = null, wx = null, ru8 = null;
   if (useR) { // continuous ribbons: ribbons.bin/meta once, streets_r.u8 per night
     try {
-      setStatus('Loading street geometry…'); await ensureRibbons(n); setStatus(`Loading ${nightLabel(n)}: street wetness…`);
+      setStatus('Loading street geometry…'); await ensureStreets(); setStatus(`Loading ${nightLabel(n)}: street wetness…`);
       const [rb, w2] = await Promise.all([withTimeout(getBuf(base + n.streets_r), 60000, 'ribbon street data'), getJSON(base + n.weather).catch(() => null)]);
-      if (rb.byteLength !== n.n_frames * rib.samples.S) throw new Error(`streets_r.u8 has ${rb.byteLength} bytes, expected ${n.n_frames * rib.samples.S}`);
+      if (rb.byteLength % n.n_frames) throw new Error(`streets_r.u8 has ${rb.byteLength} bytes for ${n.n_frames} frames`);
       ru8 = new Uint8Array(rb); wx = w2;
     } catch (e) {
       console.warn(e); if (!n.streets) throw e;
@@ -850,7 +829,7 @@ async function selectNight(i) {
   }
   setMode(useR);
   night = n; streets = sb ? new Uint8Array(sb) : null; weather = wx; fogGrid = n.fog_grid;
-  wetRib = ru8; if (useR) rib.setNight(ru8, n.n_frames);
+  wetRib = ru8; if (useR) rib.setNight(ru8, n.n_frames, ru8.length / n.n_frames);
   wetDirty = true;
   $('slider').max = n.n_frames - 1; $('wx-note').hidden = !n.approx_direction;
   setStatus('Loading fog…');
@@ -886,7 +865,7 @@ function applyTime(force) {
   curF = f;
   skyTime(f);
   if (BX) BX.frame(f);
-  if (useRib) { rib.setFrame(f); if (rib2) rib2.setFrame(f); if (roadnet) roadnet.setFrame(f); } // three uniform writes, nothing else
+  if (useRib) rib.setFrame(f); // three uniform writes, nothing else
   if (force || key !== lastFrameKey) {
     lastFrameKey = key;
     if (useRib) wetDirty = true;
@@ -931,7 +910,7 @@ $('night').addEventListener('change', async (e) => { if (e.target.value === 'liv
 $('fogtoggle').addEventListener('change', (e) => fog.setVisible(e.target.checked));
 $('fogdens').addEventListener('input', (e) => fog.setDensity(+e.target.value / 100));
 /* "District streets": every street of Potrero Hill District and Sunset District as a wetness gradient (default on). */
-$('disttoggle').addEventListener('change', (e) => { if (rib) rib.setDistrictVisible(e.target.checked); hideTip(); });
+$('disttoggle').addEventListener('change', () => { showStreets(); hideTip(); });
 $('bldtoggle').addEventListener('change', (e) => { if (buildingsMesh) buildingsMesh.visible = e.target.checked; });
 
 /* camera flights */
@@ -949,11 +928,8 @@ function pick(cx, cy, maxPx) {
   if (camera.position.distanceTo(controls.target) > 9000) return -1;
   camera.updateMatrixWorld(); const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
   const W = innerWidth, H = innerHeight; let best = -1, bd = maxPx * maxPx;
-  const skipDist = useRib && (!rib.uniforms.uDistVis.value || rib.uniforms.uDistFade.value < 0.3); // a hidden district layer is not pickable
-  const skipCity = !!LV && !LV.cityOn; // live: a hidden city layer is not pickable
   for (let k = 0; k < G.n; k++) {
-    if (G.cls[k] && skipDist) continue;
-    if (skipCity && k >= rib.samples.S) continue;
+    if (useRib && !rib.shown(k)) continue; // a hidden street is not pickable
     const x = G.x[k], y = G.y[k], z = G.z[k];
     const w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w <= 0) continue;
     const sx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W, sy = (1 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5 + .5)) * H;
@@ -967,7 +943,7 @@ function showTip(k, xy) {
   ensureWet();
   const v = wetNow[k], cat = CATS[v < 20 ? 0 : v < 50 ? 1 : v < 80 ? 2 : v < 95 ? 3 : 4];
   const when = night ? wall(night.start_iso, curF * night.step_min).time : '';
-  tip.innerHTML = v < 0 ? `no data<br>${G.names[G.st[k]]}` : `<span class="sw" style="background:${rgbCss(rampColor(v))}"></span><b>${Math.round(v)}</b> wetness · ${cat}${useRib ? ' (modelled)' : ''}<br>${G.names[G.st[k]]}, ${G.side[k] ? 'right' : 'left'} side${selRoute >= 0 && ((G.mask[k] >> ROUTES[selRoute].def.index) & 1) ? ' · on route' : G.cls[k] ? ' · district street' : ''} · ${when}`;
+  tip.innerHTML = v < 0 ? `no data<br>${G.names[G.st[k]]}` : `<span class="sw" style="background:${rgbCss(rampColor(v))}"></span><b>${Math.round(v)}</b> wetness · ${cat}${useRib ? ' (modelled)' : ''}<br>${G.names[G.st[k]]}${G.side ? `, ${G.side[k] ? 'right' : 'left'} side` : ''}${selRoute >= 0 && ((G.mask[k] >> ROUTES[selRoute].def.index) & 1) ? ' · on route' : G.cls[k] ? ' · district street' : ''} · ${when}`;
   if (BX) { const bh = BX.tip(k, v, when); if (bh) tip.innerHTML = bh; }
   tip.hidden = false;
   const topH = $('top').getBoundingClientRect().bottom, botY = (BX ? $('dock') : $('controls')).getBoundingClientRect().top; // keep the tooltip clear of the glass stacks
@@ -1029,7 +1005,7 @@ function keepCameraAboveGround() {
 
 /* ------------------------------------------------------------------ beta performance (Settings > Performance), see docs/perf/README.md */
 let lastMoveT = 0, camSig = '';
-const keepDrawing = () => playing || (CL && CL.on) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
+const keepDrawing = () => playing || (CL && CL.moves(performance.now() - lastRenderT)) || flight || fly || (BUSES && (BUSES.isMoving ? BUSES.isMoving() : true)) || (FOGV ? (fog.busy ? fog.busy() : false) : false) || (!FOGV && $('fogtoggle').checked);
 const moving = (ts) => { // the camera moved this frame (orbit, damping, flights, fly-along): compared by value, so it does not depend on events
   const p = camera.position, t = controls.target, sig = p.x.toFixed(1) + p.y.toFixed(1) + p.z.toFixed(1) + t.x.toFixed(1) + t.z.toFixed(1);
   const m = sig !== camSig || !!flight || (fly && !fly.paused); camSig = sig; if (m) invalidate(2); return m;
@@ -1154,11 +1130,7 @@ function frame(ts) {
   const dist = riding ? Math.max(60, CL.height) : camera.position.distanceTo(controls.target);
   fog.update(camera, dist, ts / 1000);
   if (pointMat && !useRib) pointMat.uniforms.uScale.value = clamp(dist / 450, 1, 12);
-  if (useRib) {
-    rib.setLod(dist);
-    if (rib2) { rib2.setLod(dist); rib2.uniforms.uDistFade.value = 1; } // live: city streets stay drawn in the whole-city view
-    if (roadnet) { roadnet.setLod(dist); roadnet.uniforms.uDistFade.value = 1; }
-  }
+  if (useRib) rib.setLod(dist, innerHeight);
   const bs = clamp(dist / 450, 1, 80); beacons.forEach((b) => { b.scale.set(bs * 1.5, 1, bs * 1.5); b.material.opacity = marks ? .22 : 0; });
   const showLbl = dist < 3500 && marks;
   const edge = innerWidth < innerHeight ? 0.9 : 1.1;
@@ -1179,23 +1151,11 @@ function frame(ts) {
 /* ------------------------------------------------------------------ live preview (?live=1), see PLAN_LIVE_DATA.md section 9
    live/index.json + day0..2.u8 (frame-major, columns = data/ribbons.bin samples then live/ribbons_city.bin samples, hourly frames),
    fog0..2.png, status.json. Day 0 is shown first; days 1-2 load in the background and the bar grows when they arrive. */
-let rib2 = null; // city ribbons (live only)
-let roadnet = null; // pre-baked city-wide continuous SF road ribbons (?beta=1&feat=city_roadnet)
 const loadImg = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => { invalidate(3); res(i); }; i.onerror = () => rej(new Error('image ' + u)); i.src = u; });
 const ptFmt = (iso, o) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour12: false, ...o });
 let LV = null; // { idx, st, ST, S1, el }
 const LQ = new URLSearchParams(location.search).get('livetest'); // preview testing: 'delayed' | 'forecast'
-function liveSetData(u8, nf) { LV.u8 = u8; LV.nf = nf; rib.setNight(u8, nf, 0, LV.ST); rib2.setNight(u8, nf, LV.S1, LV.ST); if (roadnet) roadnet.setNight(u8, nf, 0, LV.ST, LV.ST); wetDirty = true; }
-function liveExtendG() { // picking / tooltips / route bins see the city samples too (appended after the district+route samples)
-  const a = rib.samples, b = rib2.samples, n = a.S + b.S, off = ribMeta.streets.length;
-  const cat = (T, p, q) => { const o = new T(n); o.set(p); o.set(q, a.S); return o; };
-  const x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), st = new Uint32Array(n);
-  for (let k = 0; k < a.S; k++) { x[k] = a.pos[k * 3]; y[k] = a.pos[k * 3 + 1]; z[k] = a.pos[k * 3 + 2]; st[k] = a.st[k]; }
-  for (let k = 0; k < b.S; k++) { x[a.S + k] = b.pos[k * 3]; y[a.S + k] = b.pos[k * 3 + 1]; z[a.S + k] = b.pos[k * 3 + 2]; st[a.S + k] = b.st[k] + off; }
-  G = { n, x, y, z, mask: cat(Uint16Array, a.mask, b.mask), cls: cat(Uint8Array, a.cls, b.cls), st, side: cat(Uint8Array, a.side, b.side), names: ribMeta.streets.concat(rib2Meta.streets) };
-  wetNow = new Float32Array(n).fill(-1);
-}
-let rib2Meta = null;
+function liveSetData(u8, nf) { LV.u8 = u8; LV.nf = nf; rib.setNight(u8, nf, LV.ST); wetDirty = true; }
 async function composeFog(idx) { // the three day PNGs -> one contiguous tile sheet (frame i = tile i), so the shader can interpolate across day boundaries
   const g = idx.fog_grid, imgs = await Promise.all(idx.fog_files.map((f) => loadImg(base + f + LV.V))), rows = Math.ceil(idx.n_frames / g.cols);
   const cv = document.createElement('canvas'); cv.width = g.cols * g.w; cv.height = rows * g.h;
@@ -1222,7 +1182,7 @@ function liveBar(idx, st) { // ui2 only: status inputs, data notices in the dock
   // City streets layer switch (next to District streets), default on
   const lab = document.createElement('label'); lab.innerHTML = '<input type="checkbox" id="citytoggle" checked><span>City streets</span>';
   $('disttoggle').closest('label').before(lab);
-  $('citytoggle').addEventListener('change', (e) => { LV.cityOn = e.target.checked; if (roadnet) roadnet.setVisible(e.target.checked); else rib2.setVisible(e.target.checked); hideTip(); });
+  $('citytoggle').addEventListener('change', (e) => { LV.cityOn = e.target.checked; showStreets(); hideTip(); });
   // weather: rain row (kept for the hidden grid) and the source line
   const rain = document.createElement('div'); rain.className = 'wx'; rain.innerHTML = '<span class="k">Rain</span><span class="v" id="wx-rain">--</span>';
   $('wxgrid').insertBefore(rain, $('wx-note'));
@@ -1294,28 +1254,12 @@ async function bootLive() {
   if (LQ === 'forecast') idx.observed_until_frame = null;
   index = { nights: [idx] }; liveNightList();
   setStatus('Loading street geometry…');
-  await ensureRibbons({ ribbons: 'data/ribbons.bin' });
-  if (rib.samples.S !== S1) throw new Error(`live index expects ${S1} district samples, ribbons.bin has ${rib.samples.S}`);
-  const [cb, cm] = await Promise.all([withTimeout(getBuf(base + idx.ribbons_city), 60000, 'city ribbons'), getJSON(base + idx.ribbons_city_meta)]);
-  rib2 = createRibbons({ THREE, scene, EX, terrainH, glslRamp, isTouch, alt: UIX }); rib2.build(cb, cm); rib2.mesh.renderOrder = 9; rib2Meta = cm; // under the district/route ribbons
-  if (featOn('city_roadnet')) {
-    try {
-      const rUrl = await getBuf(base + 'roadnet_city.bin').then((b) => [b, base]).catch(() => getBuf('data/roadnet_city.bin').then((b) => [b, 'data/']));
-      const rm = await getJSON(rUrl[1] + 'roadnet_meta.json').catch(() => null);
-      roadnet = createRoadnet({ THREE, scene, EX, glslRamp, alt: UIX });
-      roadnet.build(rUrl[0], rm);
-      rib2.setVisible(false);
-      rib.setDistrictVisible(false);
-      // Forward beta_ui alt layer (sunshine / road temp) calls onto roadnet so smooth coloring matches
-      const origAlt = rib.setAlt, origMode = rib.setMode;
-      rib.setAlt = (d, nf, col0, stride, kind) => { origAlt(d, nf, col0, stride, kind); roadnet.setAlt(d, nf, 0, stride, kind, stride); };
-      rib.setMode = (m) => { origMode(m); roadnet.setMode(m); };
-    } catch (e) { console.warn('city_roadnet unavailable, falling back to ribbons2:', e); roadnet = null; }
-  }
+  await ensureStreets();
+  if (rib.samples.S !== ST) throw new Error(`live index expects ${ST} street samples, the streets have ${rib.samples.S}`);
   setStatus('Loading live street wetness…');
   const [d0, wx] = await Promise.all([withTimeout(getBuf(base + idx.frame_files[0] + V), 60000, 'day 0'), getJSON(base + idx.weather + V).catch(() => null)]);
   if (d0.byteLength !== f0 * ST) throw new Error(`${idx.frame_files[0]} has ${d0.byteLength} bytes, expected ${f0 * ST}`);
-  setMode(true); liveExtendG();
+  setMode(true);
   night = { ...idx, label: 'Live snapshot', n_frames: f0 }; weather = wx;
   liveSetData(new Uint8Array(d0), f0);
   fogGrid = { ...idx.fog_grid, rows: idx.fog_grid.rows[0] };
@@ -1487,7 +1431,7 @@ function betaCtx() {
     ROUTES: () => ROUTES, refresh: () => { ui2Refresh(true); if (hoverIdx >= 0) showTip(hoverIdx, hoverXY); }, trackNow: () => ui2Track(), getBuf, getJSON,
     get LV() { return LV; }, get idx() { return LV ? LV.idx : null; }, get status() { return LV ? LV.st : null; }, get night() { return night; }, get weather() { return weather; },
     get G() { return G; }, get wetNow() { return wetNow; }, get curF() { return curF; }, get meta() { return meta; }, get terrainH() { return terrainH; },
-    get rib() { return rib; }, get rib2() { return rib2; }, get base() { return base; }, get selRoute() { return selRoute; },
+    get rib() { return rib; }, get base() { return base; }, get selRoute() { return selRoute; },
   };
 }
 async function initBeta() {
@@ -1539,4 +1483,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { streetLife, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get rib2() { return rib2; }, get roadnet() { return roadnet; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, get skater() { return skater; }, skate: () => (SK && SK.sim ? { x: +SK.sim.x.toFixed(1), z: +SK.sim.z.toFixed(1), y: +SK.sim.y.toFixed(1), speed: +SK.sim.speed.toFixed(1), onRoad: SK.sim.onRoad, wall: SK.sim.wall, k: SK.sim.k, active: SK.active, buildMs: SK.world && SK.world.buildMs } : null), stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
