@@ -1,0 +1,137 @@
+"""Spike: bridges, freeways, ramps and footbridges as ribbons. The street map gives the centre line of every bridge; the laser points marked as deck
+give the height, the tilt and where the deck ends on both sides. Stacked decks are told apart by following the line with a limited slope.
+
+python spikes/pointcloud/decks.py <square name of city.py's test set | i_j> [out.png]
+"""
+import json
+import sys
+
+import numpy as np
+from pyproj import Transformer
+from scipy.spatial import cKDTree
+
+from common import RAW, X0, Y0
+
+STEP, REACH, DZ, NEAR = 5., 16., .5, .35     # m between cross-sections; how far to look sideways; height bins; a point on the deck is this close to it
+
+
+def lines():
+    """Every bridge of the street map, as points every STEP metres: id, layer, line, kind."""
+    if hasattr(lines, "all"): return lines.all
+    e = json.load(open(RAW / "osm_city.json", encoding="utf8"))["elements"]; tf = Transformer.from_crs(4326, 32610, always_xy=True); nd = {n["id"]: (n["lon"], n["lat"]) for n in e if n["type"] == "node"}; out = []
+    for w in e:
+        t = w.get("tags", {})
+        if w["type"] != "way" or "highway" not in t or t.get("bridge") in (None, "no"): continue
+        q = [nd[k] for k in w["nodes"] if k in nd]
+        if len(q) < 2: continue
+        x, y = tf.transform(*zip(*q)); p = np.column_stack([x, y]) - (X0, Y0); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        if s[-1] < 3: continue
+        at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); out.append({"id": w["id"], "kind": t["highway"], "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
+    lines.all = out; return out
+
+
+def normals(p):
+    d = np.gradient(p, axis=0); d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]; return d, np.column_stack([-d[:, 1], d[:, 0]])
+
+
+def heights(p, pts, tree):
+    """Height of the deck along a line: at every station the crowded heights close to the line, joined by the path that climbs the least."""
+    near = tree.query_ball_point(p, 4.); lo = pts[:, 2].min() - 1; nz = int((pts[:, 2].max() - lo) / DZ) + 3; V = np.zeros((len(p), nz))
+    for i, k in enumerate(near):
+        if k: c = np.bincount(((pts[k, 2] - lo) / DZ).astype(int), minlength=nz)[:nz]; V[i] = np.minimum(c, 40) + .5 * np.r_[c[1:], 0].clip(0, 40)
+    if V.max() < 5: return None
+    jump = max(1, int(np.ceil(np.median(np.hypot(*np.diff(p, axis=0).T)) * .12 / DZ))); cost, back = V[0].copy(), np.zeros((len(p), nz), int)
+    for i in range(1, len(p)):
+        best = np.full(nz, -1e9); arg = np.zeros(nz, int)
+        for s in range(-jump, jump + 1):
+            c = np.roll(cost, s) - 3 * abs(s); c[:max(0, s)] = -1e9
+            if s < 0: c[s:] = -1e9
+            m = c > best; best[m] = c[m]; arg[m] = (np.arange(nz) - s)[m]
+        cost = best + V[i]; back[i] = arg
+    k = np.zeros(len(p), int); k[-1] = int(cost.argmax())
+    for i in range(len(p) - 1, 0, -1): k[i - 1] = back[i, k[i]]
+    z = np.full(len(p), np.nan)
+    for i, q in enumerate(near):
+        if q: h = pts[q, 2]; h = h[np.abs(h - lo - (k[i] + .5) * DZ) < 1]; z[i] = np.median(h) if len(h) > 4 else np.nan
+    ok = np.isfinite(z)
+    return None if ok.sum() < 2 else np.interp(np.arange(len(p)), np.where(ok)[0], z[ok])
+
+
+def ribbons(pts, box):
+    """-> list of {id, kind, p: stations, z, tilt, l, r}: the deck runs from l to r metres left of the line, z + tilt * offset high."""
+    tree = cKDTree(pts[:, :2]); W = []
+    for w in lines():
+        p = w["p"]; q = (p[:, 0] > box[0] - 5) & (p[:, 0] < box[2] + 5) & (p[:, 1] > box[1] - 5) & (p[:, 1] < box[3] + 5)
+        if q.sum() < 2: continue
+        a, b = np.where(q)[0][[0, -1]]; p = p[a:b + 1]; z = heights(p, pts, tree)
+        if z is not None: W.append({"id": w["id"], "kind": w["kind"], "p": p, "z": z})
+    # every deck point goes to the closest line whose height fits; so two carriageways on one deck share it at the middle
+    best, who, sta, off = np.full(len(pts), 1e9), np.full(len(pts), -1), np.zeros(len(pts), int), np.zeros(len(pts))
+    for n, w in enumerate(W):
+        d, nor = normals(w["p"]); k = np.unique(np.concatenate([np.asarray(q, int) for q in tree.query_ball_point(w["p"], REACH)])); dist, i = cKDTree(w["p"]).query(pts[k, :2]); rel = pts[k, :2] - w["p"][i]; al, si = (rel * d[i]).sum(1), (rel * nor[i]).sum(1)
+        fit = (np.abs(al) <= STEP) & (np.abs(pts[k, 2] - w["z"][i]) < .4 + .08 * np.abs(si)) & (np.abs(si) < best[k]); k, i, si = k[fit], i[fit], si[fit]; best[k], who[k], sta[k], off[k] = np.abs(si), n, i, si
+    out = []
+    for n, w in enumerate(W):
+        m = who == n; w.update(l=np.full(len(w["p"]), np.nan), r=np.full(len(w["p"]), np.nan), tilt=np.zeros(len(w["p"])))
+        for i in range(len(w["p"])):
+            k = np.where(m & (np.abs(sta - i) <= 1))[0]
+            if len(k) < 12: continue
+            o = off[k]; h = np.histogram(o, np.arange(-REACH, REACH + .1, .5))[0] > 0; c = int(np.clip((np.median(o) + REACH) / .5, 0, len(h) - 1)); a = b = c
+            while a > 1 and (h[a - 1] or h[a - 2]): a -= 1                       # outwards until a gap of a metre
+            while b < len(h) - 2 and (h[b + 1] or h[b + 2]): b += 1
+            w["l"][i], w["r"][i] = a * .5 - REACH, (b + 1) * .5 - REACH; q = (o > w["l"][i]) & (o < w["r"][i])
+            if q.sum() > 12 and np.ptp(o[q]) > 3: A = np.polyfit(o[q], pts[k[q], 2], 1); w["tilt"][i] = np.clip(A[0], -.12, .12)
+            w["z"][i] = np.median(pts[k[q], 2] - w["tilt"][i] * o[q])
+        ok = np.isfinite(w["l"])
+        if ok.sum() < 2: continue
+        x = np.arange(len(ok))
+        for f in ("l", "r", "tilt", "z"):
+            v = np.interp(x, x[ok], w[f][ok]); w[f] = np.array([np.median(v[max(0, i - 2):i + 3]) for i in x]) if len(x) > 4 and f != "z" else v
+        out.append(w)
+    return out
+
+
+def grade(R, pts):
+    """Share of deck points that lie on a ribbon (within NEAR), and share of ribbon area that no deck point supports."""
+    on = np.zeros(len(pts), bool); tree = cKDTree(pts[:, :2]); empty = area = 0
+    for w in R:
+        p, (d, nor) = w["p"], normals(w["p"]); k = np.unique(np.concatenate([np.asarray(q, int) for q in tree.query_ball_point(p, REACH + 2)])); i = cKDTree(p).query(pts[k, :2])[1]; rel = pts[k, :2] - p[i]; si, al = (rel * nor[i]).sum(1), (rel * d[i]).sum(1); f = np.clip(i + al / STEP, 0, len(p) - 1); at = lambda v: np.interp(f, np.arange(len(p)), v)
+        q = (np.abs(al) <= STEP) & (si > at(w["l"]) - .3) & (si < at(w["r"]) + .3) & (np.abs(pts[k, 2] - at(w["z"]) - at(w["tilt"]) * si) < NEAR); on[k[q]] = True
+        for i in range(len(p)): o = np.arange(w["l"][i] + .5, w["r"][i], 1.); c = p[i] + nor[i] * o[:, None]; area += len(o); empty += int((tree.query(c)[0] > 1.).sum()) if len(o) else 0
+    return on, empty / max(1, area)
+
+
+def pack(R):
+    """Bytes: only stations where the line, height or edges really bend are kept; 0.1 m steps."""
+    import brotli
+    out, kept = [], 0
+    for w in R:
+        q = np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10]); keep = [0]
+        while keep[-1] < len(q) - 1:
+            a = keep[-1]; b = a + 1
+            while b + 1 < len(q) and (np.abs(q[a + 1:b + 1] - q[a] - (q[b + 1] - q[a]) * (np.arange(1, b - a + 1) / (b + 1 - a))[:, None]) < (.3, .3, .15, .5, .5, .2)).all(): b += 1
+            keep.append(b)
+        v = np.round(q[keep] * 10).astype("i4"); v[1:] -= v[:-1].copy(); out.append(v); kept += len(keep)
+    if not out: return 0, 0
+    v = np.concatenate(out); u = ((v << 1) ^ (v >> 31)).astype("<u4").T; return len(brotli.compress(b"".join((u >> s & 255).astype("u1").tobytes() for s in (0, 8, 16)), quality=11)), kept
+
+
+def main():
+    from city import TEST, points
+    from download import SQ
+    name = sys.argv[1]
+    if name in TEST: x, y = Transformer.from_crs(4326, 32610, always_xy=True).transform(*TEST[name][::-1]); x, y = round(x - X0), round(y - Y0); box = np.array([x - 250, y - 250, x + 250, y + 250.])
+    else: i, j = map(int, name.split("_")); box = np.array([i, j, i + 1, j + 1.]) * SQ
+    xyz, att = points(box); pts = xyz[att[:, 0] == 17].astype("f8"); print(len(pts), "deck points")
+    if len(pts) < 50: return
+    R = ribbons(pts, box); on, empty = grade(R, pts); size, kept = pack(R); print(f"{len(R)} ribbons, {sum(np.hypot(*np.diff(w['p'], axis=0).T).sum() for w in R)/1000:.1f} km; {on.mean():.1%} of deck points within {NEAR} m of a ribbon; {empty:.1%} of the ribbon area has no point under it; {size} bytes, {kept} stations")
+    if len(sys.argv) > 2:
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (1000, 1000), "white"); q = ImageDraw.Draw(im); T = lambda c: [((a - box[0]) * 2, 1000 - (b - box[1]) * 2) for a, b in c]
+        for w in sorted(R, key=lambda w: w["z"].mean()): _, nor = normals(w["p"]); h = int(np.clip((w["z"].mean() - pts[:, 2].min()) / np.ptp(pts[:, 2]) * 150, 0, 150)); q.polygon(T(np.r_[w["p"] + nor * w["l"][:, None], (w["p"] + nor * w["r"][:, None])[::-1]]), fill=(90 + h, 100 + h, 130 + h // 2), outline="black")
+        for a, b in T(pts[~on, :2]): q.point((a, b), fill="red")
+        im.save(sys.argv[2])
+
+
+if __name__ == "__main__":
+    main()
