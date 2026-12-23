@@ -69,6 +69,14 @@ class FogBase:
     def __init__(self, lb, tbl, shape, T, urban_on, heat, wind, spf, info):
         self.lb, self.tbl, self.shape, self.T, self.urban_on, self.heat, self.wind, self.spf, self.info = lb, tbl, shape, T, urban_on, heat, wind, spf, info
 
+    def raw(self, f, amp):
+        """[H, W] cloud base of output frame f with the urban lift, without the thickness guard (the one sky has its own rule, skyfield.Layer)."""
+        i = min(f * self.spf, len(self.lb["off"]) - 1)
+        base = base_field(self.lb, i, self.tbl, self.shape)
+        if self.urban_on:
+            base = base + wetness.LCL_M_PER_K * lift_dT(self.T["urban"], self.heat[f], vent(self.wind[min(i, len(self.wind) - 1)]), amp)
+        return base
+
     def frame(self, f, amp, top_m):
         i = min(f * self.spf, len(self.lb["off"]) - 1)
         base = base_field(self.lb, i, self.tbl, self.shape)

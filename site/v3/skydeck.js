@@ -9,6 +9,7 @@
 
 const DECK_FADE_M = [56000, 68000];       // the field ends softly before the edge of the data (it is 138 km wide)
 export const GAMMA = 0.075;               // (1 - g) / 2 of cloud droplets: reflectance = G tau / (1 + G tau)
+const CITY_TOP_M = 600;                   // the grid of the city's 3D fog ends here (24 levels of 25 m, live/fog3d.py)
 const CITY_BLEND_M = 2600;                // the city's 3D fog takes over from the wide field over this distance inside its box
 
 /* @sec: data ------------------------------------------------------------------ */
@@ -232,7 +233,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       vec3 p = ro + rd * t; float z = p.y / uEX;
       vec4 dk = deckAt(p.xz, t); if ((dk.r < .002 && dk.g < .002) || z > dk.a + 100.) continue; // no cloud in this column, or above its top
       vec2 g = (p.xz - uGo) / uGs, em = min(p.xz - uGo, uGo + uGs - p.xz);
-      float wc = uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(em.x, em.y));
+      float wc = uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(em.x, em.y)) * (1. - smoothstep(${(CITY_TOP_M - 40).toFixed(1)}, ${CITY_TOP_M.toFixed(1)}, z)); // above the grid of the simulation the wide field goes on
       vec3 q = vec3(p.x - uNoff.x, z * 1.6, p.z - uNoff.y);
       float fd = 1. - smoothstep(70., 130., t * uPix), nz = uDetail * fd > 0. ? n3(q, t) * uDetail * fd : 0.; // billows smaller than a pixel are not looked up
       if (nz != 0. && dt < 220. && t < 5000.) nz += .7 * nFine(vec3(p.x, z * 2., p.z), clamp(g, 0., 1.)) * uDetail * (1. - smoothstep(60., 220., dt)) * (1. - smoothstep(2500., 5000., t));
@@ -247,7 +248,7 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
         vec3 sA = va <= 1. ? texture(uVolA, vec3(g, va)).rgb : vec3(0., 1., 1.), sB = uMixT > .001 ? (vb <= 1. ? texture(uVolB, vec3(g, vb)).rgb : vec3(0., 1., 1.)) : sA;
         v = mix(sA, sB, uMixT);
         float zt = dk.a + 40. + nz * 55., ed = clamp(1. + nz * 1.1, .1, 2.);
-        float df = v.r * uSig * uEX * dk.g * ed, dc = df * (1. - smoothstep(-70., 20., z - zt)), tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
+        float df = v.r * uSig * uEX * dk.g * ed * clamp((uTopM - uBaseM) / max(dk.a + 15. - uBaseM, 60.), .8, 3.), dc = df * (1. - smoothstep(-70., 20., z - zt)), /* thin fog has a lower top, and the same water below it, as in the wide field */ tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
         d = mix(d, dc, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, mix(min(tu, df * max(zt - 25. - z, 0.)), tu, smoothstep(40., 160., zt - z)), wc); // the bumps take water off the top: near it, what is above is counted from there
       }
       d *= uDens3; if (d < 1e-6) continue;

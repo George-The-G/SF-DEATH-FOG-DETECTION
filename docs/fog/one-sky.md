@@ -19,8 +19,13 @@ The two scales are each other's boundary condition:
 
 | direction | what passes |
 |---|---|
-| wide to city | the city's hourly and 5-minute fog amounts are the wide field over the 2 km mean of the wind simulation's tracer: the 3D fog holds the water the satellite sees, and the wind simulation decides between which hills it lies |
-| city to wide | how the simulated city fog changes with the wind direction scales the forecast inside the city box and is carried on downwind over the bay |
+| wide to city | the city's 3D fog, hourly and every 5 minutes, is the wind simulation's tracer times the wide field over the 2 km mean of the tracer's columns: it holds the water the satellite sees, and the wind simulation decides between which hills it lies |
+| city to wide | how the simulated city fog changes with the wind direction scales the forecast inside the city box and is carried on downwind over the bay; the higher the cloud base, the less, and none above the hill tops (280 m) |
+| shared | the layer of air the cloud lies in, base to top (`skyfield.Layer`) |
+
+The base comes from temperature and dew point, the top from soundings, satellite and the model, and they can contradict each other: on a dry winter day the fog top was 62 m and the cloud base 510 m.
+Up to 150 m of the contradiction the base gives way, beyond that the top rises: such a cloud lies above the city, not on the ground. (Before, the wide field ignored the base and the city was cut
+by it, which left a clear box round the city.) The city's 3D grid ends at 600 m; above that the page draws the wide field over the city too.
 
 Files: `sky/index.json`, `sky/s_<time>_<hash>.webp`, `sky/obs.npz` (the scans, carried to the next run by `live_ci/fetch_previous.py` and `refresh.sh`). Layout: module text of `skyfield.py`.
 Any failure leaves the model's own fog and the older products in place.
@@ -33,9 +38,14 @@ made-up texture grows with the distance to the nearest scan (`synth`).
 High cloud is one flat sheet at the mean height of what there is (a height that changes from place to place tore and folded at flat angles). `city/streets.js` draws the streets in front of the
 ground by up to 1.26 % of the distance; from more than 7 km the march over the city goes on to the ground, or the streets would show through the fog.
 
+## The ground under it
+`site/v3/macro.js` draws the land and sea out to about 60 km (400 m cells). A strip of 1 km round the city's map, the apron, goes over from the map's own edge to the wide terrain, so there is one surface
+everywhere and no overlap. Both use the water of `city/water.js` with the same time of day and the same clock for the ripples, set for every picture. The shore between the 400 m cells is drawn from a
+blurred map of land and sea, so it runs in curves instead of steps.
+
 ## Checks (2026-12-23)
 - Seen from above at 10:30 on 2026-08-08, against the satellite picture of the same minute: correlation 0.95 (0.98 without the outer rim), texture of the deck 0.061 of its brightness (satellite 0.063).
-- The 2 km mean of the city's fog equals the wide field within 8 %, in observed and forecast hours (`tests_mc/test_sky.py`).
+- The 2 km mean of the city's fog equals the wide field within 10 %, in observed and forecast hours, also where fog top and cloud base disagree (`tests_mc/test_sky.py`); within 0.013 of full fog on average in every hour of the beta data of 2026-12-23 20:31 UTC.
 - Cost of the fog pass at the phone setting (software renderer, not yet measured on a phone): near about the old city fog's; from far 35 to 58 ms, where the old pass had next to nothing to draw (1 to 2 ms).
 
 ## Limits
