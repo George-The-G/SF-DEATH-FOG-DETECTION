@@ -240,8 +240,9 @@ let terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/gro
 async function loadMeshes() {
   const bld = withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); bld.catch(() => {});
   try {
-    GROUND = await withTimeout(loadGround(getBuf), 60000, 'terrain');
-    const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX);
+    const roads = withTimeout(loadStreets({ base: './' }), 60000, 'streets').catch(() => null); // the ground is laid under the streets
+    GROUND = await withTimeout(loadGround(getBuf), 60000, 'terrain'); const under = await roads;
+    const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
