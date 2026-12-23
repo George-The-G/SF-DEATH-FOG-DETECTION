@@ -54,6 +54,6 @@ The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/
 
 - **Check a release first:** copy `site/v3` somewhere, run `python3 live_ci/stamp_version.py <copy>`, serve it, and open it. The stamp gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases. The private test pages are not stamped.
 - **Roll back:** open the merged release pull request on GitHub, press **Revert**, and merge the pull request that this makes into `v3-dev`. Nothing else has to change. `main`, `data` and `live-archive` stay as they are, and the weather data keeps updating.
-- **How long either takes:** up to 10 minutes until the next run, the run itself, then up to 10 minutes until browsers ask for the page again (GitHub Pages sends `max-age=600`). Starting **Actions > collect > Run workflow** by hand skips the first wait.
+- **How long either takes:** up to about 20 minutes until the next run, 4 to 7 minutes for the run itself, then up to 10 minutes until browsers ask for the page again (GitHub Pages sends `max-age=600`). Starting **Actions > collect > Run workflow** by hand skips the first wait.
 - **See the map without the game, without a deploy:** open `/v3/?street=0`. This only affects that one visit.
 - Online play is off on the live site: the weather app never passes a relay address, and GitHub Pages has no relay to answer `game.html?online=1`.
