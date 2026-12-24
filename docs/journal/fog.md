@@ -20,13 +20,13 @@ No technique has been timed on a real phone or graphics card.
 ## Drawing
 | Technique | State | Good / bad | Entry |
 |---|---|---|---|
-| Classic march with random offsets | live | textured from below / grain, redraws all the time | [column march](fog/2026-12-23-column-march.md) |
-| Column march (exact water per column, round puffs) | beta | no grain, soft tops / flat from below, choppy | [column march](fog/2026-12-23-column-march.md) |
-| Film clouds (3D bulges, sun samples, reprojection) | playground | most detail / heaviest | [film clouds](fog/2026-12-23-film-clouds.md) |
+| Classic march with random offsets | live | textured from below / grain, redraws all the time | [classic](fog/classic.md) |
+| Column march (exact water per column, round puffs) | beta | no grain, soft tops / flat from below, choppy | [column march](fog/column.md) |
+| Film clouds (3D bulges, sun samples, reprojection) | playground | most detail / heaviest | [film clouds](fog/film.md) |
 | Pre-lit cloud block | being written, not drawing yet | expected cheap enough for every frame (judgment) | |
 | Painted sky dome | not tried | expected cheapest from the street, wrong when flying through (judgment) | |
 | Soft sprites | dropped without a test | overdraw on phones (judgment) | |
-| Adaptive step length; 1 pixel in 16 with reuse; domes from 2x2 cells | dropped | edges; stripes and smear; grid shows | [column march](fog/2026-12-23-column-march.md) |
+| Adaptive step length; 1 pixel in 16 with reuse; domes from 2x2 cells | dropped | edges; stripes and smear; grid shows | [column march](fog/column.md) |
 | Low-res tracing with reprojection, empty-space skipping, baked lighting, far-field shortcut | partly used or not tried | see the November survey | [`../fog/cloud_tech_survey.md`](../fog/cloud_tech_survey.md) |
 
 ## Field (simulation and data)

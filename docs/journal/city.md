@@ -18,15 +18,17 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 PR 168 (open) makes an experiment into a named city in one command and builds freeways with less memory.
 Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
-**George, 2026-12-23 8:50 PM Pacific:** "More shapes" has the best looks in the playground. Freeways and poles still need work. See [more shapes](city/2026-12-23-more-shapes.md).
+**George, 2026-12-23 8:50 PM Pacific:** "More shapes" has the best looks in the playground. Freeways and poles still need work. See [more shapes](city/trial100.md).
 
 The laser city has not been tried on a real phone.
+
+Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [trial100 (More shapes)](city/trial100.md).
 
 ## Buildings and landmarks
 | Method | State (numbers: RESEARCH.md #) |
 |---|---|
 | Recipes: straight cuts and simple roofs | on beta (1, 17) |
-| Tapered and rounded solids | on beta above a loss of 400 (21); **reopened** at 100 (22, [more shapes](city/2026-12-23-more-shapes.md)) |
+| Tapered and rounded solids | on beta above a loss of 400 (21); **reopened** at 100 (22, [more shapes](city/trial100.md)) |
 | Simplified triangle meshes | dropped: 263 bytes a building against 18 (2) |
 | Wavelets on roof heights; 3D wavelets on landmarks; sparse voxels | dropped: many times the bytes (3, 4, Landmarks) |
 | Dictionary of whole houses | dropped: saves at most 0.03 of 2.44 MB (18) |

@@ -1,6 +1,17 @@
-# 2026-12-23: film clouds
+---
+id: film
+name: Film clouds
+where: Only in the playground
+status: waiting
+how: The way big games draw clouds. The measured cloud gets round bulges above and below and frayed edges from finer noise. From each sample a few more are taken toward the sun, so every bulge gets a lit and a dark side. Each frame takes few samples, and the last frames are averaged while following the wind.
+good: The most detail from every side, also when you look up. It moves on every frame.
+bad: The heaviest of all. While you turn quickly, edges can be soft or leave a faint trail for a moment.
+score: Software renderer, looking up from the street: 0.78 s a picture on every frame, about six times beta while moving. Device speed not measured.
+looks: None recorded.
+decision: Waiting for George.
+---
 
-Verdict: waiting for George (playground)
+# Film clouds
 
 **Question.** Does the method big games use give detail from below and above on our measured field?
 

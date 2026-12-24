@@ -1,6 +1,17 @@
-# 2026-12-23: more shapes
+---
+id: trial100
+name: More shapes
+where: Only in the playground, on two neighborhoods
+status: open
+how: The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. Tried on two neighborhoods.
+good: Roofs follow the laser points a little closer.
+bad: Six to thirteen times as many shapes, for about half a percent more roof area within half a meter.
+score: 92.5 to 93.0 % and 92.9 to 93.5 % of roof area within 0.5 m on two neighborhoods. Citywide cost not measured.
+looks: 2026-12-23: has the best looks.
+decision: Reopened after first being dropped; its citywide cost is being measured.
+---
 
-Verdict: open (George prefers it; its citywide cost is not measured)
+# More shapes
 
 **Question.** Is it worth giving tapered solids to many more buildings (recipe loss over 100 instead of 400)?
 
