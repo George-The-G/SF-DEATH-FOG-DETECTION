@@ -1,15 +1,15 @@
 ---
 id: shapes
 name: More shapes
-where: Only in the playground, whole city
+where: In beta's city from the next beta release
 date: 2026-12-23
-status: waiting
+status: keep
 how: The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. It stands on the streets and freeways of "Joined freeways".
 good: Roofs follow the laser points a little closer.
 bad: About a fifth more triangles, for half a percent more roof area within half a meter.
-score: 92.5 % of roof area within 0.5 m citywide (laser city 92.1 %). Buildings file 3.44 MB instead of 2.96. Ready in 11.1 s at phone size instead of 10.8. Not tried on a real phone.
+score: 92.5 % of roof area within 0.5 m citywide (laser city 92.1 %). Buildings file 3.44 MB instead of 2.96. As fast to load as before. Not tried on a real phone.
 looks: 2026-12-23, on two neighborhoods: has the best looks.
-decision: Reopened after first being dropped. Waiting for George.
+decision: 2026-12-24: George chose to prepare it for beta.
 ---
 
 # More shapes
@@ -32,12 +32,13 @@ Whole city (`beta.py shapes --ground-of roads`; 61,844 buildings tried, 46,942 c
 | Memory, phone size | 294 to 369 MB | 324 to 344 MB |
 | Ready to skate, PC / phone size | 3.4 / 10.8 s | 3.5 / 11.1 s |
 
-One run each, in a browser on the PC; not tried on a real phone.
+One run each, in a browser on the PC; not tried on a real phone. Five runs in turn against beta's city are in [laser city](laser.md): no difference in loading time or memory beyond the spread.
 
 **Reaction and decision.**
 - At first dropped (RESEARCH.md #22): about as many bytes as error saved.
 - George, 2026-12-23 8:50 PM Pacific, after trying the playground: "More shapes" has the best looks. Freeways and telephone poles still need work; wire sometimes lies on the freeway, and a lower freeway jumps up where it should go on. He suggests neighborhood rules like cellular automata where the data is noisy. He wonders whether the set of shapes is too small to describe these objects, or the data too noisy.
 - Reopened: the yardstick of bytes against error did not capture how it looks. 
-- Does the reason for dropping it still hold? On bytes alone it is still close: 0.48 MB more for 8 % less error. But the cost citywide is small, and it looks better to George. Waiting for his decision on beta.
+- Does the reason for dropping it still hold? On bytes alone it is still close: 0.48 MB more for 8 % less error. But the cost citywide is small, and it looks better to George.
+- George, 2026-12-24, 12:30 AM Pacific, on a card in the project chat: "Merge, prepare More shapes". So it is prepared as beta's city; its release to beta is a decision of its own.
 
 **Links.** RESEARCH.md #21 and #22; the city geometry playground, variant "More shapes".

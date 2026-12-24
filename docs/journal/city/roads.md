@@ -1,15 +1,15 @@
 ---
 id: roads
 name: Joined freeways
-where: Only in the playground
+where: In beta's city from the next beta release
 date: 2026-12-23
-status: waiting
+status: keep
 how: The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A "wire" that lies on a road is a railing and is left out. Where a street crosses on a bridge, the freeway passes below it, and the ground gives way to a freeway in a cut.
 good: No freeway breaks off where it should go on. Double decks and ramps under other ramps are there on both levels.
 bad: At 7 places a freeway still touches a street bridge a little. Under an upper deck the height is worked out, not measured. Edges are still uneven where ramps split, and roads look like flat ribbons.
 score: Freeways drawn up onto a street bridge: 32 places on beta, 7 here (at most 2.2 m). Pushed up by coarse ground: 248 on beta, 14 here. Jumps of more than 1 m where freeways connect: 27 before, none now. 97.0 % of bridge points within 0.35 m of a deck. 364 railings no longer drawn as wires. The roads file stays at 0.05 MB.
 looks: 2026-12-23, before the rule for crossings: a lot better than before, but freeways still cross through roads.
-decision: Waiting for George.
+decision: 2026-12-24: George chose to prepare it for beta, with "More shapes".
 ---
 
 # Joined freeways
@@ -63,10 +63,10 @@ Browser on the PC: ready in 3.4 s, at phone size 10.9 s (9.5 s before the new gr
 
 **What failed.** Pressing the ground under freeways with the streets' own tool dug pits up to 39 m deep beside retaining walls. Lowering a street's measured heights once was smoothed away again by the street builder; it now asks again until the street lies low enough. That alone still left Blanken Avenue at 3.4 m, because it fought the false hill instead of removing it.
 
-**Price.** The ground is another one than on beta, so this city cannot stand beside the laser city with a line between them; the playground flips there and starts the app again. It can stand beside [more shapes](shapes.md), which uses the same ground.
+**Price.** The ground is another one than on beta, so this city could not stand beside the laser city of that time with a line between them. Since the laser city took over this ground, it can.
 
 **Reaction and decision.**
 - George, 2026-12-23 9:50 PM Pacific, on the version before the rules for crossings: "Joined freeways is looking a lot better than before. There are still instances of freeways crossing through roads even with the new algorithm."
-- With the rules for crossings: waiting for George.
+- George, 2026-12-24, 12:30 AM Pacific, on a card in the project chat: "Merge, prepare More shapes". "More shapes" stands on these freeways, so they are prepared together as beta's city; its release to beta is a decision of its own.
 
 **Links.** `spikes/pointcloud/network.py`, `freeways.py`, `decks.py`, `to_game.py` (`railings`), `ground.py`, `crossings.mjs`.
