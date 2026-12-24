@@ -13,6 +13,7 @@ Everything for Death Fog lives inside `<repo_root>/` (the repository root):
 - `microclimate/` — Python package: wind/fog simulation, 3D tracer advection, and the v3 live pipeline (`microclimate/live/`).
 - `deathfog/` — Python package: v2 station collector, wetness scoring, alerts, and status page.
 - `site/v3/` — 3D WebGL viewer (`index.html`, `pipeline.html`, JS modules, replay data, static meshes).
+- **Clouds, fog and world geometry go through a playground first** (George, 2026-12-24): add the change as an entry there, show him the comparison, and change what beta or the live page draws only once he has picked. How: [`docs/PLAYGROUNDS.md`](docs/PLAYGROUNDS.md).
 - `site/v3/ui/` — Shared look of the app and the game. Read [`docs/DESIGN_LANGUAGE.md`](docs/DESIGN_LANGUAGE.md) before adding or restyling any 2D interface.
 - `edge/` — Cloudflare Workers (`bus-proxy`, `cron-trigger`).
 - `live_ci/`, `scripts/`, `tools/` — CI runner helpers, state backup scripts, and dev/viewer tools (`tools/contracts.py`, `tools/preview.py`). Task lifecycle, codemap, guardrails, and the Task Viewer live in the global `MyTaskFlow` plugin configured via [`.taskflow.toml`](.taskflow.toml).

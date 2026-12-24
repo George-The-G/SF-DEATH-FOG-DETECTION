@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
-import { createFogVol } from './fog2.js'; // beta volumetric fog, used only with ?beta=1&fog=vol (falls back to fog.js sheets by itself)
+import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
@@ -695,10 +695,12 @@ function applyUrlRoute() { // ?route=<id> selects and flies to it, &fly=1 starts
 
 /* ------------------------------------------------------------------ fog layer (see fog.js) */
 const LAB = FOGV; // fog menu (foglab.js): a small cloud button on beta to play with the fog look; its settings stay in this browser only
-const SOFT = BETA && !new URLSearchParams(location.search).has('oldclouds'); // beta: the column march and the short fog menu (skydeck.js, foglab.js); ?oldclouds shows what the public page has
+let CLOUD = pickCloud(BETA, QP), SOFT = CLOUD.id !== 'classic'; // how the clouds are drawn (clouds/registry.js: one word there rolls another one out, on beta or on the public page); on beta ?clouds=<id> picks, ?oldclouds shows what the public page has. SOFT: the short fog menu
 let labParams = null; if (LAB && !SOFT) { try { labParams = JSON.parse(localStorage.getItem('foglab.v2') || 'null'); } catch (e) { labParams = null; } }
 let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loaded after the fog, used when the fog lab switch macro is on
-const fog = (FOGV ? createFogVol : createFog)({ THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast, params: labParams || undefined, soft: SOFT });
+const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
+let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
+else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
@@ -1418,6 +1420,12 @@ function ui2Fly(s) { // flyover panel: route name and "0.33 of 0.78 mi · wet 84
 }
 if (UI2) ui2Build();
 
+/* ------------------------------------------------------------------ playground (play/play.js): ?beta=1&play=clouds lays a panel over the app to compare ways of doing one thing. Nothing of it is loaded otherwise, and the app carries on if it fails */
+const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.start(QP.get('play'), {
+  THREE, scene, camera, controls, renderer, EX, isTouch, q: QP, fog, fogCtx, cloud: CLOUD.id, invalidate, setPlaying, setSpeed: (i) => { spdUser = true; setSpeedIdx(i); }, fly: (p, t, ms) => { if (CL && CL.holds) return; flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), ms); invalidate(4); },
+  get playing() { return playing; }, get speed() { return speed; }, get hour() { return tNow; }, set hour(h) { tNow = h; applyTime(true); invalidate(4); }, get night() { return night; }, get ground() { return terrainH; }, get riding() { return !!CL && CL.holds; },
+})).catch((e) => console.warn('playground unavailable', e)) : null;
+
 /* ------------------------------------------------------------------ beta preview layers (?beta=1 only): stations, satellite, sunshine, water depth, see beta_ui.js */
 function betaCtx() {
   return {
@@ -1439,7 +1447,7 @@ async function initBeta() {
 /* ------------------------------------------------------------------ boot */
 (async function boot() {
   try {
-    setStatus('Loading city…');
+    setStatus('Loading city…'); if (PLAYP) await PLAYP; // it may swap how something is drawn, before the data comes in
     meta = await withTimeout(getJSON('data/meta.json'), 15000, 'meta');
     const [pb, pj] = await Promise.all([withTimeout(getBuf('data/points.bin'), 30000, 'points'), getJSON('data/points.json')]);
     setStatus('Loading terrain and buildings…');
