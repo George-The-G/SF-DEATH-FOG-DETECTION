@@ -61,6 +61,11 @@ const NOISE = `
     vec2 i = floor(p), f = p - i; float a = 0.;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), d = o + h2(i + o, s) - f; a += exp(-7. * dot(d, d)); }
     return clamp(log(a + 1e-4) * .22 + .5, -.6, .8);
+  }
+  float puffs(vec2 p, uint s){ // a heap of round domes of different sizes, 0 in the creases to 1 on the crowns: what makes a cloud look soft is that it bulges out and only creases inwards
+    vec2 i = floor(p), f = p - i; float a = 0.; // (2 x 2 cells would do for less scattered domes, but then their grid shows)
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), r = h2(i + o, s), d = o + .15 + .7 * r - f; float k = max(1. - dot(d, d) / (.62 + .5 * fract(r.x * 7.3 + r.y * 3.7)), 0.); a += k * k * k * k; }
+    return sqrt(sqrt(min(a, 1.)));
   }`;
 
 /* unpack one downloaded frame: R = sqrt(low / 2.5), G = high opacity, B = high top / 15 km, A = R smoothed over about 4 km (the envelope) */
@@ -106,6 +111,19 @@ const DECK = `precision highp float; precision highp int; varying vec2 vUv;
     // turbulence: amplitude goes with the cube root of the size (Kolmogorov); what the satellite has seen (> 1 km) is left out by uSynth
     vec2 w = q + 420. * vec2(gn(q / 2900., 11u), gn(q / 2900., 12u)) + 110. * vec2(gn(q / 640., 13u), gn(q / 640., 14u));
     float big = .95 * gn(w / vec2(9100., 6700.), 1u) + .85 * gn(w / vec2(4300., 3400.), 2u) + .70 * gn(w / 1900., 3u);
+#ifdef PUFFS
+    // four sizes of domes, small ones riding on big ones. Each keeps the mean water of the column (the satellite's), and only the big ones grow stronger where the cloud is thin: no grain there.
+    // They ride with the wind; the bending of the flow round the hills moves them only a little, it would pull them into streaks
+    vec2 qp = mix(xz - uDrift, q, .18), wp = qp + 620. * vec2(gn(qp / 4700., 11u), gn(qp / 4700., 12u)) + 150. * vec2(gn(qp / 900., 13u), gn(qp / 900., 14u)) + 20. * vec2(gn(qp / 170., 15u), gn(qp / 170., 16u)); float thin = 1. - smoothstep(.05, .7, e);
+    float p0 = puffs(wp / vec2(2100., 1700.), 20u), p1 = puffs(wp / vec2(820., 740.), 21u), p2 = uFine > .2 ? puffs(wp / 340., 22u) : .81, p3 = uFine > .5 ? puffs(wp / 150., 23u) : .81, p4 = uFine > .5 ? puffs(wp / 78., 24u) : .81;
+    float lump = clamp(.75 + 1.1 * gn(wp / 3300., 24u) + .7 * gn(wp / 1500., 25u), .4, 1.6); // some parts bulge, others lie flat: no even carpet of bumps
+    p1 = .81 + (p1 - .81) * lump; p2 = .81 + (p2 - .81) * lump; p3 = .81 + (p3 - .81) * mix(1., lump, .5);
+    float heap = p0 * .16 + p1 * .28 + p2 * .26 + p3 * .18 + p4 * .12, s = mix(1.8, .55, 1. - thin), m0 = exp(s * (big * (.25 + .75 * uSynth) + (.6 * gn(wp / 1050., 4u) + .15 * gn(wp / 410., 5u)) * thin) - (.022 + .036 * uSynth) * s * s), r0 = heap / .81; // .81: the mean of a dome field
+    float m = m0 * mix(mix(1., r0, .55), r0 * r0 * r0, thin), water = e * t * m;
+    float left = smoothstep(.0, 1., water / (.012 + .05 * thin)); left = mix(1., left, 1. - smoothstep(.1, .4, e)); float col = water * fade * left; // the last wisps evaporate, softly
+    float top = uBaseM + max(uTopM - uBaseM, 60.) * (.3 + .7 * sqrt(clamp(e * t * m0, 0., 2.2))) + (90. * (p0 - .81) + 110. * (p1 - .81) + 70. * (p2 - .81) + 36. * (p3 - .81) + 15. * (p4 - .81)) * (1. - .25 * thin) * smoothstep(0., .25, col);
+    gl_FragColor = vec4(clamp(col, 0., 2.5), clamp(t * m * left, 0., 3.), heap, top);
+#else
     float cel = cells(w / vec2(1500., 1250.), 6u);
     float fine = uFine > .5 ? .22 * gn(w / 190., 7u) + .11 * gn(w / 92., 8u) : 0.;
     float n0 = big * (.25 + .75 * uSynth) + cel * (.25 + .5 * uSynth) + .66 * gn(w / 870., 4u), n = n0 + .42 * gn(w / 410., 5u) + fine;
@@ -115,6 +133,7 @@ const DECK = `precision highp float; precision highp int; varying vec2 vUv;
     float left = max(1. - .035 * (1. - smoothstep(.0, .3, e)) / max(e * t * m, 1e-4), 0.); col *= left; // the last wisps evaporate, over the city as well
     float top = uBaseM + max(uTopM - uBaseM, 60.) * (.3 + .7 * pow(clamp(e * t * exp(s * mix(n0, n, .45) - .11 * s * s), 0., 2.2), .5)); // more water means a deeper layer; the smallest billows stand up less
     gl_FragColor = vec4(clamp(col, 0., 2.5), clamp(t * m * left, 0., 3.), 1., top);
+#endif
   }`;
 
 /* second pass: how much sun the top gets here, from the shape of the top around it */
@@ -123,13 +142,24 @@ const SHADE = `precision highp float; varying vec2 vUv; uniform sampler2D uD; un
   void main(){
     vec4 d = texture2D(uD, vUv); float h = hgt(vUv), sh = 0.;
     vec2 px = uPx * uRect.zw; // metres per texel
+#ifdef PUFFS
+    vec2 st = max(px, vec2(34.)), o = st / uRect.zw;
+#else
     vec2 st = max(px, vec2(135.)), o = st / uRect.zw; // slopes over 270 m, the same in both decks
+#endif
     vec2 gr = vec2(hgt(vUv + vec2(o.x, 0.)) - hgt(vUv - vec2(o.x, 0.)), hgt(vUv + vec2(0., o.y)) - hgt(vUv - vec2(0., o.y))) / (2. * st) * uRel;
     vec3 nrm = normalize(vec3(-gr.x, 1., -gr.y));
     float el = max(uS.y, .06), lam = clamp(dot(nrm, uS) / max(uS.y, .12), 0., 2.4);
+#ifdef PUFFS
+    lam = clamp(1. + (lam - 1.) * mix(.55, 1., smoothstep(.1, .5, uS.y)), 0., 1.8); // under a low sun the light of the sky and of the cloud itself fills the shadows
+#endif
     vec2 dir = uS.xz / max(length(uS.xz), 1e-3); float tn = el / max(length(uS.xz), .05), len = 110.;
     for (int k = 0; k < 8; k++) { sh = max(sh, (hgt(vUv + dir * len / uRect.zw) - h) * uRel - tn * len); len *= 1.55; }
+#ifdef PUFFS
+    float lit = mix(1., lam, .55) * exp(-max(sh, 0.) / 70.) * mix(.42, 1.07, smoothstep(.45, .95, d.b)); // creases see less of the sky
+#else
     float lit = mix(1., lam, .7) * exp(-max(sh, 0.) / 55.);
+#endif
     gl_FragColor = vec4(d.r, d.g, clamp(lit, 0., 2.5), d.a);
   }`;
 
@@ -161,70 +191,8 @@ export const CITY_B = `precision highp float; precision highp sampler3D; varying
     float K = uVH * uSig / 24. * ${GAMMA.toFixed(3)};
     gl_FragColor = vec4(texture(uA, vec3(vUv, v)).r, 1. / (1. + up * K), 1. / (1. + all_ * K), 1.); }`;
 
-/* the ray march. commonU, rayHead and rayTail are fog2.js's: the same camera, depth, jitter and 1-in-16 set-up */
-export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
-  uniform sampler3D uVolA, uVolB; uniform sampler2D uDeckW, uDeckN, uHiT, uWind;
-  uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS; uniform vec2 uNoff; uniform vec3 uHaze, uHazeLo; float phS = 0., phM = 0., day_ = 0.;
-#ifdef MRT
-  layout(location = 1) out highp vec4 pc_depth;
-#endif
-  float n3(vec3 q, float t){ // billows of 140 to 30 m: two copies of the noise at odd sizes and angles, so neither its tile nor a beat of the two shows; blurred to the size of a pixel
-    float l = log2(max(t * uPix / 18., 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 1130., b = vec3(q.x * .28 + q.z * .96, q.y * 1.13, q.z * .28 - q.x * .96) / 787.;
-    return textureLod(uNoise, a, max(l, 0.)).g + textureLod(uNoise, b + .37, max(l + .5, 0.)).g - 1.;
-  }
-  float nFine(vec3 q, vec2 qg){ // 30 to 7 m, near the camera; over the city it runs with the wind simulation's flow
-    if (uFlowOn < .5 || uOct < 3) return texture(uNoise, (q - vec3(uNoff.x, 0., uNoff.y)) / 230.).g - .5;
-    vec2 wv = (texture(uWind, qg).rg * 255. - 128.) * uWindScale; vec3 vel = vec3(wv.x, 0., -wv.y);
-    float x = uFlowT / 120., f0 = fract(x), f1 = fract(x + .5), w0 = 1. - abs(2. * f0 - 1.), w1 = 1. - w0;
-    float a = texture(uNoise, (q - vel * f0 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * floor(x))).g, b = texture(uNoise, (q - vel * f1 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * (floor(x + .5) + 37.))).g;
-    return (w0 * (a - .5) + w1 * (b - .5)) * inversesqrt(w0 * w0 + w1 * w1);
-  }
-  vec4 deckAt(vec2 xz, float t){
-    vec2 n = (xz - uDeckRN.xy) / uDeckRN.zw, m = min(n, 1. - n); float k = smoothstep(.01, .16, min(m.x, m.y)), l = log2(max(t * uPix, 1.)); // l: metres per pixel
-    vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
-    return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
-  }
-  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
-    float q = 1. / (1. + ${GAMMA.toFixed(3)} * tot), U = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) * q, D = q * (.25 + .75 * up), nearTop = exp(-ta * .16);
-    float rel = mix(1., .3 + .7 * lit, nearTop), mu = max(uSun.y, 0.), dir = exp(-ta * .32 / max(mu, .12));
-    vec3 L = uSunCol * uSunI * sqrt(mu + .04) * ((U * 2.25 + D * 1.) * rel + .13 * dir * phS * lit);
-    L += uMoonCol * ((U * 1.6 + D) * rel + .1 * phM) * max(uMoon.y, 0.);
-    vec3 am = mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .35 + .45 * day_); // by day the light of the sky has been through a lot of cloud: nearly white
-    L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
-    return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
-  }
-` + HAZE + `  void main(){
-#ifdef MRT
-    pc_depth = vec4(1., 0., 0., 1.);
-#endif
-` + rayHead + `
-    if (tScene < 1e8 && tScene > 7000. && rd.y < -.02) { // the streets are drawn in front of the ground by up to 1.26 % of the distance (city/streets.js). From far that is more than the depth of the fog: go on to the ground, or they show through it
-      vec3 ps = ro + rd * tScene; vec2 qs = (ps.xz - uGo) / uGs;
-      if (all(greaterThan(qs, vec2(0.))) && all(lessThan(qs, vec2(1.)))) tScene += clamp((ps.y - texture2D(uHt, qs).r * uHtMax) / -rd.y, 0., .0126 * tScene * smoothstep(7000., 14000., tScene));
-    }
-    float t0 = 1., t1 = 0.; // the slab of the low cloud; the high layer is drawn even where the ray misses it
-    if (abs(rd.y) < 1e-4) { if (ro.y >= 0. && ro.y <= uYmax) { t0 = 0.; t1 = 1e9; } }
-    else { float a = (0. - ro.y) / rd.y, b = (uYmax - ro.y) / rd.y; t0 = max(min(a, b), 0.); t1 = max(a, b); }
-    t1 = min(min(t1, tScene), t0 + ${maxDist});
-    bool low = t1 > t0;
-` + rayTail + `
-    day_ = smoothstep(-.05, .15, uSun.y); phS = min(hg(cs, .6) * 6.3, 4.); phM = min(hg(cm, .55) * 6.3, 4.);
-    // the high layer: one sheet at one height
-    float tH = 1e9, aH = 0.; vec3 LH = vec3(0.);
-    if (uHiOn > .5 && abs(rd.y) > .004) {
-      vec2 all_ = textureLod(uHiT, vec2(.5), 9.).gb; // one height for the whole map, the mean of what there is: a height that changes from place to place folds over at flat angles
-      float h = all_.x / max(all_.y, 1e-5) * 15000.; tH = (h * uEX - ro.y) / rd.y;
-      vec2 u = (ro.xz + rd.xz * tH - uDeckRW.xy) / uDeckRW.zw;
-      vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
-      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {
-        float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6)) * smoothstep(0., 900., abs(h - ro.y / uEX)); // the eye passing through the layer
-        float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
-        LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
-      } else tH = 1e9;
-    }
-    vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
-    float WD = 0.; bool hiDone = aH <= 0.; 
-    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000., t0) * (1. - smoothstep(1500., 6000., t1 - t0))))); N = float(steps); // from far above the crossing is short and its detail smaller than a pixel
+/* The first march: a fixed number of steps from a start that differs from pixel to pixel, with noise in the density. */
+const MARCH = `    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000., t0) * (1. - smoothstep(1500., 6000., t1 - t0))))); N = float(steps); // from far above the crossing is short and its detail smaller than a pixel
     if (low) for (int i = 0; i < 48; i++) {
       if (i >= steps) break;
       float u0 = (float(i) + jit) / N, u1 = (float(i) + 1. + jit) / N;
@@ -258,7 +226,131 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
       C += T * a * L; WD += T * a * t; T *= 1. - a;
       if (T < .015) break;
     }
-    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
+`;
+/* The second (beta): "column march". The water of a column is known (the deck), and so is how it is spread over its height, so the water on a piece of a ray is the
+   difference of two known sums and not a sample: C(h) = h^3 (4 - 3h) is the share of the column under the height h (0 base .. 1 top). A step can then be as long as the cloud
+   stays alike, no pixel needs a random start (that was the grain), and the deck is read blurred to
+   the length of the step. (Steps that adapt to the distance from the top were tried: cheaper still, but neighbouring pixels then step differently and edges appear.) */
+const SUMC = `
+  float under(float h){ h = clamp(h, 0., 1.); return h * h * h * (4. - 3. * h); }
+  uniform int uFind; uniform vec3 uKey;
+  float topAt(vec4 d){ return uBaseM + (d.a - uBaseM) * smoothstep(0., .1, d.r); }
+  float puff3(vec3 q, float w){ float l = log2(max(w / 13.7, 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 880.; return textureLod(uNoise, a, max(l, 0.)).a; } // domes of 220 to 55 m, near the camera
+  float fluff(vec3 q, float t, float w){ float near = 1. - smoothstep(2500., 6000., t); return near > 0. ? (puff3(q, w) - .52 + .5 * (textureLod(uNoise, q.zxy / 410., max(log2(max(w / 6.4, 1e-3)), 0.)).g - .5)) * near * uDetail : 0.; } // t: how far away, w: blurred to so many metres
+  float above(vec3 p, float t){ return p.y / uEX - topAt(deckAt(p.xz, t)) - 38. * uDetail * (1. - smoothstep(2500., 6000., t)); } // metres over the top of the cloud, with room for the small domes
+`;
+const MARCH_SOFT = `
+    float hd = length(rd.xz), ts = t0, len = t1 - t0, s0 = len / N;
+    if (low) { // first where the ray meets the top of the cloud: the light is decided there, so the short steps go there
+      float ta = t0, tb = t0, ga = above(ro + rd * t0, t0), gb = 1.;
+      if (ga > 0.) {
+        for (int i = 0; i < 48; i++) { if (i >= uFind || tb >= t1) break; // as far as the top is away, for bumps up to this steep; how the steps fall does not show, only where they end
+          tb = min(ta + max(ga * uEX / (abs(min(rd.y, 0.)) + mix(.4, .12, smoothstep(.1, .5, -rd.y)) * hd), max(20., .03 * ta)), t1); gb = above(ro + rd * tb, tb);
+          if (gb <= 0.) break; ta = tb; ga = gb; }
+        if (gb <= 0.) {
+          for (int k = 0; k < 4; k++) { float tm = mix(ta, tb, clamp(ga / max(ga - gb, 1e-3), .15, .85)); float gm = above(ro + rd * tm, tm); if (gm > 0.) { ta = tm; ga = gm; } else { tb = tm; gb = gm; } }
+          ta = mix(ta, tb, clamp(ga / max(ga - gb, 1e-3), 0., 1.));
+        }
+        float lead = min(18. * uEX / (abs(rd.y) + .25 * hd), .5 * t1); ts = max(ta - lead, t0); len = max(t1 - ts, 1.); s0 = max(lead * .8, 1.5 * ta * uPix);
+      } else s0 = 16.; // the eye is in the cloud
+    }
+    s0 = min(s0, len / N); float rest = len - s0 * N; // even short steps where the light is decided, then ever longer ones to the end of the ray
+    if (low) for (int i = 0; i < 40; i++) {
+      if (i >= uSteps) break;
+      float u0 = float(i) / N, u1 = u0 + 1. / N, t = ts + s0 * float(i) + rest * u0 * u0 * u0 * u0 * u0, te = ts + s0 * float(i + 1) + rest * u1 * u1 * u1 * u1 * u1, dt = te - t;
+      float tm = t + (.5 + jit) * dt, foot = max(tm * uPix, hd * dt * .35);
+      if (!hiDone && tm > tH) { C += T * aH * LH; T *= 1. - aH; hiDone = true; }
+      vec3 p = ro + rd * tm; float z = p.y / uEX, dz = abs(rd.y) * dt / uEX;
+      vec4 dk = deckAt(p.xz, foot / uPix);
+      vec2 g = (p.xz - uGo) / uGs, em = min(p.xz - uGo, uGo + uGs - p.xz);
+      vec3 qn = vec3(p.x - uNoff.x, z * 1.3, p.z - uNoff.y); float fw = max(tm * uPix, foot * .5), pn = dk.r > .002 && z < dk.a + 90. && tm < 6000. ? fluff(qn, tm, fw) : 0.;
+      float zt = dk.a + pn * 80., wc = uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(em.x, em.y)) * (1. - smoothstep(${(CITY_TOP_M - 40).toFixed(1)}, ${CITY_TOP_M.toFixed(1)}, z));
+      float tau = 0., tAb = 0., tot = 0., ed = clamp(1. + pn * .8, .2, 2.);
+      float H = max(zt - uBaseM, 40.), b0 = uBaseM - (uBaseM < 30. ? .3 * H : 0.), hw = max(dz, 6.) * .5; H = zt - b0;
+      if (wc < 1.) { tot = dk.r * uTau; tau = tot * ed * (under((z + hw - b0) / H) - under((z - hw - b0) / H)) * dt * uTauLen / (2. * hw); tAb = tot * (1. - under((z - b0) / H)); }
+      if (wc > 0.) { // the city: the wind simulation says where the fog is, the deck how it billows
+        float va = p.y / uVHa, vb = p.y / uVHb;
+        vec3 sA = va <= 1. ? texture(uVolA, vec3(g, va)).rgb : vec3(0., 1., 1.), sB = uMixT > .001 ? (vb <= 1. ? texture(uVolB, vec3(g, vb)).rgb : vec3(0., 1., 1.)) : sA, v = mix(sA, sB, uMixT);
+        float ztc = zt + 40., df = v.r * uSig * uEX * dk.g * ed * clamp((uTopM - uBaseM) / max(dk.a + 15. - uBaseM, 60.), .8, 3.), dc = df * (1. - smoothstep(-75. - hw, 25. + hw, z - ztc));
+        float tc = uTcS * dk.g * (1. / max(v.b, .02) - 1.) / ${GAMMA.toFixed(3)}, tu = uTcS * dk.g * (1. / max(v.g, .02) - 1.) / ${GAMMA.toFixed(3)};
+        tau = mix(tau, dc * dt * uTauLen, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, mix(min(tu, df * max(ztc - 25. - z, 0.)), tu, smoothstep(40., 160., ztc - z)), wc);
+      }
+      tau *= uDens3;
+      if (tau > 1e-5) {
+        float a = 1. - exp(-tau), relief = 1.;
+        if (pn != 0. && T * a > .02) relief = mix(1., clamp(1. + .9 * pn + 1.5 * (pn - fluff(qn + 26. * vec3(uKey.x, uKey.y * 1.3, uKey.z), tm, fw)), .35, 1.7), smoothstep(.02, .06, T * a)); // the small domes shade themselves
+        vec3 L = lightIn(tAb * uDens3, tot * uDens3, mix(1., dk.b * relief, uShadow * (.5 + .5 * (1. - exp(-.16 * tot * uDens3)))), .5 + .5 * rd.y, wc);
+        L *= pow(1. + dot(L * L, vec3(.26)) * dot(L * L, vec3(.26)), -.25); // bright crowns stay short of pure white
+        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) / 70000.));
+        C += T * a * L; WD += T * a * tm; T *= 1. - a; if (T < .015) break;
+      }
+    }
+`;
+
+/* the ray march. commonU, rayHead and rayTail are fog2.js's: the same camera, depth, jitter and 1-in-16 set-up */
+export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false) => commonU + `
+  uniform sampler3D uVolA, uVolB; uniform sampler2D uDeckW, uDeckN, uHiT, uWind;
+  uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS, uTauLen; uniform vec2 uNoff, uShift, uShiftW, uShiftHi; uniform vec3 uHaze, uHazeLo; float phS = 0., phM = 0., day_ = 0.;
+#ifdef MRT
+  layout(location = 1) out highp vec4 pc_depth;
+#endif
+  float n3(vec3 q, float t){ // billows of 140 to 30 m: two copies of the noise at odd sizes and angles, so neither its tile nor a beat of the two shows; blurred to the size of a pixel
+    float l = log2(max(t * uPix / 18., 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 1130., b = vec3(q.x * .28 + q.z * .96, q.y * 1.13, q.z * .28 - q.x * .96) / 787.;
+    return textureLod(uNoise, a, max(l, 0.)).g + textureLod(uNoise, b + .37, max(l + .5, 0.)).g - 1.;
+  }
+  float nFine(vec3 q, vec2 qg){ // 30 to 7 m, near the camera; over the city it runs with the wind simulation's flow
+    if (uFlowOn < .5 || uOct < 3) return texture(uNoise, (q - vec3(uNoff.x, 0., uNoff.y)) / 230.).g - .5;
+    vec2 wv = (texture(uWind, qg).rg * 255. - 128.) * uWindScale; vec3 vel = vec3(wv.x, 0., -wv.y);
+    float x = uFlowT / 120., f0 = fract(x), f1 = fract(x + .5), w0 = 1. - abs(2. * f0 - 1.), w1 = 1. - w0;
+    float a = texture(uNoise, (q - vel * f0 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * floor(x))).g, b = texture(uNoise, (q - vel * f1 * 120.) / 230. + fract(vec3(.7548776, .5698403, .4142136) * (floor(x + .5) + 37.))).g;
+    return (w0 * (a - .5) + w1 * (b - .5)) * inversesqrt(w0 * w0 + w1 * w1);
+  }
+  vec4 deckAt(vec2 xz, float t){
+    vec2 n = (xz - uShift - uDeckRN.xy) / uDeckRN.zw, m = min(n, 1. - n); float k = smoothstep(.01, .16, min(m.x, m.y)), l = log2(max(t * uPix, 1.)); // l: metres per pixel
+    vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uShiftW - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
+    return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
+  }
+  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
+    float q = 1. / (1. + ${GAMMA.toFixed(3)} * tot), U = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) * q, D = q * (.25 + .75 * up), nearTop = exp(-ta * .16);
+    float rel = mix(1., .3 + .7 * lit, nearTop), mu = max(uSun.y, 0.), dir = exp(-ta * .32 / max(mu, .12));
+    vec3 L = uSunCol * uSunI * sqrt(mu + .04) * ((U * 2.25 + D * 1.) * rel + .13 * dir * phS * lit);
+    L += uMoonCol * ((U * 1.6 + D) * rel + .1 * phM) * max(uMoon.y, 0.);
+    vec3 am = mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .35 + .45 * day_); // by day the light of the sky has been through a lot of cloud: nearly white
+    L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
+    return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
+  }
+` + HAZE + (soft ? SUMC : '') + `  void main(){
+#ifdef MRT
+    pc_depth = vec4(1., 0., 0., 1.);
+#endif
+` + rayHead + `
+    if (tScene < 1e8 && tScene > 7000. && rd.y < -.02) { // the streets are drawn in front of the ground by up to 1.26 % of the distance (city/streets.js). From far that is more than the depth of the fog: go on to the ground, or they show through it
+      vec3 ps = ro + rd * tScene; vec2 qs = (ps.xz - uGo) / uGs;
+      if (all(greaterThan(qs, vec2(0.))) && all(lessThan(qs, vec2(1.)))) tScene += clamp((ps.y - texture2D(uHt, qs).r * uHtMax) / -rd.y, 0., .0126 * tScene * smoothstep(7000., 14000., tScene));
+    }
+    float t0 = 1., t1 = 0.; // the slab of the low cloud; the high layer is drawn even where the ray misses it
+    if (abs(rd.y) < 1e-4) { if (ro.y >= 0. && ro.y <= uYmax) { t0 = 0.; t1 = 1e9; } }
+    else { float a = (0. - ro.y) / rd.y, b = (uYmax - ro.y) / rd.y; t0 = max(min(a, b), 0.); t1 = max(a, b); }
+    t1 = min(min(t1, tScene), t0 + ${maxDist});
+    bool low = t1 > t0;
+` + rayTail + `
+    day_ = smoothstep(-.05, .15, uSun.y); phS = min(hg(cs, .6) * 6.3, 4.); phM = min(hg(cm, .55) * 6.3, 4.);
+    // the high layer: one sheet at one height
+    float tH = 1e9, aH = 0.; vec3 LH = vec3(0.);
+    if (uHiOn > .5 && abs(rd.y) > .004) {
+      vec2 all_ = textureLod(uHiT, vec2(.5), 9.).gb; // one height for the whole map, the mean of what there is: a height that changes from place to place folds over at flat angles
+      float h = all_.x / max(all_.y, 1e-5) * 15000.; tH = (h * uEX - ro.y) / rd.y;
+      vec2 u = (ro.xz + rd.xz * tH - uShiftHi - uDeckRW.xy) / uDeckRW.zw;
+      vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
+      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {
+        float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6)) * smoothstep(0., 900., abs(h - ro.y / uEX)); // the eye passing through the layer
+        float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
+        LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
+      } else tH = 1e9;
+    }
+    vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
+    float WD = 0.; bool hiDone = aH <= 0.; 
+${soft ? MARCH_SOFT : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }
@@ -267,19 +359,20 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist) => commonU + `
 
 /* @sec: controller ------------------------------------------------------------- */
 /// ortho, quad: fog2.js's full-screen pass helpers. getOrigin() -> { x0, y0 } (UTM of the scene's origin).
-export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
-  const st = { src: null, sky: null, fetching: false, poll: null, bad: false, tex: new Map(), pending: new Set(), failed: new Set(), sig: '', cur: null, off: [0, 0], stamp: 0 };
+export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft = false }) {
+  const st = { src: null, sky: null, fetching: false, poll: null, bad: false, tex: new Map(), pending: new Set(), failed: new Set(), sig: '', cur: null, off: [0, 0], stamp: 0, bakes: 0, dW: { at: [0, 0] }, dN: { at: [0, 0] } }; // dW, dN: when and where the wide and the near deck were baked
   const V4 = () => new THREE.Vector4(), V2 = () => new THREE.Vector2();
-  const sizeW = isTouch ? 640 : 1024, sizeN = isTouch ? 640 : 1280;
+  const sizeW = isTouch ? 640 : soft ? 1440 : 1024, sizeN = isTouch ? 640 : 1280;
   const UU = { uSrc: { value: null }, uN: { value: 288 } };
   const DU = { uA: { value: null }, uB: { value: null }, uWind: { value: null }, uRect: { value: V4() }, uSky: { value: V4() }, uCity: { value: V4() }, uMix: { value: 0 }, uSynth: { value: 1 }, uGapS: { value: 0 }, uN: { value: 288 }, uBaseM: { value: 0 }, uTopM: { value: 300 },
     uWindOn: { value: 0 }, uWindScale: { value: .1 }, uFine: { value: 0 }, uHiPass: { value: 0 }, uDrift: { value: V2() }, uDriftHi: { value: V2() }, uVelA: { value: V2() }, uVelB: { value: V2() } };
-  const SU = { uD: { value: null }, uRect: DU.uRect, uPx: { value: V2() }, uS: { value: new THREE.Vector3(0, 1, 0) }, uBaseM: DU.uBaseM, uRel: { value: 1.15 } };
-  const unpackS = quad(UNPACK, UU), deckS = quad(DECK, DU), shadeS = quad(SHADE, SU);
+  const SU = { uD: { value: null }, uRect: DU.uRect, uPx: { value: V2() }, uS: { value: new THREE.Vector3(0, 1, 0) }, uBaseM: DU.uBaseM, uRel: { value: soft ? 1.5 : 1.15 } };
+  const unpackS = quad(UNPACK, UU), PUFF = soft ? { PUFFS: 1 } : undefined, deckS = quad(DECK, DU, PUFF), shadeS = quad(SHADE, SU, PUFF);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
+  if (soft) U.uNoff = { value: V2() }; // the small domes slide without waiting for a new deck
   let rt = null;
   const opt = (type) => ({ depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type, format: THREE.RGBAFormat, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: false });
   function ensureRT(renderer) {
@@ -328,12 +421,21 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
     if (!A || !B) return st.sig || null; // still loading: what is up stays up
     st.ms = ctx.ms;
     const day = ctx.sunDir[1] > -.02, s = day ? ctx.sunDir : ctx.moonDir, o = getOrigin(), c = ctx.city, sg = s.map((v) => v.toFixed(2)).join();
-    const sig = [br.a.file, br.b.file, Math.round(ctx.ms / 5000), sg, ctx.wind ? ctx.wind.key : '', c ? c.x : '', S.generated].join('|');
-    if (sig === st.sig) return sig;
-    const m = br.mix, [dx, dz] = drift(br, ctx.ms), gap = (br.b.ms - br.a.ms) / 1000, dtA = (ctx.ms - br.a.ms) / 1000, near = gap <= 660 ? 1 : 0; // frames an hour apart fade; 5-minute ones move
+    const [dx, dz] = drift(br, ctx.ms), at = [dx + st.off[0], dz + st.off[1]], hi = (ctx.ms - S.frames[0].ms) / 1000;
+    let doW = true, doN = true;
+    if (soft) { // Between two bakes a deck slides along with the wind. A new one is made when it has slid too far or something else has changed, one deck at a time and not too often: in fast playback the bakes cost more than the drawing
+      const now = performance.now(), other = [br.a.file, br.b.file, sg, ctx.wind ? ctx.wind.key : '', c ? c.x : '', S.generated].join('|');
+      const need = (d, far, wait) => { d.s = [at[0] - d.at[0], at[1] - d.at[1]]; const l = Math.hypot(d.s[0], d.s[1]); return !d.sig || l > 900 || d.gen !== S.generated ? 2 : (l > far || other !== d.sig || Math.abs(ctx.ms - d.ms) > 60000) && now - d.t > wait ? 1 : 0; };
+      const W = need(st.dW, 250, 200), N = need(st.dN, 80, 80); doW = W === 2 || (W === 1 && !(N === 1 && st.dN.t < st.dW.t)); doN = N === 2 || (N === 1 && !doW);
+      U.uNoff.value.set(at[0], at[1]);
+      for (const [d, go] of [[st.dW, doW], [st.dN, doN]]) if (go) { Object.assign(d, { at, ms: ctx.ms, t: now, sig: other, gen: S.generated, s: [0, 0], hi }); st.bakes++; }
+      U.uShift.value.set(...st.dN.s); U.uShiftW.value.set(...st.dW.s); U.uShiftHi.value.set(br.a.windHi[0], br.a.windHi[1]).multiplyScalar(hi - st.dW.hi);
+      if (!doW && !doN) return st.sig;
+    } else { const sig = [br.a.file, br.b.file, Math.round(ctx.ms / 5000), sg, ctx.wind ? ctx.wind.key : '', c ? c.x : '', S.generated].join('|'); if (sig === st.sig) return sig; st.sig = sig; }
+    const m = br.mix, gap = (br.b.ms - br.a.ms) / 1000, dtA = (ctx.ms - br.a.ms) / 1000, near = gap <= 660 ? 1 : 0; // frames an hour apart fade; 5-minute ones move
     DU.uA.value = A; DU.uB.value = B; DU.uMix.value = m; DU.uN.value = S.n; DU.uSynth.value = Math.max(near ? 0 : Math.min(1, 4 * m * (1 - m)), br.a.synth + (br.b.synth - br.a.synth) * m);
     DU.uSky.value.set(S.x0 - o.x0, -(S.y0 - o.y0), S.n * S.cell, S.n * S.cell);
-    DU.uDrift.value.set(dx + st.off[0], dz + st.off[1]); DU.uDriftHi.value.set(br.a.windHi[0], br.a.windHi[1]).multiplyScalar((ctx.ms - S.frames[0].ms) / 1000);
+    DU.uDrift.value.set(at[0], at[1]); DU.uDriftHi.value.set(br.a.windHi[0], br.a.windHi[1]).multiplyScalar((ctx.ms - S.frames[0].ms) / 1000);
     DU.uVelA.value.set(br.a.wind[0], br.a.wind[1]).multiplyScalar(dtA * near); DU.uVelB.value.set(br.b.wind[0], br.b.wind[1]).multiplyScalar((gap - dtA) * near);
     DU.uBaseM.value = br.a.base + (br.b.base - br.a.base) * m; DU.uTopM.value = Math.max(br.a.top + (br.b.top - br.a.top) * m, DU.uBaseM.value + 120);
     DU.uWindOn.value = ctx.wind && c ? 1 : 0; if (ctx.wind) { DU.uWind.value = ctx.wind.tex; DU.uWindScale.value = ctx.wind.scale; }
@@ -344,12 +446,12 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
       DU.uRect.value.set(x, z, w, w); DU.uFine.value = fine; DU.uHiPass.value = 0; renderer.setRenderTarget(tmp); renderer.render(deckS, ortho);
       SU.uD.value = tmp.texture; SU.uPx.value.set(1 / n, 1 / n); renderer.setRenderTarget(dst); renderer.render(shadeS, ortho);
     };
-    const W = S.n * S.cell; pass(rt.tw, rt.w, DU.uSky.value.x, DU.uSky.value.y, W, sizeW, 0); U.uDeckRW.value.copy(DU.uRect.value);
-    pass(rt.tn, rt.n, cx - NW / 2, cz - NW / 2, NW, sizeN, 1); U.uDeckRN.value.copy(DU.uRect.value);
-    DU.uRect.value.copy(U.uDeckRW.value); DU.uHiPass.value = 1; renderer.setRenderTarget(rt.hi); renderer.render(deckS, ortho); U.uHiOn.value = 1;
+    const W = S.n * S.cell; if (doW) { pass(rt.tw, rt.w, DU.uSky.value.x, DU.uSky.value.y, W, sizeW, soft && !isTouch ? .3 : 0); U.uDeckRW.value.copy(DU.uRect.value); }
+    if (doN) { pass(rt.tn, rt.n, cx - NW / 2, cz - NW / 2, NW, sizeN, 1); U.uDeckRN.value.copy(DU.uRect.value); }
+    if (doW) { DU.uRect.value.copy(U.uDeckRW.value); DU.uHiPass.value = 1; renderer.setRenderTarget(rt.hi); renderer.render(deckS, ortho); U.uHiOn.value = 1; }
     U.uTau.value = S.tauFull; U.uSig.value = S.tauFull / Math.max(DU.uTopM.value - DU.uBaseM.value, 120) / EX; U.uTcS.value = U.uSig.value / SIG_BAKE;
-    st.cur = br; st.sig = sig;
-    return sig;
+    st.cur = br; if (soft) st.sig = 'bake ' + st.bakes;
+    return st.sig;
   }
   return {
     uniforms: U, prep, SIG_BAKE,
@@ -357,12 +459,14 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin }) {
     setSource(src, onload) {
       if (st.poll) { clearInterval(st.poll); st.poll = null; }
       for (const e of st.tex.values()) { if (e.rt) e.rt.dispose(); if (e.bmp) e.bmp.close(); } st.tex.clear(); st.pending.clear(); st.failed.clear();
-      st.src = src; st.sky = null; st.bad = false; st.sig = ''; st.off = [0, 0]; st.onload = onload || null; st.cur = null;
+      st.src = src; st.sky = null; st.bad = false; st.sig = ''; st.dW = { at: [0, 0] }; st.dN = { at: [0, 0] }; st.off = [0, 0]; st.onload = onload || null; st.cur = null;
       if (src) { fetchIndex(); st.poll = setInterval(fetchIndex, 300000); }
     },
     get on() { return !!(st.src && st.sky && !st.bad); },
     get waiting() { return !!(st.src && !st.sky && !st.bad) || st.pending.size > 0; },
-    get maxTopM() { return DU.uBaseM.value + Math.max(DU.uTopM.value - DU.uBaseM.value, 60) * 1.34 + 90; },
+    get maxTopM() { return DU.uBaseM.value + Math.max(DU.uTopM.value - DU.uBaseM.value, 60) * 1.34 + (soft ? 130 : 90); },
     get frame() { return st.cur; },
+    /// metres the picture has slid since its deck was baked
+    get shift() { return U.uShift.value; },
   };
 }

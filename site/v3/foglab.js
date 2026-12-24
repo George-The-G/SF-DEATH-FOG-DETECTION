@@ -1,10 +1,15 @@
 /* Fog menu (beta): a small cloud button just above the bottom card opens a panel to play with the fog look live.
    Settings are saved in this browser only (localStorage 'foglab.v2'); Reset returns to the defaults in fog2.js DEFAULTS.
-   The Advanced section holds technique, quality and speed-up switches, a cost measurement and "Copy settings" (JSON). */
+   The Advanced section holds technique, quality and speed-up switches, a cost measurement and "Copy settings" (JSON).
+   short (beta, George 2026-12-23): only what helps without bending the measurement. The clouds are drawn from measured water (skydeck.js), so shape, height, smoothing, noise, technique and
+   voxel settings either did nothing any more or made the picture less true. Left: how far you see through the clouds, and quality. Its settings have a key of their own, so old ones cannot come back. */
 import { DEFAULTS } from './fog2.js';
 import { ICON_FOG } from './icons.js';
 
-export const KEY = 'foglab.v2';
+export const KEY = 'foglab.v2', KEY_SHORT = 'fogmenu.v1';
+const SHORT = [
+  ['quality', 'Quality', 'select', [['auto', 'Automatic'], ['sharp', 'Sharpest'], ['saver', 'Save battery']], null, null, 'Automatic picks by device. Nothing here changes how much cloud there is'],
+];
 const PRESETS = {
   'Default': { ...DEFAULTS },
   'Flat marine layer': { ...DEFAULTS, follow: 0, bump: 0.35, soft: 0.6 },
@@ -60,7 +65,7 @@ const NUMERIC_CHECK = new Set(['blur', 'skip', 'motion', 'flow', 'taa', 'data3d'
 
 const CLOUD = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7.5 19h10a4.5 4.5 0 0 0 .6-8.96A6 6 0 0 0 6.6 8.1 5.5 5.5 0 0 0 7.5 19Z"/></svg>';
 
-export function mountFogLab({ fog, densEl, extraControls }) {
+export function mountFogLab({ fog, densEl, extraControls, short = false }) {
   if (!fog || !fog.setParams) return;
   const css = document.createElement('style');
   css.textContent = `
@@ -84,6 +89,7 @@ export function mountFogLab({ fog, densEl, extraControls }) {
   #foglab .dens{display:grid;grid-template-columns:1fr 96px 34px;align-items:center;gap:6px;margin:6px 0 2px;font-size:inherit;color:inherit;min-width:0}
   #foglab .dens label{display:block;margin:0}
   #foglab .dens input{width:96px;min-width:0;height:auto;margin:0;flex:none}
+  #foglab .note{color:#8fa3bf;font-size:11px;margin:0 0 6px}
   #foglab .presets{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 2px}
   #foglab .presets button.on{background:#2b6cb0;border-color:#5a9be0}
   #foglab details{margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:6px}
@@ -105,7 +111,8 @@ export function mountFogLab({ fog, densEl, extraControls }) {
     <div class="row"><button data-a="reset">Reset to default</button></div>`;
   if (rail) rail.prepend(btn); else document.body.appendChild(btn); document.body.appendChild(el);
   if (densEl && densEl.parentElement) { // the density slider lives at the top of this menu now (same element, same listener)
-    const row = densEl.parentElement; row.querySelector('label').textContent = 'Fog density'; el.querySelector('.hd').after(row);
+    const row = densEl.parentElement; row.querySelector('label').textContent = short ? 'Clouds' : 'Fog density';
+    if (short) { const n = document.createElement('div'); n.className = 'note'; n.textContent = '100% is what was measured. Turn it down to see the streets through the clouds.'; row.after(n); } el.querySelector('.hd').after(row);
     const dv = document.createElement('span'); dv.className = 'v'; row.appendChild(dv);
     const showD = () => { dv.textContent = densEl.value + '%'; }; densEl.addEventListener('input', showD); showD(); setInterval(showD, 1000);
   }
@@ -124,11 +131,16 @@ export function mountFogLab({ fog, densEl, extraControls }) {
   const waitReady = setInterval(() => { if (fog.ready) { btn.style.visibility = ''; clearInterval(waitReady); } }, 500);
   place(); addEventListener('resize', place); if (window.ResizeObserver) { const ro = new ResizeObserver(place); if (foot) ro.observe(foot); if (dock) ro.observe(dock); } setInterval(place, 1500);
 
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(fog.params)); } catch (e) { /* storage blocked: settings last until reload */ } };
+  const save = () => { try { localStorage.setItem(short ? KEY_SHORT : KEY, JSON.stringify(short ? { quality: fog.params.quality, clouds: densEl ? +densEl.value : 100 } : fog.params)); } catch (e) { /* storage blocked: settings last until reload */ } };
   const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : (+v).toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : 1));
   function set(patch) { fog.setParams(patch); save(); sync(); }
 
-  Object.keys(PRESETS).forEach((name) => {
+  if (short) {
+    el.querySelector('summary').textContent = 'Speed'; pr.remove(); el.querySelector('[data-a=copy]').remove();
+    let old = null; try { old = JSON.parse(localStorage.getItem(KEY_SHORT) || 'null'); } catch (e) { old = null; }
+    if (old && SHORT[0][3].some(([v]) => v === old.quality)) fog.setParams({ quality: old.quality });
+    if (densEl) { if (old && old.clouds >= 5 && old.clouds < 100) { densEl.value = old.clouds; densEl.dispatchEvent(new Event('input', { bubbles: true })); } densEl.addEventListener('change', save); }
+  } else Object.keys(PRESETS).forEach((name) => {
     const b = document.createElement('button'); b.textContent = name; b.dataset.p = name; b.onclick = () => set(PRESETS[name]); pr.appendChild(b);
   });
   function addControls(list, host) {
@@ -156,8 +168,8 @@ export function mountFogLab({ fog, densEl, extraControls }) {
       inputs[k] = inp; host.appendChild(row);
     }
   }
-  addControls(LOOK, el.querySelector('.look'));
-  addControls(ADVANCED.concat(extraControls || []), el.querySelector('.adv'));
+  addControls(short ? SHORT : LOOK, el.querySelector('.look'));
+  if (!short) addControls(ADVANCED.concat(extraControls || []), el.querySelector('.adv'));
 
   function markPreset() {
     const p = fog.params;
@@ -184,7 +196,7 @@ export function mountFogLab({ fog, densEl, extraControls }) {
   el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-a]'); if (!t) return; const a = t.dataset.a;
     if (a === 'close') toggle(false);
-    if (a === 'reset') { set({ ...DEFAULTS }); if (densEl) { densEl.value = 33; densEl.dispatchEvent(new Event('input', { bubbles: true })); } }
+    if (a === 'reset') { if (densEl) { densEl.value = short ? 100 : 33; densEl.dispatchEvent(new Event('input', { bubbles: true })); } set({ ...DEFAULTS }); }
     if (a === 'bench' && fog.bench) { // fog drawing alone, GPU-synchronised: full quality, then the moving-camera version
       t.disabled = true; benchTxt = '\nmeasuring...';
       setTimeout(() => {
