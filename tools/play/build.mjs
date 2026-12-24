@@ -1,5 +1,6 @@
 /* Collect the app with a playground open into one folder that can be hosted as it is, for a private page to try ideas on without a release:
      node tools/play/build.mjs <playground> <out dir> --weather <snapshot dir> [--at <hour>] [--hours a-b] [--with name1,name2]
+   With 'world' the app starts in the first one.
    The app's files are copied as they are; only index.html gets a few lines that open the playground and stop the clock at the moment of the saved weather (tools/play/snapshot.mjs).
    --hours: keep the clouds of these hours only (hours since the start of the snapshot), for fewer files.
    --with: variants that are data files and may not be in git, one <folder>/<name>.json each (VARIANTS below); only the files they name are copied. Prints { files, bytes } as JSON. */
@@ -47,7 +48,7 @@ if (!html.includes(mark) || !html.includes(t)) throw new Error('index.html has c
 const boot = `<script>{ // a published page has no address of its own: what the app reads from it comes from here, or from play.js when it starts the page again
   let q = null; try { q = sessionStorage.getItem('deathfog.play'); } catch (e) { q = null; }
   try { localStorage.setItem('df_live_range', '48'); } catch (e) { /* storage blocked: a day less to look at */ }
-  window.__playq = q || 'beta=1&play=${name}&at=${at}&buses=0'; const S = URLSearchParams, D = Date, off = ${Date.parse(moment)} - D.now();
+  window.__playq = q || 'beta=1&play=${name}&at=${at}&buses=0${name === 'world' && extra.length ? `&city=${extra[0]}` : ''}'; const S = URLSearchParams, D = Date, off = ${Date.parse(moment)} - D.now();
   window.URLSearchParams = class extends S { constructor(a) { super(a || window.__playq); } };
   window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; // the weather is a saved moment, so the clock starts there
 }</script>

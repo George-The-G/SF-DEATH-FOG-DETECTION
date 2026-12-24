@@ -1,6 +1,6 @@
 """Spike: from an experiment to a city that the game loads, in one go. Stops at the first step that fails. Pushing it stays a step of its own.
 
-  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground] [--roads] [--pictures folder]
+  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground | --ground-of other] [--roads] [--pictures folder]
                                                                                                   a variant to look at: ?beta=1&city=<experiment>, or in the playground: ?beta=1&play=world
   python spikes/pointcloud/beta.py city3 [--ground]                                               the current run itself: writes the city's own files
   node spikes/pointcloud/variant.mjs --adopt <experiment>                                         the variant becomes the city's own (only if it covers every square)
@@ -84,7 +84,7 @@ def score(d, names):
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf8", errors="replace"); ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--over", default="city3"); ap.add_argument("--pictures"); ap.add_argument("--ground", action="store_true"); ap.add_argument("--roads", action="store_true", help="only freeways and wires are new, for the whole city"); a = ap.parse_args(); name = "" if a.run == a.over else a.run
+    sys.stdout.reconfigure(encoding="utf8", errors="replace"); ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--over", default="city3"); ap.add_argument("--pictures"); ap.add_argument("--ground", action="store_true"); ap.add_argument("--ground-of", help="stand on the streets and ground of this experiment: two cities on the same ground can be shown side by side"); ap.add_argument("--roads", action="store_true", help="only freeways and wires are new, for the whole city"); a = ap.parse_args(); name = "" if a.run == a.over else a.run
     if name and not re.fullmatch("[a-z0-9-]{1,40}", name): sys.exit("an experiment is named with small letters, digits and dashes")
     if name: os.environ["LASER_VARIANT"] = name  # to_game.py, to_game.mjs and ground.py then work in a folder of their own
     to = OUT.parent / ("game" + (f"-{name}" if name else "")); to.mkdir(exist_ok=True); (to / "drop.json").unlink(missing_ok=True)  # numbers of false buildings hold for one run only
@@ -99,7 +99,9 @@ if __name__ == "__main__":
     clear(which)
     if a.ground or not (OUT.parent / "game" / "ground" / "roads.bin").exists():
         run(own, HERE / "ground.py", which); clear(which)  # it needs the walls that the first round wrote, and moves streets a little
-    elif name: shutil.rmtree(to / "ground", ignore_errors=True)
+    elif name:
+        shutil.rmtree(to / "ground", ignore_errors=True)
+        if a.ground_of: shutil.copytree(OUT.parent / f"game-{a.ground_of}" / "ground", to / "ground"); clear(which)
     run("node", HERE / "to_game.mjs"); run("node", "--test", ROOT / "tests_js/game/laser.test.mjs")
     run(own, HERE / "try_beta.py", a.pictures or to, *([name] if name else []))
     if name: print(f"look at it: ?beta=1&city={name}" + ("" if some == every else f"   ({some} of {every} squares: fit the whole city before it becomes the city's own)"))

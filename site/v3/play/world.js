@@ -21,7 +21,10 @@ export default async function world(host, C = createPair(host)) {
   const list = ['laser', ...names.filter((n) => about.has(n)), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
 
   const sides = { A: C.id, B: C.id }, made = new Map(), known = (k) => (list.some((c) => c.id === (host.q && host.q.get(k))) ? host.q.get(k) : null); let mode = 'A', cut = .5, turn = 0, dots = [], showDots = false, plain = false, clouds = false;
-  const want = { A: known('a') || 'laser', B: known('b') || list[1].id }, laserGround = (await filesOf(host.read)).GROUND, ground = (id) => (id === 'today' ? null : id === 'laser' ? laserGround : about.get(id).GROUND); // want: what the panel is going to ask for
+  const laserGround = (await filesOf(host.read)).GROUND, ground = (id) => (id === 'today' ? null : id === 'laser' ? laserGround : about.get(id).GROUND);
+  /// What to show first: the laser city and the newest idea. If the app started with an idea: that one, and another that can stand beside it.
+  const first = about.has(C.id) && C.id !== 'today' ? C.id : 'laser', start = { A: first, B: (first === 'laser' ? list[1] : list.find((c) => c.id !== first && ground(c.id) === ground(first)) || list[0]).id };
+  const want = { A: known('a') || start.A, B: known('b') || start.B }; // what the panel is going to ask for
   /// A city on other ground than the app started with: only a new start shows it.
   const restarts = (id) => { if (id === C.id) return false; if (id === C.asked) throw new Error('this city did not load'); return id === 'today' || C.id === 'today' || ground(id) !== ground(C.id); };
   const seen = () => (mode === 'both' ? ['A', 'B'] : [mode]);
@@ -54,7 +57,7 @@ export default async function world(host, C = createPair(host)) {
   const go = (x, z, r) => { const v = look(x, z, r, 200); host.fly(v.p, v.t, 1400); };
 
   const api = {
-    title: 'City playground', param: 'city', list, start: { A: 'laser', B: list[1].id },
+    title: 'City playground', param: 'city', list, start,
     /// Two cities at once: on a computer, and only on the same ground.
     get both() { const g = ground(C.id); return !host.isTouch && !!g && ground(want.A) === g && ground(want.B) === g; },
     intro: 'The real app with its city built in different ways. Pick one for each side, choose a place, and drag the line or flip between them.',

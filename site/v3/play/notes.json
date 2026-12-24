@@ -72,13 +72,26 @@
    "where": "Only in the playground",
    "date": "2026-12-23",
    "status": "waiting",
-   "how": "The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A \"wire\" that lies on a road is a railing and is left out.",
+   "how": "The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A \"wire\" that lies on a road is a railing and is left out. Where a street crosses on a bridge, the freeway passes below it, and the ground gives way to a freeway in a cut.",
    "good": "No freeway breaks off where it should go on. Double decks and ramps under other ramps are there on both levels.",
-   "bad": "Under an upper deck the height is worked out, not measured. Edges are still uneven where ramps split, and roads look like flat ribbons.",
-   "score": "Jumps of more than 1 m where freeways connect: 27 before, none now. 97.0 % of bridge points within 0.35 m of a deck. 364 railings no longer drawn as wires. The roads file stays at 0.05 MB.",
-   "looks": "None recorded.",
+   "bad": "At 7 places a freeway still touches a street bridge a little. Under an upper deck the height is worked out, not measured. Edges are still uneven where ramps split, and roads look like flat ribbons.",
+   "score": "Freeways drawn up onto a street bridge: 32 places on beta, 7 here (at most 2.2 m). Pushed up by coarse ground: 248 on beta, 14 here. Jumps of more than 1 m where freeways connect: 27 before, none now. 97.0 % of bridge points within 0.35 m of a deck. 364 railings no longer drawn as wires. The roads file stays at 0.05 MB.",
+   "looks": "2026-12-23, before the rule for crossings: a lot better than before, but freeways still cross through roads.",
    "decision": "Waiting for George.",
    "file": "docs/journal/city/roads.md"
+  },
+  "shapes": {
+   "name": "More shapes",
+   "where": "Only in the playground, whole city",
+   "date": "2026-12-23",
+   "status": "waiting",
+   "how": "The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. It stands on the streets and freeways of \"Joined freeways\".",
+   "good": "Roofs follow the laser points a little closer.",
+   "bad": "About a fifth more triangles, for half a percent more roof area within half a meter.",
+   "score": "92.5 % of roof area within 0.5 m citywide (laser city 92.1 %). Buildings file 3.44 MB instead of 2.96. Ready in 11.1 s at phone size instead of 10.8. Not tried on a real phone.",
+   "looks": "2026-12-23, on two neighborhoods: has the best looks.",
+   "decision": "Reopened after first being dropped. Waiting for George.",
+   "file": "docs/journal/city/shapes.md"
   },
   "today": {
    "name": "Today's city",
@@ -92,19 +105,6 @@
    "looks": "None recorded.",
    "decision": "Stays on the live site until the laser city is approved.",
    "file": "docs/journal/city/today.md"
-  },
-  "trial100": {
-   "name": "More shapes",
-   "where": "Only in the playground, on two neighborhoods",
-   "date": "2026-12-23",
-   "status": "open",
-   "how": "The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. Tried on two neighborhoods.",
-   "good": "Roofs follow the laser points a little closer.",
-   "bad": "Six to thirteen times as many shapes, for about half a percent more roof area within half a meter.",
-   "score": "92.5 to 93.0 % and 92.9 to 93.5 % of roof area within 0.5 m on two neighborhoods. Citywide cost not measured.",
-   "looks": "2026-12-23: has the best looks.",
-   "decision": "Reopened after first being dropped; its citywide cost is being measured.",
-   "file": "docs/journal/city/trial100.md"
   }
  }
 }
