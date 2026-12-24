@@ -1009,9 +1009,9 @@ const moving = (ts) => { // the camera moved this frame (orbit, damping, flights
 };
 /* Far buildings: a 16 m building under 4 device pixels switches to roofs only. Measured from the full-size buffer, so the lower resolution while moving does not flip it. */
 const LODS = { cut: Infinity, wasCut: Infinity, dFar: 0, nFar: 0, nTiles: 0 };
-function updateBuildingLod(force) {
-  const tiles = buildingsMesh && buildingsMesh.userData.lod; if (!tiles) return;
-  if (buildingsMesh.userData.refine && buildingsMesh.userData.refine(camera.position)) invalidate(3); // the laser city: all parts of the buildings near the camera
+function updateBuildingLod(force, city = buildingsMesh) {
+  const tiles = city && city.userData.lod; if (!tiles) return;
+  if (city.userData.refine && city.userData.refine(camera.position)) invalidate(3); // the laser city: all parts of the buildings near the camera
   const dF = 16 * innerHeight * BASE_PR / (2 * Math.tan(camera.fov * Math.PI / 360) * 4), c = camera.position;
   let nFar = 0, ch = false;
   for (const t of tiles) {
@@ -1423,13 +1423,16 @@ function ui2Fly(s) { // flyover panel: route name and "0.33 of 0.78 mi · wet 84
 if (UI2) ui2Build();
 
 /* ------------------------------------------------------------------ playground (play/play.js): ?beta=1&play=clouds lays a panel over the app to compare ways of doing one thing. Nothing of it is loaded otherwise, and the app carries on if it fails */
-function playCity() { // for play/world.js: other buildings in place of those the app started with
-  let own = null, id = null; const first = () => { if (!own) { own = buildingsMesh; id = own && own.userData.refine ? BUILT.id : 'today'; } };
+function playCity() { // for play/pair.js: other buildings in place of those the app started with, or beside them
+  let beside = null;
   return {
-    asked: BUILT.id, get id() { if (buildingsMesh) first(); return id || BUILT.id; }, get own() { first(); return own; }, get mesh() { return buildingsMesh; },
-    make: async (name) => { const m = await import('./city/laser.js'); return (await m.loadLaser(getBuf, name)).build({ THREE, far: PERFON, farTint: FAR_TINT }); },
-    show(mesh) { first(); if (mesh === buildingsMesh) return; if (DRESS) mesh.userData.dress(...DRESS); mesh.scale.y = EX; mesh.visible = buildingsMesh.visible; scene.remove(buildingsMesh); scene.add(buildingsMesh = mesh); updateBuildingLod(true); invalidate(4); },
-    drop(mesh) { if (mesh !== own && mesh !== buildingsMesh) mesh.traverse((m) => { if (m.isInstancedMesh) { m.geometry.dispose(); m.dispose(); } }); },
+    asked: BUILT.id, quality: isTouch ? 'low' : 'med', get mesh() { return buildingsMesh; }, view: () => cityView().then(() => CL), lod: (mesh) => updateBuildingLod(false, mesh),
+    load: async (name) => (await import('./city/laser.js')).loadLaser(getBuf, name), build: (city) => city.build({ THREE, far: PERFON, farTint: FAR_TINT }),
+    put(mesh, other) {
+      const seen = buildingsMesh.visible; for (const m of [buildingsMesh, beside]) if (m && m !== mesh && m !== other) scene.remove(m);
+      for (const m of [mesh, other]) if (m && m.parent !== scene) { if (DRESS) m.userData.dress(...DRESS); m.scale.y = EX; scene.add(m); }
+      buildingsMesh = mesh; beside = other; for (const m of [mesh, other]) if (m) { m.visible = seen; updateBuildingLod(true, m); } invalidate(4);
+    },
   };
 }
 const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.start(QP.get('play'), {
