@@ -1,15 +1,15 @@
 ---
 id: column-next
 name: Beta clouds, improved
-where: Only in the playground
+where: On beta since 2026-12-24
 date: 2026-12-23
-status: waiting
+status: keep
 how: Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. The high clouds are beta's sheet; a thin veil in its place is a setting, off.
 good: From the street you see the real sky and, on a dry day, the hills. At night far buildings sink into the dark. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
 bad: Where the patches underneath are is made up, only the amount of cloud is measured or forecast. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
 score: At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now in dry air; in damp air the city takes no longer than now. All in a software renderer; a real phone is not measured.
 looks: George, 2026-12-24: "look a lot better", but at night he liked how far buildings darken with the old haze, and he saw the speed dip a bit. The haze that follows the weather is the answer to that, and he likes it (2:11 AM). He did not like the veil for the high clouds: the old sheet was better.
-decision: Waiting for George.
+decision: 2026-12-24: on beta, with the haze from the weather and the old high cloud sheet. The live site keeps the old clouds.
 ---
 
 # Beta clouds, improved
@@ -72,5 +72,6 @@ Average change of the picture from one frame to the next with the clock running 
 Behind the haze beta draws no clouds at all from the street. With them the sums are 146 against 236 ms and 161 against 325 ms. If a real phone is too slow: buildings beyond 2.6 km from the street are the largest part of the difference.
 
 **Reaction and decision.** George, 2026-12-24 (12:26 AM Pacific), after comparing in the playground: "The new clouds look a lot better, but at night I sort of liked the darkening of further away buildings." He also asked whether the world lacks a surface haze as a conditional setting, and noticed that "performance dipped a bit". No final pick yet. After trying the haze and the veil (2:11 AM): "I don't like the new cloud sheet changes. The old one was better but I do like the haze change." So the haze from the weather stays, and the veil is off.
+- 2026-12-24, 2:58 AM: "Okay then land all of them to live and deploy." It goes to beta with that release; the live site's clouds stay as they are. On beta a phone draws 1 pixel in 9 each frame and a computer 1 in 4, as in the playground's presets.
 
 **Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`, `clouds/haze-three-choices.jpg`, `clouds/high-veil-before-after.jpg`.

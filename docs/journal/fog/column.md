@@ -1,15 +1,15 @@
 ---
 id: column
 name: Beta clouds
-where: On beta now
+where: On beta until 2026-12-24
 date: 2026-12-23
-status: waiting
+status: keep
 how: Finds the point where each line of sight meets the cloud top, then works out the thickness from there on directly, without random offsets. Small round domes are added near the camera.
 good: No grain. Soft, round tops from above, and little work while nothing moves.
 bad: Flat and gray from below, because all its detail sits on the tops. It redraws only after the clouds have moved about a pixel, which looks choppy.
 score: Software renderer, looking up from the street: 0.75 s a picture still, 0.14 s moving. Device speed not measured.
 looks: 2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy. Later that evening, in the playground: better than the film clouds.
-decision: The base to improve, in the playground first: smooth motion, no clear holes, less haze near the street. Live and beta stay as they are until George approves a release.
+decision: 2026-12-24: replaced on beta by "Beta clouds, improved", which builds on it.
 ---
 
 # Beta clouds

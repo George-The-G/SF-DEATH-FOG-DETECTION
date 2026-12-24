@@ -1,7 +1,7 @@
 ---
 id: roads
 name: Joined freeways
-where: In beta's city from the next beta release
+where: In beta's city since 2026-12-24
 date: 2026-12-23
 status: keep
 how: The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A "wire" that lies on a road is a railing and is left out. Where a street crosses on a bridge, the freeway passes below it, and the ground gives way to a freeway in a cut.

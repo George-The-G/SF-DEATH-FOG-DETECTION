@@ -1,7 +1,7 @@
 ---
 id: laser
 name: Laser city
-where: On beta. With the next beta release also "More shapes" and "Joined freeways"
+where: On beta. Since 2026-12-24 with "More shapes" and "Joined freeways"
 date: 2026-12-23
 status: keep
 how: A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, freeways, trees and wires come from the same points.
