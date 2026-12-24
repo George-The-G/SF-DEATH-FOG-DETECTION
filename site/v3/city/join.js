@@ -30,7 +30,7 @@ export async function createCityView(host, { show = true } = {}) {
   const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
-  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += '-laser'; data.solo = true; } // other walls make another world: no online play in it
+  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
   const world = F.createWorld(data); await pause();
   if (laser) laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e)); // they come after the city, and only for the eye
   if (laser) laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e));

@@ -258,13 +258,14 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 /* ------------------------------------------------------------------ meshes */
 let DRAWN = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
+const CITY_TRY = (BETA && QP.get('city')) || ''; // beta: a named variant of the laser city, for trying things (spikes/pointcloud/beta.py)
 let LAND = null; // beta: Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
 const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
 
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
-  const LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
-  LAND = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
+  const LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf, CITY_TRY)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
+  LAND = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, CITY_TRY)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets

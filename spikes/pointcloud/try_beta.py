@@ -1,5 +1,5 @@
 """Spike: tries the page of this checkout in a real browser. The normal page must ask for nothing of the laser city, beta must fall back without its file or when it cannot draw it, and a skater must get
-going at three places, at desktop and at phone size.    python spikes/pointcloud/try_beta.py <folder for pictures>      (needs playwright and Edge)"""
+going at three places, at desktop and at phone size.    python spikes/pointcloud/try_beta.py <folder for pictures> [named variant]      (needs playwright and Edge)"""
 import functools
 import http.server
 import json
@@ -42,15 +42,16 @@ def safely(port, name, job):
 
 
 if __name__ == "__main__":
-    to = Path(sys.argv[1]); H = functools.partial(type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None, "extensions_map": {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml"}}), directory=str(SITE)); s = type("Many", (http.server.ThreadingHTTPServer,), {"request_queue_size": 256})(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); q = "live=0"; b = "beta=1&live=0"
+    to = Path(sys.argv[1]); name = sys.argv[2] if len(sys.argv) > 2 else ""; H = functools.partial(type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None, "extensions_map": {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml"}}), directory=str(SITE)); s = type("Many", (http.server.ThreadingHTTPServer,), {"request_queue_size": 256})(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); q = "live=0"; b = "beta=1&live=0"
     jobs = {"normal page": (q,), "beta, laser off": (b + "&feat=-lasercity",), "beta, file missing": (b, (1200, 750), False, "missing"), "beta, file broken": (b, (1200, 750), False, "broken"), "beta, cannot draw": (b, (1200, 750), False, "undrawable"), "beta, desktop": (b, (1200, 750), False, None, to / "beta_desktop"), "beta, phone size": (b, (390, 844), True, None, to / "beta_phone")}
+    if name: jobs = {k: (j[0] + f"&city={name}", *j[1:3], None, to / f"{name}_{k.split()[1]}") for k, j in jobs.items() if k in ("beta, desktop", "beta, phone size")}  # a variant: only what it can change
     with ThreadPoolExecutor(3) as ex: R = dict(zip(jobs, ex.map(lambda n: safely(s.server_port, n, jobs[n]), jobs)))
     bad = []
     for n, r in R.items():
         if "failed" in r: bad.append(f"{n}: {r['failed']}"); continue
         laser = n in ("beta, desktop", "beta, phone size"); print(f"{n:20} ready to skate {r['awake']} s, laser files {len(r['laser'])}, today's file {r['today']}, world {r['world']}", *[json.dumps(k) for k in r["skate"]], sep="  ")
         if r["wrong"]: bad.append(f"{n}: {r['wrong'][:2]}")
-        if laser != r["world"].endswith("-laser") or laser == r["today"]: bad.append(f"{n}: wrong city")
+        if laser != r["world"].endswith("-laser" + (f"-{name}" if name else "")) or laser == r["today"]: bad.append(f"{n}: wrong city")
         if ("-land" in r["world"]) != (laser or n == "beta, cannot draw"): bad.append(f"{n}: wrong ground")
         if n in ("normal page", "beta, laser off") and r["laser"]: bad.append(f"{n}: asked for {r['laser']}")
     sys.exit("; ".join(bad) if bad else None)

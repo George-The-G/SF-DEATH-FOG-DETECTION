@@ -128,14 +128,20 @@ export function parseGround(buffer) {
   const dv = new DataView(buffer); if (dv.getUint32(0, true) !== 0x3142474c) throw new Error('laser ground: not the right file'); const at = 8 + dv.getUint32(4, true), list = Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, at - 8))));
   return new Map(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
 }
+const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES };
+/** Which files the city is made of: its own, or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
+export async function filesOf(read, name = '') {
+  if (!name) return OWN; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
+  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; } return out;
+}
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read) => parseGround(await fetcher(read)(GROUND, GROUND_BYTES));
+export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
 
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
-export async function loadLaser(read) {
-  const get = fetcher(read);
-  const city = parse(await get(FILE, BYTES)); let walls = null;
-  return { ...city, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(TREES, TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(ROADS, ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(WIRES, WIRES_BYTES)), world) };
+export async function loadLaser(read, name = '') {
+  const get = fetcher(read), F = await filesOf(read, name);
+  const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
+  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
 
 /* ------------------------------------------------------------------ the picture */

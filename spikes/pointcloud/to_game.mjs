@@ -1,17 +1,16 @@
 /* Spike: city.raw (to_game.py) -> the file of the game. Finds the parts that stand on the middle of a street, lets people through there, and tells how free the
    streets are with these walls and with today's.   node spikes/pointcloud/to_game.mjs [--dry]   (see to_game.py) */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-const root = new URL('../../', import.meta.url), site = new URL('site/v3/', root), dry = process.argv.includes('--dry');
+import { press } from './variant.mjs';
+const root = new URL('../../', import.meta.url), site = new URL('site/v3/', root), dry = process.argv.includes('--dry'), name = process.env.LASER_VARIANT || ''; // a named variant (beta.py), or the city's own files
 if (!existsSync(new URL('city/laser_files.js', site)) || !readFileSync(new URL('city/laser_files.js', site), 'utf8').includes('GROUND_BYTES')) writeFileSync(new URL('city/laser_files.js', site), "export const FILE = '', BYTES = 0, TREES = '', TREES_BYTES = 0, ROADS = '', ROADS_BYTES = 0, WIRES = '', WIRES_BYTES = 0, GROUND = '', GROUND_BYTES = 0;\n");
 const { parse, wallsOf } = await import(new URL('city/laser.js', site)), { loadWorld, createWorld } = await import(new URL('game/world/index.js', site)), { createWalls, groundWalls } = await import(new URL('game/world/walls.js', site));
-const main = new URL('file:///' + execSync('git rev-parse --path-format=absolute --git-common-dir').toString().trim() + '/'), from = new URL('../data/spikes/pointcloud/game/', main);
+const main = new URL('file:///' + execSync('git rev-parse --path-format=absolute --git-common-dir').toString().trim() + '/'), from = new URL(`../data/spikes/pointcloud/game${name && `-${name}`}/`, main), usual = new URL('../data/spikes/pointcloud/game/', main);
 const raw = readFileSync(new URL('city.raw', from)), n = raw.readUInt32LE(4), withList = (list) => { const h = Buffer.alloc(12 + n * 16 + list.length * 4); raw.copy(h, 0, 0, 8); h.writeUInt32LE(list.length, 8); raw.copy(h, 12, 8, 8 + n * 16); list.forEach((v, i) => h.writeUInt32LE(v, 12 + n * 16 + i * 4)); const b = Buffer.concat([h, raw.subarray(8 + n * 16)]); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 /* streets and ground on the laser's heights (ground.py), all in one file, so that beta gets all of them or none */
-const made = existsSync(new URL('ground/roads.bin', from)); if (!made && !dry) throw new Error('run ground.py first');
-const names = ['roads.bin', 'roads.json', 'routes.json', 'terrain_city.bin', 'terrain_potrero.bin', 'terrain_ggh.bin'], parts = names.map((f) => readFileSync(made ? new URL('ground/' + f, from) : new URL('game/data/' + f, site))); let head = {}, o0 = 0; names.forEach((f, i) => { head['game/data/' + f] = [o0, parts[i].length]; o0 += parts[i].length; });
+const laid = existsSync(new URL('ground/roads.bin', from)) ? from : usual /* a variant that kept the streets */, made = existsSync(new URL('ground/roads.bin', laid)); if (!made && !dry) throw new Error('run ground.py first');
+const names = ['roads.bin', 'roads.json', 'routes.json', 'terrain_city.bin', 'terrain_potrero.bin', 'terrain_ggh.bin'], parts = names.map((f) => readFileSync(made ? new URL('ground/' + f, laid) : new URL('game/data/' + f, site))); let head = {}, o0 = 0; names.forEach((f, i) => { head['game/data/' + f] = [o0, parts[i].length]; o0 += parts[i].length; });
 head = Buffer.from(JSON.stringify(head)); const size = Buffer.alloc(8); size.writeUInt32LE(0x3142474c, 0); size.writeUInt32LE(head.length, 4); const bundle = Buffer.concat([size, head, ...parts]), own = (u) => { const i = names.findIndex((f) => u.endsWith('game/data/' + f)); return i < 0 ? null : parts[i]; };
 const data = await loadWorld({ base: site, read: async (u) => { const b = own(u) || readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } }), g = data.graph, ground = (x, z) => { const y = data.terrain.at(x, z); return y === y ? y : 0; };
 const city = parse(withList([])), W = groundWalls(wallsOf(city.squares), ground), P = [];
@@ -44,9 +43,4 @@ rows[1] = kept; const roads = Buffer.from(new Int32Array(rows).buffer); console.
 
 const t0 = performance.now(), hit = createWalls(W, passages); console.log('walls built in', Math.round(performance.now() - t0), 'ms for', W.nb, 'parts');
 console.log('street points', pts.length, '| today', JSON.stringify(free(createWalls(groundWalls(data.walls, ground), g.passages))), 'passages', g.passages.length, '| laser', JSON.stringify(free(hit)), 'passages', passages.length, '| laser without passages', JSON.stringify(free(createWalls(W))));
-if (!dry) {
-  const pressed = (kind, buf) => ({ name: `lasercity/${kind}.${createHash('sha1').update(buf).digest('hex').slice(0, 10)}.bin`, z: gzipSync(buf, { level: 9 }), bytes: buf.length }), files = [pressed('city', Buffer.from(withList(passages))), pressed('trees', readFileSync(new URL('trees.raw', from))), pressed('roads', roads), pressed('wires', readFileSync(new URL('wires.raw', from))), pressed('ground', bundle)], dir = new URL('lasercity/', site); mkdirSync(dir, { recursive: true });
-  for (const f of readdirSync(dir)) if (/^(city|trees|roads|wires|ground)\..*\.bin$/.test(f)) unlinkSync(new URL(f, dir));
-  for (const f of files) { writeFileSync(new URL(f.name, site), f.z); console.log(f.name, (f.z.length / 1e6).toFixed(2), 'MB'); }
-  writeFileSync(new URL('city/laser_files.js', site), `/* Written by spikes/pointcloud/to_game.mjs. The name changes with the content, so no phone keeps an old file. BYTES: its size once unpacked. */\nexport const FILE = '${files[0].name}', BYTES = ${files[0].bytes}, TREES = '${files[1].name}', TREES_BYTES = ${files[1].bytes}, ROADS = '${files[2].name}', ROADS_BYTES = ${files[2].bytes}, WIRES = '${files[3].name}', WIRES_BYTES = ${files[3].bytes}, GROUND = '${files[4].name}', GROUND_BYTES = ${files[4].bytes};\n`);
-}
+if (!dry) press({ city: Buffer.from(withList(passages)), trees: readFileSync(new URL('trees.raw', from)), roads, wires: readFileSync(new URL('wires.raw', from)), ground: bundle }, name, existsSync(new URL('about.json', from)) ? JSON.parse(readFileSync(new URL('about.json', from))) : {});
