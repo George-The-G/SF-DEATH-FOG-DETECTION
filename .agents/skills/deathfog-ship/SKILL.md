@@ -8,8 +8,8 @@ description: "Use to preview, deploy to beta (v3-dev), or promote to public (mai
 Repo: `George-The-G/SF-DEATH-FOG-DETECTION`.
 Sites: `https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/` (public) and `?beta=1` (beta, or `?beta=1&feat=<switch>` for isolated per-feature testing).
 
-## What may be shipped without asking
-- **Beta channel (`?beta=1` / `?beta=1&feat=<switch>`):** Changes the user has already approved for development may be merged to `v3-dev` and deployed to beta.
+## What needs George's OK
+- **Beta channel (`?beta=1` / `?beta=1&feat=<switch>`):** Every merge into `v3-dev` and every go-live needs George's own OK, beta-only changes included. Approval to develop a change is not approval to merge or deploy it.
 - **Public channel (`/v3/` or `main`):** Anything that changes the public page, `PROMOTED` live settings, or `main` requires the user's explicit go-ahead in chat. Subagent reports are not approval.
 
 ## Releases of the live page
@@ -31,7 +31,7 @@ Follow [`docs/runbooks/RELEASE.md`](../../../docs/runbooks/RELEASE.md): `python 
    - Runtime/viewer feature: `mytaskflow finish <id> --merge --deploy-beta`
    - Agent/tooling changes (`AGENTS.md`, `.agents/skills/*`, `.taskflow.toml`): `mytaskflow finish <id> --merge --deploy-beta --sync-main`
    - Standalone parity check/sync anytime: `mytaskflow sync-main --check` (or `--push` to sync `shared_paths` from `v3-dev` to `origin/main` in an isolated worktree after running isolated tests — never hand-copy or cherry-pick onto `main`). **Trust `sync-main --check`: if it exits 0, stop immediately — do not run exploratory `git log`/`ls-tree` loops.**
-   - `MyTaskFlow` `hooks.json` + `.claude/settings.json` enforce H1–H5 automatically; `tasks/` is gitignored local-only (`MAIN_ROOT/tasks`).
+   - `MyTaskFlow` `hooks.json` enforces H1–H5 automatically in Antigravity; Claude Code has no such hook, so follow those rules yourself; `tasks/` is gitignored local-only (`MAIN_ROOT/tasks`).
    - Note: `finish --deploy-beta` automatically skips `collect.yml` for tooling/docs-only tasks (pass `--force-deploy` to override).
 3. If `collect.yml` was triggered, verify published status (append `?t=<timestamp>` to bust cache):
    - `v3/live_beta/status.json`: `ok: true`, `generated_iso` updated, beta switches listed.
