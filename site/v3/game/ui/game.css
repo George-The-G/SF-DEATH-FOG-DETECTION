@@ -24,6 +24,7 @@
 .df-btn.primary { background: var(--ui-ink); box-shadow: none; color: rgb(var(--ui-deep)); font-size: var(--ui-t4); } /* the main choice is the one solid button */
 .df-btn.primary:active { opacity: .8; }
 .df-btn.ghost { padding: 8px 10px; }
+.df-story { display: flex; align-items: center; justify-content: center; margin-top: 8px; box-sizing: border-box; text-decoration: none; }
 .df-btn:active, .df-card:active { background: var(--ui-hush); }
 .df-menu button:focus-visible, .df-menu summary:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
 .df-row, .df-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

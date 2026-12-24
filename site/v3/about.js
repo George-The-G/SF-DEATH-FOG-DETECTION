@@ -37,6 +37,12 @@ const CSS = `
 .ab-tbl td:first-child{white-space:nowrap;font-weight:650}
 .ab-src{line-height:1.7}
 .ab-pipe{padding:9px 11px;border:1px solid var(--accent,#5ef2ff);border-radius:10px;background:rgba(94,242,255,.07)}
+.ab-story{display:block;margin:8px 0;border:1.5px solid var(--accent,#5ef2ff);text-decoration:none;background:#14213b}
+.ab-body a.ab-story{color:inherit}
+.ab-story img{display:block;width:100%;height:auto}
+.ab-story span{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px;padding:9px 14px 9px 12px;min-height:56px}
+.ab-story span::after{content:"";grid-area:1/2/span 2;width:10px;height:10px;border:solid;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.ab-story small{font-size:12.5px;color:var(--dim,#9db0c9)}
 .ab-date{color:var(--dim,#9db0c9);font-size:12px;margin-top:12px!important}
 .ab-msg{color:var(--dim,#9db0c9)}
 @media (min-width:700px){
@@ -141,7 +147,7 @@ const promoHtml = () => '<h3 id="ab-layers">Data layers</h3>' +
   '<p>Sunshine, street wetness, water depth and road temperature are modelled, not measured, and have not been checked against real wet-road reports yet. This is a guide, not a forecast guarantee.</p>';
 /* first block of the pop-up: link to the full pipeline write-up (pipeline.html, one self-contained page next to index.html) */
 /* the 3D story page (site/v3/story/, stands on its own) */
-const STORY_HTML = '<p class="ab-pipe"><a href="story/" target="_blank" rel="noopener"><b>How the fog is made</b></a>: a 3D model of the city that shows each step while you scroll.</p>';
+const STORY_HTML = '<a class="ab-story" href="story/" target="_blank" rel="noopener"><img src="' + new URL('story/img/cover.webp', import.meta.url).href + '" alt="" width="720" height="270"><span><b>How the fog is made</b><small>See each step on a 3D model of the city</small></span></a>';
 const PIPELINE_HTML = '<p class="ab-pipe"><a href="pipeline.html" target="_blank" rel="noopener"><b>Fog pipeline atlas</b></a>: every stage from city geometry and wind simulation to the fog on screen, with real data in and out, every setting, and the sources.</p>';
 const BETA_CSS = '.ab-btag{display:inline-block;margin-right:6px;vertical-align:1px;font:650 9px/12px var(--sans,system-ui,sans-serif);letter-spacing:.07em;text-transform:uppercase;color:var(--cy-ink,#7fe3f0);border:1px solid rgba(94,242,255,.55);border-radius:4px;padding:0 4px}';
 /** One line under the write-up: which version this page runs (from its own address), and whether the site already has a newer one. Nothing on unstamped pages. */

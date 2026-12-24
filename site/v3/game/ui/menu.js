@@ -56,6 +56,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
   const touchBtn = () => (input?.schemes?.() ? `<button type="button" class="df-btn ghost" data-a="touch">Controls: ${input.schemes()[input.scheme()]}</button>` : '');
   const musicBtn = () => (audio?.setMusicMuted ? `<button type="button" class="df-btn ghost" data-a="music" aria-pressed="${!audio.musicMuted()}">Music: ${audio.musicMuted() ? 'off' : 'on'}</button>` : '');
+  /* the page that shows how the fog is made (story/), in a new tab so the game stays as it is */
+  const storyLink = '<a class="df-btn ghost df-story" href="story/" target="_blank" rel="noopener">How the fog is made</a>';
   /* online = { label() -> 'off', 'joining', 'on, 3 here' .., on(), toggle() } */
   const onlineBtn = () => (online ? `<button type="button" class="df-btn" data-a="online" aria-pressed="${online.on()}">Online: ${online.label()}</button>` : '');
   const refreshOnline = () => { const b = online && el.querySelector('[data-a="online"]'); if (b) { b.textContent = `Online: ${online.label()}`; b.setAttribute('aria-pressed', String(online.on())); } };
@@ -75,7 +77,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows(TOUCH_CONTROLS[input.scheme()].flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
-  const focusables = () => [...el.querySelectorAll('button, summary')];
+  const focusables = () => [...el.querySelectorAll('button, summary, a[href]')];
   const open = (name, html, focus) => {
     screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
@@ -90,7 +92,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       `<p class="df-blurb">${esc(modes.find((x) => x.id === modeId)?.blurb)}</p>` + // short screens hide the text on the cards
       (modeId === GOAL_MODE && routeId ? `<h2>Goals on this hill</h2>${goalList(goals().map((g, i) => ({ text: g.text, done: earned(storage, routeId)[i] })))}` : '') +
       (list.length ? `<h2>Hill</h2><div class="df-cards">${hillCards(list)}</div>` : '') +
-      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}${onlineBtn()}</div>${controlsTable()}`, focus);
+      `<div class="df-foot"><button type="button" class="df-btn primary" data-a="start">Start</button></div><div class="df-row">${soundBtn()}${musicBtn()}${touchBtn()}${onlineBtn()}</div>${storyLink}${controlsTable()}`, focus);
   };
   let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
   /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
@@ -102,7 +104,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
-  const settings = (p) => (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}${onlineBtn()}</div>${controlsTable()}` : '');
+  const settings = (p) => (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}${onlineBtn()}</div>${storyLink}${controlsTable()}` : '');
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
