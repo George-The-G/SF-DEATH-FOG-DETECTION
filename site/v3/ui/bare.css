@@ -211,3 +211,6 @@ body:has(#foglab.open) #rail { visibility: hidden; }
   body.ui2 #rpop { right: auto; width: 448px; }
 }
 @media (prefers-reduced-motion: reduce) { body.ui2 #trk .ld { animation: none; } body.ui2 #spdtoast { transition: none; } }
+
+/* Settings > Performance > Run benchmark (play/bench.js) */
+#pf-bench { min-height: var(--ui-tap); margin: 4px 0 6px; padding: 8px 16px; border: 0; border-radius: var(--ui-round); background: none; box-shadow: var(--ui-ring); color: var(--ui-ink); font: 600 var(--ui-t3)/1.2 var(--ui-font); cursor: pointer; }
