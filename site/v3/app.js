@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
+import { pickCity } from './city/cities.js'; // the ways to build the city
 import { pickCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
@@ -187,7 +188,7 @@ function cityHost() {
     calm: () => { stopFly(); if (BUSES) BUSES.unfollow(); hideTip(); closePicker(); setSheet(false); if (NEWPB && playing && speed !== 1) { dirSign = 1; setSpeedIdx(0); } }, // going down: the clock runs at real time
     /* city/oneworld.js: the parts of the map that take on street detail */
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
-    ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
+    ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { DRESS = [boxes, polys]; if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
@@ -256,16 +257,16 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 }
 
 /* ------------------------------------------------------------------ meshes */
-let DRAWN = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
+let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
-const CITY_TRY = (BETA && QP.get('city')) || ''; // beta: a named variant of the laser city, for trying things (spikes/pointcloud/beta.py)
+const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks
 let LAND = null; // beta: Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
 const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
 
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
-  const LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf, CITY_TRY)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
-  LAND = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, CITY_TRY)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
+  const LASER = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf, BUILT.name)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
+  LAND = BUILT.laser ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf, BUILT.name)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
@@ -1421,8 +1422,17 @@ function ui2Fly(s) { // flyover panel: route name and "0.33 of 0.78 mi · wet 84
 if (UI2) ui2Build();
 
 /* ------------------------------------------------------------------ playground (play/play.js): ?beta=1&play=clouds lays a panel over the app to compare ways of doing one thing. Nothing of it is loaded otherwise, and the app carries on if it fails */
+function playCity() { // for play/world.js: other buildings in place of those the app started with
+  let own = null, id = null; const first = () => { if (!own) { own = buildingsMesh; id = own && own.userData.refine ? BUILT.id : 'today'; } };
+  return {
+    asked: BUILT.id, get id() { if (buildingsMesh) first(); return id || BUILT.id; }, get own() { first(); return own; }, get mesh() { return buildingsMesh; },
+    make: async (name) => { const m = await import('./city/laser.js'); return (await m.loadLaser(getBuf, name)).build({ THREE, far: PERFON, farTint: FAR_TINT }); },
+    show(mesh) { first(); if (mesh === buildingsMesh) return; if (DRESS) mesh.userData.dress(...DRESS); mesh.scale.y = EX; mesh.visible = buildingsMesh.visible; scene.remove(buildingsMesh); scene.add(buildingsMesh = mesh); updateBuildingLod(true); invalidate(4); },
+    drop(mesh) { if (mesh !== own && mesh !== buildingsMesh) mesh.traverse((m) => { if (m.isInstancedMesh) { m.geometry.dispose(); m.dispose(); } }); },
+  };
+}
 const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.start(QP.get('play'), {
-  THREE, scene, camera, controls, renderer, EX, isTouch, q: QP, fog, fogCtx, cloud: CLOUD.id, invalidate, setPlaying, setSpeed: (i) => { spdUser = true; setSpeedIdx(i); }, fly: (p, t, ms) => { if (CL && CL.holds) return; flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), ms); invalidate(4); },
+  THREE, scene, camera, controls, renderer, EX, isTouch, q: QP, fog, fogCtx, cloud: CLOUD.id, city: playCity(), read: getBuf, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), invalidate, setPlaying, setSpeed: (i) => { spdUser = true; setSpeedIdx(i); }, fly: (p, t, ms) => { if (CL && CL.holds) return; flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), ms); invalidate(4); },
   get playing() { return playing; }, get speed() { return speed; }, get hour() { return tNow; }, set hour(h) { tNow = h; applyTime(true); invalidate(4); }, get night() { return night; }, get ground() { return terrainH; }, get riding() { return !!CL && CL.holds; },
 })).catch((e) => console.warn('playground unavailable', e)) : null;
 

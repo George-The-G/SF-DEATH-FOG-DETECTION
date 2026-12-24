@@ -6,10 +6,11 @@
      start { A, B }, both    both: true = the two sides can be drawn in one picture; otherwise only one at a time (tap to flip)
      views [{ id, name, p, t }]   camera and the point it looks at, scene metres
      use(id, side)           may return a promise; nothing is flipped or measured before it is done
-     id(side) set(side, values) values(side) show('A' | 'B' | 'both', cut 0..1)
+     id(side) set(side, values) values(side) show('A' | 'B' | 'both', cut 0..1), which may return a promise
+                             the base adds restart(change): the app starts again with the same camera, hour and choice, and these words in its address
      optional: updates(side) = pictures drawn since the last call, measure(side) = rows [label, value], waiting(side), options [{ label, hint, get, set }], extra(element)
    Published as a private page by tools/play/build.mjs. */
-const GROUNDS = { clouds: () => import('./clouds.js') }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
+const GROUNDS = { clouds: () => import('./clouds.js'), world: () => import('./world.js') }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
 const LAST = 'deathfog.play';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const SPEEDS = [['Pause', -1], ['Real time', 0], ['1 min/s', 1], ['10 min/s', 2]];
@@ -55,7 +56,7 @@ export async function start(name, host) {
   if (!GROUNDS[name]) throw new Error('no such playground');
   const G = await (await GROUNDS[name]()).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
   const by = (id) => list.find((x) => x.id === id), q = host.q, wide = innerWidth > 900 && !host.isTouch;
-  let mode = q.get('side') || (G.both && wide ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', rows = null, speed = -1;
+  let chose = false, mode = q.get('side') || (G.both && wide ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', rows = null, speed = -1;
   const pick = { A: by(q.get('a')) ? q.get('a') : G.start.A, B: by(q.get('b')) ? q.get('b') : G.start.B }, level = host.isTouch ? 'phone' : 'strong';
 
   document.head.append(el('style', { textContent: CSS })); document.body.classList.add('playing-ground');
@@ -73,17 +74,20 @@ export async function start(name, host) {
   }
   const keep = (s) => { try { sessionStorage.setItem(LAST, s); } catch (e) { /* storage blocked: it opens at the start again */ } };
   function reload(change) { const s = address(change); if (window.__playq) { keep(s); left = true; location.reload(); } else location.search = s; }
-  let left = false; if (window.__playq) addEventListener('pagehide', () => { if (!left && window.__ready) keep(address()); }); // a new version of the page reloads it: back to the same spot
+  G.restart = reload; let left = false; if (window.__playq) addEventListener('pagehide', () => { if (!left && window.__ready) keep(address()); }); // a new version of the page reloads it: back to the same spot
   async function use(id, side) {
     pick[side] = id; const e = by(id); rows = null;
     if (e.reload) { reload({ [G.param]: id }); return; }
     busy = side; draw(); await G.use(id, side); if (e.presets && e.presets[level]) G.set(side, e.presets[level]); busy = ''; draw(); host.invalidate(4);
   }
-  function setMode(m) { mode = m; if (m !== 'both') edit = m; G.show(m, cut); place(); draw(); }
+  function setMode(m) {
+    mode = m; if (m !== 'both') edit = m; rows = null; const p = G.show(m, cut); if (!p || !p.then) { place(); draw(); return; }
+    let done = false; const end = (e) => { done = true; if (e) console.warn('playground:', e); if (busy === m) busy = ''; place(); draw(); }; p.then(() => end(), end); setTimeout(() => { if (!done) { busy = m; place(); draw(); } }, 60); place(); // at once when it is there already
+  }
   function place() {
     const both = mode === 'both', x = innerWidth * cut; line.style.display = both ? 'block' : 'none'; line.style.left = `${x}px`; const names = by(pick.A).name + ' ', nb = by(pick.B).name;
     nameA.style.display = nameB.style.display = both ? 'block' : 'none'; nameA.textContent = names; nameB.textContent = nb; nameA.style.right = `${innerWidth - x + 12}px`; nameB.style.left = `${x + 12}px`;
-    flip.style.display = both ? 'none' : 'block'; flip.textContent = both ? '' : `${by(pick[mode]).name}  ⇄  ${by(pick[mode === 'A' ? 'B' : 'A']).name}`; flip.setAttribute('aria-label', `Showing ${by(pick[mode]).name}. Tap to flip.`);
+    flip.style.display = both ? 'none' : 'block'; flip.textContent = both ? '' : busy ? `Loading ${by(pick[mode]).name}…` : `${by(pick[mode]).name}  ⇄  ${by(pick[mode === 'A' ? 'B' : 'A']).name}`; flip.setAttribute('aria-label', `Showing ${by(pick[mode]).name}. Tap to flip.`);
   }
   flip.onclick = () => { if (!busy) setMode(mode === 'A' ? 'B' : 'A'); };
   line.onpointerdown = (e) => { line.setPointerCapture(e.pointerId); line.onpointermove = (m) => { cut = Math.min(.95, Math.max(.05, m.clientX / innerWidth)); G.show(mode, cut); place(); }; };
@@ -106,7 +110,7 @@ export async function start(name, host) {
     }
     out.push(el('div', { className: 'seg' }, chip('Only A', mode === 'A', () => setMode('A'), busy), ...(G.both ? [chip('Side by side', mode === 'both', () => setMode('both'), busy)] : []), chip('Only B', mode === 'B', () => setMode('B'), busy)));
     if (busy) out.push(el('p', { textContent: `Loading ${by(pick[busy]).name}…` }));
-    out.push(el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => host.fly(v.p, v.t, 1400)))));
+    out.push(el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => { chose = true; host.fly(v.p, v.t, 1400); }))));
     out.push(el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => { speed = i; if (i < 0) host.setPlaying(false); else { host.setSpeed(i); host.setPlaying(true); } draw(); }))));
     for (const o of G.options || []) { const i = el('input', { type: 'checkbox', checked: o.get() }); i.onchange = () => o.set(i.checked); out.push(el('label', { className: 'row two' }, el('span', { textContent: o.label }), i), el('div', { className: 'hint', textContent: o.hint })); }
     out.push(el('h3', { textContent: 'About and settings' }), el('div', { className: 'seg' }, ...['A', 'B'].map((s) => chip(`${s}: ${by(pick[s]).name}`, edit === s, () => { edit = s; rows = null; draw(); }))));
@@ -133,7 +137,7 @@ export async function start(name, host) {
   (async function begin() { // once the app has its data
     while (!window.__ready) await new Promise((r) => setTimeout(r, 200));
     for (let k = 0; k < 60 && !window.__liveFull; k++) await new Promise((r) => setTimeout(r, 250)); // the later days of the weather
-    if (q.get('at')) host.hour = +q.get('at');
+    if (q.get('at')) host.hour = +q.get('at'); if (chose) return; // a view was picked while the weather was still coming
     const c = (q.get('cam') || '').split(',').map(Number), v = G.views[0]; if (c.length === 6 && c.every(Number.isFinite)) host.fly(c.slice(0, 3), c.slice(3), 1); else host.fly(v.p, v.t, 1);
     host.setPlaying(false);
   })();

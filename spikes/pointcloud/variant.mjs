@@ -8,12 +8,12 @@ import { pathToFileURL } from 'node:url';
 
 const site = new URL('../../site/v3/', import.meta.url), own = new URL('lasercity/', site), tries = new URL('lasercity/try/', site), KINDS = ['city', 'trees', 'roads', 'wires', 'ground'], NAME = /^[a-z0-9-]{1,40}$/;
 const key = (kind) => (kind === 'city' ? '' : `${kind.toUpperCase()}`), isFile = (f) => /^(city|trees|roads|wires|ground)\.[0-9a-f]+\.bin$/.test(f);
-const sets = () => (existsSync(tries) ? readdirSync(tries).filter((f) => f.endsWith('.json')).map((f) => [new URL(f, tries), JSON.parse(readFileSync(new URL(f, tries)))]) : []);
+const sets = () => (existsSync(tries) ? readdirSync(tries).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => [new URL(f, tries), JSON.parse(readFileSync(new URL(f, tries)))]) : []);
 
 /** kind -> [path, bytes], as laser_files.js and the variants name them */
 const named = (files) => Object.fromEntries(KINDS.flatMap((k) => [[key(k) || 'FILE', files[k][0]], [key(k) ? `${key(k)}_BYTES` : 'BYTES', files[k][1]]]));
-/// Files of variants that no variant names any more.
-function sweep() { const used = new Set(sets().flatMap(([, s]) => KINDS.map((k) => s[key(k) || 'FILE']))); if (existsSync(tries)) for (const f of readdirSync(tries)) if (isFile(f) && !used.has(`lasercity/try/${f}`)) unlinkSync(new URL(f, tries)); }
+/// Files of variants that no variant names any more. And the list of variants, for the playground.
+function sweep() { if (existsSync(tries)) writeFileSync(new URL('index.json', tries), JSON.stringify(sets().map(([u]) => u.pathname.split('/').pop().slice(0, -5)))); const used = new Set(sets().flatMap(([, s]) => KINDS.map((k) => s[key(k) || 'FILE']))); if (existsSync(tries)) for (const f of readdirSync(tries)) if (isFile(f) && !used.has(`lasercity/try/${f}`)) unlinkSync(new URL(f, tries)); }
 
 function writeOwn(files) { // files: kind -> [path, bytes]; they are in place already
   const keep = new Set(KINDS.map((k) => files[k][0])), gone = readdirSync(own).filter((f) => isFile(f) && !keep.has(`lasercity/${f}`));
@@ -24,17 +24,17 @@ function writeOwn(files) { // files: kind -> [path, bytes]; they are in place al
 
 /** buffers: kind -> what the file holds unpacked. name '': the city's own set. about: goes into the variant's file, such as { squares: [refitted, all] }. */
 export function press(buffers, name = '', about = {}) {
-  if (name && !NAME.test(name)) throw new Error(`a variant is named with small letters, digits and dashes: ${name}`); mkdirSync(name ? tries : own, { recursive: true }); const files = {};
+  if (name && (!NAME.test(name) || ['laser', 'today', 'index'].includes(name))) throw new Error(`a variant is named with small letters, digits and dashes: ${name}`); mkdirSync(name ? tries : own, { recursive: true }); const files = {};
   for (const k of KINDS) {
     const f = `${k}.${createHash('sha1').update(buffers[k]).digest('hex').slice(0, 10)}.bin`, same = name && existsSync(new URL(f, own)), at = name && !same ? tries : own; files[k] = [`lasercity/${at === tries ? 'try/' : ''}${f}`, buffers[k].length];
-    if (same) { console.log(files[k][0], 'as in the city today'); continue; } const z = gzipSync(buffers[k], { level: 9 }); writeFileSync(new URL(f, at), z); console.log(files[k][0], (z.length / 1e6).toFixed(2), 'MB');
+    if (same) { console.log(files[k][0], 'as in the city today'); continue; } const z = gzipSync(buffers[k], { level: 9 }); if (k === 'city') about.mb = +(z.length / 1e6).toFixed(2); writeFileSync(new URL(f, at), z); console.log(files[k][0], (z.length / 1e6).toFixed(2), 'MB');
   }
-  if (name) writeFileSync(new URL(`${name}.json`, tries), JSON.stringify({ ...named(files), ...about })); else writeOwn(files); sweep();
+  if (name) writeFileSync(new URL(`${name}.json`, tries), JSON.stringify({ ...named(files), ...about })); else { writeOwn(files); if (about.city) writeFileSync(new URL('about.json', own), JSON.stringify(about)); } sweep();
 }
 
 export function adopt(name) {
   const at = new URL(`${name}.json`, tries); if (!NAME.test(name) || !existsSync(at)) throw new Error(`no such variant: ${name}`); const s = JSON.parse(readFileSync(at)), [some, all] = s.squares || [0, 1]; if (some < all) throw new Error(`${name} refitted ${some} of ${all} squares. Fit the whole city first: blocked streets and false buildings are rare, and show only there.`);
-  const files = Object.fromEntries(KINDS.map((k) => { const p = s[key(k) || 'FILE'], f = p.split('/').pop(); if (p.includes('/try/')) copyFileSync(new URL(p, site), new URL(f, own)); return [k, [`lasercity/${f}`, s[key(k) ? `${key(k)}_BYTES` : 'BYTES']]]; })); unlinkSync(at); writeOwn(files); sweep(); console.log(`${name} is now the laser city's own set`);
+  const files = Object.fromEntries(KINDS.map((k) => { const p = s[key(k) || 'FILE'], f = p.split('/').pop(); if (p.includes('/try/')) copyFileSync(new URL(p, site), new URL(f, own)); return [k, [`lasercity/${f}`, s[key(k) ? `${key(k)}_BYTES` : 'BYTES']]]; })), { title, how, good, bad, changed, within, over, ...about } = Object.fromEntries(Object.entries(s).filter(([k]) => !/^[A-Z_]+$/.test(k))); unlinkSync(at); writeOwn(files); writeFileSync(new URL('about.json', own), JSON.stringify(about)); sweep(); console.log(`${name} is now the laser city's own set`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { const i = process.argv.indexOf('--adopt'); if (i < 0) { console.log('variants:', sets().map(([u, s]) => `${u.pathname.split('/').pop().slice(0, -5)} (${(s.squares || []).join(' of ')} squares)`).join(', ') || 'none'); } else adopt(process.argv[i + 1]); }

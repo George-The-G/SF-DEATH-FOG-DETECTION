@@ -1,7 +1,7 @@
 """Spike: where the algorithm fails, and why. Compares everything standing in a square with everything that was built, not only roofs, gathers what is off
 into places, and names the likely cause from measured facts alone. The causes with the most lost volume say which new method is worth writing next.
 
-python spikes/pointcloud/flags.py <run> [--worst 60] [--workers 8]    the worst squares by score, or every square when --worst 0
+python spikes/pointcloud/flags.py <run> [--worst 60] [--workers 8]    the worst squares by score, or every square when --worst 0; --squares: these
 -> flags.json (places, worst first), flags.png (the largest places of each cause: measured, built, difference)
 """
 import argparse
@@ -20,11 +20,25 @@ from city import OUT, PRICE, head, points
 from common import X0, Y0, footprints
 from measure import paint
 from pack import at_price, pieces
+from solids import STEP, solid
 
 OFF, AREA, C, PAD = 1.5, 25, .5, 30     # a place: at least 25 m2 that is off by over 1.5 m
 WHAT = {"deck": "bridge or freeway deck: no method yet", "leaves": "dense tree or bush taken for something solid", "unmapped": "something standing that no outline covers",
         "no shape": "building that got no shape at all", "outline": "strip along the edge of an outline: map and laser disagree", "too high": "built higher than measured: yard, setback or hole missed",
         "curved": "steep or curved roof", "rough": "broken surface: machines, frames or cranes on a roof", "stepped": "flat part that the recipe skipped"}
+
+
+def shaped(run, name, T, gnd, box):
+    """Height map of everything built in a square: the recipes T, and the solids of city_solids.py where a building has them."""
+    f = OUT / f"{run}_solids" / f"{name}.json"; D = {int(i): d for i, d in json.loads(f.read_text())["solids"].items()} if f.exists() else {}
+    P = pieces([t for t in T if not D.get(int(t["id"]), {}).get("only")]); z = paint(P, gnd, box, C) if len(P) else gnd.copy()
+    for d in D.values():
+        L = np.array(d["S"], float); r = np.hypot(L[:, 2], L[:, 3]).max(); a = np.floor(L[:, :2].min(0) - r - 2 * box[:2]).astype(int); q = int(np.ceil(np.ptp(L[:, :2], axis=0).max() + 2 * r)) + 2; i, j = np.clip(a, 0, len(z)); s = np.s_[i:max(i, a[0] + q), j:max(j, a[1] + q)]; w = z[s]
+        if not w.size: continue
+        y = np.zeros((max(w.shape),) * 2)      # heights over the foot of the building; solid() wants a square picture
+        for k in L: k = k.copy(); k[:2] -= 2 * box[:2] + [i, j]; solid(k * STEP, y, y, y, y, True)
+        y = y[:w.shape[0], :w.shape[1]]; z[s] = np.where(y > 0, np.maximum(w, y + d["base"]), w)
+    return z
 
 
 def outlines(fp, box, n):
@@ -51,7 +65,7 @@ def cause(f):
 def scan(job):
     """One square -> its flagged places, and small pictures of the largest."""
     run, name = job; d = json.load(open(OUT / run / f"{name}.json")); box = np.array(d["box"]); big = box + [-PAD, -PAD, PAD, PAD]
-    g = grids.make(*points(big), big); half = lambda k: g[k][::2, ::2]; gnd = half("gnd"); P = pieces(at_price(d["programs"], PRICE)); z = paint(P, gnd, big, C) if len(P) else gnd.copy()
+    g = grids.make(*points(big), big); half = lambda k: g[k][::2, ::2]; gnd = half("gnd"); z = shaped(run, name, at_price(d["programs"], PRICE), gnd, big)
     ids = {t["id"] for t in d["programs"]}; near = [b for b in footprints(big, 400) if (b["ring"].max(0) > big[:2]).all() and (b["ring"].min(0) < big[2:]).all()]; move = {t["id"]: t["move"] for t in d["programs"] if "move" in t}; near = [{**b, "ring": b["ring"] + move.get(b["id"], 0)} for b in near]; mine = [b["ring"] for b in near if b["id"] in ids]; n = len(gnd)
     other = outlines([b["ring"] for b in near if b["id"] not in ids], big, n) > 0       # belongs to the square next door
     own = outlines(mine, big, n); ins = own > 0; ring = ins & ~nd.binary_erosion(ins, iterations=3) | ~ins & nd.binary_dilation(ins, iterations=3)
@@ -77,8 +91,8 @@ def scan(job):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("run"); a.add_argument("--worst", type=int, default=60); a.add_argument("--workers", type=int, default=8); a = a.parse_args(); D = OUT / a.run
-    sc = {f.stem: head(f)["score"] for f in D.glob("*.json") if "_" in f.stem or a.run != "main"}; bad = lambda s: s["cells"] - s["good"]; names = sorted(sc, key=lambda n: -bad(sc[n]))[:a.worst or None]
+    a = argparse.ArgumentParser(); a.add_argument("run"); a.add_argument("--worst", type=int, default=60); a.add_argument("--workers", type=int, default=8); a.add_argument("--squares", nargs="*", help="only these"); a = a.parse_args(); D = OUT / a.run
+    sc = {f.stem: head(f)["score"] for f in D.glob("*.json") if "_" in f.stem or (a.run != "main" and f.stem != "from")}; bad = lambda s: s["cells"] - s["good"]; names = a.squares or sorted(sc, key=lambda n: -bad(sc[n]))[:a.worst or None]
     flags, pics, lost = [], [], 0
     with ProcessPoolExecutor(min(a.workers, len(names))) as ex:
         for n, f, p, t in ex.map(scan, [(a.run, n) for n in names]): flags += f; pics += p; lost = lost + t

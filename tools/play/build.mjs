@@ -24,6 +24,7 @@ for (const v of extra) {
   JSON.stringify(JSON.parse(readFileSync(file)), (k, x) => { if (typeof x === 'string' && /^[\w./-]+\.(bin|json|png|webp)$/.test(x) && !x.includes('..')) named.add(x); return x; });
   for (const f of [v + '.json', ...named]) { const from = [join(V3, dir, f), join(V3, 'lasercity', f)].find(existsSync); if (!from) throw new Error(`${v} names ${f}, which is not there`); const to = join(out, from.slice(V3.length)); mkdirSync(dirname(to), { recursive: true }); cpSync(from, to); }
 }
+if (extra.length && VARIANTS[name]) writeFileSync(join(out, VARIANTS[name], 'index.json'), JSON.stringify(extra)); // the list the playground shows
 const live = join(out, 'live_beta'); cpSync(weather, live, { recursive: true, filter: (p) => !LAYERS.test(p.split('/').pop()) });
 const status = JSON.parse(readFileSync(join(live, 'status.json'))), moment = status.generated_iso || JSON.parse(readFileSync(join(live, 'index.json'))).data_as_of; delete status.generated_iso; writeFileSync(join(live, 'status.json'), JSON.stringify(status)); // without it the app asks for plain file names
 
