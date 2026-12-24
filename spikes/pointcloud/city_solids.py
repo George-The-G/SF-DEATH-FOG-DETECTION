@@ -1,6 +1,6 @@
 """Spike: solids (solids.py) for every building in a city run whose recipe leaves a large error. By rule, nobody picks buildings.
 
-  python spikes/pointcloud/city_solids.py <run> [square ...] [--over 400] [--workers 10]
+  python spikes/pointcloud/city_solids.py <run> [square ...] [--over 400] [--workers 10] [--to solids]
 
 A building with a loss over --over gets three answers: its recipe as it is, the recipe with solids on top, and solids alone. The cheapest wins, loss and bytes
 counted together at the price that the recipes are cut to (1 loss a byte), so a solid stays only where it earns its place. Only solids that add are used: all of
@@ -32,8 +32,8 @@ def cost(z, h, W):
 
 
 def square(job):
-    run, name, over = job; t0 = time.time(); d = json.load(open(OUT / run / f"{name}.json")); box = np.array(d["box"]); T = {t["id"]: t for t in at_price(d["programs"], PRICE)}
-    F = [{**b, "ring": b["ring"] + T[b["id"]].get("move", 0)} for b in footprints(box) if b["id"] in T]; to = OUT / f"{run}_solids" / f"{name}.json"; out = {}; tot = np.zeros(8)     # tried, changed, solids, loss before, after, cells, good before, after
+    run, name, over, last = job; t0 = time.time(); d = json.load(open(OUT / run / f"{name}.json")); box = np.array(d["box"]); T = {t["id"]: t for t in at_price(d["programs"], PRICE)}
+    F = [{**b, "ring": b["ring"] + T[b["id"]].get("move", 0)} for b in footprints(box) if b["id"] in T]; to = OUT / f"{run}_{last}" / f"{name}.json"; out = {}; tot = np.zeros(8)     # tried, changed, solids, loss before, after, cells, good before, after
     if F:
         ends = np.concatenate([b["ring"] for b in F]); lo, hi = np.floor(np.minimum(ends.min(0), box[:2]) - PAD - 1), np.maximum(ends.max(0), box[2:]) + PAD + 1; big = np.array([*lo, *(lo + np.ceil((hi - lo).max()))]); g = grids.make(*points(big), big)
         G = {k: g[k][::2, ::2] for k in ("gnd", "solid", "leaf", "deck", "seen")}
@@ -55,10 +55,10 @@ def square(job):
 
 
 if __name__ == "__main__":
-    a = argparse.ArgumentParser(); a.add_argument("run"); a.add_argument("square", nargs="*"); a.add_argument("--over", type=float, default=400); a.add_argument("--workers", type=int, default=10); a = a.parse_args(); D = OUT / f"{a.run}_solids"; D.mkdir(exist_ok=True)
+    a = argparse.ArgumentParser(); a.add_argument("run"); a.add_argument("square", nargs="*"); a.add_argument("--over", type=float, default=400); a.add_argument("--workers", type=int, default=10); a.add_argument("--to", default="solids", help="another name for a trial"); a = a.parse_args(); D = OUT / f"{a.run}_{a.to}"; D.mkdir(exist_ok=True)
     names = a.square or [f.stem for f in sorted((OUT / a.run).glob("*_*.json"), key=lambda f: -f.stat().st_size)]; done = [np.array(json.load(open(D / f"{n}.json"))["score"]) for n in names if (D / f"{n}.json").exists()]; todo = [n for n in names if not (D / f"{n}.json").exists()]; t0 = time.time(); print(len(names), "squares,", len(done), "done already", flush=True)
     with ProcessPoolExecutor(min(a.workers, max(1, len(todo)))) as ex:
-        fs = {ex.submit(square, (a.run, n, a.over)): n for n in todo}
+        fs = {ex.submit(square, (a.run, n, a.over, a.to)): n for n in todo}
         for k, f in enumerate(as_completed(fs), 1):
             r, s = f.result(); done.append(r)
             if a.square: print(fs[f], r.round().astype(int).tolist(), f"{s:.0f} s", flush=True)

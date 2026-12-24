@@ -118,7 +118,7 @@ const solidMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader
     bool flatSide=k>2.5; bool alongY=mod(lat.z,2.)<.5; vec2 full=d*iB.xy; float R=(iB.x+iB.y)*.5;
     vL=flatSide?(alongY?iB.y:iB.x)*2.:6.2831853*R; vW=vec4(flatSide?(alongY?full.y+iB.y:full.x+iB.x):th*R, h, vL, 3.); vS=vec3(hi, iC.w, t>.95?1.:2.);
     gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(r<1.5){ vec4 b=projectionMatrix*viewMatrix*vec4(w+normalize(w-cameraPosition)*.08,1.); gl_Position.z=b.z/b.w*gl_Position.w; }
-  }`, fragmentShader: mat.fragmentShader.replace('bool top=vW.w>1.5,', 'bool top=abs(n.y)>.45,') });
+  }`, fragmentShader: mat.fragmentShader.replace('bool top=vW.w>1.5,', 'bool top=abs(n.y)>.45,').replace('vS.z>1.5', 'abs(n.y)<.93') });
 /** What to draw of a square's solids. u8: int16 columns: how many, then for all of them the building, its foot (0.1 m), east, north, half sizes, turn, rim, top, share, roundness, profile, cut */
 function solids(u8, box, tag) {
   const v = new Int16Array(u8.buffer, 0, u8.length >> 1), n = v[0] || 0; if (!n) return null; const c = (k, i) => v[1 + k * n + i], A = new Float32Array(n * 4), B = new Float32Array(n * 4), D = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry();

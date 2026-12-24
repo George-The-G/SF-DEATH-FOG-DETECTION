@@ -40,6 +40,17 @@ def pack(trees, plain=False):
     return out if plain else brotli.compress(out, quality=11)
 
 
+def pack_solids(trees, D):
+    """The part after a square's recipes, for the game: how many solids, then for each the building (its place in pack()'s order, from the one before), east and north from the building's corner,
+    both half sizes, turn, height at the rim, how much higher the top is (0.5 m steps), and share + 17 x roundness + 102 x profile. D: {id: {"S": rows of solids.py}}"""
+    zz = lambda v: varint(v * 2 if v >= 0 else -v * 2 - 1); trees = sorted(trees, key=lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])); out, n, old = b"", 0, 0
+    for k, t in enumerate(trees):
+        for x, y, a, b, an, lo, hi, share, power, profile, _ in D.get(int(t["id"]), {"S": []})["S"]:
+            if hi < 1: continue
+            out += varint(k - old) + zz(round(x - t["lo2"][0] * 2)) + zz(round(y - t["lo2"][1] * 2)) + varint(a) + varint(b) + bytes([an % 128]) + varint(lo) + varint(hi - lo) + struct.pack("<H", share + 17 * power + 102 * profile); n += 1; old = k
+    out = varint(n) + out; return struct.pack("<I", len(out)) + out if n else b""
+
+
 def at_price(raw, price):
     out = []
     for r in raw:
