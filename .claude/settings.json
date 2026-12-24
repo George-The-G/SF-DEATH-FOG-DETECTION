@@ -1,16 +1,1 @@
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 ~/.gemini/config/plugins/mytaskflow/mytaskflow/hooks/guard.py",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
-}
+{}
