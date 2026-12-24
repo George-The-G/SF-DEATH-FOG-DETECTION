@@ -118,6 +118,29 @@ class TestObs(unittest.TestCase):
             p.write_bytes(b"broken")
             self.assertEqual(skyobs.load(p), {})
 
+    def test_a_scan_without_its_cloud_height_waits_for_the_next_build(self):
+        """2026-12-23: high cloud read in the minute before the height file was uploaded became fog over the whole city, on the live page."""
+        t = dt.datetime(2026, 12, 23, 23, 30, tzinfo=dt.timezone.utc)
+        read = lambda key, var, box: key      # noqa: E731
+        band = dict(C02=np.full((N, N), 0.2, np.float32), C13=np.full((N, N), 230.0, np.float32), HT=np.full((N, N), 9000.0, np.float32))
+        sampler = mock.Mock(side_effect=lambda b, h: band[b], box=None)
+        for gone in band:
+            with self.assertRaisesRegex(ValueError, "not complete"):
+                skyobs.read_scan(self.st, sampler, t, {k: k for k in band if k != gone}, mock.Mock(side_effect=AssertionError("nothing to download yet")))
+        f = skyobs.read_scan(self.st, sampler, t, {k: k for k in band}, read)
+        self.assertGreater(f["hi"].mean(), 200)
+        self.assertLess(f["conf"].mean(), 5)
+
+    def test_scans_stored_without_height_are_read_again(self):
+        z = np.zeros((N, N), np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "obs.npz"
+            skyobs.save(p, {600: scan(z + 0.3), 1200: scan(z, hi=z + 0.5)})
+            self.assertEqual(sorted(skyobs.load(p)), [600, 1200])
+            with mock.patch.object(skyobs, "SCHEMA", 1):
+                skyobs.save(p, {600: scan(z + 0.3), 1200: scan(z, hi=z + 0.5)})
+            self.assertEqual(sorted(skyobs.load(p)), [1200])
+
 
 class TestFlow(unittest.TestCase):
     def test_flat_ground_keeps_the_wind(self):
