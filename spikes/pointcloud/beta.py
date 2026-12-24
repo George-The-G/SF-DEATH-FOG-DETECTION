@@ -1,13 +1,14 @@
 """Spike: from an experiment to a city that the game loads, in one go. Stops at the first step that fails. Pushing it stays a step of its own.
 
-  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground] [--pictures folder]     a variant to look at: ?beta=1&city=<experiment>
+  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground] [--pictures folder]
+                                                                                                  a variant to look at: ?beta=1&city=<experiment>, or in the playground: ?beta=1&play=world
   python spikes/pointcloud/beta.py city3 [--ground]                                               the current run itself: writes the city's own files
   node spikes/pointcloud/variant.mjs --adopt <experiment>                                         the variant becomes the city's own (only if it covers every square)
 
 An experiment is what city.py made with --name <experiment>, for some neighborhoods or for all, and / or solids in <experiment>_solids (city_solids.py --to). Every square it
-lacks comes from the current run. Its files: site/v3/lasercity/try/<experiment>.json (not in git); what did not change is shared with the city's own.
+lacks comes from the current run. What it is and how it did: docs/journal/city/<experiment>.md, whose texts the playground shows. Its files: site/v3/lasercity/try/<experiment>.json (not in git); what did not change is shared with the city's own.
 
-1. city_solids.py for the refitted squares   2. to_game.py and to_game.mjs, until no false building stands on a street   3. with --ground: ground.py, the game's streets on
+1. city_solids.py for the refitted squares, and flags.py: where they miss   2. to_game.py and to_game.mjs, until no false building stands on a street   3. with --ground: ground.py, the game's streets on
 the laser's heights and between its buildings (about once per city run; else the current ones stay)   4. the tests of the laser city   5. try_beta.py: a real browser, and skating
 """
 import argparse
@@ -20,8 +21,10 @@ import sys
 import time
 from pathlib import Path
 
+from pyproj import Transformer
+
 from city import OUT
-from common import RAW
+from common import RAW, X0, Y0
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -56,6 +59,25 @@ def mix(name, base):
     (to / "from.json").write_text(json.dumps({Path(f).stem: name if f in new else base for f in every})); return to.name, len((new | fresh) & set(every)), len(every)
 
 
+def misses(mixed, squares, whole):
+    """What the playground shows of a run: the volume that is off, and the largest places. squares: those to look at anew; the others come from the run `whole`."""
+    def read(r):
+        d = json.loads((OUT.parent / f"flags_{r}" / "flags.json").read_text()); return d["what"], [p for p in d["places"] if p["cause"] != "deck"]  # decks are built by freeways.py, not by the recipes
+    if mixed == whole: what, P = read(whole)
+    else:
+        run(sys.executable, HERE / "flags.py", mixed, "--squares", *squares); what, P = read(mixed); P += [p for p in read(whole)[1] if p["square"] not in set(squares)]
+    P.sort(key=lambda p: -p["volume"]); top = P[:400]; e, n = Transformer.from_crs(4326, 32610, always_xy=True).transform([p["lon"] for p in top], [p["lat"] for p in top])
+    return {"off": sum(p["volume"] for p in P), "what": what, "places": [[round(x - X0), round(Y0 - y), p["cause"], p["volume"], p["area"], p["off"]] for x, y, p in zip(e, n, top)]}
+
+
+def changes(a, b, names):
+    """Squares of run b that differ most from run a -> [x, z, share within half a metre before, after]"""
+    rows = []
+    for n in names:
+        s, t = (json.loads((OUT / f"{r}_solids" / n).read_text())["score"] for r in (a, b)); q = json.loads((OUT / b / n).read_text())["box"]; rows.append((abs(t[7] / max(t[5], 1) - s[7] / max(s[5], 1)) * t[5], [round((q[0] + q[2]) / 2), round(-(q[1] + q[3]) / 2), round(s[7] / max(s[5], 1), 4), round(t[7] / max(t[5], 1), 4)]))
+    return [r for _, r in sorted(rows, key=lambda r: -r[0])[:12]]
+
+
 def score(d, names):
     """Share of the measured roof cells within half a metre, recipes and solids together."""
     s = [json.loads((OUT / f"{d}_solids" / n).read_text())["score"] for n in names]; return sum(v[7] for v in s) / max(1, sum(v[5] for v in s))
@@ -69,7 +91,9 @@ if __name__ == "__main__":
     own = RAW.parents[1] / ".venv/Scripts/python.exe"; which = a.run  # the project's own Python: its street builder and playwright live there
     if name:
         which, some, every = mix(name, a.over); names = [f.name for f in (OUT / which).glob("*_*.json")]; changed = [n for n in names if not all((OUT / f"{which}{k}" / n).samefile(OUT / f"{a.over}{k}" / n) for k in ("", "_solids"))]; was, now = score(a.over, changed), score(which, changed)
-        (to / "about.json").write_text(json.dumps({"squares": [some, every], "over": a.over, "within": [round(was, 4), round(now, 4)]})); print(f"{some} of {every} squares refitted; within half a metre there: {was:.2%} -> {now:.2%}", flush=True)
+        (to / "about.json").write_text(json.dumps({"squares": [some, every], "over": a.over, "within": [round(was, 4), round(now, 4)], "city": round(score(which, names), 4), "changed": changes(a.over, which, changed), **misses(which, [n[:-5] for n in changed], a.over)})); print(f"{some} of {every} squares refitted; within half a metre there: {was:.2%} -> {now:.2%}", flush=True)
+    else:
+        names = [f.name for f in (OUT / which).glob("*_*.json")]; (to / "about.json").write_text(json.dumps({"squares": [len(names)] * 2, "city": round(score(which, names), 4), **misses(which, [], which)}))
     clear(which)
     if a.ground or not (OUT.parent / "game" / "ground" / "roads.bin").exists():
         run(own, HERE / "ground.py", which); clear(which)  # it needs the walls that the first round wrote, and moves streets a little

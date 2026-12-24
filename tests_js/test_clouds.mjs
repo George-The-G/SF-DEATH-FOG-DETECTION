@@ -1,6 +1,7 @@
 // The cloud techniques: which one a visit gets, and the switch the playground uses to run two of them behind the app's one fog controller.   node --test tests_js/test_clouds.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { CLOUDS, DEFAULT, cloudById, pickCloud, startCloud } from '../site/v3/clouds/registry.js';
 import { createSwitch } from '../site/v3/clouds/switch.js';
 
@@ -17,9 +18,9 @@ test('beta gets its default, a named one, or the public one', () => {
   assert.equal(pickCloud(true, q('oldclouds=1')).id, DEFAULT.live);
 });
 
-test('every technique explains itself and has both presets', () => {
+test('every technique has a name, both presets and a page in the research journal', () => {
   assert.equal(new Set(CLOUDS.map((c) => c.id)).size, CLOUDS.length);
-  for (const c of CLOUDS) { for (const k of ['name', 'how', 'good', 'bad', 'where']) assert.ok(c[k], `${c.id}: ${k}`); assert.ok(c.presets.phone.tier && c.presets.strong.tier && c.density > 0 && typeof c.create === 'function'); }
+  for (const c of CLOUDS) { assert.ok(c.name); assert.ok(existsSync(new URL(`../docs/journal/fog/${c.id}.md`, import.meta.url)), c.id); assert.ok(c.presets.phone.tier && c.presets.strong.tier && c.density > 0 && typeof c.create === 'function'); }
 });
 
 /* a controller that writes down what it is told */
@@ -63,6 +64,7 @@ for (const [name, innerWidth, isTouch] of [['a computer', 1280, false], ['a phon
   const byId = (id) => body.all().find((e) => e.id === id), button = (text) => body.all().find((e) => e.tag === 'button' && e.textContent === text), nameOf = (id) => cloudById(id).name;
   const names = () => body.all().filter((e) => e.className === 'playname').map((e) => e.textContent.trim());
   assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('film')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
+  assert.equal(body.all().filter((e) => e.textContent === 'Set up for').length, isTouch ? 1 : 2); // a panel for each side where there is room
   for (const b of ['Side by side', 'Only A', 'Only B', 'Side by side', 'Only A']) button(b).onclick();
   const pick = body.all().find((e) => e.attrs['aria-label'] === 'Side A'); pick.value = 'classic'; await pick.onchange();
   assert.equal(names()[0], nameOf('classic')); assert.ok(byId('playflip').textContent.startsWith(nameOf('classic'))); assert.ok(byId('playflip').attrs['aria-label'].includes(nameOf('classic')));

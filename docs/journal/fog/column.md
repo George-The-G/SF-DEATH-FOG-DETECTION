@@ -8,8 +8,8 @@ how: Finds the point where each line of sight meets the cloud top, then works ou
 good: No grain. Soft, round tops from above, and little work while nothing moves.
 bad: Flat and gray from below, because all its detail sits on the tops. It redraws only after the clouds have moved about a pixel, which looks choppy.
 score: Software renderer, looking up from the street: 0.75 s a picture still, 0.14 s moving. Device speed not measured.
-looks: 2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy.
-decision: No more beta cloud changes until George has compared techniques in the playground.
+looks: 2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy. Later that evening, in the playground: better than the film clouds.
+decision: The base to improve, in the playground first: smooth motion, no clear holes, less haze near the street. Live and beta stay as they are until George approves a release.
 ---
 
 # Beta clouds
@@ -31,5 +31,7 @@ decision: No more beta cloud changes until George has compared techniques in the
 **Reaction and decision.**
 - George, 2026-12-23 7:29 PM Pacific: better from the top, all fidelity lost from streets and low angles, where the old technique was notably better; choppy; options missed. He had not seen how the technique was picked.
 - Decision: no more beta cloud changes; compare techniques in a playground and pick together.
+- George, 2026-12-23 9:28 PM Pacific, in the playground: "The beta clouds look better than the film clouds. I think the sky haze I'm seeing at super low angles, maybe 10-50ft up from street surface has always been there and the cloud playground proved it for me".
+- Decision: this technique is the base to improve. Not a final pick.
 
 **Links.** PR 154, 162 (both on beta), 165. `?beta=1&oldclouds=1` shows the classic march. Pictures: project files `clouds/fluffy-before-after.jpg`.

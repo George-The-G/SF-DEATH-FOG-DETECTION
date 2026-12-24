@@ -60,7 +60,7 @@ test('solids: they come out as they were packed, stand with their building, and 
   const [x, z, a, w, d, h, r, t, id] = q.parts.subarray(2 * COLS); assert.deepEqual([x, z, w, d, h, r, id], [146, -46.5, 6, 5, 10, 30, 1]); assert.ok(Math.abs(a - Math.PI / 4) < 1e-6); assert.deepEqual(solidOf(t), { share: .25, power: 2, profile: 1 });
   const far = simple(q); assert.ok([...Array(far.length / COLS).keys()].some((k) => far[k * COLS + 7] === t && far[k * COLS + 5] + far[k * COLS + 6] === 40), 'the dome is still a dome'); assert.throws(() => unpack(Uint8Array.from([...recipes, ...part(1, 9, 0, 0, 6, 5, 16, 20, 60, 0, 0)]), 2));
   const W = wallsOf([q]); assert.equal(W.nb, 3); assert.equal(W.top[2], 40); assert.ok(W.hw[2] < 3, 'the wall of a round one does not reach out to the corners of its box');
-  const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok(city[0] > 5000 && city.every((v) => v > 100), `solids in the city, by profile: ${city}`);
+  const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok((NAME && !city[0]) || (city[0] > 5000 && city.every((v) => v > 100)), `solids in the city, by profile: ${city}`);
 });
 
 test('the lights of the three towers downtown sit on the measured towers: within 5 m of a tall part, and not far over its top', () => {
@@ -137,7 +137,8 @@ test('walls: solid from outside, and the same boxes as the picture', () => {
 });
 
 test('only beta loads it, and the wall shader still has the places it changes', () => {
-  assert.match(text('app.js'), /LASER = featOn\('lasercity', true\) \? /); assert.match(text('app.js'), /laser: \(\) => DRAWN/); assert.equal(text('app.js').split("import('./city/laser.js')").length, 3); assert.match(text('app.js'), /LAND = featOn\('lasercity', true\) \? /); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
+  assert.match(text('app.js'), /LASER = BUILT\.laser \? /); assert.match(text('app.js'), /laser: \(\) => DRAWN/); assert.equal(text('app.js').split("import('./city/laser.js')").length, 4); assert.equal(text('app.js').split('playCity()').length, 3); assert.match(text('app.js'), /const PLAYP = BETA && QP.get\('play'\) .*\n.*city: playCity\(\)/); // the third time for the playground, which only beta opens
+  assert.match(text('app.js'), /LAND = BUILT\.laser \? /); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);
