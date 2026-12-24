@@ -6,7 +6,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
 import { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } from '../../site/v3/city/laser_files.js';
-import { columns, lay, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
+import { columns, lay, marks, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
@@ -53,6 +53,20 @@ test('solids: they come out as they were packed, stand with their building, and 
   const far = simple(q); assert.ok([...Array(far.length / COLS).keys()].some((k) => far[k * COLS + 7] === t && far[k * COLS + 5] + far[k * COLS + 6] === 40), 'the dome is still a dome'); assert.throws(() => unpack(Uint8Array.from([...recipes, ...part(1, 9, 0, 0, 6, 5, 16, 20, 60, 0, 0)]), 2));
   const W = wallsOf([q]); assert.equal(W.nb, 3); assert.equal(W.top[2], 40); assert.ok(W.hw[2] < 3, 'the wall of a round one does not reach out to the corners of its box');
   const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok(city[0] > 5000 && city.every((v) => v > 100), `solids in the city, by profile: ${city}`);
+});
+
+test('lane marks on ground freeways lie on the road, in step along it, and cover most of its lanes', () => {
+  const raw = gunzipSync(readFileSync(new URL(ROADS, site))), list = parseRoads(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)).filter((R) => R.ground && !R.foot); let n = 0, solid = 0, road = 0;
+  for (const R of list) {
+    const laid = lay(R, beta), M = marks(R, laid); n += M.length; road += laid.reduce((s, p) => s + (p.k ? 0 : p.to - p.from), 0);
+    for (const { q } of M) { assert.ok(q.flat().every(Number.isFinite)); const l = Math.hypot(q[2][0] - q[0][0], q[2][2] - q[0][2]); solid += l; assert.ok(l < 14, `${l} m long`); assert.ok(Math.abs(Math.hypot(q[1][0] - q[0][0], q[1][2] - q[0][2]) - .18) < .1); }
+  }
+  assert.ok(n > 10000 && solid > road, `${n} marks, ${solid.toFixed(0)} m on ${road.toFixed(0)} m of road`);
+  // a straight, tilted, two-way road of 4 lanes, 40 m long: the yellow line in the middle, two solid white ones, and dashes of 3.5 m in step
+  const flat = { surface: (x, z, a, b, o) => Object.assign(o, { y: -5, onRoad: false }) }, R = { lanes: 4, both: true, ground: true, s: [[0, 0, 0, -8, 8, .5, 3], [40, 0, 4, -8, 8, .5, 3]] }, M = marks(R, lay(R, flat)), mean = (m, c) => m.q.reduce((s, p) => s + p[c], 0) / 4;
+  const at = (o) => M.filter((m) => Math.abs(-mean(m, 2) - o) < .01), long = (o) => at(o).reduce((s, m) => s + m.q[2][0] - m.q[0][0], 0); assert.ok(at(0).length && at(0).every((m) => m.yellow)); assert.equal(M.filter((m) => m.yellow).length, at(0).length);
+  for (const o of [0, -7.2, 7.2]) assert.ok(Math.abs(long(o) - 40) < 1e-6, `solid at ${o}: ${long(o)}`); for (const o of [-3.6, 3.6]) assert.ok(Math.abs(long(o) - 14) < 1e-6, `dashes at ${o}: ${long(o)}`);
+  for (const m of M) for (const [x, y, z] of m.q) assert.ok(Math.abs(y - (x * .1 - z * .05 + .1)) < 1e-6, `off the road: ${x} ${y} ${z}`);
 });
 
 test('trees: sound numbers, none on a street or in a wall, nearest first, and the game\'s own stay without the file', async () => {
