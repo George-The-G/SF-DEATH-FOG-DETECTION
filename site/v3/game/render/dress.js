@@ -4,7 +4,7 @@
 import { VIEW_EX } from './scale.js';
 
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
-const MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_WIRE = 5000, MAX_STRIPES = 1800;
+const MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_POLES = 400, MAX_WIRE = 5000, MAX_STRIPES = 1800;
 const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13, TREE_H = 5.05, TREE_R = 1.75; // m: the model tree, to its top and to the edge of its crown
 const CAR_OUT = 1.1; // m a parked car's middle stands past the road edge: clear of the kerb-side drift gates and of moving cars
 export const LAMP_OUT = 2.35; // m the lamp posts and pole wires stand past the road edge, behind the cars
@@ -142,10 +142,11 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
-  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null;
+  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null;
   function update(focus) {
     sway.uSway.value = performance.now() / 1000 % 10000;
-    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null)) return;
+    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null) && hung === (world.overhead || null)) return;
+    hung = world.overhead || null; if (hung && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; parent.add(poles); } // the laser city's own wires
     lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
     const near = [];
     for (let e = 0; e < g.nEdges; e++) {
@@ -156,6 +157,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
     let c = 0, t = 0, w = 0; stripes = 0;
     for (const [, e] of near) {
       let d = cache.get(e); if (!d) cache.set(e, d = dressEdge(world, e));
+      if (hung && d.hung === undefined) d.hung = hung.near(mid[e * 3], mid[e * 3 + 1], 30).wires.length > 4; // the laser misses many wires: a street without measured ones keeps these
       for (const [x, y, z, tx, grade, tz, paint] of d.cars) {
         if (c >= MAX_CARS) break;
         fwd.set(tx, grade * VIEW_EX, tz).normalize(); side.crossVectors(fwd, UP).normalize(); top.crossVectors(side, fwd);
@@ -166,12 +168,18 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
         if (t >= MAX_TREES) break;
         o.position.set(x, y, z); o.rotation.set(0, size * 40, 0); o.scale.setScalar(size * 1.15); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix);
       }
-      for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
+      if (!hung || !d.hung) for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
       for (const v of d.stripes) { if (stripes >= MAX_STRIPES) break; zebraPos.array.set(v, stripes++ * 12); }
     }
     if (measured) for (const [x, y, z, h, r] of measured.near(focus.x, focus.z, Q.reach)) {
       if (t >= MAX_MEASURED) break;
       o.position.set(x, y * VIEW_EX, z); o.rotation.set(0, x * 7 + z, 0); o.scale.set(r / TREE_R, h * VIEW_EX / TREE_H, r / TREE_R); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix); // as tall as the houses are drawn
+    }
+    if (hung) {
+      const over = hung.near(focus.x, focus.z, Q.reach); let n = 0;
+      for (const [x, y, z, u, v, q] of over.wires) { if (w >= MAX_WIRE) break; wirePos.array.set([x, y * VIEW_EX, z, u, v * VIEW_EX, q], w++ * 6); }
+      for (const [x, y, z, top] of over.poles) { if (n >= MAX_POLES) break; const h = (top - y) * VIEW_EX + 0.5; o.position.set(x, top * VIEW_EX - h / 2, z); o.rotation.set(0, 0, 0); o.scale.set(1, h, 1); o.updateMatrix(); poles.setMatrixAt(n++, o.matrix); }
+      poles.count = n; poles.instanceMatrix.needsUpdate = true;
     }
     cars.count = c; trees.count = t; wireGeo.setDrawRange(0, w * 2); zebraGeo.setDrawRange(0, stripes * 6);
     cars.instanceMatrix.needsUpdate = trees.instanceMatrix.needsUpdate = cars.instanceColor.needsUpdate = wirePos.needsUpdate = zebraPos.needsUpdate = true;
@@ -184,7 +192,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
     stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
     dispose() {
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
-      cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
+      cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); if (poles) { parent.remove(poles); poles.dispose(); poles.geometry.dispose(); poles.material.dispose(); } for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },
   };
 }
