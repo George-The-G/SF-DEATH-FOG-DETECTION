@@ -243,9 +243,9 @@ const BLD_VS = `${HEAD}
   }`;
 
 /* Blocks of the building data that stand where a modelled landmark does (city/landmarks.js, which turns this on): Sutro Tower above its
-   base, and the Pyramid. [x, z, radius, lowest height cut, only buildings taller than], map metres; the last spares low neighbours. */
-export const LANDMARK_CUTS = [[8099, -7299, 45, 265, 0], [12488, -11774, 50, -10, 30]];
-export const landmarkClear = { value: 0 };
+   base, and the Pyramid. [x, z, radius, lowest height cut, only buildings taller than, also in the measured city], map metres; the fifth spares low neighbours. */
+export const LANDMARK_CUTS = [[8099, -7299, 45, 265, 0, true], [12488, -11774, 50, -10, 30, false]];
+export const landmarkClear = { value: 0 }; // 0: nothing steps aside, 1: both, 2: the city is measured and has the Pyramid itself
 
 const BLD_FS = `#include <common>
   #include <fog_pars_fragment>
@@ -263,7 +263,7 @@ const BLD_FS = `#include <common>
   uniform float uClear;
   void main(){
     #ifdef HOSTED
-    if (uClear > .5 && (${LANDMARK_CUTS.map(([x, z, r, y, tall]) => `distance(vW.xz, vec2(${x}., ${z}.)) < ${r}. && vW.y > ${(y * VIEW_EX).toFixed(1)} && vTop > ${tall}.`).join(' || ')})) discard;
+    if (uClear > .5 && (${LANDMARK_CUTS.map(([x, z, r, y, tall, always]) => `${always ? '' : 'uClear < 1.5 && '}distance(vW.xz, vec2(${x}., ${z}.)) < ${r}. && vW.y > ${(y * VIEW_EX).toFixed(1)} && vTop > ${tall}.`).join(' || ')})) discard;
     #endif
     float seed = floor(vSeed * 1000. + .5) / 1000.; // exact per building: interpolation noise in it would speckle lit windows
     float camD = distance(vW, cameraPosition);

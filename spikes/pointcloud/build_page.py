@@ -80,14 +80,20 @@ def overhead(run, f, b):
     return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), fake, (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
 
 
-def solids(run, name, T, b, road, tall=0):
-    """Solids of a square from city_solids.py, for buildings at least so tall -> which buildings need no recipe, by their place in the packed list, and int16 columns: how many,
-    then for all solids the building's place, its foot in 0.1 m, and the eleven numbers, east and north from the corner of the square. A building whose solids reach into a road deck keeps its recipe."""
+def fitted(run, name, T, road, tall=0):
+    """Solids from city_solids.py for the buildings T of a square: {id: ...}, those at least so tall. A building whose solids reach into a road deck keeps its recipe."""
     f = OUT / f"{run}_solids" / f"{name}.json"
-    if not f.exists(): return [], b""
-    D = json.loads(f.read_text())["solids"]; at = {str(t["id"]): k for k, t in enumerate(sorted(T, key=lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])))}; D = {i: d for i, d in D.items() if i in at and max(s[6] for s in d["S"]) / 2 >= tall}
-    if road:
-        bad = touching([(s[0] / 2, s[1] / 2, s[4] * np.pi / 64, s[2], s[3], d["base"], s[6] / 2, 0, 0, int(i)) for i, d in D.items() for s in d["S"]], *road); D = {i: d for i, d in D.items() if int(i) not in bad}
+    if not f.exists(): return {}
+    ids = {int(t["id"]) for t in T}; D = {int(i): d for i, d in json.loads(f.read_text())["solids"].items()}; D = {i: d for i, d in D.items() if i in ids and max(s[6] for s in d["S"]) / 2 >= max(tall, 1)}
+    if road and D:
+        bad = touching([(s[0] / 2, s[1] / 2, s[4] * np.pi / 64, s[2], s[3], d["base"], s[6] / 2, 0, 0, i) for i, d in D.items() for s in d["S"]], *road); D = {i: d for i, d in D.items() if i not in bad}
+    return D
+
+
+def solids(run, name, T, b, road, tall=0):
+    """Solids of a square for the page -> which buildings need no recipe, by their place in the packed list, and int16 columns: how many,
+    then for all solids the building's place, its foot in 0.1 m, and the eleven numbers, east and north from the corner of the square."""
+    D = fitted(run, name, T, road, tall); at = {int(t["id"]): k for k, t in enumerate(sorted(T, key=lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])))}
     rows = [(at[i], round(d["base"] * 10), s[0] - round(b[0] * 2), s[1] - round(b[1] * 2), *s[2:]) for i, d in D.items() for s in d["S"]]
     return [at[i] for i, d in D.items() if d["only"]], np.r_[len(rows), np.array(rows).T.ravel()].astype("<i2").tobytes() if rows else b""
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, together, wallsOf } from '../../site/v3/city/laser.js';
+import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
 import { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } from '../../site/v3/city/laser_files.js';
 import { columns, lay, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
@@ -41,6 +41,18 @@ test('every part is a sound building part, inside its square or just over the ed
     const [x, z, , w, d, h, r] = q.parts.subarray(k, k + COLS); assert.ok(w > 0 && d > 0 && w < 600 && d < 600 && h >= 0 && h + r < 340 && h + r > 0, `${x} ${z}: ${w} x ${d} x ${h} + ${r}`); assert.ok(x > q.x0 - 400 && x < q.x0 + 900 && -z > q.y0 - 400 && -z < q.y0 + 900);
   }
   assert.ok(n > 400000); assert.ok(L.squares.reduce((s, q) => s + simple(q).length / COLS, 0) < n * .6);
+});
+
+test('solids: they come out as they were packed, stand with their building, and a tall one keeps its shape far off', () => {
+  // two buildings of one flat part each, 10 x 8 m, at 100, 50 and 140, 50 (pack.py), and behind them one solid on the second (pack_solids)
+  const u32 = (n) => [n & 255, n >> 8 & 255, 0, 0], part = (...b) => [...u32(b.length), ...b], zz = (v) => { let n = v < 0 ? -2 * v - 1 : 2 * v; const out = []; while (n > 127) { out.push(n & 127 | 128); n >>= 7; } return [...out, n]; };
+  const recipes = [...part(...zz(400), ...zz(200), 0, 20, 16, 0, 0, ...zz(160), ...zz(0), 0, 20, 16, 100, 0), ...part(1, 1), ...part(), ...part(90, 120, 0, 0), ...part()], kind = 4 + 17 * 0 + 102 * 1;
+  const plain = unpack(Uint8Array.from(recipes), 2), q = unpack(Uint8Array.from([...recipes, ...part(1, 1, ...zz(12), ...zz(-7), 6, 5, 16, 20, 60, kind & 255, kind >> 8)]), 2);
+  assert.equal(plain.parts.length, 2 * COLS); assert.equal(q.parts.length, 3 * COLS); assert.deepEqual([...q.parts.subarray(0, 2 * COLS)], [...plain.parts]);
+  const [x, z, a, w, d, h, r, t, id] = q.parts.subarray(2 * COLS); assert.deepEqual([x, z, w, d, h, r, id], [146, -46.5, 6, 5, 10, 30, 1]); assert.ok(Math.abs(a - Math.PI / 4) < 1e-6); assert.deepEqual(solidOf(t), { share: .25, power: 2, profile: 1 });
+  const far = simple(q); assert.ok([...Array(far.length / COLS).keys()].some((k) => far[k * COLS + 7] === t && far[k * COLS + 5] + far[k * COLS + 6] === 40), 'the dome is still a dome'); assert.throws(() => unpack(Uint8Array.from([...recipes, ...part(1, 9, 0, 0, 6, 5, 16, 20, 60, 0, 0)]), 2));
+  const W = wallsOf([q]); assert.equal(W.nb, 3); assert.equal(W.top[2], 40); assert.ok(W.hw[2] < 3, 'the wall of a round one does not reach out to the corners of its box');
+  const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok(city[0] > 5000 && city.every((v) => v > 100), `solids in the city, by profile: ${city}`);
 });
 
 test('trees: sound numbers, none on a street or in a wall, nearest first, and the game\'s own stay without the file', async () => {

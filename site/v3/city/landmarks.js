@@ -12,8 +12,9 @@ const GG = { south: [6003, -13111], from: [5890, -13467], a: [5856, -13808], b: 
 const BAY = { start: [13495, -10715], from: [13790, -11052], towers: [[14018, -11323], [14470, -11863], [14925, -12406], [15377, -12945]], mid: [14697, -12134], to: [15605, -13216], end: [15679, -13310], deck: 70, top: 160, width: 22 };
 const ORANGE = 0xc8452c, STEEL = 0xa9b2bd, CONCRETE = 0x8d8a84, GLASS = 0x8fa6c4, PALE = 0xd8d2c2, RED = 0xb8452f;
 
-/** The landmarks as a list of struts and dots, no three.js: strut = [x1,y1,z1, x2,y2,z2, thick1, thick2, colour, turn], dot = [x,y,z, colour]. */
-export function landmarkParts() {
+/** The landmarks as a list of struts and dots, no three.js: strut = [x1,y1,z1, x2,y2,z2, thick1, thick2, colour, turn], dot = [x,y,z, colour].
+    measured: the city is the one from the laser (city/laser.js), which has the three towers downtown in their real shape: only their lights are made here */
+export function landmarkParts(measured = false) {
   const struts = [], dots = [];
   const strut = (a, b, t, colour, t2 = t, turn = 0) => struts.push([...a, ...b, t, t2, colour, turn]); // turn: the box about its own length
   const lerp = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
@@ -69,19 +70,19 @@ export function landmarkParts() {
     for (let i = 0; i < 3; i++) { const p = levels[3][i]; strut(p, [p[0], top, p[2]], 3, PALE); dots.push([p[0], top, p[2], 0xff3020], [p[0], 483, p[2], 0xff3020]); }
   }
   // Salesforce Tower: a tall taper with a lit crown, 326 m. Turned to sit square with its streets, or it would stand in one.
-  strut([13002, 0, -11176], [13002, 250, -11176], 46, GLASS, 40, Math.PI / 4); strut([13002, 250, -11176], [13002, 326, -11176], 40, GLASS, 14, Math.PI / 4);
+  if (!measured) strut([13002, 0, -11176], [13002, 250, -11176], 46, GLASS, 40, Math.PI / 4); if (!measured) strut([13002, 250, -11176], [13002, 326, -11176], 40, GLASS, 14, Math.PI / 4);
   for (let i = 0; i < 12; i++) dots.push([13002 + 17 * Math.cos(i * 0.524), 300, -11176 + 17 * Math.sin(i * 0.524), 0xc8d8ff]);
   // Transamerica Pyramid, 260 m
-  strut([12479, 0, -11757], [12479, 212, -11757], 47, PALE, 12); strut([12479, 212, -11757], [12479, 260, -11757], 12, GLASS, 0.5);
+  if (!measured) strut([12479, 0, -11757], [12479, 212, -11757], 47, PALE, 12); if (!measured) strut([12479, 212, -11757], [12479, 260, -11757], 12, GLASS, 0.5);
   dots.push([12479, 262, -11757, 0xffffff]);
   // Coit Tower, 64 m, on Telegraph Hill
-  strut([12206, 80, -12569], [12206, 147, -12569], 13, PALE, 11);
+  if (!measured) strut([12206, 80, -12569], [12206, 147, -12569], 13, PALE, 11);
   for (let i = 0; i < 6; i++) dots.push([12206 + 7 * Math.cos(i * 1.047), 143, -12569 + 7 * Math.sin(i * 1.047), 0xffd9a0]);
   return { struts, dots };
 }
 
-export function create({ THREE, scene }) {
-  const { struts, dots } = landmarkParts(), box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), P0 = box.attributes.position, N0 = box.attributes.normal;
+export function create({ THREE, scene, measured = false }) {
+  const clear = measured ? 2 : 1, { struts, dots } = landmarkParts(measured), box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), P0 = box.attributes.position, N0 = box.attributes.normal;
   const pos = new Float32Array(struts.length * P0.count * 3), nor = new Float32Array(pos.length), col = new Float32Array(pos.length), c = new THREE.Color();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), east = new THREE.Vector3(1, 0, 0);
   let o = 0;
@@ -108,10 +109,10 @@ export function create({ THREE, scene }) {
   const lm = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false });
   const lit = new THREE.Points(lg, lm); lit.name = 'landmark-lights';
   scene.add(mesh, lit);
-  landmarkClear.value = 1; // the building data's own blocks for these two towers step aside
+  landmarkClear.value = clear; // the building data's own blocks for these two towers step aside
   return {
     /* on: false once Street life is switched off, so the map is as it was */
-    update(night = 1, on = true) { mesh.visible = on; landmarkClear.value = on ? 1 : 0; lit.visible = on && night > 0.05; lm.opacity = night; lm.size = 3 * Math.min(2, globalThis.devicePixelRatio || 1); },
+    update(night = 1, on = true) { mesh.visible = on; landmarkClear.value = on ? clear : 0; lit.visible = on && night > 0.05; lm.opacity = night; lm.size = 3 * Math.min(2, globalThis.devicePixelRatio || 1); },
     dispose() { landmarkClear.value = 0; scene.remove(mesh, lit); geo.dispose(); mat.dispose(); lg.dispose(); lm.dispose(); },
   };
 }

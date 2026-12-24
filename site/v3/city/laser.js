@@ -12,13 +12,18 @@ import { buildRoads, parseRoads } from './laser_roads.js';
 
 const S = 0.5, FINE = 750;             // m: a recipe's grid; squares nearer to the camera than this get all their parts
 const FLAT = 1, GABLE_U = 2, GABLE_V = 3, HIP = 4, SHED_U = 5, SHED_V = 6, ROUND = 7;
+const SOLID = 16, POWER = [2, 2.5, 3.2, 4.5, 7, 12]; // kinds from SOLID on: 16 + share (sixteenths) + 17 x roundness + 102 x profile, see solidOf()
 export const COLS = 9;                 // a part: x, z (scene metres), angle, width, depth, height to the eaves, rise of the roof above them, kind of roof, number of the building in its square
+
+/** What the kind of a solid says (spikes/pointcloud/solids.py): the outline |x|^power + |z|^power = 1, full height inside `share` of it, `eaves` high at its rim. profile 0: straight from there, 1: like a dome, 2: a ring at full height round a middle at eaves height. */
+export const solidOf = (kind) => { const k = kind - SOLID; return { share: (k % 17) / 16, power: POWER[Math.floor(k / 17) % 6], profile: Math.floor(k / 102) }; };
 
 /// One square of recipes -> parts, and for each building its measured foot (true metres) and the spot that gives it its colour.
 export function unpack(buf, count) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength); let o = 0; const part = () => { const n = dv.getUint32(o, true); if (o + 4 + n > buf.length) throw new Error('laser city: cut short'); const a = buf.subarray(o + 4, o + 4 + n); o += 4 + n; return a; };
   const reader = (a) => { let i = 0; const v = () => { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r; }; return { v, z: () => { const n = v(); return n & 1 ? -(n + 1) / 2 : n / 2; }, b: () => a[i++], w: () => a[i++] | a[i++] << 8 }; };
-  const head = reader(part()), ops = reader(part()), cuts = reader(part()), hh = part(), rise = reader(part()), nh = hh.length / 2, out = [], home = new Float32Array(count * 2), foot = new Float32Array(count); let k = 0, px = 0, py = 0;
+  const head = reader(part()), ops = reader(part()), cuts = reader(part()), hh = part(), rise = reader(part()), nh = hh.length / 2, out = [], home = new Float32Array(count * 2), foot = new Float32Array(count), more = new Map(); let k = 0, px = 0, py = 0;
+  if (o < buf.length) { const r = reader(part()), n = r.v(); let id = 0; for (let i = 0; i < n; i++) { id += r.v(); if (id >= count) throw new Error('laser city: broken solid'); if (!more.has(id)) more.set(id, []); more.get(id).push([r.z(), r.z(), r.v(), r.v(), r.b(), r.v(), r.v(), r.w()]); } }
   for (let id = 0; id < count; id++) {
     px += head.z(); py += head.z(); const a = head.b(), ang = a * Math.PI / 256, nu = head.v(), nv = head.v(), c = Math.cos(ang), s = Math.sin(ang); foot[id] = head.w() / 10; home[id * 2] = px / 4; home[id * 2 + 1] = -py / 4;
     const walk = (a0, a1, b0, b1, deep) => {
@@ -30,6 +35,7 @@ export function unpack(buf, count) {
       if (t !== ROUND) out.push(x, z, ang, w, d, h, r, t, id); else { if (h) out.push(x, z, ang, w, d, h, 0, FLAT, id); out.push(x, z, ang, w, d, h + r, 0, ROUND, id); }
     };
     walk(0, nu, 0, nv, 0);
+    for (const [e, n, a1, b1, turn, lo, up, kind] of more.get(id) || []) out.push(px / 4 + e / 2, -(py / 4 + n / 2), turn * Math.PI / 64, a1, b1, lo / 2, up / 2, SOLID + kind, id);
   }
   return { parts: new Float32Array(out), home, foot };
 }
@@ -37,7 +43,7 @@ export function unpack(buf, count) {
 /// For farther out: a building whose parts are about equally high and fill their common outline becomes one block; of the others the larger parts stay, as blocks.
 export function simple({ parts: P }) {
   const out = []; let i = 0;
-  const top = (k) => P[k + 5] + P[k + 6] / 2;
+  const top = (k) => P[k + 5] + P[k + 6] / 2, HIGH = 35; // solids this tall make the skyline: they keep their shape
   while (i < P.length) {
     let e = i, u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9, area = 0, sum = 0, lo = 1e9, hi = -1e9; const c = Math.cos(P[i + 2]), s = Math.sin(P[i + 2]);
     for (; e < P.length && P[e + 8] === P[i + 8]; e += COLS) {
@@ -45,7 +51,7 @@ export function simple({ parts: P }) {
       u0 = Math.min(u0, u - P[e + 3] / 2); u1 = Math.max(u1, u + P[e + 3] / 2); v0 = Math.min(v0, v - P[e + 4] / 2); v1 = Math.max(v1, v + P[e + 4] / 2); area += a; sum += a * t; if (a > 12) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
     }
     if (hi - lo < 5 && area > .7 * (u1 - u0) * (v1 - v0)) { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; out.push(P[i] + u * c - v * s, P[i + 1] - (u * s + v * c), P[i + 2], u1 - u0, v1 - v0, sum / area, 0, FLAT, P[i + 8]); }
-    else for (let k = i; k < e; k += COLS) if (P[k + 3] * P[k + 4] > .06 * area) out.push(P[k], P[k + 1], P[k + 2], P[k + 3], P[k + 4], top(k), 0, FLAT, P[k + 8]);
+    else for (let k = i; k < e; k += COLS) if (P[k + 7] >= SOLID && P[k + 5] + P[k + 6] > HIGH) out.push(...P.subarray(k, k + COLS)); else if (P[k + 3] * P[k + 4] > .06 * area) out.push(P[k], P[k + 1], P[k + 2], P[k + 3], P[k + 4], top(k), 0, FLAT, P[k + 8]);
     i = e;
   }
   return new Float32Array(out);
@@ -54,7 +60,7 @@ export function simple({ parts: P }) {
 /// Parts -> the walls of game/world/walls.js: every part a turned box, its foot on the ground of the game.
 export function wallsOf(squares) {
   let n = 0; for (const q of squares) n += q.parts.length / COLS; const W = { nb: n, np: 0, off: new Uint32Array(1), vx: new Float32Array(0), vz: new Float32Array(0), base: new Float32Array(n) }; for (const k of ['x', 'z', 'hw', 'hd', 'co', 'si', 'top']) W[k] = new Float32Array(n);
-  let i = 0; for (const { parts: P } of squares) for (let k = 0; k < P.length; k += COLS, i++) { W.x[i] = P[k]; W.z[i] = P[k + 1]; W.co[i] = Math.cos(P[k + 2]); W.si[i] = Math.sin(P[k + 2]); W.hw[i] = P[k + 3] / 2; W.hd[i] = P[k + 4] / 2; W.top[i] = P[k + 5] + Math.max(0, P[k + 6]); }
+  let i = 0; for (const { parts: P } of squares) for (let k = 0; k < P.length; k += COLS, i++) { W.x[i] = P[k]; W.z[i] = P[k + 1]; W.co[i] = Math.cos(P[k + 2]); W.si[i] = Math.sin(P[k + 2]); const f = P[k + 7] >= SOLID && solidOf(P[k + 7]).power < 3 ? .43 : .5; /* a round one: the box that lies half inside, half outside */ W.hw[i] = P[k + 3] * f; W.hd[i] = P[k + 4] * f; W.top[i] = P[k + 5] + Math.max(0, P[k + 6]); }
   return W;
 }
 
@@ -138,8 +144,11 @@ function shapes(THREE) {
   const make = (...faces) => { const P = [], N = []; for (const [n, ...v] of faces) for (let i = 2; i < v.length; i++) for (const q of [v[0], v[i - 1], v[i]]) { P.push(...q); N.push(...n); } return geo(P, N); };
   /* Roofs stand on y = .5, because the wall shader sends everything lower into the ground. Their normals are not of length 1 on purpose: it stretches them with the
      part, and takes a face for a roof when y is over .7. u = x, v = -z, as the recipes count. */
+  /* A solid: five bands from the foot to the middle, bent by the shader (BEND). position: a spot on the outline, and which ring; normal: the side it belongs to (round ones: the angle, and 2), and which band */
+  const bent = (n, curved) => { const P = [], N = []; for (let band = 0; band < 5; band++) for (let i = 0; i < n; i++) { const at = (k) => (curved ? [Math.cos(k * 2 * Math.PI / n), Math.sin(k * 2 * Math.PI / n)] : [[1, -1], [1, 1], [-1, 1], [-1, -1]][k % 4]), v = (k, r) => { const [x, z] = at(k); P.push(x, r, z); N.push(...(curved ? [k * 2 * Math.PI / n, band, 2] : [[1, band, 0], [0, band, 1], [-1, band, 0], [0, band, -1]][i])); }; v(i, band); v(i + 1, band + 1); v(i + 1, band); v(i, band); v(i, band + 1); v(i + 1, band + 1); } const g = geo(P, N); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), .87); return g; };
   const a = .5, b = 1.5, A = [-.5, a, .5], B = [.5, a, .5], C = [.5, a, -.5], D = [-.5, a, -.5], ring = Array.from({ length: 12 }, (_, i) => [Math.cos(i * Math.PI / 6) / 2, Math.sin(i * Math.PI / 6) / 2]);
   return {
+    solid: bent(4, false), round_solid: bent(16, true),
     box: make([[0, 0, 1], [-.5, 0, .5], [.5, 0, .5], [.5, 1, .5], [-.5, 1, .5]], [[0, 0, -1], [.5, 0, -.5], [-.5, 0, -.5], [-.5, 1, -.5], [.5, 1, -.5]], [[1, 0, 0], [.5, 0, .5], [.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5]], [[-1, 0, 0], [-.5, 0, -.5], [-.5, 0, .5], [-.5, 1, .5], [-.5, 1, -.5]], [[0, 1, 0], [-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5], [-.5, 1, -.5]]),
     gable: make([[0, 1, 2], A, B, [.5, b, 0], [-.5, b, 0]], [[0, 1, -2], C, D, [-.5, b, 0], [.5, b, 0]], [[1, 0, 0], B, C, [.5, b, 0]], [[-1, 0, 0], D, A, [-.5, b, 0]]), // the ridge runs along the width
     shed: make([[-1, 1, 0], A, [.5, b, .5], [.5, b, -.5], D], [[1, 0, 0], B, C, [.5, b, -.5], [.5, b, .5]], [[0, 0, 1], A, B, [.5, b, .5]], [[0, 0, -1], C, D, [.5, b, -.5]]), // rises along the width
@@ -150,11 +159,33 @@ function shapes(THREE) {
   };
 }
 
+const BEND = `attribute vec4 aCap; // share, power, profile, height of the rim (whole height = 1)
+void bend(out vec3 p, out vec3 n) {
+  vec2 d = position.xz, g = normal.xz; float t = aCap.x, lo = aCap.w, r = position.y, band = normal.y, q = 1., h = 0.;
+  if (normal.z > 1.5) { vec2 a = max(abs(d), vec2(1e-4)); float P = aCap.y; d /= pow(pow(a.x, P) + pow(a.y, P), 1. / P); g = sign(d) * pow(max(abs(d), vec2(1e-4)), vec2(P - 1.)); }
+  n = vec3(0., 1., 0.); bool wall = band < .5;
+  if (aCap.z > 1.5) { if (r > .5) h = r < 2.5 ? 1. : lo; if (r > 1.5) q = t; if (band > 1.5 && band < 2.5) { n = vec3(-g.x, 0., -g.y); } }
+  else {
+    vec3 f = clamp(vec3(r, band, band + 1.) - 1., 0., 3.) * .5235988, s = 1. - cos(f), e = aCap.z > .5 ? sin(f) : s; // along the profile: this corner, and both ends of its band
+    if (r > .5) { q = 1. - (1. - t) * s.x; h = lo + (1. - lo) * e.x; }
+    float run = (1. - t) * (s.z - s.y); if (band > .5 && band < 3.5) { if (run > 1e-4) n = vec3(2. * g * (1. - lo) * (e.z - e.y) / run, 1.).xzy; else wall = true; }
+  }
+  if (wall) n = vec3(g.x, 0., g.y);
+  if (r > 4.5) q = 0.;
+  p = vec3(d.x * q * .5, h, d.y * q * .5);
+}
+`;
+
 /** The app's wall material, with one colour for all parts of a building: they take it from the building's spot (aHome), not from their own. */
-export function together(mat, roof = false) {
+export function together(mat, roof = false, solid = false) {
   if (!mat.isShaderMaterial || !mat.vertexShader.includes('instanceMatrix[3].xz')) return mat;
   const m = mat.clone(); m.uniforms = mat.uniforms; m.vertexShader = 'attribute vec2 aHome;\n' + mat.vertexShader.replaceAll('instanceMatrix[3].xz', 'aHome');
-  if (roof) m.vertexShader = m.vertexShader.replace('vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'vRoofAt = vec2(0.); vSize = vec3(5.9, 5.9, sc.y);'); // no rim and no machines on a pitched roof
+  if (solid) {
+    const put = (a, b) => { if (!m.vertexShader.includes(a)) throw new Error('laser city: the wall shader has changed'); m.vertexShader = m.vertexShader.replace(a, b); };
+    put('void main(){', `${BEND}void main(){`); put('vec3 p = position, n = normal;', 'vec3 p, n; bend(p, n);'); put('if (p.y < .5)', 'if (position.y < .5)'); put('step(.7, abs(normal.y))', 'step(.6, abs(n.y))');
+    put('(abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x)', '(normal.z > 1.5 ? normal.x * (sc.x + sc.z) * .25 : abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x)');
+  }
+  if (roof || solid) m.vertexShader = m.vertexShader.replace('vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'vRoofAt = vec2(0.); vSize = vec3(5.9, 5.9, sc.y);'); // no rim and no machines on a pitched roof
   // the wall under a gable: no windows, no shopfront, no light from the street. As "very tall" it also goes where a modelled landmark stands (LANDMARK_CUTS)
   if (roof) m.vertexShader = m.vertexShader.replace(/\}\s*$/, '  vUv.y = 22.2; vTop = 1000.;\n}');
   return m;
@@ -163,31 +194,33 @@ export function together(mat, roof = false) {
 function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   const G = shapes(THREE), group = new THREE.Group(), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(0x56647f), hi = new THREE.Color(0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
-  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0b1224 }), slope = wall; const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
+  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0b1224 }), slope = wall, solid = wall.clone(); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
+  solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
-  function mesh(list, geometry, home, pitched) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), m = new THREE.InstancedMesh(g, pitched ? slope : wall, list.length);
+  function mesh(list, geometry, home, pitched, caps = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
     list.forEach((p, i) => { M.compose(pos.set(p[0], p[1], p[2]), Q.setFromAxisAngle(UP, p[3]), size.set(p[4], p[5], p[6])); m.setMatrixAt(i, M); m.setColorAt(i, tint(p[8], p[7])); at[i * 2] = home[p[7] * 2]; at[i * 2 + 1] = home[p[7] * 2 + 1]; });
-    g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; return m;
+    g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.userData.solid = !!caps; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; return m;
   }
   function meshes(P, { home, foot }) {
-    const L = { box: [], gable: [], shed: [], round: [], 0: [], 1: [], 2: [], 3: [], 4: [] }, tall = new Map(), H = Math.PI / 2;
+    const caps = { solid: [], round_solid: [] }, L = { solid: [], round_solid: [], box: [], gable: [], shed: [], round: [], 0: [], 1: [], 2: [], 3: [], 4: [] }, tall = new Map(), H = Math.PI / 2;
     for (let k = 0; k < P.length; k += COLS) tall.set(P[k + 8], Math.max(tall.get(P[k + 8]) || 0, P[k + 5] + P[k + 6] / 2));
     for (let k = 0; k < P.length; k += COLS) {
       const [x, z, an, w, d, h, r, t, id] = P.subarray(k, k + COLS), y = foot[id], put = (to, y0, a, W, hh, D) => L[to].push([x, y0, z, a, W, hh, D, id, tall.get(id)]), eaves = h + Math.min(0, r), up = Math.abs(r);
+      if (t >= SOLID) { const s = solidOf(t), to = s.power > 5 ? 'solid' : 'round_solid'; put(to, y, an, w, h + r, d); caps[to].push([s.share, s.power, s.profile, h / (h + r)]); continue; }
       put(t === ROUND ? 'round' : 'box', y, an, w, Math.max(.5, eaves), d); if (!up || t === ROUND) continue; const y0 = y + eaves - up / 2;
       if (t === GABLE_U) put('gable', y0, an, w, up, d); else if (t === GABLE_V) put('gable', y0, an + H, d, up, w);
       else if (t === SHED_U) put('shed', y0, r > 0 ? an : an + Math.PI, w, up, d); else if (t === SHED_V) put('shed', y0, r > 0 ? an + H : an - H, d, up, w);
       else if (t === HIP) { const long = w >= d, q = Math.min(4, Math.max(0, Math.round((long ? d / w : w / d) * 5) - 1)); put(q, y0, long ? an : an + H, long ? w : d, up, long ? d : w); }
     }
-    return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round'));
+    return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round' && !caps[k], caps[k]));
   }
 
   for (const q of squares) {
-    const plain = simple(q); if (!plain.length) continue; const [near] = meshes(plain, q); let hmax = 0; for (let k = 0; k < plain.length; k += COLS) hmax = Math.max(hmax, plain[k + 5]); near.visible = true; group.add(near);
-    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, near: [near], far: [], isFar: false, hmax, plain: near, q, fine: null };
-    if (lod) { const f = new THREE.InstancedMesh(G.far, matFar, near.count); f.instanceMatrix = near.instanceMatrix; f.instanceColor = near.instanceColor; f.boundingSphere = near.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
+    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0; for (let k = 0; k < plain.length; k += COLS) hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); for (const m of near) { m.visible = true; group.add(m); }
+    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
+    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   }
   const swap = (t, to) => { for (const m of t.near) m.visible = false; t.near = to; for (const m of to) m.visible = !t.isFar && !t.isCut; };
@@ -196,17 +229,17 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
     let next = null, best = FINE, changed = false;
     for (const t of tiles) {
       const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), c.y);
-      if (t.fine && d > FINE * 1.3) { swap(t, [t.plain]); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
+      if (t.fine && d > FINE * 1.3) { swap(t, t.plain); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
       else if (!t.fine && d < best) { best = d; next = t; }
     }
     if (next) { next.fine = meshes(next.q.parts, next.q); for (const m of next.fine) group.add(m); swap(next, next.fine); changed = true; }
     return changed;
   };
-  group.userData.dress = (boxMat) => { wall = together(boxMat); slope = together(boxMat, true); for (const t of tiles) for (const m of [t.plain, ...(t.fine || [])]) m.material = m.userData.pitched ? slope : wall; };
+  group.userData.dress = (boxMat) => { wall = together(boxMat); slope = together(boxMat, true); solid = together(boxMat, false, true); for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; };
   group.userData.lod = tiles;
   { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
     const P = squares.map((q) => ({ q, p: simple(q) })), n = P.reduce((s, { p }) => s + p.length / COLS, 0), c = { nb: n, np: 0, xyQ: 1, hQ: 1, wdQ: 1, pnv: [], pv: [], pb: [], ph: [] }; for (const k of ['cx', 'cn', 'bw', 'bd', 'ba', 'bb', 'bh']) c[k] = new Float32Array(n);
-    let i = 0; for (const { p, q } of P) for (let k = 0; k < p.length; k += COLS, i++) { c.cx[i] = p[k]; c.cn[i] = -p[k + 1]; c.ba[i] = p[k + 2] * 256 / Math.PI; c.bw[i] = p[k + 3]; c.bd[i] = p[k + 4]; c.bh[i] = p[k + 5]; c.bb[i] = q.foot[p[k + 8]]; }
+    let i = 0; for (const { p, q } of P) for (let k = 0; k < p.length; k += COLS, i++) { c.cx[i] = p[k]; c.cn[i] = -p[k + 1]; c.ba[i] = p[k + 2] * 256 / Math.PI; c.bw[i] = p[k + 3]; c.bd[i] = p[k + 4]; c.bh[i] = p[k + 5] + (p[k + 7] >= SOLID ? p[k + 6] : 0); c.bb[i] = q.foot[p[k + 8]]; }
     group.userData.col = c;
   }
   return group;

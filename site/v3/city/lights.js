@@ -42,7 +42,7 @@ const FS = `
   }`;
 
 /** world is accepted for symmetry with the other city parts; the graph carries the street heights. */
-export function create({ THREE, scene, graph, world = null }) {
+export function create({ THREE, scene, graph, world = null, measured = false }) {
   const dots = lampDots(graph || (world && world.graph)), n = dots.length / 4;
   const geo = new THREE.BufferGeometry(), buf = new THREE.InterleavedBuffer(dots, 4);
   geo.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0));
@@ -59,7 +59,7 @@ export function create({ THREE, scene, graph, world = null }) {
     mat.uniforms.uK.value = Math.max(1, renderer.getPixelRatio());
   };
   scene.add(mesh);
-  const landmarks = createLandmarks({ THREE, scene });
+  const landmarks = createLandmarks({ THREE, scene, measured });
   return {
     count: n,
     /** cameraHeight: metres above the ground. night: 0 (day) to 1. */
