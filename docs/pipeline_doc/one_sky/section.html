@@ -38,7 +38,7 @@
 <li><b>Forecast.</b> Over the hours after the last scan the field goes over to the forecast; after three hours about a third of the scan is left. The forecast is the fog expected at the coast, carried inland with the wind, thinning as it did on 44 measured fog scenes from July to December.</li>
 <li><b>Wide to city.</b> The wide field sets how much water the city's fog holds. The wind simulation spreads that water over the city.</li>
 <li><b>City to wide.</b> In forecast hours, what the simulation says about the wind direction changes the wide field over the city, and that mark is carried on downwind over the bay.</li>
-<li><b>Draw.</b> One pass of light goes through both. A cloud is as bright as its water makes it, and detail finer than the data is added by noise that does not repeat and drifts with the wind.</li>
+<li><b>Draw.</b> One pass of light goes through both. A cloud is as bright as its water makes it, and detail finer than the data is added by noise that does not repeat and drifts with the wind. On the beta page that detail has the shape of round puffs, and the water along each line of sight is worked out instead of sampled, which takes the grain out of thin clouds.</li>
 </ol>
 
 <h3 style="margin-top:28px">Before and after</h3>
@@ -53,7 +53,7 @@
 <li>The satellite sees details of about 0.5 km by day and 2 km at night. Everything finer is made to look right, not measured.</li>
 <li>Around sunrise and sunset the satellite reading is unreliable, so the last good one is carried on.</li>
 <li>The height of the cloud's underside comes from the forecast, not from the satellite.</li>
-<li>The wind down in the streets now comes from the 20 m wind simulation with solid buildings. The 5 m correction between buildings was made for the older simulation and is not used with it.</li>
+<li>The wind down in the streets: the normal page keeps the older street wind with its 5 m correction between buildings. The beta page uses the 20 m simulation with solid buildings, which has no such correction yet; its streets can look drier.</li>
 <li>Street wetness still takes its fog from the older calculation (<a href="#b3">B3</a>), not from this field.</li>
 <li>The skill of the forecast hours has not been measured, and neither has the speed on a real phone.</li>
 </ul>

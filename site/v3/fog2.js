@@ -9,6 +9,7 @@
      motion - while the camera moves, the fog pass runs at half resolution with fewer steps;
      accum  - when the camera and time stand still, a few jittered full-quality passes are averaged, then the fog pass stops
               entirely and the averaged image is reused (cost close to zero, and no dither grain).
+   With one sky and soft (beta) the picture has no random part (skydeck.js, column march): drawn only when something has moved, half resolution while it moves, then a few passes for smooth outlines.
    Same public interface as fog.js (build, clear, ready, setVisible, setDensity, setFrame, update) plus renderFrame() which app.js calls instead of
    renderer.render, setParams()/params for the fog menu (foglab.js), setWeather() for the fog top series, bench() for the fog benchmark.
    Pipeline per frame: scene -> render target with depth texture; fog pass at 50-100% resolution reading that depth; composite to the canvas.
@@ -30,10 +31,11 @@ const GROUND_BILLOW_BIAS = 0.12;         // near-ground density boost in 2D tile
 const MAX_VOLUME_SHIFT_FRAC = 0.35;      // maximum UV advection shift (fraction of city grid) during hourly blends to avoid pulling mirrored copies across the city
 const MOTION_LINGER_MS = 150;            // ms after camera motion stops before still-frame accumulation starts
 const STILL_REFRESH_MS = 3000;           // ms interval for periodic refresh when still-frame accumulation is complete
+const SOFT_PASSES = 4, SOFT_AA = [[0, 0], [.25, -.25], [-.25, .25], [.25, .25]]; // column march (skydeck.js): passes when nothing moves, and where in the pixel
 const TIERS = [null, // 0 = old sheets
-  { scale: 0.5, steps: 5, vsteps: 10, ssteps: 9, oct: 1, ms: 0 },
-  { scale: 0.5, steps: 10, vsteps: 18, ssteps: 14, oct: 2, ms: 0 },
-  { scale: 1.0, steps: 12, vsteps: 26, ssteps: 24, oct: 3, ms: 4 }];
+  { scale: 0.5, steps: 5, vsteps: 10, ssteps: 9, csteps: 9, oct: 1, ms: 0 },
+  { scale: 0.5, steps: 10, vsteps: 18, ssteps: 14, csteps: 13, oct: 2, ms: 0 },
+  { scale: 1.0, steps: 12, vsteps: 26, ssteps: 24, csteps: 18, oct: 3, ms: 4 }];
 
 // @sec: settings & defaults
 /* Settings. DEFAULTS is what beta shows (George's chosen look, 2026-11-14); foglab.js offers presets and edits them live. */
@@ -71,6 +73,7 @@ export const DEFAULTS = {
   macro: 1,        // beta: the wide-area view (macro.js, guide 09): wide terrain, the satellite cloud bank out to 60 km, longer camera range; the voxel fog stays the truth inside the city grid. Live data only; the camera range and the wide data load only when the camera is pulled back
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
+  quality: 'auto', // short menu (beta): 'auto' = by device, 'sharp', 'saver'
   oneSky: 1,       // voxel: 1 = when the build has a sky/ folder (skydeck.js), the wide clouds and the city's fog are one cloud field in one march; 0 = the city's fog alone
   data3d: 1,       // voxel: 1 = the fog takes its shape from the live 3D fog files (index.json fog3d: a cloud floor, a data top, holes behind hills; an hour without a file has NO fog); 0 = the 2D tile with a guessed top. Live data only; replay nights have no 3D files and keep the 2D tile (George 2026-11-16: realism, no fog columns from sky to ground)
 };
@@ -87,7 +90,7 @@ const TILE = `
 
 /* shared ray setup: view ray, scene depth, slab entry/exit between y = 0 and uYmax */
 const RAY_HEAD = `
-    vec2 uvR = uSubOn > .5 ? (floor(gl_FragCoord.xy) * 4. + uSub + .5) / uFull : vUv; // 1-in-16 mode: this low-res pixel traces one sub-pixel of its 4x4 block
+    vec2 uvR = uSubOn > .5 ? (floor(gl_FragCoord.xy) * 4. + uSub + .5) / uFull : vUv + uAA; // 1-in-16 mode: this low-res pixel traces one sub-pixel of its 4x4 block
     float dpx = texture2D(uDepth, uvR).r;
     vec4 v = uInvProj * vec4(uvR * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w);
     vec3 rd = normalize(uCamRot * dv), ro = uCam;
@@ -101,7 +104,7 @@ const RAY_SLAB = `
     if (t1 <= t0) { gl_FragColor = vec4(0.); return; }`;
 const RAY_TAIL = `
     float N = float(uSteps);
-    float jit = mix(.5, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uJit), uDither);
+    float jit = uDither < 0. ? uJit - .5 * step(1e-5, uJit) : mix(.5, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uJit), uDither);
     float T = 1.; vec3 C = vec3(0.);
     float cs = dot(rd, uSun), ph = .3 + 1.7 * hg(cs, .6) * 12.566 * .35;
     float cm = dot(rd, uMoon), phm = .3 + 1.2 * hg(cm, .55) * 12.566 * .3;`;
@@ -112,7 +115,7 @@ const COMMON_U = `
   precision highp sampler3D;
   uniform sampler2D uDepth, uTex, uHt; uniform sampler3D uNoise;
   uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam;
-  uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uSubOn; uniform vec2 uSub, uFull;
+  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uSubOn; uniform vec2 uSub, uFull;
   uniform vec4 uTiles; uniform vec2 uTexel, uGo, uGs;
   uniform vec3 uSun, uSunCol, uMoon, uAmb, uMoonCol, uOff;
   uniform float uSunI, uCity, uEX, uDbg, uFollow, uSoft, uDetail, uWarp, uDither;
@@ -377,7 +380,7 @@ const COMP_FS = `
   }`;
 
 /* tileable 3D value noise, 64^3 RGBA8: R = low frequency fbm, G = detail fbm, B = independent low-frequency field for the warp. Built once (~100 ms). */
-function makeNoise3D(THREE) {
+function makeNoise3D(THREE, soft) {
   const N = 64, data = new Uint8Array(N * N * N * 4);
   let seed = 1337; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const lat = (f) => { const a = new Float32Array(f * f * f); for (let i = 0; i < a.length; i++) a[i] = rnd(); return a; };
@@ -393,6 +396,18 @@ function makeNoise3D(THREE) {
     const o = ((z * N + y) * N + x) * 4;
     layers.forEach((L, c) => { let v = 0; L.fs.forEach((f, k) => { v += L.ws[k] * vnoise(L.l[k], f, x / N, y / N, z / N); }); data[o + c] = Math.max(0, Math.min(255, Math.round((v - .5) * 2.2 * 255 + 128))); });
     data[o + 3] = 255;
+  }
+  if (soft) { // A = round domes (skydeck.js puff3): 1 - the squared distance to the nearest of 4 x 4 x 4 scattered points, at three sizes of the same field
+    const F = 4, pt = lat(F).length && Array.from({ length: F * F * F * 3 }, rnd), D = new Float32Array(N * N * N), c = N / F;
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const X = (x + .5) / c, Y = (y + .5) / c, Z = (z + .5) / c, a = Math.floor(X), b = Math.floor(Y), e = Math.floor(Z); let m = 9;
+      for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+        const q = 3 * ((((e + k + F) % F) * F + ((b + j + F) % F)) * F + ((a + i + F) % F)), u = a + i + pt[q] - X, v = b + j + pt[q + 1] - Y, w = e + k + pt[q + 2] - Z, d = u * u + v * v + w * w; if (d < m) m = d;
+      }
+      D[(z * N + y) * N + x] = Math.max(0, 1 - m);
+    }
+    const at = (x, y, z, s) => D[(((z * s) % N) * N + ((y * s) % N)) * N + ((x * s) % N)];
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) data[((z * N + y) * N + x) * 4 + 3] = Math.round(255 * (.6 * at(x, y, z, 1) + .28 * at(x, y, z, 2) + .12 * at(x, y, z, 4)));
   }
   const t = new THREE.Data3DTexture(data, N, N, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
   t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.generateMipmaps = true; t.needsUpdate = true; // the mip levels are read by skydeck.js only (textureLod)
@@ -412,9 +427,9 @@ export function topAt(series, h, P) {
 
 // @sec: createFogVol controller
 /// Create the volumetric fog controller (march + 3D voxel bake + TAA + occupancy skipping).
-export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params }) {
+export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params, soft = false }) {
   const P = { ...DEFAULTS, ...(params || {}) };
-  const noiseTex = makeNoise3D(THREE);
+  const noiseTex = makeNoise3D(THREE, soft);
   const sheets = createSheets({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast });
   const quadGeo = new THREE.BufferGeometry(); quadGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -426,7 +441,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
     uGo: { value: V2() }, uGs: { value: new THREE.Vector2(1, 1) }, uOff: { value: V3() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: V3() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uMoonCol: { value: V3() },
-    uSubOn: { value: 0 }, uSub: { value: V2() }, uFull: { value: V2() },
+    uAA: { value: V2() }, uSubOn: { value: 0 }, uSub: { value: V2() }, uFull: { value: V2() },
     uDbg: { value: new URLSearchParams(location.search).has('fogdbg') ? 0.6 : 0 }, uNoise: { value: noiseTex }, uSunI: { value: 0 }, uCity: { value: 0 }, uEX: { value: EX },
     uSteps: { value: 8 }, uOct: { value: 2 }, uFollow: { value: 1 }, uSoft: { value: .35 }, uDetail: { value: 1 }, uWarp: { value: 1 }, uDither: { value: 1 },
     uEdge: { value: 3000 }, uVolA: { value: null }, uVolB: { value: null }, uVHa: { value: 300 }, uVHb: { value: 300 }, uMixT: { value: 0 }, uDrift: { value: V2() },
@@ -435,10 +450,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   };
   const quad = (fs, uni, defs) => { const m = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VERT, fragmentShader: fs, depthTest: false, depthWrite: false, defines: defs }); const s = new THREE.Scene(), me = new THREE.Mesh(quadGeo, m); me.frustumCulled = false; s.add(me); return s; };
   const marchScene = quad(FOG_FS, U), voxScene = quad(VOX_FS, U), voxMRTScene = quad(VOX_FS, U, { MRT: 1 });
-  const deck = createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin: () => getMeta() });
+  const deck = createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin: () => getMeta(), soft });
   Object.assign(U, deck.uniforms);
   let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
-  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1)); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
+  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
   Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
@@ -470,7 +485,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   let scratch = null, volKey = '', bakeVer = 0, bakeMs = 0, bakes = 0, frameNo = 0;
   let spritePx = null, spriteW = 0, occTex = null, occKey = '', htU8 = null, windMax = 0;
   let accN = 0, accCur = 0, lastKey = '', lastMoveT = -1e9, lastFullT = 0, phase = 'off', lastR = null, lastScn = null, lastCam = null;
-  const camEls = new Float64Array(32);
+  let motionKey = '', lastKeyT = -1e9, lastFastT = -1e9, running = false; const camEls = new Float64Array(32);
   let stepMin = 60, groundM = null, windTex = null, windKey = '';
   /* terrain-aware wind for data hour k (fogflow.solveWind, ~20 ms on the CPU, only when the quantized wind or top actually changes) */
   function updateWind(hk) {
@@ -512,10 +527,9 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     sceneRT = new THREE.WebGLRenderTarget(w, h, { samples: msNow(), depthTexture: dt, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
     const fw = Math.max(2, Math.round(w * sc)), fh = Math.max(2, Math.round(h * sc));
     fogRT = new THREE.WebGLRenderTarget(fw, fh, rtOpts);
-    motionRT = new THREE.WebGLRenderTarget(Math.max(2, fw >> 1), Math.max(2, fh >> 1), rtOpts);
+    const mk = soft ? (sc > .75 ? .5 : .7) : .5; motionRT = new THREE.WebGLRenderTarget(Math.max(2, Math.round(fw * mk)), Math.max(2, Math.round(fh * mk)), rtOpts);
     accRT = [new THREE.WebGLRenderTarget(fw, fh, rtOpts), new THREE.WebGLRenderTarget(fw, fh, rtOpts)];
-    smallRT = mrt(Math.ceil(fw / 4), Math.ceil(fh / 4));
-    histRT = [mrt(fw, fh), mrt(fw, fh)];
+    if (!soft) { smallRT = mrt(Math.ceil(fw / 4), Math.ceil(fh / 4)); histRT = [mrt(fw, fh), mrt(fw, fh)]; }
     U.uDepth.value = sceneRT.depthTexture; CU.uScene.value = sceneRT.texture; CU.uDepthC.value = sceneRT.depthTexture;
   }
 
@@ -773,16 +787,17 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   let lastBakeSig = '';
   function applyParams() {
-    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = P.dither;
+    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = soft && sky3 ? -1 : P.dither;
     U.uEdge.value = P.edgeFade; BA.uBump.value = P.bump; U.uShadow.value = P.shadow; U.uSkip.value = P.skip ? 1 : 0;
     const K = BASE_EXTINCTION_PER_M / EX; U.uK.value = K; BB.uK.value = K * SHADOW_EXTINCTION_RATIO; // shadow uses a lower extinction: forward scattering lets more sun through
     if (P.mode === 'sheets') { if (tier !== 0) setTier(0, 'lab'); }
+    else if (soft) { const q = { sharp: 3, saver: 1 }[P.quality] || baseTier; if (tier !== q) setTier(q, 'menu'); }
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
-  let lightSig = '';
+  let lightSig = '', softLight = '';
   function setLight(L) {
     if (!L) return; lastL = L;
     nightness = Math.min(1, Math.max(0, -L.sunEl / 8)); CU.uStreet.value = onStreet * nightness;
@@ -795,6 +810,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     for (const [u, k] of [[U.uHaze, 1], [U.uHazeLo, .55]]) if (u) u.value.set(...L.hor.map((h) => Math.min(1, film(Math.max(h, 0) * k * (L.expo || 1)))));
     U.uCity.value = Math.min(1, Math.max(0, (-L.sunEl - 4) / 10));
     lightSig = [U.uAmb.value.toArray(), U.uSun.value.toArray(), U.uSunCol.value.toArray(), U.uSunI.value, U.uMoon.value.toArray(), U.uMoonCol.value.toArray(), U.uCity.value].join();
+    softLight = [...U.uAmb.value.toArray(), ...U.uSun.value.toArray(), ...U.uSunCol.value.toArray(), U.uSunI.value, ...U.uMoon.value.toArray(), ...U.uMoonCol.value.toArray(), U.uCity.value].map((x) => x.toFixed(2)).join();
   }
 
   function setTier(n, why) {
@@ -841,14 +857,14 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uPix.value = 2 * Math.tan((camera.fov || 50) * Math.PI / 360) / Math.max(rtH * rtScale, 1);
     U.uNear.value = CU.uNearC.value = camera.near; U.uFar.value = CU.uFarC.value = camera.far;
   }
-  function stepsFor(vox) { const T = TIERS[tier]; return Math.min(48, P.steps > 0 ? P.steps : (vox ? (deck.on ? T.ssteps : T.vsteps) : T.steps)); }
+  function stepsFor(vox) { const T = TIERS[tier]; return Math.min(48, P.steps > 0 ? P.steps : (vox ? (deck.on ? (soft ? T.csteps : T.ssteps) : T.vsteps) : T.steps)); }
   function fogPass(renderer, target, steps, jit) {
     U.uSteps.value = steps; U.uJit.value = jit;
     renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? (sky3 ? skyMRTScene : voxMRTScene) : (sky3 ? skyScene : voxScene)) : marchScene, ortho);
   }
   /* pick and (if needed) bake the hour volumes for the shown time; sets the voxel uniforms; returns a state signature */
   function prepVoxel(renderer) {
-    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
+    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = soft && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
     if (!ensureVolStore()) return null;
     frameNo++;
     const f = Math.max(0, Math.min(U.uNT.value - 1, U.uFrame.value)), now = performance.now();
@@ -901,7 +917,11 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       const ds_ = deck.prep(renderer, { ms, sunDir: L.sunDir, moonDir: L.moonDir, wind: U.uFlowOn.value && windTex ? { tex: windTex, scale: U.uWindScale.value, key: windKey } : null,
         city: { x: U.uGo.value.x, z: U.uGo.value.y, w: U.uGs.value.x, h: U.uGs.value.y } });
       if (!ds_) return lastVsig; // the first frame is still loading
-      U.uYmax.value = Math.max(deck.maxTopM * EX, eA.vh, eB.vh); U.uCityOn.value = d3A && d3B ? 1 : 0; U.uDens3.value = P.density3 || 1;
+      U.uYmax.value = Math.max(deck.maxTopM * EX, eA.vh, eB.vh); U.uCityOn.value = d3A && d3B ? 1 : 0; if (!soft) U.uDens3.value = P.density3 || 1;
+      if (soft) { // what has moved less than a pixel on the nearest cloud is not drawn again
+        const px = Math.max(Math.abs(U.uCam.value.y / EX - deck.maxTopM), 250) * U.uPix.value * .8, sh = deck.shift;
+        return (lastVsig = `soft|${ds_}|${Math.round(sh.x / px)},${Math.round(sh.y / px)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(2)}`);
+      }
       return (lastVsig = `sky|${ds_}|${U.uFlowT.value.toFixed(1)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(4)}`);
     }
     updateOcc(eA.kf, eB.kf, d3A && d3B && eA.src3 && eB.src3 ? d3A : null, d3A && d3B && eA.src3 && eB.src3 ? d3B : null, span); // 3D occupancy only when both volumes are 3D
@@ -931,12 +951,27 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       CU.uFogTexel.value.set(1 / fogRT.width, 1 / fogRT.height); phase = 'march';
     } else {
       if (camMoved(camera)) { lastMoveT = now; accN = 0; }
-      const key = [vsig, U.uDens.value, lightSig, U.uDbg.value, rtW, rtH, rtScale, U.uOff.value.x, U.uOff.value.z, bakeVer].join('|');
-      if (key !== lastKey) { lastKey = key; accN = 0; }
-      if (now - lastFullT > STILL_REFRESH_MS && accN >= P.accum) accN = 0; // refresh now and then (catches scene changes the fog cannot see)
+      const calm = soft && sky3, key = calm ? [vsig, softLight, U.uDens3.value, rtW, rtH, rtScale, bakeVer].join('|') : [vsig, U.uDens.value, lightSig, U.uDbg.value, rtW, rtH, rtScale, U.uOff.value.x, U.uOff.value.z, bakeVer].join('|');
+      if (key !== lastKey) { lastKey = key; accN = 0; if (calm) { if (now - lastKeyT < 50) lastFastT = now; running = now - lastKeyT < 1500; lastKeyT = now; } }
+      if (now - lastKeyT > 1500) running = false;
+      if (now - lastFullT > STILL_REFRESH_MS && accN >= (calm ? SOFT_PASSES : P.accum)) accN = 0; // refresh now and then (catches scene changes the fog cannot see)
       const blur0 = qs.get('blur') === '0' ? 0 : P.blur;
       curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      if (P.motion && now - lastMoveT < MOTION_LINGER_MS && P.taa && lastFogTex && !fastFlow()) { // camera moving: trace 1 pixel in 16 at full quality, reproject the rest
+      if (calm) { // no pixel has a random start here, so one pass is a finished picture: half resolution while things move, then full, then a few passes for smooth outlines
+        const moving = now - Math.max(lastMoveT, lastFastT) < MOTION_LINGER_MS;
+        if (moving) {
+          if (key !== motionKey || lastMoveT === now) { deck.uniforms.uFind.value = 24; fogPass(renderer, motionRT, stepsFor(true), 0); deck.uniforms.uFind.value = 40; motionKey = key; }
+          CU.uFog.value = motionRT.texture; CU.uFogTexel.value.set(1 / motionRT.width, 1 / motionRT.height); accN = 0; phase = 'moving (half resolution)';
+        } else {
+          if (accN < (running ? 1 : SOFT_PASSES)) { // while the clock runs one pass is enough, the next one is due soon
+            const o = SOFT_AA[accN]; U.uAA.value.set(o[0] / fogRT.width, o[1] / fogRT.height); fogPass(renderer, fogRT, stepsFor(true), accN / SOFT_PASSES); U.uAA.value.set(0, 0);
+            const dst = accRT[accCur ^ 1]; AU.uPrev.value = accRT[accCur].texture; AU.uNew.value = fogRT.texture; AU.uW.value = 1 / (accN + 1);
+            renderer.setRenderTarget(dst); renderer.render(accScene, ortho); accCur ^= 1; accN++; lastFullT = now; phase = 'refining';
+          } else phase = accN < SOFT_PASSES ? 'waiting' : 'still (fog reused)';
+          CU.uFog.value = accRT[accCur].texture; CU.uFogTexel.value.set(1 / fogRT.width, 1 / fogRT.height); motionKey = '';
+        }
+        CU.uBlur.value = scaleNow() < .75 || moving ? 1 : 0; // only to keep the edges of buildings clean where the fog has fewer pixels than the screen
+      } else if (P.motion && now - lastMoveT < MOTION_LINGER_MS && P.taa && !soft && lastFogTex && !fastFlow()) { // camera moving: trace 1 pixel in 16 at full quality, reproject the rest
         const [ox, oy] = BAYER[taaN++ & 15];
         U.uSubOn.value = 1; U.uSub.value.set(ox, oy); U.uFull.value.set(fogRT.width, fogRT.height);
         fogPass(renderer, smallRT, stepsFor(true), 0); U.uSubOn.value = 0;
@@ -971,7 +1006,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const gl = r.getContext(), px = new Uint8Array(4), vox = P.mode === 'voxel', prev = r.getRenderTarget();
     if (lastCam) setCamUniforms(lastCam);
     if (vox) prepVoxel(r);
-    const taa = opts.motion && P.taa && vox, steps = opts.motion && !taa ? Math.max(6, Math.round(stepsFor(vox) * P.motionSteps)) : stepsFor(vox), target = taa ? smallRT : opts.motion ? motionRT : fogRT;
+    const taa = opts.motion && P.taa && !soft && vox, steps = opts.motion && !taa ? Math.max(6, Math.round(stepsFor(vox) * P.motionSteps)) : stepsFor(vox), target = taa ? smallRT : opts.motion ? motionRT : fogRT;
     if (taa) { U.uSubOn.value = 1; U.uSub.value.set(1, 2); U.uFull.value.set(fogRT.width, fogRT.height); }
     const times = [];
     fogPass(r, target, steps, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // warm-up
@@ -991,7 +1026,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const vox = P.mode === 'voxel', st = stepsFor(vox);
     if (!vox) return `fog march tier ${tier} (${st} steps, ${Math.round(scaleNow() * 100)}% res) top ${Math.round(topM)} m`;
     const [w, h, d] = (volKey || '0x0x0').split('x');
-    return `fog voxel${tvOn() ? ' + 5-min frames' : ''} tier ${tier} (${st} steps, ${Math.round(scaleNow() * 100)}% res, ${w}x${h}x${d} voxels) top ${Math.round(topM)} m\n${phase}${phase === 'refining' ? ' ' + accN + '/' + P.accum : ''}; ${bakes} hour bakes, last ${bakeMs.toFixed(1)} ms submit${U.uFlowOn.value ? `; wind field ${windMs.toFixed(0)} ms` : ''}`;
+    return `fog voxel${tvOn() ? ' + 5-min frames' : ''} tier ${tier} (${st} steps, ${Math.round(scaleNow() * 100)}% res, ${w}x${h}x${d} voxels) top ${Math.round(topM)} m\n${phase}${phase === 'refining' ? ' ' + accN + '/' + (soft && sky3 ? SOFT_PASSES : P.accum) : ''}; ${bakes} hour bakes, last ${bakeMs.toFixed(1)} ms submit${U.uFlowOn.value ? `; wind field ${windMs.toFixed(0)} ms` : ''}`;
   }
 
   return {
@@ -1008,7 +1043,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     get tier() { return tier; },
     setTier,
     setVisible(v) { want = v; if (tier === 0) sheets.setVisible(v); },
-    setDensity(v) { if (v !== U.uDens.value) { U.uDens.value = v; bakeVer++; occKey = ''; } sheets.setDensity(v); },
+    /* soft: 1 = the measured amount of cloud, less = see through it (the shape of the clouds stays) */
+    setDensity(v) { if (soft) { U.uDens3.value = v * v; const d = .33 * Math.max(v, .1); if (d !== U.uDens.value) { U.uDens.value = d; if (!sky3) { bakeVer++; occKey = ''; } } sheets.setDensity(v); return; } if (v !== U.uDens.value) { U.uDens.value = v; bakeVer++; occKey = ''; } sheets.setDensity(v); },
     setFrame(f) { if (f !== U.uFrame.value) { U.uFrame.value = f; applyTop(); } sheets.setFrame(f); },
     /* weather for the shown time: at = fractional index into the weather series, series = fog_top_m, step_min = weather step,
        wind_ms/wind_dir = hourly arrays (dir = from, degrees). { top } alone keeps the old behaviour. */
