@@ -16,7 +16,7 @@ export const FILM_MARCH = `
         if (wet <= 0.) { t += big; continue; }
         inside = true; t = max(t - big * .5, t0);
       }
-      dt = min(small * grow * (1. + 1.6 * (1. - T)), t1 - t); grow *= 1.07; float tm = t + dt * jit; left--;
+      dt = min(small * grow * (1. + 1.6 * (1. - T)), t1 - t); grow *= 1.085; float tm = t + dt * jit; left--;
       if (!hiDone && tm > tH) { C += T * aH * LH; T *= 1. - aH; hiDone = true; }
       vec3 p = ro + rd * tm; float foot = max(tm * uPix, .3 * dt), tAb, tot, wc, sg = filmAt(p, tm, foot, true, tAb, tot, wc);
       if (sg <= 1e-6) { t += dt; if (filmWet(ro + rd * t, t) <= 0.) inside = false; continue; }
@@ -32,7 +32,7 @@ export const FILM_MARCH = `
         C += T * a * L; WD += T * a * tm;
       }
       T *= 1. - a; t += dt; if (T < .02) break;
-      if (left <= 0) { float r = exp(-sg * min(t1 - t, 1200.) * uTauLen * uDens3 * .5) , b = (1. - r) * (1. - smoothstep(fA, fB, t - t0)); C *= 1. + T * b / max(1. - T, .05); WD *= 1. + T * b / max(1. - T, .05); T *= 1. - b; } // out of samples inside a cloud: what is behind it looks like what is in front
+      if (left <= 0) { float r = exp(-sg * min(t1 - t, 1200.) * uTauLen * uDens3 * .5 * smoothstep(.6, .25, T)), b = (1. - r) * (1. - smoothstep(fA, fB, t - t0)); C *= 1. + T * b / max(1. - T, .05); WD *= 1. + T * b / max(1. - T, .05); T *= 1. - b; } // out of samples inside a cloud: what is behind it looks like what is in front
     }
 `;
 
