@@ -62,3 +62,20 @@ Trap in 9, second one: most of the largest "buildings that the map lacks" in the
 - True 3D wavelets (solid or empty at each point in space, then a mesh) for landmarks, in one race with FlexiCubes and bred shapes. Only wavelets on roof heights were tested so far (3). Asked by George.
 - FlexiCubes itself for landmarks and for shapes from photos. A mesh costs far more bytes than a recipe, so not for ordinary buildings. Not tested yet.
 - Speed on a real phone: not measured yet.
+
+## Landmarks (`landmarks.py`, `solids.py`, pictures with `solids_picture.py`)
+
+Eight landmarks, same laser points, same grade (harmonic mean of points found and roof cells that are true, within 0.5 m).
+
+| | recipe today | tapered solids | 3D wavelets |
+|---|---|---|---|
+| Coit Tower | 55% in 118 bytes | 77% in 69 bytes | 77% in 1,533 bytes |
+| City Hall | 66% in 253 bytes | 78% in 641 bytes | 79% in 7,397 bytes |
+| Palace of Fine Arts | 65% in 182 bytes | 89% in 201 bytes | 89% in 2,484 bytes |
+| Transamerica | 50% in 237 bytes | 80% in 79 bytes | 79% in 6,730 bytes |
+
+- Tapered solids (box, cylinder, cone, dome and all between, added or cut away) win. Halls with gabled roofs (Grace Cathedral, St. Mary's) do better with the recipe plus solids: fit both, keep the cheaper.
+- 3D wavelets are dropped: one height per place already describes nearly all that the laser saw, so the third dimension only costs bytes.
+- FlexiCubes was not run. A mesh that stores only its corners, cheaper than FlexiCubes could, needs 1,300 to 5,300 bytes.
+- `solids_picture.py` draws false dots on smooth sloped roofs (the recipe column). The grades are not affected.
+- Next: fit solids for every building whose recipe leaves a large error, city wide, then a mesh and walls for them in `site/v3/city/laser.js`.

@@ -13,6 +13,7 @@ export const QUALITY = {
   high: { draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
 };
 
+const BAND = 140;         // m, over which the fine ground turns into the coarse one
 const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
 const TILE = 250;         // m, building tile
 const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
@@ -47,6 +48,28 @@ export function gridHeight(position, step) {
     const fi = clamp(x / step, ni - 1.001), fj = clamp(-z / step, nj - 1.001), i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
     const g = (ii, jj) => h[ii * nj + jj];
     return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
+  };
+}
+
+/** The surface of a drawn ground mesh on a square grid, exactly as its triangles run: (x, z, out) -> out[0] height, out[1..3] normal. Beyond the mesh it keeps the value of its rim. */
+export function meshSurface(position, normal, index) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let k = 0; k < position.length; k += 3) { x0 = Math.min(x0, position[k]); x1 = Math.max(x1, position[k]); z0 = Math.min(z0, position[k + 2]); z1 = Math.max(z1, position[k + 2]); }
+  const [a, b, c] = index, step = Math.max(Math.abs(position[b * 3] - position[a * 3]), Math.abs(position[c * 3] - position[a * 3])), ni = Math.round((x1 - x0) / step) + 1, nj = Math.round((z1 - z0) / step) + 1;
+  const id = (k) => Math.round((position[k * 3] - x0) / step) * nj + Math.round((position[k * 3 + 2] - z0) / step), at = new Uint32Array(ni * nj);
+  for (let k = 0; k < position.length / 3; k++) at[id(k)] = k;
+  // the long side of the first triangle tells which way every square is split
+  const P = [a, b, c].map((k) => [position[k * 3], position[k * 3 + 2]]), long = [[0, 1], [1, 2], [2, 0]].map(([p, q]) => (P[p][0] - P[q][0]) * (P[p][1] - P[q][1])).find((v) => v !== 0), main = long > 0;
+  const clamp = (v, hi) => (v < 0 ? 0 : v > hi ? hi : v);
+  return (x, z, out) => {
+    const fi = clamp((x - x0) / step, ni - 1), fj = clamp((z - z0) / step, nj - 1), i = Math.min(Math.floor(fi), ni - 2), j = Math.min(Math.floor(fj), nj - 2), u = fi - i, v = fj - j;
+    const k00 = at[i * nj + j], k01 = at[i * nj + j + 1], k10 = at[(i + 1) * nj + j], k11 = at[(i + 1) * nj + j + 1];
+    let w00, w10, w01, w11;
+    if (main) { w00 = 1 - Math.max(u, v); w11 = Math.min(u, v); w10 = Math.max(0, u - v); w01 = Math.max(0, v - u); }
+    else { w00 = Math.max(0, 1 - u - v); w11 = Math.max(0, u + v - 1); w10 = Math.min(u, 1 - v); w01 = Math.min(v, 1 - u); }
+    out[0] = w00 * position[k00 * 3 + 1] + w10 * position[k10 * 3 + 1] + w01 * position[k01 * 3 + 1] + w11 * position[k11 * 3 + 1];
+    for (let q = 0; q < 3; q++) out[q + 1] = w00 * normal[k00 * 3 + q] + w10 * normal[k10 * 3 + q] + w01 * normal[k01 * 3 + q] + w11 * normal[k11 * 3 + q];
+    return out;
   };
 }
 
@@ -309,9 +332,16 @@ const BLD_FS = `#include <common>
 const GND_VS = `${HEAD}
   attribute float aRoad;
   varying vec3 vN, vW; varying float vRoad;
+  #ifdef NEAR
+  attribute vec4 aFar; uniform vec4 uRing; // height and normal of the coarse ground here; the square that the fine ground covers
+  #endif
   void main(){
-    vec4 wp = modelMatrix * vec4(position, 1.);
-    vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); vRoad = aRoad;
+    vec4 wp = modelMatrix * vec4(position, 1.); vN = normal;
+    #ifdef NEAR // towards its edge the fine ground turns into the coarse one, so the two meet without a step
+    vec2 rim = min(wp.xz - uRing.xy, uRing.zw - wp.xz); float k = 1. - smoothstep(0., ${BAND.toFixed(1)}, min(rim.x, rim.y));
+    wp.y = mix(wp.y, aFar.x, k); vN = mix(vN, aFar.yzw, k);
+    #endif
+    vW = wp.xyz; vN = normalize(mat3(modelMatrix) * vN); vRoad = aRoad;
     vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -424,7 +454,7 @@ export function createCity(opts) {
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {} }) {
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -466,7 +496,8 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
-  const gndMat = material(GND_VS, GND, { ...groundLook, uHole: noHole }, sided);
+  const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
+  const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
@@ -476,37 +507,46 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
     g.computeVertexNormals();
-    const far = new THREE.Mesh(g, farMat); far.name = 'terrain-far'; group.add(far);
+    const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
   }
 
   // @sec: near terrain chunks
   const chunks = new Map(); // key -> mesh
   // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
   const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
+  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn, asked for with the first chunk
   function buildChunk(i, j) {
+    if (!farAt && far && far()) { const g = far().geometry; farAt = meshSurface(g.attributes.position.array, g.attributes.normal.array, g.index.array); }
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
     const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
     const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
-    const pos = new Float32Array(m * m * 3 + m * 4 * 3), road = new Float32Array(m * m + m * 4), idx = [];
-    for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
-      const x = ox + i * size + a * cell, z = oz + j * size + b * cell, v = b * m + a;
+    const count = m * m + m * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
+    // heights with one more row all round, so that slopes agree with the chunk next door
+    const M = m + 2, H = new Float32Array(M * M), E = new Float32Array(M * M);
+    for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
+      const x = ox + i * size + (a - 1) * cell, z = oz + j * size + (b - 1) * cell;
       if (pressed) { rq.edge = 99; rq.bed = null; } else nearRoad(x, z, reach, rq);
-      const y = rq.bed === null ? hAt(x, z) : rq.bed - BED;
-      pos[v * 3] = x; pos[v * 3 + 1] = y * VIEW_EX; pos[v * 3 + 2] = z; road[v] = rq.edge;
+      H[b * M + a] = (rq.bed === null ? hAt(x, z) : rq.bed - BED) * VIEW_EX; E[b * M + a] = rq.edge;
+    }
+    for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
+      const v = b * m + a, w = (b + 1) * M + a + 1, x = ox + i * size + a * cell, z = oz + j * size + b * cell, nx = H[w - 1] - H[w + 1], nz = H[w - M] - H[w + M], l = Math.hypot(nx, 2 * cell, nz);
+      pos[v * 3] = x; pos[v * 3 + 1] = H[w]; pos[v * 3 + 2] = z; road[v] = E[w]; nor[v * 3] = nx / l; nor[v * 3 + 1] = 2 * cell / l; nor[v * 3 + 2] = nz / l;
+      if (farAt) farAt(x, z, fo); else { fo[0] = H[w]; fo.set(nor.subarray(v * 3, v * 3 + 3), 1); }
+      low.set(fo, v * 4);
     }
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
-    // skirt: a short wall down each side hides the crack against the coarse mesh
+    // skirt: a short wall down each side, for the pixel that rounding may leave open
     let w = m * m;
     for (const [start, step] of [[0, 1], [m * n, 1], [0, m], [n, m]]) {
       for (let a = 0; a < m; a++, w++) {
         const v = start + a * step;
-        pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v];
+        pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v]; nor.copyWithin(w * 3, v * 3, v * 3 + 3); low.copyWithin(w * 4, v * 4, v * 4 + 4); low[w * 4] -= 9;
         if (a) idx.push(v - step, v, w, v - step, w, w - 1);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
-    g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aFar', new THREE.BufferAttribute(low, 4)); g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 60; // it may bend to the coarse ground
     const mesh = new THREE.Mesh(g, gndMat); mesh.matrixAutoUpdate = false; group.add(mesh);
     return mesh;
   }
@@ -514,6 +554,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   function updateChunks(x, z) {
     const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
     const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
+    ring.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size); farHole.value.copy(ring.value); // every time: high above, the host closes the hole
     if (key === chunkAt) return;
     chunkAt = key;
     const want = new Set();
@@ -522,7 +563,6 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
     }
     for (const [k, mesh] of chunks) if (!want.has(k)) { group.remove(mesh); mesh.geometry.dispose(); chunks.delete(k); }
-    farHole.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size);
   }
 
   // @sec: buildings

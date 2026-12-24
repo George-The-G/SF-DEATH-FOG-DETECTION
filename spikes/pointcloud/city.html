@@ -104,6 +104,32 @@ function city(rows, box, far) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3((box[0] + box[2]) / 2, (lo + hi) / 2, -(box[1] + box[3]) / 2), Math.hypot(420, (hi - lo) / 2)); return new THREE.Mesh(g, far ? farMat : nearMat);
 }
 
+/* Solids (spikes/pointcloud/solids.py): one ring mesh, 24 corners by 5 bands, that the shader bends into a box, cylinder, cone, dome, tapered tower or hollow ring */
+const RINGS = (() => { const p = [], v = (k, r, side) => p.push(k, r, side, 0); for (let r = 0; r < 5; r++) for (let k = 0; k < 24; k++) { const e = Math.floor((k + 3) / 6) % 4; v(k, r, e); v(k + 1, r, e); v(k + 1, r + 1, e); if (r < 4 || 1) { v(k, r, e); v(k + 1, r + 1, e); v(k, r + 1, e); } } return new THREE.BufferAttribute(new Float32Array(p), 4); })();
+const solidMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `
+  attribute vec4 lat; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec3 vP; varying vec4 vW; flat varying vec3 vS; flat varying float vL;
+  void main(){
+    float k=iC.y, p=k<.5?2.:k<1.5?2.5:k<2.5?3.2:k<3.5?4.5:k<4.5?7.:12., th=lat.x*.2617994, r=lat.y, t=iC.x, lo=iB.z, hi=iB.w, q=1., h=-1.; vec2 d=vec2(cos(th),sin(th));
+    d/=pow(pow(max(abs(d.x),1e-4),p)+pow(max(abs(d.y),1e-4),p),1./p);
+    if(iC.z>1.5){ if(r>.5) h=r<2.5?hi:lo; if(r>1.5) q=t; }                                        // hollow: up, over the rim, down again
+    else if(r>.5){ float f=min(r-1.,3.)*.5235988, s=1.-cos(f); q=1.-(1.-t)*s; h=lo+(hi-lo)*(iC.z>.5?sin(f):s); }
+    if(r>4.5) q=0.;
+    vec2 e=d*q*iB.xy; float c=cos(iA.w), n=sin(iA.w); vec3 w=vec3(iA.x+e.x*c-e.y*n, iA.z+h, -(iA.y+e.x*n+e.y*c)); vP=w-cameraPosition;
+    bool flatSide=k>2.5; bool alongY=mod(lat.z,2.)<.5; vec2 full=d*iB.xy; float R=(iB.x+iB.y)*.5;
+    vL=flatSide?(alongY?iB.y:iB.x)*2.:6.2831853*R; vW=vec4(flatSide?(alongY?full.y+iB.y:full.x+iB.x):th*R, h, vL, 3.); vS=vec3(hi, iC.w, t>.95?1.:2.);
+    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(r<1.5){ vec4 b=projectionMatrix*viewMatrix*vec4(w+normalize(w-cameraPosition)*.08,1.); gl_Position.z=b.z/b.w*gl_Position.w; }
+  }`, fragmentShader: mat.fragmentShader.replace('bool top=vW.w>1.5,', 'bool top=abs(n.y)>.45,') });
+/** What to draw of a square's solids. u8: int16 columns: how many, then for all of them the building, its foot (0.1 m), east, north, half sizes, turn, rim, top, share, roundness, profile, cut */
+function solids(u8, box, tag) {
+  const v = new Int16Array(u8.buffer, 0, u8.length >> 1), n = v[0] || 0; if (!n) return null; const c = (k, i) => v[1 + k * n + i], A = new Float32Array(n * 4), B = new Float32Array(n * 4), D = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry();
+  for (let i = 0; i < n; i++) { A.set([box[0] + c(2, i) / 2, box[1] + c(3, i) / 2, c(1, i) / 10, c(6, i) * Math.PI / 64], i * 4); B.set([c(4, i) / 2, c(5, i) / 2, c(7, i) / 2, c(8, i) / 2], i * 4); D.set([c(9, i) / 16, c(10, i), c(11, i), c(0, i) + tag], i * 4); }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RINGS.count * 3), 3)); g.setAttribute('lat', RINGS); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(D, 4)); g.instanceCount = n;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((box[0] + box[2]) / 2, 150, -(box[1] + box[3]) / 2), 560); return new THREE.Mesh(g, solidMat);
+}
+/** Recipes and solids of a square; buildings listed in `only` are solids alone. */
+function houses(rows, only, u8, box, far) { const skip = new Set(shapes ? only : []), m = city(rows.filter((r) => !skip.has(r[9])), box, far), s = shapes && solids(u8, box, (box[0] + box[1]) % 997); if (s) m.add(s); return m; }
+let shapes = true;
+
 const stage = $('stage'), R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.append(R.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 2, 30000), ctl = new MapControls(cam, R.domElement); scene.background = new THREE.Color(SKY); scene.fog = new THREE.Fog(SKY, 5000, 16000);
 scene.add(new THREE.HemisphereLight('#ffffff', '#c8b99a', 2.2)); const sun = new THREE.DirectionalLight('#fff3d8', 2.2); sun.position.set(-45, 75, 50); scene.add(sun);
@@ -154,8 +180,8 @@ const blocks = new Map(); // files hold nine squares; the last few stay in memor
 function block(s) { const k = [s.box[0], s.box[1]].map((v) => Math.floor(Math.floor(v / SQ) / 3)).join('_'); let b = blocks.get(k); blocks.delete(k); if (!b) { b = load('s/' + k + '.json'); b.catch(() => blocks.delete(k)); } blocks.set(k, b); if (blocks.size > 12) blocks.delete(blocks.keys().next().value); return b; }
 async function bring(s) {
   busy.add(s); try {
-    const d = (await block(s))[s.name], [a, t, h, l, pl, up] = await Promise.all([d.programs, d.trees, d.ground, d.streets, d.planted, d.wires].map(open)), g = new THREE.Group();
-    g.add(city(unpack(a, d.n), s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], paint(l, pl), SQ, 0), overhead(up, s.box)); s.near = g; s.wires = g.children[3]; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
+    const d = (await block(s))[s.name], [a, t, h, l, pl, up, so] = await Promise.all([d.programs, d.trees, d.ground, d.streets, d.planted, d.wires, d.solids].map(open)), g = new THREE.Group();
+    g.add(houses(unpack(a, d.n), d.only, so, s.box, false), woods(t, s.box), sheet(heights(h, 51, 51), 51, 51, 10, s.box[0], s.box[1], paint(l, pl), SQ, 0), overhead(up, s.box)); s.near = g; s.wires = g.children[3]; scene.add(g); s.far.visible = false; mask.image.data[cell(s)] = 255; mask.needsUpdate = true;
   } catch (e) { s.failed = performance.now(); console.error(e); } finally { busy.delete(s); }
 }
 /* Close squares come in full, nearest first; squares left behind are let go. The reach grows a little with height, and from high up none are needed. */
@@ -196,8 +222,8 @@ function dots(list) {
 const mb = (n) => (n / 1e6).toFixed(1) + ' MB'; let frames = 0, since = performance.now(), fps = 0;
 function tell() { const now = performance.now(); fps = Math.round(frames * 1000 / (now - since)); frames = 0; since = now; if (!W) return; const near = [...squares.values()].filter((s) => s.near).length; $('speed').textContent = `${fps} pictures a second, ${mb(got)} loaded, ${near} ${near === 1 ? 'square' : 'squares'} in full detail`; }
 
-const PLACES = { 'Whole city': [8600, 7600, 9500, 0], 'Alamo Square': null, Downtown: null, 'Twin Peaks': null, Sunset: null, Bernal: null, 'Pacific Heights': null, 'Freeway interchange': null };
-const LL = { 'Alamo Square': [37.7762, -122.4327, 150, 250], Downtown: [37.7937, -122.4000, 900, 200], 'Twin Peaks': [37.7530, -122.4450, 900, 45], Sunset: [37.7530, -122.4900, 420, 300], Bernal: [37.7390, -122.4150, 420, 20], 'Pacific Heights': [37.7925, -122.4350, 420, 200], 'Freeway interchange': [37.7335, -122.4065, 480, 200] };
+const PLACES = { 'Whole city': [8600, 7600, 9500, 0], 'Alamo Square': null, Downtown: null, 'Twin Peaks': null, Sunset: null, Bernal: null, 'Pacific Heights': null, 'City Hall': null, 'Coit Tower': null, 'Palace of Fine Arts': null, 'St. Mary\'s': null, 'Freeway interchange': null };
+const LL = { 'Alamo Square': [37.7762, -122.4327, 150, 250], Downtown: [37.7937, -122.4000, 900, 200], 'Twin Peaks': [37.7530, -122.4450, 900, 45], Sunset: [37.7530, -122.4900, 420, 300], Bernal: [37.7390, -122.4150, 420, 20], 'Pacific Heights': [37.7925, -122.4350, 420, 200], 'City Hall': [37.7793, -122.4193, 330, 60], 'Coit Tower': [37.8024, -122.4058, 260, 160], 'Palace of Fine Arts': [37.8029, -122.4484, 230, 110], 'St. Mary\'s': [37.7843, -122.4254, 260, 160], 'Freeway interchange': [37.7335, -122.4065, 480, 200] };
 const site = (la, lo) => { const f = la * Math.PI / 180, dl = (lo + 123) * Math.PI / 180, e2 = .00669438, N = 6378137 / Math.sqrt(1 - e2 * Math.sin(f) ** 2), A = Math.cos(f) * dl, M = 6367449.146 * f - 16038.509 * Math.sin(2 * f) + 16.833 * Math.sin(4 * f), T = Math.tan(f) ** 2, C = .00673949 * Math.cos(f) ** 2; return [.9996 * N * (A + (1 - T + C) * A ** 3 / 6) + 500000 - 540100, .9996 * (M + N * Math.tan(f) * (A * A / 2 + (5 - T + 9 * C) * A ** 4 / 24)) - 4171500]; };
 for (const [n, [la, lo, r, a]] of Object.entries(LL)) PLACES[n] = [...site(la, lo), r, a];
 function view(x, y, r, a, e = .42) { const g = groundAt(x, -y), t = a * Math.PI / 180; ctl.target.set(x, g + 6, -y); cam.position.set(x + Math.sin(t) * Math.cos(e) * r, g + 6 + Math.sin(e) * r, -y + Math.cos(t) * Math.cos(e) * r); stream(); }
@@ -205,13 +231,14 @@ function goTo(n) { view(...PLACES[n], n === 'Whole city' ? .85 : .42); for (cons
 for (const n in PLACES) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => goTo(n); $('go').append(b); }
 const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(fit); ro.observe(stage); fit();
 try {
-  const d = await load('city.json'), [far, gr] = await Promise.all([open(d.far), open(d.ground)]), [ni, nj] = d.shape; ter = { h: heights(gr, ni, nj), ni, nj, step: d.step }; let o = 0, n = 0;
+  const d = await load('city.json'), [far, gr, sol] = await Promise.all([open(d.far), open(d.ground), open(d.solids)]), [ni, nj] = d.shape; ter = { h: heights(gr, ni, nj), ni, nj, step: d.step }; let o = 0, n = 0, so = 0;
   const land = sheet(ter.h, ni, nj, d.step, 0, 0, d.tex, d.side, 0);
   land.material.onBeforeCompile = (s) => { s.uniforms.uMask = { value: mask }; s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vSq; varying float vH;\nvoid main() {\n vH = position.y; vSq = vec2(position.x, -position.z) / 500.;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vSq; varying float vH; uniform sampler2D uMask;\nvoid main() {\n if (vH < .8 || texture2D(uMask, (floor(vSq) + .5) / 64.).r > .5) discard;'); }; scene.add(land);
-  for (const [name, box, count, len] of d.squares) { const rows = unpack(far.slice(o, o + len), count); o += len; n += rows.length; const m = city(rows, box, true); scene.add(m); squares.set(name, { name, box, far: m, near: null, x: (box[0] + box[2]) / 2, z: -(box[1] + box[3]) / 2, failed: -1e9 }); }
+  for (const [name, box, count, len, only, size] of d.squares) { const rows = unpack(far.slice(o, o + len), count), u8 = sol.slice(so, so + size), make = () => houses(rows, only, u8, box, true); o += len; so += size; n += rows.length; const m = make(); scene.add(m); squares.set(name, { name, box, make, far: m, near: null, x: (box[0] + box[2]) / 2, z: -(box[1] + box[3]) / 2, failed: -1e9 }); }
   const more = { 'Freeways and bridges': decks(d.decks), 'Places to improve': dots(d.flags.places) }; let intro = '';
   for (const [name, m] of Object.entries(more)) { const b = document.createElement('button'), on = name !== 'Places to improve'; m.visible = on; scene.add(m); b.textContent = name; b.setAttribute('aria-pressed', String(on)); b.onclick = () => { m.visible = !m.visible; b.setAttribute('aria-pressed', String(m.visible)); $('say').textContent = m.visible && name === 'Places to improve' ? `${d.flags.places.length.toLocaleString('en-US')} places the program flagged itself, in ${d.flags.squares} squares. Larger dots miss more. Tap a dot to read about it.` : intro; }; $('show').append(b); }
   { const b = document.createElement('button'); b.textContent = 'Wires and poles'; b.setAttribute('aria-pressed', 'true'); b.onclick = () => { showWires = !showWires; b.setAttribute('aria-pressed', String(showWires)); for (const s of squares.values()) if (s.near) s.wires.visible = showWires; }; $('show').append(b); }
+  { const b = document.createElement('button'); b.textContent = 'New building shapes'; b.setAttribute('aria-pressed', 'true'); b.onclick = () => { shapes = !shapes; b.setAttribute('aria-pressed', String(shapes)); for (const s of squares.values()) { if (s.near) drop(s); scene.remove(s.far); s.far.traverse((o) => { o.geometry.deleteAttribute('lat'); o.geometry.dispose(); }); scene.add(s.far = s.make()); } stream(); }; $('show').append(b); }
   let down = null; R.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   R.domElement.addEventListener('pointerup', (e) => { const m = more['Places to improve']; if (!m.visible || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const b = R.domElement.getBoundingClientRect(), v = new THREE.Vector3(), pos = m.geometry.attributes.position; let best = 24, hit = -1; for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).project(cam); if (v.z > 1) continue; const q = Math.hypot((v.x + 1) / 2 * b.width + b.left - e.clientX, (1 - v.y) / 2 * b.height + b.top - e.clientY); if (q < best) { best = q; hit = i; } } if (hit >= 0) { const f = d.flags.places[hit], w = d.flags.what[f[2]] || f[2]; $('say').textContent = `${w[0].toUpperCase()}${w.slice(1)}. ${f[4].toLocaleString('en-US')} square meters, on average ${Math.abs(f[5])} m too ${f[5] < 0 ? 'low' : 'high'}. The cause is a first guess.`; } });
   W = d; const t = d.total; $('say').textContent = intro = `${t.buildings.toLocaleString('en-US')} buildings and ${t.trees.toLocaleString('en-US')} trees, fitted by program, with ${t.poles.toLocaleString('en-US')} poles and ${Math.round(t.km).toLocaleString('en-US')} km of overhead wire that the laser saw. ${Math.round(t.good / t.cells * 100)}% of the roof area is within half a meter of the laser points. Paint and windows are invented.`; $('wait').hidden = true; goTo('Whole city');
