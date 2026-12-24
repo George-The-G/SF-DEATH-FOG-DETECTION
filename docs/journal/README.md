@@ -11,7 +11,7 @@ Last verified: 2026-12-23
 **Read** the topic file before you start, so that you do not repeat a dropped idea without a new reason. Open an entry only when its row matters to you.
 
 ## Playground variants
-The journal and the playgrounds go hand in hand (George, 2026-12-23). Every variant in a playground has one entry with the same id: `fog/<id>.md` or `city/<id>.md`. The block at its top is one `key: value` per line, and the playground takes its explanation from it, so the text exists once. `node tools/play/journal.mjs` checks every block. A missing or broken entry may stop a playground build, never a live or beta update.
+The journal and the playgrounds go hand in hand (George, 2026-12-23). Every variant in a playground has one entry with the same id: `fog/<id>.md` or `city/<id>.md`. The block at its top is one `key: value` per line, and the playground takes its explanation from it, so the text exists once. After editing a block, run `node tools/play/journal.mjs`: it checks every block and writes `site/v3/play/notes.json`, which is committed (a test fails if it is stale, except on release pull requests). A missing or broken entry may stop a playground build, never a live or beta update. To open the cloud playground on a variant: `?beta=1&play=clouds&a=<id>` (once PR 165 is released).
 
 `score` is what was measured and `looks` is how it looks to George. Neither outranks the other by itself: a variant he prefers is not dropped on its score without telling him.
 

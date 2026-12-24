@@ -2,6 +2,7 @@
 id: laser
 name: Laser city
 where: On beta now
+date: 2026-12-23
 status: keep
 how: A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, trees and wires come from the same points.
 good: Real heights, setbacks and roof shapes for the whole city, and nothing made by hand.

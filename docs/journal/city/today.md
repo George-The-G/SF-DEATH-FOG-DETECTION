@@ -2,6 +2,7 @@
 id: today
 name: Today's city
 where: On the live site now
+date: 2026-12-23
 status: keep
 how: Boxes and simple outlines from the city's map of buildings, one height each, with a few landmarks modelled by hand.
 good: Small, and clean flat roofs.

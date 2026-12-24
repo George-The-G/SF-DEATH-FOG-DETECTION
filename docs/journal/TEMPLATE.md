@@ -9,6 +9,8 @@ bad: Shown as "Bad at".
 score: Measured results and how they were taken, or "Not measured".
 looks: How it looks to George, in a dated line, or "None recorded". This counts next to the score.
 decision: What was decided, in a line.
+date: YYYY-MM-DD of the last change (optional)
+picture: one link to a picture (optional; leave the line out if none)
 ---
 
 # Name

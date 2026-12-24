@@ -2,6 +2,7 @@
 id: boxes
 name: Without tapered shapes
 where: Only in the playground
+date: 2026-12-23
 status: drop
 how: The laser city as it was before: buildings are only cut into boxes with fitted roofs, without the tapered and rounded shapes.
 good: A third of a megabyte smaller and fewer triangles downtown.

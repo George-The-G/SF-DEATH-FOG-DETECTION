@@ -2,6 +2,7 @@
 id: column
 name: Beta clouds
 where: On beta now
+date: 2026-12-23
 status: waiting
 how: Finds the point where each line of sight meets the cloud top, then works out the thickness from there on directly, without random offsets. Small round domes are added near the camera.
 good: No grain. Soft, round tops from above, and little work while nothing moves.

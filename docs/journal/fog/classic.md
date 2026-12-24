@@ -2,6 +2,7 @@
 id: classic
 name: Old clouds
 where: On the live site now
+date: 2026-12-23
 status: keep
 how: Walks along each line of sight in even steps and adds up the cloud it meets. Small random offsets hide the gaps between steps, and several frames are averaged when nothing moves.
 good: Lumpy, textured undersides when you look up. The detail drifts with the wind simulation.

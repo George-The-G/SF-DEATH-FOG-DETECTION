@@ -2,6 +2,7 @@
 id: trial100
 name: More shapes
 where: Only in the playground, on two neighborhoods
+date: 2026-12-23
 status: open
 how: The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. Tried on two neighborhoods.
 good: Roofs follow the laser points a little closer.

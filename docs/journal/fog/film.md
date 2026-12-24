@@ -2,6 +2,7 @@
 id: film
 name: Film clouds
 where: Only in the playground
+date: 2026-12-23
 status: waiting
 how: The way big games draw clouds. The measured cloud gets round bulges above and below and frayed edges from finer noise. From each sample a few more are taken toward the sun, so every bulge gets a lit and a dark side. Each frame takes few samples, and the last frames are averaged while following the wind.
 good: The most detail from every side, also when you look up. It moves on every frame.
