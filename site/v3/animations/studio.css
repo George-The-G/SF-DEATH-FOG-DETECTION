@@ -101,13 +101,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 
 #err{position:fixed;top:74px;left:50%;transform:translateX(-50%);max-width:520px;background:#2b151a;border:1px solid var(--bad);color:#ffd7da;border-radius:var(--r);padding:12px 16px;z-index:50;display:none}
 #err.show{display:block}
+#missBanner{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:rgba(43,21,26,.92);border:1px solid var(--bad);color:#ffd7da;border-radius:99px;padding:6px 14px;font:600 12px/1 var(--font);z-index:25;display:none;white-space:nowrap}
+#missBanner.show{display:block}
+.drawer.hide{display:none}
 #camrow{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
 @media (max-width:1100px){
   .drawer{width:260px}
   #right{width:265px}
   .hdr .sub{display:none}
 }
-@media (max-width:860px){
+@media (max-width:960px){
   #left,#right{top:62px;bottom:70px;width:calc(100vw - 20px);max-width:340px}
-  .drawer.hide{display:none}
 }

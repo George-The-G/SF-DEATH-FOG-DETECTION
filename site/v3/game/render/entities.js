@@ -463,8 +463,24 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
         for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
       }
     },
-    /** Read-only snapshot of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
-    inspect: (id) => { const mem = memory.get(id); return mem ? { world: mem.joints, rig: mem.rig.j, boardAt: mem.boardAt } : null; },
+    /** Read-only copy of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
+    inspect: (id) => {
+      const mem = memory.get(id);
+      return mem ? {
+        world: mem.joints.slice(),
+        rig: mem.rig.j.slice(),
+        boardAt: mem.boardAt.clone(),
+        bailing: mem.state === STATE.BAIL || !!mem.fall,
+        onFoot: !!(mem.rig.walk && mem.rig.walk.active),
+      } : null;
+    },
+    /** Reset cached rigs, skid marks, and pooled smoke/spark particles (used by the animations playground). */
+    clear() {
+      memory.clear(); tracks.clear(); playing.clear();
+      skidUsed = skidNew = skidNext = 0; skidGeo.setDrawRange(0, 0);
+      for (const o of pool) o.t = o.life;
+      for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; }
+    },
     dispose() {
       scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
     },

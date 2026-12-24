@@ -1,12 +1,39 @@
 /** Animations Playground catalog: pure JS (no DOM, no three.js) so Node tests verify 100% coverage of POSES, FRAMES, TRACKS, MOVES, HOLDS, SHAPES, and TRICKS.
     Maps every existing animation and every move we reasonably expect skaters to do in Death Fog onto runnable clips driven by the real rig.js / frames.js / moves.js / walk.js. */
-import { POSES } from '../game/render/rig.js';
+import { POSES, J } from '../game/render/rig.js';
 import { FRAMES, TRACKS } from '../game/render/frames.js';
 import { SHAPES, MOVES, HOLDS } from '../game/render/moves.js';
+import { strain, waist } from '../game/render/human.js';
 import { TRICKS, T } from '../game/sim/tricks.js';
 import { STATE } from '../game/core/const.js';
 
+const DEG = 180 / Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const wrapDeg = (d) => ((d + 180) % 360 + 360) % 360 - 180;
+const sub3 = (j, a, b) => [j[b * 3] - j[a * 3], j[b * 3 + 1] - j[a * 3 + 1], j[b * 3 + 2] - j[a * 3 + 2]];
+const ang3 = (u, v) => Math.acos(clamp((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1), -1, 1)) * DEG;
+
+/** Compute display metrics from a 17-joint pose array in the board frame (or world frame for strain during bails).
+    Matches rig.js convention: zs = -stance, and fakie swaps front/back limbs relative to travel direction. */
+export function computeMetrics(j, stance = 1, fakie = false, strainJoints = j) {
+  const nIdx = fakie ? [J.HIPT, J.KNEET, J.ANKT, J.TOET] : [J.HIPN, J.KNEEN, J.ANKN, J.TOEN];
+  const tIdx = fakie ? [J.HIPN, J.KNEEN, J.ANKN, J.TOEN] : [J.HIPT, J.KNEET, J.ANKT, J.TOET];
+  const fKnee = 180 - ang3(sub3(j, nIdx[1], nIdx[0]), sub3(j, nIdx[1], nIdx[2]));
+  const bKnee = 180 - ang3(sub3(j, tIdx[1], tIdx[0]), sub3(j, tIdx[1], tIdx[2]));
+  const lean = ang3(sub3(j, J.HIPS, J.CHEST), [0, 1, 0]);
+  const rawFoot = (a, t) => {
+    const yaw = Math.atan2(j[t * 3 + 2] - j[a * 3 + 2], j[t * 3] - j[a * 3]) * DEG * -stance;
+    return fakie ? wrapDeg(180 - yaw) : yaw;
+  };
+  return {
+    hipY: j[J.HIPS * 3 + 1],
+    fKnee, bKnee, lean,
+    waist: waist(j),
+    fFoot: rawFoot(nIdx[2], nIdx[3]),
+    bFoot: rawFoot(tIdx[2], tIdx[3]),
+    strain: strain(strainJoints, stance),
+  };
+}
 const base = (o = {}) => ({
   id: 1, x: 0, y: 0, z: 0, h: 0, yaw: 0, vx: 9, vz: 0, speed: 9, air: 0,
   lean: 0, pitch: 0, state: STATE.RIDE, trick: 0, flip: 0, grab: 0,
@@ -19,7 +46,9 @@ const base = (o = {}) => ({
 const applyOpts = (p, o) => {
   p.stance = o.stance ?? 1;
   p.fakie = !!o.fakie;
-  if (o.pitch != null) p.pitch = o.pitch;
+  // o.grade > 0 slopes downhill toward +x (groundAt(x) = -x * grade), so pitch is negative radians.
+  if (o.grade != null) p.pitch = -Math.atan(o.grade);
+  else if (o.pitch != null) p.pitch = o.pitch;
   if (o.rise != null) p.rise = o.rise;
   return p;
 };
@@ -154,10 +183,10 @@ export const CLIPS = [
     notes: 'Long toeside squat slide grabbing the heel rail with the leading hand.',
     sample: (t, o) => { const s = slideOf('toe', o) * 1.05; return { p: applyOpts(base({ state: STATE.SLIDE, slide: s, yaw: s, style: 1, sit: 1, holdT: 95, speed: 13 }), o), name: 'slide' }; } },
   { id: 'heelGlove', label: 'Heelside glove-down (Coleman)', group: 'Slides', ref: 'glove', duration: 3.0, loop: true,
-    notes: 'AUDIT: hits legT across = 8.4° over LIMIT in both classic and frames. Inside hand plants on the road.',
+    notes: 'AUDIT: hits legT across +8.4° raw (slide 0.9, sh 0) / +11.2° raw (+11.7° with shownSlide) at slide 1.15. Inside hand plants on road.',
     sample: (t, o) => { const s = slideOf('heel', o) * 1.15; return { p: applyOpts(base({ state: STATE.SLIDE, slide: s, yaw: s, style: 2, sit: 2, holdT: 90, speed: 13 }), o), name: 'slide' }; } },
   { id: 'toeGlove', label: 'Toeside glove-down', group: 'Slides', ref: 'glove', duration: 3.0, loop: true,
-    notes: 'AUDIT: IK reach lifts hipY from 0.46 m authored to 0.544 m; torso lean hits 83.9°.',
+    notes: 'AUDIT: IK lifts hipY from 0.46 m authored to 0.544 m (slide 0.9) / 0.539 m (slide 1.15), lean ~83°, waist hits -50.0° limit.',
     sample: (t, o) => { const s = slideOf('toe', o) * 1.15; return { p: applyOpts(base({ state: STATE.SLIDE, slide: s, yaw: s, style: 2, sit: 2, holdT: 90, speed: 13 }), o), name: 'slide' }; } },
   { id: 'slideSweep', label: 'Stand -> squat -> glove sweep', group: 'Slides', ref: 'glove', duration: 5.0, loop: true,
     notes: 'Sweeps s.sit 0 -> 1 -> 2 -> 0 to test smooth transitions through beta heelHalf/heelDrop frames.',

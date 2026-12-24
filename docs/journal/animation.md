@@ -25,8 +25,8 @@ The physics (`sim/rider.js`, `sim/tricks.js`) decides everything. The body (`ren
 6. **Instanced rendering & LOD (`entities.js`).** Near skaters (`<= 45 m`, up to 96) draw articulated box limbs, board deck/grip/tails/4 wheels, hat, hoodie, pants, shadow, skid marks and wheel smoke/sparks. Far skaters (`> 45 m`, up to 320) use 11 boxes in one draw call, always running `classic` poses, updated every 2nd/3rd/6th frame. Secondary motion outside `rig.js`: board flip rotation (`FLIPS`), camera rush/FOV/orbit (`camera.js`), Waymo spinning lidar (`entities.js`), skid marks and charge sparks.
 
 ## Empirical findings & bugs spotted (2026-12-23 audit)
-- **`heelGlove` exceeds `LIMIT.legAcross` by `8.4°`** in both `classic` and `frames` (over the `6°` held-pose guideline in `ANIMATION.md`).
-- **`toeGlove` IK lift:** authored `hipY = 0.46 m`, actual solved `hipY = 0.544 m` (pulled up by `reach()` clamping) with torso lean **`83.9°`**.
+- **`heelGlove` exceeds `LIMIT.legAcross`:** `+8.4°` raw at `slide = 0.9, sh = 0` (`{}` with `sh: undefined`), and `+11.2°` raw / **`+11.7°`** through `entities.js` (`shownSlide`) at the playground clip's `slide = 1.15` — both over the `6°` held-pose guideline in `ANIMATION.md`.
+- **`toeGlove` IK lift & waist limit:** authored `hipY = 0.46 m`, actual solved `hipY = 0.544 m` (`slide = -0.9`, lean `83.8°`, waist `-32.1°`) / `0.539 m` (`slide = -1.15`, lean `83.7°` raw / `82.7°` with `shownSlide`, and **waist pegs `-50.0°` against `LIMIT.waist`**).
 - **`toeStand` waist twist:** `-43.4°`, only `6.6°` shy of `LIMIT.waist = 50°`.
 - **`ollie` drag asymmetry gap:** even with `frames.js`, `drag` bends knees nearly symmetrically (`77.8°` front / `81.2°` back) vs footage `S17 f988` (`121.0°` front / `28.4°` back).
 - **`ride` default knee flex is quite deep:** `67.7° / 63.9°` because `hipY = 0.91 m` puts only `0.72 m` between hip and ankle over `0.88 m` of leg (`BONE.thigh + BONE.shin`).
@@ -61,7 +61,7 @@ The physics (`sim/rider.js`, `sim/tricks.js`) decides everything. The body (`ren
 | | Speed wobble | Partial (`wobble` sway) | Add tense micro-crouch & ankle/knee tremor distinct from calm carve |
 | **Braking & stopping** | Air brake (T-pose) | Live (`brakeT`) | Good readability; consider speed-scaled torso angle |
 | | **Foot brake** (dragging back sole) | **Missing** | Essential SF downhill move! Needs pose, contact sparks/smoke, sim trigger |
-| | Hard shutdown slide | Live (`heelGlove`/`toeGlove`) | Fix `heelGlove` `8.4°` `legT across` strain; tune `toeGlove` IK lift |
+| | Hard shutdown slide | Live (`heelGlove`/`toeGlove`) | Fix audited `heelGlove` `legT across` (`+8.4°` at `0.9` / `+11.7°` at `1.15`) & `toeGlove` IK lift / `-50°` waist clamp |
 | | Step-off / run-out bail | Partial (`walk.js` step-off) | Needs high-speed **run-out** stumble before transitioning to `jog` |
 | **Slides & drifts** | Stand-up heelside / toeside | Live, Beta (`Tip` entry) | Test deeper `toeStand` forward hinge (`45–65°`) + wide-wing fast variant (`S06`/`S15`) |
 | | Squat heelside / toeside | Live, Beta (`Half` transition) | Check back-knee tuck readability from rear chase cam |

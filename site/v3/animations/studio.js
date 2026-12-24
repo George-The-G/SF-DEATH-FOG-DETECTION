@@ -1,14 +1,17 @@
 /** Death Fog Animations Playground: real rig.js / frames.js / moves.js / walk.js / human.js / ragdoll.js / entities.js side-by-side studio.
-    Compares Classic (27 poses, live) vs Key-Frame (84 poses, 21 tracks, beta) with identical physics inputs, live strain(), CoM plumb line, ghost trails,
-    reference strips, expected-move gap checklist, and journal notes from play/notes.json. */
+    Compares Classic (27 poses, live) vs Key-Frame (84 poses, 21 tracks, beta) using entities.inspect(id) for exact bone-to-mesh alignment,
+    true stretched slope math (drawY / drawnPitch), deterministic seek/frame-step, independent diagnostic overlays, reference strips,
+    expected-move coverage checklist, and journal notes from play/notes.json. */
 import * as THREE from 'three';
 import { J, JOINTS } from '../game/render/rig.js';
-import { strain, waist, LIMIT } from '../game/render/human.js';
+import { LIMIT } from '../game/render/human.js';
 import { createEntities } from '../game/render/entities.js';
+import { drawY, drawnPitch } from '../game/render/models.js';
+import { SKATER_SCALE } from '../game/render/scale.js';
 import { STATE } from '../game/core/const.js';
-import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST } from './catalog.js';
+import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST, computeMetrics } from './catalog.js';
 
-const DT = 1 / 60, DEG = 180 / Math.PI, GAP = 2.6;
+const DT = 1 / 60, DEG = 180 / Math.PI, GAP = 2.6, MAX_SEEK_S = 24;
 const BONES = [
   [J.HIPS, J.HIPN, 'n'], [J.HIPS, J.HIPT, 't'], [J.HIPS, J.CHEST, 'c'], [J.CHEST, J.HEAD, 'c'],
   [J.CHEST, J.SHN, 'n'], [J.CHEST, J.SHT, 't'],
@@ -29,6 +32,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const errBox = $('err');
 const showErr = (msg) => { errBox.textContent = msg; errBox.classList.add('show'); };
+const missBanner = el('div', { id: 'missBanner', role: 'status' });
+document.body.append(missBanner);
 
 // ------------------------------------------------------------------ state
 const state = {
@@ -36,7 +41,7 @@ const state = {
   tab: 'moves',        // moves | clips | poses | journal
   moveFilter: 'all',   // all | missing | partial | beta | live
   clipId: 'ollie',
-  selectedMove: null,
+  selectedMoveId: null,
   selectedPose: null,
   t: 0,
   playing: true,
@@ -44,11 +49,11 @@ const state = {
   speed: 1,
   stance: 1,
   fakie: false,
-  hold: 'arm',
-  grade: 0,            // slope grade -0.18..0.18
+  grade: 0,            // slope grade -0.18..0.18 (+ = downhill toward +x)
   rise: 0,             // bus step rise m
   sandbox: false,
-  ovLow: 0, ovSlide: 0, ovSit: 0, ovLean: 0, ovKickF: 0.6, ovBrake: 0, ovWobble: 0,
+  ovLow: 0, ovSh: 0, ovSlide: 0, ovSit: 0, ovLean: 0, ovKick: 0, ovKickF: 0.6,
+  ovAir: 0, ovBrake: 0, ovWobble: 0, ovDab: 0, ovCreep: 0, ovHung: false,
   showSkel: true,
   showCom: true,
   showFeet: true,
@@ -56,6 +61,12 @@ const state = {
   showBoard: true,
   notes: null,
 };
+
+// Dynamic pose count on tab button (no hardcoded number)
+const posesTabBtn = document.querySelector('#ltabs button[data-t="poses"]');
+if (posesTabBtn) posesTabBtn.textContent = `Poses (${POSE_LIBRARY.length})`;
+// Collapse side drawers on narrow screens so they don't overlap the viewport
+if (innerWidth <= 960) { $('left').classList.add('hide'); $('right').classList.add('hide'); }
 
 // ------------------------------------------------------------------ scene
 const canvas = $('gl');
@@ -72,25 +83,25 @@ const keyL = new THREE.DirectionalLight(0xffffff, 1.5); keyL.position.set(6, 12,
 const rimL = new THREE.DirectionalLight(0x88d8ff, 0.75); rimL.position.set(-7, 6, -9); scene.add(rimL);
 
 const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2),
   new THREE.MeshStandardMaterial({ color: 0x1d2532, roughness: 0.92, metalness: 0.05 }),
 );
 scene.add(floor);
-const grid = new THREE.GridHelper(40, 40, 0x3b4d66, 0x263142);
+const grid = new THREE.GridHelper(60, 60, 0x3b4d66, 0x263142);
 grid.position.y = 0.004;
 scene.add(grid);
 
-// Deck support rectangles (boardAt already includes SKATER_SCALE, pitch, roll, yaw & flip turns)
-const deckGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.03, 0.28));
-const mkDeckBox = (col) => { const l = new THREE.LineSegments(deckGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.6 })); l.position.y = 0.02; scene.add(l); return l; };
+// Deck support wireframe matching rendered deck dimensions in entities.js (total length 0.89, width 0.23)
+const deckGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.89, 0.03, 0.23));
+const mkDeckBox = (col) => { const l = new THREE.LineSegments(deckGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.65 })); l.matrixAutoUpdate = false; scene.add(l); return l; };
 const deckA = mkDeckBox(0xff9d4d), deckB = mkDeckBox(0x5ef2ff);
 
-const groundAt = (x) => -x * state.grade;
+const groundAt = (x) => -x * state.grade; // true metres; +grade slopes downhill toward +x
 const entA = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: false });
 const entB = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: true });
 scene.add(entA.group, entB.group);
 
-// Diagnostic overlays (skeleton, CoM plumb line, foot yaw rays, ghost trails)
+// Diagnostic overlays: skeleton/trails separated from independent CoM plumb line & foot rays
 function makeOverlay(colMain, isGhost = false) {
   const bonePos = new Float32Array(BONES.length * 6), boneCol = new Float32Array(BONES.length * 6);
   const boneGeo = new THREE.BufferGeometry();
@@ -103,30 +114,36 @@ function makeOverlay(colMain, isGhost = false) {
   const jMesh = new THREE.InstancedMesh(jGeo, new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, opacity: isGhost ? 0.5 : 0.95 }), JOINTS);
   jMesh.renderOrder = isGhost ? 9 : 11;
 
-  const comPos = new Float32Array(6);
-  const comGeo = new THREE.BufferGeometry(); comGeo.setAttribute('position', new THREE.BufferAttribute(comPos, 3));
-  const comLine = new THREE.Line(comGeo, new THREE.LineBasicMaterial({ color: 0xf5c542, depthTest: false, transparent: true, opacity: 0.9 }));
-  comLine.renderOrder = 12;
-  const comDot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf5c542, depthTest: false }));
-  comDot.renderOrder = 12;
+  const skelGrp = new THREE.Group();
+  skelGrp.add(lines, jMesh);
 
-  const footPos = new Float32Array(12);
-  const footGeo = new THREE.BufferGeometry(); footGeo.setAttribute('position', new THREE.BufferAttribute(footPos, 3));
-  const footLines = new THREE.LineSegments(footGeo, new THREE.LineBasicMaterial({ color: colMain, depthTest: false }));
-  footLines.renderOrder = 12;
-
-  const trail = Array.from({ length: 4 }, () => {
+  const trail = isGhost ? [] : Array.from({ length: 4 }, () => {
     const p = new Float32Array(BONES.length * 6), g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: colMain, transparent: true, opacity: 0.16, depthTest: false }));
     l.renderOrder = 5;
-    scene.add(l);
+    skelGrp.add(l); // inside skelGrp so trails never leak across modes or past Skeleton toggle
     return { p, g, l };
   });
 
-  const grp = new THREE.Group(); grp.add(lines, jMesh, comLine, comDot, footLines);
+  const grp = new THREE.Group(); grp.add(skelGrp);
+  let comLine = null, comDot = null, comPos = null, comGeo = null, footLines = null, footPos = null, footGeo = null;
+  if (!isGhost) {
+    comPos = new Float32Array(6);
+    comGeo = new THREE.BufferGeometry(); comGeo.setAttribute('position', new THREE.BufferAttribute(comPos, 3));
+    comLine = new THREE.Line(comGeo, new THREE.LineBasicMaterial({ color: 0xf5c542, depthTest: false, transparent: true, opacity: 0.9 }));
+    comLine.renderOrder = 12;
+    comDot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf5c542, depthTest: false }));
+    comDot.renderOrder = 12;
+
+    footPos = new Float32Array(12);
+    footGeo = new THREE.BufferGeometry(); footGeo.setAttribute('position', new THREE.BufferAttribute(footPos, 3));
+    footLines = new THREE.LineSegments(footGeo, new THREE.LineBasicMaterial({ color: colMain, depthTest: false }));
+    footLines.renderOrder = 12;
+    grp.add(comLine, comDot, footLines);
+  }
   scene.add(grp);
-  return { grp, bonePos, boneCol, boneGeo, jMesh, comPos, comGeo, comLine, comDot, footPos, footGeo, footLines, trail, trailTick: 0 };
+  return { grp, skelGrp, bonePos, boneCol, boneGeo, jMesh, comPos, comGeo, comLine, comDot, footPos, footGeo, footLines, trail, trailTick: 0 };
 }
 const ovA = makeOverlay(0xff9d4d), ovB = makeOverlay(0x5ef2ff);
 const ghostA = makeOverlay(0xff9d4d, true);
@@ -142,40 +159,91 @@ canvas.addEventListener('pointermove', (e) => {
 });
 canvas.addEventListener('pointerup', () => { drag = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); camDist = Math.max(1.4, Math.min(14, camDist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
-
 function applyCamView(v) { camYaw = v.yaw; camPitch = v.pitch; camDist = v.dist; camTy = v.ty; }
 
-// ------------------------------------------------------------------ reset helper
-let walkDist = 0, runSeq = 0;
+// ------------------------------------------------------------------ simulation helpers
+const cRed = new THREE.Color(0xff424f), cCyan = new THREE.Color(0x5ef2ff), cOrg = new THREE.Color(0xff9d4d), cGold = new THREE.Color(0xf5c542);
+const mTmp = new THREE.Matrix4(), vProj = new THREE.Vector3();
+let walkDist = 0;
+
+function clearTrails() {
+  for (const ov of [ovA, ovB, ghostA]) {
+    ov.trailTick = 0;
+    for (const tr of ov.trail) { tr.p.fill(0); tr.g.attributes.position.needsUpdate = true; }
+  }
+}
 
 function resetRigs() {
-  walkDist = 0; runSeq++;
-  for (const ov of [ovA, ovB, ghostA]) for (const tr of ov.trail) { tr.p.fill(0); tr.g.attributes.position.needsUpdate = true; }
+  entA.clear(); entB.clear();
+  walkDist = 0;
+  clearTrails();
 }
 
-// ------------------------------------------------------------------ helpers
-const D = 180 / Math.PI;
-const sub = (j, a, b) => [j[b * 3] - j[a * 3], j[b * 3 + 1] - j[a * 3 + 1], j[b * 3 + 2] - j[a * 3 + 2]];
-const ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1)))) * D;
-function metrics(j, stance) {
-  const fKnee = 180 - ang(sub(j, J.KNEEN, J.HIPN), sub(j, J.KNEEN, J.ANKN));
-  const bKnee = 180 - ang(sub(j, J.KNEET, J.HIPT), sub(j, J.KNEET, J.ANKT));
-  const lean = ang(sub(j, J.HIPS, J.CHEST), [0, 1, 0]);
-  const fFoot = Math.atan2(j[J.TOEN * 3 + 2] - j[J.ANKN * 3 + 2], j[J.TOEN * 3] - j[J.ANKN * 3]) * D * stance;
-  const bFoot = Math.atan2(j[J.TOET * 3 + 2] - j[J.ANKT * 3 + 2], j[J.TOET * 3] - j[J.ANKT * 3]) * D * stance;
-  return {
-    hipY: j[J.HIPS * 3 + 1],
-    fKnee, bKnee, lean,
-    waist: waist(j),
-    fFoot, bFoot,
-    strain: strain(j, stance),
-  };
+function sampleAt(t) {
+  if (state.sandbox) {
+    const slide = state.ovSlide, isSlide = Math.abs(slide) > 0.08;
+    const isAir = state.ovAir > 0.02, isPush = !isAir && !isSlide && state.ovKick > 0.01;
+    const tuck = !isAir && !isSlide && !isPush ? Math.max(0, (state.ovLow - 0.6) / 0.35) : 0;
+    const p = {
+      id: 1, x: 0, y: 0, z: 0, h: 0, yaw: slide, vx: 11, vz: 0, speed: 11, air: state.ovAir,
+      lean: state.ovLean, pitch: -Math.atan(state.grade),
+      state: isAir ? STATE.AIR : isSlide ? STATE.SLIDE : STATE.RIDE,
+      trick: 0, flip: 0, grab: 0, kick: isPush ? state.ovKick : 0, kickF: state.ovKickF,
+      tuck, crouch: 0, slide, slideV: 0, sh: state.ovSh, shV: 0, brace: 1,
+      low: state.ovLow, stance: state.stance, fakie: state.fakie,
+      sit: isSlide ? state.ovSit : undefined, style: isSlide ? Math.round(state.ovSit) : undefined,
+      holdT: 90, airbrake: state.ovBrake, wobble: state.ovWobble,
+      dab: state.ovDab, creep: state.ovCreep, hung: state.ovHung, popped: isAir, vAir: 0, gvy: 0,
+    };
+    const name = isAir ? 'air' : isSlide ? 'slide' : isPush ? 'push' : tuck > 0.5 ? 'tuck' : 'ride';
+    return { p, name, walkSpeed: 0 };
+  }
+  const clip = CLIP_BY_ID[state.clipId] || CLIPS[0];
+  return clip.sample(t, { stance: state.stance, fakie: state.fakie, grade: state.grade, rise: state.rise });
 }
 
-const cRed = new THREE.Color(0xff424f), cCyan = new THREE.Color(0x5ef2ff), cOrg = new THREE.Color(0xff9d4d), cGold = new THREE.Color(0xf5c542);
-const mTmp = new THREE.Matrix4();
-/** Draw diagnostic skeleton, CoM plumb line, foot yaw rays, and onion-skin trail straight from entities.js's exact world-space joints. */
-function drawOverlay(ov, w, groundY, badSet, isGhost) {
+/** Step both real entities forward by `dt` at clip time `t`. Returns { smp, focusX, focusY }. */
+function advanceEntities(t, dt) {
+  const smp = sampleAt(t), p = smp.p;
+  if (smp.walkSpeed) walkDist += smp.walkSpeed * dt;
+  const offZ = state.cmp === 'both' ? GAP * 0.5 : 0;
+  const focusX = p.move ? walkDist : 0, focusY = groundAt(focusX);
+  const pA = { ...p, x: focusX, z: -offZ, y: focusY, id: 1, deck: 0xffe0b8, color: 0xff8232 };
+  const pB = { ...p, x: focusX, z: offZ, y: focusY, id: 2, deck: 0xdff8ff, color: 0x35c7b8 };
+  entA.begin(); entB.begin();
+  entA.skater(pA);
+  entB.skater(pB);
+  entA.end(dt); entB.end(dt);
+  return { smp, p, focusX, focusY, offZ };
+}
+
+/** Deterministic seek from t=0 in fixed DT ticks so springs, clocks, walk, and ragdoll bail match any scrubbed/stepped timestamp. */
+function seekTo(targetT) {
+  const tClamped = Math.max(0, Math.min(MAX_SEEK_S, targetT));
+  resetRigs();
+  const n = Math.max(1, Math.round(tClamped / DT));
+  let res;
+  for (let i = 0; i < n; i++) {
+    const ti = (i + 1 === n) ? tClamped : (i + 1) * DT;
+    res = advanceEntities(ti, DT);
+  }
+  return res;
+}
+
+function badJointsFromStrain(st) {
+  const s = new Set();
+  for (const k of Object.keys(st)) {
+    if (k.startsWith('armN')) { s.add(J.SHN); s.add(J.ELBN); s.add(J.HANDN); }
+    if (k.startsWith('armT')) { s.add(J.SHT); s.add(J.ELBT); s.add(J.HANDT); }
+    if (k.startsWith('legN')) { s.add(J.HIPN); s.add(J.KNEEN); s.add(J.ANKN); }
+    if (k.startsWith('legT')) { s.add(J.HIPT); s.add(J.KNEET); s.add(J.ANKT); }
+    if (k === 'waist') { s.add(J.HIPS); s.add(J.CHEST); }
+  }
+  return s;
+}
+
+/** Draw diagnostic skeleton, pelvis/chest plumb line, slope-aligned foot rays, and onion-skin trail from entities.js's exact world joints. */
+function drawOverlay(ov, w, badSet, isGhost, pushTrail) {
   for (let i = 0; i < JOINTS; i++) {
     mTmp.makeTranslation(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
     ov.jMesh.setMatrixAt(i, mTmp);
@@ -196,73 +264,50 @@ function drawOverlay(ov, w, groundY, badSet, isGhost) {
   ov.boneGeo.attributes.position.needsUpdate = true;
   ov.boneGeo.attributes.color.needsUpdate = true;
 
-  // CoM plumb line (pelvis/torso midpoint weighted 60/40)
-  const cx = w[J.HIPS * 3] * 0.6 + w[J.CHEST * 3] * 0.4;
-  const cy = w[J.HIPS * 3 + 1] * 0.6 + w[J.CHEST * 3 + 1] * 0.4;
-  const cz = w[J.HIPS * 3 + 2] * 0.6 + w[J.CHEST * 3 + 2] * 0.4;
-  ov.comPos[0] = cx; ov.comPos[1] = cy; ov.comPos[2] = cz;
-  ov.comPos[3] = cx; ov.comPos[4] = groundY + 0.02; ov.comPos[5] = cz;
-  ov.comGeo.attributes.position.needsUpdate = true;
-  ov.comDot.position.set(cx, groundY + 0.025, cz);
+  if (!isGhost) {
+    // Pelvis/chest midpoint plumb line (approximate; excludes head and limbs)
+    const cx = w[J.HIPS * 3] * 0.6 + w[J.CHEST * 3] * 0.4;
+    const cy = w[J.HIPS * 3 + 1] * 0.6 + w[J.CHEST * 3 + 1] * 0.4;
+    const cz = w[J.HIPS * 3 + 2] * 0.6 + w[J.CHEST * 3 + 2] * 0.4;
+    const gY = drawY(groundAt(cx));
+    ov.comPos[0] = cx; ov.comPos[1] = cy; ov.comPos[2] = cz;
+    ov.comPos[3] = cx; ov.comPos[4] = gY + 0.02; ov.comPos[5] = cz;
+    ov.comGeo.attributes.position.needsUpdate = true;
+    ov.comDot.position.set(cx, gY + 0.025, cz);
 
-  // Foot angle rays
-  for (let s = 0; s < 2; s++) {
-    const a = s ? J.ANKT : J.ANKN, toe = s ? J.TOET : J.TOEN, o = s * 6;
-    const ax = w[a * 3], ay = Math.max(groundY + 0.04, w[a * 3 + 1] - 0.05), az = w[a * 3 + 2];
-    const dx = w[toe * 3] - ax, dz = w[toe * 3 + 2] - az, l = Math.hypot(dx, dz) || 1;
-    ov.footPos[o] = ax; ov.footPos[o + 1] = ay; ov.footPos[o + 2] = az;
-    ov.footPos[o + 3] = ax + (dx / l) * 0.55; ov.footPos[o + 4] = ay; ov.footPos[o + 5] = az + (dz / l) * 0.55;
-  }
-  ov.footGeo.attributes.position.needsUpdate = true;
-
-  // Onion-skin trail (shift every 4 ticks while playing)
-  ov.trailTick++;
-  if (state.playing && ov.trailTick % 5 === 0) {
-    for (let k = ov.trail.length - 1; k > 0; k--) {
-      ov.trail[k].p.set(ov.trail[k - 1].p);
-      ov.trail[k].g.attributes.position.needsUpdate = true;
+    // Foot angle rays aligned to the stretched slope surface
+    for (let s = 0; s < 2; s++) {
+      const a = s ? J.ANKT : J.ANKN, toe = s ? J.TOET : J.TOEN, o = s * 6;
+      const ax = w[a * 3], az = w[a * 3 + 2], ay = Math.max(drawY(groundAt(ax)) + 0.04, w[a * 3 + 1] - 0.05);
+      const dx = w[toe * 3] - ax, dz = w[toe * 3 + 2] - az, l = Math.hypot(dx, dz) || 1;
+      const tx = ax + (dx / l) * 0.55, tz = az + (dz / l) * 0.55;
+      const ty = ay + (drawY(groundAt(tx)) - drawY(groundAt(ax)));
+      ov.footPos[o] = ax; ov.footPos[o + 1] = ay; ov.footPos[o + 2] = az;
+      ov.footPos[o + 3] = tx; ov.footPos[o + 4] = ty; ov.footPos[o + 5] = tz;
     }
-    ov.trail[0].p.set(ov.bonePos);
-    ov.trail[0].g.attributes.position.needsUpdate = true;
-  }
-  for (const tr of ov.trail) tr.l.visible = state.showTrail && !isGhost;
-  ov.comLine.visible = ov.comDot.visible = state.showCom && !isGhost;
-  ov.footLines.visible = state.showFeet && !isGhost;
-  ov.grp.visible = isGhost ? state.cmp === 'overlay' : state.showSkel;
-}
+    ov.footGeo.attributes.position.needsUpdate = true;
 
-function badJointsFromStrain(st) {
-  const s = new Set();
-  for (const k of Object.keys(st)) {
-    if (k.startsWith('armN')) { s.add(J.SHN); s.add(J.ELBN); s.add(J.HANDN); }
-    if (k.startsWith('armT')) { s.add(J.SHT); s.add(J.ELBT); s.add(J.HANDT); }
-    if (k.startsWith('legN')) { s.add(J.HIPN); s.add(J.KNEEN); s.add(J.ANKN); }
-    if (k.startsWith('legT')) { s.add(J.HIPT); s.add(J.KNEET); s.add(J.ANKT); }
-    if (k === 'waist') { s.add(J.HIPS); s.add(J.CHEST); }
+    if (pushTrail) {
+      ov.trailTick++;
+      if (ov.trailTick % 5 === 0) {
+        for (let k = ov.trail.length - 1; k > 0; k--) {
+          ov.trail[k].p.set(ov.trail[k - 1].p);
+          ov.trail[k].g.attributes.position.needsUpdate = true;
+        }
+        ov.trail[0].p.set(ov.bonePos);
+        ov.trail[0].g.attributes.position.needsUpdate = true;
+      }
+    }
+    for (const tr of ov.trail) tr.l.visible = state.showTrail;
+    ov.comLine.visible = ov.comDot.visible = state.showCom;
+    ov.footLines.visible = state.showFeet;
   }
-  return s;
-}
-
-// ------------------------------------------------------------------ sample current clip or sandbox
-function currentSample(t) {
-  if (state.sandbox) {
-    const slide = state.ovSlide, isSlide = Math.abs(slide) > 0.08;
-    const p = {
-      id: 1, x: 0, y: 0, z: 0, h: 0, yaw: slide, vx: 11, vz: 0, speed: 11, air: 0,
-      lean: state.ovLean, pitch: state.grade, state: isSlide ? STATE.SLIDE : STATE.RIDE,
-      trick: 0, flip: 0, grab: 0, kick: state.ovKickF > 0 && state.ovLow < -0.5 ? (t * 0.7) % 1 : 0,
-      kickF: state.ovKickF, tuck: Math.max(0, (state.ovLow - 0.6) / 0.35), crouch: 0,
-      slide, slideV: 0, sh: 0, shV: 0, brace: 1, low: state.ovLow, stance: state.stance, fakie: state.fakie,
-      sit: isSlide ? state.ovSit : undefined, style: isSlide ? Math.round(state.ovSit) : undefined,
-      holdT: 90, airbrake: state.ovBrake, wobble: state.ovWobble,
-    };
-    return { p, name: isSlide ? 'slide' : p.tuck > 0.5 ? 'tuck' : 'ride' };
-  }
-  const clip = CLIP_BY_ID[state.clipId] || CLIPS[0];
-  return clip.sample(t, { stance: state.stance, fakie: state.fakie, pitch: state.grade, rise: state.rise });
 }
 
 // ------------------------------------------------------------------ UI rendering
+const selectedMoveObj = () => EXPECTED_MOVES.find((m) => m.id === state.selectedMoveId) || null;
+const currentDur = () => state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
+
 function renderLeft() {
   const b = $('lbody'); b.innerHTML = '';
   if (state.tab === 'moves') {
@@ -277,12 +322,13 @@ function renderLeft() {
     for (const m of EXPECTED_MOVES) {
       if (state.moveFilter !== 'all' && m.status !== state.moveFilter) continue;
       if (m.category !== lastCat) { lastCat = m.category; b.append(el('div', { className: 'grp', textContent: m.category })); }
-      const item = el('button', { className: `item ${m.status === 'missing' ? 'missing' : ''} ${state.selectedMove?.id === m.id || (m.clipId && m.clipId === state.clipId && !state.selectedMove) ? 'on' : ''}` },
+      const isOn = state.selectedMoveId ? state.selectedMoveId === m.id : (m.clipId && m.clipId === state.clipId && !state.selectedPose);
+      const item = el('button', { className: `item ${m.status === 'missing' ? 'missing' : ''} ${isOn ? 'on' : ''}` },
         el('span', { className: 'nm', textContent: m.name }),
         el('span', { className: `pill ${m.status}`, textContent: m.status }),
       );
       item.onclick = () => {
-        state.selectedMove = m; state.selectedPose = null; state.sandbox = false;
+        state.selectedMoveId = m.id; state.selectedPose = null; state.sandbox = false;
         if (m.clipId && CLIP_BY_ID[m.clipId]) { state.clipId = m.clipId; state.t = 0; resetRigs(); }
         updateTitle(); renderLeft(); renderRight();
       };
@@ -292,18 +338,18 @@ function renderLeft() {
     let lastG = '';
     for (const c of CLIPS) {
       if (c.group !== lastG) { lastG = c.group; b.append(el('div', { className: 'grp', textContent: c.group })); }
-      const item = el('button', { className: `item ${state.clipId === c.id && !state.sandbox && !state.selectedPose ? 'on' : ''}` },
+      const item = el('button', { className: `item ${state.clipId === c.id && !state.sandbox && !state.selectedMoveId && !state.selectedPose ? 'on' : ''}` },
         el('span', { className: 'nm', textContent: c.label }),
         c.track ? el('span', { className: 'pill beta', textContent: c.track }) : el('span', { className: 'pill poses', textContent: `${c.duration}s` }),
       );
       item.onclick = () => {
-        state.clipId = c.id; state.selectedMove = null; state.selectedPose = null; state.sandbox = false; state.t = 0;
+        state.clipId = c.id; state.selectedMoveId = null; state.selectedPose = null; state.sandbox = false; state.t = 0;
         resetRigs(); updateTitle(); renderLeft(); renderRight();
       };
       b.append(item);
     }
   } else if (state.tab === 'poses') {
-    b.append(el('div', { className: 'card' }, el('p', { style: 'margin:0;color:var(--soft);font-size:12px', textContent: `All ${POSE_LIBRARY.length} riding keyframes (27 POSES in rig.js + 57 FRAMES in frames.js). Click any pose to inspect its raw authored vectors.` })));
+    b.append(el('div', { className: 'card' }, el('p', { style: 'margin:0;color:var(--soft);font-size:12px', textContent: `All ${POSE_LIBRARY.length} riding keyframes (raw authored vectors, board frame). Click any pose to inspect its numbers and jump to a track using it.` })));
     for (const src of ['POSES', 'FRAMES']) {
       b.append(el('div', { className: 'grp', textContent: src === 'POSES' ? 'Base POSES (27 · live & beta)' : 'Extra FRAMES (57 · beta only)' }));
       for (const p of POSE_LIBRARY.filter((x) => x.source === src)) {
@@ -322,7 +368,7 @@ function renderLeft() {
       b.append(el('div', { className: 'card' }, el('p', { textContent: 'Journal notes not loaded (run node tools/play/journal.mjs).' })));
     } else {
       for (const [id, entry] of Object.entries(j)) {
-        const c = el('div', { className: `jcard ${id === 'classic' ? 'classic' : ''}` },
+        b.append(el('div', { className: `jcard ${id === 'classic' ? 'classic' : ''}` },
           el('h4', { textContent: `${entry.name} ` }, el('span', { className: `pill ${entry.status === 'keep' ? 'live' : 'beta'}`, textContent: entry.status })),
           el('p', {}, el('b', { textContent: 'Where: ' }), entry.where),
           el('p', {}, el('b', { textContent: 'How: ' }), entry.how),
@@ -331,8 +377,7 @@ function renderLeft() {
           el('p', {}, el('b', { textContent: 'Score: ' }), entry.score),
           el('p', {}, el('b', { textContent: 'Looks: ' }), entry.looks),
           el('p', {}, el('b', { textContent: 'Decision: ' }), entry.decision),
-        );
-        b.append(c);
+        ));
       }
     }
     const counts = { live: 0, beta: 0, partial: 0, missing: 0 };
@@ -352,25 +397,31 @@ function renderLeft() {
 let metricsEl = null;
 function renderRight() {
   const b = $('rbody'); b.innerHTML = '';
-
-  // Active move / pose note
-  const clip = CLIP_BY_ID[state.clipId];
+  const clip = CLIP_BY_ID[state.clipId], selMove = selectedMoveObj();
   const noteCard = el('div', { className: 'card' });
+
   if (state.selectedPose) {
     const p = state.selectedPose, d = p.data;
+    const matchClip = CLIPS.find((c) => c.track && TRACK_LIST.find((tr) => tr.name === c.track && tr.keys.some((k) => k[1] === p.name)));
     noteCard.append(
-      el('h3', {}, el('span', { textContent: `Pose: ${p.name}` }), el('span', { className: `pill ${p.source === 'POSES' ? 'poses' : 'frames'}`, textContent: p.source })),
+      el('h3', {}, el('span', { textContent: `Raw Pose: ${p.name}` }), el('span', { className: `pill ${p.source === 'POSES' ? 'poses' : 'frames'}`, textContent: p.source })),
+      el('p', { style: 'margin:0 0 6px;color:var(--soft);font-size:11.5px', textContent: 'Authored board-frame vector (does not replace the playing 3D clip).' }),
       el('table', { className: 'kv' },
         ...[['hip', d.hip], ['chest', d.chest], ['turn°', d.turn], ['foot L', d.l], ['foot T', d.t], ['hand L', d.hl], ['hand T', d.ht]].map(([k, v]) =>
           el('tr', {}, el('td', { textContent: k }), el('td', { textContent: v.map((n) => n.toFixed(2)).join(', ') }))),
       ),
-      el('button', { className: 'btn', style: 'margin-top:8px;width:100%', textContent: 'Close pose card', onclick: () => { state.selectedPose = null; renderRight(); } }),
     );
-  } else if (state.selectedMove) {
-    const m = state.selectedMove;
+    if (matchClip) {
+      noteCard.append(el('button', {
+        className: 'btn on', style: 'margin-top:8px;width:100%', textContent: `Jump to clip: ${matchClip.label}`,
+        onclick: () => { state.clipId = matchClip.id; state.selectedPose = null; state.selectedMoveId = null; state.sandbox = false; state.t = 0; resetRigs(); updateTitle(); renderLeft(); renderRight(); },
+      }));
+    }
+    noteCard.append(el('button', { className: 'btn', style: 'margin-top:6px;width:100%', textContent: 'Close pose card', onclick: () => { state.selectedPose = null; renderRight(); } }));
+  } else if (selMove) {
     noteCard.append(
-      el('h3', {}, el('span', { textContent: m.name }), el('span', { className: `pill ${m.status}`, textContent: m.status })),
-      el('p', { style: 'margin:0;color:var(--soft);font-size:12px', textContent: m.notes }),
+      el('h3', {}, el('span', { textContent: selMove.name }), el('span', { className: `pill ${selMove.status}`, textContent: selMove.status })),
+      el('p', { style: 'margin:0;color:var(--soft);font-size:12px', textContent: selMove.notes }),
     );
   } else if (clip) {
     noteCard.append(
@@ -380,11 +431,9 @@ function renderRight() {
   }
   b.append(noteCard);
 
-  // Live metrics & strain table (updated every frame)
   metricsEl = el('div', { className: 'card' });
   b.append(metricsEl);
 
-  // Camera views
   const camCard = el('div', { className: 'card' }, el('h3', { textContent: 'Camera' }));
   const camRow = el('div', { id: 'camrow' });
   CAM_VIEWS.forEach((v, i) => {
@@ -395,26 +444,23 @@ function renderRight() {
   camCard.append(camRow);
   b.append(camCard);
 
-  // Overlays & rig options
   const optCard = el('div', { className: 'card' }, el('h3', { textContent: 'Overlays & Stance' }));
-  const stRow = el('div', { className: 'row' },
-    el('label', { textContent: 'Stance' }),
-    el('div', { className: 'seg' },
-      el('button', { textContent: 'Goofy', className: state.stance === 1 ? 'on' : '', onclick: () => { state.stance = 1; resetRigs(); renderRight(); } }),
-      el('button', { textContent: 'Regular', className: state.stance === -1 ? 'on' : '', onclick: () => { state.stance = -1; resetRigs(); renderRight(); } }),
-    ),
-  );
-  const fkRow = el('div', { className: 'row' },
-    el('label', { textContent: 'Direction' }),
-    el('div', { className: 'seg' },
-      el('button', { textContent: 'Normal', className: !state.fakie ? 'on' : '', onclick: () => { state.fakie = false; renderRight(); } }),
-      el('button', { textContent: 'Switch', className: state.fakie ? 'on' : '', onclick: () => { state.fakie = true; renderRight(); } }),
-    ),
+  optCard.append(
+    el('div', { className: 'row' }, el('label', { textContent: 'Stance' }),
+      el('div', { className: 'seg' },
+        el('button', { textContent: 'Goofy', className: state.stance === 1 ? 'on' : '', onclick: () => { state.stance = 1; resetRigs(); renderRight(); } }),
+        el('button', { textContent: 'Regular', className: state.stance === -1 ? 'on' : '', onclick: () => { state.stance = -1; resetRigs(); renderRight(); } }),
+      )),
+    el('div', { className: 'row' }, el('label', { textContent: 'Direction' }),
+      el('div', { className: 'seg' },
+        el('button', { textContent: 'Normal', className: !state.fakie ? 'on' : '', onclick: () => { state.fakie = false; renderRight(); } }),
+        el('button', { textContent: 'Switch', className: state.fakie ? 'on' : '', onclick: () => { state.fakie = true; renderRight(); } }),
+      )),
   );
   const checks = el('div', { className: 'checks' });
-  for (const [k, lbl] of [['showSkel', 'Skeleton'], ['showCom', 'CoM & balance'], ['showFeet', 'Foot angles'], ['showTrail', 'Ghost trail'], ['sandbox', 'Manual sliders']]) {
+  for (const [k, lbl] of [['showSkel', 'Skeleton'], ['showCom', 'Pelvis/chest plumb'], ['showFeet', 'Foot angles'], ['showBoard', 'Deck box'], ['showTrail', 'Ghost trail'], ['sandbox', 'Manual sliders']]) {
     const cb = el('input', { type: 'checkbox', checked: !!state[k] });
-    cb.onchange = () => { state[k] = cb.checked; if (k === 'sandbox') { updateTitle(); renderRight(); } };
+    cb.onchange = () => { state[k] = cb.checked; if (k === 'sandbox') { resetRigs(); updateTitle(); renderRight(); } };
     checks.append(el('label', {}, cb, lbl));
   }
   const addSlider = (parent, label, key, min, max, step, fmt = (v) => v.toFixed(2)) => {
@@ -423,23 +469,29 @@ function renderRight() {
     inp.oninput = () => { state[key] = Number(inp.value); val.textContent = fmt(state[key]); };
     parent.append(el('div', { className: 'row' }, el('label', { textContent: label }), inp, val));
   };
-  optCard.append(stRow, fkRow, checks);
+  optCard.append(checks);
   addSlider(optCard, 'Slope %', 'grade', -0.18, 0.18, 0.01, (v) => `${(v * 100).toFixed(0)}%`);
-  if (clip?.move) {
-    addSlider(optCard, 'Bus step', 'rise', 0, 0.35, 0.01, (v) => `${v.toFixed(2)}m`);
-  }
+  if (clip?.move) addSlider(optCard, 'Bus step', 'rise', 0, 0.35, 0.01, (v) => `${v.toFixed(2)}m`);
   if (state.sandbox) {
     addSlider(optCard, 'low', 'ovLow', -0.6, 0.95, 0.01);
+    addSlider(optCard, 'sh (rad)', 'ovSh', -1.0, 1.0, 0.02);
     addSlider(optCard, 'slide', 'ovSlide', -1.5, 1.5, 0.02, (v) => `${(v * DEG).toFixed(0)}°`);
     addSlider(optCard, 'sit', 'ovSit', 0, 2, 0.02);
     addSlider(optCard, 'lean', 'ovLean', -0.8, 0.8, 0.02);
+    addSlider(optCard, 'kick', 'ovKick', 0, 0.99, 0.01);
+    addSlider(optCard, 'kickF', 'ovKickF', 0, 1, 0.02);
+    addSlider(optCard, 'air (m)', 'ovAir', 0, 1.5, 0.02);
     addSlider(optCard, 'airbrake', 'ovBrake', 0, 1, 0.02);
     addSlider(optCard, 'wobble', 'ovWobble', 0, 1, 0.02);
+    addSlider(optCard, 'dab', 'ovDab', 0, 1, 0.02);
+    addSlider(optCard, 'creep', 'ovCreep', 0, 1, 0.02);
+    const hcb = el('input', { type: 'checkbox', checked: state.ovHung });
+    hcb.onchange = () => { state.ovHung = hcb.checked; };
+    optCard.append(el('div', { className: 'checks' }, el('label', {}, hcb, 'hung (caught spin)')));
   }
   b.append(optCard);
 
-  // Reference strip (if available for current move/clip)
-  const refKey = state.selectedMove?.ref || clip?.ref;
+  const refKey = selMove?.ref || clip?.ref;
   if (refKey && REF_STRIPS[refKey]) {
     const ref = REF_STRIPS[refKey];
     const rc = el('div', { className: 'card refbox' },
@@ -447,13 +499,13 @@ function renderRight() {
       el('p', { className: 'note', textContent: ref.title }),
     );
     const img = el('img', { src: `../../docs/game/img/ref/${ref.file}`, alt: ref.title });
-    img.onerror = () => { img.replaceWith(el('p', { className: 'note', textContent: `Image at docs/game/img/ref/${ref.file} (serve repo root to view strips inline).` })); };
+    img.onerror = () => { img.replaceWith(el('p', { className: 'note', textContent: `Image at docs/game/img/ref/${ref.file} (serve repo root to view strips inline; not deployed on GitHub Pages).` })); };
     rc.append(img, el('p', { className: 'note', textContent: ref.compare }));
     b.append(rc);
   }
 }
 
-function updateMetrics(mA, mB) {
+function updateMetrics(mA, mB, isBail) {
   if (!metricsEl) return;
   const f = (n) => n.toFixed(1);
   const strList = (st) => {
@@ -461,7 +513,8 @@ function updateMetrics(mA, mB) {
     return e.length ? e.map(([k, v]) => `${k} +${v}°`).join(', ') : 'OK';
   };
   const sA = strList(mA.strain), sB = strList(mB.strain);
-  metricsEl.innerHTML = `<h3><span>Live metrics &amp; strain()</span></h3>
+  const tag = isBail ? '<span class="pill missing">Ragdoll</span>' : `<span class="pill poses">${state.fakie ? 'Switch' : 'Normal'}</span>`;
+  metricsEl.innerHTML = `<h3><span>Live metrics &amp; strain()</span>${tag}</h3>
     <table class="kv">
       <tr><th>Metric</th><th class="org">Classic</th><th class="cyan">Frames</th></tr>
       <tr><td>hipY (m)</td><td>${mA.hipY.toFixed(3)}</td><td>${mB.hipY.toFixed(3)}</td></tr>
@@ -476,15 +529,30 @@ function updateMetrics(mA, mB) {
 }
 
 function updateTitle() {
-  $('nowTitle').textContent = state.sandbox ? 'Manual sandbox sliders' : (CLIP_BY_ID[state.clipId]?.label || 'Playground');
+  const selMove = selectedMoveObj();
+  if (selMove && selMove.status === 'missing') {
+    $('nowTitle').textContent = `${selMove.name} (missing)`;
+    missBanner.textContent = `Not built yet: ${selMove.name} — showing previous clip`;
+    missBanner.classList.add('show');
+  } else {
+    $('nowTitle').textContent = state.sandbox ? 'Manual sandbox sliders' : (selMove?.name || CLIP_BY_ID[state.clipId]?.label || 'Playground');
+    missBanner.classList.remove('show');
+  }
 }
 
-// ------------------------------------------------------------------ wire buttons
+function projectLabel(elLbl, worldJoints, fallbackPx) {
+  if (!worldJoints) { elLbl.style.left = fallbackPx; elLbl.style.top = '72px'; return; }
+  vProj.set(worldJoints[J.HEAD * 3], worldJoints[J.HEAD * 3 + 1] + 0.35, worldJoints[J.HEAD * 3 + 2]).project(camera);
+  if (vProj.z < -1 || vProj.z > 1) { elLbl.style.left = fallbackPx; elLbl.style.top = '72px'; return; }
+  elLbl.style.left = `${Math.max(100, Math.min(innerWidth - 100, (vProj.x * 0.5 + 0.5) * innerWidth))}px`;
+  elLbl.style.top = `${Math.max(66, Math.min(innerHeight - 96, (-vProj.y * 0.5 + 0.5) * innerHeight))}px`;
+}
+
+// ------------------------------------------------------------------ wire buttons & keyboard
 document.querySelectorAll('#cmpMode button').forEach((btn) => btn.onclick = () => {
   state.cmp = btn.dataset.m;
   document.querySelectorAll('#cmpMode button').forEach((b) => b.classList.toggle('on', b === btn));
-  for (const ov of [ovA, ovB, ghostA]) for (const tr of ov.trail) { tr.p.fill(0); tr.g.attributes.position.needsUpdate = true; }
-  updateLabels();
+  clearTrails();
 });
 document.querySelectorAll('#ltabs button').forEach((btn) => btn.onclick = () => {
   state.tab = btn.dataset.t;
@@ -497,39 +565,33 @@ document.querySelectorAll('#spdSeg button').forEach((btn) => btn.onclick = () =>
 });
 $('playBtn').onclick = () => { state.playing = !state.playing; $('playBtn').textContent = state.playing ? 'Pause' : 'Play'; };
 $('loopBtn').onclick = () => { state.loop = !state.loop; $('loopBtn').classList.toggle('on', state.loop); };
-$('stepBack').onclick = () => { state.playing = false; $('playBtn').textContent = 'Play'; stepClock(-DT); };
-$('stepFwd').onclick = () => { state.playing = false; $('playBtn').textContent = 'Play'; stepClock(DT); };
+$('stepBack').onclick = () => {
+  state.playing = false; $('playBtn').textContent = 'Play';
+  const dur = currentDur();
+  state.t = state.t - DT < 0 ? (state.loop ? Math.max(0, dur - DT) : 0) : state.t - DT;
+  seekTo(state.t);
+};
+$('stepFwd').onclick = () => {
+  state.playing = false; $('playBtn').textContent = 'Play';
+  const dur = currentDur();
+  if (state.t + DT >= dur) { state.t = state.loop ? 0 : dur; if (state.loop) resetRigs(); }
+  else { state.t += DT; advanceEntities(state.t, DT); }
+};
 $('togL').onclick = () => $('left').classList.toggle('hide');
 $('togR').onclick = () => $('right').classList.toggle('hide');
 $('scrub').oninput = (e) => {
-  const dur = currentDur();
-  state.t = Number(e.target.value) * dur;
-  if (CLIP_BY_ID[state.clipId]?.bail) resetRigs();
+  state.playing = false; $('playBtn').textContent = 'Play';
+  state.t = Number(e.target.value) * currentDur();
+  seekTo(state.t);
 };
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
-  if (e.code === 'Space') { e.preventDefault(); $('playBtn').click(); }
-  else if (e.code === 'ArrowRight') $('stepFwd').click();
-  else if (e.code === 'ArrowLeft') $('stepBack').click();
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable)) return;
+  if (e.code === 'Space') { if (tg?.tagName === 'BUTTON') return; e.preventDefault(); $('playBtn').click(); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); $('stepFwd').click(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); $('stepBack').click(); }
   else if (e.key >= '1' && e.key <= '5') applyCamView(CAM_VIEWS[Number(e.key) - 1]);
 });
-
-const currentDur = () => state.sandbox ? 6 : (CLIP_BY_ID[state.clipId]?.duration || 3);
-function stepClock(d) {
-  const dur = currentDur();
-  let nt = state.t + d;
-  if (nt >= dur) { if (state.loop) { nt %= dur; if (CLIP_BY_ID[state.clipId]?.bail) resetRigs(); } else { nt = dur; state.playing = false; $('playBtn').textContent = 'Play'; } }
-  if (nt < 0) nt = state.loop ? (nt % dur + dur) % dur : 0;
-  state.t = nt;
-}
-
-function updateLabels() {
-  $('lblA').style.display = (state.cmp === 'both' || state.cmp === 'classic' || state.cmp === 'overlay') ? '' : 'none';
-  $('lblB').style.display = (state.cmp === 'both' || state.cmp === 'frames' || state.cmp === 'overlay') ? '' : 'none';
-  if (state.cmp === 'both') { $('lblA').style.left = 'calc(50% - 170px)'; $('lblB').style.left = 'calc(50% + 170px)'; }
-  else if (state.cmp === 'overlay') { $('lblA').style.left = 'calc(50% - 110px)'; $('lblB').style.left = 'calc(50% + 110px)'; }
-  else { $('lblA').style.left = '50%'; $('lblB').style.left = '50%'; }
-}
 
 // ------------------------------------------------------------------ resize & main loop
 function resize() {
@@ -543,67 +605,82 @@ let last = performance.now(), frameNo = 0;
 function tick(now) {
   requestAnimationFrame(tick);
   const realDt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now;
-  if (state.playing) stepClock(realDt * state.speed);
   const dur = currentDur();
+  let simDt = 0;
+  if (state.playing) {
+    simDt = realDt * state.speed;
+    let nt = state.t + simDt;
+    if (nt >= dur) {
+      if (state.loop) { nt %= dur; resetRigs(); }
+      else { nt = dur; state.playing = false; $('playBtn').textContent = 'Play'; }
+    }
+    state.t = nt;
+  }
   $('scrub').value = String(state.t / dur);
   $('timeTxt').textContent = `${state.t.toFixed(2)} / ${dur.toFixed(2)} s`;
 
-  const smp = currentSample(state.t), p = smp.p;
-  const offZ = state.cmp === 'both' ? GAP * 0.5 : 0;
-  const simDt = state.playing ? Math.max(DT * 0.1, realDt * state.speed) : 0;
-  if (smp.walkSpeed) walkDist += smp.walkSpeed * simDt;
-  const focusX = p.move ? walkDist : 0, focusY = groundAt(focusX);
-  floor.position.set(focusX, focusY, 0); grid.position.set(focusX, focusY + 0.004, 0);
-  floor.rotation.z = Math.atan(state.grade); grid.rotation.z = Math.atan(state.grade);
+  const { p, focusX, focusY } = advanceEntities(state.t, simDt);
+  const slopeAng = Math.atan(state.grade), drawAng = -drawnPitch(slopeAng);
+  const gridX = Math.floor(focusX); // snap grid to 1 m steps so feet never look treadmill-locked
+  floor.position.set(focusX, drawY(focusY), 0); floor.rotation.z = drawAng;
+  grid.position.set(gridX, drawY(groundAt(gridX)) + 0.004, 0); grid.rotation.z = drawAng;
 
-  const idA = 1 + runSeq * 2, idB = 2 + runSeq * 2;
-  const pLocalA = { ...p, x: focusX, z: -offZ, y: focusY, id: idA, deck: 0xffe0b8, color: 0xff8232 };
-  const pLocalB = { ...p, x: focusX, z: offZ, y: focusY, id: idB, deck: 0xdff8ff, color: 0x35c7b8 };
-
-  // Always step BOTH real entities so Classic's exact world joints are available for Overlay mode too
   const showA = state.cmp === 'both' || state.cmp === 'classic';
   const showB = state.cmp === 'both' || state.cmp === 'frames' || state.cmp === 'overlay';
-  entA.begin(); entB.begin();
-  entA.skater(pLocalA);
-  entB.skater(pLocalB);
-  entA.end(simDt); entB.end(simDt);
   entA.group.visible = showA;
   entB.group.visible = showB;
 
-  const insA = entA.inspect(idA), insB = entB.inspect(idB);
+  const insA = entA.inspect(1), insB = entB.inspect(2);
   if (insA && insB) {
-    const mA = metrics(insA.rig, state.stance), mB = metrics(insB.rig, state.stance);
+    const isBail = insA.bailing || insB.bailing || p.state === STATE.BAIL;
+    const mA = isBail ? computeMetrics(insA.world, state.stance, state.fakie, insA.world) : computeMetrics(insA.rig, state.stance, state.fakie, insA.world);
+    const mB = isBail ? computeMetrics(insB.world, state.stance, state.fakie, insB.world) : computeMetrics(insB.rig, state.stance, state.fakie, insB.world);
+    if (isBail) {
+      mA.hipY = (insA.world[J.HIPS * 3 + 1] - drawY(groundAt(insA.world[J.HIPS * 3]))) / SKATER_SCALE;
+      mB.hipY = (insB.world[J.HIPS * 3 + 1] - drawY(groundAt(insB.world[J.HIPS * 3]))) / SKATER_SCALE;
+    }
     const badA = badJointsFromStrain(mA.strain), badB = badJointsFromStrain(mB.strain);
-    drawOverlay(ovA, insA.world, focusY, badA, false);
-    drawOverlay(ovB, insB.world, focusY, badB, false);
-    drawOverlay(ghostA, insA.world, focusY, badA, true);
-    ovA.grp.visible = state.showSkel && showA;
-    ovB.grp.visible = state.showSkel && showB;
-    ghostA.grp.visible = state.showSkel && state.cmp === 'overlay';
+    drawOverlay(ovA, insA.world, badA, false, state.playing);
+    drawOverlay(ovB, insB.world, badB, false, state.playing);
+    drawOverlay(ghostA, insA.world, badA, true, false);
+    ovA.grp.visible = showA; ovA.skelGrp.visible = state.showSkel;
+    ovB.grp.visible = showB; ovB.skelGrp.visible = state.showSkel;
+    ghostA.grp.visible = state.cmp === 'overlay'; ghostA.skelGrp.visible = state.showSkel;
 
-    // Exact deck support box from entities.js's boardAt matrix (matches flips, manuals, slides, and slopes)
-    deckA.matrixAutoUpdate = false; deckA.matrix.copy(insA.boardAt); deckA.matrixWorldNeedsUpdate = true; deckA.visible = showA && !p.move;
-    deckB.matrixAutoUpdate = false; deckB.matrix.copy(insB.boardAt); deckB.matrixWorldNeedsUpdate = true; deckB.visible = showB && !p.move;
+    deckA.matrix.copy(insA.boardAt); deckA.matrixWorldNeedsUpdate = true; deckA.visible = state.showBoard && showA && !p.move;
+    deckB.matrix.copy(insB.boardAt); deckB.matrixWorldNeedsUpdate = true; deckB.visible = state.showBoard && showB && !p.move;
 
-    if (frameNo++ % 4 === 0) updateMetrics(mA, mB);
+    if (frameNo++ % 4 === 0 || !state.playing) updateMetrics(mA, mB, isBail);
   }
 
-  // Orbit camera tracks focusX
+  const drawnY = drawY(focusY);
   camera.position.set(
     focusX + Math.cos(camYaw) * Math.cos(camPitch) * camDist,
-    focusY + camTy + Math.sin(camPitch) * camDist,
+    drawnY + camTy + Math.sin(camPitch) * camDist,
     Math.sin(camYaw) * Math.cos(camPitch) * camDist,
   );
-  camera.lookAt(focusX, focusY + camTy, 0);
+  camera.lookAt(focusX, drawnY + camTy, 0);
   renderer.render(scene, camera);
+
+  // Project live floating labels over each skater's head
+  $('lblA').style.display = (state.cmp === 'both' || state.cmp === 'classic' || state.cmp === 'overlay') ? '' : 'none';
+  $('lblB').style.display = (state.cmp === 'both' || state.cmp === 'frames' || state.cmp === 'overlay') ? '' : 'none';
+  if (state.cmp === 'overlay') {
+    $('lblA').style.left = 'calc(50% - 110px)'; $('lblA').style.top = '66px';
+    $('lblB').style.left = 'calc(50% + 110px)'; $('lblB').style.top = '66px';
+  } else {
+    projectLabel($('lblA'), insA?.world, 'calc(50% - 170px)');
+    projectLabel($('lblB'), insB?.world, 'calc(50% + 170px)');
+  }
 }
 
 // ------------------------------------------------------------------ boot
 (async function boot() {
   try {
-    const res = await fetch('./play/notes.json');
+    const q = new URL(import.meta.url).search;
+    const res = await fetch(`./play/notes.json${q}`);
     if (res.ok) state.notes = await res.json();
   } catch { /* optional */ }
-  updateLabels(); updateTitle(); renderLeft(); renderRight();
+  updateTitle(); renderLeft(); renderRight();
   requestAnimationFrame(tick);
 })().catch((e) => showErr(`Animations playground error: ${e.message}`));
