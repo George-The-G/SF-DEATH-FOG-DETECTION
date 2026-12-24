@@ -112,7 +112,8 @@ export function mountFogLab({ fog, densEl, extraControls, short = false }) {
   if (rail) rail.prepend(btn); else document.body.appendChild(btn); document.body.appendChild(el);
   if (densEl && densEl.parentElement) { // the density slider lives at the top of this menu now (same element, same listener)
     const row = densEl.parentElement; row.querySelector('label').textContent = short ? 'Clouds' : 'Fog density';
-    if (short) { const n = document.createElement('div'); n.className = 'note'; n.textContent = '100% is what was measured. Turn it down to see the streets through the clouds.'; row.after(n); } el.querySelector('.hd').after(row);
+    el.querySelector('.hd').after(row);
+    if (short) { const n = document.createElement('div'); n.className = 'note'; n.textContent = '100% is what was measured. Turn it down to see the streets through the clouds.'; row.after(n); }
     const dv = document.createElement('span'); dv.className = 'v'; row.appendChild(dv);
     const showD = () => { dv.textContent = densEl.value + '%'; }; densEl.addEventListener('input', showD); showD(); setInterval(showD, 1000);
   }
