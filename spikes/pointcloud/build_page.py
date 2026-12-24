@@ -80,6 +80,18 @@ def overhead(run, f, b):
     return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), fake, (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
 
 
+def solids(run, name, T, b, road, tall=0):
+    """Solids of a square from city_solids.py, for buildings at least so tall -> which buildings need no recipe, by their place in the packed list, and int16 columns: how many,
+    then for all solids the building's place, its foot in 0.1 m, and the eleven numbers, east and north from the corner of the square. A building whose solids reach into a road deck keeps its recipe."""
+    f = OUT / f"{run}_solids" / f"{name}.json"
+    if not f.exists(): return [], b""
+    D = json.loads(f.read_text())["solids"]; at = {str(t["id"]): k for k, t in enumerate(sorted(T, key=lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])))}; D = {i: d for i, d in D.items() if i in at and max(s[6] for s in d["S"]) / 2 >= tall}
+    if road:
+        bad = touching([(s[0] / 2, s[1] / 2, s[4] * np.pi / 64, s[2], s[3], d["base"], s[6] / 2, 0, 0, int(i)) for i, d in D.items() for s in d["S"]], *road); D = {i: d for i, d in D.items() if int(i) not in bad}
+    rows = [(at[i], round(d["base"] * 10), s[0] - round(b[0] * 2), s[1] - round(b[1] * 2), *s[2:]) for i, d in D.items() for s in d["S"]]
+    return [at[i] for i, d in D.items() if d["only"]], np.r_[len(rows), np.array(rows).T.ravel()].astype("<i2").tobytes() if rows else b""
+
+
 def extras(marks):
     """The other layers: bridge ribbons (decks.py), and the places flags.py found, as [east, north, height, cause, m3, m2]."""
     f = OUT.parent / "decks.json"; decks = json.loads(f.read_text()) if f.exists() else []; flags = {"what": {}, "places": []}; f = OUT.parent / f"flags_{marks}" / "flags.json"
@@ -90,21 +102,22 @@ def extras(marks):
 
 
 def main(run, to, marks):
-    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; road = np.concatenate([inside(np.array(w["s"])) for w in decks if w["kind"] not in FOOT]) if decks else np.zeros((0, 3)); road = (road, cKDTree(road[:, :2])) if len(road) else None; before, after = {}, {}; far, near_b, blocks, green, tot = [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0, "poles": 0, "wires": 0, "km": 0.}
+    (to / "s").mkdir(parents=True, exist_ok=True); decks, flags = extras(marks); lines = ways({w["id"] for w in decks}); on = np.concatenate([inside(np.array(w["s"])) for w in decks]) if decks else []; deck = (cKDTree(on[:, :2]), on[:, 2]) if len(on) else None; road = np.concatenate([inside(np.array(w["s"])) for w in decks if w["kind"] not in FOOT]) if decks else np.zeros((0, 3)); road = (road, cKDTree(road[:, :2])) if len(road) else None; before, after = {}, {}; far, high, near_b, blocks, green, tot = [], [], [], {}, np.zeros((3424, 3424), int), {"buildings": 0, "solids": 0, "pieces": 0, "trees": 0, "programs": 0, "good": 0, "cells": 0, "poles": 0, "wires": 0, "km": 0.}
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
         if road: before |= touching(pieces(T), *road); T, F = clear(T, *road), clear(F, *road); after |= touching(pieces(T), *road) | touching(pieces(F), *road)
         t = np.array(d["trees"]).reshape(-1, 5); lines_up, fake, n = overhead(run, f.stem, b); t, had = grown(t, fake, deck), len(t); tot["trees"] -= had - len(t); tot["poles"] += n[0]; tot["wires"] += n[1]; tot["km"] += n[2] / 1000
         tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
         if d["score"].get("seconds") and min(b[:2]) >= 0: i, j = int(b[0] // 5), int(b[1] // 5); q = np.array(d["planted"])[:3424 - i, :3424 - j]; green[i:i + q.shape[0], j:j + q.shape[1]] = q
-        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "wires": lines_up, "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
-        i, j = int(b[0] // SQ) // 3, int(b[1] // SQ) // 3; blocks.setdefault(f"{i}_{j}", {})[f.stem] = json.loads(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p))
+        only, so = solids(run, f.stem, T, b, road); lone, skyline = solids(run, f.stem, F, b, road, 35); high.append(skyline); tot["solids"] += len(so) // 26
+        body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "wires": lines_up, "only": only, "solids": z(so), "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
+        i, j = int(b[0] // SQ) // 3, int(b[1] // SQ) // 3; blocks.setdefault(f"{i}_{j}", {})[f.stem] = json.loads(body); near_b.append(len(body)); p = pack(F, True); far.append((f.stem, b, len(F), p, lone, len(skyline)))
         for k in ("buildings", "pieces", "trees", "good", "cells"): tot[k] += s.get(k, 0)
         tot["programs"] += s.get("bytes", 0)
     for k, v in blocks.items(): (to / "s" / f"{k}.json").write_text(json.dumps(v, separators=(",", ":")))  # nine squares in a file, so that there are few files to publish
     ter = np.load(RAW.parent / "grids" / "terrain_20m.npy")[::2, ::2]; g = np.round(ter * 10).clip(-300, 32000).astype("<i2")
-    blob = b"".join(p for *_, p in far); side = max(g.shape) * 40; assert side == 5 * len(green)
-    head = {"squares": [[n, [round(v) for v in b], c, len(p)] for n, b, c, p in far], "far": z(blob), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot, "decks": [[int(w["kind"] in FOOT), w["s"], w["lanes"], int(w["both"])] for w in decks], "flags": flags}
+    blob = b"".join(r[3] for r in far); side = max(g.shape) * 40; assert side == 5 * len(green)
+    head = {"squares": [[n, [round(v) for v in b], c, len(p), o, k] for n, b, c, p, o, k in far], "far": z(blob), "solids": z(b"".join(high)), "ground": z(np.diff(g, axis=1, prepend=0).astype("<i2").tobytes()), "shape": g.shape, "step": 40, "side": side, "tex": picture(lines, 0, 0, side, 2048, green), "total": tot, "decks": [[int(w["kind"] in FOOT), w["s"], w["lanes"], int(w["both"])] for w in decks], "flags": flags}
     (to / "city.json").write_text(json.dumps(head, separators=(",", ":"))); (to / "index.html").write_bytes((HERE / "city.html").read_bytes())
     print("buildings that touch a road deck:", len(before), "before trimming,", len(after), "after", after); print(len(blocks), "files,", len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
 
