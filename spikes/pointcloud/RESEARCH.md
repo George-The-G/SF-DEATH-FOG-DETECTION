@@ -39,6 +39,8 @@ The PC is the compressor: it searches for the shortest recipe that still matches
 | 18 | Dictionary of whole houses (`share.py`) | 10.6% of houses share an exact recipe, but only 0.9% of those with more than one roof piece; at most 0.03 of 2.44 MB saved | drop |
 | 19 | More bytes for the same recipes | test squares: 89.1% in 51 KB, 90.3% in 64 KB, 90.9% in 81 KB, 91.4% in 109 KB | the recipes level off; more bytes are not the way |
 | 20 | Wires and poles from the points (`wires.py`) | four squares by eye: false lines along eaves and in trees gone since a wire needs clear air around it; faint wires and house drops are still missed; no yardstick yet | keep |
+| 21 | Tapered solids for every building whose recipe leaves a loss over 400 (`city_solids.py`) | whole city, 18.6 minutes: 5,769 tried, 5,236 changed, 29,549 solids of about 10 bytes; loss down 6.1%, 91.09% to 92.08% within 0.5 m. In the game: city file 2.73 to 2.96 MB, ready at phone size 7.9 to 8.2 s | keep |
+| 22 | The same from a loss over 100 (`--over 100 --to trial`) | two neighborhoods: 92.5% to 93.0% and 92.9% to 93.5% within 0.5 m, with 6 and 13 times as many solids | drop: about as many bytes as error saved |
 
 Trap in 15: `EPSG:4326` and `EPSG:6318` count as the same thing in pyproj, so no error shows. The real difference in San Francisco is 1.17 m east and 0.55 m north.
 
@@ -78,4 +80,9 @@ Eight landmarks, same laser points, same grade (harmonic mean of points found an
 - 3D wavelets are dropped: one height per place already describes nearly all that the laser saw, so the third dimension only costs bytes.
 - FlexiCubes was not run. A mesh that stores only its corners, cheaper than FlexiCubes could, needs 1,300 to 5,300 bytes.
 - `solids_picture.py` draws false dots on smooth sloped roofs (the recipe column). The grades are not affected.
-- Next: fit solids for every building whose recipe leaves a large error, city wide, then a mesh and walls for them in `site/v3/city/laser.js`.
+- City wide only added solids are used (no cuts), since one bent mesh draws them all, plus a hollow ring for crowns and courtyards. See 21.
+- Still off: small odd bumps on some flat roofs, and City Hall's dome comes out as a pointed roof.
+
+How many shapes a building needs, in 150 of the 532 squares: median 2; 34% need 3 or more, 18% 4, 4% 8, 1.4% 16, 0.4% 32. The top 1% of buildings hold 12% of all shapes.
+
+ShapeCoder (arXiv 2305.05661), asked by George: it learns functions shared by many shapes that are already split into parts. Here each building is fitted alone, from points. Whole-house sharing (18) saved nothing; patterns inside a building are worth a try for house fronts.
