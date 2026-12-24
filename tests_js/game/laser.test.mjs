@@ -94,7 +94,7 @@ test('trees: sound numbers, none on a street or in a wall, nearest first, and th
     for (const [tx, y, tz] of near) { const d = Math.hypot(tx - x, tz - z); assert.ok(d >= last - 1e-6 && d < 230); last = d; assert.ok(!beta.surface(tx, tz, 0, 0, o).onRoad, `on a street: ${tx} ${tz}`); assert.equal(o.y, y); assert.equal(beta.collide(tx, tz, .3, o).hits, 0); }
   }
   assert.ok(seen > 400, `${seen} trees near four places`);
-  const bad = await loadLaser(async (p) => { if (p === TREES) throw new Error('404'); return read(p); }); await assert.rejects(bad.trees(beta));
+  const bad = await loadLaser(async (p) => { if (p === TREES) throw new Error('404'); return read(p); }, NAME); await assert.rejects(bad.trees(beta));
 });
 
 test('freeways: sound ribbons, no column on a street, and room to skate under them', () => {
