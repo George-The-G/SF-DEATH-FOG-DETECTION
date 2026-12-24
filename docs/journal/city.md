@@ -47,12 +47,12 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Trim whatever stands in a deck; edge walls only where a deck ends | on beta (13, 14); ramp splits still rough |
 | Wires and poles from the points | on beta; no yardstick, faint wires missed (20) |
 | Join touching ribbons into one road surface | not tried |
-| Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | in the playground, waiting for George: 32 → 7, 248 → 14 and 8 → 6 places ([joined freeways](city/roads.md)) |
+| Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | in the playground, waiting for George: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: in the playground, waiting for George ([joined freeways](city/roads.md)). Roofs: not tried |
 
 ## Open problems
 - On beta a lower freeway breaks off where another crosses over it, and railings are drawn as wires. Solved in [joined freeways](city/roads.md), not rolled out.
-- Seven places where a freeway still touches a street bridge, and three streets with under 3 m of room under a freeway bridge (`node spikes/pointcloud/crossings.mjs roads`).
+- Seven places where a freeway still touches a street bridge, and three streets with under 4.3 m of room under a freeway bridge (`node spikes/pointcloud/crossings.mjs roads`).
 - A city on other ground cannot stand beside beta's with a line between them.
 - Small bumps on some flat roofs; City Hall's dome comes out pointed.
 - Over half of the misses sit on steps in height (walls, roof edges).
