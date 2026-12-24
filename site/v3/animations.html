@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e131b">
+<title>Death Fog — Animations Playground &amp; Journal</title>
+<link rel="stylesheet" href="animations/studio.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl" aria-label="3D animation studio viewport"></canvas>
+<div class="labels" aria-hidden="true">
+  <div id="lblA" class="slabel">Classic · 27 poses (live)</div>
+  <div id="lblB" class="slabel">Frames · 84 poses (beta)</div>
+</div>
+<div id="err" role="alert"></div>
+
+<header class="hdr">
+  <b>Animations Playground</b>
+  <span class="sub" id="nowTitle">Cruise / idle roll</span>
+  <span class="sp"></span>
+  <div class="seg" id="cmpMode" role="group" aria-label="Comparison mode">
+    <button data-m="both" class="on">A/B Side-by-side</button>
+    <button data-m="overlay">Overlay</button>
+    <button data-m="classic">Classic</button>
+    <button data-m="frames">Frames</button>
+  </div>
+  <button class="btn" id="togL" title="Toggle left drawer">Library</button>
+  <button class="btn" id="togR" title="Toggle inspector">Inspector</button>
+</header>
+
+<aside id="left" class="drawer" aria-label="Animation library">
+  <nav class="tabs" id="ltabs">
+    <button data-t="moves" class="on">Moves</button>
+    <button data-t="clips">Clips</button>
+    <button data-t="poses">Poses (84)</button>
+    <button data-t="journal">Journal</button>
+  </nav>
+  <div class="scroll" id="lbody"></div>
+</aside>
+
+<aside id="right" class="drawer" aria-label="Telemetry and controls">
+  <div class="scroll" id="rbody"></div>
+</aside>
+
+<footer class="bar" aria-label="Timeline controls">
+  <button class="btn" id="playBtn" title="Space">Pause</button>
+  <button class="btn" id="stepBack" title="Left arrow">−1f</button>
+  <button class="btn" id="stepFwd" title="Right arrow">+1f</button>
+  <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Clip timeline">
+  <span class="time" id="timeTxt">0.00 / 7.50 s</span>
+  <div class="seg" id="spdSeg" role="group" aria-label="Playback speed">
+    <button data-s="0.1">0.1×</button>
+    <button data-s="0.25">0.25×</button>
+    <button data-s="0.5">0.5×</button>
+    <button data-s="1" class="on">1×</button>
+  </div>
+  <button class="btn on" id="loopBtn">Loop</button>
+</footer>
+
+<script type="module" src="animations/studio.js"></script>
+</body>
+</html>

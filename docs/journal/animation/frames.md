@@ -1,0 +1,32 @@
+---
+id: frames
+name: Key-frame rig (84 poses)
+where: On beta now
+date: 2026-12-23
+status: waiting
+how: Adds 57 more riding poses in frames.js strung into 21 monotone-Hermite tracks (no overshoot), plus 11 extra on-foot poses (8-frame walk/jog, phone, stretch, point, laugh). Falls back to classic beyond 45 m.
+good: Jumps, carves, landings, all five flips, all four grabs, standing idle, blocking gestures and getting up each get distinct multi-beat silhouettes. Zero change without morePoses, bit for bit.
+bad: Ollie drag still lifts both knees nearly symmetrically (77.8 vs 81.2 deg) compared to footage (121 vs 28 deg). Inherits classic's 8.4 deg legT across strain in heelGlove. Foot brake, boneless, pump and burst reactions are still missing.
+score: Node (48 near skaters, 2026-12-23): 0.7 to 0.9 ms/frame (same as classic). All 76 non-Three animation tests pass. Device speed not measured.
+looks: Not yet reviewed side-by-side by George in the animations playground.
+decision: Beta only (?beta=1; off with &feat=-poses) until George reviews in the animations playground and approves promotion.
+---
+
+# Key-frame rig (84 poses)
+
+**Question.** Can monotone-Hermite key-frame tracks over 57 extra poses give every trick, carve, landing, idle and walk cycle distinct readable motion without hurting crowd frame time?
+
+**Method.** `site/v3/game/render/frames.js` defines 57 additional riding poses (`FRAMES`, 84 total with `POSES`) and 21 `TRACKS` interpolated by `row()` in `rig.js` using Fritsch-Carlson-style monotone Hermite tangents (passes through every pose without stopping, never overshoots, rests when two adjacent poses match). `moves.js` adds `more` sequences for `walk`, `jog` (8 frames over 2 steps instead of 4), `talk` (adds `point`, `laugh`) and `wait` (adds `phone`, `stretch`). Enabled via `createRig(true)` / `createEntities({ morePoses: true })` (`?beta=1`, disable with `&feat=-poses`, or `?poses=1` in `game.html`).
+
+**Measured** (Node, 2026-12-23; `frames.test.mjs`, `rig.test.mjs`, `walk.test.mjs`, and headless audit):
+- Riding poses: 27 base + 57 extra = **84**. Tracks: **21**.
+- Bit-for-bit fallback verified: `createRig(false)` matches `v3-dev` `f0f893c` joint averages (`[3.60749, 12.92447, 2.44994]`).
+- Ollie track vs classic: `pop` hipY `0.990 m` (60.4°/56.1°) -> `drag` `0.880 m` (77.8°/81.2°) -> `apex` `0.690 m` (105.1°/110.2°) -> `meet` `0.985 m` (47.8°/41.9°). Clear improvement in vertical arc, though still symmetric at drag compared to `S17 f988` (`121.0°/28.4°`).
+- Inherits `heelGlove` (`legT across: 8.4°`) and `toeGlove` IK lift (`hipY: 0.544 m` vs `0.46 m` authored, `lean: 83.9°`) from `POSES`.
+- 48 near skaters in Node: 0.7 to 0.9 ms/frame (identical to `classic`). Device speed not measured.
+
+**Reaction and decision.**
+- Ready for George's visual comparison against `classic` in `site/v3/animations.html`.
+- Keep on beta (`origin/claude/player-poses`) until reviewed and approved.
+
+**Links.** `site/v3/game/render/frames.js`, `docs/game/img/key-frames.jpg`, `tests_js/game/frames.test.mjs`, `docs/game/ANIMATION.md`.
