@@ -101,3 +101,18 @@ test('the ground is there without its finer patches, not without the city file',
   for (const g of [some, none]) assert.ok(Math.abs(g.at(8000, -8000) - all.at(8000, -8000)) < 5 && g.at(8000, -8000) > 1);
   await assert.rejects(loadGround(read('terrain_city')));
 });
+
+test('meshSurface reads the drawn ground mesh exactly, whichever way its squares are split', async () => {
+  const { meshSurface, sampleGround } = await import('../../site/v3/game/render/city.js');
+  const hill = (x, z) => 20 * Math.sin(x / 70) + 0.002 * x * z, grid = { x0: 0, z0: -240, nx: 21, nz: 13, cell: 20 };
+  const north = sampleGround(grid, hill, 60), n = 5 * 5, a = { position: new Float32Array(n * 3), index: [] };
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) a.position.set([i * 60, hill(i * 60, -j * 60), -j * 60], (i * 5 + j) * 3); // laid out like city/ground.js
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = i * 5 + j; a.index.push(v, v + 5, v + 1, v + 5, v + 6, v + 1); }
+  for (const { position: p, index } of [north, a]) {
+    const at = meshSurface(p, p, index), out = new Float32Array(4);
+    for (let t = 0; t < index.length; t += 3) {
+      const [u, v, w] = [0, 1, 2].map((k) => index[t + k] * 3), mid = [0, 1, 2].map((k) => (2 * p[u + k] + 3 * p[v + k] + 5 * p[w + k]) / 10);
+      at(mid[0], mid[2], out); assert.ok(Math.abs(out[0] - mid[1]) < 1e-3, `triangle ${t / 3}: ${out[0]} for ${mid[1]}`); assert.ok(Math.abs(out[2] - mid[1]) < 1e-3);
+    }
+  }
+});

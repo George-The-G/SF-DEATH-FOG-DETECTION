@@ -21,7 +21,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base }) 
   const { THREE, scene, camera } = host, lights = host.lights, ground = host.ground().at;
   const appLight = { sky: lights.hemi.color.clone(), gnd: lights.hemi.groundColor.clone(), hemi: lights.hemi.intensity, key: lights.moon.color.clone(), keyI: lights.moon.intensity, dir: lights.moon.position.clone().normalize(), amb: lights.amb.intensity };
   const sky = F.createSky({ THREE, scene, camera, renderer: host.renderer, starsUrl: new URL('stars.bin', base).href, quality, shared: host.sky() }); sky.setMix(0);
-  const city = F.createCity({ THREE, scene, world, quality, base, hosted: true, glsl: { water: WATER_GLSL, roof: ROOF_GLSL } }), lamps = createLights({ THREE, scene, graph: data.graph });
+  const city = F.createCity({ THREE, scene, world, quality, base, hosted: true, far: host.terrain, glsl: { water: WATER_GLSL, roof: ROOF_GLSL } }), lamps = createLights({ THREE, scene, graph: data.graph });
   const uMap = { value: 1 };
   let roads = null, P = null, gone = false, h = 1e4, air = 0, look = mapLook(1e4), chunkOn = false;
 
