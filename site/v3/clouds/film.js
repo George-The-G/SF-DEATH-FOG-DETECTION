@@ -4,6 +4,7 @@
    - Light: a short second march from every sample toward the sun (or moon) shades the relief; the wide two-stream light of skydeck.js does the rest.
    - Cost: few samples with a new random start on every frame, averaged over time. The history is moved with the camera AND with the wind, so it stays sharp while clouds drift.
    fog2.js runs it through `tech`: march = GLSL put in the place of MARCH, create(env).frame(f) = what to draw on a frame. */
+import { temporal } from './steady.js';
 
 export const FILM_MARCH = `
     float hd = length(rd.xz), t = t0, len = t1 - t0, dMin = uFine3, dt = 0., grow = 1.; bool inside = false; int left = uSteps;
@@ -71,54 +72,9 @@ export const FILM_FUN = `
   }
 `;
 
-const RESOLVE = `precision highp float; varying vec2 vUv;
-  layout(location = 1) out highp vec4 pc_depth;
-  uniform sampler2D uNew, uNewD, uHist, uDepthR; uniform mat4 uInvProjR, uPrevVP; uniform mat3 uCamRotR; uniform vec3 uCamR, uMove; uniform float uNearR, uFarR, uW, uHas, uCam_; uniform vec2 uNewN, uFullN;
-  vec4 hist(vec2 uv){ // Catmull-Rom: plain bilinear softens the picture a little more on every frame it is reused
-    vec2 sz = uFullN, pos = uv * sz, c = floor(pos - .5) + .5, f = pos - c;
-    vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), wm = w1 + w2, o = w2 / wm, p0 = (c - 1.) / sz, p3 = (c + 2.) / sz, pm = (c + o) / sz;
-    vec4 r = texture2D(uHist, vec2(pm.x, p0.y)) * wm.x * w0.y + texture2D(uHist, vec2(p0.x, pm.y)) * w0.x * wm.y + texture2D(uHist, pm) * wm.x * wm.y + texture2D(uHist, vec2(p3.x, pm.y)) * w3.x * wm.y + texture2D(uHist, vec2(pm.x, p3.y)) * wm.x * w3.y;
-    float s = wm.x * w0.y + w0.x * wm.y + wm.x * wm.y + w3.x * wm.y + wm.x * w3.y; return max(r / s, 0.);
-  }
-  void main(){
-    vec4 m1 = vec4(0.), m2 = vec4(0.); float dn = 1e9;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 u = vUv + vec2(float(i), float(j)) / uNewN; vec4 q = texture2D(uNew, u); m1 += q; m2 += q * q; vec4 d = texture2D(uNewD, u); float dd = d.r + d.g / 255.; if (dd < .98) dn = min(dn, dd * 40000.); }
-    m1 /= 9.; vec4 sig = sqrt(max(m2 / 9. - m1 * m1, 0.)), cur = texture2D(uNew, vUv);
-    vec4 v = uInvProjR * vec4(vUv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRotR * dv);
-    float dpx = texture2D(uDepthR, vUv).r, t = min(dn, 40000.); if (dpx < .99999) { float vz = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR); t = min(t, vz / dv.z); }
-    vec4 c = uPrevVP * vec4(uCamR + rd * t - uMove, 1.); vec2 p = c.xy / c.w * .5 + .5; pc_depth = vec4(0.);
-    if (uHas < .5 || c.w <= 0. || any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.)))) { gl_FragColor = mix(cur, m1, .6); return; }
-    vec4 h = hist(p), w = sig * uCam_ + .012; gl_FragColor = mix(clamp(h, m1 - w, m1 + w), cur, uW);
-  }`;
-
 export const film = {
   id: 'film', march: FILM_MARCH, fun: FILM_FUN,
   uniforms: (THREE, deck) => ({ uFine3: { value: 14 }, uRelief: { value: 1 }, uWisp: { value: .8 }, uSunN: { value: 3 }, uKey3: deck.uKey }),
   set(U, P) { U.uRelief.value = P.relief ?? 1; U.uWisp.value = P.wisp ?? .8; U.uSunN.value = P.sunSteps ?? 3; U.uFine3.value = P.fineStep ?? 14; },
-  /* env: { THREE, quad, ortho, U, deck, params() } */
-  create({ THREE, quad, ortho, U, deck, params }) {
-    const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, type: THREE.HalfFloatType };
-    const mrt = (w, h) => { const r = new THREE.WebGLMultipleRenderTargets(w, h, 2, o); r.texture[1].minFilter = r.texture[1].magFilter = THREE.NearestFilter; r.texture[1].type = THREE.UnsignedByteType; return r; };
-    const R = { uNew: { value: null }, uNewD: { value: null }, uHist: { value: null }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam, uMove: { value: new THREE.Vector3() }, uNearR: U.uNear, uFarR: U.uFar, uW: { value: 1 }, uHas: { value: 0 }, uCam_: { value: 1 }, uNewN: { value: new THREE.Vector2() }, uFullN: { value: new THREE.Vector2() } };
-    const resolve = quad(RESOLVE, R), VP = new THREE.Matrix4();
-    let small = null, hist = null, cur = 0, n = 0, frame = 0, size = '', at = null, key = '';
-    const drop = () => { if (small) small.dispose(); if (hist) hist.forEach((h) => h.dispose()); small = hist = null; size = ''; };
-    return {
-      dispose() { drop(); },
-      frame(f) {
-        const P = params(), k = P.spread === 0 ? 1 : P.spread || 2, w = Math.max(2, Math.round(f.w)), h = Math.max(2, Math.round(f.h)), sw = Math.ceil(w / k), sh = Math.ceil(h / k), sz = `${w}x${h}/${k}`;
-        if (sz !== size) { drop(); small = mrt(sw, sh); hist = [new THREE.WebGLMultipleRenderTargets(w, h, 2, o), new THREE.WebGLMultipleRenderTargets(w, h, 2, o)]; size = sz; n = 0; }
-        const same = f.key === key && !f.moved; key = f.key; const full = 28; if (!same) n = Math.min(n, 9);
-        const out = () => ({ tex: hist[cur].texture[0], w, h, blur: 0, phase: n >= full ? 'still (fog reused)' : same ? 'refining' : 'every frame' });
-        if (n >= full) return out();
-        frame = (frame + 1) % 64; const jx = ((frame * .7548776662) % 1 - .5) / sw, jy = ((frame * .5698402910) % 1 - .5) / sh; // another spot in the pixel on every frame
-        U.uAA.value.set(jx, jy); f.trace(small, P.steps > 0 ? P.steps : [0, 18, 26, 40][f.tier], (frame * .61803399) % 1); U.uAA.value.set(0, 0);
-        const m = f.moveNow, mv = at ? [m[0] - at[0], m[1] - at[1]] : [0, 0], far = Math.hypot(mv[0], mv[1]) > 400; at = m; if (far) n = 0; // the clouds jumped (another hour): start again
-        R.uNew.value = small.texture[0]; R.uNewD.value = small.texture[1]; R.uHist.value = hist[cur].texture[0]; R.uDepthR.value = f.depth; R.uPrevVP.value.copy(VP); R.uMove.value.set(mv[0], 0, mv[1]);
-        R.uHas.value = n > 0 ? 1 : 0; R.uW.value = Math.max(1 / (n + 1), 1 / full); R.uCam_.value = same ? 6 : 1.6; R.uNewN.value.set(sw, sh); R.uFullN.value.set(w, h);
-        f.renderer.setRenderTarget(hist[cur ^ 1]); f.renderer.render(resolve, ortho); cur ^= 1; n++; VP.copy(f.vp);
-        return out();
-      },
-    };
-  },
+  create: (env) => temporal(env, { steps: [0, 18, 26, 40], start: true }),
 };

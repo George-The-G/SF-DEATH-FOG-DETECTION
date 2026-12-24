@@ -458,6 +458,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
   if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
+  const even = soft && (!tech || tech.even); // no random start for the samples
   const own = tech ? tech.create({ THREE, quad, ortho, U, deck, params: () => P }) : null;
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
   Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
@@ -792,7 +793,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   let lastBakeSig = '', paramVer = 0, passes = 0;
   function applyParams() {
-    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = soft && !tech && sky3 ? -1 : P.dither; if (tech && tech.set) tech.set(U, P);
+    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = even && sky3 ? -1 : P.dither; if (tech && tech.set) tech.set(U, P);
     U.uEdge.value = P.edgeFade; BA.uBump.value = P.bump; U.uShadow.value = P.shadow; U.uSkip.value = P.skip ? 1 : 0;
     const K = BASE_EXTINCTION_PER_M / EX; U.uK.value = K; BB.uK.value = K * SHADOW_EXTINCTION_RATIO; // shadow uses a lower extinction: forward scattering lets more sun through
     if (P.mode === 'sheets') { if (tier !== 0) setTier(0, 'lab'); }
@@ -870,7 +871,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   /* pick and (if needed) bake the hour volumes for the shown time; sets the voxel uniforms; returns a state signature */
   function prepVoxel(renderer) {
-    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = soft && !tech && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
+    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = even && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
     if (!ensureVolStore()) return null;
     frameNo++;
     const f = Math.max(0, Math.min(U.uNT.value - 1, U.uFrame.value)), now = performance.now();
@@ -964,7 +965,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       const blur0 = qs.get('blur') === '0' ? 0 : P.blur;
       curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       if (calm && tech) {
-        const sh = deck.moved, r = own.frame({ renderer, trace: (rt, n, jit) => fogPass(renderer, rt, n, jit), tier, key, moved: lastMoveT === now, moveNow: sh, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now, camera });
+        const sh = deck.moved, r = own.frame({ renderer, trace: (rt, n, jit) => fogPass(renderer, rt, n, jit), steps: stepsFor(true), tier, key, moved: lastMoveT === now, moveNow: sh, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now, camera });
         CU.uFog.value = r.tex; CU.uFogTexel.value.set(1 / r.w, 1 / r.h); CU.uBlur.value = r.blur; phase = r.phase;
       } else if (calm) { // no pixel has a random start here, so one pass is a finished picture: half resolution while things move, then full, then a few passes for smooth outlines
         const moving = now - Math.max(lastMoveT, lastFastT) < MOTION_LINGER_MS;
@@ -1016,7 +1017,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     if (lastCam) setCamUniforms(lastCam);
     if (vox) prepVoxel(r);
     if (own && vox && sky3) { // a technique of its own: whole frames of it, as while the camera moves
-      ensureRT(r); const ts = [], one = () => { own.frame({ renderer: r, trace: (rt, n_, jit) => fogPass(r, rt, n_, jit), tier, key: 'bench', moved: true, moveNow: deck.moved, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now: performance.now(), camera: lastCam }); r.setRenderTarget(fogRT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+      ensureRT(r); const ts = [], one = () => { own.frame({ renderer: r, trace: (rt, n_, jit) => fogPass(r, rt, n_, jit), steps: stepsFor(true), tier, key: 'bench', moved: true, moveNow: deck.moved, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now: performance.now(), camera: lastCam }); r.setRenderTarget(fogRT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
       one(); for (let i = 0; i < n; i++) { const t0 = performance.now(); one(); ts.push(performance.now() - t0); }
       r.setRenderTarget(prev); ts.sort((a, b) => a - b); return { ms: ts[ts.length >> 1], min: ts[0], steps: 0, res: scaleNow(), mode: own.name || 'own', size: [Math.round(rtW * rtScale), Math.round(rtH * rtScale)], info: info() };
     }
