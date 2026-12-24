@@ -4,7 +4,8 @@
    load: the file with a technique's own drawing code. It is fetched only when the technique is used, so a broken experiment cannot stop a page that does not use it.
    What each one is, how it did and what George said about it is in the research journal: docs/journal/fog/<id>.md.
    controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
-   presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique. */
+   presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique.
+   near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; without it the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
 export const DEFAULT = { live: 'classic', beta: 'column' };
@@ -32,6 +33,11 @@ export const CLOUDS = [
       ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ...LIGHT],
     presets: { phone: { tier: 1 }, strong: { tier: 3 } },
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
+  },
+  {
+    id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'clear',
+    get controls() { return cloudById('column').controls; }, presets: { phone: { tier: 1, close: 1 }, strong: { tier: 3, close: 1 } },
+    create: (ctx) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true }),
   },
   {
     id: 'film', name: 'Film clouds', density: 1,

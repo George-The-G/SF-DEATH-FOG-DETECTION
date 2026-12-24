@@ -22,6 +22,7 @@ No technique has been timed on a real phone or graphics card.
 |---|---|---|---|
 | Classic march with random offsets | live | textured from below / grain, redraws all the time | [classic](fog/classic.md) |
 | Column march (exact water per column, round puffs) | beta | no grain, soft tops / flat from below, choppy | [column march](fog/column.md) |
+| Beta's clouds with clear air near the street and no holes | playground | real sky from the street / still flat from below, moves in jumps | [improved beta](fog/column-next.md) |
 | Film clouds (3D bulges, sun samples, reprojection) | playground, George prefers beta's | most detail / heaviest | [film clouds](fog/film.md) |
 | Pre-lit cloud block | being written, not drawing yet | expected cheap enough for every frame (judgment) | |
 | Painted sky dome | not tried | expected cheapest from the street, wrong when flying through (judgment) | |
@@ -41,5 +42,5 @@ No technique has been timed on a real phone or graphics card.
 
 ## Open questions
 - Which drawing technique? Needs George's look in the playground and frame rates from his phone and computer.
-- Clouds overhead vanish on the way to the street unless there is ground fog (all techniques in the app).
+- Clear air near the street instead of the fixed haze: found and tried in the playground ([improved beta](fog/column-next.md)); George has not seen it yet.
 - How good the forecast hours are against what the sky then did: never measured.

@@ -190,6 +190,7 @@ function cityHost() {
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
     ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { DRESS = [boxes, polys]; if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
+    clearAir: FOGV && CLOUD.near === 'clear', // clear air and clouds near the street, or the haze that stands in for them (clouds/registry.js)
     fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
@@ -1433,7 +1434,7 @@ function playCity() { // for play/world.js: other buildings in place of those th
   };
 }
 const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.start(QP.get('play'), {
-  THREE, scene, camera, controls, renderer, EX, isTouch, q: QP, fog, fogCtx, cloud: CLOUD.id, city: playCity(), read: getBuf, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), invalidate, setPlaying, setSpeed: (i) => { spdUser = true; setSpeedIdx(i); }, fly: (p, t, ms) => { if (CL && CL.holds) return; flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), ms); invalidate(4); },
+  THREE, scene, camera, controls, renderer, EX, isTouch, q: QP, fog, fogCtx, cloud: CLOUD.id, get near() { return CL && CL.one; }, city: playCity(), read: getBuf, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), invalidate, setPlaying, setSpeed: (i) => { spdUser = true; setSpeedIdx(i); }, fly: (p, t, ms) => { if (CL && CL.holds) return; flyTo(new THREE.Vector3(...p), new THREE.Vector3(...t), ms); invalidate(4); },
   get playing() { return playing; }, get speed() { return speed; }, get hour() { return tNow; }, set hour(h) { tNow = h; applyTime(true); invalidate(4); }, get night() { return night; }, get ground() { return terrainH; }, get riding() { return !!CL && CL.holds; },
 })).catch((e) => console.warn('playground unavailable', e)) : null;
 

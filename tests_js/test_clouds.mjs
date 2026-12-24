@@ -31,12 +31,14 @@ test('a side made later hears what the app said before, in starting order; the o
   const sw = createSwitch(fog, {}, 'classic');
   fog.setFrame(5); fog.setSky({ url: 'x' }); await fog.build('fog0.png', { w: 1 }); fog.setMix(0);
   assert.deepEqual(first.filter(([n]) => n === 'setDensity').at(-1), ['setDensity', .33]); // 100 % in the old technique's own numbers
-  assert.deepEqual(first.at(-1), ['setMix', 1]); // clouds stay overhead on the street
+  assert.deepEqual(first.at(-1), ['setMix', 0]); // the haze near the street, as the app has it
   await sw.use('column', 'A');
   const names = second.map(([n]) => n); assert.ok(names.indexOf('setSky') < names.indexOf('build') && names.indexOf('build') < names.indexOf('setFrame'));
   assert.deepEqual(second.find(([n]) => n === 'setDensity'), ['setDensity', 1]);
   assert.ok(first.some(([n]) => n === 'dispose')); assert.equal(sw.id('A'), 'column');
-  sw.overhead = false; assert.deepEqual(second.at(-1), ['setMix', 0]);
+  assert.deepEqual(second.findLast(([n]) => n === 'setMix'), ['setMix', 0]); assert.equal(sw.values('A').near, 'haze');
+  sw.set('A', { near: 'clear' }); assert.deepEqual(second.findLast(([n]) => n === 'setMix'), ['setMix', 1]); assert.ok(sw.anyClear); // clear air: the clouds stay overhead
+  t.mock.method(cloudById('column-next'), 'create', () => fake([])); await sw.use('column-next', 'B'); assert.equal(sw.values('B').near, 'clear'); // a technique's own choice
 });
 
 test('a technique that does not load gives way to one that does', async (t) => {
@@ -60,10 +62,10 @@ for (const [name, innerWidth, isTouch] of [['a computer', 1280, false], ['a phon
   for (const c of CLOUDS) { t.mock.method(c, 'create', () => fake([])); if (c.load) t.mock.method(c, 'load', async () => ({})); }
   const { start } = await import('../site/v3/play/play.js'), none = () => {};
   page.window.__ready = page.window.__liveFull = true;
-  await start('clouds', { q: q(''), isTouch, fog: fake([]), fogCtx: {}, cloud: DEFAULT.beta, renderer: { info: { render: { frame: 0 } } }, invalidate: none, setPlaying: none, setSpeed: none, fly: none });
+  await start('clouds', { q: q(''), isTouch, fog: fake([]), fogCtx: {}, cloud: DEFAULT.beta, controls: {}, heightAt: () => 0, renderer: { info: { render: { frame: 0 } } }, invalidate: none, setPlaying: none, setSpeed: none, fly: none });
   const byId = (id) => body.all().find((e) => e.id === id), button = (text) => body.all().find((e) => e.tag === 'button' && e.textContent === text), nameOf = (id) => cloudById(id).name;
   const names = () => body.all().filter((e) => e.className === 'playname').map((e) => e.textContent.trim());
-  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('film')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
+  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('column-next')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
   assert.equal(body.all().filter((e) => e.textContent === 'Set up for').length, isTouch ? 1 : 2); // a panel for each side where there is room
   for (const b of ['Side by side', 'Only A', 'Only B', 'Side by side', 'Only A']) button(b).onclick();
   const pick = body.all().find((e) => e.attrs['aria-label'] === 'Side A'); pick.value = 'classic'; await pick.onchange();
