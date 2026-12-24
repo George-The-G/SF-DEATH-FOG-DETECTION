@@ -74,6 +74,7 @@ export const DEFAULTS = {
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
   belly: 0,        // column march: thick and thin patches in a cloud seen from below, 1 = as designed (clouds/registry.js, "Beta clouds, improved")
+  veil: 0,         // column march: high cloud as a thin veil of ice, drawn out along its wind, instead of a sheet with a grain
   air: 1,          // strength of the weather's haze near the street, 1 = as the weather says
   close: 0,        // column march: 1 = no creases in cloud close to a low camera, and less brown on an overcast afternoon (the shape and colour changes of PR 165, waiting for George's pick)
   redraw: 'moved', // column march: 'moved' = drawn again once the cloud has moved about a pixel (saves power, moves in small jumps), 'always' = on every frame while the clock runs
@@ -808,7 +809,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; airNow(); paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';
@@ -1012,7 +1013,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       }
     }
     if (vox) { lastFogTex = CU.uFog.value; lastFogDepth = nextFogDepth; nextFogDepth = null; lastVP.copy(curVP); }
-    CU.uGlow.value = scene.userData.fogGlow || 0; CU.uSkyC.value.z = sky3 && vox ? 1 : 0;
+    // above a veil of high cloud no street burns through it: they are dimmed like the ground beside them
+    CU.uGlow.value = (scene.userData.fogGlow || 0) * (P.veil ? 1 - Math.min(1, Math.max(0, camera.position.y / 6000 - 1)) : 1); CU.uSkyC.value.z = sky3 && vox ? 1 : 0;
     if (CU.uSkyC.value.z) { const r = deck.uniforms.uDeckRW.value; CU.uSkyC.value.x = r.x + r.z / 2; CU.uSkyC.value.y = r.y + r.w / 2; }
     renderer.setRenderTarget(prev); renderer.render(compScene, ortho);
   }

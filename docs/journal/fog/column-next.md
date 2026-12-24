@@ -4,9 +4,9 @@ name: Beta clouds, improved
 where: Only in the playground
 date: 2026-12-23
 status: waiting
-how: Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter.
+how: Beta's clouds with five changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. High clouds are a thin veil with streaks along the high wind, where beta has a gray sheet.
 good: From the street you see the real sky and, on a dry day, the hills. At night far buildings sink into the dark. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
-bad: Where the patches underneath are is made up, only the amount of cloud is measured. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
+bad: Where the patches underneath and the streaks of the high clouds are is made up, only the amount of cloud is measured or forecast. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
 score: At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now in dry air; in damp air the city takes no longer than now. All in a software renderer; a real phone is not measured.
 looks: George, 2026-12-24: "look a lot better", but at night he liked how far buildings darken with the old haze, and he saw the speed dip a bit. The haze that follows the weather is the answer to that; he has not seen it yet.
 decision: Waiting for George.
@@ -42,6 +42,14 @@ decision: Waiting for George.
 
 So damp and rainy hours cost no more than now, dry nights save a little and dry days nothing.
 
+**High clouds as a veil** (`veil` in `site/v3/skydeck.js`, setting "High clouds as a thin veil"). George, 2026-12-24, with a picture of a clear evening seen from far above: "What is going on with the very top sheet of clouds being rendered? [...] is it physically representative of the world?" The height (about 9 km) and the amount come from the satellite or the forecast; for forecast hours that is one number for the whole region. The rest was wrong:
+- The forecast's opacity went through a second conversion and then counted for the slant of the view, so 34 % became 42 to 55 %. Now it is turned into a thickness once, and the streaks keep the average opacity (counted over 4000 km, for 5 to 80 %).
+- Its grain was a few round scales, nearly the same in all directions, on a map of 540 m per pixel. Ice falls slowly out of high clouds and the wind draws it out: patches of tens of km, bands and fibres down to some 200 m, all long along the high wind and slowly bent, looked up where they are drawn.
+- By day it is whiter than the sky, at night a little darker than before.
+- The streets showed through at full strength while the land beside them was hidden. The effect that lets street lights burn through thin fog at night (`GLOW_THROUGH_FOG`) also worked through the high sheet; with the veil it fades out between 4 and 8 km above the ground.
+
+First try: too much weight on large patches, then too much on the bands (from above it looked brushed). Below 3 to 5 km the sheet stays as it was, since that is a deck of drops, not ice. Speed at 900 x 560: no difference beyond the scatter (223 to 296 ms with and without). Still open: one forecast value for the whole region. A grid of 7 x 7 forecast points would be one more request per build (about 240 KB, estimated).
+
 **Smooth motion** (`site/v3/clouds/steady.js`). Beta draws its clouds anew once they have moved about a pixel, so they stand still and then jump. Here each frame traces one pixel of every 3 x 3 (or 2 x 2) at its exact place, in turn, and the picture so far is carried along. Standing still it converges to the same picture as the full march in 9 frames; four rounds with shifted samples then take out fine lines. Tried on the way:
 - Spreading the few new samples over their neighbors, as the film clouds do: blurred. The exact places keep it sharp, also in flight.
 - The same sample positions in every round: hatching on the near puffs. Standing still, each round now starts at another depth. While things move all places start alike, since different starts drew fine lines across the clouds.
@@ -65,4 +73,4 @@ Behind the haze beta draws no clouds at all from the street. With them the sums 
 
 **Reaction and decision.** George, 2026-12-24 (12:26 AM Pacific), after comparing in the playground: "The new clouds look a lot better, but at night I sort of liked the darkening of further away buildings." He also asked whether the world lacks a surface haze as a conditional setting, and noticed that "performance dipped a bit". No final pick yet.
 
-**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`.
+**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`, `clouds/haze-three-choices.jpg`, `clouds/high-veil-before-after.jpg`.
