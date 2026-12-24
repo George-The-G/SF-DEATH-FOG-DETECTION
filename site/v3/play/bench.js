@@ -95,11 +95,16 @@ const style = () => { if (!document.getElementById('benchcss')) document.head.ap
 const button = (text, onclick, main) => el('button', { type: 'button', textContent: text, onclick, className: main ? 'main' : '' });
 const card = (title, ...kids) => { style(); const c = el('section', { className: 'bench card' }, el('h2', { textContent: title }), ...kids); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', title); document.body.append(c); return c; };
 
-/* the page again with other words in its address; a private page has no address of its own (tools/play/build.mjs) */
-function go(change) {
-  const q = new URLSearchParams(window.__playq || location.search); for (const [k, v] of Object.entries(change)) if (v == null) q.delete(k); else q.set(k, v);
-  if (window.__playq) { sessionStorage.setItem('deathfog.play', q.toString()); location.reload(); } else location.search = q.toString();
+/** The address of the benchmark, from the page's own: what would change the flight goes, the choices come in, and `back` holds the page's own address. */
+export function there(q, picks = {}) {
+  const was = new URLSearchParams(q), p = new URLSearchParams(q); for (const k of ['play', 'route', 'fly', 'night', 'src', 'live', 'oldclouds', 'back']) p.delete(k);
+  for (const [k, v] of Object.entries({ bench: 1, ...picks })) p.set(k, v); p.set('back', was.toString()); return p.toString();
 }
+/** The address the benchmark was started from. */
+export function back(q) { const p = new URLSearchParams(q), was = p.get('back'); if (was != null) return was; p.delete('bench'); return p.toString(); }
+/* the page again at another address; a private page has none of its own (tools/play/build.mjs) */
+const here = () => window.__playq || location.search;
+function go(q) { if (window.__playq) { sessionStorage.setItem('deathfog.play', q); location.reload(); } else location.search = q; }
 
 /** What the button in the settings opens. beta: clouds and city can be chosen. now = { clouds, city }: what this page shows. */
 export async function offer({ beta, now }) {
@@ -111,7 +116,7 @@ export async function offer({ beta, now }) {
     const cities = [...CITIES, ...own.map((id) => ({ id, name: id }))]; if (!cities.some((x) => x.id === now.city)) cities.push({ id: now.city, name: now.city });
     for (const [key, label, list] of [['clouds', 'Clouds', CLOUDS], ['city', 'City', cities]]) { const s = el('select'); for (const x of list) s.append(el('option', { value: x.id, textContent: x.name, selected: x.id === now[key] })); picks[key] = s; c.append(el('label', {}, el('span', { textContent: label }), s)); }
   }
-  const start = button('Start', () => go({ bench: 1, play: null, route: null, fly: null, night: null, src: null, live: null, oldclouds: null, ...Object.fromEntries(Object.entries(picks).map(([k, s]) => [k, s.value])) }), true);
+  const start = button('Start', () => go(there(here(), Object.fromEntries(Object.entries(picks).map(([k, s]) => [k, s.value])))), true);
   c.append(el('div', { className: 'row' }, start, button('Cancel', () => c.remove()))); start.focus();
 }
 
@@ -119,7 +124,7 @@ export async function offer({ beta, now }) {
 /** host: benchHost() in app.js. Resolves to the report once all of it is drawn. */
 export async function run(host) {
   style(); document.body.classList.add('benching'); const q = host.q, N = clamp(Math.round(+q.get('pictures')) || PICTURES, 20, PICTURES), keep = +q.get('keep') || 0, kept = []; // ?pictures=: fewer, over the same flight, for a try on a slow machine; ?keep=: so many of each weather are kept as JPEG (window.__benchKept; spoils the times); ?costs=0: without the last part
-  const say = el('span', { textContent: 'Loading the benchmark…' }), top = el('div', { className: 'bench now' }, say, button('Stop', () => go({ bench: null }))); say.setAttribute('role', 'status'); document.body.append(top);
+  const say = el('span', { textContent: 'Loading the benchmark…' }), top = el('div', { className: 'bench now' }, say, button('Stop', () => go(back(here())))); say.setAttribute('role', 'status'); document.body.append(top);
   const real = performance.now.bind(performance), { renderer, fog } = host, gl = renderer.getContext(), info = renderer.info; let scene = 1000, want = null, draw = null, hidden = 0;
   host.drive((ts, d) => { draw = d; const w = want; want = null; if (w) w(ts); else d(scene); }); // until the flight starts the scene stands still, so that loading time does not move the traffic
   const picture = () => new Promise((ok) => { want = ok; }), away = () => { if (document.hidden) hidden++; }; document.addEventListener('visibilitychange', away);
@@ -188,8 +193,8 @@ export function show(R) {
   const save = createFileSaver({ what: 'Results' }), note = el('p', { textContent: R.interrupted ? 'The page was in the background for a while, so run it again for good numbers.' : '' }), cost = (id) => { const of = (w) => R.costs.filter((c) => c.weather === id && c.without === w).reduce((s, c) => s + c.ms, 0) / SPOTS.length; return R.costs.length ? `${of('nothing').toFixed(1)} ms` : '–'; }; note.setAttribute('role', 'status');
   const table = el('table', {}, el('tr', {}, ...['', 'Frames per second', 'Slowest 1%', 'Time to draw one'].map((t) => el('th', { textContent: t, scope: 'col' }))), ...R.legs.map((l) => el('tr', {}, ...[l.name, l.all.fps === null ? '–' : Math.round(l.all.fps), l.all.ms ? `${Math.round(l.all.ms.p99)} ms` : '–', cost(l.id)].map((t) => el('td', { textContent: t })))));
   const name = `deathfog-benchmark-${R.made.replace(/[-:Z]/g, '').replace('T', '-')}-${R.clouds}-${R.city}.json`;
-  card('Benchmark results', table, note, el('div', { className: 'row' }, button('Save results', async () => { note.textContent = await save(name, JSON.stringify(R)); }, true), button('Run again', () => location.reload()), button('Back to the map', () => go({ bench: null }))));
+  card('Benchmark results', table, note, el('div', { className: 'row' }, button('Save results', async () => { note.textContent = await save(name, JSON.stringify(R)); }, true), button('Run again', () => location.reload()), button('Back to the map', () => go(back(here())))));
 }
 export async function start(host) {
-  try { const R = await run(host); window.__bench = R; show(R); } catch (e) { console.error(e); card('The benchmark did not finish', el('p', { textContent: e.message || 'Something went wrong.' }), el('div', { className: 'row' }, button('Try again', () => location.reload(), true), button('Back to the map', () => go({ bench: null })))); }
+  try { const R = await run(host); window.__bench = R; show(R); } catch (e) { console.error(e); card('The benchmark did not finish', el('p', { textContent: e.message || 'Something went wrong.' }), el('div', { className: 'row' }, button('Try again', () => location.reload(), true), button('Back to the map', () => go(back(here()))))); }
 }
