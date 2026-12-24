@@ -58,17 +58,28 @@ def supports(W):
     return np.array(out).reshape(-1, 3)
 
 
+def samples(w): t = np.r_[0, np.cumsum(np.hypot(*np.diff(w[:, :2], axis=0).T))]; at = np.linspace(0, t[-1], max(2, int(t[-1]))); return np.column_stack([np.interp(at, t, w[:, k]) for k in range(3)])
+
+
+def railings(W):
+    """Which wires are none: wires.py counts heights from the ground, so a railing or a barrier on a bridge hangs "high up". 37 km of the city's wires lay within a metre of a
+    road deck and next to none 1 to 5 m above one; real wires cross roads higher. -> a flag for each wire, and the freeways, on which no wooden pole stands either."""
+    every = [w for f in ("decks", "freeways") for w in json.loads((OUT.parent / f"{f}.json").read_text()) if len(w["s"]) > 1]; P = [inside(np.array(w["s"])) for w in every]; free = np.concatenate([p for p, w in zip(P, every) if w["kind"].startswith("motorway")]); P = np.concatenate(P)
+    C = [samples(w) for w in W]; who = np.repeat(np.arange(len(C)), [len(c) for c in C]); C = np.concatenate(C); on = np.array([any(-2 < z - P[q, 2] < 4 for q in k) for k, z in zip(cKDTree(P[:, :2]).query_ball_point(C[:, :2], 1.5), C[:, 2])]); n = np.bincount(who, on, len(W))
+    return (n >= 3) | (n > .3 * np.bincount(who)), cKDTree(free[:, :2])
+
+
 def overheads(files, run):
     """Poles and wires of wires.py -> bytes."""
     P, W = [], []
     for f in files:
         g = OUT.parent / "wires" / f.name
         if g.exists(): d = json.loads(g.read_text()); W += [np.array(w)[:, :3] for w in d["wires"] if len(w) > 1]; P += d["poles"]
-    P = np.array(P).reshape(-1, 4); C = np.concatenate([np.column_stack([np.interp(np.linspace(0, 1, 2 * max(2, int(t[-1]))), t / max(t[-1], 1e-6), w[:, k]) for k in range(3)]) for w in W for t in [np.r_[0, np.cumsum(np.hypot(*np.diff(w[:, :2], axis=0).T))]]]) if W else np.zeros((0, 3))
-    near = cKDTree(C[:, :2]).query_ball_point(P[:, :2], 1.5); hold = np.array([any(P[i, 2] + 3 < C[k, 2] < P[i, 2] + P[i, 3] + 1.5 for k in q) for i, q in enumerate(near)], bool); P = P[hold]
-    P = np.column_stack([P[:, 0], P[:, 1], P[:, 2] + P[:, 3]]); more = supports(W); more = more[cKDTree(P[:, :2]).query(more[:, :2])[0] > 3]; P = np.vstack([P, more]); p = np.round(P * 10).astype("<i4"); out = [np.array([0x3152574C, len(p), len(W)], "<i4"), np.diff(p, axis=0, prepend=0).ravel()]; was = np.zeros(3, int)
+    low, free = railings(W); W = [w for w, r in zip(W, low) if not r]; P = np.array(P).reshape(-1, 4); C = np.concatenate([samples(w) for w in W])
+    near = cKDTree(C[:, :2]).query_ball_point(P[:, :2], 1.6); hold = np.array([any(P[i, 2] + 3 < C[k, 2] < P[i, 2] + P[i, 3] + 1.5 for k in q) for i, q in enumerate(near)], bool); P = P[hold]
+    P = np.column_stack([P[:, 0], P[:, 1], P[:, 2] + P[:, 3]]); more = supports(W); more = more[cKDTree(P[:, :2]).query(more[:, :2])[0] > 3]; P = np.vstack([P, more]); P = P[free.query(P[:, :2])[0] > 1]; p = np.round(P * 10).astype("<i4"); out = [np.array([0x3152574C, len(p), len(W)], "<i4"), np.diff(p, axis=0, prepend=0).ravel()]; was = np.zeros(3, int)
     for w in W: q = np.round(w * 10).astype("<i4"); out += [[len(q)], np.diff(np.vstack([was, q]), axis=0).ravel()]; was = q[-1]
-    print(len(W), "wires,", len(p), "poles:", hold.sum(), "found that hold one,", len(more), "where wires meet"); return np.concatenate(out).astype("<i4").tobytes()
+    print(low.sum(), "railings among the wires;", len(W), "wires,", len(p), "poles:", hold.sum(), "found that hold one,", len(more), "where wires meet"); return np.concatenate(out).astype("<i4").tobytes()
 
 
 def one(f):

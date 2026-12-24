@@ -24,11 +24,11 @@ def lines(ground=False):
     for w in e:
         t = w.get("tags", {})
         if w["type"] != "way" or "highway" not in t or (t.get("bridge") in (None, "no")) != ground or (ground and (t["highway"] not in ("motorway", "motorway_link") or t.get("tunnel", "no") != "no")): continue
-        q = [at_[k] for k in w["nodes"] if k in at_]
+        ids = [k for k in w["nodes"] if k in at_]; q = [at_[k] for k in ids]
         if len(q) < 2: continue
         x, y = tf.transform(*zip(*q)); p = np.column_stack([x, y]) - (X0, Y0); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         if s[-1] < 3: continue
-        at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); lanes = str(t.get("lanes", "")); lanes = int(lanes) if lanes.isdigit() else 0; out.append({"id": w["id"], "kind": t["highway"], "lanes": lanes, "both": t.get("oneway") not in ("yes", "-1") and not t["highway"].startswith("motorway"), "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
+        at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); lanes = str(t.get("lanes", "")); lanes = int(lanes) if lanes.isdigit() else 0; layer = t.get("layer", ""); out.append({"id": w["id"], "n": list(zip(ids, s / s[-1] * (len(at) - 1))), "layer": int(layer) if layer.lstrip("-").isdigit() else int(not ground), "kind": t["highway"], "lanes": lanes, "both": t.get("oneway") not in ("yes", "-1") and not t["highway"].startswith("motorway"), "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
     lines.all[ground] = out; return out
 
 
@@ -62,19 +62,32 @@ def heights(p, pts, tree):
     return None if ok.sum() < 2 else np.interp(np.arange(len(p)), np.where(ok)[0], z[ok])
 
 
-def ribbons(pts, box):
-    """-> list of {id, kind, p: stations, z, tilt, l, r}: the deck runs from l to r metres left of the line, z + tilt * offset high."""
+def refine(p, z, pts, tree):
+    """The levels of network.py are steps of half a metre: the real height and tilt at every station, from the points close to its level. -> z, tilt"""
+    z, tilt = z.copy(), np.zeros(len(z)); d, nor = normals(p)
+    for i, q in enumerate(tree.query_ball_point(p, 5.)):
+        q = np.array(q, int); q = q[np.abs(pts[q, 2] - z[i]) < 1.2]; o = (pts[q, :2] - p[i]) @ nor[i] if len(q) else q
+        if len(q) < 20 or np.ptp(o) < 3: continue
+        A = np.polyfit(o, pts[q, 2], 1); m = np.abs(pts[q, 2] - np.polyval(A, o)) < .3
+        if m.sum() > 15 and np.ptp(o[m]) > 3: A = np.polyfit(o[m], pts[q[m], 2], 1); z[i], tilt[i] = A[1], np.clip(A[0], -.12, .12)
+    return z, tilt
+
+
+def ribbons(pts, box, level=None):
+    """level: {id: heights} for the freeways, which network.py finds for the whole city. -> list of {id, kind, p: stations, z, tilt, l, r}: the deck runs from l to r metres left of the line, z + tilt * offset high."""
     tree = cKDTree(pts[:, :2]); W = []
     for w in lines():
         p = w["p"]; q = (p[:, 0] > box[0] - 5) & (p[:, 0] < box[2] + 5) & (p[:, 1] > box[1] - 5) & (p[:, 1] < box[3] + 5)
         if q.sum() < 2: continue
-        a, b = np.where(q)[0][[0, -1]]; p = p[a:b + 1]; z = heights(p, pts, tree)
-        if z is not None: W.append({**w, "p": p, "z": z})
+        a, b = np.where(q)[0][[0, -1]]; p = p[a:b + 1]; free = level is not None and w["id"] in level; z = level[w["id"]][a:b + 1].copy() if free else heights(p, pts, tree)
+        lean = np.zeros(len(p))
+        if free: z, lean = refine(p, z, pts, tree)
+        if z is not None: W.append({**w, "p": p, "z": z, "lean": lean, "from": a, "free": free})
     # every deck point goes to the closest line whose height fits; so two carriageways on one deck share it at the middle
     best, who, sta, off = np.full(len(pts), 1e9), np.full(len(pts), -1), np.zeros(len(pts), int), np.zeros(len(pts))
     for n, w in enumerate(W):
         d, nor = normals(w["p"]); k = np.unique(np.concatenate([np.asarray(q, int) for q in tree.query_ball_point(w["p"], REACH)])); dist, i = cKDTree(w["p"]).query(pts[k, :2]); rel = pts[k, :2] - w["p"][i]; al, si = (rel * d[i]).sum(1), (rel * nor[i]).sum(1)
-        fit = (np.abs(al) <= STEP) & (np.abs(pts[k, 2] - w["z"][i]) < .4 + .08 * np.abs(si)) & (np.abs(si) < best[k]); k, i, si = k[fit], i[fit], si[fit]; best[k], who[k], sta[k], off[k] = np.abs(si), n, i, si
+        fit = (np.abs(al) <= STEP) & (np.abs(pts[k, 2] - w["z"][i] - w["lean"][i] * si) < .4 + (.04 if w["free"] else .08) * np.abs(si)) & (np.abs(si) < best[k]); k, i, si = k[fit], i[fit], si[fit]; best[k], who[k], sta[k], off[k] = np.abs(si), n, i, si
     out = []
     for n, w in enumerate(W):
         m = who == n; w.update(l=np.full(len(w["p"]), np.nan), r=np.full(len(w["p"]), np.nan), tilt=np.zeros(len(w["p"])))
@@ -87,6 +100,10 @@ def ribbons(pts, box):
             w["l"][i], w["r"][i] = a * .5 - REACH, (b + 1) * .5 - REACH; q = (o > w["l"][i]) & (o < w["r"][i])
             if q.sum() > 12 and np.ptp(o[q]) > 3: A = np.polyfit(o[q], pts[k[q], 2], 1); w["tilt"][i] = np.clip(A[0], -.12, .12)
             w["z"][i] = np.median(pts[k[q], 2] - w["tilt"][i] * o[q])
+            if w["free"]:     # an upper deck begins where this one seems to end: its edge was not seen
+                q = np.array(tree.query_ball_point(w["p"][i], REACH), int); rel = pts[q, :2] - w["p"][i]; d, nor = normals(w["p"]); s = rel @ nor[i]; q = (np.abs(rel @ d[i]) < STEP) & (pts[q, 2] > w["z"][i] + 3)
+                if any((q & (np.abs(s - w[c][i]) < 1.5)).sum() > 5 for c in "lr"): w["l"][i] = w["r"][i] = np.nan
+        if w["free"]: out.append(w); continue
         ok = np.isfinite(w["l"]) & np.isfinite(w["z"])
         if ok.sum() < 2: continue
         x = np.arange(len(ok))
@@ -126,17 +143,21 @@ def pack(R):
     v = np.concatenate(out); u = ((v << 1) ^ (v >> 31)).astype("<u4").T; return len(brotli.compress(b"".join((u >> s & 255).astype("u1").tobytes() for s in (0, 8, 16)), quality=11)), kept
 
 
-def square(q):
-    """One square of the city run -> its ribbons, cut down to the stations that matter, and how much they explain."""
+def square(job):
+    """One square of the city run, with the levels of the freeways -> its ribbons, and how much they explain; of a freeway only {id, station: left and right edge}."""
     from city import points
     from download import SQ
-    box = np.array([q[0], q[1], q[0] + 1, q[1] + 1.]) * SQ
-    if not any(((w["p"] > box[:2] - 5) & (w["p"] < box[2:] + 5)).all(1).any() for w in lines()): return q, [], 0, 0, 0
+    q, level = job; box = np.array([q[0], q[1], q[0] + 1, q[1] + 1.]) * SQ
+    if not any(((w["p"] > box[:2] - 5) & (w["p"] < box[2:] + 5)).all(1).any() for w in lines()): return q, [], {}, np.zeros((0, 3))
     big = box + [-20, -20, 20, 20]; xyz, att = points(big); pts = xyz[att[:, 0] == 17].astype("f8")
-    if len(pts) < 50: return q, [], 0, 0, 0
-    R = ribbons(pts, box); on, _ = grade(R, pts); ins = ((pts[:, :2] >= box[:2]) & (pts[:, :2] < box[2:])).all(1); out = []
-    for w in R: out.append({**{k: w[k] for k in ("id", "kind", "lanes", "both")}, "s": np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10])})
-    return q, out, int(on[ins].sum()), int(ins.sum()), pack(R)[0]
+    if len(pts) < 50: return q, [], {}, np.zeros((0, 3))
+    R = ribbons(pts, box, level); ins = ((pts[:, :2] >= box[:2]) & (pts[:, :2] < box[2:])).all(1); out = []; free = {}
+    for w in R:
+        if w["free"]:
+            for i, (p, l, r) in enumerate(zip(w["p"], w["l"], w["r"])):
+                if (p >= box[:2]).all() and (p < box[2:]).all() and np.isfinite(l + r): free[w["id"], w["from"] + i] = float(l), float(r)
+        else: out.append({**{k: w[k] for k in ("id", "kind", "lanes", "both")}, "s": np.column_stack([w["p"], w["z"], w["l"], w["r"], w["tilt"] * 10])})
+    return q, out, free, pts[ins]
 
 
 def inside(v):
@@ -208,13 +229,17 @@ def touching(rows, P, tree):
     return bad
 
 
-def whole():
+def whole(workers=6):
+    import freeways
     from concurrent.futures import ProcessPoolExecutor
-    from download import squares
-    with ProcessPoolExecutor(4) as ex: rows = [r for r in ex.map(square, squares(), chunksize=4) if r[3]]
-    f = RAW.parent / "spikes" / "pointcloud" / "decks.json"; W = [w for r in rows for w in r[1]]; walls(W); f.write_text(json.dumps(W, separators=(",", ":")))
-    print("edges that carry a wall:", f"{np.mean([(s[6] % 2 + s[6] // 2) / 2 for w in W for s in w['s']]):.0%}")
-    print(f"{len(rows)} squares with decks, {sum(len(r[1]) for r in rows)} ribbons, {sum(r[2] for r in rows)/sum(r[3] for r in rows):.1%} of {sum(r[3] for r in rows):,} deck points within {NEAR} m, {sum(r[4] for r in rows)/1000:.1f} KB; weakest", [(r[0], round(r[2] / r[3], 2), r[3]) for r in sorted(rows, key=lambda r: r[2] - r[3])[:6]])
+    from download import SQ, squares
+    from network import levels, ways
+    out = RAW.parent / "spikes" / "pointcloud"; Z = levels(workers); every = squares()
+    with ProcessPoolExecutor(workers) as ex: rows = list(ex.map(square, [(q, Z) for q in every], chunksize=4))
+    n = {w["id"]: k for k, w in enumerate(ways())}; D, G = freeways.build(Z, {(n[k], i): v for r in rows for (k, i), v in r[2].items()}, sorted({(int(a), int(b)) for w in ways() for a, b in np.floor(w["p"] / SQ)}), workers)
+    W = [w for r in rows for w in r[1]] + D; walls(W); G = freeways.done(G); (out / "decks.json").write_text(json.dumps(W, separators=(",", ":"))); (out / "freeways.json").write_text(json.dumps(G, separators=(",", ":")))
+    P = np.concatenate([inside(np.array(w["s"])) for w in W]); tree = cKDTree(P[:, :2]); pts = np.concatenate([r[3] for r in rows]); on = np.array([any(abs(P[q, 2] - z) < NEAR for q in k) for k, z in zip(tree.query_ball_point(pts[::50, :2], .8), pts[::50, 2])])
+    print("edges that carry a wall:", f"{np.mean([(s[6] % 2 + s[6] // 2) / 2 for w in W for s in w['s']]):.0%}"); print(f"{len(W)} decks, {len(G)} ribbons on the ground; {on.mean():.1%} of {len(pts):,} deck points (every 50th looked at) within {NEAR} m of a deck")
 
 
 def main():

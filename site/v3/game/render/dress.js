@@ -139,6 +139,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   const zebraMat = new THREE.MeshLambertMaterial({ color: 0x9a9da6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const zebra = new THREE.Mesh(zebraGeo, zebraMat);
   cars.count = trees.count = 0; wireGeo.setDrawRange(0, 0); zebraGeo.setDrawRange(0, 0);
+  trees.name = 'dress-trees'; wires.name = 'dress-wires'; // the city playground finds them by name (play/pair.js)
   for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
@@ -146,7 +147,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   function update(focus) {
     sway.uSway.value = performance.now() / 1000 % 10000;
     if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null) && hung === (world.overhead || null)) return;
-    hung = world.overhead || null; if (hung && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; parent.add(poles); } // the laser city's own wires
+    hung = world.overhead || null; if (hung && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; poles.name = 'dress-poles'; parent.add(poles); } // the laser city's own wires
     lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
     const near = [];
     for (let e = 0; e < g.nEdges; e++) {

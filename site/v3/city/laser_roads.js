@@ -7,21 +7,24 @@ import { VIEW_EX } from '../game/render/scale.js';
 const TILE = 1000, EVERY = 30, LANE = 3.6; // m: pieces of the picture; from column to column; width of a lane
 const ROAD = 0x878da0, WALK = 0x8f8878, SIDE = 0x9a9488, UNDER = 0x5c5850, WHITE = 0xf0eee4, YELLOW = 0xe8bd48;
 
-/// The unpacked file -> [{ foot, lanes, both, ground: it lies on the ground, s: stations }]
+/// The unpacked file -> [{ foot, lanes, both, ground: it lies on the ground, free: ... and keeps its height where a street crosses on a bridge or a hill covers it, s: stations }]
 export function parseRoads(buffer) {
   const v = new Int32Array(buffer), list = []; if (v[0] !== 0x3152464c) throw new Error('laser freeways: not the right file');
-  let o = 2; for (let k = 0; k < v[1]; k++) { const n = v[o++], what = v[o++], s = [], p = [0, 0, 0, 0, 0, 0, 0]; if (!(n > 1) || o + n * 7 > v.length) throw new Error('laser freeways: cut short'); for (let i = 0; i < n; i++) s.push(p.map((_, j) => (p[j] += v[o++]) / (j < 6 ? 10 : 1))); list.push({ foot: !!(what & 1), both: !!(what & 2), lanes: what >> 2 & 63, ground: !!(what & 256), s }); }
+  let o = 2; for (let k = 0; k < v[1]; k++) { const n = v[o++], what = v[o++], s = [], p = [0, 0, 0, 0, 0, 0, 0]; if (!(n > 1) || o + n * 7 > v.length) throw new Error('laser freeways: cut short'); for (let i = 0; i < n; i++) s.push(p.map((_, j) => (p[j] += v[o++]) / (j < 6 ? 10 : 1))); list.push({ foot: !!(what & 1), both: !!(what & 2), lanes: what >> 2 & 63, ground: !!(what & 256), free: !!(what & 512), s }); }
   if (o !== v.length) throw new Error('laser freeways: odd length'); return list;
 }
 
 /// Points along a ribbon: at(i)(o, up) -> [x, y, z] true metres, o metres to the left (-) or right (+) of its line, `up` above the road.
 export const stations = (s) => s.map((v, i) => { const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d; return (o, up) => [v[0] + nx * o, v[2] + v[5] / 10 * o + up, -(v[1] + ny * o)]; });
 
-/// A road on the ground in pieces of at most `step` metres: it follows its measured height, but the game's ground never comes through it. A street of the game that is already there wins (over).
+/// The ground under a freeway at height y. If it is free, a street over 2 m higher is on a bridge, and the freeway passes below it.
+function floor(world, x, y, z, sf, free) { world.surface(x, z, 0, 0, sf); if (!free || sf.y < y + 2 || !world.terrain) return sf.y; const t = world.terrain.at(x, z); return t === t ? Math.min(sf.y, t) : sf.y; }
+
+/// A road on the ground in pieces of at most `step` metres: it follows its measured height, but the game's ground never comes through it. A street of the game that is already there wins (over). A free one more than 12 m inside a hill is in a tunnel, and is left out.
 /// -> [{ q: its four corners, k: 0 left or 1 right half, o: how far the corners lie from the line, from, to: metres along the ribbon }]
-export function lay({ s }, world, step = 8) {
+export function lay({ s, free }, world, step = 8) {
   const at = stations(s), out = [], sf = {}, rows = [], off = [], run = []; let gone = 0;
-  for (let i = 0; i < s.length; i++) { const L = i ? Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) : 0, n = i ? Math.max(1, Math.ceil(L / step)) : 1; for (let k = 1; k <= n; k++) { const f = k / n, e = (o) => (i ? s[i - 1][o] + (s[i][o] - s[i - 1][o]) * f : s[0][o]), w = (o) => (i ? at[i - 1](s[i - 1][o], 0).map((c, j) => c + (at[i](s[i][o], 0)[j] - c) * f) : at[0](s[0][o], 0)), a = w(3), b = w(4); off.push([e(3), (e(3) + e(4)) / 2, e(4)]); run.push(gone + L * f); rows.push([a, a.map((c, j) => (c + b[j]) / 2), b].map(([x, y, z]) => { world.surface(x, z, 0, 0, sf); return [x, Math.max(y, sf.y + .25), z, sf.y, sf.onRoad && Math.abs(sf.y - y) < 2]; })); } gone += L; }
+  for (let i = 0; i < s.length; i++) { const L = i ? Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) : 0, n = i ? Math.max(1, Math.ceil(L / step)) : 1; for (let k = 1; k <= n; k++) { const f = k / n, e = (o) => (i ? s[i - 1][o] + (s[i][o] - s[i - 1][o]) * f : s[0][o]), w = (o) => (i ? at[i - 1](s[i - 1][o], 0).map((c, j) => c + (at[i](s[i][o], 0)[j] - c) * f) : at[0](s[0][o], 0)), a = w(3), b = w(4); off.push([e(3), (e(3) + e(4)) / 2, e(4)]); run.push(gone + L * f); rows.push([a, a.map((c, j) => (c + b[j]) / 2), b].map(([x, y, z]) => { const g = floor(world, x, y, z, sf, free); return [x, Math.max(y, g + .25), z, g, (free && g > y + 12) || (sf.onRoad && Math.abs(sf.y - y) < 2)]; })); } gone += L; }
   for (let i = 1; i < rows.length; i++) for (const k of [0, 1]) { const q = [rows[i - 1][k], rows[i - 1][k + 1], rows[i][k], rows[i][k + 1]]; if (q.filter((p) => p[4]).length < 2) out.push({ q, k, o: [off[i - 1][k], off[i - 1][k + 1], off[i][k], off[i][k + 1]], from: run[i - 1], to: run[i] }); }
   return out;
 }
