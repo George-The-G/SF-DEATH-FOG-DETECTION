@@ -82,7 +82,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
-  const models = F.createEntities({ THREE, scene, groundAt }), entities = Object.assign(Object.create(models), { dispose() {} });
+  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses }), entities = Object.assign(Object.create(models), { dispose() {} });
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });
 

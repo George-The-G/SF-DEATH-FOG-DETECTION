@@ -24,7 +24,7 @@ site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, n
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
 site/v3/game/open/           street.js me.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
-site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
+site/v3/game/render/         city.js roads.js sky.js entities.js rig.js frames.js moves.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
 site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
 site/v3/game/audio/          audio.js
 site/v3/game/net/            protocol.js client.js online.js switch.js server.js sync.js night.js loopback.js city.js
