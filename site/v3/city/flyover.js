@@ -14,7 +14,7 @@ const round = (a, r) => mean(a, r).map((v, i) => { const e = Math.min(i, a.lengt
 
 /// at(m, out) -> { x, z } along the run, len = its length. ground(x, z) and roof(x, z) in the scene's heights; roof may be left out.
 /// pose(s, out) -> { x, y, z } of the camera and { lx, ly, lz } of what it looks at, for the point s metres down the run.
-export function createFlyover({ at, len, ground, roof = () => -Infinity }) {
+export function createFlyover({ at, len, ground, roof = () => -Infinity, crew = CREW }) {
   const n = Math.max(2, Math.ceil(len / STEP) + 1), d = len / (n - 1), q = {}; let X = [], Z = [];
   for (let i = 0; i < n; i++) { at(i * d, q); X.push(q.x); Z.push(q.z); }
   X = round(X, 2); Z = round(Z, 2);
@@ -36,7 +36,7 @@ export function createFlyover({ at, len, ground, roof = () => -Infinity }) {
     /// Skaters going down the run ahead of the camera, side by side and carving. s as in pose(), v = the flight's speed now, t = seconds. y is the caller's to fill in.
     crew(s, v, t, out) {
       const c = clamp(s - FLY.back, 0, stop);
-      CREW.forEach(([lead, side, swing, color], i) => {
+      crew.forEach(([lead, side, swing, color], i) => {
         const m = Math.min(len - 2, c + FLY.back + lead + Math.sin(t * 0.23 + i * 2) * 3), a = clamp(m - 3, 0, len), b = clamp(m + 3, 0, len), dx = on(X, b) - on(X, a), dz = on(Z, b) - on(Z, a), L = Math.hypot(dx, dz) || 1, tx = dx / L, tz = dz / L;
         const w = t * 0.9 + i * 2.1, off = side + swing * Math.sin(w), turn = v > 1 ? swing * 0.9 * Math.cos(w) / v : 0, h = Math.atan2(tz, tx) + Math.atan(turn), o = out[i] || (out[i] = { id: 7e6 + i, kind: 'skater', color, air: 0, state: 0, slide: 0, kick: 0, tuck: 0, crouch: 0 });
         o.x = on(X, m) - tz * off; o.z = on(Z, m) + tx * off; o.h = o.yaw = h; o.speed = v; o.vx = Math.cos(h) * v; o.vz = Math.sin(h) * v; o.lean = o.carve = v > 1 ? -0.35 * Math.sin(w) * swing / 2 : 0; o.crouch = 0.35;

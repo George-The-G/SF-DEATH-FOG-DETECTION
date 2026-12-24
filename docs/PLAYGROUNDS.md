@@ -17,6 +17,9 @@ Every variant has an entry with the same id in the [research journal](journal/RE
 ## Rolling a technique out
 Change `DEFAULT` in the registry (`beta` first, `live` after George's go) and make a normal release. On beta `?clouds=<id>` tries any of them without the panel.
 
+## How fast is it on a real device
+Settings > Performance > Run benchmark flies the same way in the same recorded weather with any clouds and city, and saves a file that can be compared: [perf/README.md](perf/README.md).
+
 ## A private page, without a release
     node tools/play/snapshot.mjs <dir>        # saves the weather published now
     node tools/play/build.mjs clouds <out dir> --weather <dir> --at 27 --hours 21-43

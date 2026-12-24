@@ -18,7 +18,8 @@ const UI2 = QP.get('ui') !== '1'; // redesigned chrome (body.ui2) for everyone; 
 if (UI2) document.body.classList.add('ui2');
 let BX = null; // data layers (beta_ui.js), loaded with import() only when UIX (promoted public output, or ?beta=1); null otherwise
 let RNG = null; // ui2 live: visible frame window {lo, hi} of the time bar (null = every frame)
-const LIVE = UI2 && !(QP.get('live') === '0' || QP.has('night') || QP.has('src')); // live data is the default; ?live=0, ?night=<id> or ?src= open the past-night replays
+const BENCH = UI2 && QP.has('bench'); // ?bench=1: the benchmark flight (play/bench.js), in recorded weather that is read like the live one
+const LIVE = UI2 && (BENCH || !(QP.get('live') === '0' || QP.has('night') || QP.has('src'))); // live data is the default; ?live=0, ?night=<id> or ?src= open the past-night replays
 const BETA = QP.has('beta') && QP.get('beta') !== '0'; // ?beta=1: the beta preview channel (live_beta/, the NEXT settings under test) with a Beta tag; never the default
 /// Per-feature beta gate: `?beta=1&feat=<slug>` enables opt-in features; `?beta=1&feat=-<slug>` disables opt-out features.
 const FEAT_TOKENS = (QP.get('feat') || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -33,7 +34,7 @@ const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: r
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
 /* The data layers UI (beta_ui.js) is on for everyone whose public live output says it was built with the promoted settings (status.json "promoted", written by `build --promoted`).
    If the scheduled job falls back to the old settings (or DEATHFOG_LIVE_PROMOTE is false) that flag is absent and the page is exactly the old public page. ?beta=1 is unchanged. */
-const PROMO_P = BETA ? Promise.resolve(null) : (() => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000); return fetch('live/status.json', { cache: 'no-store', signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(() => clearTimeout(tm)); })();
+const PROMO_P = BETA ? Promise.resolve(null) : (() => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000); return fetch(BENCH ? 'play/weather/status.json' : 'live/status.json', { cache: 'no-store', signal: ac.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(() => clearTimeout(tm)); })();
 const PST = await PROMO_P; // the public live status (small); bootLive reuses it
 const PROMO = !!(PST && PST.promoted && !BETA);
 const UIX = BETA || PROMO; // data layers UI on
@@ -83,7 +84,7 @@ const glslRamp = (() => {
 /* ------------------------------------------------------------------ status UI */
 const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
-const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && QP.get('street') !== '0' && !QP.has('route');
+const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
 let covered = GOBACK;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (GOBACK) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
@@ -165,6 +166,7 @@ let BUSES = null;
 (async () => {
   const dbgEl = QP.get('busdebug') === '1' ? Object.assign(document.createElement('div'), { id: 'busdbg' }) : null; // ?busdebug=1: a readout of what the bus code sees, for checking the live feed
   if (dbgEl) { dbgEl.style.cssText = 'position:fixed;left:8px;top:80px;z-index:60;max-width:340px;font:11px/1.35 ui-monospace,monospace;color:#e8eef4;background:rgba(9,15,28,.92);border:1px solid #2a3745;border-radius:8px;padding:6px 8px;white-space:pre-wrap;pointer-events:none'; document.body.appendChild(dbgEl); dbgEl.textContent = 'buses: reading data/bus_config.json'; }
+  if (BENCH) return; // the real buses are elsewhere on every visit
   let on = BETA && QP.get('buses') === '1'; // ?beta=1&buses=1 also works without a feed address (demo buses)
   if (!on && QP.get('buses') !== '0') { try { on = !!(await getJSON('data/bus_config.json')).api; } catch (e) { on = false; if (dbgEl) dbgEl.textContent = 'buses: cannot read data/bus_config.json (' + e.message + ')'; } }
   if (!on) { if (dbgEl && !/cannot/.test(dbgEl.textContent)) dbgEl.textContent = 'buses: OFF (no feed address in bus_config.json, or ?buses=0)'; return; }
@@ -177,7 +179,7 @@ let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wet
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
-    THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : null),
+    THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,
     wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: wetRib.length / night.n_frames, stepMin: night.step_min } : null),
@@ -197,7 +199,7 @@ function cityHost() {
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
   };
 }
-const lifePref = (v) => { try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
+const lifePref = (v) => { if (BENCH) return true; try { if (v !== undefined) localStorage.setItem('df-skaters', v ? '1' : '0'); return localStorage.getItem('df-skaters') !== '0'; } catch { return true; } };
 function cityView() {
   if (!GROUND || !UI2 || QP.get('street') === '0') return Promise.resolve(null); // the old look (?ui=1) has no place for its controls
   return clBusy || (clBusy = import('./city/join.js').then((m) => m.createCityView(cityHost(), { show: lifePref() })).then((c) => { CL = c; c.setOn(lifePref()); return c.awake; }).catch((e) => { console.error(e); clBusy = null; toast('Part of the city could not load. Check the connection and reload.'); }));
@@ -1032,7 +1034,7 @@ function updateBuildingLod(force, city = buildingsMesh) {
 let slow = [], autoDone = false;
 function dynResTick(ts) {
   const want = PERF.dynres && ts - lastMoveT < 220 ? PERF.scale : 1;
-  const pr = CL && (CL.street || (fly && CL.height < 200)) ? CL.ratio() : BASE_PR * (PERF.dynres ? want : 1);
+  const pr = (CL && (CL.street || ((fly || aim) && CL.height < 200)) ? CL.ratio() : BASE_PR * (PERF.dynres ? want : 1)) * pixels;
   if (Math.abs(renderer.getPixelRatio() - pr) > 0.01) { renderer.setPixelRatio(pr); invalidate(3); }
   if (!autoDone && !PERF.dynres && PERF.stored.dynres === undefined && QP.get('dynres') === null && ts - lastMoveT < 120 && lastRenderT) {
     const dt = ts - lastRenderT; if (dt > 4 && dt < 250) slow.push(dt);
@@ -1081,8 +1083,9 @@ function buildPerfUI() {
   s.innerHTML = `${BX ? '<div class="bx-gh">Performance</div>' : '<h4>Performance</h4>'}<div class="tgs${BX ? ' bx-one' : ''}">
     ${row('lod', 'Simpler far buildings', 'Distant buildings drawn as roofs only')}
     ${row('dynres', 'Lower resolution while moving', 'Sharp again when you stop')}
-    ${row('aa', 'Smooth edges', 'Antialiasing; turn off to save battery')}</div><p class="bx-hint" id="pf-note"></p>`;
+    ${row('aa', 'Smooth edges', 'Antialiasing; turn off to save battery')}</div><p class="bx-hint" id="pf-note"></p>${UI2 ? '<button type="button" id="pf-bench">Run benchmark</button><p class="bx-hint">Flies over a hill in recorded weather and gives you a file with how fast it was.</p>' : ''}`;
   sheet.appendChild(s);
+  if (UI2) $('pf-bench').onclick = () => import('./play/bench.js').then((m) => m.offer({ beta: BETA, now: { clouds: CLOUD.id, city: BUILT.id } })).catch((e) => { console.warn(e); toast('The benchmark did not load'); });
   s.addEventListener('change', (e) => {
     const k = e.target && e.target.id && e.target.id.slice(3); if (!['lod', 'dynres', 'aa'].includes(k)) return;
     PERF[k] = e.target.checked; PERF.stored[k] = e.target.checked; if (k === 'dynres') PERF.auto = false; perfSave(PERF.stored); applyPerf(); perfNote();
@@ -1096,8 +1099,10 @@ if (PERFON) {
 }
 
 /* ------------------------------------------------------------------ main loop */
-function frame(ts) {
-  requestAnimationFrame(frame); TRAIL.frame();
+let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
+function frame(ts) { requestAnimationFrame(frame); if (drive) drive(ts, draw); else draw(ts); }
+function draw(ts) {
+  TRAIL.frame();
   if (playing && night) {
     if (lastTs) {
       tNow += Math.min(NEWPB ? (speed === 1 ? 1e9 : 1) : 0.1, (ts - lastTs) / 1000) * (night ? simRate() : speed); // beta x1 is real time: no cap, so the clock stays with the wall clock even on a slow phone or after a hidden tab
@@ -1109,6 +1114,7 @@ function frame(ts) {
   }
   const riding = !!CL && CL.holds; // the city view has the camera: on the street, or on the way
   if (riding) CL.frame(ts); else {
+  if (aim) { controls.enabled = false; camera.position.set(aim.x, aim.y, aim.z); controls.target.set(aim.lx, aim.ly, aim.lz); camera.lookAt(controls.target); } else {
   if (flight) {
     const t = clamp((performance.now() - flight.t0) / flight.dur, 0, 1), e = ease(t);
     camera.position.lerpVectors(flight.p0, flight.p1, e); controls.target.lerpVectors(flight.t0v, flight.t1, e);
@@ -1117,6 +1123,7 @@ function frame(ts) {
   flyStep(ts);
   controls.update();
   keepCameraAboveGround();
+  }
   if (CL) CL.update(ts);
   }
   if (PERFON) { // beta: resolution while moving, far buildings, and (when ondemand) skipping frames where nothing changed
@@ -1206,7 +1213,7 @@ function liveWx(i) { // rain row + source line for the selected hour
   $('wx-src').textContent = obs ? 'Observed hours: model nudged to Fort Point (CO-OPS), KSFO/KOAK/KHAF and GOES-18 satellite.' : 'Forecast hours: NWS RRFS model via Open-Meteo.';
 }
 const RNG_OPTS = { 24: [6, 18], 48: [12, 36], all: null }, RNG_KEY = 'df_live_range'; // [frames back, frames ahead] of the data tick
-function rangeLoad() { try { const v = localStorage.getItem(RNG_KEY); if (v != null && v in RNG_OPTS) return v; } catch { /* no storage */ } return '24'; }
+function rangeLoad() { if (BENCH) return 'all'; try { const v = localStorage.getItem(RNG_KEY); if (v != null && v in RNG_OPTS) return v; } catch { /* no storage */ } return '24'; }
 function applyRange() { // slider min/max = visible window; frame data and shader time are untouched. Days not loaded yet limit the right end until they arrive.
   if (!LV || !night) return;
   const nF = LV.idx.n_frames, o = RNG_OPTS[LV.range], a = LV.idx.observed_until_frame != null ? LV.idx.observed_until_frame : LV.anchor;
@@ -1244,7 +1251,7 @@ function liveNightList() { // live first; the past nights are added once their i
   }).catch((e) => console.warn('past nights list unavailable', e));
 }
 async function bootLive() {
-  base = BETA ? 'live_beta/' : 'live/';
+  base = BENCH ? 'play/weather/' : BETA ? 'live_beta/' : 'live/';
   const st = !BETA && PST ? PST : await getJSON(base + 'status.json', { cache: 'no-store' }).catch(() => null);
   const V = st && st.generated_iso ? '?v=' + encodeURIComponent(st.generated_iso) : ''; // a new run is a new URL, so index, days and fog always belong together
   const idx = await withTimeout(getJSON(base + 'index.json' + V), 15000, 'live index');
@@ -1277,7 +1284,7 @@ async function bootLive() {
   liveBar(idx, st);
   await initBeta(); buildPerfUI();
   applyRange();
-  if (NEWPB) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
+  if (NEWPB && !BENCH) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
   applyTime(true); ui2Track();
   overlay.classList.add('hide'); $('status').textContent = '';
   liveRest(idx, d0, f0, nF, ST); // background: days 1-2 (not awaited)
@@ -1441,6 +1448,14 @@ const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.st
   get playing() { return playing; }, get speed() { return speed; }, get hour() { return tNow; }, set hour(h) { tNow = h; applyTime(true); invalidate(4); }, get night() { return night; }, get ground() { return terrainH; }, get riding() { return !!CL && CL.holds; },
 })).catch((e) => console.warn('playground unavailable', e)) : null;
 
+/* the benchmark: takes over the clock and the camera */
+if (BENCH) import('./play/bench.js').then((m) => m.start({
+  renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
+  route: (id) => { const R = ROUTES.find((x) => x.def.id === id), c = new THREE.Vector3(); return { len: R.len, at: (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; } }; },
+  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
+  settings: () => ({ farBuildingsSimplified: PERF.lod, lowerResolutionWhileMoving: PERF.dynres, smoothEdges: PERF.aa, clouds: fog.params ? { quality: fog.params.quality, resolution: fog.params.res, steps: fog.params.steps } : null, cut: Number.isFinite(LODS.cut) ? LODS.cut : null }),
+})).catch((e) => { console.error(e); setStatus('The benchmark did not load: ' + e.message, true); });
+
 /* ------------------------------------------------------------------ beta preview layers (?beta=1 only): stations, satellite, sunshine, water depth, see beta_ui.js */
 function betaCtx() {
   return {
@@ -1472,6 +1487,7 @@ async function initBeta() {
     if (LIVE) {
       initSheet();
       try { await bootLive(); applyUrlRoute(); lifeReady(); window.__ready = true; return; } catch (e) { // live files missing or unreadable: reload into the past-night replay
+        if (BENCH) throw e;
         console.warn('live failed, falling back to the replay', e); const q = new URLSearchParams(location.search); q.set('live', '0'); q.set('liveerr', '1'); location.replace('?' + q.toString()); return;
       }
     }
