@@ -23,6 +23,7 @@ import roadshape as R  # noqa: E402
 
 FADE, SEA = 12, .3      # cells of 10 m over which laser and map mix at the edge of the scan; below this the laser saw water
 DEEP = 12.0              # m: under more ground than this a freeway is in a tunnel, and the hill stays
+HIDDEN = 8.0             # m round a deck where the ground model still shows its bank
 ROOM = 5.0               # m from a street up to the freeway bridge over it: 4.3 m for a truck, and the bridge itself
 
 
@@ -94,6 +95,11 @@ def main(run):
         over = [] if e["flags"] & 2 else [k for k in crossed.query(shapely.LineString(np.column_stack([e["xy"][:, 0], -e["xy"][:, 1]])), predicate="intersects")]
         if over:
             Q = np.concatenate([above[k] for k in over]); near = cKDTree(Q[:, :2])
+            seen_fn = t_fn
+            def t_fn(p):
+                """No laser reaches the ground under a deck: what the ground model shows there is the freeway's bank carried across. The street runs on straight from one side to the other."""
+                y = seen_fn(p); d, k = near.query(np.column_stack([p[:, 0], -p[:, 1]])); hid = (d < HIDDEN) & (abs(Q[k, 2] - y - 6) < 9); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+                return np.minimum(y, np.interp(s, s[~hid], y[~hid])) if hid.any() and (~hid).sum() > 1 else y
             def lid(p): d, k = near.query(np.column_stack([p[:, 0], -p[:, 1]])); room = Q[k, 2] - t_fn(p); return np.where((d < 5) & (room > 1) & (room < 12), Q[k, 2] - ROOM, np.inf)  # closer than 1 m the two meet: a ramp comes down here
             got = line(e, La, Ra, Rb, pa, pb, t_fn, bump); press_by = 0.; at = R.at_arc(e["xy"], e["arc"], got[0]); top = lid(at)
             for _ in range(6):  # the builder smooths what it is given, so ask for a little more each time until the street really lies that low

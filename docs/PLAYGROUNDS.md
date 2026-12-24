@@ -41,4 +41,4 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - Variants on the same ground are swapped while the app runs, with their buildings, freeways, trees and wires; on a computer two of them stand side by side with a line to drag (`play/pair.js`). For others, and for today's city, the app starts again at the same place and hour, and only one shows at a time. Side by side costs about 85 MB more memory (360 instead of 276 MB of JavaScript memory in Edge on George's PC, 2026-12-24).
 - What you bump into, and the cars and crossings, stay those of the city the app started with.
 - Dots under "Show where it misses" are the 400 places with the most volume off from the laser points. The score counts roof area within half a meter.
-- Private page: `node tools/play/build.mjs world <out dir> --weather <dir> --at 27 --hours 26-28 --with roads,shapes,boxes`. The app starts in the first; start in one that others can stand beside (same ground).
+- Private page: `node tools/play/build.mjs world <out dir> --weather <dir> --at 27 --hours 26-28 --with roads,boxes`. The app starts in the first; start in one that others can stand beside (same ground).

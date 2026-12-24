@@ -40,7 +40,7 @@ The PC is the compressor: it searches for the shortest recipe that still matches
 | 19 | More bytes for the same recipes | test squares: 89.1% in 51 KB, 90.3% in 64 KB, 90.9% in 81 KB, 91.4% in 109 KB | the recipes level off; more bytes are not the way |
 | 20 | Wires and poles from the points (`wires.py`) | four squares by eye: false lines along eaves and in trees gone since a wire needs clear air around it; faint wires and house drops are still missed; no yardstick yet | keep |
 | 21 | Tapered solids for every building whose recipe leaves a loss over 400 (`city_solids.py`) | whole city, 18.6 minutes: 5,769 tried, 5,236 changed, 29,549 solids of about 10 bytes; loss down 6.1%, 91.09% to 92.08% within 0.5 m. In the game: city file 2.73 to 2.96 MB, ready at phone size 7.9 to 8.2 s | keep |
-| 22 | The same from a loss over 100 (`--over 100 --to trial`) | two neighborhoods: 92.5% to 93.0% and 92.9% to 93.5% within 0.5 m, with 6 and 13 times as many solids | drop: about as many bytes as error saved |
+| 22 | The same from a loss over 100 (`--over 100 --to trial`) | two neighborhoods: 92.5% to 93.0% and 92.9% to 93.5% within 0.5 m, with 6 and 13 times as many solids | dropped at first: about as many bytes as error saved. Reopened, since it looks best to George: whole city 92.1% to 92.5%, 0.48 MB more, loading and memory the same; in beta's city since 2026-12-24 (docs/journal/city/shapes.md) |
 
 Trap in 15: `EPSG:4326` and `EPSG:6318` count as the same thing in pyproj, so no error shows. The real difference in San Francisco is 1.17 m east and 0.55 m north.
 
