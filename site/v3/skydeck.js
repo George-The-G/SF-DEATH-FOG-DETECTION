@@ -8,6 +8,7 @@
    Pure parts (tests_js/test_skydeck.mjs): parseSky, skyBracket, drift. */
 
 const DECK_FADE_M = [56000, 68000];       // the field ends softly before the edge of the data (it is 138 km wide)
+const DECK_FADE_SOFT_M = [42000, 68000];  // the same for the column march: far cloud thins out into the haze
 export const GAMMA = 0.075;               // (1 - g) / 2 of cloud droplets: reflectance = G tau / (1 + G tau)
 const CITY_TOP_M = 600;                   // the grid of the city's 3D fog ends here (24 levels of 25 m, live/fog3d.py)
 const CITY_BLEND_M = 2600;                // the city's 3D fog takes over from the wide field over this distance inside its box
@@ -91,7 +92,11 @@ const DECK = `precision highp float; precision highp int; varying vec2 vUv;
   void main(){
     vec2 xz = uRect.xy + vUv * uRect.zw, uv = (xz - uSky.xy) / uSky.zw;
     vec4 a = texture2D(uA, uv), b = texture2D(uB, uv);
+#ifdef PUFFS
+    float fade = uHiPass > .5 ? 1. : 1. - smoothstep(${DECK_FADE_SOFT_M[0].toFixed(1)}, ${DECK_FADE_SOFT_M[1].toFixed(1)}, length(xz - uSky.xy - .5 * uSky.zw)); // the high layer goes on past the data as its mirror image (skyShader)
+#else
     float fade = 1. - smoothstep(${DECK_FADE_M[0].toFixed(1)}, ${DECK_FADE_M[1].toFixed(1)}, length(xz - uSky.xy - .5 * uSky.zw));
+#endif
     if (uHiPass > .5) { // high cloud: opacity broken up by streaks along its wind, and its height
       vec2 q = xz - uDriftHi; float n = gn(q / vec2(5200., 2600.), 91u) + .6 * gn(q / vec2(2300., 1200.), 92u) + .4 * gn(q / vec2(900., 520.), 93u);
       float oa = bic(uA, uv).g * (1. - uMix), ob = bic(uB, uv).g * uMix, o = oa + ob, wa = oa * step(.03, a.b), wb = ob * step(.03, b.b);
@@ -234,6 +239,7 @@ const MARCH = `    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000.
 const SUMC = `
   float under(float h){ h = clamp(h, 0., 1.); return h * h * h * (4. - 3. * h); }
   uniform int uFind; uniform vec3 uKey;
+  vec3 sunC(){ return mix(uSunCol, vec3(dot(uSunCol, vec3(.2126, .7152, .0722))), .7 * smoothstep(.12, .42, uSun.y)); } // cloud in a high sun is white, only a low sun colours it
   float topAt(vec4 d){ return uBaseM + (d.a - uBaseM) * smoothstep(0., .1, d.r); }
   float puff3(vec3 q, float w){ float l = log2(max(w / 13.7, 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 880.; return textureLod(uNoise, a, max(l, 0.)).a; } // domes of 220 to 55 m, near the camera
   float fluff(vec3 q, float t, float w){ float near = 1. - smoothstep(2500., 6000., t); return near > 0. ? (puff3(q, w) - .52 + .5 * (textureLod(uNoise, q.zxy / 410., max(log2(max(w / 6.4, 1e-3)), 0.)).g - .5)) * near * uDetail : 0.; } // t: how far away, w: blurred to so many metres
@@ -255,6 +261,7 @@ const MARCH_SOFT = `
       } else s0 = 16.; // the eye is in the cloud
     }
     s0 = min(s0, len / N); float rest = len - s0 * N; // even short steps where the light is decided, then ever longer ones to the end of the ray
+    float lvl = rd.y > 0. ? 1. - smoothstep(.02, .08, rd.y) : 1. - smoothstep(.004, .02, -rd.y), fA = mix(.6 * FARM, 3000., lvl), fB = mix(FARM, 17000., lvl); // a thin layer far away at the height of the eye is a hard bar across the sky: at that angle the haze takes it sooner
     if (low) for (int i = 0; i < 40; i++) {
       if (i >= uSteps) break;
       float u0 = float(i) / N, u1 = u0 + 1. / N, t = ts + s0 * float(i) + rest * u0 * u0 * u0 * u0 * u0, te = ts + s0 * float(i + 1) + rest * u1 * u1 * u1 * u1 * u1, dt = te - t;
@@ -277,11 +284,11 @@ const MARCH_SOFT = `
       }
       tau *= uDens3;
       if (tau > 1e-5) {
-        float a = 1. - exp(-tau), relief = 1.;
+        float a = (1. - exp(-tau)) * (1. - smoothstep(fA, fB, tm - t0)), relief = 1.; // far cloud seen edge-on is opaque however thin: so its opacity fades, not its water
         if (pn != 0. && T * a > .02) relief = mix(1., clamp(1. + .9 * pn + 1.5 * (pn - fluff(qn + 26. * vec3(uKey.x, uKey.y * 1.3, uKey.z), tm, fw)), .35, 1.7), smoothstep(.02, .06, T * a)); // the small domes shade themselves
         vec3 L = lightIn(tAb * uDens3, tot * uDens3, mix(1., dk.b * relief, uShadow * (.5 + .5 * (1. - exp(-.16 * tot * uDens3)))), .5 + .5 * rd.y, wc);
         L *= pow(1. + dot(L * L, vec3(.26)) * dot(L * L, vec3(.26)), -.25); // bright crowns stay short of pure white
-        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) / 70000.));
+        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) / 45000.));
         C += T * a * L; WD += T * a * tm; T *= 1. - a; if (T < .015) break;
       }
     }
@@ -310,10 +317,12 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false) => c
     vec4 w = vec4(0.); if (k < 1.) { vec2 u = (xz - uShiftW - uDeckRW.xy) / uDeckRW.zw; if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) w = textureLod(uDeckW, u, max(l - log2(uDeckRW.z / float(textureSize(uDeckW, 0).x)), 0.)); }
     return k > 0. ? mix(w, textureLod(uDeckN, n, max(l - log2(uDeckRN.z / float(textureSize(uDeckN, 0).x)), 0.)), k) : w;
   }
-  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
+${soft ? '  vec3 sunC();\n' : ''}  vec3 lightIn(float ta, float tot, float lit, float up, float city){ // two-stream: light sent back up by the cloud below, and what comes through from above; up = 1 looking up, 0 looking down
     float q = 1. / (1. + ${GAMMA.toFixed(3)} * tot), U = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) * q, D = q * (.25 + .75 * up), nearTop = exp(-ta * .16);
     float rel = mix(1., .3 + .7 * lit, nearTop), mu = max(uSun.y, 0.), dir = exp(-ta * .32 / max(mu, .12));
-    vec3 L = uSunCol * uSunI * sqrt(mu + .04) * ((U * 2.25 + D * 1.) * rel + .13 * dir * phS * lit);
+${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu, 1.) + ${GAMMA.toFixed(3)} * tot); // the sun crosses a thin layer at a slant and meets more of it
+    vec3 L = sunC() * uSunI * sqrt(mu + .04) * ((Us * 2.25 + max(D, .7 * q)) * rel + .13 * dir * phS * lit);`
+  : `    vec3 L = uSunCol * uSunI * sqrt(mu + .04) * ((U * 2.25 + D * 1.) * rel + .13 * dir * phS * lit);`}
     L += uMoonCol * ((U * 1.6 + D) * rel + .1 * phM) * max(uMoon.y, 0.);
     vec3 am = mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .35 + .45 * day_); // by day the light of the sky has been through a lot of cloud: nearly white
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
@@ -341,16 +350,18 @@ export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false) => c
       vec2 all_ = textureLod(uHiT, vec2(.5), 9.).gb; // one height for the whole map, the mean of what there is: a height that changes from place to place folds over at flat angles
       float h = all_.x / max(all_.y, 1e-5) * 15000.; tH = (h * uEX - ro.y) / rd.y;
       vec2 u = (ro.xz + rd.xz * tH - uShiftHi - uDeckRW.xy) / uDeckRW.zw;
-      vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
-      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {
+${soft ? `      float far = tH * length(rd.xz); vec4 s = textureLod(uHiT, u, clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 6.)); s.r *= 1. - smoothstep(60000., 240000., far); // past the edge of the data its mirror image, ever fainter: no line across the sky
+      if (tH < tScene && tH > 0. && all_.y > 1e-5) {`
+  : `      vec4 s = textureLod(uHiT, clamp(u, 0., 1.), clamp(log2(tH * uPix / abs(rd.y) / (uDeckRW.z / 512.)), 0., 5.));
+      if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {`}
         float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6)) * smoothstep(0., 900., abs(h - ro.y / uEX)); // the eye passing through the layer
-        float mu = max(uSun.y, 0.); LH = uSunCol * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
+        float mu = max(uSun.y, 0.); LH = ${soft ? 'sunC()' : 'uSunCol'} * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
         LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
       } else tH = 1e9;
     }
     vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
-${soft ? MARCH_SOFT : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
+${soft ? MARCH_SOFT.replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }
@@ -379,7 +390,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
     if (rt) return;
     const half = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'); if (!half) { st.bad = true; return; }
     const mk = (n, mip) => new THREE.WebGLRenderTarget(n, n, { ...opt(THREE.HalfFloatType), ...(mip ? { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } : {}) });
-    rt = { tw: mk(sizeW), tn: mk(sizeN), w: mk(sizeW, 1), n: mk(sizeN, 1), hi: new THREE.WebGLRenderTarget(512, 512, { ...opt(THREE.HalfFloatType), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) };
+    rt = { tw: mk(sizeW), tn: mk(sizeN), w: mk(sizeW, 1), n: mk(sizeN, 1), hi: new THREE.WebGLRenderTarget(512, 512, { ...opt(THREE.HalfFloatType), ...(soft ? { wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping } : {}), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) };
     U.uDeckW.value = rt.w.texture; U.uDeckN.value = rt.n.texture; U.uHiT.value = rt.hi.texture;
   }
   async function fetchIndex() {
