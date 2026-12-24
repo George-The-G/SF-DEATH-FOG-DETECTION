@@ -20,7 +20,6 @@ shared_paths = [
   "AGENTS.md",
   "CLAUDE.md",
   ".taskflow.toml",
-  ".agents/skills/deathfog-agent-brief/SKILL.md",
   ".agents/skills/deathfog-ship/SKILL.md",
   ".claude/settings.json",
   "tools/contracts.py",
