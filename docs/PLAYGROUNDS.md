@@ -4,6 +4,8 @@ A playground is the real app with a panel on top, to compare ways of doing one t
 
 **Rule (George, 2026-12-24): whenever an agent changes fog, clouds or world geometry, it uses the playground.** Add the change as an entry or a setting that is off, show George the comparison, and make it the default only after he has picked.
 
+Every variant has an entry with the same id in the [research journal](journal/README.md); read it before you add one.
+
 - Open: `?beta=1&play=clouds` or `?beta=1&play=world`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.
 - `play/play.js` is the shared part: two sides with a line to drag (or tap to flip), views, clock, settings, explanations, frame rate, cost. Its header lists what a playground hands it. It knows nothing about clouds.
 - A window at least 1000 pixels wide has panel A on the left, panel B on the right and the shared controls between them; a smaller one has a single panel that folds.

@@ -72,7 +72,7 @@ export async function start(name, host) {
   if (!GROUNDS[name]) throw new Error('no such playground');
   const G = await (await GROUNDS[name]()).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
   const by = (id) => list.find((x) => x.id === id), q = host.q; let wide = innerWidth >= WIDE;
-  let chose = false, mode = q.get('side') || (G.both && wide && !host.isTouch ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', speed = -1; const rows = {}, failed = {};
+  let chose = false, mode = ['A', 'B', G.both && 'both'].find((m) => m && m === q.get('side')) || (G.both && wide && !host.isTouch ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', speed = -1; const rows = {}, failed = {};
   const pick = { A: by(q.get('a')) ? q.get('a') : G.start.A, B: by(q.get('b')) ? q.get('b') : G.start.B }, level = host.isTouch ? 'phone' : 'strong';
 
   document.head.append(el('style', { textContent: CSS })); document.body.classList.add('playing-ground');

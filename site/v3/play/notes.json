@@ -22,8 +22,8 @@
    "good": "No grain. Soft, round tops from above, and little work while nothing moves.",
    "bad": "Flat and gray from below, because all its detail sits on the tops. It redraws only after the clouds have moved about a pixel, which looks choppy.",
    "score": "Software renderer, looking up from the street: 0.75 s a picture still, 0.14 s moving. Device speed not measured.",
-   "looks": "2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy.",
-   "decision": "No more beta cloud changes until George has compared techniques in the playground.",
+   "looks": "2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy. Later that evening, in the playground: better than the film clouds.",
+   "decision": "The base to improve, in the playground first: smooth motion, no clear holes, less haze near the street. Live and beta stay as they are until George approves a release.",
    "file": "docs/journal/fog/column.md"
   },
   "film": {
@@ -35,8 +35,8 @@
    "good": "The most detail from every side, also when you look up. It moves on every frame.",
    "bad": "The heaviest of all. While you turn quickly, edges can be soft or leave a faint trail for a moment.",
    "score": "Software renderer, looking up from the street: 0.78 s a picture on every frame, about six times beta while moving. Device speed not measured.",
-   "looks": "None recorded.",
-   "decision": "Waiting for George.",
+   "looks": "2026-12-23: beta's clouds look better than these.",
+   "decision": "Not a final pick. Beta's clouds are the base to improve; these stay in the playground to compare with.",
    "file": "docs/journal/fog/film.md"
   }
  },
