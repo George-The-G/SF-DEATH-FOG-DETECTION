@@ -24,4 +24,4 @@ decision: Waiting for George.
 
 **Reaction and decision.** None from George recorded yet.
 
-**Links.** Cloud playground: https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA (private). PR 165 review asks for three fixes before it merges.
+**Links.** Cloud playground: https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA (private). Merged with PR 165 (2026-12-24).

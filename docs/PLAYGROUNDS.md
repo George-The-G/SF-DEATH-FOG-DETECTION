@@ -6,8 +6,11 @@ A playground is the real app with a panel on top, to compare ways of doing one t
 
 - Open: `?beta=1&play=clouds` or `?beta=1&play=world`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.
 - `play/play.js` is the shared part: two sides with a line to drag (or tap to flip), views, clock, settings, explanations, frame rate, cost. Its header lists what a playground hands it. It knows nothing about clouds.
+- A window at least 1000 pixels wide has panel A on the left, panel B on the right and the shared controls between them; a smaller one has a single panel that folds.
+- The line appears when a playground says `both: true`: `show('both', cut)` then draws side A left of `cut` (0 to 1 of the width) and side B right of it in one picture, and is called again while the line is dragged. `clouds/switch.js` does it with two scissored passes.
 - `play/<name>.js` is one playground. Add it to `GROUNDS` in `play.js`.
-- The techniques live in a registry in the app's own code, for clouds `site/v3/clouds/registry.js`: one entry with `create(ctx)`, its settings, its phone and strong-computer presets, and plain words on how it works. A technique with drawing code of its own names that file in `load`: it is fetched only where the technique is used, and if it fails the page takes its default instead.
+- The techniques live in a registry in the app's own code, for clouds `site/v3/clouds/registry.js`: one entry with `create(ctx)`, its settings, and its phone and strong-computer presets. A technique with drawing code of its own names that file in `load`: it is fetched only where the technique is used, and if it fails the page takes its default instead.
+- What a technique is, how it did and what George said about it is written once, in its page in the research journal (`docs/journal/README.md`), under the same id. `node tools/play/journal.mjs` turns those pages into `play/notes.json` for the panels, and `build.mjs` refuses a technique without a page. The app itself never needs them.
 
 ## Rolling a technique out
 Change `DEFAULT` in the registry (`beta` first, `live` after George's go) and make a normal release. On beta `?clouds=<id>` tries any of them without the panel.
@@ -22,7 +25,7 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy.
 - The map hides the clouds on the way down to the street unless there is fog on the ground (`city/oneworld.js`). The playground keeps them; the app does not yet.
 
-### The techniques
+### The techniques (results: `docs/journal/fog.md`)
 - **classic** (live) and **column** (beta): `docs/fog/one-sky.md`.
 - **film** (`clouds/film.js`): the measured field with bulges up and down, frayed edges, a short march toward the sun from every sample, and a history that follows the camera and the wind. A technique of its own is `{ march, fun, uniforms, set, create }`, given to `createFogVol` as `tech`.
 - Software-rendered cost of one picture at 900 x 560, looking up from the street: film 0.78 s, column 0.75 s still and 0.14 s moving, classic 0.86 s still and 0.07 s moving. Film pays its price on every frame. These only compare the techniques with each other; real devices are not measured.
