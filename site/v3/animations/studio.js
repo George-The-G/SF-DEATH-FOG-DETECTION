@@ -89,8 +89,8 @@ const mkDeckBox = (col) => { const l = new THREE.LineSegments(deckGeo, new THREE
 const deckA = mkDeckBox(0xff9d4d), deckB = mkDeckBox(0x5ef2ff);
 
 const groundAt = (x) => -x * state.grade;
-const entA = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 0, maxVehicles: 0, morePoses: false });
-const entB = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 0, maxVehicles: 0, morePoses: true });
+const entA = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: false });
+const entB = createEntities({ THREE, scene, groundAt, maxSkaters: 4, maxFar: 1, maxVehicles: 1, morePoses: true });
 scene.add(entA.group, entB.group);
 
 // Diagnostic overlays (skeleton, CoM plumb line, foot yaw rays, ghost trails)
@@ -129,7 +129,7 @@ function makeOverlay(colMain, isGhost = false) {
 
   const grp = new THREE.Group(); grp.add(lines, jMesh, comLine, comDot, footLines);
   scene.add(grp);
-  return { grp, bonePos, boneCol, boneGeo, jMesh, comPos, comGeo, comDot, footPos, footGeo, footLines, trail, trailTick: 0 };
+  return { grp, bonePos, boneCol, boneGeo, jMesh, comPos, comGeo, comLine, comDot, footPos, footGeo, footLines, trail, trailTick: 0 };
 }
 const ovA = makeOverlay(0xff9d4d), ovB = makeOverlay(0x5ef2ff);
 const ghostA = makeOverlay(0xff9d4d, true);
@@ -498,6 +498,7 @@ function updateTitle() {
 document.querySelectorAll('#cmpMode button').forEach((btn) => btn.onclick = () => {
   state.cmp = btn.dataset.m;
   document.querySelectorAll('#cmpMode button').forEach((b) => b.classList.toggle('on', b === btn));
+  for (const ov of [ovA, ovB, ghostA]) for (const tr of ov.trail) { tr.p.fill(0); tr.g.attributes.position.needsUpdate = true; }
   updateLabels();
 });
 document.querySelectorAll('#ltabs button').forEach((btn) => btn.onclick = () => {
