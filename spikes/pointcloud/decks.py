@@ -17,19 +17,22 @@ from common import RAW, X0, Y0
 STEP, REACH, DZ, NEAR = 5., 16., .5, .35     # m between cross-sections; how far to look sideways; height bins; a point on the deck is this close to it
 
 
-def lines():
-    """Every bridge of the street map, as points every STEP metres: id, layer, line, kind."""
-    if hasattr(lines, "all"): return lines.all
+def lines(ground=False):
+    """Every bridge of the street map, as points every STEP metres: id, layer, line, kind. ground: the freeways and ramps that are on no bridge and in no tunnel."""
+    if ground in lines.all: return lines.all[ground]
     e = json.load(open(RAW / "osm_city.json", encoding="utf8"))["elements"]; tf = Transformer.from_crs(4326, 32610, always_xy=True); at_ = {n["id"]: (n["lon"], n["lat"]) for n in e if n["type"] == "node"}; out = []
     for w in e:
         t = w.get("tags", {})
-        if w["type"] != "way" or "highway" not in t or t.get("bridge") in (None, "no"): continue
+        if w["type"] != "way" or "highway" not in t or (t.get("bridge") in (None, "no")) != ground or (ground and (t["highway"] not in ("motorway", "motorway_link") or t.get("tunnel", "no") != "no")): continue
         q = [at_[k] for k in w["nodes"] if k in at_]
         if len(q) < 2: continue
         x, y = tf.transform(*zip(*q)); p = np.column_stack([x, y]) - (X0, Y0); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         if s[-1] < 3: continue
         at = np.linspace(0, s[-1], max(2, int(round(s[-1] / STEP)) + 1)); lanes = str(t.get("lanes", "")); lanes = int(lanes) if lanes.isdigit() else 0; out.append({"id": w["id"], "kind": t["highway"], "lanes": lanes, "both": t.get("oneway") not in ("yes", "-1") and not t["highway"].startswith("motorway"), "p": np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])})
-    lines.all = out; return out
+    lines.all[ground] = out; return out
+
+
+lines.all = {}
 
 
 def normals(p):
