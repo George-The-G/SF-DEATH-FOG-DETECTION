@@ -239,11 +239,12 @@ const MARCH = `    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000.
 const SUMC = `
   float under(float h){ h = clamp(h, 0., 1.); return h * h * h * (4. - 3. * h); }
   uniform int uFind; uniform vec3 uKey;
-  vec3 sunC(){ return mix(uSunCol, vec3(dot(uSunCol, vec3(.2126, .7152, .0722))), .7 * smoothstep(.12, .42, uSun.y)); } // cloud in a high sun is white, only a low sun colours it
+  vec3 sunC(){ return mix(uSunCol, vec3(dot(uSunCol, vec3(.2126, .7152, .0722))), .8 * smoothstep(.03, .27, uSun.y)); } // cloud in a high sun is white, only a low sun colours it
   float topAt(vec4 d){ return uBaseM + (d.a - uBaseM) * smoothstep(0., .1, d.r); }
   float puff3(vec3 q, float w){ float l = log2(max(w / 13.7, 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 880.; return textureLod(uNoise, a, max(l, 0.)).a; } // domes of 220 to 55 m, near the camera
   float fluff(vec3 q, float t, float w){ float near = 1. - smoothstep(2500., 6000., t); return near > 0. ? (puff3(q, w) - .52 + .5 * (textureLod(uNoise, q.zxy / 410., max(log2(max(w / 6.4, 1e-3)), 0.)).g - .5)) * near * uDetail : 0.; } // t: how far away, w: blurred to so many metres
-  float above(vec3 p, float t){ return p.y / uEX - topAt(deckAt(p.xz, t)) - 38. * uDetail * (1. - smoothstep(2500., 6000., t)); } // metres over the top of the cloud, with room for the small domes
+  float inCity(vec2 q){ vec2 e = min(q - uGo, uGo + uGs - q); return uCityOn * smoothstep(0., ${CITY_BLEND_M.toFixed(1)}, min(e.x, e.y)); }
+  float above(vec3 p, float t){ vec4 d = deckAt(p.xz, t); return p.y / uEX - mix(topAt(d), d.a, step(1e-3, inCity(p.xz))) - 38. * uDetail * (1. - smoothstep(2500., 6000., t)) - 30. * inCity(p.xz); } // metres over the top of the cloud, with room for the small domes and, over the city, for its soft upper edge: cut that off and the cloud ends like folded paper
 `;
 const MARCH_SOFT = `
     float hd = length(rd.xz), ts = t0, len = t1 - t0, s0 = len / N;
@@ -325,7 +326,7 @@ ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu
   : `    vec3 L = uSunCol * uSunI * sqrt(mu + .04) * ((U * 2.25 + D * 1.) * rel + .13 * dir * phS * lit);`}
     L += uMoonCol * ((U * 1.6 + D) * rel + .1 * phM) * max(uMoon.y, 0.);
     vec3 am = mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .35 + .45 * day_); // by day the light of the sky has been through a lot of cloud: nearly white
-    L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., .36, day_);
+    L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., ${soft ? '.42' : '.36'}, day_);
     return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
 ` + HAZE + (soft ? SUMC : '') + `  void main(){
