@@ -1,9 +1,12 @@
 """Spike: shared inputs."""
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer
+
+for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"): os.environ.setdefault(k, "1")  # for the worker processes: numpy sets aside 1 GB in each of them for its threads, and ten of those ran the PC out of memory
 
 X0, Y0 = 540100, 4171500
 RAW = Path(__file__).resolve().parents[4] / "data" / "raw"

@@ -5,8 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
-import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
-import { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } from '../../site/v3/city/laser_files.js';
+import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
 import { columns, lay, marks, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
@@ -14,7 +13,8 @@ import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { ride } from '../../tools/game/playtest/feel.mjs';
 
 const site = new URL('../../site/v3/', import.meta.url), text = (p) => readFileSync(new URL(p, site), 'utf8'), buf = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const read = async (p) => buf(new URL(p, site)), L = await loadLaser(read), land = await loadLaserGround(read), today = await loadWorld({ base: site, read: async (u) => buf(new URL(u)) }), data = await loadWorld({ base: site.href + '?', read: async (u) => { const p = u.slice(u.indexOf('?') + 1); return land.get(p) || read(p); } });
+const NAME = process.env.LASER_VARIANT || '', read = async (p) => buf(new URL(p, site)), { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } = await filesOf(read, NAME); // the city's own files, or those of a variant (beta.py)
+const L = await loadLaser(read, NAME), land = await loadLaserGround(read, NAME), today = await loadWorld({ base: site, read: async (u) => buf(new URL(u)) }), data = await loadWorld({ base: site.href + '?', read: async (u) => { const p = u.slice(u.indexOf('?') + 1); return land.get(p) || read(p); } });
 const beta = createWorld({ ...data, graph: { ...data.graph, passages: L.passages }, walls: L.walls() });
 
 test('the files are the ones their names say, and small enough for the repository', () => {
@@ -25,6 +25,13 @@ test('a missing, cut or foreign file is refused, so that the page shows today\'s
   const whole = new Uint8Array(await read(FILE)), raw = gunzipSync(whole);
   await assert.rejects(loadLaser(async () => { throw new Error('404'); })); await assert.rejects(loadLaser(async () => whole.slice(0, whole.length >> 1).buffer)); await assert.rejects(loadLaser(async () => new Uint8Array(BYTES).buffer));
   assert.throws(() => parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length - 5000)));
+});
+
+test('a variant is read from its own list of files, and a wrong or missing one is refused', async () => {
+  const own = await filesOf(read), asked = [], from = (s) => async (p) => { asked.push(p); if (p === 'lasercity/try/some-idea.json') { if (!s) throw new Error('404'); return new TextEncoder().encode(JSON.stringify(s)).buffer; } return read(p); };
+  const V = await loadLaser(from({ ...own, squares: [2, 532], note: 'x' }), 'some-idea'); assert.equal(V.name, 'some-idea'); assert.equal(V.squares.length, (await loadLaser(read)).squares.length); assert.deepEqual(asked, ['lasercity/try/some-idea.json', own.FILE]);
+  for (const s of [null, { ...own, FILE: undefined }, { ...own, BYTES: own.BYTES + 1 }, { ...own, TREES: 'https://example.com/trees.bin' }, { ...own, FILE: 'lasercity/../secret.bin' }]) await assert.rejects(loadLaser(from(s), 'some-idea'));
+  await assert.rejects(loadLaser(read, '../x')); await assert.rejects(loadLaserGround(read, 'no-such-variant'));
 });
 
 test('streets and ground: the same streets as today on other heights, with the same weather, bridges on their decks, and nothing by halves', async () => {
@@ -53,7 +60,7 @@ test('solids: they come out as they were packed, stand with their building, and 
   const [x, z, a, w, d, h, r, t, id] = q.parts.subarray(2 * COLS); assert.deepEqual([x, z, w, d, h, r, id], [146, -46.5, 6, 5, 10, 30, 1]); assert.ok(Math.abs(a - Math.PI / 4) < 1e-6); assert.deepEqual(solidOf(t), { share: .25, power: 2, profile: 1 });
   const far = simple(q); assert.ok([...Array(far.length / COLS).keys()].some((k) => far[k * COLS + 7] === t && far[k * COLS + 5] + far[k * COLS + 6] === 40), 'the dome is still a dome'); assert.throws(() => unpack(Uint8Array.from([...recipes, ...part(1, 9, 0, 0, 6, 5, 16, 20, 60, 0, 0)]), 2));
   const W = wallsOf([q]); assert.equal(W.nb, 3); assert.equal(W.top[2], 40); assert.ok(W.hw[2] < 3, 'the wall of a round one does not reach out to the corners of its box');
-  const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok(city[0] > 5000 && city.every((v) => v > 100), `solids in the city, by profile: ${city}`);
+  const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok((NAME && !city[0]) || (city[0] > 5000 && city.every((v) => v > 100)), `solids in the city, by profile: ${city}`);
 });
 
 test('the lights of the three towers downtown sit on the measured towers: within 5 m of a tall part, and not far over its top', () => {
@@ -78,6 +85,12 @@ test('lane marks on ground freeways lie on the road, in step along it, and cover
   for (const m of M) for (const [x, y, z] of m.q) assert.ok(Math.abs(y - (x * .1 - z * .05 + .1)) < 1e-6, `off the road: ${x} ${y} ${z}`);
 });
 
+test('a ground freeway keeps its height under a street bridge, and inside a hill it is not drawn', () => {
+  const R = { lanes: 2, both: false, ground: true, free: true, s: [[0, 0, 0, -4, 4, 0, 3], [60, 0, 0, -4, 4, 0, 3]] }, on = (bridge, dirt) => ({ surface: (x, z, a, b, o) => { const r = x > 20 && x < 30; return Object.assign(o, { y: r ? bridge : dirt, onRoad: r }); }, terrain: { at: () => dirt } });
+  const top = (w) => Math.max(...lay(R, w).flatMap(({ q }) => q.map((p) => p[1]))); assert.equal(top(on(7, -1)), 0); assert.ok(lay(R, on(.5, -1)).length < lay(R, on(7, -1)).length, 'a street at the same height is drawn instead'); assert.equal(top(on(-1, 1)), 1.25, 'and so does the ground'); assert.equal(lay(R, on(20, 20)).length, 0);
+  assert.equal(Math.max(...lay({ ...R, free: false }, on(7, -1)).flatMap(({ q }) => q.map((p) => p[1]))), 7.25, 'a file without the mark is drawn as before');
+});
+
 test('trees: sound numbers, none on a street or in a wall, nearest first, and the game\'s own stay without the file', async () => {
   const raw = gunzipSync(readFileSync(new URL(TREES, site))), T = parseTrees(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), n = T.x.length; assert.ok(n > 200000 && n < 600000, `${n} trees`);
   for (const [x0, y0, a, k] of T.squares) for (let i = a; i < a + k; i++) assert.ok(T.x[i] >= x0 && T.x[i] <= x0 + 500 && -T.z[i] >= y0 && -T.z[i] <= y0 + 500 && T.h[i] > 0 && T.h[i] <= 62 && T.r[i] > 0 && T.r[i] <= 9.5, `tree ${i}`);
@@ -87,20 +100,20 @@ test('trees: sound numbers, none on a street or in a wall, nearest first, and th
     for (const [tx, y, tz] of near) { const d = Math.hypot(tx - x, tz - z); assert.ok(d >= last - 1e-6 && d < 230); last = d; assert.ok(!beta.surface(tx, tz, 0, 0, o).onRoad, `on a street: ${tx} ${tz}`); assert.equal(o.y, y); assert.equal(beta.collide(tx, tz, .3, o).hits, 0); }
   }
   assert.ok(seen > 400, `${seen} trees near four places`);
-  const bad = await loadLaser(async (p) => { if (p === TREES) throw new Error('404'); return read(p); }); await assert.rejects(bad.trees(beta));
+  const bad = await loadLaser(async (p) => { if (p === TREES) throw new Error('404'); return read(p); }, NAME); await assert.rejects(bad.trees(beta));
 });
 
 test('freeways: sound ribbons, no column on a street, and room to skate under them', () => {
-  const raw = gunzipSync(readFileSync(new URL(ROADS, site))), list = parseRoads(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), o = {}; let km = 0, posts = 0, under = 0, low = 0, odd = 0, flat = 0; assert.ok(list.length > 300);
+  const raw = gunzipSync(readFileSync(new URL(ROADS, site))), list = parseRoads(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), o = {}; let km = 0, posts = 0, under = 0, low = 0, flat = 0; const odd = []; assert.ok(list.length > 300);
   for (const R of list) {
     const at = stations(R.s); for (let i = 0; i < R.s.length; i++) {
-      const q = R.s[i]; assert.ok(q.every(Number.isFinite) && q[3] < q[4] && q[4] - q[3] < 34 && Math.abs(q[5]) <= 1.3 && [0, 1, 2, 3].includes(q[6]), String(q)); const up = q[2] - beta.surface(q[0], -q[1], 0, 0, o).y; if (!R.ground && (up < -6 || up > 75)) odd++; if (i && !R.foot) km += Math.hypot(q[0] - R.s[i - 1][0], q[1] - R.s[i - 1][1]) / 1000;
+      const q = R.s[i]; assert.ok(q.every(Number.isFinite) && q[3] < q[4] && q[4] - q[3] < 34 && Math.abs(q[5]) <= 1.3 && [0, 1, 2, 3].includes(q[6]), String(q)); const up = q[2] - beta.surface(q[0], -q[1], 0, 0, o).y; if (!R.ground && (up < -6 || up > 75) && !odd.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 60)) odd.push(q); if (i && !R.foot) km += Math.hypot(q[0] - R.s[i - 1][0], q[1] - R.s[i - 1][1]) / 1000;
       const [x, y, z] = at[i]((q[3] + q[4]) / 2, 0), s = beta.surface(x, z, 0, 0, o); if (s.onRoad && y > s.y + 1) { under++; if (!R.ground && y - 1.4 - s.y < 2.2) low++; }
     }
     if (R.ground) { flat++; for (const { q } of lay(R, beta)) for (const [x, y, z, g] of q) assert.ok(y > g && [x, y, z].every(Number.isFinite), `ground over the road: ${x} ${z}`); }
     for (const [x, z, y0, y1] of columns(R, beta)) { posts++; assert.ok(y1 > y0); assert.ok(!beta.surface(x, z, 0, 0, o).onRoad, `column on a street: ${x} ${z}`); }
   }
-  assert.ok(flat > 200, `${flat} on the ground`); assert.ok(km > 80 && posts > 300, `${km} km, ${posts} columns`); assert.ok(odd <= 4, `${odd} stations far off the ground`); /* real ones: a ramp that dives under another, a footbridge in a cut, the cliff at the Yerba Buena tunnel */ assert.ok(low <= under * .1, `${low} of ${under} crossings are too low to skate under`); assert.throws(() => parseRoads(new ArrayBuffer(16)));
+  assert.ok(flat > 200, `${flat} on the ground`); assert.ok(km > 80 && posts > 300, `${km} km, ${posts} columns`); assert.ok(odd.length <= 4, `${odd.length} places far off the ground: ${odd.map((q) => q.slice(0, 3).join(" ")).join(", ")}`); /* real ones: a ramp that dives under another, a footbridge in a cut, the cliff at the Yerba Buena tunnel */ assert.ok(low <= under * .1, `${low} of ${under} crossings are too low to skate under`); assert.throws(() => parseRoads(new ArrayBuffer(16)));
 });
 
 test('wires: sound numbers, high over the streets, and no pole on a street or in a wall', () => {
@@ -130,7 +143,8 @@ test('walls: solid from outside, and the same boxes as the picture', () => {
 });
 
 test('only beta loads it, and the wall shader still has the places it changes', () => {
-  assert.match(text('app.js'), /LASER = featOn\('lasercity', true\) \? /); assert.match(text('app.js'), /laser: \(\) => DRAWN/); assert.equal(text('app.js').split("import('./city/laser.js')").length, 3); assert.match(text('app.js'), /LAND = featOn\('lasercity', true\) \? /); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
+  assert.match(text('app.js'), /LASER = BUILT\.laser \? /); assert.match(text('app.js'), /laser: \(\) => DRAWN/); assert.equal(text('app.js').split("import('./city/laser.js')").length, 4); assert.equal(text('app.js').split('playCity()').length, 3); assert.match(text('app.js'), /const PLAYP = BETA && QP.get\('play'\) .*\n.*city: playCity\(\)/); // the third time for the playground, which only beta opens
+  assert.match(text('app.js'), /LAND = BUILT\.laser \? /); assert.ok(!/laser\.js/.test(text('city/join.js') + text('game/app.js') + text('index.html')));
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);

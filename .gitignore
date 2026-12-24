@@ -4,6 +4,8 @@
 /site/*
 !/site/v3/
 /site/v3/replay_synth/
+# variants of the laser city for trying things (spikes/pointcloud/beta.py)
+/site/v3/lasercity/try/
 /_archive/
 /_worktrees/
 /.worktrees/

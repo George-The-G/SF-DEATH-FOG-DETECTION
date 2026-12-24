@@ -30,11 +30,11 @@ export async function createCityView(host, { show = true } = {}) {
   const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
-  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += '-laser'; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data); await pause();
-  if (laser) laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e)); // they come after the city, and only for the eye
-  if (laser) laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e));
-  if (laser) laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e));
+  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
+  const world = F.createWorld(data), laid = []; await pause();
+  if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
+  if (laser) laid.push(laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
+  if (laser) laid.push(laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e)));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE, measured: !!laser }); await one.ready; host.invalidate(4);
 
   // @sec: weather from the app
@@ -44,7 +44,7 @@ export async function createCityView(host, { show = true } = {}) {
   let on = show, life = null;
   const early = { x: 0, z: 0 };
   const api = {
-    world, one, fogAt, ratio: host.streetRatio, awake: null,
+    world, one, fogAt, ratio: host.streetRatio, awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
     /// Shown or hidden on the map. The map itself, and going down to the street, do not change with it.
     get on() { return on; }, setOn(v) { if (life && life.state !== 'above') return; on = v; if (life) life.show(v); host.invalidate(4); },
     /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.
@@ -70,7 +70,7 @@ export async function createCityView(host, { show = true } = {}) {
 /* the city that moves, and the way down into it */
 async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med });
+  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
   const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));

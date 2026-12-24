@@ -12,8 +12,28 @@ Also: **render on demand**. A frame is drawn only when the camera, an input, a d
 
 URL overrides: `?perf=0` (everything off) `?lod=0|1 &dynres=0|1 &aa=0|1 &ondemand=0`. Saved choices: localStorage `df3.perf`.
 
-## Measuring
-`node tools/perfbench.cjs "beta=1&lod=0"` vs `lod=1` (needs Playwright; set `THREE_DIR` to an unpacked three@0.160.0 if the CDN is blocked). Counts only: headless software GL gives no usable frame times. Baseline in `baseline.json` (taken before the angle/height factor and contact quad: whole city 0.58 M triangles then, about 0.91 M now). Real-device frame times (phone and desktop GPU) are still to be taken by hand.
+## The benchmark (real devices)
+Settings > Performance > **Run benchmark**, on the normal page and on beta. The camera flies the same way over Potrero Hill four times, in recorded weather (clear day, overcast, fog on the ground, night with low clouds), with 12 scripted skaters and the usual traffic. Then it times single pictures with parts left out. About two minutes at 60 pictures a second; a slow device takes longer, because no picture is skipped. "Save results" gives one JSON file. On beta the panel lets you pick the clouds and the city; the address does the same: `?beta=1&bench=1&clouds=column-next&city=laser`.
+
+Two runs with the same settings draw the same pictures, pixel for pixel: the weather, the traffic's seed and the page's clock are fixed (`site/v3/play/bench.js`). So a difference between two files comes from the code, the settings or the device. Heat counts too: let a phone cool down between runs.
+
+`node tools/play/bench.cjs compare a.json b.json` puts two files side by side. What to look at:
+
+| In the file | Tells |
+|---|---|
+| `legs[].all.ms`, `.parts` | Time from one picture to the next, for the whole flight and for each part of it: `above` (down through the clouds), `roofs`, `street`, `sky` (looking up). Never less than the screen's own rhythm (`device.screenHz`), so a fast device shows 60 whatever changes |
+| `costs` | The same pictures drawn as fast as they go, without that floor. "without: nothing" minus "without: clouds" is what the clouds cost; the same for buildings. If "half the pixels" helps much, pixels are the limit, otherwise geometry or the page's code |
+| `cpu`, `gpu` | The page's code against the graphics chip. `gpu` is null in Safari |
+| `calls`, `triangles`, `cloudsDrawn`, `hiddenBeyond` | How much was drawn: all passes of a picture, how often the clouds were drawn anew, and beyond how many metres buildings were left out |
+| `slowest`, `newDuringFlight` | The ten slowest pictures with what was drawn in them; things built on the way |
+| `interrupted` | Not 0: the page was in the background, run it again |
+
+The file holds the graphics chip's name, browser, screen size and settings, and nothing about the person. It is not sent anywhere.
+
+Without a person: `node tools/play/bench.cjs run out.json "beta=1" --pictures 40 --shots dir`. A machine without a graphics card gives valid counts and pictures; its times say nothing about a phone. The weather comes from `tools/play/bench_weather.py`. Whoever changes the flight, the weather or the steps raises `BENCH`, and older files can no longer be compared.
+
+## Counting triangles without a device
+`node tools/perfbench.cjs "beta=1&lod=0"` vs `lod=1` (needs Playwright; set `THREE_DIR` to an unpacked three@0.160.0 if the CDN is blocked). Counts only: headless software GL gives no usable frame times. Baseline in `baseline.json` (taken before the angle/height factor and contact quad: whole city 0.58 M triangles then, about 0.91 M now).
 
 ## Known limits
 - Live bus markers keep drawing every frame (they move). 

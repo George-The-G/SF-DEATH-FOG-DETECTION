@@ -231,6 +231,13 @@ def sheet(tiles):
     return Image.fromarray(img, "L"), rows
 
 
+def whole_cover(ser, idx):
+    """Total cloud cover in % per frame, or None when the forecast did not send it: a NaN in weather.json would make the browser refuse the whole file.
+    The page shows the part above the low cloud (ui2WxLine in app.js)."""
+    a = np.asarray(ser.get("cloud_cover", np.nan), float)
+    return np.round(a[idx], 1).tolist() if a.ndim and np.isfinite(a[idx]).all() else None
+
+
 def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=print, tiles_cb=None, fog3d=None, fogbase=None, fog_lid=False, fog_base_2d=False, tile_from_3d=False, sky=None):
     """sky(amps, Wts, t_hours, fogbase) -> skyfield.Result or None: the one sky (live/skyfield.py) fills the city's 3D files; the score of the satellite keeps the model's own tiles."""
     import datetime as dt
@@ -322,6 +329,9 @@ def write(out, W, diag, F, S, Rb, t0, start, now, goes_hours, static_dir, log=pr
           "sun_el": np.round(diag["sun_el"][idx], 2).tolist(), "precip_mm": np.round(np.asarray(ser["precipitation"])[idx], 2).tolist(),
           "shortwave_wm2": np.round(np.asarray(ser["shortwave_radiation"])[idx], 1).tolist(),
           "fog_source": np.round(F["s_series"][idx], 3).tolist(), "fog_top_m": np.round(np.asarray(F["fog_top"])[idx], 0).tolist()}
+    cover = whole_cover(ser, idx)
+    if cover is not None:
+        wj["cloud_pct"] = cover
     if F.get("fog_top_sigma") is not None:   # guide 06 (switch top_fusion only)
         wj["fog_top_sigma_m"] = np.round(np.asarray(F["fog_top_sigma"])[idx], 0).tolist()
     (out / "weather.json").write_text(json.dumps(wj, separators=(",", ":")))

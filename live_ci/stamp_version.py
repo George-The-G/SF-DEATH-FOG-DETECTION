@@ -2,7 +2,7 @@
 
 The viewer's files are served from plain addresses, so a phone or browser can keep running an old script against new ones for a while. This gives every script, style and
 game data file a ?v=<hash of all of them> address: the hash changes exactly when one of them changes, so a change reaches everyone whole with the next deploy, and nothing is
-downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html and the scripts of the viewer, city/ and game/: relative .js paths,
+downloaded again in between. Stamped, wherever they are named as a quoted path in index.html, game.html and the scripts of the viewer, city/, clouds/, play/ and game/: relative .js paths,
 .css paths, and game/data/ files, also those that game/data/roads.json names. Every place that loads a script must get the same address, or the browser runs it twice.
 Also writes version.json ({version, commit, changed}), which the "(i)" pop-up shows; the commit comes from $DEATHFOG_COMMIT as "<hash> <ISO date>".
 Idempotent (an existing ?v= is replaced). Usage: python3 live_ci/stamp_version.py [site/v3]"""
@@ -13,7 +13,7 @@ import re
 import sys
 
 STAMP = re.compile(r"\?v=[0-9a-f]+")
-CODE = ("", "ui", "city", "game")      # "": the files of the viewer itself, without its other folders
+CODE = ("", "ui", "city", "game", "clouds", "play")      # "": the files of the viewer itself, without its other folders
 TEXT = (".js", ".css", ".json")
 PAGES = ("index.html", "game.html")
 NAMED = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js|[\w./-]+\.css|game/data/[\w.-]+)(?:\?v=[0-9a-f]+)?\1""")

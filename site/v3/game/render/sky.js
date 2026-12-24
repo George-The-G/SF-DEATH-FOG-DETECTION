@@ -21,6 +21,7 @@ export function lightFor(sunEl, fog, cloud = 0) {
 }
 
 /** Exp2 fog density: clear air still ends the world at the draw distance; fog 1 leaves about 70 m of street. */
+const CLEAR_FOG = 0.1, CLEAR_DRAW = 36000; // the fog amount of clear air (city/weather.js), and how far one sees through it: the same air the clouds are seen through (skydeck.js)
 export function fogDensity(fog, drawDistance) { return 1.7 / drawDistance + fog * fog * (3.7 / 180); }
 
 /** Share of windows lit at a local minute of the day (busiest after dusk, quiet in the small hours). */
@@ -34,11 +35,12 @@ export function litFraction(minute) {
 const HAZE_VS = `varying vec2 vNdc; void main(){ vNdc = position.xy; gl_Position = vec4(position.xy, .999, 1.); }`;
 const HAZE_FS = `precision highp float;
   varying vec2 vNdc;
-  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt, uMix;
+  uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uFog, uGlow; uniform float uFogAmt, uMix, uClear;
   void main(){
     vec4 v = uInvProj * vec4(vNdc, 1., 1.);
     float up = normalize(uCamRot * (v.xyz / v.w)).y;
     float band = 1. - smoothstep(0., .08 + uFogAmt * .7, up);      // fog climbs the sky as it thickens
+    band *= mix(1., smoothstep(0., .2, uFogAmt), uClear);           // clear air: no band without fog
     float a = uMix * max(band, smoothstep(.12, .75, uFogAmt) * .9);     // thick enough, it takes the stars too
     vec3 col = uFog + uGlow * (1. - smoothstep(0., .3, up)) * (1. - smoothstep(-.1, 0., -up));
     gl_FragColor = vec4(mix(col / 12.92, pow((col + .055) / 1.055, vec3(2.4)), step(.04045, col)), a);
@@ -53,12 +55,12 @@ export function localMinute(ms) { const p = CLOCK.formatToParts(ms), n = (t) => 
     the street's haze and fog is on, 0 from above to 1 on the street.
     Returns at once; `ready` resolves when the sun, moon and stars are in. setTime takes the game clock in epoch ms. */
 export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bin', quality = 'med', shared = null }) {
-  let mix = 1, base = null, gone = false, when = NaN, applied = NaN;
+  let clear = false, mix = 1, base = null, gone = false, when = NaN, applied = NaN;
   const fog = new THREE.FogExp2(0x202028, 0.001); scene.fog = fog;
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 2.2), key = new THREE.DirectionalLight(0xffffff, 1.6);
   if (!shared) scene.add(hemi, key);
 
-  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 }, uMix: { value: 1 } };
+  const uni = { uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uFog: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFogAmt: { value: 0.4 }, uMix: { value: 1 }, uClear: { value: 0 } };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: HAZE_VS, fragmentShader: HAZE_FS, transparent: true, depthWrite: false, depthTest: true });
   const haze = new THREE.Mesh(geo, mat); haze.frustumCulled = false; haze.renderOrder = -900; scene.add(haze);
@@ -66,13 +68,15 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
   let amount = 0.4, cloud = 0, draw = (QUALITY[quality] || QUALITY.med).draw, minute = 21 * 60, sunEl = -30;
   const L = { night: 1, litFraction: 0.35, key: new THREE.Color(), keyDir: new THREE.Vector3(0.4, 0.8, 0.35).normalize(), sky: new THREE.Color(), ground: new THREE.Color(), fogColor: new THREE.Color() };
 
+  /* clear air: only fog that is there is drawn. Otherwise the view ends at the draw distance in any weather, and gray haze stands in for low cloud */
+  const seen = () => (clear ? Math.max(0, amount - CLEAR_FOG) / (1 - CLEAR_FOG) : amount), density = () => fogDensity(seen(), clear ? CLEAR_DRAW : draw) * mix;
   function apply() {
     const c = lightFor(sunEl, amount, cloud), srgb = THREE.SRGBColorSpace;
     L.night = c.night; L.litFraction = litFraction(minute);
     L.fogColor.setRGB(...c.fogColor, srgb); L.sky.setRGB(...c.skyLight, srgb); L.ground.setRGB(...c.ground, srgb); L.key.setRGB(...c.keyColor, srgb);
-    fog.color.copy(L.fogColor); fog.density = fogDensity(amount, draw) * mix;
+    fog.color.copy(L.fogColor); fog.density = density();
     uni.uFog.value.setRGB(...c.fogColor); // the haze shader writes to the screen directly, so it takes the sRGB values
-    uni.uGlow.value.setRGB(0.20 * c.night, 0.10 * c.night, 0.04 * c.night); uni.uFogAmt.value = Math.max(amount, 0.62 * cloud); // low cloud closes the sky as thick fog does, without hiding the street
+    uni.uGlow.value.setRGB(0.20 * c.night, 0.10 * c.night, 0.04 * c.night); uni.uClear.value = clear ? 1 : 0; uni.uFogAmt.value = clear ? seen() : Math.max(amount, 0.62 * cloud); // low cloud closes the sky as thick fog does, without hiding the street
     scene.userData.gameLight = L;
     hemi.color.copy(L.sky); hemi.groundColor.copy(L.ground); key.color.copy(L.key); key.position.copy(L.keyDir).multiplyScalar(100);
   }
@@ -103,7 +107,9 @@ export function createSky({ THREE, scene, camera, renderer, starsUrl = 'stars.bi
     setFog(v) { amount = Math.min(1, Math.max(0, v)); apply(); },
     /** Low cloud cover, 0..1: a grey sky and softer light. */
     setCloud(v) { if (Math.abs(v - cloud) > 0.005) { cloud = v; apply(); } },
-    setMix(k) { mix = k; uni.uMix.value = k; haze.visible = k > 0.002; fog.density = fogDensity(amount, draw) * mix; },
+    setMix(k) { mix = k; uni.uMix.value = k; haze.visible = k > 0.002; fog.density = density(); },
+    /** true: see as far as the air allows. Needs the clouds themselves in the sky (fog2.js), since no haze stands in for them. */
+    setClear(v) { if (v !== clear) { clear = v; apply(); } },
     setQuality(name) { draw = (QUALITY[name] || QUALITY.med).draw; apply(); },
     get fog() { return amount; },
     /** Once a frame, after the camera has moved. The fog amount is set through render/fx.js (scene.userData.fogAmount). */

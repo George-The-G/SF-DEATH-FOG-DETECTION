@@ -51,6 +51,7 @@ frame was drawn anew, so the refinement that averages the grain away never got t
 
 - **Into the distance**: past the edge of the data (69 km from the middle) the high layer goes on as its mirror image and fades out by 240 km; without that it ended in an arc across the sky. That far part is made up.
   A low layer far away at the height of the eye was a hard bar over the horizon. At flat angles low cloud now fades between 3 and 17 km, so from low down a real bank offshore is fainter than it should be.
+- **Close to the cloud**: the search for the cloud top has to start where the city's density starts (`above`, `inCity`). With a lower top, thin cloud near the eye ended in creases like folded paper.
 - **Colour**: a high sun lights cloud white, only a low sun colours it, and thin cloud gets more light when the sun is low (it crosses the layer at a slant). Before, thin fog at midday was tan.
 
 Counted at 60 frames a second, 900 x 560: whole-screen cloud drawings per second 60 -> 10 with the clock at real speed, 60 -> 15 at x60 and x600; map pixels baked at x600 337 -> 57 million a second.

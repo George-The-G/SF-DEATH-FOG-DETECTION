@@ -12,6 +12,8 @@ let page, facts, model = null, steps = [], at = -1, marks = [], ticks = [];
 const fill = (s) => esc(s).replace(/\{([^{}]+)\}/g, (m, k) => esc(facts.values[k] ?? '?'));
 
 // @sec:page
+/// What the full page of a chapter holds, in a few words.
+const holds = (c) => [[c.settings, 'setting'], [c.pictures, 'picture'], [c.credits, 'source'], [c.files, 'code file']].filter(([l]) => l?.length).map(([l, n]) => `${l.length} ${n}${l.length > 1 ? 's' : ''}`).join(', ');
 /// All chapters as HTML.
 function build() {
   const main = $('#steps'), link = (c) => { const [n, u] = facts.credits[c]; return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`; };
@@ -22,9 +24,9 @@ function build() {
       (s.picture ? `<img src="img/${s.picture[0]}.webp" alt="${esc(s.picture[1])}" loading="lazy"><p class="note">${esc(s.picture[1])}</p>` : '') +
       '<div class="slot"></div>' + (s.legend ? LEGENDS[s.legend] : '') + (s.note ? `<p class="note needs3d">${fill(s.note)}</p>` : '') + (s.live ? `<p class="live" data-live="${s.live}" hidden></p>` : '') +
       (s.log ? `<h3>How it grew</h3><dl class="log">${s.log.map(([d, t]) => `<dt>${esc(d)}</dt><dd>${esc(t)}</dd>`).join('')}</dl>` : '') +
-      (s.all_credits ? `<ul class="names">${Object.keys(facts.credits).map((c) => `<li>${link(c)}</li>`).join('')}</ul><p class="note" style="margin-top:14px">${esc(page.example)}</p><a class="more" href="../pipeline.html">Open the Fog pipeline atlas</a>` : '') +
+      (s.all_credits ? `<ul class="names">${Object.keys(facts.credits).map((c) => `<li>${link(c)}</li>`).join('')}</ul><p class="note" style="margin-top:14px">${esc(page.example)}</p><a class="more" href="../pipeline.html"><span><b>Fog pipeline atlas</b><small>The full technical report</small></span></a>` : '') +
       (!i && ch.credits && !s.big ? `<p class="by">With ${ch.credits.slice(0, 5).map(link).join(', ')}${ch.credits.length > 5 ? ' and more' : ''}</p>` : '') +
-      (full && !s.big ? `<button class="more" type="button" data-more="${ch.id}">${ch.pictures ? 'Settings, pictures and sources' : 'Settings and sources'}</button>` : '') + '</div></section>';
+      (full && !s.big ? `<button class="more" type="button" data-more="${ch.id}"><span><b>${ch.settings ? 'All about: ' + esc(ch.name.toLowerCase()) : 'What it runs on'}</b><small>${holds(ch)}</small></span></button>` : '') + '</div></section>';
   }).join('')).join('');
   steps = page.chapters.flatMap((ch) => ch.steps.map((s, i) => ({ ...s, ch, el: document.getElementById(ch.id + (i ? '-' + (i + 1) : '')) })));
   $('#rail').innerHTML = page.chapters.map((c) => `<a href="#${c.id}">${esc(c.name)}</a>`).join('');
@@ -79,11 +81,11 @@ function enter(i) {
   if (i === at) return; const s = steps[i], old = steps[at]; at = i;
   steps.forEach((x, k) => x.el.classList.toggle('on', k === i)); $('#rail').querySelectorAll('a').forEach((a, k) => a.classList.toggle('on', page.chapters[k] === s.ch)); $('#where').textContent = `${page.chapters.indexOf(s.ch) + 1} of ${page.chapters.length}: ${s.ch.name}`;
   history.replaceState(null, '', '#' + s.el.id); if (!model) return;
-  const parts = [], slot = $('.slot', s.el); ticks = []; if (old) $('.slot', old.el).innerHTML = '';
+  const parts = [], slot = $('.slot', s.el); ticks = [];
   model.set({ ...s.show }, s.view);
   for (const p of [s.chart && CHARTS[s.chart]({ model, facts, step: s }), s.control && CONTROLS[s.control](s)]) if (p) parts.push(p);
   slot.innerHTML = parts.map((p) => `<div>${p.html}</div>`).join(''); parts.forEach((p, k) => { const el = slot.children[k]; p.on?.(el, slot); if (p.tick) ticks.push(() => p.tick(el)); });
-  labels(s); model.room(room()); $('#shade').style.setProperty('--cut', innerHeight - s.el.firstElementChild.offsetHeight - 30 + 'px');
+  labels(s); model.room(room()); $('#shade').style.setProperty('--cut', innerHeight - s.el.firstElementChild.offsetHeight - LIFT() - 16 + 'px');
 }
 /// Names on the model for this step.
 function labels(s) {
@@ -109,8 +111,10 @@ function place() {
 }
 /// The step whose middle is nearest to the middle of the window.
 function follow() { let best = 0, d = 1e9; steps.forEach((s, i) => { const r = s.el.getBoundingClientRect(), k = Math.abs((r.top + r.bottom) / 2 - innerHeight / 2); if (k < d) { d = k; best = i; } }); enter(best); }
+/// How far the text stands above the bottom of a phone screen (story.css --lift).
+const LIFT = () => innerHeight * .09;
 /// The part of the window the model may use. On a phone that is what the text of this step leaves free.
-const room = () => (innerWidth <= 720 ? { x: 0, y: 40, w: innerWidth, h: Math.max(innerHeight * .34, innerHeight - 70 - (steps[at]?.el.firstElementChild.offsetHeight || innerHeight * .5)) } : { x: 420, y: 40, w: innerWidth - 420 - (innerWidth > 1080 ? 90 : 0), h: innerHeight - 60 });
+const room = () => (innerWidth <= 720 ? { x: 0, y: 40, w: innerWidth, h: Math.max(innerHeight * .34, innerHeight - 56 - LIFT() - (steps[at]?.el.firstElementChild.offsetHeight || innerHeight * .5)) } : { x: 420, y: 40, w: innerWidth - 420 - (innerWidth > 1080 ? 90 : 0), h: innerHeight - 60 });
 
 // @sec:live
 /// One line from the newest run of the public map, read here in the browser. Without it the line stays hidden.
@@ -122,13 +126,24 @@ async function live() {
 }
 
 // @sec:start
-/// Drag to turn, pinch or ctrl-wheel to zoom.
+/// Go n steps on.
+const go = (n) => steps[Math.min(steps.length - 1, Math.max(0, at + n))].el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+/// One turn of the wheel, or one swipe on a trackpad with its long tail, is one step. A step taller than the window scrolls to its end first.
+function wheel(main) {
+  let went = 0, seen = 0, size = 0;
+  main.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) { e.preventDefault(); model?.zoom(Math.exp(e.deltaY * .004)); return; }
+    const r = steps[at].el.getBoundingClientRect(), d = Math.sign(e.deltaY), now = performance.now(), quiet = now - seen > 140, a = Math.abs(e.deltaY);
+    if (!d || document.body.classList.contains('plain') || (d > 0 ? r.bottom > innerHeight + 2 && r.top <= 2 : r.top < -2 && r.bottom >= innerHeight - 2)) return;
+    e.preventDefault(); const fresh = quiet || (now - went > 700 && a >= size); seen = now; size = a; if (fresh && now - went > 350) { went = now; go(d); }
+  }, { passive: false });
+}
+/// Drag to turn, pinch to zoom.
 function hands(cv) {
   const P = new Map(); let gap = 0;
-  cv.addEventListener('pointerdown', (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); gap = 0; });
+  cv.addEventListener('pointerdown', (e) => { if (e.target.closest('.card') || !model) return; P.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); gap = 0; });
   cv.addEventListener('pointermove', (e) => { const o = P.get(e.pointerId); if (!o) return; if (P.size === 1) model.turn((o[0] - e.clientX) * .3, e.pointerType === 'mouse' ? (e.clientY - o[1]) * .2 : 0); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) model.zoom(gap / g); gap = g; } });
   for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, (e) => { P.delete(e.pointerId); gap = 0; });
-  cv.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); model.zoom(Math.exp(e.deltaY * .004)); } }, { passive: false });
 }
 /// No model: say so once and let the text stand on its own.
 function plain(why) { console.warn('story: no 3D model:', why); model = null; document.body.classList.add('plain'); document.querySelectorAll('.slot').forEach((s) => { s.innerHTML = ''; }); const m = $('#steps .card'), p = document.createElement('p'); p.className = 'note'; p.textContent = 'The 3D model could not start on this device. The text and pictures below work without it.'; m.append(p); }
@@ -140,12 +155,12 @@ try {
     if (query.has('no3d')) throw new Error('switched off in the address');
     const { createModel } = await import('./model.js');
     model = await createModel($('#gl'), { facts, reduced, small: innerWidth <= 720 || query.has('small'), onFrame: place });
-    model.resize(room()); $('#gl').addEventListener('modellost', () => plain('graphics memory lost')); hands($('#gl')); if (query.has('test')) window.story = { model, enter, steps }; else model.start();
+    model.resize(room()); $('#gl').addEventListener('modellost', () => plain('graphics memory lost')); hands($('#steps')); if (query.has('test')) window.story = { model, enter, steps }; else model.start();
   } catch (e) { plain(e.message); }
   msg.remove(); if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'auto' }); follow();
-  let wait = 0; addEventListener('scroll', () => { if (!wait) wait = requestAnimationFrame(() => { wait = 0; follow(); }); }, { passive: true });
+  let wait = 0; const main = $('#steps'); main.tabIndex = -1; main.focus({ preventScroll: true }); wheel(main); main.addEventListener('scroll', () => { if (!wait) wait = requestAnimationFrame(() => { wait = 0; follow(); }); }, { passive: true });
   let wide = innerWidth, high = innerHeight; addEventListener('resize', () => { if (innerWidth === wide && Math.abs(innerHeight - high) < 120) return; wide = innerWidth; high = innerHeight; model?.resize(room()); }); // a phone's address bar comes and goes: not a new size
-  addEventListener('keydown', (e) => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k && !e.target.closest('input, [role=slider], dialog')) { e.preventDefault(); steps[Math.min(steps.length - 1, Math.max(0, at + k))].el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); } });
+  addEventListener('keydown', (e) => { const k = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key]; if (k && !document.body.classList.contains('plain') && !e.target.closest('input, [role=slider], dialog')) { const r = steps[at].el.getBoundingClientRect(); if (e.key.length > 9 || (k > 0 ? r.bottom <= innerHeight + 2 : r.top >= -2)) { e.preventDefault(); go(k); } } });
 } catch (e) {
   console.error(e); $('#steps').innerHTML = '<section class="step on"><div class="card"><h2>This page could not load</h2><p>The same information is in the <a href="../pipeline.html">Fog pipeline atlas</a>.</p></div></section>';
 }

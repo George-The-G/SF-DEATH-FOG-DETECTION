@@ -128,14 +128,20 @@ export function parseGround(buffer) {
   const dv = new DataView(buffer); if (dv.getUint32(0, true) !== 0x3142474c) throw new Error('laser ground: not the right file'); const at = 8 + dv.getUint32(4, true), list = Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, at - 8))));
   return new Map(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
 }
+const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES };
+/** Which files the city is made of: its own, or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
+export async function filesOf(read, name = '') {
+  if (!name) return OWN; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
+  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; } return out;
+}
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read) => parseGround(await fetcher(read)(GROUND, GROUND_BYTES));
+export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
 
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
-export async function loadLaser(read) {
-  const get = fetcher(read);
-  const city = parse(await get(FILE, BYTES)); let walls = null;
-  return { ...city, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(TREES, TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(ROADS, ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(WIRES, WIRES_BYTES)), world) };
+export async function loadLaser(read, name = '') {
+  const get = fetcher(read), F = await filesOf(read, name);
+  const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
+  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
 
 /* ------------------------------------------------------------------ the picture */
@@ -235,7 +241,10 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
     if (next) { next.fine = meshes(next.q.parts, next.q); for (const m of next.fine) group.add(m); swap(next, next.fine); changed = true; }
     return changed;
   };
-  group.userData.dress = (boxMat) => { wall = together(boxMat); slope = together(boxMat, true); solid = together(boxMat, false, true); for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; };
+  const wear = (a, b, c) => { wall = a; slope = b; solid = c; for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; }, bare = [wall, slope, solid]; let worn = bare, model = null;
+  group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (!model) wear(...worn); };
+  /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
+  group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;
   { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
     const P = squares.map((q) => ({ q, p: simple(q) })), n = P.reduce((s, { p }) => s + p.length / COLS, 0), c = { nb: n, np: 0, xyQ: 1, hQ: 1, wdQ: 1, pnv: [], pv: [], pb: [], ph: [] }; for (const k of ['cx', 'cn', 'bw', 'bd', 'ba', 'bb', 'bh']) c[k] = new Float32Array(n);
