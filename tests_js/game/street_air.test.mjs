@@ -1,7 +1,7 @@
 /* The app's weather on the street: wind, cloud and rain of the shown moment, and when the map's own fog volume is drawn. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { airAt, createStreetAir, CLEAR, THICK } from '../../site/v3/city/weather.js';
+import { airAt, airHaze, sightKm, createStreetAir, CLEAR, THICK } from '../../site/v3/city/weather.js';
 import { lightFor } from '../../site/v3/game/render/sky.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
@@ -28,4 +28,12 @@ test('the fog volume is drawn only with fog around, and the plain haze steps bac
 
 test('low cloud softens the sun', () => {
   assert.ok(lightFor(40, 0.1, 1).keyColor[0] < lightFor(40, 0.1).keyColor[0] * 0.4);
+});
+
+test('how far one sees follows the humidity, the rain and a measured visibility', () => {
+  assert.ok(sightKm(0.5) > 50 && sightKm(0.9) < 30 && sightKm(1) > 3 && sightKm(1) < 7);
+  assert.ok(sightKm(0.8, 2) < sightKm(0.8)); assert.equal(sightKm(0.5, 0, 16), sightKm(0.5)); assert.equal(sightKm(0.5, 0, 2), 2); // stations stop counting at 10 or 16 km
+  assert.ok(airHaze(20) > airHaze(60) && airHaze(60, 1) > airHaze(60) && airHaze(203) === 1);
+  const a = airAt({ wind_ms: [1, 1], temp_c: [12, 12], dewpoint_c: [2, 11.8] }, 0); assert.ok(a.sight > 40); assert.ok(airAt({ wind_ms: [1, 1], temp_c: [12, 12], dewpoint_c: [2, 11.8] }, 1).sight < 10);
+  assert.equal(airAt({}, 0).sight, 60);
 });

@@ -190,8 +190,8 @@ function cityHost() {
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
     ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { DRESS = [boxes, polys]; if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
-    clearAir: FOGV && CLOUD.near === 'clear', // clear air and clouds near the street, or the haze that stands in for them (clouds/registry.js)
-    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    nearAir: FOGV && CLOUD.near || 'haze', // near the street: clouds overhead or the haze that stands in for them, and whether the weather's own haze is drawn (clouds/registry.js)
+    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, fogAir: (k, glow) => { if (fog.setAir) fog.setAir(k, glow); }, airNow: () => fog.air || 1, touch: isTouch, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },

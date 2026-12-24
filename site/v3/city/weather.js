@@ -47,15 +47,26 @@ export function createFogReader({ sheetFor, meta, load = loadPixels }) {
   };
 }
 /** Wind, cloud and rain at frame f of the app's weather series (one value per frame): { wx, wz } is where the wind blows to in m/s (x east, z south),
-    cloud 0..1 is the low cloud cover, rain is mm in the hour. Missing series count as calm and dry. */
+    cloud 0..1 is the low cloud cover, rain is mm in the hour. sight is how far one sees in km (sightKm). Missing series count as calm and dry. */
 export function airAt(weather, f, out = {}) {
   const at = (k, i) => (weather && weather[k] && Number.isFinite(weather[k][i]) ? weather[k][i] : 0), i = Math.max(0, Math.floor(f)), u = Math.max(0, f) - i;
   const last = weather && weather.wind_ms ? weather.wind_ms.length - 1 : i, j = Math.min(last, i + 1), mix = (g) => g(Math.min(last, i)) * (1 - u) + g(j) * u;
   const rad = (n) => at('wind_dir', n) * Math.PI / 180; // the direction it comes from
   out.wx = mix((n) => -Math.sin(rad(n)) * at('wind_ms', n)); out.wz = mix((n) => Math.cos(rad(n)) * at('wind_ms', n));
   out.cloud = Math.min(1, Math.max(0, mix((n) => at('cloud_low_pct', n)) / 100)); out.rain = Math.max(0, mix((n) => at('precip_mm', n)));
+  const es = (c) => Math.exp(17.62 * c / (243.12 + c)); // Magnus
+  out.sight = weather && weather.temp_c && weather.dewpoint_c ? sightKm(es(mix((n) => at('dewpoint_c', n))) / es(mix((n) => at('temp_c', n))), out.rain, weather.visibility_km ? mix((n) => at('visibility_km', n)) : NaN) : 60;
   return out;
 }
+
+/** How far one sees near the ground, in km, without the fog itself: tiny drops of sea salt and smoke swell as the air gets damp. rh 0..1, rain in mm in the hour, seen = measured or forecast
+    visibility in km if there is one (stations stop counting at 10 or 16 km, so only a smaller number says something). Hand-set: 58 km at 50 %, 24 at 90 %, 12 at 97 %, 7 at 99 %. */
+export function sightKm(rh, rain = 0, seen = NaN) {
+  const damp = 85 * Math.pow(1 - Math.min(0.995, Math.max(0, rh)), 0.55), v = 1 / (1 / damp + 0.077 * Math.pow(Math.max(0, rain), 0.63));
+  return seen < 10 ? Math.min(v, Math.max(0.5, seen)) : v;
+}
+/// The same as a multiple of the haze of the clearest day (203 km, the air of skydeck.js). night 0..1: past the street lamps walls sink into the dark sooner than daylight haze would take them (how much is a matter of looks).
+export const airHaze = (km, night = 0) => 203 / km * (1 + 1.5 * night) + 9 * night;
 
 const AROUND = [0, 900, 2500, 5000]; // m: how far off a fog bank is still worth drawing from the street
 /** The weather at the street, from what the map shows at this moment. state: wx, wz, cloud, rain (airAt), real = the map's fog here,

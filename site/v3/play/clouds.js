@@ -4,9 +4,10 @@ import { createSwitch } from '../clouds/switch.js';
 
 export default function clouds(host) {
   const sw = createSwitch(host.fog, host.fogCtx, host.cloud), drawn = { A: 0, B: 0 }, up = (x, z) => host.heightAt(x, z);
-  sw.before = (clear) => { if (host.near) host.near.setClear(clear, sw.anyClear); };
+  sw.before = (near) => { if (host.near) host.near.setNear(near, sw.anyClear); };
   host.controls.maxPolarAngle = 2.4; // the map only looks down; here one can stand on a street and look up
-  const NEAR = [['Near the street'], ['near', 'Air and clouds', 'select', [['haze', 'Haze, clouds hidden'], ['clear', 'Clear, clouds overhead']], null, null, 'The first is what the site and beta do below about 850 ft: gray haze ends the view after a mile or less in any weather. Fog on the ground is drawn in both.']];
+  const NEAR = [['Near the street'], ['near', 'Air and clouds', 'select', [['haze', 'Haze, clouds hidden'], ['clear', 'Clear, clouds overhead'], ['weather', 'Haze from the weather, clouds overhead']], null, null, 'The first is what the site and beta do below about 850 ft: gray haze ends the view after a mile or less in any weather. The last one is as thick as the humidity and the rain make it, and stronger at night. Fog on the ground is drawn in all of them.'],
+    ['air', 'Strength of the weather\'s haze', 'range', 0, 3, 0.1, 'Only for "Haze from the weather". 1 = as the weather says']];
   const list = CLOUDS.map((c) => ({ ...c, controls: [...NEAR, ...c.controls] }));
   return {
     title: 'Cloud playground', param: 'clouds', list, start: { A: DEFAULT.beta, B: 'column-next' }, both: true,

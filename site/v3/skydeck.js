@@ -169,6 +169,9 @@ const SHADE = `precision highp float; varying vec2 vUv; uniform sampler2D uD; un
   }`;
 
 const HAZE = `
+  uniform float uAirK; // how much hazier the air is than on the clearest day (1), from the weather near the street (fog2.js setAir)
+  uniform vec4 uAirC; // its color at night, and how much of it
+  vec3 airC(vec3 c){ return mix(c, uAirC.rgb, uAirC.a); }
   float hazePath(float y, float dy, float t){ // metres of the haze of the lowest 1500 m on the first t metres of a ray
     float H = 1500. * uEX, y1 = max(y + dy * t, 0.); y = max(y, 0.);
     return max(abs(dy) > .002 ? (exp(-y1 / H) - exp(-y / H)) / -dy * H : t * exp(-y / H), 0.);
@@ -177,11 +180,12 @@ const HAZE = `
 /// For the last pass of fog2.js, at full resolution: the land and sea at the end of a ray (tS metres away) sink into the haze, and the edge of the terrain with them. uSkyC: centre x, z of the data, 1 = on, exaggeration
 export const LAND_HAZE = `
   uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam, uHaze, uHazeLo; uniform vec4 uSkyC;` + HAZE.replaceAll('uEX', 'uSkyC.w') + `
-  vec3 landHaze(vec3 land, vec2 uv, float vz, float k){
-    vec4 v = uInvProj * vec4(uv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRot * dv); float tS = vz / -dv.z;
-    float a = 1. - exp(-hazePath(uCam.y, rd.y, tS) / 52000.);
-    a = max(a, smoothstep(50000., 61000., length(uCam.xz + rd.xz * tS - uSkyC.xy)));
-    return mix(land, mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)), a * k); // the colour of the sky dome there
+  /// land: 1 = land or sea vz away, 0 = open sky, where only the haze of the night shows (by day it has the sky's own color)
+  vec3 landHaze(vec3 c, vec2 uv, float vz, float land, float k){
+    vec4 v = uInvProj * vec4(uv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRot * dv); float tS = mix(1e5, vz / -dv.z, land);
+    float a = 1. - exp(-hazePath(uCam.y, rd.y, tS) * uAirK / 52000.);
+    a = mix(a * uAirC.a, max(a, smoothstep(50000., 61000., length(uCam.xz + rd.xz * tS - uSkyC.xy))), land);
+    return mix(c, airC(mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y))), a * k); // the colour of the sky dome there
   }`;
 
 /* the city's 3D fog as data only: R = share of full fog in the voxel, from the 25 m levels of the simulation's files. Layer v of the volume = height v * uVH (scene units) */
@@ -227,7 +231,7 @@ const MARCH = `    int steps = int(ceil(N * mix(1., .6, smoothstep(9000., 18000.
       d *= uDens3; if (d < 1e-6) continue;
       float a = 1. - exp(-d / uEX * dt);
       vec3 L = lightIn(tAb * uDens3, tot * uDens3, mix(1., dk.b, uShadow), .5 + .5 * rd.y, wc);
-      L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, t) / 70000.));
+      L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, t) * uAirK / 70000.));
       C += T * a * L; WD += T * a * t; T *= 1. - a;
       if (T < .015) break;
     }
@@ -299,7 +303,7 @@ const MARCH_SOFT = `
         if (pn != 0. && T * a > .02) relief = mix(1., clamp(1. + .9 * pn + 1.5 * (pn - fluff(qn + 26. * vec3(uKey.x, uKey.y * 1.3, uKey.z), tm, fw)), .35, 1.7), smoothstep(.02, .06, T * a)); // the small domes shade themselves
         vec3 L = lightIn(tAb * uDens3, tot * uDens3, mix(1., dk.b * relief, uShadow * (.5 + .5 * (1. - exp(-.16 * tot * uDens3)))), .5 + .5 * rd.y, wc);
         L *= pow(1. + dot(L * L, vec3(.26)) * dot(L * L, vec3(.26)), -.25); // bright crowns stay short of pure white
-        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) / 45000.));
+        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) * uAirK / 45000.));
         C += T * a * L; WD += T * a * tm; T *= 1. - a; if (T < .015) break;
       }
     }
@@ -368,10 +372,10 @@ ${soft ? `      float far = tH * length(rd.xz); vec4 s = textureLod(uHiT, u, cla
       if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.))) && tH < tScene && tH > 0. && all_.y > 1e-5) {`}
         float o = s.r / mix(1., max(abs(rd.y), .25), .6); aH = (1. - exp(-o * 1.6)) * smoothstep(0., 900., abs(h - ro.y / uEX)); // the eye passing through the layer
         float mu = max(uSun.y, 0.); LH = ${soft ? 'sunC()' : 'uSunCol'} * uSunI * sqrt(mu + .04) * (.8 + .3 * phS) + mix(uAmb, vec3(dot(uAmb, vec3(.2126, .7152, .0722))), .7 * day_) * mix(.75, .4, day_) + uMoonCol * (.5 + .3 * phM) * max(uMoon.y, 0.);
-        LH = mix(LH, uHaze, 1. - exp(-hazePath(ro.y, rd.y, tH) / 60000.));
+        LH = mix(LH, airC(uHaze), 1. - exp(-hazePath(ro.y, rd.y, tH) * uAirK / 60000.));
       } else tH = 1e9;
     }
-    vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
+    vec3 hz = airC(mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y))); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
 ${soft ? (tech && tech.march || MARCH_SOFT).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
@@ -393,7 +397,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   const unpackS = quad(UNPACK, UU), PUFF = soft ? { PUFFS: 1 } : undefined, deckS = quad(DECK, DU, PUFF), shadeS = quad(SHADE, SU, PUFF);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uBelly: { value: 0 }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
   if (soft) U.uNoff = { value: V2() }; // the small domes slide without waiting for a new deck
   let rt = null;

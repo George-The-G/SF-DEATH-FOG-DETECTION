@@ -74,6 +74,7 @@ export const DEFAULTS = {
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
   belly: 0,        // column march: thick and thin patches in a cloud seen from below, 1 = as designed (clouds/registry.js, "Beta clouds, improved")
+  air: 1,          // strength of the weather's haze near the street, 1 = as the weather says
   close: 0,        // column march: 1 = no creases in cloud close to a low camera, and less brown on an overcast afternoon (the shape and colour changes of PR 165, waiting for George's pick)
   redraw: 'moved', // column march: 'moved' = drawn again once the cloud has moved about a pixel (saves power, moves in small jumps), 'always' = on every frame while the clock runs
   quality: 'auto', // short menu (beta): 'auto' = by device, 'sharp', 'saver'
@@ -377,7 +378,8 @@ const COMP_FS = `
     f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
     // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
     f *= 1. - uGlow * smoothstep(.05, .3, dot(s.rgb, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
-    if (uSkyC.z > .5 && texture2D(uDepthC, vUv).r < .99999) s.rgb = landHaze(s.rgb, vUv, lin(vUv), uMix);
+    float land = step(texture2D(uDepthC, vUv).r, .99999);
+    if (uSkyC.z > .5 && land + uAirC.a > 0.) s.rgb = landHaze(s.rgb, vUv, lin(vUv), land, uMix);
     gl_FragColor = vec4(s.rgb * (1. - f.a) + f.rgb, 1.);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
@@ -461,8 +463,12 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
   const even = soft && (!tech || tech.even); // no random start for the samples
   const own = tech ? tech.create({ THREE, quad, ortho, U, deck, params: () => P }) : null;
-  let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
-  Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
+  let onStreet = 0, nightness = 0, airK = 1, airGlow = 0; // the composite gets the product of the first two: nothing changes by day or from above
+  const airNow = () => { // at night the haze is dark, a little warm from the lights of the city, more so under low cloud
+    const k = deck.uniforms.uAirK.value = Math.max(1, airK * P.air), g = airGlow, a = .92 * nightness * Math.min(1, (k - 1) / 3), c = [.01 + .046 * g, .009 + .038 * g, .017 + .035 * g];
+    CU.uAirC.value.set(...c, a); const d = 1 - .42 * onStreet * nightness; deck.uniforms.uAirC.value.set(...c.map((v) => v / d), a); // the last pass darkens the clouds by d (uStreet), so that both come out alike
+  };
+  Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uAirK: deck.uniforms.uAirK, uAirC: { value: new THREE.Vector4() }, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
   const compScene = quad(COMP_FS, CU);
   const AU = { uPrev: { value: null }, uNew: { value: null }, uW: { value: 1 } };
   const TU = { uSmall: { value: null }, uSmallD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uHasD: { value: 0 }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam,
@@ -802,13 +808,13 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';
   function setLight(L) {
     if (!L) return; lastL = L;
-    nightness = Math.min(1, Math.max(0, -L.sunEl / 8)); CU.uStreet.value = onStreet * nightness;
+    nightness = Math.min(1, Math.max(0, -L.sunEl / 8)); airNow(); CU.uStreet.value = onStreet * nightness;
     const lin = (a) => a.map((x) => Math.pow(Math.max(x, 0), 2.2));
     const hor = lin(L.hor), zen = lin(L.zen), fl = [.22, .28, .42].map((x) => x * P.night); // night floor close to the daytime fog colour so night fog stays visible
     U.uAmb.value.set(...hor.map((h, i) => Math.max(h * .65 + zen[i] * .35, fl[i]) * 1.3));
@@ -1056,7 +1062,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     dispose() { this.setSky(null); this.setTravel(null); this.setData3d(null); disposeRT(); clearVolStore(); deck.dispose(); if (own) own.dispose(); sheets.clear(); ready = false; want = false; },
     /// How much of the volume is laid over the picture, 0..1: it hands over to the street's own fog on the way down (city/oneworld.js).
     /// 0 seen from above, 1 on the street (city/oneworld.js): tones the night fog down where you stand in it.
-    setStreet(k) { onStreet = k; CU.uStreet.value = onStreet * nightness; },
+    /// Haze of the weather near the street: how many times the clearest day's (city/weather.js airHaze), 1 = none added. glow 0..1: low cloud that sends the city's light back. The setting "air" makes it stronger or weaker.
+    setAir(k, glow = 0) { if (k !== airK || glow !== airGlow) { airK = k; airGlow = glow; airNow(); paramVer++; } },
+    get air() { return deck.uniforms.uAirK.value; },
+    setStreet(k) { onStreet = k; airNow(); CU.uStreet.value = onStreet * nightness; },
     setMix(k) { CU.uMix.value = k; if (tier === 0) sheets.setVisible(want && k > 0.5); },
     clear() { ready = false; sheets.clear(); },
     get ready() { return ready || sheets.ready; },

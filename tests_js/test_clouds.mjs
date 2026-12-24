@@ -24,12 +24,12 @@ test('every technique has a name, both presets and a page in the research journa
 });
 
 /* a controller that writes down what it is told */
-const fake = (log) => ({ build: async (...a) => { log.push(['build', ...a]); return true; }, ...Object.fromEntries(['setMsaa', 'setData3d', 'setTravel', 'setSky', 'setVisible', 'setDensity', 'setLight', 'setWeather', 'setFrame', 'setMix', 'setStreet', 'setParams', 'setTier', 'dispose', 'update'].map((n) => [n, (...a) => { log.push([n, ...a]); }])), busy: () => false, info: () => '', get params() { return {}; }, get tier() { return 2; } });
+const fake = (log) => ({ build: async (...a) => { log.push(['build', ...a]); return true; }, ...Object.fromEntries(['setMsaa', 'setData3d', 'setTravel', 'setSky', 'setVisible', 'setDensity', 'setLight', 'setWeather', 'setFrame', 'setMix', 'setStreet', 'setAir', 'setParams', 'setTier', 'dispose', 'update'].map((n) => [n, (...a) => { log.push([n, ...a]); }])), busy: () => false, info: () => '', get params() { return {}; }, get tier() { return 2; } });
 
 test('a side made later hears what the app said before, in starting order; the old one is freed', async (t) => {
   const first = [], second = [], fog = fake(first), col = cloudById('column'); t.mock.method(col, 'create', () => fake(second));
   const sw = createSwitch(fog, {}, 'classic');
-  fog.setFrame(5); fog.setSky({ url: 'x' }); await fog.build('fog0.png', { w: 1 }); fog.setMix(0);
+  fog.setFrame(5); fog.setSky({ url: 'x' }); await fog.build('fog0.png', { w: 1 }); fog.setAir(4, 0); fog.setMix(0);
   assert.deepEqual(first.filter(([n]) => n === 'setDensity').at(-1), ['setDensity', .33]); // 100 % in the old technique's own numbers
   assert.deepEqual(first.at(-1), ['setMix', 0]); // the haze near the street, as the app has it
   await sw.use('column', 'A');
@@ -38,7 +38,8 @@ test('a side made later hears what the app said before, in starting order; the o
   assert.ok(first.some(([n]) => n === 'dispose')); assert.equal(sw.id('A'), 'column');
   assert.deepEqual(second.findLast(([n]) => n === 'setMix'), ['setMix', 0]); assert.equal(sw.values('A').near, 'haze');
   sw.set('A', { near: 'clear' }); assert.deepEqual(second.findLast(([n]) => n === 'setMix'), ['setMix', 1]); assert.ok(sw.anyClear); // clear air: the clouds stay overhead
-  t.mock.method(cloudById('column-next'), 'create', () => fake([])); await sw.use('column-next', 'B'); assert.equal(sw.values('B').near, 'clear'); // a technique's own choice
+  const air = () => second.findLast(([n]) => n === 'setAir').slice(1); assert.deepEqual(air(), [1]); sw.set('A', { near: 'weather' }); assert.deepEqual(air(), [4, 0]); // only the third choice has the weather's haze
+  t.mock.method(cloudById('column-next'), 'create', () => fake([])); await sw.use('column-next', 'B'); assert.equal(sw.values('B').near, 'weather'); // a technique's own choice
 });
 
 test('a technique that does not load gives way to one that does', async (t) => {

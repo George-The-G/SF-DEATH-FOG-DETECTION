@@ -25,7 +25,7 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
 - "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy. Film and "Beta clouds, improved" draw on every frame.
-- Near the street the app draws a haze that ends the view and hides the clouds, unless there is fog on the ground. The setting "Near the street" of each side takes it away; a technique that brings `near: 'clear'` has it off everywhere (`docs/journal/fog/column-next.md`).
+- Near the street the app draws a haze that ends the view and hides the clouds, unless there is fog on the ground. The setting "Near the street" of each side replaces it with clear air (`clear`) or with a haze that follows humidity and rain (`weather`); a technique that brings `near` has that everywhere (`docs/journal/fog/column-next.md`).
 
 ### The techniques (results: `docs/journal/fog.md`)
 - **classic** (live) and **column** (beta): `docs/fog/one-sky.md`.
