@@ -1,6 +1,6 @@
 # How the fog is made (3D story page)
 
-Purpose: a visitor's walk through the fog pipeline on a 3D model of the city. Opened from the (i) window, address `/v3/story/`.
+Purpose: a visitor's walk through the fog pipeline on a 3D model of the city. Opened from the picture card at the top of the (i) window and from the game menus, address `/v3/story/`. `img/cover.webp` is that card: a screenshot of the fog step with the text hidden; retake it by hand if the look changes.
 It stands on its own: nothing in the live build, the release or the tests uses this folder, so a fault here cannot stop an update. If the model or a file is missing, the page shows its text.
 
 | To change | Edit | Then |
