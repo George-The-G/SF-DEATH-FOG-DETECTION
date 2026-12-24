@@ -10,7 +10,8 @@ The physics decides everything. The body on top only shows it, so a replay of th
 
 | File | Does |
 |---|---|
-| `site/v3/game/render/rig.js` | 29 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/rig.js` | The first 27 key poses, what blends them, springs, stance, feet on the board, knees and elbows. Gives 17 joints. No three.js |
+| `site/v3/game/render/frames.js` | 57 more key poses and the 21 rows of key frames that run through them, as data. Beta only |
 | `site/v3/game/render/moves.js` | Everything done on foot, as data: shapes, moves, and how the board is carried |
 | `site/v3/game/render/walk.js` | Where the feet go on foot. Each stays where it was put down |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
@@ -81,6 +82,41 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 
 Feet are the quickest springs and hands the loosest (`STIFF`, `DAMP`). Board and wheels stay flat on the road however far the rider leans.
 
+## Key frames
+
+Added 2026-12-23 for George's "add more animations and frames. That way, there's more poses to interpolate between in general". On beta only, by `morePoses` of `createEntities`. `?beta=1&feat=-poses` shows the skaters as on the public page, and in `game.html` `?poses=1` turns them on. Without it nothing moves differently, bit for bit. To bring it to everyone (needs George's approval), pass `morePoses: true` in `cityHost` in `site/v3/app.js`.
+
+The first poses covered riding, pushing and slides well, but one pose stood for the whole of a jump, for all five flips and for standing still. Now:
+
+![The same eight moments before and after](img/key-frames.jpg)
+
+| When | Poses it goes through | Runs on |
+|---|---|---|
+| Any height | tall, easy, ride, soft, lean, half, crouch, then hands round the hips into the tuck | `low`, `tuck` |
+| Just rolling | Two small shifts of weight | time |
+| Carving | An edge pose and a deep one, for heels and for toes | `lean` |
+| Ollie | Back foot to the tail, pop, front foot drags, knees up, legs open, reaching for the road | `crouch`, then `vAir` |
+| Off a crest | Long and light, folded, open, reaching | `vAir`, when not `popped` |
+| Landing | Knees take it, half way up, riding. Deeper the harder it lands | time since touching down |
+| Five flips | Each its own kick or scoop, feet over the board, the catch | `flip`, by `trick` |
+| Four grabs | Taken, then shown off when held past about 0.3 s | time held, by `grab` |
+| Spinning in the air | Arms in | `spinV` |
+| Manual | Too far back, level, nose about to drop | `bal` |
+| Slides | The moment the wheels let go, half way to a squat, half way to a hand down | how far open, `sit` |
+| Standing | Breathing, looking up and down the street, weight on the other leg, gloves | time |
+| Stopping a car | The palm pushed out, the finger jabbed | time |
+| Getting up | Hands and knees, one knee, half way, standing | time |
+| Walking and running | Eight frames for two steps instead of four | distance walked |
+| Waiting, talking | Also phone, stretch, point, laugh | time |
+
+The push keeps its own formula, which George tuned by hand.
+
+A row (`TRACKS`) goes through its poses without stopping at each one, and never swings past the two it is between. Two of the same pose in a row are a rest. The springs come after that, as for every pose.
+
+To add one: write the pose in `FRAMES`, put it in a row of `TRACKS` with the moment it is reached, and run `node --test tests_js/game/frames.test.mjs tests_js/game/rig.test.mjs`. Every test of `rig.test.mjs` and `walk.test.mjs` runs on both rigs.
+
+Beyond 45 m a skater is drawn from the first poses, so a crowd costs what it did. In Node on 2026-12-23, 48 near skaters took the same time with and without the key frames (0.7 to 0.9 ms a frame). Not measured on a phone.
+
 ## On foot
 
 Added 2026-12-23 for George's "walk animation when going to the bus" and "make sure their skeletal rigs are easy to work with". It is the same skeleton, springs and joint limits as riding.
@@ -138,6 +174,6 @@ Before that, `wobble` shows as swaying hips and waving arms.
 
 ## Changing it
 
-Edit the numbers in `POSES`, then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
+Edit the numbers in `POSES` (or `FRAMES`, above), then run `node --test tests_js/game/rig.test.mjs`. It checks that both stances mirror, feet stay on the deck, bones keep their length, squats keep their hands off the road, the weight stays over the board, the feet stand at their angles, the knees take a bump and nothing jumps in a check, 180 or 360. Look at the result from behind as well as from the side: behind is what the player sees.
 
 Cost, in Node on 2026-12-23: 48 skaters take about 0.8 ms a frame (0.44 before this body, 0.72 before the joint limits) and about 1,870 triangles each (950 before). Draw calls do not grow with the crowd. With 20 near and 130 far it takes 1.15 ms and 47,000 triangles, with 40 near and 260 far 2 to 3.5 ms and 94,000. Not yet measured on a phone.
