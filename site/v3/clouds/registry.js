@@ -37,10 +37,10 @@ export const CLOUDS = [
   },
   {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'clear',
-    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ...LIGHT],
-    presets: { phone: { tier: 1, close: 1, spread: 3 }, strong: { tier: 3, close: 1, spread: 2 } },
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ...LIGHT],
+    presets: { phone: { tier: 1, close: 1, belly: 1, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, spread: 2 } },
     load: () => import('./steady.js').then((m) => m.steady),
-    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true, tech }),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1 }, soft: true, tech }),
   },
   {
     id: 'film', name: 'Film clouds', density: 1,

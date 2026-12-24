@@ -4,9 +4,9 @@ name: Beta clouds, improved
 where: Only in the playground
 date: 2026-12-23
 status: waiting
-how: Beta's clouds with three changes. Near the street the air is as clear as measured and the clouds stay overhead, where the site now ends the view in gray haze and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera.
-good: From the street you see the real sky and the hills. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump.
-bad: From below the clouds are still flat. While they move, a fine dot pattern can be seen where a cloud ends at the horizon, if one looks closely. From the street a phone has more to draw than behind the haze.
+how: Beta's clouds with four changes. Near the street the air is as clear as measured and the clouds stay overhead, where the site now ends the view in gray haze and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter.
+good: From the street you see the real sky and the hills. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
+bad: Where the patches underneath are is made up, only the amount of cloud is measured. While they move, a fine dot pattern can be seen where a cloud ends at the horizon, if one looks closely. From the street a phone has more to draw than behind the haze.
 score: At phone size one frame of clouds takes 43 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now. All in a software renderer; a real phone is not measured.
 looks: None recorded.
 decision: Waiting for George.
@@ -31,6 +31,8 @@ decision: Waiting for George.
 
 Average change of the picture from one frame to the next with the clock running (0 to 255, 3.6 s of weather per frame, 900 x 560, from above): beta mostly 0, then 0.2 to 0.5; this one 0.10 to 0.15 on every frame.
 
+**Undersides** (`belly` in `site/v3/skydeck.js`, setting "Patches underneath"). From the street the column march showed one even gray, because all its detail sits on the tops. The light under a cloud depends on how much cloud is above. So for a camera under the cloud base the water above each point varies in cells of 200 m to 1.5 km, from two turned scales of the existing noise that never line up. They drift with the wind. The fog that is drawn only ever gets thinner by it, so it hides no more of the city than was forecast. Overcast afternoon: clear thick and thin patches; night with low cloud: a slight change. Cost at 900 x 560 from the street: no difference beyond the scatter (646 to 729 ms with, 698 and 722 without). From above nothing changes.
+
 **Cost at phone size** (screen 488 x 1055, clouds 244 x 528, phone preset, software renderer: only the ratios mean something).
 
 | | beta now | improved |
@@ -44,4 +46,4 @@ Behind the haze beta draws no clouds at all from the street. With them the sums 
 
 **Reaction and decision.** None from George recorded yet.
 
-**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`.
+**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`.
