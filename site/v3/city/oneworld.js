@@ -50,15 +50,19 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     moon.color.copy(appLight.key).lerp(tmp.copy(L.key), k); moon.intensity = mix(appLight.keyI, 1.6, k); moon.position.copy(appLight.dir).lerp(L.keyDir, k).multiplyScalar(9000);
     amb.intensity = mix(appLight.amb, 0, k);
   }
+  let clear = !!host.clearAir, far = clear, two = false; sky.setClear(clear);
   return {
     ready,
+    /// Near the street: false = haze that ends the view and stands in for the clouds, true = clear air with the clouds overhead.
+    /// any: for a picture with two sides, set before each one is drawn: does one of them have clear air? Then the whole city is drawn, and each side decides about its clouds itself (clouds/switch.js).
+    setClear(v, any) { clear = v; two = any !== undefined; far = two ? any : v; sky.setClear(v); },
     get air() { return air; }, get height() { return h; }, covered: true, look: () => look,
     /// focus = the spot looked at, or the player. weather = the weather there (createStreetAir). onStreet: the player is there, so build at once what is missing.
     update(focus, minute, weather, onStreet = false) {
       if (!P || !roads) return;
       const c = camera.position; h = Math.max(0, c.y - ground(c.x, c.z) * VIEW_EX); look = mapLook(h); air = streetAir(h);
       P.uMap.value = look.walls; P.uMapGround.value = look.ground; uMap.value = look.streets;
-      P.uTime.value = scene.userData.waterTime = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.fogStreet(air); host.setCut(air > 0.98 ? 2600 : Infinity);
+      P.uTime.value = scene.userData.waterTime = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(clear && !two ? 1 : Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.fogStreet(air); host.setCut(air > 0.98 && !far ? 2600 : Infinity);
       const near = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(near - camera.near) > 0.02 * near) { camera.near = near; camera.updateProjectionMatrix(); }
       if (host.streets) host.streets.setLook(h < REACH ? look.streets : 1, h < REACH ? smooth(80, 350, h) : 1); host.showMarks(h > 60);
       chunkOn = onStreet || h < REACH; P.group.visible = chunkOn; roads.setVisible(chunkOn);

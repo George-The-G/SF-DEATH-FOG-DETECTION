@@ -4,7 +4,8 @@
    load: the file with a technique's own drawing code. It is fetched only when the technique is used, so a broken experiment cannot stop a page that does not use it.
    What each one is, how it did and what George said about it is in the research journal: docs/journal/fog/<id>.md.
    controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
-   presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique. */
+   presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique.
+   near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; without it the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
 export const DEFAULT = { live: 'classic', beta: 'column' };
@@ -16,6 +17,7 @@ const LIGHT = [
   ['shadow', 'Self-shadow', 'range', 0, 1, 0.05, 'How dark the side away from the sun gets'],
 ];
 const RES = ['res', 'Resolution', 'select', [[0, 'Automatic'], [0.35, '35%'], [0.5, '50%'], [0.75, '75%'], [1, '100%']], null, null, 'Share of the screen\'s pixels the clouds are drawn with'];
+const SPREAD = ['spread', 'New pixels each frame', 'select', [[1, 'All'], [2, '1 in 4'], [3, '1 in 9'], [4, '1 in 16']], null, null, 'The rest comes from the frames before'];
 const STEPS = ['steps', 'Steps (0 = automatic)', 'range', 0, 48, 1, 'Samples along each line of sight'];
 
 export const CLOUDS = [
@@ -34,9 +36,16 @@ export const CLOUDS = [
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
   },
   {
+    id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'clear',
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ...LIGHT],
+    presets: { phone: { tier: 1, close: 1, belly: 1, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, spread: 2 } },
+    load: () => import('./steady.js').then((m) => m.steady),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1 }, soft: true, tech }),
+  },
+  {
     id: 'film', name: 'Film clouds', density: 1,
     controls: [['Shape'], ['relief', 'Bulges', 'range', 0, 2, 0.05, 'How far the clouds swell up and down'], ['wisp', 'Frayed edges', 'range', 0, 1.5, 0.05, 'How much fine noise eats the edges away'],
-      ['Speed'], ['spread', 'New pixels each frame', 'select', [[1, 'All'], [2, '1 in 4'], [3, '1 in 9'], [4, '1 in 16']], null, null, 'The rest comes from the frames before'], RES, STEPS, ['sunSteps', 'Samples toward the sun', 'range', 0, 4, 1, 'More gives better shading and costs the most'], ['fineStep', 'Finest step (m)', 'range', 6, 40, 1, 'Distance between samples near you'], ...LIGHT],
+      ['Speed'], SPREAD, RES, STEPS, ['sunSteps', 'Samples toward the sun', 'range', 0, 4, 1, 'More gives better shading and costs the most'], ['fineStep', 'Finest step (m)', 'range', 6, 40, 1, 'Distance between samples near you'], ...LIGHT],
     presets: { phone: { tier: 1, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 2, fineStep: 22 }, strong: { tier: 3, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 3, fineStep: 14 } },
     load: () => import('./film.js').then((m) => m.film),
     create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true, tech }),

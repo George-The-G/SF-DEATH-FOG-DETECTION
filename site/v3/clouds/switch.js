@@ -9,12 +9,12 @@ const GETTERS = ['ready', 'tier', 'data3d', 'travel', 'oneSky', 'params', 'topM'
 /// fog: the controller the app already holds; it is turned into the switch in place. ctx: what clouds/registry.js create() needs. id: the technique that fog is.
 export function createSwitch(fog, ctx, id) {
   const said = new Map(), sides = { A: { id, ctl: Object.defineProperties({}, Object.getOwnPropertyDescriptors(fog)), set: {} }, B: null };
-  let show = 'A', cut = .5, overhead = true;
+  let show = 'A', cut = .5;
   sides.A.ctl.setParams({ ...DEFAULTS, auto: false }); // not what somebody saved in the old fog menu
   const alive = () => ['A', 'B'].map((k) => sides[k]).filter(Boolean), main = () => sides[show === 'B' && sides.B ? 'B' : 'A'];
   const tell = (s, name, args) => {
     if (name === 'setDensity') args = [args[0] * cloudById(s.id).density];
-    if (name === 'setMix' && overhead) args = [1]; // the map hides the clouds on the way down to the street unless there is fog on the ground (city/oneworld.js)
+    if (name === 'setMix' && s.clear) args = [1]; // otherwise the map hides the clouds on the way down to the street unless there is fog on the ground (city/oneworld.js)
     return s.ctl[name] ? s.ctl[name](...args) : undefined;
   };
   for (const name of REPLAY) fog[name] = (...args) => { said.set(name, args); return Promise.all(alive().map((s) => tell(s, name, args))).then((r) => r[0]); };
@@ -26,28 +26,34 @@ export function createSwitch(fog, ctx, id) {
   for (const name of ASK) fog[name] = (...a) => main().ctl[name](...a);
   for (const name of GETTERS) Object.defineProperty(fog, name, { configurable: true, enumerable: true, get: () => main().ctl[name] });
   fog.renderFrame = (renderer, scene, camera, plain) => {
-    if (show !== 'both' || !sides.B) return main().ctl.renderFrame(renderer, scene, camera, plain);
+    const one = (s) => { api.before(s.clear); s.ctl.renderFrame(renderer, scene, camera, plain); };
+    if (show !== 'both' || !sides.B) { one(main()); return; }
     const s = renderer.getSize(new ctx.THREE.Vector2()), x = Math.round(s.x * cut); // each side draws its part of the canvas, one after the other
     renderer.setScissorTest(true);
-    renderer.setScissor(0, 0, x, s.y); sides.A.ctl.renderFrame(renderer, scene, camera, plain);
-    renderer.setScissor(x, 0, s.x - x, s.y); sides.B.ctl.renderFrame(renderer, scene, camera, plain);
+    renderer.setScissor(0, 0, x, s.y); one(sides.A);
+    renderer.setScissor(x, 0, s.x - x, s.y); one(sides.B);
     renderer.setScissorTest(false);
   };
   fog.setDensity(1); // 100 % = what was measured, whatever number that is to a technique
-  const again = (name) => { if (said.has(name)) for (const s of alive()) tell(s, name, said.get(name)); };
-  return {
+  const isClear = (technique) => cloudById(technique).near === 'clear'; sides.A.clear = isClear(id);
+  const api = {
+    /// Called before a side is drawn, with its choice of clear air (true) or the haze near the street.
+    before() {},
+    /// Any side with clear air?
+    get anyClear() { return alive().some((s) => s.clear); },
     /// Put a technique on a side. Resolves when it has its data; rejects, with the side as it was, when the technique cannot be loaded.
     async use(next, side) {
       if (sides[side] && sides[side].id === next) return;
-      const s = { id: next, ctl: await makeCloud(cloudById(next), ctx), set: {} }, old = sides[side]; s.ctl.setParams({ auto: false });
+      const s = { id: next, ctl: await makeCloud(cloudById(next), ctx), set: {}, clear: isClear(next) }, old = sides[side]; s.ctl.setParams({ auto: false });
       sides[side] = s; if (old) old.ctl.dispose();
       for (const name of REPLAY) if (said.has(name)) { const r = tell(s, name, said.get(name)); if (name === 'build') await r; if (sides[side] !== s) return; }
     },
-    /// Settings of one side: { tier, ...settings of fog2.js }.
-    set(side, values) { const s = sides[side]; if (!s) return; const { tier, ...rest } = values; Object.assign(s.set, values); s.ctl.setParams(rest); if (s.set.tier) s.ctl.setTier(s.set.tier); } /* setParams goes back to the device's own level */,
-    values: (side) => { const s = sides[side]; return s ? { ...s.ctl.params, tier: s.ctl.tier } : {}; },
+    /// Settings of one side: { tier, near: 'haze' | 'clear', ...settings of fog2.js }.
+    set(side, values) { const s = sides[side]; if (!s) return; const { tier, near, ...rest } = values; if (near) { s.clear = near === 'clear'; if (said.has('setMix')) tell(s, 'setMix', said.get('setMix')); }
+      if (tier) s.set.tier = tier; s.ctl.setParams(rest); if (s.set.tier) s.ctl.setTier(s.set.tier); } /* setParams goes back to the device's own level */,
+    values: (side) => { const s = sides[side]; return s ? { ...s.ctl.params, tier: s.ctl.tier, near: s.clear ? 'clear' : 'haze' } : {}; },
     id: (side) => (sides[side] ? sides[side].id : null), ctl: (side) => (sides[side] ? sides[side].ctl : null),
     show(mode, at) { show = mode; if (at !== undefined) cut = at; },
-    get overhead() { return overhead; }, set overhead(v) { overhead = v; again('setMix'); },
   };
+  return api;
 }
