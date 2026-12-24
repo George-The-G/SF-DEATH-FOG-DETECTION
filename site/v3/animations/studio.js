@@ -2,12 +2,9 @@
     Compares Classic (27 poses, live) vs Key-Frame (84 poses, 21 tracks, beta) with identical physics inputs, live strain(), CoM plumb line, ghost trails,
     reference strips, expected-move gap checklist, and journal notes from play/notes.json. */
 import * as THREE from 'three';
-import { J, JOINTS, createRig, stepRig } from '../game/render/rig.js';
-import { createWalk, stepWalk } from '../game/render/walk.js';
+import { J, JOINTS } from '../game/render/rig.js';
 import { strain, waist, LIMIT } from '../game/render/human.js';
-import { createEntities, shownSlide } from '../game/render/entities.js';
-import { drawnPitch } from '../game/render/models.js';
-import { SKATER_SCALE } from '../game/render/scale.js';
+import { createEntities } from '../game/render/entities.js';
 import { STATE } from '../game/core/const.js';
 import { CLIPS, CLIP_BY_ID, EXPECTED_MOVES, POSE_LIBRARY, REF_STRIPS, TRACK_LIST } from './catalog.js';
 
@@ -83,8 +80,8 @@ const grid = new THREE.GridHelper(40, 40, 0x3b4d66, 0x263142);
 grid.position.y = 0.004;
 scene.add(grid);
 
-// Deck support rectangles + curb prop
-const deckGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.95 * SKATER_SCALE, 0.02, 0.28 * SKATER_SCALE));
+// Deck support rectangles (boardAt already includes SKATER_SCALE, pitch, roll, yaw & flip turns)
+const deckGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.03, 0.28));
 const mkDeckBox = (col) => { const l = new THREE.LineSegments(deckGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.6 })); l.position.y = 0.02; scene.add(l); return l; };
 const deckA = mkDeckBox(0xff9d4d), deckB = mkDeckBox(0x5ef2ff);
 
@@ -148,16 +145,12 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); camDist = Math.max
 
 function applyCamView(v) { camYaw = v.yaw; camPitch = v.pitch; camDist = v.dist; camTy = v.ty; }
 
-// ------------------------------------------------------------------ paired rigs for telemetry + overlays
-let rigA = createRig(false), rigB = createRig(true);
-let walkA = createWalk(), walkB = createWalk();
-let walkDist = 0;
+// ------------------------------------------------------------------ reset helper
+let walkDist = 0, runSeq = 0;
 
 function resetRigs() {
-  rigA = createRig(false); rigB = createRig(true);
-  walkA = createWalk(); walkB = createWalk();
-  walkDist = 0;
-  for (const ov of [ovA, ovB, ghostA]) for (const tr of ov.trail) tr.p.fill(0);
+  walkDist = 0; runSeq++;
+  for (const ov of [ovA, ovB, ghostA]) for (const tr of ov.trail) { tr.p.fill(0); tr.g.attributes.position.needsUpdate = true; }
 }
 
 // ------------------------------------------------------------------ helpers
@@ -181,15 +174,10 @@ function metrics(j, stance) {
 
 const cRed = new THREE.Color(0xff424f), cCyan = new THREE.Color(0x5ef2ff), cOrg = new THREE.Color(0xff9d4d), cGold = new THREE.Color(0xf5c542);
 const mTmp = new THREE.Matrix4();
-function drawOverlay(ov, j, offsetX, offsetZ, offsetY, facing, pitch, badSet, isGhost) {
-  const sc = SKATER_SCALE, cf = Math.cos(facing), sf = Math.sin(facing), cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const toW = (lx, ly, lz) => {
-    const rx = (lx * cf - lz * sf) * sc, rz = (lx * sf + lz * cf) * sc, ry = ly * sc;
-    return [offsetX + rx * cp - ry * sp, offsetY + rx * sp + ry * cp, offsetZ + rz];
-  };
+/** Draw diagnostic skeleton, CoM plumb line, foot yaw rays, and onion-skin trail straight from entities.js's exact world-space joints. */
+function drawOverlay(ov, w, groundY, badSet, isGhost) {
   for (let i = 0; i < JOINTS; i++) {
-    const [x, y, z] = toW(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]);
-    mTmp.makeTranslation(x, y, z);
+    mTmp.makeTranslation(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
     ov.jMesh.setMatrixAt(i, mTmp);
     const bad = badSet.has(i);
     ov.jMesh.setColorAt(i, bad ? cRed : isGhost ? cOrg : (i === J.HIPS || i === J.CHEST || i === J.HEAD ? cGold : (i % 2 === 1 ? cCyan : cOrg)));
@@ -199,9 +187,8 @@ function drawOverlay(ov, j, offsetX, offsetZ, offsetY, facing, pitch, badSet, is
 
   for (let i = 0; i < BONES.length; i++) {
     const [a, b, tag] = BONES[i], o = i * 6;
-    const pa = toW(j[a * 3], j[a * 3 + 1], j[a * 3 + 2]), pb = toW(j[b * 3], j[b * 3 + 1], j[b * 3 + 2]);
-    ov.bonePos[o] = pa[0]; ov.bonePos[o + 1] = pa[1]; ov.bonePos[o + 2] = pa[2];
-    ov.bonePos[o + 3] = pb[0]; ov.bonePos[o + 4] = pb[1]; ov.bonePos[o + 5] = pb[2];
+    ov.bonePos[o] = w[a * 3]; ov.bonePos[o + 1] = w[a * 3 + 1]; ov.bonePos[o + 2] = w[a * 3 + 2];
+    ov.bonePos[o + 3] = w[b * 3]; ov.bonePos[o + 4] = w[b * 3 + 1]; ov.bonePos[o + 5] = w[b * 3 + 2];
     const c = (badSet.has(a) || badSet.has(b)) ? cRed : isGhost ? cOrg : tag === 'n' ? cCyan : tag === 't' ? cOrg : cGold;
     ov.boneCol[o] = c.r; ov.boneCol[o + 1] = c.g; ov.boneCol[o + 2] = c.b;
     ov.boneCol[o + 3] = c.r; ov.boneCol[o + 4] = c.g; ov.boneCol[o + 5] = c.b;
@@ -210,23 +197,21 @@ function drawOverlay(ov, j, offsetX, offsetZ, offsetY, facing, pitch, badSet, is
   ov.boneGeo.attributes.color.needsUpdate = true;
 
   // CoM plumb line (pelvis/torso midpoint weighted 60/40)
-  const [cx, cy, cz] = toW(
-    j[J.HIPS * 3] * 0.6 + j[J.CHEST * 3] * 0.4,
-    j[J.HIPS * 3 + 1] * 0.6 + j[J.CHEST * 3 + 1] * 0.4,
-    j[J.HIPS * 3 + 2] * 0.6 + j[J.CHEST * 3 + 2] * 0.4,
-  );
+  const cx = w[J.HIPS * 3] * 0.6 + w[J.CHEST * 3] * 0.4;
+  const cy = w[J.HIPS * 3 + 1] * 0.6 + w[J.CHEST * 3 + 1] * 0.4;
+  const cz = w[J.HIPS * 3 + 2] * 0.6 + w[J.CHEST * 3 + 2] * 0.4;
   ov.comPos[0] = cx; ov.comPos[1] = cy; ov.comPos[2] = cz;
-  ov.comPos[3] = cx; ov.comPos[4] = offsetY + 0.02; ov.comPos[5] = cz;
+  ov.comPos[3] = cx; ov.comPos[4] = groundY + 0.02; ov.comPos[5] = cz;
   ov.comGeo.attributes.position.needsUpdate = true;
-  ov.comDot.position.set(cx, offsetY + 0.025, cz);
+  ov.comDot.position.set(cx, groundY + 0.025, cz);
 
   // Foot angle rays
   for (let s = 0; s < 2; s++) {
     const a = s ? J.ANKT : J.ANKN, toe = s ? J.TOET : J.TOEN, o = s * 6;
-    const pa = toW(j[a * 3], 0.03, j[a * 3 + 2]), pt = toW(j[toe * 3], 0.03, j[toe * 3 + 2]);
-    const dx = pt[0] - pa[0], dz = pt[2] - pa[2], l = Math.hypot(dx, dz) || 1;
-    ov.footPos[o] = pa[0]; ov.footPos[o + 1] = pa[1]; ov.footPos[o + 2] = pa[2];
-    ov.footPos[o + 3] = pa[0] + (dx / l) * 0.55; ov.footPos[o + 4] = pa[1]; ov.footPos[o + 5] = pa[2] + (dz / l) * 0.55;
+    const ax = w[a * 3], ay = Math.max(groundY + 0.04, w[a * 3 + 1] - 0.05), az = w[a * 3 + 2];
+    const dx = w[toe * 3] - ax, dz = w[toe * 3 + 2] - az, l = Math.hypot(dx, dz) || 1;
+    ov.footPos[o] = ax; ov.footPos[o + 1] = ay; ov.footPos[o + 2] = az;
+    ov.footPos[o + 3] = ax + (dx / l) * 0.55; ov.footPos[o + 4] = ay; ov.footPos[o + 5] = az + (dz / l) * 0.55;
   }
   ov.footGeo.attributes.position.needsUpdate = true;
 
@@ -568,45 +553,40 @@ function tick(now) {
   const simDt = state.playing ? Math.max(DT * 0.1, realDt * state.speed) : 0;
   if (smp.walkSpeed) walkDist += smp.walkSpeed * simDt;
   const focusX = p.move ? walkDist : 0, focusY = groundAt(focusX);
-  const yA = focusY, yB = focusY;
   floor.position.set(focusX, focusY, 0); grid.position.set(focusX, focusY + 0.004, 0);
-  const pitch = drawnPitch(p.pitch || 0);
   floor.rotation.z = Math.atan(state.grade); grid.rotation.z = Math.atan(state.grade);
 
-  const pLocalA = { ...p, x: focusX, z: -offZ, y: yA, id: 1, deck: 0xffe0b8, color: 0xff8232 };
-  const pLocalB = { ...p, x: focusX, z: offZ, y: yB, id: 2, deck: 0xdff8ff, color: 0x35c7b8 };
-  const facing = (p.yaw ?? p.h) + shownSlide(p.slide || 0) - (p.slide || 0);
+  const idA = 1 + runSeq * 2, idB = 2 + runSeq * 2;
+  const pLocalA = { ...p, x: focusX, z: -offZ, y: focusY, id: idA, deck: 0xffe0b8, color: 0xff8232 };
+  const pLocalB = { ...p, x: focusX, z: offZ, y: focusY, id: idB, deck: 0xdff8ff, color: 0x35c7b8 };
 
-  if (p.move) {
-    stepWalk(walkA, pLocalA, simDt, { road: () => yA, scale: SKATER_SCALE, stance: state.stance, fresh: false, start: () => [0, 0, 0, 0] });
-    stepWalk(walkB, pLocalB, simDt, { road: () => yB, scale: SKATER_SCALE, stance: state.stance, fresh: false, start: () => [0, 0, 0, 0] });
-    rigA.walk = walkA; rigB.walk = walkB;
-  } else {
-    rigA.walk = null; rigB.walk = null;
-  }
-  stepRig(rigA, pLocalA, smp.name, simDt, shownSlide(p.slide || 0));
-  stepRig(rigB, pLocalB, smp.name, simDt, shownSlide(p.slide || 0));
-
-  // Draw real game meshes via createEntities
-  entA.begin(); entB.begin();
+  // Always step BOTH real entities so Classic's exact world joints are available for Overlay mode too
   const showA = state.cmp === 'both' || state.cmp === 'classic';
   const showB = state.cmp === 'both' || state.cmp === 'frames' || state.cmp === 'overlay';
-  if (showA) entA.skater(pLocalA);
-  if (showB) entB.skater(pLocalB);
+  entA.begin(); entB.begin();
+  entA.skater(pLocalA);
+  entB.skater(pLocalB);
   entA.end(simDt); entB.end(simDt);
+  entA.group.visible = showA;
+  entB.group.visible = showB;
 
-  const mA = metrics(rigA.j, state.stance), mB = metrics(rigB.j, state.stance);
-  const badA = badJointsFromStrain(mA.strain), badB = badJointsFromStrain(mB.strain);
-  const airY = (p.air || 0) * SKATER_SCALE;
-  drawOverlay(ovA, rigA.j, focusX, -offZ, yA + airY, facing, pitch, badA, false);
-  drawOverlay(ovB, rigB.j, focusX, offZ, yB + airY, facing, pitch, badB, false);
-  drawOverlay(ghostA, rigA.j, focusX, offZ, yB + airY, facing, pitch, badA, true);
-  ovA.grp.visible = state.showSkel && showA;
-  ovB.grp.visible = state.showSkel && showB;
-  deckA.position.set(focusX, yA + 0.02, -offZ); deckA.rotation.set(0, -facing, pitch, 'YZX'); deckA.visible = showA && !p.move;
-  deckB.position.set(focusX, yB + 0.02, offZ); deckB.rotation.set(0, -facing, pitch, 'YZX'); deckB.visible = showB && !p.move;
+  const insA = entA.inspect(idA), insB = entB.inspect(idB);
+  if (insA && insB) {
+    const mA = metrics(insA.rig, state.stance), mB = metrics(insB.rig, state.stance);
+    const badA = badJointsFromStrain(mA.strain), badB = badJointsFromStrain(mB.strain);
+    drawOverlay(ovA, insA.world, focusY, badA, false);
+    drawOverlay(ovB, insB.world, focusY, badB, false);
+    drawOverlay(ghostA, insA.world, focusY, badA, true);
+    ovA.grp.visible = state.showSkel && showA;
+    ovB.grp.visible = state.showSkel && showB;
+    ghostA.grp.visible = state.showSkel && state.cmp === 'overlay';
 
-  if (frameNo++ % 4 === 0) updateMetrics(mA, mB);
+    // Exact deck support box from entities.js's boardAt matrix (matches flips, manuals, slides, and slopes)
+    deckA.matrixAutoUpdate = false; deckA.matrix.copy(insA.boardAt); deckA.matrixWorldNeedsUpdate = true; deckA.visible = showA && !p.move;
+    deckB.matrixAutoUpdate = false; deckB.matrix.copy(insB.boardAt); deckB.matrixWorldNeedsUpdate = true; deckB.visible = showB && !p.move;
+
+    if (frameNo++ % 4 === 0) updateMetrics(mA, mB);
+  }
 
   // Orbit camera tracks focusX
   camera.position.set(

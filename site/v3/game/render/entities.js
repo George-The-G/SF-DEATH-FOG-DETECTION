@@ -463,6 +463,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
         for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
       }
     },
+    /** Read-only snapshot of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
+    inspect: (id) => { const mem = memory.get(id); return mem ? { world: mem.joints, rig: mem.rig.j, boardAt: mem.boardAt } : null; },
     dispose() {
       scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();
     },
