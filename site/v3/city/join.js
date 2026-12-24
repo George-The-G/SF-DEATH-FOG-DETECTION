@@ -31,6 +31,8 @@ export async function createCityView(host, { show = true } = {}) {
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += '-laser'; data.solo = true; } // other walls make another world: no online play in it
   const world = F.createWorld(data); await pause();
+  if (laser) laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e)); // they come after the city, and only for the eye
+  if (laser) laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE }); await one.ready; host.invalidate(4);
 
   // @sec: weather from the app

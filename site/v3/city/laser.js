@@ -2,9 +2,12 @@
    directions, and on each part a flat, pitched or sloping roof. The picture and the walls you bump into come from the same parts.
      const L = await loadLaser(getBuf);                    throws when anything is missing or broken: the caller then shows today's city
      const group = L.build({ THREE, far, farTint });         takes the place of buildBuildings() in app.js, same userData.lod and userData.dress
+     world.trees = await L.trees(world);                   drawing only: the measured trees, for game/render/dress.js. Throws like loadLaser: the game's own trees then stay
+     scene.add(await L.roads(THREE, world));               the freeways, see laser_roads.js
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
-import { FILE, BYTES } from './laser_files.js';
+import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES } from './laser_files.js';
+import { buildRoads, parseRoads } from './laser_roads.js';
 
 const S = 0.5, FINE = 750;             // m: a recipe's grid; squares nearer to the camera than this get all their parts
 const FLAT = 1, GABLE_U = 2, GABLE_V = 3, HIP = 4, SHED_U = 5, SHED_V = 6, ROUND = 7;
@@ -64,11 +67,39 @@ export function parse(buffer) {
 
 const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
+/// The unpacked file of trees -> { x, z (scene metres), h, r (true metres: height, crown radius) }, and the squares they came in: [x0, y0, first tree, trees].
+export function parseTrees(buffer) {
+  const dv = new DataView(buffer), u8 = new Uint8Array(buffer); if (dv.getUint32(0, true) !== 0x3152544c) throw new Error('laser trees: not the right file');
+  const ns = dv.getUint32(4, true), at = 8 + ns * 12, squares = []; let N = 0; for (let i = 0; i < ns; i++) { const n = dv.getUint32(8 + i * 12 + 8, true); squares.push([dv.getInt32(8 + i * 12, true), dv.getInt32(8 + i * 12 + 4, true), N, n]); N += n; }
+  if (u8.length !== at + N * 5) throw new Error('laser trees: cut short');
+  const x = new Float32Array(N), z = new Float32Array(N), h = new Float32Array(N), r = new Float32Array(N), row = (k, i) => u8[at + k * N + i];
+  for (const [x0, y0, a, n] of squares) for (let i = a, y = 0; i < a + n; i++) { y += row(0, i) | row(1, i) << 8; const w = row(3, i); x[i] = x0 + (row(2, i) | (w & 3) << 8) / 2; z[i] = -(y0 + y / 2); r[i] = (w >> 2) / 2; h[i] = row(4, i) / 2; }
+  return { x, z, h, r, squares };
+}
+
+/// The trees around a place, on the game's own ground. A crown often hangs over the street while its trunk is on the sidewalk, so a trunk never stands on a street.
+export function plantTrees(T, world) {
+  const C = 100, cells = new Map(), done = new Map(), sf = {}, hit = {}, key = (a, b) => a * 100003 + b;
+  for (let i = 0; i < T.x.length; i++) { const k = key(Math.floor(T.x[i] / C), Math.floor(T.z[i] / C)); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); }
+  const street = (x, z) => { world.surface(x, z, 0, 0, sf); return sf.onRoad; };
+  function spot(i) { // -> [x, y, z, height, crown radius] in true metres, or null
+    let x = T.x[i], z = T.z[i]; street(x, z); const y = sf.y;
+    if (sf.onRoad) { let ok = false; for (let d = 1; d <= 5 && !ok; d++) for (let q = 0; q < 8 && !ok; q++) { const a = q * Math.PI / 4, u = T.x[i] + d * Math.cos(a), v = T.z[i] + d * Math.sin(a); if (!street(u, v) && Math.abs(sf.y - y) < 2) { x = u; z = v; ok = true; } } if (!ok) return null; }
+    if (world.collide && world.collide(x, z, .3, hit).hits) return null;
+    street(x, z); return [x, sf.y, z, T.h[i], T.r[i]];
+  }
+  const cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
+  return { /** All trees less than `reach` metres away, nearest first. */ near(x, z, reach) {
+    const out = []; for (let a = Math.floor((x - reach) / C); a <= Math.floor((x + reach) / C); a++) for (let b = Math.floor((z - reach) / C); b <= Math.floor((z + reach) / C); b++) for (const t of cell(key(a, b))) { const d = (t[0] - x) ** 2 + (t[2] - z) ** 2; if (d < reach * reach) out.push([d, t]); }
+    return out.sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+  } };
+}
+
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read) {
-  const b = await read(FILE), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; if (raw.byteLength !== BYTES) throw new Error('laser city: wrong size'); // a server may have unpacked it on the way
-  const city = parse(raw); let walls = null;
-  return { ...city, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o) };
+  const get = async (file, bytes) => { const b = await read(file), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; if (raw.byteLength !== bytes) throw new Error(`${file}: wrong size`); return raw; }; // a server may have unpacked it on the way
+  const city = parse(await get(FILE, BYTES)); let walls = null;
+  return { ...city, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(TREES, TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(ROADS, ROADS_BYTES)), world) };
 }
 
 /* ------------------------------------------------------------------ the picture */

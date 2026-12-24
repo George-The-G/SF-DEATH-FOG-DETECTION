@@ -155,7 +155,7 @@ def square(X, A, box, trees):
 def job(a):
     from city import points
     f, run = a; d = json.loads((DATA / "city" / run / f"{f}.json").read_text()); b = d["box"]; X, A = points([b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD])
-    r = square(X.astype("f8"), A, b, np.array(d["trees"]).reshape(-1, 5)); r["trees"] = len(d["trees"]); (DATA / "wires" / f"{f}.json").write_text(json.dumps(r)); return f, r
+    r = square(X.astype("f8"), A, b, np.array(d["trees"]).reshape(-1, 5)); r["trees"] = len(d["trees"]); r["run"] = run; (DATA / "wires" / f"{f}.json").write_text(json.dumps(r)); return f, r
 
 
 if __name__ == "__main__":

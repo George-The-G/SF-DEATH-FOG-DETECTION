@@ -63,13 +63,21 @@ def drawing(lines, b):
     return z(np.concatenate(out).astype("<i2").tobytes()) if out else z(b"")
 
 
-def overhead(f, b):
-    """Poles and wires of a square from wires.py, in 0.1 m steps: how many poles, [east, north, foot, height] for each, then per wire how many corners and the corners, each from the one before. Also the numbers of the trees that are really wires."""
+def grown(t, fake, deck):
+    """The rows of trees.py that are trees. Left out: wires (fake, from wires.py), what stands on a freeway (deck: tree of its points, their heights), and cranes, tower fronts and
+    bridge cables: the tallest eucalyptus of the city reach about 60 m, and none is over 20 m high with a crown a fifteenth of that."""
+    t = np.delete(t, fake, 0); t = t[(t[:, 3] <= 62) & ((t[:, 3] <= 20) | (t[:, 3] <= 15 * t[:, 4]))]
+    if len(t) and deck: far, k = deck[0].query(t[:, :2]); t = t[~((far < 2.5) & (t[:, 2] + t[:, 3] > deck[1][k] - 1))]
+    return t
+
+
+def overhead(run, f, b):
+    """Poles and wires of a square from wires.py, in 0.1 m steps: how many poles, [east, north, foot, height] for each, then per wire how many corners and the corners, each from the one before. Also the numbers of the trees that are really wires; they hold only for the run that wires.py looked at."""
     f = OUT.parent / "wires" / f"{f}.json"
     if not f.exists(): return z(b""), [], (0, 0, 0)
-    d = json.loads(f.read_text()); at = np.array([b[0], b[1], 0]); P = np.array(d["poles"]).reshape(-1, 4) - [b[0], b[1], 0, 0]; out = [np.r_[len(P), (P * 10).ravel()]]; W = [np.array(w) for w in d["wires"]]
+    d = json.loads(f.read_text()); fake = d["fake"] if d.get("run") == run else []; at = np.array([b[0], b[1], 0]); P = np.array(d["poles"]).reshape(-1, 4) - [b[0], b[1], 0, 0]; out = [np.r_[len(P), (P * 10).ravel()]]; W = [np.array(w) for w in d["wires"]]
     for w in W: q = np.round((w - at) * 10); out.append(np.r_[len(q), np.diff(q, axis=0, prepend=0).ravel()])
-    return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), d["fake"], (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
+    return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), fake, (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
 
 
 def extras(marks):
@@ -86,8 +94,7 @@ def main(run, to, marks):
     for f in sorted((OUT / run).glob("*.json")):
         d = json.loads(f.read_text()); b = d["box"]; s = d["score"]; T = at_price(d["programs"], PRICE); F = at_price(d["programs"], FAR)
         if road: before |= touching(pieces(T), *road); T, F = clear(T, *road), clear(F, *road); after |= touching(pieces(T), *road) | touching(pieces(F), *road)
-        t = np.array(d["trees"]).reshape(-1, 5); lines_up, fake, n = overhead(f.stem, b); t = np.delete(t, fake, 0); tot["trees"] -= len(fake); tot["poles"] += n[0]; tot["wires"] += n[1]; tot["km"] += n[2] / 1000
-        if len(t) and deck: k = deck[0].query(t[:, :2]); t = t[~((k[0] < 2.5) & (t[:, 2] + t[:, 3] > deck[1][k[1]] - 1))]   # nothing grows on a freeway
+        t = np.array(d["trees"]).reshape(-1, 5); lines_up, fake, n = overhead(run, f.stem, b); t, had = grown(t, fake, deck), len(t); tot["trees"] -= had - len(t); tot["poles"] += n[0]; tot["wires"] += n[1]; tot["km"] += n[2] / 1000
         tb = np.column_stack([(t[:, 0] - b[0]) * 10, (t[:, 1] - b[1]) * 10, t[:, 2] * 10, t[:, 3] * 10, t[:, 4] * 10]).clip(0, 65535).astype("<u2").T.tobytes()
         if d["score"].get("seconds") and min(b[:2]) >= 0: i, j = int(b[0] // 5), int(b[1] // 5); q = np.array(d["planted"])[:3424 - i, :3424 - j]; green[i:i + q.shape[0], j:j + q.shape[1]] = q
         body = json.dumps({"box": b, "n": len(T), "programs": z(pack(T, True)), "trees": z(tb), "wires": lines_up, "ground": z(np.diff(np.array(d["ground"]), axis=1, prepend=0).astype("<i2").tobytes()), "streets": drawing(lines, b), "planted": z(np.packbits(np.array(d["planted"], "u1")).tobytes())}, separators=(",", ":"))
@@ -102,4 +109,4 @@ def main(run, to, marks):
     print("buildings that touch a road deck:", len(before), "before trimming,", len(after), "after", after); print(len(blocks), "files,", len(far), "squares; first load", round((to / "city.json").stat().st_size / 1e6, 2), "MB; a square", round(np.mean(near_b) / 1e3), "KB on average, largest", round(max(near_b) / 1e3), "KB;", tot)
 
 
-main(sys.argv[1], Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else sys.argv[1])
+if __name__ == "__main__": main(sys.argv[1], Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else sys.argv[1])

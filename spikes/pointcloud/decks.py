@@ -84,7 +84,7 @@ def ribbons(pts, box):
             w["l"][i], w["r"][i] = a * .5 - REACH, (b + 1) * .5 - REACH; q = (o > w["l"][i]) & (o < w["r"][i])
             if q.sum() > 12 and np.ptp(o[q]) > 3: A = np.polyfit(o[q], pts[k[q], 2], 1); w["tilt"][i] = np.clip(A[0], -.12, .12)
             w["z"][i] = np.median(pts[k[q], 2] - w["tilt"][i] * o[q])
-        ok = np.isfinite(w["l"])
+        ok = np.isfinite(w["l"]) & np.isfinite(w["z"])
         if ok.sum() < 2: continue
         x = np.arange(len(ok))
         for f in ("l", "r", "tilt", "z"):
