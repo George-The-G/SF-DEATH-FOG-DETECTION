@@ -38,6 +38,22 @@ made-up texture grows with the distance to the nearest scan (`synth`).
 High cloud is one flat sheet at the mean height of what there is (a height that changes from place to place tore and folded at flat angles). `city/streets.js` draws the streets in front of the
 ground by up to 1.26 % of the distance; from more than 7 km the march over the city goes on to the ground, or the streets would show through the fog.
 
+### The column march (beta only; `?beta=1&oldclouds=1` shows the first march)
+George, 2026-12-23: the clouds look noisy instead of fluffy, most of all thin ones; make them faster. Two causes: every ray started at a random place, and while the clock runs at real speed each
+frame was drawn anew, so the refinement that averages the grain away never got to run; and the made-up detail was strongest in thin cloud, down to 90 m.
+
+- **Drawing (`MARCH_SOFT`)**: the water of a column is known, and how it is spread over the height (`under(h) = h^3 (4 - 3h)`). The water on a piece of a ray is the difference of two such sums,
+  not a sample, so no random start is needed. The ray first looks for the top of the cloud; the short steps go there. In the city the density still comes from the 3D files of the wind simulation.
+- **Shape (`PUFFS`)**: domes of 2 km to 80 m, small ones on big ones, instead of grain; domes of 220 to 55 m in 3D within 6 km of the eye. The mean water of a column stays within 3 % (checked on 600,000 points;
+  the first look was up to 20 % too thick where the texture is made up), except the last wisps under about 5 % of full fog, which lose 15 % (before: 40 to 75 %).
+- **When it draws**: only when the clouds have moved most of a pixel; half resolution while the camera or a fast clock moves; the two maps slide with the wind between bakes.
+- **Tried and dropped**: steps that adapt to the distance from the top (neighbouring pixels step differently: edges), one pixel in 16 with reuse (stripes and smear), domes from 2 x 2 cells (cheaper, but the grid shows).
+
+Counted at 60 frames a second, 900 x 560: whole-screen cloud drawings per second 60 -> 10 with the clock at real speed, 60 -> 15 at x60 and x600; map pixels baked at x600 337 -> 57 million a second.
+While only the camera moves it is 15 against 5 plus a full-screen repair pass 60 times a second: about the same time. One drawing takes about as long as before (software renderer). Not measured on a real phone or graphics card.
+
+The fog menu on beta has two settings: how far you see through the clouds (100 % = as measured) and quality. The old ones shaped a cloud that is no longer drawn, or made the measured one less true.
+
 ## The ground under it
 `site/v3/macro.js` draws the land and sea out to about 60 km (400 m cells). A strip of 1 km round the city's map, the apron, goes over from the map's own edge to the wide terrain, so there is one surface
 everywhere and no overlap. Both use the water of `city/water.js` with the same time of day and the same clock for the ripples, set for every picture. The shore between the 400 m cells is drawn from a

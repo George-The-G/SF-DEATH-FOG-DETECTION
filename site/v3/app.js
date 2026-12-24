@@ -695,9 +695,10 @@ function applyUrlRoute() { // ?route=<id> selects and flies to it, &fly=1 starts
 
 /* ------------------------------------------------------------------ fog layer (see fog.js) */
 const LAB = FOGV; // fog menu (foglab.js): a small cloud button on beta to play with the fog look; its settings stay in this browser only
-let labParams = null; if (LAB) { try { labParams = JSON.parse(localStorage.getItem('foglab.v2') || 'null'); } catch (e) { labParams = null; } }
+const SOFT = BETA && !new URLSearchParams(location.search).has('oldclouds'); // beta: the column march and the short fog menu (skydeck.js, foglab.js); ?oldclouds shows what the public page has
+let labParams = null; if (LAB && !SOFT) { try { labParams = JSON.parse(localStorage.getItem('foglab.v2') || 'null'); } catch (e) { labParams = null; } }
 let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loaded after the fog, used when the fog lab switch macro is on
-const fog = (FOGV ? createFogVol : createFog)({ THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast, params: labParams || undefined });
+const fog = (FOGV ? createFogVol : createFog)({ THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast, params: labParams || undefined, soft: SOFT });
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
@@ -705,9 +706,9 @@ function wideView() { // the land and clouds around the city: on beta always, on
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
-if (LAB) import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens') })).catch((e) => console.warn('fog menu unavailable', e));
+if (LAB) import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens'), short: SOFT })).catch((e) => console.warn('fog menu unavailable', e));
 if (FOGV) { // volumetric fog looks right at a lower density: slider 5 to 60 percent, starting at 33 (the sheets keep 30 to 200 at 100)
-  const fd = document.getElementById('fogdens'); if (fd) { fd.min = 5; fd.max = 60; fd.value = 33; } fog.setDensity(0.33);
+  const fd = document.getElementById('fogdens'); if (SOFT) { if (fd) { fd.min = 5; fd.max = 100; fd.value = 100; } fog.setDensity(1); } else { if (fd) { fd.min = 5; fd.max = 60; fd.value = 33; } fog.setDensity(0.33); }
 }
 
 /* ------------------------------------------------------------------ replay data */
