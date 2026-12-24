@@ -17,15 +17,30 @@ export function parseRoads(buffer) {
 /// Points along a ribbon: at(i)(o, up) -> [x, y, z] true metres, o metres to the left (-) or right (+) of its line, `up` above the road.
 export const stations = (s) => s.map((v, i) => { const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / d, ny = (b[0] - a[0]) / d; return (o, up) => [v[0] + nx * o, v[2] + v[5] / 10 * o + up, -(v[1] + ny * o)]; });
 
-/// Where the columns stand: [x, z, foot, top, half width]. Never on a street: such a column is moved along the ribbon's width, or left out.
 /// A road on the ground in pieces of at most `step` metres: it follows its measured height, but the game's ground never comes through it. A street of the game that is already there wins (over).
+/// -> [{ q: its four corners, k: 0 left or 1 right half, o: how far the corners lie from the line, from, to: metres along the ribbon }]
 export function lay({ s }, world, step = 8) {
-  const at = stations(s), out = [], sf = {}, rows = [];
-  for (let i = 0; i < s.length; i++) { const L = i ? Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) : 0, n = i ? Math.max(1, Math.ceil(L / step)) : 1; for (let k = 1; k <= n; k++) { const f = k / n, w = (o) => (i ? at[i - 1](s[i - 1][o], 0).map((c, j) => c + (at[i](s[i][o], 0)[j] - c) * f) : at[0](s[0][o], 0)), a = w(3), b = w(4); rows.push([a, a.map((c, j) => (c + b[j]) / 2), b].map(([x, y, z]) => { world.surface(x, z, 0, 0, sf); return [x, Math.max(y, sf.y + .25), z, sf.y, sf.onRoad && Math.abs(sf.y - y) < 2]; })); } }
-  for (let i = 1; i < rows.length; i++) for (const k of [0, 1]) { const q = [rows[i - 1][k], rows[i - 1][k + 1], rows[i][k], rows[i][k + 1]]; if (q.filter((p) => p[4]).length < 2) out.push({ q, k }); }
+  const at = stations(s), out = [], sf = {}, rows = [], off = [], run = []; let gone = 0;
+  for (let i = 0; i < s.length; i++) { const L = i ? Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) : 0, n = i ? Math.max(1, Math.ceil(L / step)) : 1; for (let k = 1; k <= n; k++) { const f = k / n, e = (o) => (i ? s[i - 1][o] + (s[i][o] - s[i - 1][o]) * f : s[0][o]), w = (o) => (i ? at[i - 1](s[i - 1][o], 0).map((c, j) => c + (at[i](s[i][o], 0)[j] - c) * f) : at[0](s[0][o], 0)), a = w(3), b = w(4); off.push([e(3), (e(3) + e(4)) / 2, e(4)]); run.push(gone + L * f); rows.push([a, a.map((c, j) => (c + b[j]) / 2), b].map(([x, y, z]) => { world.surface(x, z, 0, 0, sf); return [x, Math.max(y, sf.y + .25), z, sf.y, sf.onRoad && Math.abs(sf.y - y) < 2]; })); } gone += L; }
+  for (let i = 1; i < rows.length; i++) for (const k of [0, 1]) { const q = [rows[i - 1][k], rows[i - 1][k + 1], rows[i][k], rows[i][k + 1]]; if (q.filter((p) => p[4]).length < 2) out.push({ q, k, o: [off[i - 1][k], off[i - 1][k + 1], off[i][k], off[i][k + 1]], from: run[i - 1], to: run[i] }); }
   return out;
 }
 
+/// Lane marks on the pieces of lay(), .1 m above them: [{ q: four corners, yellow }]. Lines run along the line of the map, as on the decks: solid at the edges and between two directions, else 3.5 m of every 12.
+export function marks({ lanes, both }, laid) {
+  const out = [];
+  for (const { q, k: right, o: [l, r, m, n], from, to } of laid) {
+    const half = Math.min(r - l, n - m); if (half < .5 || to - from < .01) continue;
+    const N = lanes || Math.max(1, Math.round(half * 2 / 4.2)), on = (o, t) => { const f = (t - from) / (to - from), side = (a, b, u, v) => { const g = (o - u) / (v - u); return [0, 1, 2].map((c) => q[a][c] + (q[b][c] - q[a][c]) * g); }, a = side(0, 1, l, r), b = side(2, 3, m, n); return a.map((c, j) => c + (b[j] - c) * f + (j === 1 ? .1 : 0)); };
+    for (let k = 0; k <= N; k++) {
+      const o = (k - N / 2) * LANE, mid = both && 2 * k === N, solid = k === 0 || k === N || mid; if (2 * o < l + m + (right ? 0 : .6) || 2 * o >= r + n - (right ? .6 : 0)) continue; // on the other half, or over the edge
+      for (let d = solid ? from : Math.floor(from / 12) * 12; d < to; d += solid ? to : 12) { const a = Math.max(from, d), b = Math.min(to, solid ? to : d + 3.5); if (b - a > .05) out.push({ q: [on(o - .09, a), on(o + .09, a), on(o - .09, b), on(o + .09, b)], yellow: mid || (!both && k === N) }); }
+    }
+  }
+  return out;
+}
+
+/// Where the columns stand: [x, z, foot, top, half width]. Never on a street: such a column is moved along the ribbon's width, or left out.
 export function columns({ foot, s, ground }, world) {
   if (ground) return [];
   const at = stations(s), out = [], sf = {}, T = foot ? .5 : 1.4; let run = 0;
@@ -46,7 +61,8 @@ export function buildRoads(THREE, list, world) {
   const quad = (a, b, d, e, hex) => { const k = rgb(hex); for (const v of [a, b, d, b, e, d]) { tile.p.push(v[0], v[1] * VIEW_EX, v[2]); tile.c.push(...k); } };
   for (const R of list) {
     const { foot, lanes, both, s, ground } = R, at = stations(s), T = foot ? .5 : 1.4, wall = foot ? 1.1 : .8; let lane = 0; flat = ground;
-    const low = ([x, , z, g]) => [x, g - .6, z]; if (ground) for (const { q: [a, b, c, d], k } of lay(R, world)) { into(a[0], a[2]); quad(a, b, c, d, ROAD); if (k) quad(b, low(b), d, low(d), SIDE); else quad(a, low(a), c, low(c), SIDE); }
+    const low = ([x, , z, g]) => [x, g - .6, z]; const laid = ground ? lay(R, world) : []; for (const { q: [a, b, c, d], k } of laid) { into(a[0], a[2]); quad(a, b, c, d, ROAD); if (k) quad(b, low(b), d, low(d), SIDE); else quad(a, low(a), c, low(c), SIDE); }
+    for (const { q: [a, b, c, d], yellow } of marks(R, laid)) { into(a[0], a[2]); quad(a, b, c, d, yellow ? YELLOW : WHITE); }
     for (let i = 0; i < s.length - 1; i++) {
       const [a, b, u, v] = [at[i], at[i + 1], s[i], s[i + 1]], [l, r, m, q] = [u[3], u[4], v[3], v[4]], L = Math.hypot(v[0] - u[0], v[1] - u[1]); into(u[0], -u[1]);
       if (ground) continue;

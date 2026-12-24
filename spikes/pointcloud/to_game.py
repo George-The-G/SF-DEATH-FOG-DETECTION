@@ -4,7 +4,7 @@
   node spikes/pointcloud/to_game.mjs                          -> site/v3/lasercity/city.<hash>.bin and site/v3/city/laser_files.js
 
 city.raw, little endian: "LCT1", u32 squares, then per square i32 x0, y0 (site metres), u32 buildings, bytes; then the squares as pack.py
-writes them. The simple blocks for far away are not in the file: laser.js makes them from the recipes.
+writes them, and pack_solids() behind them (city_solids.py). The simple blocks for far away are not in the file: laser.js makes them from the recipes.
 
 trees.raw: "LTR1", u32 squares, then per square i32 x0, y0, u32 trees; then five rows of bytes with one byte per tree: north in 0.5 m steps from the tree before
 (low, high byte), east in 0.5 m (low byte), its high byte + 4 x crown radius in 0.5 m, height in 0.5 m. The game puts them on its own ground.
@@ -22,8 +22,8 @@ from scipy.spatial import cKDTree
 
 from city import OUT, PRICE
 from decks import clear, inside, touching
-from build_page import grown, overhead
-from pack import at_price, pack, pieces
+from build_page import fitted, grown, overhead
+from pack import at_price, pack, pack_solids, pieces
 
 FOOT = ("footway", "path", "cycleway", "steps", "pedestrian")
 TO = OUT.parent / "game"
@@ -71,8 +71,8 @@ def overheads(files, run):
 
 
 def one(f):
-    d = json.loads(f.read_text()); R = road(); N = [t for t in clear(at_price(d["programs"], PRICE), *R) if len(pieces([t])) and int(t["id"]) not in DROP]; key = lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])   # the order pack() writes them in
-    return d["box"], len(N), pack(N, True), [int(t["id"]) for t in sorted(N, key=key)], len(touching(pieces(N), *R)) if N else 0, leafy(d, f.parent.name, f.stem)
+    d = json.loads(f.read_text()); R = road(); N = [t for t in clear(at_price(d["programs"], PRICE), *R) if int(t["id"]) not in DROP]; D = fitted(f.parent.name, f.stem, N, R); N = [{**t, "tree": {"r": t["tree"]["r"], "t": 0}} if D.get(int(t["id"]), {}).get("only") else t for t in N if len(pieces([t])) or int(t["id"]) in D]; key = lambda t: (int(t["lo2"][0] // 100), t["lo2"][1])   # the order pack() writes them in
+    return d["box"], len(N), pack(N, True) + pack_solids(N, D), [int(t["id"]) for t in sorted(N, key=key)], len(touching(pieces(N), *R)) if N else 0, leafy(d, f.parent.name, f.stem)
 
 
 if __name__ == "__main__":

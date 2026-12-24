@@ -35,7 +35,7 @@ export async function createCityView(host, { show = true } = {}) {
   if (laser) laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e)); // they come after the city, and only for the eye
   if (laser) laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e));
   if (laser) laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e));
-  const one = createOneWorld({ host, F, data, world, quality, base: BASE }); await one.ready; host.invalidate(4);
+  const one = createOneWorld({ host, F, data, world, quality, base: BASE, measured: !!laser }); await one.ready; host.invalidate(4);
 
   // @sec: weather from the app
   const readFog = createFogReader({ sheetFor: host.fogSheet, meta: host.meta() }), fogAt = (x, z) => (host.fogOn() ? readFog(x, z, host.frame()) : CLEAR);
