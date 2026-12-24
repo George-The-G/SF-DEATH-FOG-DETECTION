@@ -51,5 +51,6 @@ if __name__ == "__main__":
         laser = n in ("beta, desktop", "beta, phone size"); print(f"{n:20} ready to skate {r['awake']} s, laser files {len(r['laser'])}, today's file {r['today']}, world {r['world']}", *[json.dumps(k) for k in r["skate"]], sep="  ")
         if r["wrong"]: bad.append(f"{n}: {r['wrong'][:2]}")
         if laser != r["world"].endswith("-laser") or laser == r["today"]: bad.append(f"{n}: wrong city")
+        if ("-land" in r["world"]) != (laser or n == "beta, cannot draw"): bad.append(f"{n}: wrong ground")
         if n in ("normal page", "beta, laser off") and r["laser"]: bad.append(f"{n}: asked for {r['laser']}")
     sys.exit("; ".join(bad) if bad else None)
