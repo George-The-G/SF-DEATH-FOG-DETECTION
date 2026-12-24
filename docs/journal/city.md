@@ -15,7 +15,7 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 | Beta | laser city: fitted recipes plus tapered solids for the worst 5,236 buildings (92.1 % within 0.5 m), laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164) |
 | Playground only | "More shapes": solids at a quarter of the error threshold, two neighborhoods |
 
-PR 168 (open) makes an experiment into a named city in one command and builds freeways with less memory.
+PR 168 (merged into the side branch) makes an experiment into a named city in one command and builds freeways with less memory.
 Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
 **George, 2026-12-23 8:50 PM Pacific:** "More shapes" has the best looks in the playground. Freeways and poles still need work. See [more shapes](city/trial100.md).

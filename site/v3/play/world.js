@@ -62,7 +62,6 @@ export default async function world(host) {
       { label: 'Show where it misses', hint: 'Red: built too high. Blue: too low. Larger dots miss more', get: () => showDots, set: (v) => { showDots = v; draw(); } },
     ],
     extra(box) {
-      for (const s of new Set(sides.A === sides.B ? ['A'] : ['A', 'B'])) { const n = notes[sides[s]]; if (n) box.append(el('h3', { textContent: `${s} in the journal: ${n.name}` }), ...[['Score', n.score], ['Looks', n.looks], ['Decision', n.decision]].filter(([, t]) => t).map(([k, t]) => el('p', {}, el('b', { textContent: `${k}: ` }), t))); }
       const [a, b] = ['A', 'B'].map((s) => about.get(sides[s])), row = (label, f) => el('tr', {}, ...[label, f(a), f(b)].map((t) => el('td', { textContent: t })));
       box.append(el('h3', { textContent: 'Measured against the laser points' }), el('table', {}, el('tr', {}, ...['', 'A', 'B'].map((t) => el('td', { textContent: t }))), row('Roofs within half a meter', (o) => pct(o.city)), row('Volume that is off', (o) => (o.off ? `${(o.off / 1e6).toFixed(2)} M m³` : '–')), row('Size of the buildings', (o) => (o.mb ? `${o.mb.toFixed(2)} MB` : '–'))));
       const chips = (title, items) => { if (items.length) box.append(el('h3', { textContent: title }), el('div', { className: 'chips' }, ...items.map(([text, fn]) => el('button', { type: 'button', textContent: text, onclick: fn })))); };

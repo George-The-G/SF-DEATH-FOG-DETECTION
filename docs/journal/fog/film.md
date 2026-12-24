@@ -8,8 +8,8 @@ how: The way big games draw clouds. The measured cloud gets round bulges above a
 good: The most detail from every side, also when you look up. It moves on every frame.
 bad: The heaviest of all. While you turn quickly, edges can be soft or leave a faint trail for a moment.
 score: Software renderer, looking up from the street: 0.78 s a picture on every frame, about six times beta while moving. Device speed not measured.
-looks: None recorded.
-decision: Waiting for George.
+looks: 2026-12-23: beta's clouds look better than these.
+decision: Not a final pick. Beta's clouds are the base to improve; these stay in the playground to compare with.
 ---
 
 # Film clouds
@@ -22,6 +22,6 @@ decision: Waiting for George.
 
 **Seen** (agent's test pictures, judgment): the most detail both looking up and from above; no clear holes where beta has them.
 
-**Reaction and decision.** None from George recorded yet.
+**Reaction and decision.** 2026-12-23 (George, after comparing in the playground): "The beta clouds look better than the film clouds." So work goes on from the column march. Not a final pick.
 
-**Links.** Cloud playground: https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA (private). PR 165 review asks for three fixes before it merges.
+**Links.** Cloud playground: https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA (private). Merged with PR 165 (2026-12-24).

@@ -6,6 +6,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJournal } from './journal.mjs';
 
 const V3 = fileURLToPath(new URL('../../site/v3/', import.meta.url)), [name, out, ...rest] = process.argv.slice(2);
 const opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; }, weather = opt('weather'), at = +opt('at', 24), extra = (opt('with', '') || '').split(',').filter(Boolean);
@@ -15,6 +16,9 @@ const TITLES = { clouds: ['Cloud playground', 'A 3D map of San Francisco with se
 const LAYERS = /^(cause|depth|dry|sun|tsurf)\d\.u8$|^sat\d\.png$|^cloud_score\.json$/; // street data layers that nothing shows until asked: 40 MB
 if (!TITLES[name] || !out || !weather || !existsSync(join(V3, `play/${name}.js`))) { console.error('usage: node tools/play/build.mjs clouds|world <out dir> --weather <snapshot dir> [--at hour] [--with a,b]'); process.exit(2); }
 if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'play', 'play.js'))) { console.error(`${out} is not empty and is not an earlier build`); process.exit(2); }
+const ids = name === 'clouds' ? (await import('../../site/v3/clouds/registry.js')).CLOUDS.map((c) => c.id) : (await import('../../site/v3/city/cities.js')).CITIES.map((c) => c.id).concat(extra);
+const notes = readJournal(name), lacking = ids.filter((id) => !notes[id]); // each variant is explained by its page in the research journal
+if (lacking.length) { console.error(`no page in docs/journal for: ${lacking.join(', ')} (docs/journal/README.md says how to add one)`); process.exit(2); }
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 
 for (const f of readdirSync(V3)) if (/\.(js|css|bin)$/.test(f)) cpSync(join(V3, f), join(out, f));
@@ -24,6 +28,7 @@ for (const v of extra) {
   JSON.stringify(JSON.parse(readFileSync(file)), (k, x) => { if (typeof x === 'string' && /^[\w./-]+\.(bin|json|png|webp)$/.test(x) && !x.includes('..')) named.add(x); return x; });
   for (const f of [v + '.json', ...named]) { const from = [join(V3, dir, f), join(V3, f)].find(existsSync); if (!from) throw new Error(`${v} names ${f}, which is not there`); const to = join(out, from.slice(V3.length)); mkdirSync(dirname(to), { recursive: true }); cpSync(from, to); }
 }
+writeFileSync(join(out, 'play', 'notes.json'), JSON.stringify({ [name]: notes }));
 if (extra.length && VARIANTS[name]) writeFileSync(join(out, VARIANTS[name], 'index.json'), JSON.stringify(extra)); // the list the playground shows
 const live = join(out, 'live_beta'); cpSync(weather, live, { recursive: true, filter: (p) => !LAYERS.test(p.split(/[\\/]/).pop()) });
 const status = JSON.parse(readFileSync(join(live, 'status.json'))), moment = status.generated_iso || JSON.parse(readFileSync(join(live, 'index.json'))).data_as_of; delete status.generated_iso; writeFileSync(join(live, 'status.json'), JSON.stringify(status)); // without it the app asks for plain file names

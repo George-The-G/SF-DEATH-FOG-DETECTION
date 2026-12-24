@@ -11,9 +11,9 @@ The picture has two parts: the **field** (where the cloud water is) and the **dr
 |---|---|---|
 | Live | One sky (since 2026-12-23), with the older street wind for wetness | classic march ("Old clouds") |
 | Beta | One sky | column march ("Beta clouds") |
-| Playground only (PR 165, not merged) | same data | film clouds; `close` fixes for the column march |
+| Playground only | same data | film clouds; `close` fixes for the column march |
 
-**George has not picked a drawing technique yet.** Beta's clouds stay as they are until he does. His last word on them (2026-12-23 evening): better from above, detail lost from streets and low angles, where the old technique was notably better; motion choppy. His goal: indistinguishable from the view out of the window, no repeating pattern, light on phones, good-looking on stronger machines. The wind simulation keeps steering the clouds inside the city.
+**George has not made a final pick.** After comparing in the playground (2026-12-23, 9:28 PM Pacific) he finds beta's clouds better than the film clouds, so the column march is the base to improve, in the playground first. Beta's clouds stay as they are until he approves a release. His last word on them (2026-12-23 evening): better from above, detail lost from streets and low angles, where the old technique was notably better; motion choppy. His goal: indistinguishable from the view out of the window, no repeating pattern, light on phones, good-looking on stronger machines. The wind simulation keeps steering the clouds inside the city.
 
 No technique has been timed on a real phone or graphics card.
 
@@ -22,7 +22,7 @@ No technique has been timed on a real phone or graphics card.
 |---|---|---|---|
 | Classic march with random offsets | live | textured from below / grain, redraws all the time | [classic](fog/classic.md) |
 | Column march (exact water per column, round puffs) | beta | no grain, soft tops / flat from below, choppy | [column march](fog/column.md) |
-| Film clouds (3D bulges, sun samples, reprojection) | playground | most detail / heaviest | [film clouds](fog/film.md) |
+| Film clouds (3D bulges, sun samples, reprojection) | playground, George prefers beta's | most detail / heaviest | [film clouds](fog/film.md) |
 | Pre-lit cloud block | being written, not drawing yet | expected cheap enough for every frame (judgment) | |
 | Painted sky dome | not tried | expected cheapest from the street, wrong when flying through (judgment) | |
 | Soft sprites | dropped without a test | overdraw on phones (judgment) | |
