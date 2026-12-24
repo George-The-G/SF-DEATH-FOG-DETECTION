@@ -9,19 +9,21 @@ const RESOLVE = `precision highp float; varying vec2 vUv;
     vec4 r = texture2D(uHist, vec2(pm.x, p0.y)) * wm.x * w0.y + texture2D(uHist, vec2(p0.x, pm.y)) * w0.x * wm.y + texture2D(uHist, pm) * wm.x * wm.y + texture2D(uHist, vec2(p3.x, pm.y)) * w3.x * wm.y + texture2D(uHist, vec2(pm.x, p3.y)) * wm.x * w3.y;
     float s = wm.x * w0.y + w0.x * wm.y + wm.x * wm.y + w3.x * wm.y + wm.x * w3.y; return max(r / s, 0.);
   }
+  bool alike(float a, vec2 uv){ float b = 1. / (1.0001 - texture2D(uDepthR, uv).r); return abs(a - b) < .1 * min(a, b); }
   void main(){
     vec2 at = vUv - uSpot, cell = (floor(at * uNewN) + .5) / uNewN; // where this pixel lies in the new part, and the traced pixel next to it
-    vec4 m1 = vec4(0.), m2 = vec4(0.); float dn = 1e9;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 u = at + vec2(float(i), float(j)) / uNewN; vec4 q = texture2D(uNew, u); m1 += q; m2 += q * q; vec4 d = texture2D(uNewD, u); float dd = d.r + d.g / 255.; if (dd < .98) dn = min(dn, dd * 40000.); }
-    m1 /= 9.; vec4 sig = sqrt(max(m2 / 9. - m1 * m1, 0.)), cur = texture2D(uNew, at);
+    vec4 m1 = vec4(0.), m2 = vec4(0.), n1 = m1, n2 = m1; float dn = 1e9, nn = 0., dpx = texture2D(uDepthR, vUv).r, a0 = 1. / (1.0001 - dpx); // a0: about the distance of what stands in the scene here
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 u = at + vec2(float(i), float(j)) / uNewN; vec4 q = texture2D(uNew, u); m1 += q; m2 += q * q; if (uExact > .5 && alike(a0, cell + vec2(float(i), float(j)) / uNewN + uSpot)) { n1 += q; n2 += q * q; nn++; } vec4 d = texture2D(uNewD, u); float dd = d.r + d.g / 255.; if (dd < .98) dn = min(dn, dd * 40000.); }
+    if (nn > .5) { m1 = n1; m2 = n2; } else nn = 9.; // the sky beside a roof is no neighbor of the roof, and where a roof has just uncovered the sky, what was there before is not kept
+    m1 /= nn; vec4 sig = sqrt(max(m2 / nn - m1 * m1, 0.)), cur = texture2D(uNew, at);
     vec4 v = uInvProjR * vec4(vUv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRotR * dv);
-    float dpx = texture2D(uDepthR, vUv).r, t = min(dn, 40000.); if (dpx < .99999) { float vz = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR); t = min(t, vz / dv.z); }
+    float t = min(dn, 40000.); if (dpx < .99999) { float vz = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR); t = min(t, vz / dv.z); }
     vec4 c = uPrevVP * vec4(uCamR + rd * t - uMove, 1.); vec2 p = c.xy / c.w * .5 + .5; pc_depth = vec4(0.);
     if (uHas < .5 || c.w <= 0. || any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.)))) { gl_FragColor = mix(cur, m1, .6); return; }
     vec4 h = hist(p), w = sig * uCam_ + .012; h = clamp(h, m1 - w, m1 + w);
     if (uExact < .5) { gl_FragColor = mix(h, cur, uW); return; }
     vec2 off = (at - cell) * uFullN; float d = dot(off, off); // a pixel takes in what was traced at its own place, its neighbors a little while things move: more would blur
-    gl_FragColor = mix(h, texture2D(uNew, cell), uW * (uExact > 1.5 ? step(d, .1) : exp(-1.6 * d)));
+    gl_FragColor = mix(h, texture2D(uNew, cell), uW * (uExact > 1.5 || !alike(a0, cell + uSpot) ? step(d, .1) : exp(-1.6 * d)));
   }`;
 
 const HOLD = 24; // frames without a change before it counts as standing still: with the clock running the app reports a change only once per pixel of motion, and switching each time would pulse
@@ -44,7 +46,7 @@ export function temporal({ THREE, quad, ortho, U, params }, { steps = null, star
       if (done) return out();
       frame = (frame + 1) % (start ? 64 : 4 * k * k); const spot = frame * STRIDE[k] % (k * k); // another spot in the coarse pixel on every frame: anywhere, or one after the other the places of the picture's own pixels
       const jx = (start ? (frame * .7548776662) % 1 - .5 : (spot % k + .5) / k - .5) / sw, jy = (start ? (frame * .5698402910) % 1 - .5 : (Math.floor(spot / k) + .5) / k - .5) / sh;
-      U.uAA.value.set(jx, jy); f.trace(small, P.steps > 0 ? P.steps : (steps ? steps[f.tier] : f.steps), start ? (frame * .61803399) % 1 : ((frame % (k * k) + .5) / (k * k) + [0, .5, .25, .75][Math.floor(frame / (k * k))]) % 1); U.uAA.value.set(0, 0); // the samples start elsewhere each time around: standing still that is averaged, and the steps leave no lines
+      U.uAA.value.set(jx, jy); f.trace(small, P.steps > 0 ? P.steps : (steps ? steps[f.tier] : f.steps), start ? (frame * .61803399) % 1 : !same ? 0 : ((frame % (k * k) + .5) / (k * k) + [0, .5, .25, .75][Math.floor(frame / (k * k))]) % 1); U.uAA.value.set(0, 0); // standing still the samples start elsewhere each time around, which is averaged, so the steps leave no lines; moving they all start alike, or rows of pixels would differ
       const m = f.moveNow, mv = at ? [m[0] - at[0], m[1] - at[1]] : [0, 0], far = Math.hypot(mv[0], mv[1]) > 400; at = m; if (far) n = 0; // the clouds jumped (another hour): start again
       R.uNew.value = small.texture[0]; R.uNewD.value = small.texture[1]; R.uHist.value = hist[cur].texture[0]; R.uDepthR.value = f.depth; R.uPrevVP.value.copy(VP); R.uMove.value.set(mv[0], 0, mv[1]);
       R.uHas.value = n > 0 ? 1 : 0; R.uW.value = start ? Math.max(1 / (n + 1), 1 / full) : same ? 1 / (Math.floor(stood / (k * k)) + 1) : .75; R.uExact.value = start ? 0 : same ? 2 : 1; if (!start) R.uSpot.value.set(jx, jy); R.uCam_.value = same ? 6 : 1.6; R.uNewN.value.set(sw, sh); R.uFullN.value.set(w, h);
