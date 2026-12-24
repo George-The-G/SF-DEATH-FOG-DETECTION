@@ -1,12 +1,12 @@
 """Spike: from an experiment to a city that the game loads, in one go. Stops at the first step that fails. Pushing it stays a step of its own.
 
-  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground] [--pictures folder] [--title "..."] [--how "..."] [--good "..."] [--bad "..."]
+  python spikes/pointcloud/beta.py <experiment> [--over city3] [--ground] [--pictures folder]
                                                                                                   a variant to look at: ?beta=1&city=<experiment>, or in the playground: ?beta=1&play=world
   python spikes/pointcloud/beta.py city3 [--ground]                                               the current run itself: writes the city's own files
   node spikes/pointcloud/variant.mjs --adopt <experiment>                                         the variant becomes the city's own (only if it covers every square)
 
 An experiment is what city.py made with --name <experiment>, for some neighborhoods or for all, and / or solids in <experiment>_solids (city_solids.py --to). Every square it
-lacks comes from the current run. Its files: site/v3/lasercity/try/<experiment>.json (not in git); what did not change is shared with the city's own.
+lacks comes from the current run. What it is and how it did: docs/journal/city/<experiment>.md, whose texts the playground shows. Its files: site/v3/lasercity/try/<experiment>.json (not in git); what did not change is shared with the city's own.
 
 1. city_solids.py for the refitted squares, and flags.py: where they miss   2. to_game.py and to_game.mjs, until no false building stands on a street   3. with --ground: ground.py, the game's streets on
 the laser's heights and between its buildings (about once per city run; else the current ones stay)   4. the tests of the laser city   5. try_beta.py: a real browser, and skating
@@ -84,14 +84,14 @@ def score(d, names):
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf8", errors="replace"); ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--over", default="city3"); ap.add_argument("--pictures"); ap.add_argument("--ground", action="store_true"); [ap.add_argument(f"--{k}", default="", help="for the playground") for k in ("title", "how", "good", "bad")]; a = ap.parse_args(); name = "" if a.run == a.over else a.run
+    sys.stdout.reconfigure(encoding="utf8", errors="replace"); ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--over", default="city3"); ap.add_argument("--pictures"); ap.add_argument("--ground", action="store_true"); a = ap.parse_args(); name = "" if a.run == a.over else a.run
     if name and not re.fullmatch("[a-z0-9-]{1,40}", name): sys.exit("an experiment is named with small letters, digits and dashes")
     if name: os.environ["LASER_VARIANT"] = name  # to_game.py, to_game.mjs and ground.py then work in a folder of their own
     to = OUT.parent / ("game" + (f"-{name}" if name else "")); to.mkdir(exist_ok=True); (to / "drop.json").unlink(missing_ok=True)  # numbers of false buildings hold for one run only
     own = RAW.parents[1] / ".venv/Scripts/python.exe"; which = a.run  # the project's own Python: its street builder and playwright live there
     if name:
         which, some, every = mix(name, a.over); names = [f.name for f in (OUT / which).glob("*_*.json")]; changed = [n for n in names if not all((OUT / f"{which}{k}" / n).samefile(OUT / f"{a.over}{k}" / n) for k in ("", "_solids"))]; was, now = score(a.over, changed), score(which, changed)
-        (to / "about.json").write_text(json.dumps({"squares": [some, every], "over": a.over, "within": [round(was, 4), round(now, 4)], "city": round(score(which, names), 4), "changed": changes(a.over, which, changed), **misses(which, [n[:-5] for n in changed], a.over), **{k: getattr(a, k) for k in ("title", "how", "good", "bad") if getattr(a, k)}})); print(f"{some} of {every} squares refitted; within half a metre there: {was:.2%} -> {now:.2%}", flush=True)
+        (to / "about.json").write_text(json.dumps({"squares": [some, every], "over": a.over, "within": [round(was, 4), round(now, 4)], "city": round(score(which, names), 4), "changed": changes(a.over, which, changed), **misses(which, [n[:-5] for n in changed], a.over)})); print(f"{some} of {every} squares refitted; within half a metre there: {was:.2%} -> {now:.2%}", flush=True)
     else:
         names = [f.name for f in (OUT / which).glob("*_*.json")]; (to / "about.json").write_text(json.dumps({"squares": [len(names)] * 2, "city": round(score(which, names), 4), **misses(which, [], which)}))
     clear(which)

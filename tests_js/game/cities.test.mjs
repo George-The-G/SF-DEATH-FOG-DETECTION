@@ -15,12 +15,12 @@ test('beta gets its default, a named city, a variant, or what the public page ha
   assert.deepEqual(pickCity(true, q('')), { id: DEFAULT.beta, laser: true, name: '' }); assert.deepEqual(pickCity(true, q('city=../x')), pickCity(true, q('')));
   assert.deepEqual(pickCity(true, q('city=some-idea')), { id: 'some-idea', laser: true, name: 'some-idea' });
   for (const s of ['city=today', 'feat=-lasercity', 'feat=x,-lasercity&city=laser']) assert.deepEqual(pickCity(true, q(s)), { id: 'today', laser: false, name: '' });
-  for (const c of CITIES) for (const k of ['name', 'where', 'how', 'good', 'bad']) assert.ok(c[k], `${c.id}: ${k}`);
+  assert.ok(CITIES.every((c) => c.id && c.name) && Object.values(DEFAULT).every((id) => CITIES.some((c) => c.id === id)));
 });
 
 /* the app as the playground sees it, and three variants: other buildings, other ground, and a list entry without a file */
 function app(id = 'laser', asked = id) {
-  const files = { 'lasercity/about.json': { city: .92, off: 1e6, places: [[1, 2, 'curved', 300, 40, -2]], what: { curved: 'curved roof' } }, 'lasercity/try/index.json': ['idea', 'streets', 'gone'], 'lasercity/try/idea.json': { ...OWN, FILE: 'lasercity/try/city.abc123.bin', title: 'An idea', squares: [2, 532], changed: [[5, 6, .8, .9]] }, 'lasercity/try/streets.json': { ...OWN, GROUND: 'lasercity/try/ground.abc123.bin' } };
+  const files = { 'lasercity/about.json': { city: .92, off: 1e6, places: [[1, 2, 'curved', 300, 40, -2]], what: { curved: 'curved roof' } }, 'play/notes.json': { world: { idea: { name: 'An idea', where: 'Only in the playground', how: 'So', looks: 'Good' } } }, 'lasercity/try/index.json': ['idea', 'streets', 'gone'], 'lasercity/try/idea.json': { ...OWN, FILE: 'lasercity/try/city.abc123.bin', squares: [2, 532], changed: [[5, 6, .8, .9]] }, 'lasercity/try/streets.json': { ...OWN, GROUND: 'lasercity/try/ground.abc123.bin' } };
   const log = [], first = { name: 'first' };
   return { log, first, host: { EX: 1.5, THREE: {}, scene: {}, renderer: {}, heightAt: () => 10, fog: { setVisible() {} }, invalidate() {}, fly() {}, read: async (p) => { if (!files[p]) throw new Error('404'); return new TextEncoder().encode(JSON.stringify(files[p])).buffer; },
     city: { id, asked, own: first, make: async (n) => { log.push(`make ${n || 'laser'}`); return { name: n }; }, show: (m) => log.push(`show ${m.name}`), drop: (m) => log.push(`drop ${m.name}`) } } };

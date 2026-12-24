@@ -1,4 +1,5 @@
-/* The city playground: what play.js needs to know about ways of building the city. The methods are in city/cities.js; variants come from the pipeline (spikes/pointcloud/beta.py)
+/* The city playground: what play.js needs to know about ways of building the city. The methods are in city/cities.js, their texts in the research journal
+   (docs/journal/city/<id>.md, by way of notes.json); variants come from the pipeline (spikes/pointcloud/beta.py)
    as data files, and the app loads them with the code it always uses. Buildings are swapped while the app runs. A city with other streets, ground or wires, and going
    down to the street in it, needs the app to start again with it. */
 import { CITIES } from '../city/cities.js';
@@ -13,10 +14,10 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 
 export default async function world(host) {
   const { THREE, scene, city: C } = host, json = (p) => host.read(p).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => null);
-  const own = await json('lasercity/about.json') || {}, names = await json('lasercity/try/index.json') || [], about = new Map([['laser', own], ['today', {}]]);
+  const own = await json('lasercity/about.json') || {}, notes = (await json('play/notes.json') || {}).world || {}, names = await json('lasercity/try/index.json') || [], about = new Map([['laser', own], ['today', {}]]);
   await Promise.all(names.map(async (n) => { const a = await json(`lasercity/try/${n}.json`); if (a) about.set(n, a); }));
-  const list = [CITIES.find((c) => c.id === 'laser'), ...names.filter((n) => about.has(n)).map((n) => { const a = about.get(n), [some, all] = a.squares || []; return {
-    id: n, name: a.title || n, where: some < all ? `An experiment on ${some} of ${all} squares. The rest is the laser city` : 'An experiment on the whole city', how: a.how || 'No description yet.', good: a.good, bad: a.bad }; }), CITIES.find((c) => c.id === 'today')];
+  const part = (id) => { const [some, all] = (about.get(id) || {}).squares || []; return some < all ? `${some} of ${all} squares are its own, the rest is the laser city` : ''; };
+  const list = ['laser', ...names.filter((n) => about.has(n)), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
 
   const sides = { A: C.id, B: C.id }, made = new Map(); let mode = 'A', turn = 0, dots = null, showDots = false, plain = false, clouds = false;
   const files = (id) => filesOf(host.read, id === 'laser' ? '' : id);
@@ -61,6 +62,7 @@ export default async function world(host) {
       { label: 'Show where it misses', hint: 'Red: built too high. Blue: too low. Larger dots miss more', get: () => showDots, set: (v) => { showDots = v; draw(); } },
     ],
     extra(box) {
+      for (const s of new Set(sides.A === sides.B ? ['A'] : ['A', 'B'])) { const n = notes[sides[s]]; if (n) box.append(el('h3', { textContent: `${s} in the journal: ${n.name}` }), ...[['Score', n.score], ['Looks', n.looks], ['Decision', n.decision]].filter(([, t]) => t).map(([k, t]) => el('p', {}, el('b', { textContent: `${k}: ` }), t))); }
       const [a, b] = ['A', 'B'].map((s) => about.get(sides[s])), row = (label, f) => el('tr', {}, ...[label, f(a), f(b)].map((t) => el('td', { textContent: t })));
       box.append(el('h3', { textContent: 'Measured against the laser points' }), el('table', {}, el('tr', {}, ...['', 'A', 'B'].map((t) => el('td', { textContent: t }))), row('Roofs within half a meter', (o) => pct(o.city)), row('Volume that is off', (o) => (o.off ? `${(o.off / 1e6).toFixed(2)} M m³` : '–')), row('Size of the buildings', (o) => (o.mb ? `${o.mb.toFixed(2)} MB` : '–'))));
       const chips = (title, items) => { if (items.length) box.append(el('h3', { textContent: title }), el('div', { className: 'chips' }, ...items.map(([text, fn]) => el('button', { type: 'button', textContent: text, onclick: fn })))); };

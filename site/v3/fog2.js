@@ -429,7 +429,7 @@ export function topAt(series, h, P) {
 
 // @sec: createFogVol controller
 /// Create the volumetric fog controller (march + 3D voxel bake + TAA + occupancy skipping).
-export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params, soft = false }) {
+export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast, tier0, params, soft = false, tech = null }) { // tech: a technique of its own (clouds/film.js), on top of soft
   const P = { ...DEFAULTS, ...(params || {}) };
   const noiseTex = makeNoise3D(THREE, soft);
   const sheets = createSheets({ THREE, scene, EX, isTouch, getMeta, getTerrainH, toast });
@@ -455,8 +455,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const deck = createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin: () => getMeta(), soft });
   Object.assign(U, deck.uniforms);
   let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
-  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
+  const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
   const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
+  if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
+  const own = tech ? tech.create({ THREE, quad, ortho, U, deck, params: () => P }) : null;
   let onStreet = 0, nightness = 0; // the composite gets their product: nothing changes by day or from above
   Object.assign(CU, { uInvProj: U.uInvProj, uCamRot: U.uCamRot, uCam: U.uCam, uHaze: deck.uniforms.uHaze, uHazeLo: deck.uniforms.uHazeLo, uSkyC: { value: new THREE.Vector4(0, 0, 0, EX) } });
   const compScene = quad(COMP_FS, CU);
@@ -790,7 +792,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   let lastBakeSig = '', paramVer = 0, passes = 0;
   function applyParams() {
-    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = soft && sky3 ? -1 : P.dither;
+    U.uFollow.value = P.follow; U.uSoft.value = P.soft; U.uDetail.value = P.detail; U.uWarp.value = P.warp; U.uDither.value = soft && !tech && sky3 ? -1 : P.dither; if (tech && tech.set) tech.set(U, P);
     U.uEdge.value = P.edgeFade; BA.uBump.value = P.bump; U.uShadow.value = P.shadow; U.uSkip.value = P.skip ? 1 : 0;
     const K = BASE_EXTINCTION_PER_M / EX; U.uK.value = K; BB.uK.value = K * SHADOW_EXTINCTION_RATIO; // shadow uses a lower extinction: forward scattering lets more sun through
     if (P.mode === 'sheets') { if (tier !== 0) setTier(0, 'lab'); }
@@ -868,7 +870,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   }
   /* pick and (if needed) bake the hour volumes for the shown time; sets the voxel uniforms; returns a state signature */
   function prepVoxel(renderer) {
-    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = soft && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
+    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = soft && !tech && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
     if (!ensureVolStore()) return null;
     frameNo++;
     const f = Math.max(0, Math.min(U.uNT.value - 1, U.uFrame.value)), now = performance.now();
@@ -923,8 +925,8 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       if (!ds_) return lastVsig; // the first frame is still loading
       U.uYmax.value = Math.max(deck.maxTopM * EX, eA.vh, eB.vh); U.uCityOn.value = d3A && d3B ? 1 : 0; if (!soft) U.uDens3.value = P.density3 || 1;
       if (soft) { // what has moved less than a pixel on the nearest cloud is not drawn again
-        const px = P.redraw === 'always' ? .01 : Math.max(Math.abs(U.uCam.value.y / EX - deck.maxTopM), 250) * U.uPix.value * .8, sh = deck.shift;
-        return (lastVsig = `soft|${ds_}|${Math.round(sh.x / px)},${Math.round(sh.y / px)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(P.redraw === 'always' ? 5 : 2)}`);
+        const px = P.redraw === 'always' || tech ? .01 : Math.max(Math.abs(U.uCam.value.y / EX - deck.maxTopM), 250) * U.uPix.value * .8, sh = deck.shift;
+        return (lastVsig = `soft|${ds_}|${Math.round(sh.x / px)},${Math.round(sh.y / px)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(P.redraw === 'always' || tech ? 5 : 2)}`);
       }
       return (lastVsig = `sky|${ds_}|${U.uFlowT.value.toFixed(1)}|${eA.k}:${eA.stamp}|${eB.k}:${eB.stamp}|${mixT.toFixed(4)}`);
     }
@@ -961,7 +963,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       if (now - lastFullT > STILL_REFRESH_MS && accN >= (calm ? SOFT_PASSES : P.accum)) accN = 0; // refresh now and then (catches scene changes the fog cannot see)
       const blur0 = qs.get('blur') === '0' ? 0 : P.blur;
       curVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      if (calm) { // no pixel has a random start here, so one pass is a finished picture: half resolution while things move, then full, then a few passes for smooth outlines
+      if (calm && tech) {
+        const sh = deck.moved, r = own.frame({ renderer, trace: (rt, n, jit) => fogPass(renderer, rt, n, jit), tier, key, moved: lastMoveT === now, moveNow: sh, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now, camera });
+        CU.uFog.value = r.tex; CU.uFogTexel.value.set(1 / r.w, 1 / r.h); CU.uBlur.value = r.blur; phase = r.phase;
+      } else if (calm) { // no pixel has a random start here, so one pass is a finished picture: half resolution while things move, then full, then a few passes for smooth outlines
         const moving = now - Math.max(lastMoveT, lastFastT) < MOTION_LINGER_MS;
         if (moving) {
           if (key !== motionKey || lastMoveT === now) { deck.uniforms.uFind.value = 24; fogPass(renderer, motionRT, stepsFor(true), 0); deck.uniforms.uFind.value = 40; motionKey = key; }
@@ -1010,6 +1015,11 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const gl = r.getContext(), px = new Uint8Array(4), vox = P.mode === 'voxel', prev = r.getRenderTarget();
     if (lastCam) setCamUniforms(lastCam);
     if (vox) prepVoxel(r);
+    if (own && vox && sky3) { // a technique of its own: whole frames of it, as while the camera moves
+      ensureRT(r); const ts = [], one = () => { own.frame({ renderer: r, trace: (rt, n_, jit) => fogPass(r, rt, n_, jit), tier, key: 'bench', moved: true, moveNow: deck.moved, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now: performance.now(), camera: lastCam }); r.setRenderTarget(fogRT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+      one(); for (let i = 0; i < n; i++) { const t0 = performance.now(); one(); ts.push(performance.now() - t0); }
+      r.setRenderTarget(prev); ts.sort((a, b) => a - b); return { ms: ts[ts.length >> 1], min: ts[0], steps: 0, res: scaleNow(), mode: own.name || 'own', size: [Math.round(rtW * rtScale), Math.round(rtH * rtScale)], info: info() };
+    }
     const taa = opts.motion && P.taa && !soft && vox, steps = opts.motion && !taa ? Math.max(6, Math.round(stepsFor(vox) * P.motionSteps)) : stepsFor(vox), target = taa ? smallRT : opts.motion ? motionRT : fogRT;
     if (taa) { U.uSubOn.value = 1; U.uSub.value.set(1, 2); U.uFull.value.set(fogRT.width, fogRT.height); }
     const times = [];
@@ -1041,7 +1051,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     /// How often the clouds were traced since the start: the playground shows it beside the frame rate, because a page can run at 60 while its clouds move at 10.
     get passes() { return passes; },
     /// Free the graphics memory: the playground swaps whole controllers.
-    dispose() { this.setSky(null); this.setTravel(null); this.setData3d(null); disposeRT(); clearVolStore(); deck.dispose(); sheets.clear(); ready = false; want = false; },
+    dispose() { this.setSky(null); this.setTravel(null); this.setData3d(null); disposeRT(); clearVolStore(); deck.dispose(); if (own) own.dispose(); sheets.clear(); ready = false; want = false; },
     /// How much of the volume is laid over the picture, 0..1: it hands over to the street's own fog on the way down (city/oneworld.js).
     /// 0 seen from above, 1 on the street (city/oneworld.js): tones the night fog down where you stand in it.
     setStreet(k) { onStreet = k; CU.uStreet.value = onStreet * nightness; },

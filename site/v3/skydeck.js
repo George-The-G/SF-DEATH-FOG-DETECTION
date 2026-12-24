@@ -296,7 +296,8 @@ const MARCH_SOFT = `
 `;
 
 /* the ray march. commonU, rayHead and rayTail are fog2.js's: the same camera, depth, jitter and 1-in-16 set-up */
-export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false) => commonU + `
+/// tech (with soft): another march in the place of MARCH_SOFT, as { march, fun } (clouds/film.js)
+export const skyShader = (commonU, rayHead, rayTail, maxDist, soft = false, tech = null) => commonU + `
   uniform sampler3D uVolA, uVolB; uniform sampler2D uDeckW, uDeckN, uHiT, uWind;
   uniform vec4 uDeckRW, uDeckRN; uniform float uVHa, uVHb, uMixT, uSig, uTau, uBaseM, uTopM, uCityOn, uFlowOn, uFlowT, uWindScale, uShadow, uPix, uHiOn, uGlowC, uDens3, uTcS, uTauLen; uniform vec2 uNoff, uShift, uShiftW, uShiftHi; uniform vec3 uHaze, uHazeLo; float phS = 0., phM = 0., day_ = 0.;
 #ifdef MRT
@@ -329,7 +330,7 @@ ${soft ? `    float Us = ${GAMMA.toFixed(3)} * max(tot - ta, 0.) / (min(.35 + mu
     L += am * (U * 1.05 + D * .85 + .12) * mix(1., .72 + .28 * lit, nearTop) * mix(1., ${soft ? 'mix(.36, .42, uClose)' : '.36'}, day_);
     return L + vec3(1., .56, .24) * uCity * uGlowC * city / (1. + .22 * max(tot - ta, 0.));
   }
-` + HAZE + (soft ? SUMC : '') + `  void main(){
+` + HAZE + (soft ? SUMC : '') + (tech ? tech.fun : '') + `  void main(){
 #ifdef MRT
     pc_depth = vec4(1., 0., 0., 1.);
 #endif
@@ -362,7 +363,7 @@ ${soft ? `      float far = tH * length(rd.xz); vec4 s = textureLod(uHiT, u, cla
     }
     vec3 hz = mix(uHaze, uHazeLo, smoothstep(0., .35, -rd.y)); // as the sky dome under the horizon
     float WD = 0.; bool hiDone = aH <= 0.; 
-${soft ? MARCH_SOFT.replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
+${soft ? (tech ? tech.march : MARCH_SOFT).replaceAll('FARM', maxDist) : MARCH}    if (!hiDone) { C += T * aH * LH; T *= 1. - aH; }
     gl_FragColor = vec4(C, 1. - T);
 #ifdef MRT
     { float fa = 1. - T, td = WD > 0. && fa > .02 ? clamp(WD / fa / ${maxDist}, 0., .9) : 1., sc = td * 255.; pc_depth = vec4(floor(sc) / 255., fract(sc), 0., 1.); }
@@ -479,6 +480,8 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
     get waiting() { return !!(st.src && !st.sky && !st.bad) || st.pending.size > 0; },
     get maxTopM() { return DU.uBaseM.value + Math.max(DU.uTopM.value - DU.uBaseM.value, 60) * 1.34 + (soft ? 130 : 90); },
     get frame() { return st.cur; },
+    /// metres the clouds have travelled since the first frame of the index: x, z
+    get moved() { return U.uNoff.value.toArray(); },
     /// metres the picture has slid since its deck was baked
     get shift() { return U.uShift.value; },
   };

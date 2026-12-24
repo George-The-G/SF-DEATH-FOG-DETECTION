@@ -9,7 +9,7 @@ Read [`AGENTS.md`](../../../AGENTS.md) and [`docs/STATUS.md`](../../../docs/STAT
 
 ## Standing rules
 - **Self-contained layout (Option 1):** Everything lives inside `<repo_root>/` (the repository root). Python: `.\.venv\Scripts\python.exe` (or `.venv/bin/python`). Data root: `data/` (via `microclimate.paths.data_dir()`, which auto-resolves from `_worktrees/wt_*`). `tasks/` is gitignored local-only (`MAIN_ROOT/tasks`, never duplicated in worktrees).
-- **Automated H1–H5 hooks:** The `MyTaskFlow` plugin `hooks.json` (Antigravity) and `.claude/settings.json` (Claude Code) run `guard.py` automatically on tool calls to block `git clean -fdx`, force-pushes to protected branches, out-of-tree worktrees, unconfirmed `--approve-plan`, pre-build main edits, and prompt on unowned worktree edits.
+- **Automated H1–H5 hooks:** The `MyTaskFlow` plugin `hooks.json` (Antigravity) runs `guard.py` automatically on tool calls (Claude Code has no such hook, so follow these yourself) to block `git clean -fdx`, force-pushes to protected branches, out-of-tree worktrees, unconfirmed `--approve-plan`, pre-build main edits, and prompt on unowned worktree edits.
 - **Never run `git clean -fdx` or `git clean -fdX`** at the repo root (`data\` and `_archive\` are gitignored inside the repo root).
 - **Single-command `main` sync & test restraint:** Trust `mytaskflow sync-main --check` — if exit 0, stop immediately (no exploratory `git log`/`ls-tree` loops).
 - **Token-efficient navigation first:** Before reading large files (`site/v3/app.js`, `site/v3/fog2.js`, `microclimate/wetness.py`, `microclimate/live/forcing.py`), run:

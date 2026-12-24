@@ -1,0 +1,97 @@
+{
+ "clouds": {
+  "classic": {
+   "name": "Old clouds",
+   "where": "On the live site now",
+   "date": "2026-12-23",
+   "status": "keep",
+   "how": "Walks along each line of sight in even steps and adds up the cloud it meets. Small random offsets hide the gaps between steps, and several frames are averaged when nothing moves.",
+   "good": "Lumpy, textured undersides when you look up. The detail drifts with the wind simulation.",
+   "bad": "The random offsets show as grain, most of all in thin cloud. It redraws the clouds all the time, so it uses the most power while you watch.",
+   "score": "Software renderer, 900 x 560, looking up from the street: 0.86 s a picture still, 0.07 s moving. Device speed not measured.",
+   "looks": "2026-12-23: notably better than the beta clouds from the streets and low angles. Before that, on beta: noisy, worst where thin.",
+   "decision": "Stays on the live site until George picks a technique.",
+   "file": "docs/journal/fog/classic.md"
+  },
+  "column": {
+   "name": "Beta clouds",
+   "where": "On beta now",
+   "date": "2026-12-23",
+   "status": "waiting",
+   "how": "Finds the point where each line of sight meets the cloud top, then works out the thickness from there on directly, without random offsets. Small round domes are added near the camera.",
+   "good": "No grain. Soft, round tops from above, and little work while nothing moves.",
+   "bad": "Flat and gray from below, because all its detail sits on the tops. It redraws only after the clouds have moved about a pixel, which looks choppy.",
+   "score": "Software renderer, looking up from the street: 0.75 s a picture still, 0.14 s moving. Device speed not measured.",
+   "looks": "2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy.",
+   "decision": "No more beta cloud changes until George has compared techniques in the playground.",
+   "file": "docs/journal/fog/column.md"
+  },
+  "film": {
+   "name": "Film clouds",
+   "where": "Only in the playground",
+   "date": "2026-12-23",
+   "status": "waiting",
+   "how": "The way big games draw clouds. The measured cloud gets round bulges above and below and frayed edges from finer noise. From each sample a few more are taken toward the sun, so every bulge gets a lit and a dark side. Each frame takes few samples, and the last frames are averaged while following the wind.",
+   "good": "The most detail from every side, also when you look up. It moves on every frame.",
+   "bad": "The heaviest of all. While you turn quickly, edges can be soft or leave a faint trail for a moment.",
+   "score": "Software renderer, looking up from the street: 0.78 s a picture on every frame, about six times beta while moving. Device speed not measured.",
+   "looks": "None recorded.",
+   "decision": "Waiting for George.",
+   "file": "docs/journal/fog/film.md"
+  }
+ },
+ "world": {
+  "boxes": {
+   "name": "Without tapered shapes",
+   "where": "Only in the playground",
+   "date": "2026-12-23",
+   "status": "drop",
+   "how": "The laser city as it was before: buildings are only cut into boxes with fitted roofs, without the tapered and rounded shapes.",
+   "good": "A third of a megabyte smaller and fewer triangles downtown.",
+   "bad": "Domes, spires and leaning walls turn into steps and blocks, and the lights of the three famous towers do not fit them.",
+   "score": "91.1 % of roof area within 0.5 m citywide; buildings file 2.73 MB.",
+   "looks": "None recorded.",
+   "decision": "Replaced by the laser city with tapered shapes. Kept in the playground as a comparison.",
+   "file": "docs/journal/city/boxes.md"
+  },
+  "laser": {
+   "name": "Laser city",
+   "where": "On beta now",
+   "date": "2026-12-23",
+   "status": "keep",
+   "how": "A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, trees and wires come from the same points.",
+   "good": "Real heights, setbacks and roof shapes for the whole city, and nothing made by hand.",
+   "bad": "Windows and paint are invented. Some flat roofs have small bumps, and City Hall has a pointed roof for a dome.",
+   "score": "92.1 % of roof area within 0.5 m citywide; buildings file 2.96 MB. Not tried on a real phone.",
+   "looks": "2026-12-23: freeways and telephone poles still need work.",
+   "decision": "On beta. Not approved for the live site.",
+   "file": "docs/journal/city/laser.md"
+  },
+  "today": {
+   "name": "Today's city",
+   "where": "On the live site now",
+   "date": "2026-12-23",
+   "status": "keep",
+   "how": "Boxes and simple outlines from the city's map of buildings, one height each, with a few landmarks modelled by hand.",
+   "good": "Small, and clean flat roofs.",
+   "bad": "One height for each building: no setbacks, no real roof shapes, and most freeways are missing.",
+   "score": "13 to 34 % of roof area within 0.5 m on three test squares; about 8 bytes a building.",
+   "looks": "None recorded.",
+   "decision": "Stays on the live site until the laser city is approved.",
+   "file": "docs/journal/city/today.md"
+  },
+  "trial100": {
+   "name": "More shapes",
+   "where": "Only in the playground, on two neighborhoods",
+   "date": "2026-12-23",
+   "status": "open",
+   "how": "The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. Tried on two neighborhoods.",
+   "good": "Roofs follow the laser points a little closer.",
+   "bad": "Six to thirteen times as many shapes, for about half a percent more roof area within half a meter.",
+   "score": "92.5 to 93.0 % and 92.9 to 93.5 % of roof area within 0.5 m on two neighborhoods. Citywide cost not measured.",
+   "looks": "2026-12-23: has the best looks.",
+   "decision": "Reopened after first being dropped; its citywide cost is being measured.",
+   "file": "docs/journal/city/trial100.md"
+  }
+ }
+}
