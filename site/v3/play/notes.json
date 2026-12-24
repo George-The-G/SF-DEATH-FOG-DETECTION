@@ -67,6 +67,19 @@
    "decision": "On beta. Not approved for the live site.",
    "file": "docs/journal/city/laser.md"
   },
+  "roads": {
+   "name": "Joined freeways",
+   "where": "Only in the playground",
+   "date": "2026-12-23",
+   "status": "waiting",
+   "how": "The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A \"wire\" that lies on a road is a railing and is left out.",
+   "good": "No freeway breaks off where it should go on. Double decks and ramps under other ramps are there on both levels.",
+   "bad": "Under an upper deck the height is worked out, not measured. Edges are still uneven where ramps split, and roads look like flat ribbons.",
+   "score": "Jumps of more than 1 m where freeways connect: 27 before, none now. 97.0 % of bridge points within 0.35 m of a deck. 364 railings no longer drawn as wires. The roads file stays at 0.05 MB.",
+   "looks": "None recorded.",
+   "decision": "Waiting for George.",
+   "file": "docs/journal/city/roads.md"
+  },
   "today": {
    "name": "Today's city",
    "where": "On the live site now",

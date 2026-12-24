@@ -1,7 +1,7 @@
 /* Spike: which files the laser city of the game is made of. The city's own set is site/v3/city/laser_files.js; a named variant, for trying things side by side, is
    site/v3/lasercity/try/<name>.json with its files beside it (not in git). Both are read by site/v3/city/laser.js: ?beta=1&city=<name> shows a variant.
      node spikes/pointcloud/variant.mjs --adopt <name>      make a variant the city's own set; only one that covers the whole city, because rare mistakes show nowhere else */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, existsSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, statSync, existsSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
@@ -12,8 +12,8 @@ const sets = () => (existsSync(tries) ? readdirSync(tries).filter((f) => f.endsW
 
 /** kind -> [path, bytes], as laser_files.js and the variants name them */
 const named = (files) => Object.fromEntries(KINDS.flatMap((k) => [[key(k) || 'FILE', files[k][0]], [key(k) ? `${key(k)}_BYTES` : 'BYTES', files[k][1]]]));
-/// Files of variants that no variant names any more. And the list of variants, for the playground.
-function sweep() { if (existsSync(tries)) writeFileSync(new URL('index.json', tries), JSON.stringify(sets().map(([u]) => u.pathname.split('/').pop().slice(0, -5)))); const used = new Set(sets().flatMap(([, s]) => KINDS.map((k) => s[key(k) || 'FILE']))); if (existsSync(tries)) for (const f of readdirSync(tries)) if (isFile(f) && !used.has(`lasercity/try/${f}`)) unlinkSync(new URL(f, tries)); }
+/// Files of variants that no variant names any more. And the list of variants for the playground, the newest first.
+function sweep() { if (existsSync(tries)) writeFileSync(new URL('index.json', tries), JSON.stringify(sets().sort(([a], [b]) => statSync(b).mtimeMs - statSync(a).mtimeMs).map(([u]) => u.pathname.split('/').pop().slice(0, -5)))); const used = new Set(sets().flatMap(([, s]) => KINDS.map((k) => s[key(k) || 'FILE']))); if (existsSync(tries)) for (const f of readdirSync(tries)) if (isFile(f) && !used.has(`lasercity/try/${f}`)) unlinkSync(new URL(f, tries)); }
 
 function writeOwn(files) { // files: kind -> [path, bytes]; they are in place already
   const keep = new Set(KINDS.map((k) => files[k][0])), gone = readdirSync(own).filter((f) => isFile(f) && !keep.has(`lasercity/${f}`));

@@ -22,7 +22,7 @@ Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
 The laser city has not been tried on a real phone.
 
-Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [trial100 (More shapes)](city/trial100.md).
+Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [trial100 (More shapes)](city/trial100.md), [roads (Joined freeways)](city/roads.md).
 
 ## Buildings and landmarks
 | Method | State (numbers: RESEARCH.md #) |
@@ -47,11 +47,10 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Trim whatever stands in a deck; edge walls only where a deck ends | on beta (13, 14); ramp splits still rough |
 | Wires and poles from the points | on beta; no yardstick, faint wires missed (20) |
 | Join touching ribbons into one road surface | not tried |
-| Neighborhood rules (cellular automata) where the points are noisy or missing | not tried (George's idea, 2026-12-23) |
+| Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: in the playground, waiting for George ([joined freeways](city/roads.md)). Roofs: not tried |
 
 ## Open problems
-- A lower freeway breaks off where another crosses over it. Cause not confirmed.
-- Wires land on freeways.
+- On beta a lower freeway breaks off where another crosses over it, and railings are drawn as wires. Solved in [joined freeways](city/roads.md), not rolled out.
 - "More shapes" citywide: cost in triangles, memory and loading time not measured.
 - Small bumps on some flat roofs; City Hall's dome comes out pointed.
 - Over half of the misses sit on steps in height (walls, roof edges).
