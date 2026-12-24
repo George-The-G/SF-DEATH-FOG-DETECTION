@@ -49,6 +49,10 @@ frame was drawn anew, so the refinement that averages the grain away never got t
 - **When it draws**: only when the clouds have moved most of a pixel; half resolution while the camera or a fast clock moves; the two maps slide with the wind between bakes.
 - **Tried and dropped**: steps that adapt to the distance from the top (neighbouring pixels step differently: edges), one pixel in 16 with reuse (stripes and smear), domes from 2 x 2 cells (cheaper, but the grid shows).
 
+- **Into the distance**: past the edge of the data (69 km from the middle) the high layer goes on as its mirror image and fades out by 240 km; without that it ended in an arc across the sky. That far part is made up.
+  A low layer far away at the height of the eye was a hard bar over the horizon. At flat angles low cloud now fades between 3 and 17 km, so from low down a real bank offshore is fainter than it should be.
+- **Colour**: a high sun lights cloud white, only a low sun colours it, and thin cloud gets more light when the sun is low (it crosses the layer at a slant). Before, thin fog at midday was tan.
+
 Counted at 60 frames a second, 900 x 560: whole-screen cloud drawings per second 60 -> 10 with the clock at real speed, 60 -> 15 at x60 and x600; map pixels baked at x600 337 -> 57 million a second.
 While only the camera moves it is 15 against 5 plus a full-screen repair pass 60 times a second: about the same time. One drawing takes about as long as before (software renderer). Not measured on a real phone or graphics card.
 
