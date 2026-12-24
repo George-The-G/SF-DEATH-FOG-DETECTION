@@ -56,9 +56,11 @@ export function columns({ foot, s, ground }, world) {
 }
 
 export function buildRoads(THREE, list, world) {
-  const tiles = new Map(), tint = new Map(), rgb = (hex) => { let c = tint.get(hex); if (!c) tint.set(hex, c = new THREE.Color(hex).toArray()); return c; };
-  let tile = null, flat = false; const into = (x, z) => { const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)},${flat}`; tile = tiles.get(k); if (!tile) tiles.set(k, tile = { p: [], c: [], flat }); };
-  const quad = (a, b, d, e, hex) => { const k = rgb(hex); for (const v of [a, b, d, b, e, d]) { tile.p.push(v[0], v[1] * VIEW_EX, v[2]); tile.c.push(...k); } };
+  const tiles = new Map(), tint = new Map(), rgb = (hex) => { let c = tint.get(hex); if (!c) tint.set(hex, c = new THREE.Color(hex).toArray().map((v) => Math.round(v * 255))); return c; };
+  let tile = null, flat = false; const into = (x, z) => { const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)},${flat}`; tile = tiles.get(k); if (!tile) tiles.set(k, tile = { p: new Float32Array(3072), c: new Uint8Array(3072), n: 0, flat }); };
+  /* straight into packed arrays that double when full: plain lists of half a million corners took over 100 MB for a moment, which an older phone does not have */
+  const room = (t) => { for (const k of ['p', 'c']) { const old = t[k]; t[k] = new old.constructor(old.length * 2); t[k].set(old); } };
+  const quad = (a, b, d, e, hex) => { const k = rgb(hex); if (tile.n + 12 > tile.p.length) room(tile); for (const v of [a, b, d, e]) { const { p, c, n } = tile; p[n] = v[0]; p[n + 1] = v[1] * VIEW_EX; p[n + 2] = v[2]; c[n] = k[0]; c[n + 1] = k[1]; c[n + 2] = k[2]; tile.n += 3; } };
   for (const R of list) {
     const { foot, lanes, both, s, ground } = R, at = stations(s), T = foot ? .5 : 1.4, wall = foot ? 1.1 : .8; let lane = 0; flat = ground;
     const low = ([x, , z, g]) => [x, g - .6, z]; const laid = ground ? lay(R, world) : []; for (const { q: [a, b, c, d], k } of laid) { into(a[0], a[2]); quad(a, b, c, d, ROAD); if (k) quad(b, low(b), d, low(d), SIDE); else quad(a, low(a), c, low(c), SIDE); }
@@ -80,6 +82,10 @@ export function buildRoads(THREE, list, world) {
   }
   const group = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x070a12 }), over = mat.clone(); group.name = 'laser-freeways';
   Object.assign(over, { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40 }); // from high up the map draws its ground in larger steps, which would come through the road
-  for (const { p, c, flat: f } of tiles.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(c.map((v) => Math.round(v * 255))), 3, true)); g.computeVertexNormals(); group.add(new THREE.Mesh(g, f ? over : mat)); }
+  for (const [key, { p, c, n, flat: f }] of tiles) {
+    tiles.delete(key); const g = new THREE.BufferGeometry(), at = new (n > 196605 ? Uint32Array : Uint16Array)(n / 2); for (let q = 0, i = 0; q < n / 3; q += 4) for (const k of [0, 1, 2, 1, 3, 2]) at[i++] = q + k; // two triangles for every four corners
+    g.setAttribute('position', new THREE.BufferAttribute(p.slice(0, n), 3)); g.setAttribute('color', new THREE.BufferAttribute(c.slice(0, n), 3, true)); g.setIndex(new THREE.BufferAttribute(at, 1)); g.computeVertexNormals();
+    group.add(new THREE.Mesh(g, f ? over : mat));
+  }
   return group;
 }
