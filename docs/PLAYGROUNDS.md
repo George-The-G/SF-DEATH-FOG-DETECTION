@@ -7,7 +7,7 @@ A playground is the real app with a panel on top, to compare ways of doing one t
 - Open: `?beta=1&play=clouds`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.
 - `play/play.js` is the shared part: two sides with a line to drag (or tap to flip), views, clock, settings, explanations, frame rate, cost. Its header lists what a playground hands it. It knows nothing about clouds.
 - `play/<name>.js` is one playground. Add it to `GROUNDS` in `play.js`.
-- The techniques live in a registry in the app's own code, for clouds `site/v3/clouds/registry.js`: one entry with `create(ctx)`, its settings, its phone and strong-computer presets, and plain words on how it works.
+- The techniques live in a registry in the app's own code, for clouds `site/v3/clouds/registry.js`: one entry with `create(ctx)`, its settings, its phone and strong-computer presets, and plain words on how it works. A technique with drawing code of its own names that file in `load`: it is fetched only where the technique is used, and if it fails the page takes its default instead.
 
 ## Rolling a technique out
 Change `DEFAULT` in the registry (`beta` first, `live` after George's go) and make a normal release. On beta `?clouds=<id>` tries any of them without the panel.

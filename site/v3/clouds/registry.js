@@ -1,10 +1,10 @@
 /* The ways to draw the clouds. One entry = one technique behind one small interface, so the app, beta and the playground (play/clouds.js) all run the same code:
      create(ctx) returns the fog controller the app talks to (fog2.js createFogVol lists its methods).
    To roll a technique out, change one word in DEFAULT and release. On beta ?clouds=<id> picks another one, and ?oldclouds shows what the public page has.
+   load: the file with a technique's own drawing code. It is fetched only when the technique is used, so a broken experiment cannot stop a page that does not use it.
    how, good, bad: plain words for the playground. controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
    presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique. */
 import { createFogVol } from '../fog2.js';
-import { film } from './film.js';
 
 export const DEFAULT = { live: 'classic', beta: 'column' };
 
@@ -46,11 +46,19 @@ export const CLOUDS = [
     controls: [['Shape'], ['relief', 'Bulges', 'range', 0, 2, 0.05, 'How far the clouds swell up and down'], ['wisp', 'Frayed edges', 'range', 0, 1.5, 0.05, 'How much fine noise eats the edges away'],
       ['Speed'], ['spread', 'New pixels each frame', 'select', [[1, 'All'], [2, '1 in 4'], [3, '1 in 9'], [4, '1 in 16']], null, null, 'The rest comes from the frames before'], RES, STEPS, ['sunSteps', 'Samples toward the sun', 'range', 0, 4, 1, 'More gives better shading and costs the most'], ['fineStep', 'Finest step (m)', 'range', 6, 40, 1, 'Distance between samples near you'], ...LIGHT],
     presets: { phone: { tier: 1, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 2, fineStep: 22 }, strong: { tier: 3, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 3, fineStep: 14 } },
-    create: (ctx) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true, tech: film }),
+    load: () => import('./film.js').then((m) => m.film),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true, tech }),
   },
 ];
 
 export const cloudById = (id) => CLOUDS.find((c) => c.id === id);
+/// Fetch a technique's own code, if it has any, and make its fog controller.
+export async function makeCloud(c, ctx) { return c.create(ctx, c.load ? await c.load() : undefined); }
+/// The same for the app's start: a technique that cannot be loaded gives way to the page's default, or to the old clouds, which are always there. Gives { cloud, fog }.
+export async function startCloud(c, beta, ctx) {
+  try { return { cloud: c, fog: await makeCloud(c, ctx) }; } catch (e) { console.warn('cloud technique unavailable', c.id, e); }
+  const d = cloudById(beta ? DEFAULT.beta : DEFAULT.live), safe = d.load || d === c ? cloudById('classic') : d; return { cloud: safe, fog: safe.create(ctx) };
+}
 /// The technique this visit uses. beta: is this the beta page; q: the address's URLSearchParams.
 export function pickCloud(beta, q) {
   if (!beta) return cloudById(DEFAULT.live);

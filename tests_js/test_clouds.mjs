@@ -1,7 +1,7 @@
 // The cloud techniques: which one a visit gets, and the switch the playground uses to run two of them behind the app's one fog controller.   node --test tests_js/test_clouds.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOUDS, DEFAULT, cloudById, pickCloud } from '../site/v3/clouds/registry.js';
+import { CLOUDS, DEFAULT, cloudById, pickCloud, startCloud } from '../site/v3/clouds/registry.js';
 import { createSwitch } from '../site/v3/clouds/switch.js';
 
 const q = (s) => new URLSearchParams(s);
@@ -36,4 +36,34 @@ test('a side made later hears what the app said before, in starting order; the o
   assert.deepEqual(second.find(([n]) => n === 'setDensity'), ['setDensity', 1]);
   assert.ok(first.some(([n]) => n === 'dispose')); assert.equal(sw.id('A'), 'column');
   sw.overhead = false; assert.deepEqual(second.at(-1), ['setMix', 0]);
+});
+
+test('a technique that does not load gives way to one that does', async (t) => {
+  t.mock.method(console, 'warn', () => {}); const made = [], bad = { id: 'bad', load: () => Promise.reject(new SyntaxError('broken file')), create: () => assert.fail('made without its code') };
+  for (const c of CLOUDS) if (!c.load) t.mock.method(c, 'create', () => { made.push(c.id); return fake([]); });
+  assert.equal((await startCloud(bad, true, {})).cloud.id, DEFAULT.beta); assert.equal((await startCloud(bad, false, {})).cloud.id, DEFAULT.live);
+  assert.deepEqual(made, [DEFAULT.beta, DEFAULT.live]);
+  const film = cloudById('film'), sw = createSwitch(fake([]), {}, 'classic'); t.mock.method(film, 'load', bad.load);
+  await assert.rejects(sw.use('film', 'A')); assert.equal(sw.id('A'), 'classic');
+});
+
+/* just enough of a page for play/play.js */
+class El {
+  constructor(tag) { this.tag = tag; this.kids = []; this.style = {}; this.cls = new Set(); this.attrs = {}; this.textContent = ''; const c = this.cls; this.classList = { add: (n) => c.add(n), contains: (n) => c.has(n), toggle: (n, on = !c.has(n)) => { if (on) c.add(n); else c.delete(n); return on; } }; }
+  append(...k) { this.kids.push(...k); } replaceChildren(...k) { this.kids = k; } setAttribute(k, v) { this.attrs[k] = v; }
+  all() { return this.kids.flatMap((k) => (k instanceof El ? [k, ...k.all()] : [])); }
+}
+for (const [name, innerWidth, isTouch] of [['a computer', 1280, false], ['a phone', 390, true]]) test(`the playground opens on ${name}, and the names follow the choice`, async (t) => {
+  const body = new El('body'), page = { document: { createElement: (x) => new El(x), body, head: new El('head') }, window: {}, location: { search: '' }, innerWidth, addEventListener() {}, requestAnimationFrame() {}, setInterval() {}, sessionStorage: { setItem() {} } };
+  for (const [k, v] of Object.entries(page)) { const old = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); t.after(() => { if (old) Object.defineProperty(globalThis, k, old); else delete globalThis[k]; }); }
+  for (const c of CLOUDS) { t.mock.method(c, 'create', () => fake([])); if (c.load) t.mock.method(c, 'load', async () => ({})); }
+  const { start } = await import('../site/v3/play/play.js'), none = () => {};
+  page.window.__ready = page.window.__liveFull = true;
+  await start('clouds', { q: q(''), isTouch, fog: fake([]), fogCtx: {}, cloud: DEFAULT.beta, renderer: { info: { render: { frame: 0 } } }, invalidate: none, setPlaying: none, setSpeed: none, fly: none });
+  const byId = (id) => body.all().find((e) => e.id === id), button = (text) => body.all().find((e) => e.tag === 'button' && e.textContent === text), nameOf = (id) => cloudById(id).name;
+  const names = () => body.all().filter((e) => e.className === 'playname').map((e) => e.textContent.trim());
+  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('film')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
+  for (const b of ['Side by side', 'Only A', 'Only B', 'Side by side', 'Only A']) button(b).onclick();
+  const pick = body.all().find((e) => e.attrs['aria-label'] === 'Side A'); pick.value = 'classic'; await pick.onchange();
+  assert.equal(names()[0], nameOf('classic')); assert.ok(byId('playflip').textContent.startsWith(nameOf('classic'))); assert.ok(byId('playflip').attrs['aria-label'].includes(nameOf('classic')));
 });

@@ -1,6 +1,6 @@
 /* Two cloud techniques at once behind the one fog controller the app holds (playground only). The app keeps calling the same object; every call goes on to side A and side B.
    A side made later is told everything the app has said so far, in the order the app says it when it starts. */
-import { cloudById } from './registry.js';
+import { cloudById, makeCloud } from './registry.js';
 import { DEFAULTS } from '../fog2.js';
 
 const REPLAY = ['setMsaa', 'setData3d', 'setTravel', 'setSky', 'build', 'setVisible', 'setDensity', 'setLight', 'setWeather', 'setFrame', 'setMix', 'setStreet'];
@@ -36,10 +36,10 @@ export function createSwitch(fog, ctx, id) {
   fog.setDensity(1); // 100 % = what was measured, whatever number that is to a technique
   const again = (name) => { if (said.has(name)) for (const s of alive()) tell(s, name, said.get(name)); };
   return {
-    /// Put a technique on a side. Resolves when it has its data.
+    /// Put a technique on a side. Resolves when it has its data; rejects, with the side as it was, when the technique cannot be loaded.
     async use(next, side) {
-      const old = sides[side]; if (old && old.id === next) return;
-      const s = { id: next, ctl: cloudById(next).create(ctx), set: {} }; s.ctl.setParams({ auto: false });
+      if (sides[side] && sides[side].id === next) return;
+      const s = { id: next, ctl: await makeCloud(cloudById(next), ctx), set: {} }, old = sides[side]; s.ctl.setParams({ auto: false });
       sides[side] = s; if (old) old.ctl.dispose();
       for (const name of REPLAY) if (said.has(name)) { const r = tell(s, name, said.get(name)); if (name === 'build') await r; if (sides[side] !== s) return; }
     },

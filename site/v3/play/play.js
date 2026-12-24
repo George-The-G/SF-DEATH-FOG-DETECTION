@@ -74,16 +74,20 @@ export async function start(name, host) {
   const keep = (s) => { try { sessionStorage.setItem(LAST, s); } catch (e) { /* storage blocked: it opens at the start again */ } };
   function reload(change) { const s = address(change); if (window.__playq) { keep(s); left = true; location.reload(); } else location.search = s; }
   let left = false; if (window.__playq) addEventListener('pagehide', () => { if (!left && window.__ready) keep(address()); }); // a new version of the page reloads it: back to the same spot
+  let failed = '';
+  async function swap(id, side) { // a technique that cannot be loaded leaves the side as it was
+    try { await G.use(id, side); failed = ''; } catch (e) { console.warn('technique unavailable', id, e); failed = by(id).name; pick[side] = G.id(side) || G.id('A'); if (!G.id(side)) await G.use(pick[side], side); }
+  }
   async function use(id, side) {
-    pick[side] = id; const e = by(id); rows = null;
+    pick[side] = id; let e = by(id); rows = null;
     if (e.reload) { reload({ [G.param]: id }); return; }
-    busy = side; draw(); await G.use(id, side); if (e.presets && e.presets[level]) G.set(side, e.presets[level]); busy = ''; draw(); host.invalidate(4);
+    busy = side; draw(); await swap(id, side); e = by(pick[side]); if (e.presets && e.presets[level]) G.set(side, e.presets[level]); busy = ''; place(); draw(); host.invalidate(4);
   }
   function setMode(m) { mode = m; if (m !== 'both') edit = m; G.show(m, cut); place(); draw(); }
   function place() {
     const both = mode === 'both', x = innerWidth * cut; line.style.display = both ? 'block' : 'none'; line.style.left = `${x}px`; const names = by(pick.A).name + ' ', nb = by(pick.B).name;
     nameA.style.display = nameB.style.display = both ? 'block' : 'none'; nameA.textContent = names; nameB.textContent = nb; nameA.style.right = `${innerWidth - x + 12}px`; nameB.style.left = `${x + 12}px`;
-    flip.style.display = both ? 'none' : 'block'; flip.textContent = both ? '' : `${by(pick[mode]).name}  ⇄  ${by(pick[mode === 'A' ? 'B' : 'A']).name}`; flip.setAttribute('aria-label', `Showing ${by(pick[mode]).name}. Tap to flip.`);
+    flip.style.display = both ? 'none' : 'block'; flip.textContent = both ? '' : `${by(pick[mode]).name}  ⇄  ${by(pick[mode === 'A' ? 'B' : 'A']).name}`; if (!both) flip.setAttribute('aria-label', `Showing ${by(pick[mode]).name}. Tap to flip.`);
   }
   flip.onclick = () => { if (!busy) setMode(mode === 'A' ? 'B' : 'A'); };
   line.onpointerdown = (e) => { line.setPointerCapture(e.pointerId); line.onpointermove = (m) => { cut = Math.min(.95, Math.max(.05, m.clientX / innerWidth)); G.show(mode, cut); place(); }; };
@@ -105,6 +109,7 @@ export async function start(name, host) {
       out.push(el('div', { className: 'pick' }, el('b', { textContent: side }), s));
     }
     out.push(el('div', { className: 'seg' }, chip('Only A', mode === 'A', () => setMode('A'), busy), ...(G.both ? [chip('Side by side', mode === 'both', () => setMode('both'), busy)] : []), chip('Only B', mode === 'B', () => setMode('B'), busy)));
+    if (failed) out.push(el('p', { textContent: `${failed} did not load, so this side stayed as it was.` }));
     if (busy) out.push(el('p', { textContent: `Loading ${by(pick[busy]).name}…` }));
     out.push(el('h3', { textContent: 'View' }), el('div', { className: 'chips' }, ...G.views.map((v) => chip(v.name, false, () => host.fly(v.p, v.t, 1400)))));
     out.push(el('h3', { textContent: 'Clock' }), el('div', { className: 'chips' }, ...SPEEDS.map(([n, i]) => chip(n, speed === i, () => { speed = i; if (i < 0) host.setPlaying(false); else { host.setSpeed(i); host.setPlaying(true); } draw(); }))));
@@ -137,7 +142,7 @@ export async function start(name, host) {
     const c = (q.get('cam') || '').split(',').map(Number), v = G.views[0]; if (c.length === 6 && c.every(Number.isFinite)) host.fly(c.slice(0, 3), c.slice(3), 1); else host.fly(v.p, v.t, 1);
     host.setPlaying(false);
   })();
-  for (const side of ['A', 'B']) if (G.id(side) !== pick[side] && !by(pick[side]).reload) { await G.use(pick[side], side); } // before the app loads its data: nothing to wait for
+  for (const side of ['A', 'B']) if (G.id(side) !== pick[side] && !by(pick[side]).reload) { await swap(pick[side], side); } // before the app loads its data: nothing to wait for
   for (const side of ['A', 'B']) { const e = by(pick[side]); if (e.presets && !e.reload) G.set(side, e.presets[level]); }
   setMode(mode);
 }
