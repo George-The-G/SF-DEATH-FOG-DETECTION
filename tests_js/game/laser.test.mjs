@@ -85,6 +85,12 @@ test('lane marks on ground freeways lie on the road, in step along it, and cover
   for (const m of M) for (const [x, y, z] of m.q) assert.ok(Math.abs(y - (x * .1 - z * .05 + .1)) < 1e-6, `off the road: ${x} ${y} ${z}`);
 });
 
+test('a ground freeway keeps its height under a street bridge, and inside a hill it is not drawn', () => {
+  const R = { lanes: 2, both: false, ground: true, free: true, s: [[0, 0, 0, -4, 4, 0, 3], [60, 0, 0, -4, 4, 0, 3]] }, on = (bridge, dirt) => ({ surface: (x, z, a, b, o) => { const r = x > 20 && x < 30; return Object.assign(o, { y: r ? bridge : dirt, onRoad: r }); }, terrain: { at: () => dirt } });
+  const top = (w) => Math.max(...lay(R, w).flatMap(({ q }) => q.map((p) => p[1]))); assert.equal(top(on(7, -1)), 0); assert.ok(lay(R, on(.5, -1)).length < lay(R, on(7, -1)).length, 'a street at the same height is drawn instead'); assert.equal(top(on(-1, 1)), 1.25, 'and so does the ground'); assert.equal(lay(R, on(20, 20)).length, 0);
+  assert.equal(Math.max(...lay({ ...R, free: false }, on(7, -1)).flatMap(({ q }) => q.map((p) => p[1]))), 7.25, 'a file without the mark is drawn as before');
+});
+
 test('trees: sound numbers, none on a street or in a wall, nearest first, and the game\'s own stay without the file', async () => {
   const raw = gunzipSync(readFileSync(new URL(TREES, site))), T = parseTrees(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), n = T.x.length; assert.ok(n > 200000 && n < 600000, `${n} trees`);
   for (const [x0, y0, a, k] of T.squares) for (let i = a; i < a + k; i++) assert.ok(T.x[i] >= x0 && T.x[i] <= x0 + 500 && -T.z[i] >= y0 && -T.z[i] <= y0 + 500 && T.h[i] > 0 && T.h[i] <= 62 && T.r[i] > 0 && T.r[i] <= 9.5, `tree ${i}`);
