@@ -258,13 +258,17 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 /* ------------------------------------------------------------------ meshes */
 let DRAWN = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
+let LAND = null; // beta: Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
+const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
+
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
   const LASER = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaser(getBuf)), 60000, 'laser city').catch((e) => { console.warn('laser city left out:', e); return null; }) : null; // beta: the city measured by laser; without it, today's
+  LAND = featOn('lasercity', true) ? withTimeout(import('./city/laser.js').then((m) => m.loadLaserGround(getBuf)), 25000, 'laser ground').catch((e) => { console.warn('laser ground left out:', e); return null; }) : null; // and its streets and ground, else today's
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
-    const roads = withTimeout(loadStreets({ base: './' }), 60000, 'streets').catch(() => null); // the ground is laid under the streets
-    GROUND = await withTimeout(loadGround(getBuf), 60000, 'terrain'); const under = await roads;
+    const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
+    GROUND = await withTimeout(loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
     const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
@@ -763,7 +767,7 @@ let rib = null, useRib = false, wetDirty = true, curF = 0;
 let G = { n: 0, x: null, y: null, z: null, mask: null, cls: null, st: null, side: null, names: [] };
 async function ensureStreets() { // every street of the city, once: the graph the skater rides on (city/streets.js)
   if (rib) return;
-  const { graph, routes } = await withTimeout(loadStreets({ base: './' }), 60000, 'streets');
+  const { graph, routes } = await withTimeout(loadStreets(streetFiles()), 60000, 'streets');
   rib = createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp });
   rib.setRouteColors(ROUTES.map((R) => R.def.color)); showStreets(); showStreetWeather(wetPref()); if (selRoute >= 0) setRouteHighlight(selRoute);
 }
