@@ -5,7 +5,7 @@ import { createSwitch } from '../clouds/switch.js';
 export default function clouds(host) {
   const sw = createSwitch(host.fog, host.fogCtx, host.cloud), drawn = { A: 0, B: 0 };
   return {
-    title: 'Cloud playground', param: 'clouds', list: CLOUDS, start: { A: 'classic', B: DEFAULT.beta }, both: true,
+    title: 'Cloud playground', param: 'clouds', list: CLOUDS, start: { A: DEFAULT.beta, B: 'film' }, both: true,
     intro: 'The real app and the same measured weather, drawn by different cloud techniques. Pick one for each side and compare.',
     /* scene metres: x east, z south, y up (heights are drawn 1.5 to 2 times too tall, as on the map) */
     views: [

@@ -18,7 +18,7 @@ export function createSwitch(fog, ctx, id) {
     return s.ctl[name] ? s.ctl[name](...args) : undefined;
   };
   for (const name of REPLAY) fog[name] = (...args) => { said.set(name, args); return Promise.all(alive().map((s) => tell(s, name, args))).then((r) => r[0]); };
-  fog.setParams = (p) => { for (const s of alive()) s.ctl.setParams(p); };
+  fog.setParams = (p) => { for (const s of alive()) { s.ctl.setParams(p); if (s.set.tier) s.ctl.setTier(s.set.tier); } };
   fog.setTier = (...a) => { for (const s of alive()) s.ctl.setTier(...a); };
   fog.clear = () => { for (const s of alive()) s.ctl.clear(); };
   fog.update = (...a) => { for (const s of alive()) s.ctl.update(...a); };

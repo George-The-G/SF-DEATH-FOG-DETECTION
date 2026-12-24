@@ -4,6 +4,7 @@
    how, good, bad: plain words for the playground. controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
    presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique. */
 import { createFogVol } from '../fog2.js';
+import { film } from './film.js';
 
 export const DEFAULT = { live: 'classic', beta: 'column' };
 
@@ -36,6 +37,16 @@ export const CLOUDS = [
       ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ...LIGHT],
     presets: { phone: { tier: 1 }, strong: { tier: 3 } },
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
+  },
+  {
+    id: 'film', name: 'Film clouds', where: 'Only here, new', density: 1,
+    how: 'The way big games draw clouds. The measured cloud gets round bulges above and below and frayed edges from finer noise. From each sample a few more are taken toward the sun, so every bulge gets a lit and a dark side. Each frame takes few samples, and the last frames are averaged while following the wind.',
+    good: 'The most detail from every side, also when you look up. It moves on every frame.',
+    bad: 'The heaviest of all. While you turn quickly, edges can be soft or leave a faint trail for a moment.',
+    controls: [['Shape'], ['relief', 'Bulges', 'range', 0, 2, 0.05, 'How far the clouds swell up and down'], ['wisp', 'Frayed edges', 'range', 0, 1.5, 0.05, 'How much fine noise eats the edges away'],
+      ['Speed'], ['spread', 'New pixels each frame', 'select', [[1, 'All'], [2, '1 in 4'], [3, '1 in 9'], [4, '1 in 16']], null, null, 'The rest comes from the frames before'], RES, STEPS, ['sunSteps', 'Samples toward the sun', 'range', 0, 4, 1, 'More gives better shading and costs the most'], ['fineStep', 'Finest step (m)', 'range', 6, 40, 1, 'Distance between samples near you'], ...LIGHT],
+    presets: { phone: { tier: 1, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 2, fineStep: 22 }, strong: { tier: 3, relief: 1, wisp: .8, close: 1, spread: 2, sunSteps: 3, fineStep: 14 } },
+    create: (ctx) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1 }, soft: true, tech: film }),
   },
 ];
 

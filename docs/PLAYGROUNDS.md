@@ -2,6 +2,8 @@
 
 A playground is the real app with a panel on top, to compare ways of doing one thing, choose together, and then roll the choice out by changing one word. It is not a second system: the techniques in it are the ones beta and the live page run.
 
+**Rule (George, 2026-12-24): whenever an agent changes fog, clouds or world geometry, it uses the playground.** Add the change as an entry or a setting that is off, show George the comparison, and make it the default only after he has picked.
+
 - Open: `?beta=1&play=clouds`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.
 - `play/play.js` is the shared part: two sides with a line to drag (or tap to flip), views, clock, settings, explanations, frame rate, cost. Its header lists what a playground hands it. It knows nothing about clouds.
 - `play/<name>.js` is one playground. Add it to `GROUNDS` in `play.js`.
@@ -19,3 +21,8 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
 - "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy.
 - The map hides the clouds on the way down to the street unless there is fog on the ground (`city/oneworld.js`). The playground keeps them; the app does not yet.
+
+### The techniques
+- **classic** (live) and **column** (beta): `docs/fog/one-sky.md`.
+- **film** (`clouds/film.js`): the measured field with bulges up and down, frayed edges, a short march toward the sun from every sample, and a history that follows the camera and the wind. A technique of its own is `{ march, fun, uniforms, set, create }`, given to `createFogVol` as `tech`.
+- Software-rendered cost of one picture at 900 x 560, looking up from the street: film 0.78 s, column 0.75 s still and 0.14 s moving, classic 0.86 s still and 0.07 s moving. Film pays its price on every frame. These only compare the techniques with each other; real devices are not measured.
