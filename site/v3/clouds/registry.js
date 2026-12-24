@@ -8,7 +8,7 @@
    near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; near: 'weather' = the same with a haze as thick as the humidity and the rain make it (city/weather.js sightKm); without either the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
-export const DEFAULT = { live: 'classic', beta: 'column' };
+export const DEFAULT = { live: 'classic', beta: 'column-next' };
 
 const LIGHT = [
   ['Light'],
@@ -30,17 +30,17 @@ export const CLOUDS = [
   },
   {
     id: 'column', name: 'Beta clouds', density: 1,
-    controls: [['Movement'], ['redraw', 'Draw the clouds', 'select', [['moved', 'Once they have moved a pixel'], ['always', 'On every frame']], null, null, 'The first is what beta does and it looks choppy. The second is smooth and costs more'],
-      ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ...LIGHT],
+    controls: [['Movement'], ['redraw', 'Draw the clouds', 'select', [['moved', 'Once they have moved a pixel'], ['always', 'On every frame']], null, null, 'The first is how this technique ran on beta, and it looks choppy. The second is smooth and costs more'],
+      ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Off, as this technique ran on beta'], ...LIGHT],
     presets: { phone: { tier: 1 }, strong: { tier: 3 } },
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
   },
   {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
-    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'On for beta'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
     presets: { phone: { tier: 1, close: 1, belly: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, veil: 0, spread: 2 } },
     load: () => import('./steady.js').then((m) => m.steady),
-    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1 }, soft: true, tech }),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }), // spread: as in the presets, so a phone draws 1 pixel in 9 each frame
   },
   {
     id: 'film', name: 'Film clouds', density: 1,

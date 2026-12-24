@@ -1,7 +1,7 @@
 ---
 id: shapes
 name: More shapes
-where: In beta's city from the next beta release
+where: In beta's city since 2026-12-24
 date: 2026-12-23
 status: keep
 how: The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. It stands on the streets and freeways of "Joined freeways".

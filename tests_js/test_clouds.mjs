@@ -12,7 +12,7 @@ test('the public page always gets its default, whatever the address says', () =>
 });
 
 test('beta gets its default, a named one, or the public one', () => {
-  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta);
+  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta); assert.deepEqual(DEFAULT, { live: 'classic', beta: 'column-next' });
   assert.equal(pickCloud(true, q('clouds=nonsense')).id, DEFAULT.beta);
   for (const c of CLOUDS) assert.equal(pickCloud(true, q('clouds=' + c.id)).id, c.id);
   assert.equal(pickCloud(true, q('oldclouds=1')).id, DEFAULT.live);
@@ -45,8 +45,10 @@ test('a side made later hears what the app said before, in starting order; the o
 test('a technique that does not load gives way to one that does', async (t) => {
   t.mock.method(console, 'warn', () => {}); const made = [], bad = { id: 'bad', load: () => Promise.reject(new SyntaxError('broken file')), create: () => assert.fail('made without its code') };
   for (const c of CLOUDS) if (!c.load) t.mock.method(c, 'create', () => { made.push(c.id); return fake([]); });
-  assert.equal((await startCloud(bad, true, {})).cloud.id, DEFAULT.beta); assert.equal((await startCloud(bad, false, {})).cloud.id, DEFAULT.live);
-  assert.deepEqual(made, [DEFAULT.beta, DEFAULT.live]);
+  const safe = (id) => (cloudById(id).load ? 'classic' : id); // a default with a file of its own could fail the same way, so then the old clouds
+  assert.equal((await startCloud(bad, true, {})).cloud.id, safe(DEFAULT.beta)); assert.equal((await startCloud(bad, false, {})).cloud.id, DEFAULT.live);
+  assert.deepEqual(made, [safe(DEFAULT.beta), DEFAULT.live]);
+  const next = cloudById('column-next'); t.mock.method(next, 'load', bad.load); assert.equal((await startCloud(next, true, {})).cloud.id, 'classic'); // beta still opens
   const film = cloudById('film'), sw = createSwitch(fake([]), {}, 'classic'); t.mock.method(film, 'load', bad.load);
   await assert.rejects(sw.use('film', 'A')); assert.equal(sw.id('A'), 'classic');
 });
@@ -66,7 +68,7 @@ for (const [name, innerWidth, isTouch] of [['a computer', 1280, false], ['a phon
   await start('clouds', { q: q(''), isTouch, fog: fake([]), fogCtx: {}, cloud: DEFAULT.beta, controls: {}, heightAt: () => 0, renderer: { info: { render: { frame: 0 } } }, invalidate: none, setPlaying: none, setSpeed: none, fly: none });
   const byId = (id) => body.all().find((e) => e.id === id), button = (text) => body.all().find((e) => e.tag === 'button' && e.textContent === text), nameOf = (id) => cloudById(id).name;
   const names = () => body.all().filter((e) => e.className === 'playname').map((e) => e.textContent.trim());
-  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('column-next')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
+  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('column')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
   assert.equal(body.all().filter((e) => e.textContent === 'Set up for').length, isTouch ? 1 : 2); // a panel for each side where there is room
   for (const b of ['Side by side', 'Only A', 'Only B', 'Side by side', 'Only A']) button(b).onclick();
   const pick = body.all().find((e) => e.attrs['aria-label'] === 'Side A'); pick.value = 'classic'; await pick.onchange();

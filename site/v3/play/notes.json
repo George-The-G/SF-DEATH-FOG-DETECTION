@@ -15,28 +15,28 @@
   },
   "column-next": {
    "name": "Beta clouds, improved",
-   "where": "Only in the playground",
+   "where": "On beta since 2026-12-24",
    "date": "2026-12-23",
-   "status": "waiting",
+   "status": "keep",
    "how": "Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. The high clouds are beta's sheet; a thin veil in its place is a setting, off.",
    "good": "From the street you see the real sky and, on a dry day, the hills. At night far buildings sink into the dark. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.",
    "bad": "Where the patches underneath are is made up, only the amount of cloud is measured or forecast. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.",
    "score": "At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now in dry air; in damp air the city takes no longer than now. All in a software renderer; a real phone is not measured.",
    "looks": "George, 2026-12-24: \"look a lot better\", but at night he liked how far buildings darken with the old haze, and he saw the speed dip a bit. The haze that follows the weather is the answer to that, and he likes it (2:11 AM). He did not like the veil for the high clouds: the old sheet was better.",
-   "decision": "Waiting for George.",
+   "decision": "2026-12-24: on beta, with the haze from the weather and the old high cloud sheet. The live site keeps the old clouds.",
    "file": "docs/journal/fog/column-next.md"
   },
   "column": {
    "name": "Beta clouds",
-   "where": "On beta now",
+   "where": "On beta until 2026-12-24",
    "date": "2026-12-23",
-   "status": "waiting",
+   "status": "keep",
    "how": "Finds the point where each line of sight meets the cloud top, then works out the thickness from there on directly, without random offsets. Small round domes are added near the camera.",
    "good": "No grain. Soft, round tops from above, and little work while nothing moves.",
    "bad": "Flat and gray from below, because all its detail sits on the tops. It redraws only after the clouds have moved about a pixel, which looks choppy.",
    "score": "Software renderer, looking up from the street: 0.75 s a picture still, 0.14 s moving. Device speed not measured.",
    "looks": "2026-12-23: better from the top, all fidelity lost from the streets and low angles, motion choppy. Later that evening, in the playground: better than the film clouds.",
-   "decision": "The base to improve, in the playground first: smooth motion, no clear holes, less haze near the street. Live and beta stay as they are until George approves a release.",
+   "decision": "2026-12-24: replaced on beta by \"Beta clouds, improved\", which builds on it.",
    "file": "docs/journal/fog/column.md"
   },
   "film": {
@@ -69,7 +69,7 @@
   },
   "laser": {
    "name": "Laser city",
-   "where": "On beta. With the next beta release also \"More shapes\" and \"Joined freeways\"",
+   "where": "On beta. Since 2026-12-24 with \"More shapes\" and \"Joined freeways\"",
    "date": "2026-12-23",
    "status": "keep",
    "how": "A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, freeways, trees and wires come from the same points.",
@@ -82,7 +82,7 @@
   },
   "roads": {
    "name": "Joined freeways",
-   "where": "In beta's city from the next beta release",
+   "where": "In beta's city since 2026-12-24",
    "date": "2026-12-23",
    "status": "keep",
    "how": "The laser city with new freeways and wires. Every spot on a freeway tells its neighbors which heights it can live with, over all connected freeways of the city at once, until all agree. So a road runs on where an upper deck hides it from the laser. A \"wire\" that lies on a road is a railing and is left out. Where a street crosses on a bridge, the freeway passes below it, and the ground gives way to a freeway in a cut.",
@@ -95,7 +95,7 @@
   },
   "shapes": {
    "name": "More shapes",
-   "where": "In beta's city from the next beta release",
+   "where": "In beta's city since 2026-12-24",
    "date": "2026-12-23",
    "status": "keep",
    "how": "The laser city, but a building already gets extra tapered shapes at a quarter of the usual error. It stands on the streets and freeways of \"Joined freeways\".",

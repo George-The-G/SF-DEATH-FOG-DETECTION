@@ -2,7 +2,7 @@
 
 Purpose: Current best version and the map of what has been tried. How to add an entry: [README.md](README.md).
 Status: current
-Last verified: 2026-12-23
+Last verified: 2026-12-24
 
 The idea: the PC is the compressor, searching for the shortest recipe that still matches the laser points (USGS `CA_SanFrancisco_1_B23`); the phone is the decompressor.
 
@@ -12,8 +12,7 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 | Where | City |
 |---|---|
 | Live | today's city: DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
-| Beta | laser city: fitted recipes plus tapered solids for the worst 5,236 buildings (92.1 % within 0.5 m), laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164) |
-| Beta, next release | the same with "More shapes" (solids at a quarter of the error threshold, 92.5 %) and "Joined freeways" (heights solved together, freeways pass below street bridges). Loading time and memory as before |
+| Beta | laser city: fitted recipes plus tapered solids, laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164); since 2026-12-24 with "More shapes" (solids at a quarter of the error threshold, 92.5 %) and "Joined freeways" (heights solved together, freeways pass below street bridges) (PR 175). Loading time and memory as before |
 
 PR 168 (merged into the side branch) makes an experiment into a named city in one command and builds freeways with less memory.
 Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
@@ -28,7 +27,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Method | State (numbers: RESEARCH.md #) |
 |---|---|
 | Recipes: straight cuts and simple roofs | on beta (1, 17) |
-| Tapered and rounded solids | on beta above a loss of 400 (21); at 100 for the whole city in beta's next release (22, [more shapes](city/shapes.md)) |
+| Tapered and rounded solids | on beta above a loss of 400 (21); at 100 for the whole city since 2026-12-24 (22, [more shapes](city/shapes.md)) |
 | Simplified triangle meshes | dropped: 263 bytes a building against 18 (2) |
 | Wavelets on roof heights; 3D wavelets on landmarks; sparse voxels | dropped: many times the bytes (3, 4, Landmarks) |
 | Dictionary of whole houses | dropped: saves at most 0.03 of 2.44 MB (18) |
@@ -47,11 +46,11 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Trim whatever stands in a deck; edge walls only where a deck ends | on beta (13, 14); ramp splits still rough |
 | Wires and poles from the points | on beta; no yardstick, faint wires missed (20) |
 | Join touching ribbons into one road surface | not tried |
-| Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | in beta's next release: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
-| Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: in beta's next release ([joined freeways](city/roads.md)). Roofs: not tried |
+| Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
+| Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |
 
 ## Open problems
-- On beta a lower freeway breaks off where another crosses over it, and railings are drawn as wires. Solved in [joined freeways](city/roads.md), which comes with beta's next release.
+- Until 2026-12-24 a lower freeway on beta broke off where another crosses over it, and railings were drawn as wires. Solved in [joined freeways](city/roads.md), on beta since then.
 - Seven places where a freeway still touches a street bridge, and three streets with under 4.3 m of room under a freeway bridge (`node spikes/pointcloud/crossings.mjs roads`).
 - A city on other ground cannot stand beside beta's with a line between them.
 - Small bumps on some flat roofs; City Hall's dome comes out pointed.
