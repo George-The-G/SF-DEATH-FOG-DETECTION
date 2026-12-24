@@ -4,8 +4,8 @@
 import { VIEW_EX } from './scale.js';
 
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
-const MAX_CARS = 600, MAX_TREES = 500, MAX_WIRE = 5000, MAX_STRIPES = 1800;
-const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13;
+const MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_WIRE = 5000, MAX_STRIPES = 1800;
+const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13, TREE_H = 5.05, TREE_R = 1.75; // m: the model tree, to its top and to the edge of its crown
 const CAR_OUT = 1.1; // m a parked car's middle stands past the road edge: clear of the kerb-side drift gates and of moving cars
 export const LAMP_OUT = 2.35; // m the lamp posts and pole wires stand past the road edge, behind the cars
 const PAINT = [0xd8d8dc, 0x23262e, 0x8a8f99, 0x8c2f2a, 0x2c4a73, 0x3f5e4b, 0xb09a6a, 0x5a5560];
@@ -93,8 +93,8 @@ function carGeometry(THREE) {
   return boxes(THREE, list);
 }
 
-function treeGeometry(THREE) {
-  const trunk = boxes(THREE, [[0.24, 2.6, 0.24, 0, 1.3, 0, [0.16, 0.11, 0.08]]]);
+function treeGeometry(THREE, thick = 0.24) {
+  const trunk = boxes(THREE, [[thick, 2.6, thick, 0, 1.3, 0, [0.16, 0.11, 0.08]]]);
   const P = [...trunk.attributes.position.array], N = [...trunk.attributes.normal.array], C = [...trunk.attributes.color.array];
   for (const [r, x, y, z, c] of [[1.35, 0, 3.4, 0, [0.09, 0.17, 0.11]], [0.95, 0.7, 4.1, 0.3, [0.12, 0.21, 0.13]], [0.9, -0.6, 4.0, -0.4, [0.07, 0.14, 0.1]]]) {
     const g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed(); g.translate(x, y, z); g.computeVertexNormals();
@@ -127,7 +127,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
       vec3 blow = transpose(mat3(instanceMatrix)) * vec3(uWind.x, 0., uWind.y);
       transformed += blow * .012 * max(0., position.y - 1.2) * (.6 + .4 * sin(uSway * 2.1 + instanceMatrix[3].x + instanceMatrix[3].z) + .15 * sin(uSway * 5.3 + position.x * 3.));`);
   };
-  const cars = new THREE.InstancedMesh(carGeo, carMat, MAX_CARS), trees = new THREE.InstancedMesh(treeGeo, treeMat, MAX_TREES);
+  const cars = new THREE.InstancedMesh(carGeo, carMat, MAX_CARS), trees = new THREE.InstancedMesh(treeGeo, treeMat, MAX_MEASURED);
   const colour = new THREE.Color();
   for (let i = 0; i < MAX_CARS; i++) cars.setColorAt(i, colour);
   const wirePos = new THREE.BufferAttribute(new Float32Array(MAX_WIRE * 6), 3), wireGeo = new THREE.BufferGeometry().setAttribute('position', wirePos);
@@ -142,11 +142,11 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
-  let lastX = Infinity, lastZ = Infinity, stripes = 0;
+  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null;
   function update(focus) {
     sway.uSway.value = performance.now() / 1000 % 10000;
-    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30) return;
-    lastX = focus.x; lastZ = focus.z;
+    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null)) return;
+    lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
     const near = [];
     for (let e = 0; e < g.nEdges; e++) {
       const dx = mid[e * 3] - focus.x, dz = mid[e * 3 + 1] - focus.z, R = Q.reach + mid[e * 3 + 2];
@@ -162,12 +162,16 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
         m4.makeBasis(fwd, top, side).scale(o.scale.setScalar(CAR_SCALE)).setPosition(x, y, z);
         cars.setMatrixAt(c, m4); cars.setColorAt(c, colour.setHex(PAINT[paint])); c++;
       }
-      for (const [x, y, z, size] of d.trees) {
+      if (!measured) for (const [x, y, z, size] of d.trees) {
         if (t >= MAX_TREES) break;
         o.position.set(x, y, z); o.rotation.set(0, size * 40, 0); o.scale.setScalar(size * 1.15); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix);
       }
       for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
       for (const v of d.stripes) { if (stripes >= MAX_STRIPES) break; zebraPos.array.set(v, stripes++ * 12); }
+    }
+    if (measured) for (const [x, y, z, h, r] of measured.near(focus.x, focus.z, Q.reach)) {
+      if (t >= MAX_MEASURED) break;
+      o.position.set(x, y * VIEW_EX, z); o.rotation.set(0, x * 7 + z, 0); o.scale.set(r / TREE_R, h * VIEW_EX / TREE_H, r / TREE_R); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix); // as tall as the houses are drawn
     }
     cars.count = c; trees.count = t; wireGeo.setDrawRange(0, w * 2); zebraGeo.setDrawRange(0, stripes * 6);
     cars.instanceMatrix.needsUpdate = trees.instanceMatrix.needsUpdate = cars.instanceColor.needsUpdate = wirePos.needsUpdate = zebraPos.needsUpdate = true;
@@ -180,7 +184,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
     stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
     dispose() {
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
-      cars.dispose(); trees.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
+      cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },
   };
 }

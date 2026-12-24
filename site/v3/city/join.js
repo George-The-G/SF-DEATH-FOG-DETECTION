@@ -19,15 +19,20 @@ const NEAR_BY = 3500;              // camera nearer than this (m): what moves is
 const BASE = new URL('../', import.meta.url).href;
 const css = (href) => new Promise((ok) => { const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: ok }); document.head.append(l); });
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+const NO_WALLS = new Uint32Array([0x31444c42, 0, 0, 0, 0, 0, 0]).buffer; // a buildings.bin with nothing in it
 const pause = () => new Promise((ok) => setTimeout(ok, 0)); // let the page draw between heavy steps
 
 /** host = cityHost() in app.js. show = skaters and traffic are wanted on the map. Resolves once the map has its look; `awake` resolves once the city runs and can be joined. */
 export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const files = host.ground().files, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+  const files = new Map(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+  if (laser) files.set('data/buildings.bin', NO_WALLS); // beta: the walls come with the laser city, so today's are not fetched
   const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
+  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += '-laser'; data.solo = true; } // other walls make another world: no online play in it
   const world = F.createWorld(data); await pause();
+  if (laser) laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e)); // they come after the city, and only for the eye
+  if (laser) laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE }); await one.ready; host.invalidate(4);
 
   // @sec: weather from the app

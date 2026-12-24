@@ -95,7 +95,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const entities = own(F.createEntities({ THREE, scene, groundAt })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
-  const server = setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
+  const server = data.solo ? null : setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish
   const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
@@ -137,11 +137,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* online play: the other skaters are in a city of the relay's, so coming and going online moves you to another running city, on the spot and in mid-ride.
      using = the running city of the game now on, null when it made its own */
   let using = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
-  const shared = own(createSwitch({ storage: () => win.localStorage, always: !!setup.online,
+  const shared = own(createSwitch({ storage: () => (data.solo ? null : win.localStorage), always: !!setup.online && !data.solo,
     dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', crowd: crowdSize, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
       onOld: () => shared.old(), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } }), 'rest');
-  if (setup.online && !host) { say('Joining the others'); await shared.open(); }
+  if (setup.online && !data.solo && !host) { say('Joining the others'); await shared.open(); }
   const cityNow = () => shared.session || host;
   function carryOn() { const b = game.mode.body; start({ modeId: 'roam', route: spotRoute(b.s.x, b.s.z, b.s.h), on: { body: b.save(), kind: 'skater' } }); game.mode.body.s.safeT = 3; } // cars pass through at first: they are other cars now
   /* only between games, never in the middle of a run or on the bus */
