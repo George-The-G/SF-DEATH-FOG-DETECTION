@@ -56,7 +56,8 @@ def square(job):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("run"); a.add_argument("square", nargs="*"); a.add_argument("--over", type=float, default=400); a.add_argument("--workers", type=int, default=10); a.add_argument("--to", default="solids", help="another name for a trial"); a = a.parse_args(); D = OUT / f"{a.run}_{a.to}"; D.mkdir(exist_ok=True)
-    names = a.square or [f.stem for f in sorted((OUT / a.run).glob("*_*.json"), key=lambda f: -f.stat().st_size)]; done = [np.array(json.load(open(D / f"{n}.json"))["score"]) for n in names if (D / f"{n}.json").exists()]; todo = [n for n in names if not (D / f"{n}.json").exists()]; t0 = time.time(); print(len(names), "squares,", len(done), "done already", flush=True)
+    fresh = lambda f: f.exists() and f.stat().st_mtime >= (OUT / a.run / f.name).stat().st_mtime  # not older than the recipes it was fitted on
+    names = a.square or [f.stem for f in sorted((OUT / a.run).glob("*_*.json"), key=lambda f: -f.stat().st_size)]; done = [np.array(json.load(open(D / f"{n}.json"))["score"]) for n in names if fresh(D / f"{n}.json")]; todo = [n for n in names if not fresh(D / f"{n}.json")]; t0 = time.time(); print(len(names), "squares,", len(done), "done already", flush=True)
     with ProcessPoolExecutor(min(a.workers, max(1, len(todo)))) as ex:
         fs = {ex.submit(square, (a.run, n, a.over, a.to)): n for n in todo}
         for k, f in enumerate(as_completed(fs), 1):

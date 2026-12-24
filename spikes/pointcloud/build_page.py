@@ -71,11 +71,11 @@ def grown(t, fake, deck):
     return t
 
 
-def overhead(run, f, b):
+def overhead(run, name, b):
     """Poles and wires of a square from wires.py, in 0.1 m steps: how many poles, [east, north, foot, height] for each, then per wire how many corners and the corners, each from the one before. Also the numbers of the trees that are really wires; they hold only for the run that wires.py looked at."""
-    f = OUT.parent / "wires" / f"{f}.json"
+    f = OUT.parent / "wires" / f"{name}.json"
     if not f.exists(): return z(b""), [], (0, 0, 0)
-    d = json.loads(f.read_text()); fake = d["fake"] if d.get("run") == run else []; at = np.array([b[0], b[1], 0]); P = np.array(d["poles"]).reshape(-1, 4) - [b[0], b[1], 0, 0]; out = [np.r_[len(P), (P * 10).ravel()]]; W = [np.array(w) for w in d["wires"]]
+    d = json.loads(f.read_text()); mixed = OUT / run / "from.json"; run = json.loads(mixed.read_text()).get(name, run) if mixed.exists() else run; fake = d["fake"] if d.get("run") == run else []; at = np.array([b[0], b[1], 0]); P = np.array(d["poles"]).reshape(-1, 4) - [b[0], b[1], 0, 0]; out = [np.r_[len(P), (P * 10).ravel()]]; W = [np.array(w) for w in d["wires"]]
     for w in W: q = np.round((w - at) * 10); out.append(np.r_[len(q), np.diff(q, axis=0, prepend=0).ravel()])
     return z(np.concatenate(out).round().clip(-32768, 32767).astype("<i2").tobytes()), fake, (len(P), len(W), sum(np.linalg.norm(np.diff(w, axis=0), axis=1).sum() for w in W))
 

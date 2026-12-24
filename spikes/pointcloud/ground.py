@@ -6,6 +6,7 @@ Widths: where a building of the laser city stands close, the builder makes the s
 On the ground: the 10 m ground grid of a city run. Near the edge of the scan it fades into the elevation map the game uses today. Bridges: the measured decks (decks.py).
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -80,10 +81,10 @@ def main(run):
             used[0] += 1; return line({**e, "flags": e["flags"] & ~1}, La, Ra, Rb, pa, pb, deck, bump)
         return line(e, La, Ra, Rb, pa, pb, t_fn, bump)
 
-    F = np.fromfile(data / "game" / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, w, h = F.T; widths = B.fit_widths
+    work = "game" + (f"-{os.environ['LASER_VARIANT']}" if os.environ.get("LASER_VARIANT") else ""); F = np.fromfile(data / work / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, w, h = F.T; widths = B.fit_widths
     walls = shapely.polygons(np.stack([np.column_stack([x + u * w * c + v * h * s, z - u * w * s + v * h * c]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1))
 
-    out = data / "game" / "ground"; B.fit_widths = lambda edges, today, **k: widths(edges, walls, **k); B.make_dem_sampler, np.load, R.profile, R.fit_pads, sys.argv = make, land, profile, fit_pads, ["build_roads.py", "--out", str(out)]
+    out = data / work / "ground"; B.fit_widths = lambda edges, today, **k: widths(edges, walls, **k); B.make_dem_sampler, np.load, R.profile, R.fit_pads, sys.argv = make, land, profile, fit_pads, ["build_roads.py", "--out", str(out)]
     B.main(); print("bridge profiles from measured decks:", used[0], "of", used[1], "| junctions at bridge ends set by the deck:", used[2])
 
 

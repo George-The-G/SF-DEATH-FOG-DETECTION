@@ -1,2 +1,2 @@
-/* Written by spikes/pointcloud/to_game.mjs. The name changes with the content, so no phone keeps an old file. BYTES: its size once unpacked. */
+/* Written by spikes/pointcloud/variant.mjs. The name changes with the content, so no phone keeps an old file. BYTES: its size once unpacked. */
 export const FILE = 'lasercity/city.ac20ff357a.bin', BYTES = 4490235, TREES = 'lasercity/trees.fecaa18fe7.bin', TREES_BYTES = 1520858, ROADS = 'lasercity/roads.232cf8207a.bin', ROADS_BYTES = 185992, WIRES = 'lasercity/wires.ec864de004.bin', WIRES_BYTES = 1004760, GROUND = 'lasercity/ground.601ef83ba8.bin', GROUND_BYTES = 4700768;

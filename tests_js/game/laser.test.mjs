@@ -5,8 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
-import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
-import { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } from '../../site/v3/city/laser_files.js';
+import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
 import { columns, lay, marks, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
@@ -14,7 +13,8 @@ import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { ride } from '../../tools/game/playtest/feel.mjs';
 
 const site = new URL('../../site/v3/', import.meta.url), text = (p) => readFileSync(new URL(p, site), 'utf8'), buf = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const read = async (p) => buf(new URL(p, site)), L = await loadLaser(read), land = await loadLaserGround(read), today = await loadWorld({ base: site, read: async (u) => buf(new URL(u)) }), data = await loadWorld({ base: site.href + '?', read: async (u) => { const p = u.slice(u.indexOf('?') + 1); return land.get(p) || read(p); } });
+const NAME = process.env.LASER_VARIANT || '', read = async (p) => buf(new URL(p, site)), { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } = await filesOf(read, NAME); // the city's own files, or those of a variant (beta.py)
+const L = await loadLaser(read, NAME), land = await loadLaserGround(read, NAME), today = await loadWorld({ base: site, read: async (u) => buf(new URL(u)) }), data = await loadWorld({ base: site.href + '?', read: async (u) => { const p = u.slice(u.indexOf('?') + 1); return land.get(p) || read(p); } });
 const beta = createWorld({ ...data, graph: { ...data.graph, passages: L.passages }, walls: L.walls() });
 
 test('the files are the ones their names say, and small enough for the repository', () => {
@@ -25,6 +25,13 @@ test('a missing, cut or foreign file is refused, so that the page shows today\'s
   const whole = new Uint8Array(await read(FILE)), raw = gunzipSync(whole);
   await assert.rejects(loadLaser(async () => { throw new Error('404'); })); await assert.rejects(loadLaser(async () => whole.slice(0, whole.length >> 1).buffer)); await assert.rejects(loadLaser(async () => new Uint8Array(BYTES).buffer));
   assert.throws(() => parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length - 5000)));
+});
+
+test('a variant is read from its own list of files, and a wrong or missing one is refused', async () => {
+  const own = await filesOf(read), asked = [], from = (s) => async (p) => { asked.push(p); if (p === 'lasercity/try/some-idea.json') { if (!s) throw new Error('404'); return new TextEncoder().encode(JSON.stringify(s)).buffer; } return read(p); };
+  const V = await loadLaser(from({ ...own, squares: [2, 532], note: 'x' }), 'some-idea'); assert.equal(V.name, 'some-idea'); assert.equal(V.squares.length, (await loadLaser(read)).squares.length); assert.deepEqual(asked, ['lasercity/try/some-idea.json', own.FILE]);
+  for (const s of [null, { ...own, FILE: undefined }, { ...own, BYTES: own.BYTES + 1 }, { ...own, TREES: 'https://example.com/trees.bin' }, { ...own, FILE: 'lasercity/../secret.bin' }]) await assert.rejects(loadLaser(from(s), 'some-idea'));
+  await assert.rejects(loadLaser(read, '../x')); await assert.rejects(loadLaserGround(read, 'no-such-variant'));
 });
 
 test('streets and ground: the same streets as today on other heights, with the same weather, bridges on their decks, and nothing by halves', async () => {

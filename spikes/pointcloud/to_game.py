@@ -14,6 +14,7 @@ height of each corner (0.1 m, each from the corner before). Only poles that hold
 """
 import argparse
 import json
+import os
 import struct
 from concurrent.futures import ProcessPoolExecutor
 
@@ -26,7 +27,7 @@ from build_page import fitted, grown, overhead
 from pack import at_price, pack, pack_solids, pieces
 
 FOOT = ("footway", "path", "cycleway", "steps", "pedestrian")
-TO = OUT.parent / "game"
+TO = OUT.parent / ("game" + (f"-{os.environ['LASER_VARIANT']}" if os.environ.get("LASER_VARIANT") else ""))  # a named variant has its own folder (beta.py)
 DROP = set(json.loads((TO / "drop.json").read_text())) if (TO / "drop.json").exists() else set()  # to_game.mjs: things on a street that are no buildings
 
 
