@@ -86,3 +86,5 @@ Eight landmarks, same laser points, same grade (harmonic mean of points found an
 How many shapes a building needs, in 150 of the 532 squares: median 2; 34% need 3 or more, 18% 4, 4% 8, 1.4% 16, 0.4% 32. The top 1% of buildings hold 12% of all shapes.
 
 ShapeCoder (arXiv 2305.05661), asked by George: it learns functions shared by many shapes that are already split into parts. Here each building is fitted alone, from points. Whole-house sharing (18) saved nothing; patterns inside a building are worth a try for house fronts.
+
+ShapeCoder as a second pass on the fitted shapes, George's idea, measured on `city3`: buildings take 2.30 MB of recipes and 0.24 MB of solids, 1.0 MB of it place, angle, size and foot. 39% of buildings are one shape. Parts that nearly repeat an earlier one of their building: 1.8% of roof parts, 5.4% of solids; equal eaves heights 33.6% (5.4% by chance). Rough guess: 0.1 MB to win with simple matching. Better as a loop (find patterns, price them lower, fit again), and first on house fronts.
