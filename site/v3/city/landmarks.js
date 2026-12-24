@@ -69,15 +69,18 @@ export function landmarkParts(measured = false) {
     for (const lv of levels.slice(1)) for (let i = 0; i < 3; i++) strut(lv[i], lv[(i + 1) % 3], 4, RED);
     for (let i = 0; i < 3; i++) { const p = levels[3][i]; strut(p, [p[0], top, p[2]], 3, PALE); dots.push([p[0], top, p[2], 0xff3020], [p[0], 483, p[2], 0xff3020]); }
   }
+  // the lights of the towers downtown: [x, z, height, radius of the ring]; the measured ones stand where the laser saw them (a test compares the two)
+  const [sales, pyramid, coit] = measured ? [[12999, -11162.7, 300, 23], [12479.3, -11757, 265.5, 0], [12206.3, -12555.5, 137.5, 6.2]] : [[13002, -11176, 300, 17], [12479, -11757, 262, 0], [12206, -12569, 143, 7]];
+  const crown = ([x, z, y, r], n, colour) => { for (let i = 0; i < n; i++) dots.push([x + r * Math.cos(i * 2 * Math.PI / n), y, z + r * Math.sin(i * 2 * Math.PI / n), colour]); };
   // Salesforce Tower: a tall taper with a lit crown, 326 m. Turned to sit square with its streets, or it would stand in one.
   if (!measured) strut([13002, 0, -11176], [13002, 250, -11176], 46, GLASS, 40, Math.PI / 4); if (!measured) strut([13002, 250, -11176], [13002, 326, -11176], 40, GLASS, 14, Math.PI / 4);
-  for (let i = 0; i < 12; i++) dots.push([13002 + 17 * Math.cos(i * 0.524), 300, -11176 + 17 * Math.sin(i * 0.524), 0xc8d8ff]);
+  crown(sales, 12, 0xc8d8ff);
   // Transamerica Pyramid, 260 m
   if (!measured) strut([12479, 0, -11757], [12479, 212, -11757], 47, PALE, 12); if (!measured) strut([12479, 212, -11757], [12479, 260, -11757], 12, GLASS, 0.5);
-  dots.push([12479, 262, -11757, 0xffffff]);
+  crown(pyramid, 1, 0xffffff);
   // Coit Tower, 64 m, on Telegraph Hill
   if (!measured) strut([12206, 80, -12569], [12206, 147, -12569], 13, PALE, 11);
-  for (let i = 0; i < 6; i++) dots.push([12206 + 7 * Math.cos(i * 1.047), 143, -12569 + 7 * Math.sin(i * 1.047), 0xffd9a0]);
+  crown(coit, 6, 0xffd9a0);
   return { struts, dots };
 }
 

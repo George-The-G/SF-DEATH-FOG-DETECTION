@@ -60,7 +60,7 @@ test('no tower stands in a street', () => {
 
 
 test('in the city measured by laser the three towers downtown are not made twice: only their lights stay', () => {
-  const m = landmarkParts(true), tower = ([x1, , z1]) => [[13002, -11176], [12479, -11757], [12206, -12569]].some(([x, z]) => Math.hypot(x1 - x, z1 - z) < 30);
-  assert.equal(struts.filter(tower).length, 5); assert.equal(m.struts.filter(tower).length, 0); assert.equal(m.struts.length, struts.length - 5); assert.deepEqual(m.dots, dots);
+  const m = landmarkParts(true), tower = ([x1, , z1]) => [[13002, -11176], [12479, -11757], [12206, -12569]].some(([x, z]) => Math.hypot(x1 - x, z1 - z) < 60);
+  assert.equal(struts.filter(tower).length, 5); assert.equal(m.struts.filter(tower).length, 0); assert.equal(m.struts.length, struts.length - 5); assert.equal(m.dots.length, dots.length); const others = (list) => list.filter((d) => !tower(d)); assert.deepEqual(others(m.dots), others(dots));
   assert.deepEqual(LANDMARK_CUTS.map((c) => c[5]), [true, false]); // Sutro Tower's block steps aside in both cities, the Pyramid's only where a strut stands for it
 });

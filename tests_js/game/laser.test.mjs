@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { landmarkParts } from '../../site/v3/city/landmarks.js';
 import { COLS, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
 import { BYTES, FILE, GROUND, GROUND_BYTES, ROADS, ROADS_BYTES, TREES, TREES_BYTES, WIRES, WIRES_BYTES } from '../../site/v3/city/laser_files.js';
 import { columns, lay, marks, parseRoads, stations } from '../../site/v3/city/laser_roads.js';
@@ -53,6 +54,14 @@ test('solids: they come out as they were packed, stand with their building, and 
   const far = simple(q); assert.ok([...Array(far.length / COLS).keys()].some((k) => far[k * COLS + 7] === t && far[k * COLS + 5] + far[k * COLS + 6] === 40), 'the dome is still a dome'); assert.throws(() => unpack(Uint8Array.from([...recipes, ...part(1, 9, 0, 0, 6, 5, 16, 20, 60, 0, 0)]), 2));
   const W = wallsOf([q]); assert.equal(W.nb, 3); assert.equal(W.top[2], 40); assert.ok(W.hw[2] < 3, 'the wall of a round one does not reach out to the corners of its box');
   const city = L.squares.reduce((s, sq) => { for (let k = 0; k < sq.parts.length; k += COLS) if (sq.parts[k + 7] >= 16) { s[0]++; s[solidOf(sq.parts[k + 7]).profile + 1]++; } return s; }, [0, 0, 0, 0]); assert.ok(city[0] > 5000 && city.every((v) => v > 100), `solids in the city, by profile: ${city}`);
+});
+
+test('the lights of the three towers downtown sit on the measured towers: within 5 m of a tall part, and not far over its top', () => {
+  const near = (x, z, r) => { const out = []; for (const q of L.squares) for (let k = 0; k < q.parts.length; k += COLS) { const [px, pz, a, w, d, h, r0, , id] = q.parts.subarray(k, k + COLS), dx = x - px, dz = z - pz, u = Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) - w / 2, v = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) - d / 2; if (Math.max(u, v) < r) out.push({ gap: Math.max(u, v), top: q.foot[id] + h + r0 }); } return out; };
+  const lights = landmarkParts(true).dots; let n = 0;
+  for (const [x, z, high, count] of [[12999, -11162.7, 250, 12], [12479.3, -11757, 200, 1], [12206.3, -12555.5, 125, 6]]) { const mine = lights.filter((d) => Math.hypot(d[0] - x, d[2] - z) < 30); assert.equal(mine.length, count);
+    for (const [lx, y, lz] of mine) { const tall = near(lx, lz, 5).filter((p) => p.top > high); assert.ok(tall.length, `no tower within 5 m of the light at ${lx.toFixed(0)} ${lz.toFixed(0)}`); const top = Math.max(...tall.map((p) => p.top)); assert.ok(y < top + 3, `${y} m, over the top at ${top.toFixed(0)}`); n++; } }
+  assert.equal(n, 19);
 });
 
 test('lane marks on ground freeways lie on the road, in step along it, and cover most of its lanes', () => {
