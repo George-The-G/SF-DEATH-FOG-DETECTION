@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>San Francisco from laser points</title>
+<meta name="claude:search" content="Interactive 3D comparison of three San Francisco neighborhoods. Switch between raw laser points, plain boxes as the city is drawn today, and cartoon buildings fitted to the points, and see the download size and accuracy of each. A point cloud to game city viewer.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff6e3,#17233a);--ink:light-dark(#1d2b45,#fff1d6);--on:#d8452e;--line:light-dark(#1d2b4533,#fff1d633)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito",system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+#stage{flex:1;position:relative;min-height:240px;background:#9fd3ea}canvas{display:block;width:100%;height:100%;touch-action:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#1d2b45;font-weight:700}#wait[hidden]{display:none}
+#panel{padding:12px 16px 16px;display:grid;gap:10px;width:100%;max-width:1000px;margin:auto}
+h1{font-size:20px;line-height:1.15;margin:0;font-weight:800}
+.row{display:flex;gap:6px}.row button{flex:1;min-height:44px;border:2px solid var(--line);border-radius:12px;background:none;color:inherit;font:700 15px/1.1 inherit;font-family:inherit;cursor:pointer;padding:4px}
+.row button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row[hidden]{display:none}#say{margin:0;min-height:3em}b{font-weight:800}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js"}}</script>
+</head><body>
+<div id="stage"><div id="wait" role="status">Loading the neighborhood</div></div>
+<div id="panel">
+<h1>San Francisco from laser points</h1>
+<div class="row" id="place" role="group" aria-label="Neighborhood"></div>
+<div class="row" id="view" role="group" aria-label="What to show"></div>
+<div class="row" id="detail" role="group" aria-label="Detail"></div>
+<p id="say"></p>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const $ = (id) => document.getElementById(id), S = 0.5;
+const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+
+/* The building programs, read straight from their bytes (spikes/pointcloud/pack.py). -> one row per roof piece */
+function unpack(buf, count) {
+  const dv = new DataView(buf.buffer); let o = 0; const part = () => { const n = dv.getUint32(o, true), a = buf.subarray(o + 4, o + 4 + n); o += 4 + n; return a; };
+  const reader = (a) => { let i = 0; const v = () => { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r; }; return { v, z: () => { const n = v(); return n & 1 ? -(n + 1) / 2 : n / 2; }, b: () => a[i++], w: () => a[i++] | a[i++] << 8 }; };
+  const head = reader(part()), ops = reader(part()), cuts = reader(part()), hh = part(), rise = reader(part()), nh = hh.length / 2, out = []; let k = 0, px = 0, py = 0;
+  for (let id = 0; id < count; id++) {
+    px += head.z(); py += head.z(); const ang = head.b() * Math.PI / 256, nu = head.v(), nv = head.v(), base = head.w() / 10, c = Math.cos(ang), s = Math.sin(ang);
+    const walk = (a0, a1, b0, b1) => {
+      const t = ops.b();
+      if (t === 7) { const p = a0 + cuts.v(); walk(a0, p, b0, b1); walk(p, a1, b0, b1); return; }
+      if (t === 8) { const p = b0 + cuts.v(); walk(a0, a1, b0, p); walk(a0, a1, p, b1); return; }
+      if (!t) return;
+      const h = (hh[k] | hh[nh + k] << 8) / 10; k++; const r = t > 1 ? rise.z() / 5 : 0, u = (a0 + a1) / 2 * S, v = (b0 + b1) / 2 * S;
+      out.push([px / 4 + u * c - v * s, py / 4 + u * s + v * c, ang, (a1 - a0) * S, (b1 - b0) * S, base, h, r, t, id]);
+    };
+    walk(0, nu, 0, nv);
+  }
+  return out;
+}
+
+/* One shape for every roof: a box whose top is a 4 x 4 net that the shader folds into a gable, a hip or a slope */
+function pieceGeometry() {
+  const p = [], tri = (...q) => p.push(...q.flat()), T = (i, j) => [i, j, 1, 2];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const a = T(i, j), b = T(i + 1, j), c = T(i + 1, j + 1), d = T(i, j + 1); if ((i === 0 && j === 2) || (i === 2 && j === 0)) tri(a, b, d, b, c, d); else tri(a, b, c, a, c, d); }
+  for (const e of [0, 3]) for (let i = 0; i < 3; i++) { const f = (m, y, s) => (s ? [e, m, y, 1] : [m, e, y, 0]); for (const s of [0, 1]) tri(f(i, 0, s), f(i + 1, 0, s), f(i + 1, 1, s), f(i, 0, s), f(i + 1, 1, s), f(i, 1, s)); }
+  return new THREE.BufferAttribute(new Float32Array(p), 4);
+}
+const LATTICE = pieceGeometry();
+const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `
+  attribute vec4 lat; attribute vec4 iA; attribute vec4 iB; attribute vec2 iC;
+  varying vec3 vP; varying vec4 vW; flat varying vec3 vS;
+  void main(){
+    float t=iC.x, m=min(iB.x,iB.y)*.5; vec2 q=vec2(.5);
+    if(t==4.) q=vec2(m/iB.x,m/iB.y);
+    vec2 l=lat.xy, p=vec2(l.x==0.?0.:l.x==3.?1.:l.x==1.?q.x:1.-q.x, l.y==0.?0.:l.y==3.?1.:l.y==1.?q.y:1.-q.y);
+    float s=t==2.?1.-abs(2.*p.y-1.):t==3.?1.-abs(2.*p.x-1.):t==4.?min(min(p.x,1.-p.x)*iB.x,min(p.y,1.-p.y)*iB.y)/m:t==5.?p.x:t==6.?p.y:0.;
+    float h=lat.z>.5?iB.z+iB.w*s:-1.; vec2 e=(p-.5)*iB.xy; float c=cos(iA.w), n=sin(iA.w);
+    vec3 w=vec3(iA.x+e.x*c-e.y*n, iA.z+h, -(iA.y+e.x*n+e.y*c)); vP=w;
+    vW=vec4(lat.w>.5?p.y*iB.y:p.x*iB.x, h, lat.w>.5?iB.y:iB.x, lat.w); vS=vec3(iB.z+min(iB.w,0.),iC.y,t);
+    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+  }`, fragmentShader: `
+  varying vec3 vP; varying vec4 vW; flat varying vec3 vS;
+  float hash(float n){return fract(sin(n*12.9898)*43758.5453);}
+  vec3 pal(float n){ float k=floor(hash(n)*9.);
+    return k<1.?vec3(.96,.80,.62):k<2.?vec3(.62,.80,.86):k<3.?vec3(.97,.90,.72):k<4.?vec3(.90,.62,.55):k<5.?vec3(.70,.82,.68):k<6.?vec3(.80,.72,.86):k<7.?vec3(.95,.93,.88):k<8.?vec3(.98,.84,.45):vec3(.60,.68,.84); }
+  void main(){
+    vec3 n=normalize(cross(dFdx(vP),dFdy(vP))); if(dot(n,cameraPosition-vP)<0.) n=-n;
+    float sun=dot(n,normalize(vec3(-.45,.75,.5))), lit=sun>.55?1.:sun>.12?.86:.68; vec3 col=pal(vS.y); bool top=vW.w>1.5, tall=vS.x>32.;
+    if(tall) col=mix(col,vec3(.72,.80,.86),.65);
+    if(top){ col=vS.z>1.5?mix(vec3(.50,.36,.34),vec3(.38,.42,.52),hash(vS.y+3.)):vec3(.80,.77,.73)*(.92+.12*hash(vS.y+9.)); }
+    else {
+      float px=fwidth(vW.x)+fwidth(vW.y), q=vW.x, h=vW.y, L=vW.z;
+      float nW=max(1.,floor(L/(tall?2.2:2.7))), cw=L/nW, fh=tall?3.6:3.2; vec2 f=vec2(fract(q/cw),fract(h/fh)); float fade=clamp(1.6-px*1.3,0.,1.);
+      vec2 lo=tall?vec2(.10,.22):vec2(.27,.30), hi=tall?vec2(.90,.86):vec2(.73,.82);
+      float in1=step(lo.x,f.x)*step(f.x,hi.x)*step(lo.y,f.y)*step(f.y,hi.y), tr=step(lo.x-.07,f.x)*step(f.x,hi.x+.07)*step(lo.y-.05,f.y)*step(f.y,hi.y+.05);
+      float ok=step(.4,h)*step(ceil(h/fh)*fh,vS.x+.6)*step(2.,L); vec3 glass=mix(vec3(.24,.36,.50),vec3(.45,.66,.80),f.y);
+      vec3 w=mix(mix(col,vec3(1.),tall?0.:.55*tr),glass,in1); col=mix(mix(col,glass,ok*(tall?.45:.18)),w,fade*ok+(1.-ok)*0.);
+      if(!tall) col=mix(col,vec3(1.),.7*step(vS.x-.45,h)*step(h,vS.x));
+      col*=mix(.45,1.,smoothstep(0.,max(px*.9,.10),min(q,L-q))*fade+(1.-fade));
+    }
+    gl_FragColor=vec4(col*lit,1.);
+  }` });
+function draw(rows) {
+  const g = new THREE.InstancedBufferGeometry(), n = rows.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 2);
+  rows.forEach((r, i) => { A.set([r[0], r[1], r[5], r[2]], i * 4); B.set([r[3], r[4], r[6], r[7]], i * 4); C.set([r[8], r[9]], i * 2); });
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LATTICE.count * 3), 3)); g.setAttribute('lat', LATTICE);
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 2));
+  g.instanceCount = n; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; return m;
+}
+
+const stage = $('stage'), R = new THREE.WebGLRenderer({ antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.append(R.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, 1, 4000), ctl = new OrbitControls(cam, R.domElement);
+scene.background = new THREE.Color('#9fd3ea'); scene.fog = new THREE.Fog('#9fd3ea', 700, 1600);
+scene.add(new THREE.HemisphereLight('#ffffff', '#c8b99a', 2.2)); const sun = new THREE.DirectionalLight('#fff3d8', 2.2); sun.position.set(-45, 75, 50); scene.add(sun);
+ctl.maxPolarAngle = 1.5; ctl.minDistance = 25; ctl.maxDistance = 900; ctl.enableDamping = true; ctl.autoRotateSpeed = .5; ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; ctl.addEventListener('start', () => { ctl.autoRotate = false; });
+
+function build(d) {
+  const [x0, y0, x1, y1] = d.box, G = new Int16Array(bytes(d.ground).buffer), n = 126, W = x1 - x0, all = new THREE.Group(), w = { d };
+  const geo = new THREE.PlaneGeometry(W, W, n - 1, n - 1), p = geo.attributes.position;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) p.setXYZ(r * n + c, x0 + c / (n - 1) * W, G[c * n + (n - 1 - r)] / 10, -(y1 - r / (n - 1) * W));
+  geo.computeVertexNormals(); const tex = new THREE.TextureLoader().load(d.tex); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  w.ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const T = d.trees, ico = new THREE.IcosahedronGeometry(1, 1), crown = new THREE.InstancedMesh(ico, new THREE.MeshLambertMaterial({ flatShading: true }), T.length), trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.2, .3, 1, 5), new THREE.MeshLambertMaterial({ color: '#7a5a41' }), T.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  T.forEach((t, i) => { const h = t[3], r = t[4], half = Math.min(h * .42, r * 1.25); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.4); m.compose(new THREE.Vector3(t[0], t[2] + h - half, -t[1]), q, new THREE.Vector3(r, half, r)); crown.setMatrixAt(i, m); crown.setColorAt(i, col.setHSL(.27 + (i * 37 % 10) * .007, .42, .36 + (i * 53 % 10) * .012)); m.compose(new THREE.Vector3(t[0], t[2] + h * .3, -t[1]), q, new THREE.Vector3(1, h * .6 + 1, 1)); trunk.setMatrixAt(i, m); });
+  crown.frustumCulled = trunk.frustumCulled = false; w.trees = new THREE.Group(); w.trees.add(crown, trunk);
+  w.today = new THREE.Group(); w.today.add(draw(d.today.boxes.map((b, i) => [...b, 0, 1, i])));
+  const grey = new THREE.MeshLambertMaterial({ color: '#cfc6b8' });
+  for (const [ring, top] of d.today.polys) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(ring.map((r) => new THREE.Vector2(r[0], r[1]))), { depth: top, bevelEnabled: false }); g.rotateX(-Math.PI / 2); w.today.add(new THREE.Mesh(g, grey)); }
+  w.fit = {}; for (const [k, v] of Object.entries(d.programs)) { const rows = unpack(bytes(v.b64), v.buildings), sum = rows.reduce((s, r) => s + r[3] * r[4], 0); if (rows.length !== v.pieces || Math.abs(sum - v.check) > 1) throw new Error('programs read wrong'); all.add(w.fit[k] = draw(rows)); }
+  const Q = new Uint16Array(bytes(d.points).buffer), N = Q.length / 4, pp = new Float32Array(N * 3), pc = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { const h = Q[i * 4 + 2] / 100, k = Q[i * 4 + 3]; pp.set([x0 + Q[i * 4] / 100, h, -(y0 + Q[i * 4 + 1] / 100)], i * 3); col.set(k === 0 ? '#8a6f55' : k === 2 ? '#3f8a45' : '#e2553d').offsetHSL(0, 0, ((h * .13) % 1 - .5) * .12); pc.set([col.r, col.g, col.b], i * 3); }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('color', new THREE.BufferAttribute(pc, 3)); w.points = new THREE.Points(pg, new THREE.PointsMaterial({ size: 1.9, vertexColors: true }));
+  all.add(w.ground, w.trees, w.today, w.points); w.all = all; w.mid = new THREE.Vector3((x0 + x1) / 2, G[63 * n + 63] / 10, -(y0 + y1) / 2); return w;
+}
+
+const PLACES = { alamo: 'Alamo Square', fidi: 'Downtown', sunset: 'Sunset' }, VIEWS = { points: 'Laser points', today: 'Today', fit: 'Fitted' }, DETAIL = { coarse: 'Coarse', normal: 'Normal', fine: 'Fine' }, MEASURED = { coarse: 'program, price 8', normal: 'program, price 1', fine: 'program, price 0.25' };
+const START = { alamo: [[70, 0, 12], [-12, 34, 62]], fidi: [[0, 60, 0], [-330, 330, 420]], sunset: [[0, 0, 0], [-120, 95, 150]] }; // where to look and from where, metres from the middle
+const at = { place: PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'alamo', view: 'fit', detail: 'normal' }, worlds = {};
+const kb = (b) => (b / 1000).toFixed(1) + ' KB', pct = (x) => Math.round(x * 100) + '%';
+function show() {
+  for (const [id, list] of [['place', PLACES], ['view', VIEWS], ['detail', DETAIL]]) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.k === at[id]));
+  $('detail').hidden = at.view !== 'fit'; const w = worlds[at.place]; if (!w) return;
+  for (const k in worlds) worlds[k].all.visible = k === at.place; w.points.visible = at.view === 'points'; w.ground.visible = at.view !== 'points'; w.trees.visible = at.view === 'fit'; w.today.visible = at.view === 'today'; for (const k in w.fit) w.fit[k].visible = at.view === 'fit' && k === at.detail;
+  const M = w.d.measured, v = w.d.programs[at.detail], m = M[MEASURED[at.detail]], t = M.today;
+  $('say').textContent = at.view === 'points' ? '260,000 of the measured points in this square. Brown is ground, green is leaves, red is everything else.'
+    : at.view === 'today' ? `The building shapes the site has now, in the same paint. ${pct(t.within_half_m)} of the roof area is within half a meter of the laser points.`
+      : `${v.buildings} buildings in ${kb(v.bytes)}, drawn as ${v.pieces.toLocaleString('en-US')} roof pieces. ${pct(m.within_half_m)} of the roof area is within half a meter of the laser points. Paint and windows are invented.`;
+}
+async function go() {
+  show(); const k = at.place;
+  if (!worlds[k]) { $('wait').hidden = false; $('wait').textContent = 'Loading ' + PLACES[k]; try { const d = await (await fetch(k + '.json')).json(); worlds[k] ??= build(d); scene.add(worlds[k].all); } catch (e) { console.error(e); $('wait').textContent = 'This neighborhood did not load. Reload the page to try again.'; return; } }
+  if (at.place !== k) return; $('wait').hidden = true; const w = worlds[k]; const [t, c] = START[k].map((v) => new THREE.Vector3(...v).add(w.mid)); ctl.target.copy(t); cam.position.copy(c); show();
+}
+for (const [id, list] of [['place', PLACES], ['view', VIEWS], ['detail', DETAIL]]) for (const [k, name] of Object.entries(list)) { const b = document.createElement('button'); b.textContent = name; b.dataset.k = k; b.onclick = () => { at[id] = k; if (id === 'place') go(); else show(); }; $(id).append(b); }
+const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; const ro = new ResizeObserver(fit); ro.observe(stage); fit();
+window.__spike = { at, show, go, cam, ctl, worlds, info: () => R.info.render };
+R.setAnimationLoop(() => { ctl.update(); R.render(scene, cam); }); go();
+</script></body></html>
