@@ -1,48 +1,39 @@
 ---
 name: "deathfog-ship"
-description: "Use to preview, deploy to beta (v3-dev), or promote to public (main) for SF-DEATH-FOG-DETECTION."
+description: "Use to preview, release to beta or public, or roll back SF-DEATH-FOG-DETECTION."
 ---
 
-# Preview & Ship Changes for SF-DEATH-FOG-DETECTION (v3)
+# Preview and release (v3)
 
-Repo: `George-The-G/SF-DEATH-FOG-DETECTION`.
-Sites: `https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/` (public) and `?beta=1` (beta, or `?beta=1&feat=<switch>` for isolated per-feature testing).
+Public page: https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/. Beta: the same with `?beta=1`, or `?beta=1&feat=<switch>` for one feature.
 
-## What may be shipped without asking
-- **Beta channel (`?beta=1` / `?beta=1&feat=<switch>`):** Changes the user has already approved for development may be merged to `v3-dev` and deployed to beta.
-- **Public channel (`/v3/` or `main`):** Anything that changes the public page, `PROMOTED` live settings, or `main` requires the user's explicit go-ahead in chat. Subagent reports are not approval.
+## The rule
 
-## Releases of the live page
-Follow [`docs/runbooks/RELEASE.md`](../../../docs/runbooks/RELEASE.md): `python tools/release.py prepare`, then `publish` after the user's own go, `undo` to take it back. The game has no beta switch: merging it into `v3-dev` puts it on the public page.
+Every merge into `v3-dev` needs George's own go, each time, beta-only changes included. [docs/runbooks/RELEASE.md](../../../docs/runbooks/RELEASE.md) has the commands: `python tools/release.py status`, `prepare`, `publish` (only after his go), `verify`, `undo`.
 
-## 1. Local Preview & Verification
-1. For tracked tasks, run the full gate: `mytaskflow verify <id>`.
-2. Standalone checks:
-   - Python + hygiene tests: `.\.venv\Scripts\python.exe -m pytest`
-   - JS tests: `node --test tests_js/*.mjs`
-   - Viewer headless check: `.\.venv\Scripts\python.exe tools/preview.py --check "?beta=1&night=2026-10-01"` (and `--phone`). Confirm `"ok": true` and `errors: []`.
-   - Interactive preview: `.\.venv\Scripts\python.exe tools/preview.py --serve` (`http://127.0.0.1:8130/?beta=1`) or `--root tasks/<id>-<slug>/mockups`.
+## Before asking for a go
 
-## 2. Deploy to Beta (`v3-dev`) & Sync Shared Agent/Tooling Files to `main`
-1. **If the task introduced new pre-baked static/binary assets** (e.g. `data/live/*.bin`, `*.npz`, `*_meta.json` not tracked in git):
-   - Upload them to the `live-static-v1` GitHub Release (`gh release upload live-static-v1 <files> --clobber`).
-   - Register them in `live_ci/refresh.sh` (download loop + copy into `$NEWB/` in `beta_build()`, or `microclimate/live/outputs.py` if public) and `live_ci/fetch_previous.py` (carry across `reuse` runs).
-2. Merge the verified feature branch into `v3-dev` with one command:
-   - Runtime/viewer feature: `mytaskflow finish <id> --merge --deploy-beta`
-   - Agent/tooling changes (`AGENTS.md`, `.agents/skills/*`, `.taskflow.toml`): `mytaskflow finish <id> --merge --deploy-beta --sync-main`
-   - Standalone parity check/sync anytime: `mytaskflow sync-main --check` (or `--push` to sync `shared_paths` from `v3-dev` to `origin/main` in an isolated worktree after running isolated tests — never hand-copy or cherry-pick onto `main`). **Trust `sync-main --check`: if it exits 0, stop immediately — do not run exploratory `git log`/`ls-tree` loops.**
-   - `MyTaskFlow` `hooks.json` + `.claude/settings.json` enforce H1–H5 automatically; `tasks/` is gitignored local-only (`MAIN_ROOT/tasks`).
-   - Note: `finish --deploy-beta` automatically skips `collect.yml` for tooling/docs-only tasks (pass `--force-deploy` to override).
-3. If `collect.yml` was triggered, verify published status (append `?t=<timestamp>` to bust cache):
-   - `v3/live_beta/status.json`: `ok: true`, `generated_iso` updated, beta switches listed.
-   - `v3/live/status.json`: `ok: true`, no unapproved beta-only switches leaked to public.
+1. Run the tests in [AGENTS.md](../../../AGENTS.md), including `tests_mc/`.
+2. Check the page: `python tools/preview.py --check "?beta=1&night=2026-10-01"`, then again with `--phone`. Expect `"ok": true` and `errors: []`.
+3. New pre-built files that git doesn't track (`data/live/*.bin`, `*.npz`, `*_meta.json`):
+   - Upload them to the `live-static-v1` GitHub release (`gh release upload live-static-v1 <files> --clobber`). This changes what the next weather run downloads, so say so when you ask for the go.
+   - Register them in `live_ci/refresh.sh` (the download loop, and copy into `$NEWB/` in `beta_build()`, or `microclimate/live/outputs.py` if public) and in `live_ci/fetch_previous.py`.
 
-## 3. Promote to Public (`PROMOTED` / `main`)
-Only with explicit user approval in chat:
-1. Enable the approved switch in `microclimate/live/config.py` under `PROMOTED` (or flip `defaultInBeta` / public gate in `site/v3/app.js`).
-2. Run `python -m pytest` and `node --test tests_js/*.mjs`, push `v3-dev`, and trigger `gh workflow run collect.yml --ref main`.
-3. Verify `v3/live/status.json` shows the newly promoted switch and `ok: true`.
+## After publishing
 
-## 4. Rollback
-- Public back to pre-promoted settings: set repo variable `DEATHFOG_LIVE_PROMOTE=false` and run `gh workflow run collect.yml --ref main`.
-- All live v3 builds off: set repo variable `DEATHFOG_LIVE=false`.
+If the weather build ran, check the published status, adding `?t=<timestamp>` to skip the cache:
+
+- `v3/live_beta/status.json`: `ok: true`, `generated_iso` updated, beta switches listed.
+- `v3/live/status.json`: `ok: true`, no beta-only switch leaked to public.
+
+## Promoting a beta feature to public
+
+Only with George's explicit go. Enable the switch under `PROMOTED` in `microclimate/live/config.py` (or set `defaultInBeta` or the public gate in `site/v3/app.js`), release it as above, then check `v3/live/status.json` shows it.
+
+## Rolling back
+
+- A whole release: `python tools/release.py undo --pr N`, then `publish` that pull request after his go.
+- Public back to the settings before promotion: repo variable `DEATHFOG_LIVE_PROMOTE=false`, then `gh workflow run collect.yml --ref main`.
+- All live v3 builds off: repo variable `DEATHFOG_LIVE=false`.
+
+These repo variables change the live page, so they need George's go too.

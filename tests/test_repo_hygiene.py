@@ -141,12 +141,19 @@ class TestRepoHygiene(unittest.TestCase):
         self.assertEqual(bad_npz, [], f".npz files must live in data/, never tracked in git: {bad_npz}")
         self.assertEqual(too_large, [], f"Tracked files exceeding 5 MB limit: {too_large}")
 
-    def test_no_vendor_specific_skill_dirs(self):
-        """Skills must live in the generic `.agents/skills/` directory, never vendor-specific `.claude/skills/`."""
-        self.assertFalse(
-            (REPO_ROOT / ".claude" / "skills").exists(),
-            "Vendor-specific `.claude/skills/` directory is forbidden; keep all skills in `.agents/skills/`.",
-        )
+    def test_claude_skills_only_point_to_agents_skills(self):
+        """Claude Code loads skills from `.claude/skills/`; each one there must only point to `.agents/skills/`."""
+        claude = REPO_ROOT / ".claude" / "skills"
+        if not claude.exists():
+            self.skipTest("no .claude/skills directory")
+        for p in sorted(x for x in claude.rglob("*") if x.is_file()):
+            name = p.parent.name
+            source = f".agents/skills/{name}/SKILL.md"
+            self.assertEqual(p.relative_to(claude).as_posix(), f"{name}/SKILL.md", f"Unexpected file: {p}")
+            self.assertTrue((REPO_ROOT / source).is_file(), f"{name}: no {source}")
+            text = p.read_text(encoding="utf-8")
+            self.assertIn(source, text, f"{name}: must point to {source}")
+            self.assertLessEqual(len(text.splitlines()), 10, f"{name}: keep the pointer short")
 
     def test_task_packets_have_valid_frontmatter(self):
         """Every `tasks/<id>-<slug>/TASK.md` must have valid YAML frontmatter matching mytaskflow schema."""

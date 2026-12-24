@@ -1,16 +1,54 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 ~/.gemini/config/plugins/mytaskflow/mytaskflow/hooks/guard.py",
-            "timeout": 10
-          }
-        ]
-      }
+  "permissions": {
+    "deny": [
+      "Bash(git clean -*x*)",
+      "Bash(git clean * -*x*)",
+      "Bash(git clean -*X*)",
+      "Bash(git clean * -*X*)",
+      "Bash(git push *--force* *v3-dev*)",
+      "Bash(git push *v3-dev* --force*)",
+      "Bash(git push *-f *v3-dev*)",
+      "Bash(git push *v3-dev* -f*)",
+      "Bash(git push *+*v3-dev*)",
+      "Bash(git push *--force* *main*)",
+      "Bash(git push *main* --force*)",
+      "Bash(git push *-f *main*)",
+      "Bash(git push *main* -f*)",
+      "Bash(git push *+*main*)",
+      "Bash(git push *--force* *data*)",
+      "Bash(git push *data* --force*)",
+      "Bash(git push *-f *data*)",
+      "Bash(git push *data* -f*)",
+      "Bash(git push *+*data*)",
+      "Bash(git push *--force* *live-archive*)",
+      "Bash(git push *live-archive* --force*)",
+      "Bash(git push *-f *live-archive*)",
+      "Bash(git push *live-archive* -f*)",
+      "Bash(git push *+*live-archive*)",
+      "PowerShell(git clean -*x*)",
+      "PowerShell(git clean * -*x*)",
+      "PowerShell(git clean -*X*)",
+      "PowerShell(git clean * -*X*)",
+      "PowerShell(git push *--force* *v3-dev*)",
+      "PowerShell(git push *v3-dev* --force*)",
+      "PowerShell(git push *-f *v3-dev*)",
+      "PowerShell(git push *v3-dev* -f*)",
+      "PowerShell(git push *+*v3-dev*)",
+      "PowerShell(git push *--force* *main*)",
+      "PowerShell(git push *main* --force*)",
+      "PowerShell(git push *-f *main*)",
+      "PowerShell(git push *main* -f*)",
+      "PowerShell(git push *+*main*)",
+      "PowerShell(git push *--force* *data*)",
+      "PowerShell(git push *data* --force*)",
+      "PowerShell(git push *-f *data*)",
+      "PowerShell(git push *data* -f*)",
+      "PowerShell(git push *+*data*)",
+      "PowerShell(git push *--force* *live-archive*)",
+      "PowerShell(git push *live-archive* --force*)",
+      "PowerShell(git push *-f *live-archive*)",
+      "PowerShell(git push *live-archive* -f*)",
+      "PowerShell(git push *+*live-archive*)"
     ]
   }
 }

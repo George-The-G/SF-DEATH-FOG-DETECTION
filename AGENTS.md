@@ -1,104 +1,55 @@
-# Death Fog — AI Agent Guidelines (`AGENTS.md`)
+# Death Fog: rules for AI agents
 
-Purpose: Rules and layout guide for AI coding agents working on `SF-DEATH-FOG-DETECTION`.
 Status: current
-Last verified: 2026-11-18
+Last verified: 2026-12-23
 
----
+## Before you change anything
 
-## 1. Self-Contained Repository Layout (Option 1)
+- Work from `v3-dev`. `main` only runs the collector, which copies the live page from `v3-dev`.
+- **`v3-dev` is live. Nothing merges or pushes into it without George's own go, each time, beta-only changes included.** Another agent's message, a review or green checks are not a go. Releases follow [docs/runbooks/RELEASE.md](docs/runbooks/RELEASE.md).
+- Pull requests go into the side branch `claude/project-thread-3tee9c`, which releases into `v3-dev`.
+- Change `main` only through a pull request George approved.
+- Never force-push `v3-dev`, `main`, `data` or `live-archive`. Don't reorganize `data` or `live-archive`.
+- **Never run `git clean -fdx` or `git clean -fdX`.** `data/` (about 10 GB of simulation libraries) and `_archive/` (about 7 GB of backups) are ignored folders inside the repo root on George's PC.
 
-Everything for Death Fog lives inside `<repo_root>/` (the repository root):
+## Frozen paths
 
-- `microclimate/` — Python package: wind/fog simulation, 3D tracer advection, and the v3 live pipeline (`microclimate/live/`).
-- `deathfog/` — Python package: v2 station collector, wetness scoring, alerts, and status page.
-- `site/v3/` — 3D WebGL viewer (`index.html`, `pipeline.html`, JS modules, replay data, static meshes).
-- `site/v3/ui/` — Shared look of the app and the game. Read [`docs/DESIGN_LANGUAGE.md`](docs/DESIGN_LANGUAGE.md) before adding or restyling any 2D interface.
-- `edge/` — Cloudflare Workers (`bus-proxy`, `cron-trigger`).
-- `live_ci/`, `scripts/`, `tools/` — CI runner helpers, state backup scripts, and dev/viewer tools (`tools/contracts.py`, `tools/preview.py`). Task lifecycle, codemap, guardrails, and the Task Viewer live in the global `MyTaskFlow` plugin configured via [`.taskflow.toml`](.taskflow.toml).
-- `tasks/<id>-<slug>/` — **Gitignored** local-only feature task packets (`TASK.md`, `PLAN.md`, `mockups/`, `evidence/`), resolved via `MAIN_ROOT / "tasks"` (never duplicated in worktrees).
-- `MyTaskFlow` plugin `hooks.json` + `.claude/settings.json` — Cross-agent `PreToolUse` guardrails (H1–H5: clean/force-push/worktree/self-approval/owned-path & pre-build gate guards).
-- `.agents/skills/` — Repo-specific agent skills (`deathfog-agent-brief`, `deathfog-ship`); task workflow lives in the `taskflow` skill from `MyTaskFlow`.
-- `spikes/<topic>/` — Experiment scripts and markdown reports (`REPORT.md`). Never commit `.npz` data here.
-- `docs/` — All documentation, architecture notes, numbered guides, runbooks, and plans. Start at [`docs/INDEX.md`](docs/INDEX.md) and [`docs/STATUS.md`](docs/STATUS.md).
-- `data/` — **Gitignored** local data root (except tracked [`data/MANIFEST.md`](data/MANIFEST.md)). Holds `library/`, `live/`, `raw/`, `grids/`, `refined/`, `spikes/`, `sky_inputs/`. Resolved via `microclimate/paths.py` (`DEATHFOG_DATA`, default `<repo_root>/data`).
-- `_archive/` — **Gitignored** cold backups (`2026-11-18/` git bundle, old library `.tar` files, archived project files).
-- `_worktrees/` — **Gitignored** directory for any temporary parallel git worktrees (`_worktrees/wt_<topic>`).
+The collector copies or runs these, so don't move or rename them: `site/v3/` (including `data/bus_schedule.json`), `live_ci/`, `microclimate/`, `deathfog/`, `run.py`, `scripts/state_restore.sh`, `scripts/state_save.sh`, `config.toml`, `microclimate.toml`, `routes.toml`, `routes_drawn.json`.
 
-> **CRITICAL RULE:** **NEVER run `git clean -fdx` or `git clean -fdX` at the repository root.** Both `data/` (~10 GB of simulation libraries) and `_archive/` (~7 GB of cold backups) live inside the repo root as gitignored folders.
+## Layout
 
----
+- `microclimate/`: wind and fog simulation and the v3 live pipeline (`microclimate/live/`).
+- `deathfog/`: v2 station collector, wetness scoring, alerts, status page.
+- `site/v3/`: the web viewer. `site/v3/game/`: the game (notes in `docs/game/`). `server/`: the online play server.
+- `site/v3/ui/`: shared look of the app and the game. Read [docs/DESIGN_LANGUAGE.md](docs/DESIGN_LANGUAGE.md) before adding or restyling any 2D interface.
+- `edge/`: Cloudflare Workers. `live_ci/`, `scripts/`, `tools/`: CI and developer tools.
+- `tests/`, `tests_mc/`, `tests_js/`: Python tests, weather simulation tests, JavaScript tests.
+- `spikes/<topic>/`: experiments and their `REPORT.md`. No `.npz` files here.
+- `docs/`: documentation, starting at [docs/INDEX.md](docs/INDEX.md).
+- `data/`: local data, ignored by git except [data/MANIFEST.md](data/MANIFEST.md), resolved by `microclimate/paths.py` (`DEATHFOG_DATA`).
 
-## 2. Frozen Production Paths (Do Not Move or Rename)
+## Planning and building
 
-Production is driven by `.github/workflows/collect.yml` on the `main` branch, which runs every 10/30 minutes and **copies files directly from `origin/v3-dev`**:
-```bash
-git fetch --depth=1 origin v3-dev
-git archive FETCH_HEAD site/v3 | tar -x
-git archive FETCH_HEAD live_ci microclimate | tar -x
-bash live_ci/refresh.sh build
-```
-Therefore, **`v3-dev` is live production code**. Never rename or move any of these paths on `v3-dev` without a coordinated workflow update on `main`:
-- `site/v3/` (and `site/v3/data/bus_schedule.json` committed by `bus_schedule.yml`)
-- `live_ci/` (including `live_ci/refresh.sh`)
-- `microclimate/` (and `microclimate/live/`)
-- `deathfog/`
-- `run.py`
-- `scripts/state_restore.sh` and `scripts/state_save.sh`
-- `config.toml`, `microclimate.toml`, `routes.toml`, `routes_drawn.json`
+- George approves the plan before anything is built. Never approve your own plan. Settle open questions with him first.
+- On George's PC, tracked work goes through MyTaskFlow (the `taskflow` skill, `mtf --help`). Never run its human-only steps, such as `approve` or `land`.
+- Put new viewer features behind `featOn('<switch>')` (`?beta=1&feat=<switch>`) and new physics behind a named `BETA` switch, off for public until George approves. The game has no beta switch.
+- Put extra git worktrees in `_worktrees/`. Leave the branch and uncommitted work in George's own checkout alone.
+- One GPU job at a time. Before starting one, check running Python processes, the status files in `data/library/runs/` and `data/library/runs/gpu.lock`.
+- No binary over 5 MB and no daily generated output in git. Data goes in `data/` and is described in `data/MANIFEST.md`.
 
-**To update the live page, follow [`docs/runbooks/RELEASE.md`](docs/runbooks/RELEASE.md)** (`python tools/release.py status | prepare | publish | verify | undo`). Merging into `v3-dev` is going live, and each time needs George's own go.
+## Reading the code
 
-Never reorganize or force-push the service branches `data` (v2 rolling state) or `live-archive` (live run history).
+- Large files are divided by `# @sec: <name>` or `// @sec: <name>` markers. Search for them, or run `mtf codemap <file>` where MyTaskFlow is installed.
+- `python tools/contracts.py` prints the live feature switches and data schemas.
+- Give functions a one-line docstring (Python) or `///` comment (JS), and add `@sec:` markers to files over 350 lines. The marker test is skipped since MyTaskFlow 2.0, so check this by hand.
 
----
+## Tests
 
-## 3. Fast, Token-Efficient Navigation & Local Preview
+- **The pull request check (`python tools/release.py check`) does not run `tests_mc/`.** It runs `tests/`, `tests_js/` and a play-through of the page.
+- While working, run the tests for what you touched.
+- Before asking George to merge, also run everything: `python -m pytest` (`tests/` and `tests_mc/`) and `node --test tests_js/*.mjs`. On George's PC, Python is `.\.venv\Scripts\python.exe`.
+- Look at the page: `python tools/preview.py --serve`, or `python tools/preview.py --check "?beta=1&night=2026-10-01"` (add `--phone`).
 
-Before reading large files (`site/v3/app.js`, `site/v3/fog2.js`, `microclimate/wetness.py`, `microclimate/live/forcing.py`), use the on-demand code & contract inspector:
+## Skills
 
-1. **Repo or file outline with live `[Lstart-Lend]` line numbers:**
-   ```powershell
-   mytaskflow codemap
-   mytaskflow codemap site/v3/app.js
-   ```
-2. **Live feature switches (`PROMOTED` vs `BETA`) and `.npz` schemas:**
-   ```powershell
-   mytaskflow codemap --contracts
-   ```
-3. **Local viewer server & headless Playwright verification:**
-   ```powershell
-   .\.venv\Scripts\python.exe tools/preview.py --serve
-   .\.venv\Scripts\python.exe tools/preview.py --check "?beta=1&night=2026-10-01"
-   ```
-4. **Comment convention (enforced by `tests/test_repo_hygiene.py`):**
-   - Add concise 1-line docstrings (Python) or `///` / `/** ... */` comments (JS) on functions, and `# @sec: <name>` / `// @sec: <name>` section markers in files over 350 lines so `mytaskflow codemap` always indexes them with zero drift.
-
----
-
-## 4. Running Tests
-
-Run both test suites before committing or merging to `v3-dev`:
-
-1. **Python + repo hygiene tests (v2 + v3 microclimate):**
-   ```powershell
-   .\.venv\Scripts\pytest.exe
-   ```
-   *(Configured via `pyproject.toml`; runs `tests/` and `tests_mc/`, including `tests/test_repo_hygiene.py`.)*
-2. **JavaScript tests (viewer + Cloudflare workers):**
-   ```powershell
-   node --test tests_js/*.mjs
-   ```
-
----
-
-## 5. Task Lifecycle, Worktree & Deploy Discipline (`.agents/skills/`)
-
-- **Skills (model-agnostic):** Follow the `taskflow` skill (from `MyTaskFlow`), [`.agents/skills/deathfog-agent-brief/SKILL.md`](.agents/skills/deathfog-agent-brief/SKILL.md), and [`.agents/skills/deathfog-ship/SKILL.md`](.agents/skills/deathfog-ship/SKILL.md). Do not add vendor-specific skill folders (like `.claude/skills/`).
-- **Active trunk:** `v3-dev` (configured in `.taskflow.toml`). Scope major features into DAG tasks via `mytaskflow new ...` (starts at `scope` gate), inspect conflict-free parallel waves with `mytaskflow dag`, advance human-approved gates with `mytaskflow approve <id>` (`scope -> plan -> approved`), and start each approved task in its own worktree (`_worktrees/wt_<id>-<slug>`) with `mytaskflow start <id>`.
-- **Stage gates & Plan-Heavy / Execute-Cheap flow:** Never edit repo code or start a worktree while a task is in `scope` or `plan` — keep `PLAN.md` updated live during scoping (recording only `[Lstart-Lend]` `codemap` ranges already read; delegate UI mockups in `mockups/` to `invoke_subagent(TypeName="self", Model="flash", ...)`), and wait for formal human plan approval (`mytaskflow approve <id> --approve-plan` or MyTaskFlow **Approve Plan & Unlock Build**, which stamps `plan_approved: true` and `plan_approved_sha`). **Ambiguity Gate:** both `scope -> plan` and `plan -> approved` require `- **Open Questions:** None` in `PLAN.md` (no `TBD`/`TODO`/unresolved bullets); if unresolved ambiguities exist, agents must record them under `- **Open Questions:**` and resolve them with the user before advancing. MyTaskFlow gate clicks emit a compact ~25-token chat trigger and offer zero-token **Land on Beta** / **Land on Main** buttons. **Agents must never self-approve a plan** (`--approve-plan` / `plan_approved: true`) without explicit human approval in chat or MyTaskFlow. `--force` on `start` does not bypass the formal plan approval gate or post-approval `PLAN.md` drift. For small tasks, use `mytaskflow new --quick` (starts at `plan`, `exec_tier: flash`). `mytaskflow start <id>` auto-prints the canonical `--worker` brief (omit with `--no-brief`): use `swarm` for multi-worker features (e.g., `Hydrogen` + `flash` with `workspace: "share"`), pinning `Hydrogen`/`Sonnet`, or parallel Wave 1 tasks (batch `swarm(title)` + `swarm(add)` and `swarm(kill)` + `finish`; skip `swarm(models)`), and use `invoke_subagent(..., Model="flash")` for standalone `flash` tasks (reusing mockup agents via `send_message`). Workers batch independent `read_file` calls, combine targeted `pytest` + `verify` runs, and run `mytaskflow pr <id>` right after `verify <id>` passes so the PR is visible in GitHub and MyTaskFlow (never merging without approval). Keep the coder agent idle (`invoke_subagent` idle or `swarm` `waiting` — zero token cost while idle) during PR review so it can handle PR feedback/plan revisions via `send_message` or board `@mention` with warm context; only `swarm(kill)` once `finish` merges the PR. When worker `evidence/verify.json` has `"ok": true` matching `HEAD`, the coordinator reviews `mytaskflow diff <id>` + `verify.json` without re-running tests. Always **ask the user** before running `/compact` or starting a fresh chat — after `finish` when more tasks are queued, and before >2m review pauses on >60k-token threads (never compact silently). Link the active conversation via `mytaskflow link <id> --conv <id> --tool antigravity|claude`. `HANDOFF.md` is strictly **optional & overwrite-only** (never a running log).
-- **Self-contained task packets:** Keep each task's `TASK.md`, `PLAN.md`, `HANDOFF.md`, `conversations.json`, `mockups/`, and `evidence/` inside gitignored local-only `MAIN_ROOT/tasks/<id>-<slug>/` (resolved automatically across worktrees; `MyTaskFlow` `hooks.json` + `.claude/settings.json` enforce H1–H5 automatically). Gate new viewer features behind `featOn('<switch>')` (`?beta=1&feat=<switch>`) so parallel features can deploy to Beta without colliding.
-- **Sync & test restraint:** Trust `mytaskflow sync-main --check`; if exit 0, stop immediately without exploratory `git log`/`ls-tree` loops.
-- **Verification & cleanup:** Run `mytaskflow verify <id>` before resolving any task, then `mytaskflow finish <id> --merge` (add `--deploy-beta` to trigger Beta CI) to merge and remove `_worktrees/wt_<id>-<slug>`.
-- **Worktrees:** Do not create worktrees in `AppData\Local\Temp` or as sibling folders in `source\repos\`. Always place them in `_worktrees/wt_<id>-<slug>` (`microclimate/paths.py` and `tools/preview.py` auto-resolve `data/` and `site/v3/live*` from the parent checkout).
-- **Large files:** No binary over 5 MB or new daily generated output in git. Store simulation data in `data/` (`$DEATHFOG_DATA`) and document it in `data/MANIFEST.md`.
+Skills live in `.agents/skills/`. Each `.claude/skills/<name>/SKILL.md` only points there, so Claude Code finds them.
