@@ -190,8 +190,8 @@ function cityHost() {
     lights: { hemi, moon, amb }, ramp: glslRamp, sky: () => SKY, terrain: () => terrainMesh,
     ground: () => GROUND, laser: () => DRAWN, dress: (boxes, polys) => { DRESS = [boxes, polys]; if (buildingsMesh) buildingsMesh.userData.dress(boxes, polys); invalidate(4); },
     get streets() { return rib; },
-    clearAir: FOGV && CLOUD.near === 'clear', // clear air and clouds near the street, or the haze that stands in for them (clouds/registry.js)
-    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
+    nearAir: FOGV && CLOUD.near || 'haze', // near the street: clouds overhead or the haze that stands in for them, and whether the weather's own haze is drawn (clouds/registry.js)
+    fogMix: (k) => { if (fog.setMix) fog.setMix(k); }, fogStreet: (k) => { if (fog.setStreet) fog.setStreet(k); }, fogAir: (k, glow) => { if (fog.setAir) fog.setAir(k, glow); }, airNow: () => fog.air || 1, touch: isTouch, setCut: (m) => { LODS.cut = m; }, showMarks: (v) => { marks = v; },
     trail: () => ({ ...TRAIL.report(), ride: TRAIL.ride }),
     take: () => { flight = null; controls.enabled = false; if (BUSES) BUSES.hide(); }, // the city view moves the camera
     give: (target) => { controls.target.copy(target); controls.enabled = true; camera.near = 8; resize(); applyTime(true); invalidate(4); },
@@ -1362,11 +1362,13 @@ function ui2Clock(w, f) { // clock second line, status line, track
   if (t !== stSig) { $('st3l').textContent = t; stSig = t; }
   ui2Track();
 }
-function ui2WxLine(i) { // the temperature large, then dew point, wind, low cloud and rain on two short lines
+function ui2WxLine(i) { // the temperature large, then dew point, wind, low and high cloud and rain on two short lines
   const g = (a) => (a && a[i] != null ? a[i] : null), F = (c) => (c == null ? '--' : Math.round(c * 9 / 5 + 32));
   const ws = g(weather.wind_ms), c = g(weather.cloud_low_pct), p = g(weather.precip_mm);
+  /* high: the share of the sky where one sees cloud above the low ones; together they are the forecast's whole cover. A phone has room for one of the two: rain when it falls, otherwise the high cloud */
+  const all = BETA ? g(weather.cloud_pct) : null, high = all == null || c == null ? null : Math.round(Math.max(0, all - c)), wet = p != null && p >= 0.05, only = (yes) => (high != null && yes ? ' class="roomy"' : '');
   const wind = (weather.wind_dir ? compass(weather.wind_dir[i]) + ' ' : '') + (ws == null ? '--' : Math.round(ws * 2.23694)) + '\u00a0mph' + ($('wx-note').hidden ? '' : '*');
-  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${p == null ? '' : `<span><i>rain</i> ${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h</span>`}</span>`;
+  return `<b class="big">${F(g(weather.temp_c))}°</b><span class="more"><span><i>dew</i> ${F(g(weather.dewpoint_c))}°</span><span>${wind}</span><span><i>${high == null ? '' : `<span${only(wet)}>low </span>`}cloud</i> ${c == null ? '--' : Math.round(c)}%</span>${high == null ? '' : `<span${only(wet)}><i>high</i> ${high}%</span>`}${p == null ? '' : `<span${only(!wet)}><i>rain</i> ${p < 0.05 ? '0' : p.toFixed(1)}\u00a0mm/h</span>`}</span>`;
 }
 
 /* route profile: the route's samples grouped into 24 equal stretches along its length, mean wetness per stretch, drawn as hard-stop gradient */

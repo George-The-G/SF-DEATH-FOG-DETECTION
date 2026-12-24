@@ -83,6 +83,7 @@ body.ui2 #wxline { display: flex; align-items: center; gap: 12px; overflow: visi
 body.ui2 #wxline .big { font-size: var(--ui-t6); line-height: 1; font-weight: 400; }
 body.ui2 #wxline .more { display: flex; flex-wrap: wrap; column-gap: 12px; line-height: 18px; max-height: 36px; overflow: hidden; }
 body.ui2 #wxline .more > span { white-space: nowrap; }
+body.ui2 #wxline .more .roomy { display: none; } /* shown where there is room for it, see ui2WxLine in app.js */
 body.ui2 #wxline i { font-style: normal; font-weight: 400; color: var(--ui-soft); }
 body.ui2 #legend { grid-column: 2; display: flex; align-items: center; gap: 6px; width: auto; min-height: 44px; padding: 0; border-radius: 0; background: none; }
 body.ui2 #legend .ramp { order: 1; width: 44px; height: 3px; border: 0; border-radius: 0; }
@@ -198,6 +199,7 @@ body:has(#foglab.open) #rail { visibility: hidden; }
   body.ui2 .ab-root { align-items: center; padding: 16px; }
   body.ui2 .ab-card { height: auto; max-height: 74dvh; }
   body.ui2 #wxline .more { flex-wrap: nowrap; }
+  body.ui2 #wxline .more .roomy { display: inline; }
 }
 /* phones held sideways: weather beside the time bar */
 @media (max-height: 500px) {

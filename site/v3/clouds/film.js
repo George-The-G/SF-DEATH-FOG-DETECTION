@@ -29,7 +29,7 @@ export const FILM_MARCH = `
         lit = mix(1., clamp(1.75 * lit, .12, 1.7), uShadow);
         vec3 L = lightIn(tAb * uDens3, tot * uDens3, lit, .5 + .5 * rd.y, wc);
         L *= pow(1. + dot(L * L, vec3(.26)) * dot(L * L, vec3(.26)), -.25);
-        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) / 45000.));
+        L = mix(L, hz, 1. - exp(-hazePath(ro.y, rd.y, tm) * uAirK / 45000.));
         C += T * a * L; WD += T * a * tm;
       }
       T *= 1. - a; t += dt; if (T < .02) break;

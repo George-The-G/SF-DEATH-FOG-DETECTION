@@ -8,6 +8,9 @@ import { VIEW_EX } from '../game/render/scale.js';
 import { create as createLights } from './lights.js';
 import { WATER_GLSL } from './water.js';
 import { ROOF_GLSL } from './roof.js';
+import { airHaze } from './weather.js';
+
+const CLEAREST = 52000;            // over so many metres the clearest air leaves 1/e of what is behind it (skydeck.js landHaze)
 
 const REACH = 1500;                // camera lower than this over the ground: the detail near the focus is built and shown (m)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -50,20 +53,22 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     moon.color.copy(appLight.key).lerp(tmp.copy(L.key), k); moon.intensity = mix(appLight.keyI, 1.6, k); moon.position.copy(appLight.dir).lerp(L.keyDir, k).multiplyScalar(9000);
     amb.intensity = mix(appLight.amb, 0, k);
   }
-  let clear = !!host.clearAir, far = clear, two = false; sky.setClear(clear);
+  let near = host.nearAir, clear = near !== 'haze', far = clear, two = false; sky.setClear(clear);
   return {
     ready,
-    /// Near the street: false = haze that ends the view and stands in for the clouds, true = clear air with the clouds overhead.
-    /// any: for a picture with two sides, set before each one is drawn: does one of them have clear air? Then the whole city is drawn, and each side decides about its clouds itself (clouds/switch.js).
-    setClear(v, any) { clear = v; two = any !== undefined; far = two ? any : v; sky.setClear(v); },
+    /// Near the street: 'haze' = haze that ends the view and stands in for the clouds, 'clear' = clear air with the clouds overhead, 'weather' = that with the weather's own haze.
+    /// any: for a picture with two sides, set before each one is drawn: does one of them have the clouds overhead? Then the whole city is drawn, and each side decides about its clouds itself (clouds/switch.js).
+    setNear(v, any) { near = v; clear = v !== 'haze'; two = any !== undefined; far = two ? any : clear; sky.setClear(clear); },
     get air() { return air; }, get height() { return h; }, covered: true, look: () => look,
     /// focus = the spot looked at, or the player. weather = the weather there (createStreetAir). onStreet: the player is there, so build at once what is missing.
     update(focus, minute, weather, onStreet = false) {
       if (!P || !roads) return;
       const c = camera.position; h = Math.max(0, c.y - ground(c.x, c.z) * VIEW_EX); look = mapLook(h); air = streetAir(h);
       P.uMap.value = look.walls; P.uMapGround.value = look.ground; uMap.value = look.streets;
-      P.uTime.value = scene.userData.waterTime = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(clear && !two ? 1 : Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.fogStreet(air); host.setCut(air > 0.98 && !far ? 2600 : Infinity);
-      const near = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(near - camera.near) > 0.02 * near) { camera.near = near; camera.updateProjectionMatrix(); }
+      P.uTime.value = scene.userData.waterTime = performance.now() / 1000 % 10000; lamps.update(h, sky.light.night); scene.userData.fogAmount = weather.fog; sky.setCloud(weather.cloud); sky.setTime(host.epochMs()); sky.setMix(air); sky.update(); setLights(air); host.fogMix(clear && !two ? 1 : Math.max(1 - smooth(0.05, 0.75, air), weather.bank)); host.fogStreet(air);
+      const hazy = near === 'weather' || two ? 1 + (airHaze(weather.sight, sky.light.night) - 1) * air : 1; host.fogAir(Math.round(hazy * 20) / 20, Math.round(weather.cloud * 20) / 20); // with two sides each one decides about it itself
+      host.setCut(air < 0.98 ? Infinity : far ? CLEAREST / host.airNow() * (host.touch ? 2.3 : 3.2) : 2600); // nothing is drawn of which the haze would leave less than a tenth (phones) or a twenty-fifth
+      const nearest = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(nearest - camera.near) > 0.02 * nearest) { camera.near = nearest; camera.updateProjectionMatrix(); }
       if (host.streets) host.streets.setLook(h < REACH ? look.streets : 1, h < REACH ? smooth(80, 350, h) : 1); host.showMarks(h > 60);
       chunkOn = onStreet || h < REACH; P.group.visible = chunkOn; roads.setVisible(chunkOn);
       if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); return; } // from high up the map's water still knows the time of day

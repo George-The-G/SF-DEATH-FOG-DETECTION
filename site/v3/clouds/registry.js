@@ -5,7 +5,7 @@
    What each one is, how it did and what George said about it is in the research journal: docs/journal/fog/<id>.md.
    controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
    presets: what "phone" and "strong computer" mean; tier is the quality level (fog2.js TIERS). density: what 100 % on the Clouds slider means to this technique.
-   near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; without it the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
+   near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; near: 'weather' = the same with a haze as thick as the humidity and the rain make it (city/weather.js sightKm); without either the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
 export const DEFAULT = { live: 'classic', beta: 'column' };
@@ -36,9 +36,9 @@ export const CLOUDS = [
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
   },
   {
-    id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'clear',
-    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ...LIGHT],
-    presets: { phone: { tier: 1, close: 1, belly: 1, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, spread: 2 } },
+    id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Made after beta went out, not on beta yet'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
+    presets: { phone: { tier: 1, close: 1, belly: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, veil: 0, spread: 2 } },
     load: () => import('./steady.js').then((m) => m.steady),
     create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1 }, soft: true, tech }),
   },

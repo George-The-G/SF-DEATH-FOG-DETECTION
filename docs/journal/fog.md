@@ -13,7 +13,7 @@ The picture has two parts: the **field** (where the cloud water is) and the **dr
 | Beta | One sky | column march ("Beta clouds") |
 | Playground only | same data | film clouds; `close` fixes for the column march |
 
-**George has not made a final pick.** After comparing in the playground (2026-12-23, 9:28 PM Pacific) he finds beta's clouds better than the film clouds, so the column march is the base to improve, in the playground first. Beta's clouds stay as they are until he approves a release. His last word on them (2026-12-23 evening): better from above, detail lost from streets and low angles, where the old technique was notably better; motion choppy. His goal: indistinguishable from the view out of the window, no repeating pattern, light on phones, good-looking on stronger machines. The wind simulation keeps steering the clouds inside the city.
+**George has not made a final pick.** After comparing in the playground (2026-12-23, 9:28 PM Pacific) he finds beta's clouds better than the film clouds, so the column march is the base to improve, in the playground first. Of the improved ones he says they "look a lot better" (2026-12-24), but he misses how far buildings darkened at night. Beta's clouds stay as they are until he approves a release. His last word on them (2026-12-23 evening): better from above, detail lost from streets and low angles, where the old technique was notably better; motion choppy. His goal: indistinguishable from the view out of the window, no repeating pattern, light on phones, good-looking on stronger machines. The wind simulation keeps steering the clouds inside the city.
 
 No technique has been timed on a real phone or graphics card.
 
@@ -22,7 +22,8 @@ No technique has been timed on a real phone or graphics card.
 |---|---|---|---|
 | Classic march with random offsets | live | textured from below / grain, redraws all the time | [classic](fog/classic.md) |
 | Column march (exact water per column, round puffs) | beta | no grain, soft tops / flat from below, choppy | [column march](fog/column.md) |
-| Beta's clouds with clear air near the street, no holes, motion on every frame and patches underneath | playground | real sky from the street, clouds glide, an overcast has a shape / more work on phones | [improved beta](fog/column-next.md) |
+| Beta's clouds with haze from the weather near the street, no holes, motion on every frame and patches underneath | playground, George: "a lot better" | real sky from the street, clouds glide, an overcast has a shape / more work on phones in dry air | [improved beta](fog/column-next.md) |
+| High clouds as a thin veil with streaks | tried, off: George prefers the old sheet | coast shows through / streaks are made up | [improved beta](fog/column-next.md) |
 | Film clouds (3D bulges, sun samples, reprojection) | playground, George prefers beta's | most detail / heaviest | [film clouds](fog/film.md) |
 | Pre-lit cloud block | being written, not drawing yet | expected cheap enough for every frame (judgment) | |
 | Painted sky dome | not tried | expected cheapest from the street, wrong when flying through (judgment) | |
@@ -42,5 +43,6 @@ No technique has been timed on a real phone or graphics card.
 
 ## Open questions
 - Which drawing technique? Needs George's look in the playground and frame rates from his phone and computer.
-- Clear air near the street instead of the fixed haze: found and in the playground, together with smooth motion ([improved beta](fog/column-next.md)); George has not seen it yet.
+- Near the street: George likes the haze that follows humidity and rain (2026-12-24, [improved beta](fog/column-next.md)). How far one sees is worked out, not measured: the page gets no visibility; the weather build already downloads the forecast's.
+- High clouds of forecast hours have one amount for the whole region. More forecast points would let them vary ([improved beta](fog/column-next.md)).
 - How good the forecast hours are against what the sky then did: never measured.

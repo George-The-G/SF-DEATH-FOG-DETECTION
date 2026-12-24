@@ -4,11 +4,11 @@ name: Beta clouds, improved
 where: Only in the playground
 date: 2026-12-23
 status: waiting
-how: Beta's clouds with four changes. Near the street the air is as clear as measured and the clouds stay overhead, where the site now ends the view in gray haze and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter.
-good: From the street you see the real sky and the hills. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
-bad: Where the patches underneath are is made up, only the amount of cloud is measured. While the camera moves, roofs have a thin bright edge against the clouds. From the street a phone has more to draw than behind the haze.
-score: At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now. All in a software renderer; a real phone is not measured.
-looks: None recorded.
+how: Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. The high clouds are beta's sheet; a thin veil in its place is a setting, off.
+good: From the street you see the real sky and, on a dry day, the hills. At night far buildings sink into the dark. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
+bad: Where the patches underneath are is made up, only the amount of cloud is measured or forecast. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
+score: At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now in dry air; in damp air the city takes no longer than now. All in a software renderer; a real phone is not measured.
+looks: George, 2026-12-24: "look a lot better", but at night he liked how far buildings darken with the old haze, and he saw the speed dip a bit. The haze that follows the weather is the answer to that, and he likes it (2:11 AM). He did not like the veil for the high clouds: the old sheet was better.
 decision: Waiting for George.
 ---
 
@@ -23,6 +23,32 @@ decision: Waiting for George.
 **Method.** `near: 'clear'` in the technique's entry: the fog of the street only draws fog that is there, one sees as far as the clouds are seen (about 45 km), nothing stands in for the clouds, and buildings beyond 2.6 km are drawn from the street too. Plus the setting `close` (holes, creases, brown afternoons) that beta has off.
 
 **Measured** (software renderer, 900 x 560). Overcast afternoon at 30 and 150 ft: the haze is gone, the hills and the overcast show. Thick ground fog at 100 ft, 8 PM and 4 AM of the recorded night: no difference to be seen, since the fog itself is drawn as before. Phone and graphics card: not measured.
+
+**Haze from the weather** (`near: 'weather'`, third choice of "Near the street"; `sightKm` and `airHaze` in `site/v3/city/weather.js`, `setAir` in `site/v3/fog2.js`). George's wish of 2026-12-24: keep the dark distance of the old haze at night, as a condition of the weather. How far one sees comes from what the page already gets for every hour: relative humidity out of temperature and dew point (particles swell as air gets damp) and the rain. 1 / (85 km x (1 - RH)^0.55) + 0.077 x rain^0.63 gives about 60 km at 50 %, 25 km at 90 % and 5 km in saturated air. A measured or forecast visibility would win if the page had one. One haze lies over land, sky and clouds, so none of them stands out in front of the other.
+- By day it has the pale color of the sky at the horizon.
+- At night it is dark, and warmer and brighter under low cloud, which sends the city's light back. It is also thicker than the visibility says, since unlit walls vanish sooner than lit haze would take them. That factor (2.5 times, plus a fixed part) was picked by eye.
+- It fills the gap between clear air and real ground fog, which is still drawn by the fog itself.
+- Looked at from the roofs at 8 hours of 2026-12-24 to 26: rain at night, dry night, sunset, overcast noon, damp morning. Tried and dropped: a blue night haze (glowed), one for the land only (a bright blue strip stayed between the city and the clouds).
+- Beta, live and the view from above: the same pictures as before.
+
+**How far buildings are drawn** follows the haze: on a phone nothing is drawn of which less than a tenth would show, on a computer less than a twenty-fifth. Phone page of 390 x 844, looking over the city from 25 m, city only, software renderer:
+
+| | haze, 1 to 2 km | clear air | haze from the weather |
+|---|---|---|---|
+| Rain at night | 130 ms, 782,000 triangles | 237 ms, 1,233,000 | 109 ms, 699,000 (to 1.1 km) |
+| Damp night | 130 ms, 782,000 | 233 ms, 1,233,000 | 126 ms, 776,000 (to 2.4 km) |
+| Dry night | 106 ms, 754,000 | 237 ms, 1,231,000 | 194 ms, 1,081,000 (to 5 km) |
+| Dry day | 129 ms, 782,000 | 237 ms, 1,233,000 | 238 ms, 1,233,000 (all) |
+
+So damp and rainy hours cost no more than now, dry nights save a little and dry days nothing.
+
+**High clouds as a veil: tried, not wanted** (`veil` in `site/v3/skydeck.js`, setting "High clouds as a thin veil", off). George prefers the old sheet (2026-12-24, 2:11 AM Pacific), so it is drawn as before, and so are the streets that shine through it. How it came about and what the veil did, for whoever takes this up again: George, 2026-12-24, asked with a picture of a clear evening seen from far above: "What is going on with the very top sheet of clouds being rendered? [...] is it physically representative of the world?" The height (about 9 km) and the amount come from the satellite or the forecast; for forecast hours that is one number for the whole region. What the veil changed:
+- The forecast's opacity went through a second conversion and then counted for the slant of the view, so 34 % became 42 to 55 %. The veil turns it into a thickness once, and the streaks keep the average opacity (counted over 4000 km, for 5 to 80 %).
+- Its grain was a few round scales, nearly the same in all directions, on a map of 540 m per pixel. Ice falls slowly out of high clouds and the wind draws it out: patches of tens of km, bands and fibres down to some 200 m, all long along the high wind and slowly bent, looked up where they are drawn.
+- By day it is whiter than the sky, at night a little darker than before.
+- The streets showed through at full strength while the land beside them was hidden. The effect that lets street lights burn through thin fog at night (`GLOW_THROUGH_FOG`) also worked through the high sheet; with the veil it fades out between 4 and 8 km above the ground.
+
+First try: too much weight on large patches, then too much on the bands (from above it looked brushed). Below 3 to 5 km the sheet stays as it was, since that is a deck of drops, not ice. Speed at 900 x 560: no difference beyond the scatter (223 to 296 ms with and without). Still open: one forecast value for the whole region. A grid of 7 x 7 forecast points would be one more request per build (about 240 KB, estimated).
 
 **Smooth motion** (`site/v3/clouds/steady.js`). Beta draws its clouds anew once they have moved about a pixel, so they stand still and then jump. Here each frame traces one pixel of every 3 x 3 (or 2 x 2) at its exact place, in turn, and the picture so far is carried along. Standing still it converges to the same picture as the full march in 9 frames; four rounds with shifted samples then take out fine lines. Tried on the way:
 - Spreading the few new samples over their neighbors, as the film clouds do: blurred. The exact places keep it sharp, also in flight.
@@ -45,6 +71,6 @@ Average change of the picture from one frame to the next with the clock running 
 
 Behind the haze beta draws no clouds at all from the street. With them the sums are 146 against 236 ms and 161 against 325 ms. If a real phone is too slow: buildings beyond 2.6 km from the street are the largest part of the difference.
 
-**Reaction and decision.** None from George recorded yet.
+**Reaction and decision.** George, 2026-12-24 (12:26 AM Pacific), after comparing in the playground: "The new clouds look a lot better, but at night I sort of liked the darkening of further away buildings." He also asked whether the world lacks a surface haze as a conditional setting, and noticed that "performance dipped a bit". No final pick yet. After trying the haze and the veil (2:11 AM): "I don't like the new cloud sheet changes. The old one was better but I do like the haze change." So the haze from the weather stays, and the veil is off.
 
-**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`.
+**Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`, `clouds/haze-three-choices.jpg`, `clouds/high-veil-before-after.jpg`.
