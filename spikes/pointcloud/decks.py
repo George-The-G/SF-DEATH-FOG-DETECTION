@@ -62,6 +62,17 @@ def heights(p, pts, tree):
     return None if ok.sum() < 2 else np.interp(np.arange(len(p)), np.where(ok)[0], z[ok])
 
 
+def refine(p, z, pts, tree):
+    """The levels of network.py are steps of half a metre: the real height and tilt at every station, from the points close to its level. -> z, tilt"""
+    z, tilt = z.copy(), np.zeros(len(z)); d, nor = normals(p)
+    for i, q in enumerate(tree.query_ball_point(p, 5.)):
+        q = np.array(q, int); q = q[np.abs(pts[q, 2] - z[i]) < 1.2]; o = (pts[q, :2] - p[i]) @ nor[i] if len(q) else q
+        if len(q) < 20 or np.ptp(o) < 3: continue
+        A = np.polyfit(o, pts[q, 2], 1); m = np.abs(pts[q, 2] - np.polyval(A, o)) < .3
+        if m.sum() > 15 and np.ptp(o[m]) > 3: A = np.polyfit(o[m], pts[q[m], 2], 1); z[i], tilt[i] = A[1], np.clip(A[0], -.12, .12)
+    return z, tilt
+
+
 def ribbons(pts, box, level=None):
     """level: {id: heights} for the freeways, which network.py finds for the whole city. -> list of {id, kind, p: stations, z, tilt, l, r}: the deck runs from l to r metres left of the line, z + tilt * offset high."""
     tree = cKDTree(pts[:, :2]); W = []
@@ -69,12 +80,14 @@ def ribbons(pts, box, level=None):
         p = w["p"]; q = (p[:, 0] > box[0] - 5) & (p[:, 0] < box[2] + 5) & (p[:, 1] > box[1] - 5) & (p[:, 1] < box[3] + 5)
         if q.sum() < 2: continue
         a, b = np.where(q)[0][[0, -1]]; p = p[a:b + 1]; free = level is not None and w["id"] in level; z = level[w["id"]][a:b + 1].copy() if free else heights(p, pts, tree)
-        if z is not None: W.append({**w, "p": p, "z": z, "from": a, "free": free})
+        lean = np.zeros(len(p))
+        if free: z, lean = refine(p, z, pts, tree)
+        if z is not None: W.append({**w, "p": p, "z": z, "lean": lean, "from": a, "free": free})
     # every deck point goes to the closest line whose height fits; so two carriageways on one deck share it at the middle
     best, who, sta, off = np.full(len(pts), 1e9), np.full(len(pts), -1), np.zeros(len(pts), int), np.zeros(len(pts))
     for n, w in enumerate(W):
         d, nor = normals(w["p"]); k = np.unique(np.concatenate([np.asarray(q, int) for q in tree.query_ball_point(w["p"], REACH)])); dist, i = cKDTree(w["p"]).query(pts[k, :2]); rel = pts[k, :2] - w["p"][i]; al, si = (rel * d[i]).sum(1), (rel * nor[i]).sum(1)
-        fit = (np.abs(al) <= STEP) & (np.abs(pts[k, 2] - w["z"][i]) < .4 + .08 * np.abs(si)) & (np.abs(si) < best[k]); k, i, si = k[fit], i[fit], si[fit]; best[k], who[k], sta[k], off[k] = np.abs(si), n, i, si
+        fit = (np.abs(al) <= STEP) & (np.abs(pts[k, 2] - w["z"][i] - w["lean"][i] * si) < .4 + (.04 if w["free"] else .08) * np.abs(si)) & (np.abs(si) < best[k]); k, i, si = k[fit], i[fit], si[fit]; best[k], who[k], sta[k], off[k] = np.abs(si), n, i, si
     out = []
     for n, w in enumerate(W):
         m = who == n; w.update(l=np.full(len(w["p"]), np.nan), r=np.full(len(w["p"]), np.nan), tilt=np.zeros(len(w["p"])))

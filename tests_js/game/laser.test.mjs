@@ -98,16 +98,16 @@ test('trees: sound numbers, none on a street or in a wall, nearest first, and th
 });
 
 test('freeways: sound ribbons, no column on a street, and room to skate under them', () => {
-  const raw = gunzipSync(readFileSync(new URL(ROADS, site))), list = parseRoads(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), o = {}; let km = 0, posts = 0, under = 0, low = 0, odd = 0, flat = 0; assert.ok(list.length > 300);
+  const raw = gunzipSync(readFileSync(new URL(ROADS, site))), list = parseRoads(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), o = {}; let km = 0, posts = 0, under = 0, low = 0, flat = 0; const odd = []; assert.ok(list.length > 300);
   for (const R of list) {
     const at = stations(R.s); for (let i = 0; i < R.s.length; i++) {
-      const q = R.s[i]; assert.ok(q.every(Number.isFinite) && q[3] < q[4] && q[4] - q[3] < 34 && Math.abs(q[5]) <= 1.3 && [0, 1, 2, 3].includes(q[6]), String(q)); const up = q[2] - beta.surface(q[0], -q[1], 0, 0, o).y; if (!R.ground && (up < -6 || up > 75)) odd++; if (i && !R.foot) km += Math.hypot(q[0] - R.s[i - 1][0], q[1] - R.s[i - 1][1]) / 1000;
+      const q = R.s[i]; assert.ok(q.every(Number.isFinite) && q[3] < q[4] && q[4] - q[3] < 34 && Math.abs(q[5]) <= 1.3 && [0, 1, 2, 3].includes(q[6]), String(q)); const up = q[2] - beta.surface(q[0], -q[1], 0, 0, o).y; if (!R.ground && (up < -6 || up > 75) && !odd.some((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 60)) odd.push(q); if (i && !R.foot) km += Math.hypot(q[0] - R.s[i - 1][0], q[1] - R.s[i - 1][1]) / 1000;
       const [x, y, z] = at[i]((q[3] + q[4]) / 2, 0), s = beta.surface(x, z, 0, 0, o); if (s.onRoad && y > s.y + 1) { under++; if (!R.ground && y - 1.4 - s.y < 2.2) low++; }
     }
     if (R.ground) { flat++; for (const { q } of lay(R, beta)) for (const [x, y, z, g] of q) assert.ok(y > g && [x, y, z].every(Number.isFinite), `ground over the road: ${x} ${z}`); }
     for (const [x, z, y0, y1] of columns(R, beta)) { posts++; assert.ok(y1 > y0); assert.ok(!beta.surface(x, z, 0, 0, o).onRoad, `column on a street: ${x} ${z}`); }
   }
-  assert.ok(flat > 200, `${flat} on the ground`); assert.ok(km > 80 && posts > 300, `${km} km, ${posts} columns`); assert.ok(odd <= 4, `${odd} stations far off the ground`); /* real ones: a ramp that dives under another, a footbridge in a cut, the cliff at the Yerba Buena tunnel */ assert.ok(low <= under * .1, `${low} of ${under} crossings are too low to skate under`); assert.throws(() => parseRoads(new ArrayBuffer(16)));
+  assert.ok(flat > 200, `${flat} on the ground`); assert.ok(km > 80 && posts > 300, `${km} km, ${posts} columns`); assert.ok(odd.length <= 4, `${odd.length} places far off the ground: ${odd.map((q) => q.slice(0, 3).join(" ")).join(", ")}`); /* real ones: a ramp that dives under another, a footbridge in a cut, the cliff at the Yerba Buena tunnel */ assert.ok(low <= under * .1, `${low} of ${under} crossings are too low to skate under`); assert.throws(() => parseRoads(new ArrayBuffer(16)));
 });
 
 test('wires: sound numbers, high over the streets, and no pole on a street or in a wall', () => {

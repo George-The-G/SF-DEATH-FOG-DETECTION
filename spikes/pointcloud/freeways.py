@@ -45,7 +45,7 @@ def edges(w, seen):
     """Left and right edge of a bridge: what the laser saw, and over a gap what lies on both sides of it."""
     ok = np.isfinite(seen).all(1); h = half(w); x = np.arange(len(seen))
     if ok.sum() < 2: return np.full(len(x), -h), np.full(len(x), h)
-    return [np.array([np.median(v[max(0, i - 2):i + 3]) for i in x]) for v in (np.interp(x, x[ok], seen[ok, k]) for k in (0, 1))]
+    return [nd.uniform_filter1d(nd.median_filter(np.interp(x, x[ok], seen[ok, k]), 7, mode="nearest"), 3, mode="nearest") for k in (0, 1)]
 
 
 def cut(W, D):
@@ -65,13 +65,13 @@ def meet(W, D):
     """A road that goes on from a bridge starts as wide as the bridge ends."""
     E = np.array([(*w["s"][k, :3], *(w["s"][k, :2] - w["s"][m, :2]), w["s"][k, 3], w["s"][k, 4], k) for w in D for k, m in ((0, 1), (-1, -2))]); tree = cKDTree(E[:, :2])
     for w in W:
-        s = w["s"]; t = np.r_[0, np.cumsum(np.hypot(*np.diff(s[:, :2], axis=0).T))]; old = s[:, 3:5].copy()
+        s = w["s"]; t = np.r_[0, np.cumsum(np.hypot(*np.diff(s[:, :2], axis=0).T))]
         for k, m, far in ((0, 1, t), (-1, -2, t[-1] - t)):
             v = s[m, :2] - s[k, :2]; v /= max(np.hypot(*v), 1e-6); c = [e for e in tree.query_ball_point(s[k, :2], 1.) if abs(E[e, 2] - s[k, 2]) < 1 and E[e, 3:5] @ v > .9 * np.hypot(*E[e, 3:5])]
             if not c: continue
             e = E[c[0]]; l, r = e[5:7]
             if e[7] == k: l, r = -r, -l     # the two were drawn towards each other: left is right
-            f = np.clip(1 - far / min(EASE, max(t[-1], 1)), 0, 1)[:, None]; s[:, 3:5] += (np.array([l, r]) - old[k]) * f
+            f = np.clip(1 - far / min(EASE, max(t[-1], 1)), 0, 1)[:, None]; s[:, 3:5] += (np.array([l, r]) - s[:, 3:5]) * f
 
 
 def inland(w, near):

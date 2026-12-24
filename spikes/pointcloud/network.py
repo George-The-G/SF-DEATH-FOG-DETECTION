@@ -14,13 +14,14 @@ from concurrent.futures import ProcessPoolExecutor
 import numba as nb
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
+from scipy.sparse.csgraph import dijkstra
 from scipy.sparse.linalg import spsolve
 
 from decks import lines, normals
 
 DZ, LOW, BINS, REACH = .5, -6., 400, 4.     # m: height steps, lowest height; their number; how far beside the line to look
-FULL, CLIMB, STEEP, CLEAR, MERGE = 40, 3., .1, 4., 80.  # points that count as certain; price of a height step from station to station; steepest road; m of height between crossing roads; roads that merge share a node within so many m
+FULL, CLIMB, STEEP, CLEAR, MERGE = 40, 3., .1, 4., (80., 300.)  # points that count as certain; price of a height step from station to station; steepest road; m of height between crossing roads; roads that merge meet within so many m of road: those that cross, those side by side
 FREE = ("motorway", "motorway_link")
 
 
@@ -91,18 +92,19 @@ def settle(W, U, J, rounds=40):
 def crossings(W, J):
     """Places where one way runs over another: (upper way, station, lower way, station, whether they run the same way) by the layers of the map. They cross, or run one above the other. Roads that merge
     also come close side by side, but those soon share a node: then they are no crossing."""
-    who = np.repeat(np.arange(len(W)), [len(w["p"]) for w in W]); sta = np.concatenate([np.arange(len(w["p"])) for w in W]); P = np.concatenate([w["p"] for w in W]); D = np.concatenate([normals(w["p"])[0] for w in W]); out = []; at = defaultdict(list)
-    for a, i, b, j in J: at[a].append((b, W[a]["p"][i])); at[b].append((a, W[a]["p"][i]))
-    def merge(a, b, p):
-        """Do the two meet within MERGE m of p, directly or by way of a third?"""
-        u, v = ({c for c, q in at[n] if np.hypot(*(q - p)) < MERGE} | {n} for n in (a, b)); return bool(u & v)
+    n = [len(w["p"]) for w in W]; who = np.repeat(np.arange(len(W)), n); off = np.r_[0, np.cumsum(n)]; P = np.concatenate([w["p"] for w in W]); sta = np.arange(len(P)) - off[who]; D = np.concatenate([normals(w["p"])[0] for w in W]); out = []
+    k = np.where(who[1:] == who[:-1])[0]; a, b = np.array([(off[a] + i, off[b] + j) for a, i, b, j in J]).T; net = csr_matrix((np.r_[np.hypot(*(P[k + 1] - P[k]).T), np.full(len(a), .1)], (np.r_[k, a], np.r_[k + 1, b])), (len(P), len(P))); seen = {}
+    def around(x):
+        if x not in seen: seen[x] = dijkstra(net, False, x, limit=MERGE[1])
+        return seen[x]
+    def merge(x, y, along): return bool((np.maximum(around(x), around(y)) < MERGE[int(along)]).any())     # is there a place that both reach on the road?
     wide = np.array([(w["lanes"] or (3 if w["kind"] == "motorway" else 1)) * 1.8 for w in W])
     for x, y in cKDTree(P).query_pairs(9., output_type="ndarray"):
         a, b = who[x], who[y]; la, lb = W[a]["layer"], W[b]["layer"]
         if a == b or la == lb: continue
         along = abs(D[x] @ D[y]) > .97; v = P[y] - P[x]
         if along and abs(v @ D[x]) > 2.6: continue     # only the station right beside
-        if np.hypot(*v) > (.6 * (wide[a] + wide[b]) if along else 3.6) or merge(a, b, P[x]): continue     # side by side they would lie further apart than that
+        if np.hypot(*v) > (.6 * (wide[a] + wide[b]) if along else 3.6) or merge(x, y, along): continue     # side by side they would lie further apart than that
         out.append((a, sta[x], b, sta[y], along) if la > lb else (b, sta[y], a, sta[x], along))
     return out
 
