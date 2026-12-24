@@ -1,105 +1,102 @@
-"""Spike: freeways and ramps where they run on the ground, as ribbons like those of decks.py. The laser gives height and tilt. On the ground nothing marks where the road ends
-to the side, so its width comes from the lanes of the street map, cut halfway to the next road.
-
-python spikes/pointcloud/freeways.py [workers]      -> freeways.json, same form as decks.json (decks.py first)
+"""Spike: freeways and ramps as ribbons, bridges and ground in one piece. network.py says at which level each one runs; the laser points at that level give height and tilt,
+and smooth() bridges what an upper deck hides. A bridge has the edges the laser saw (decks.py); on the ground nothing marks where the road ends to the side, so there its
+width comes from the lanes of the street map, cut halfway to the next road. Part of `python spikes/pointcloud/decks.py all`.
 """
-import json
-import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
-from common import RAW
-from decks import lines, normals, thin
+from decks import normals, thin
+from network import links, smooth, ways
 
 LANE, SIDE, FLOOR = 3.6, {"motorway": 2.4, "motorway_link": 1.2}, 3.     # m: a lane, the shoulder on each side, how close in height two roads must be to share their edge
-OUT = RAW.parent / "spikes" / "pointcloud"
+NEXT, EASE = 4., 40.     # m along the road that count for a station; over which the width of a road on the ground goes over into that of a bridge
 
 
 def half(w): return max(1, w["lanes"] or (3 if w["kind"] == "motorway" else 1)) * LANE / 2 + SIDE[w["kind"]]
 
 
-def surface(c, h, pts, tree):
-    """Height and tilt of the road at the stations c, h metres to each side, or None."""
-    d, nor = normals(c); z, tilt = np.full(len(c), np.nan), np.zeros(len(c))
-    for i, near in enumerate(tree.query_ball_point(c, np.hypot(h, STEP_))):
-        if len(near) < 12: continue
-        rel = pts[near, :2] - c[i]; o, a = rel @ nor[i], rel @ d[i]; m = (np.abs(o) < h) & (np.abs(a) < STEP_); o, v = o[m], pts[near, 2][m]
-        if len(o) < 12 or np.ptp(o) < 2: continue
-        m = np.abs(v - np.median(v)) < .4 + .12 * np.abs(o)
-        for _ in range(2):
-            if m.sum() < 8: break
-            A = np.polyfit(o[m], v[m], 1); m = np.abs(v - np.polyval(A, o)) < .25
-        if m.sum() >= 8: z[i], tilt[i] = A[1], np.clip(A[0], -.12, .12)
-    ok = np.isfinite(z)
-    if ok.sum() < 2: return None
-    x = np.arange(len(c)); z = np.interp(x, x[ok], z[ok]); tilt = np.interp(x, x[ok], tilt[ok])
-    if len(c) > 4: z, tilt = (np.array([np.median(v[max(0, i - 1):i + 2]) for i in x]) for v in (z, tilt))
-    return z, tilt
-
-
-def square(q):
-    """One square -> its ribbons on the ground, the edges not yet cut."""
+def square(job):
+    """One square and the levels -> for its stations: way, station, height, tilt, points on a deck there, points on the ground there, whether there are any points at all."""
     from city import points
     from download import SQ
-    box = np.array([q[0], q[1], q[0] + 1, q[1] + 1.]) * SQ; xyz, att = points(box + [-20, -20, 20, 20]); pts = [xyz[att[:, 0] == k].astype("f8") for k in (2, 17)]; out = []
-    if len(pts[0]) < 50: return []
-    tree = [cKDTree(p[:, :2]) if len(p) else None for p in pts]
-    for w in lines(True):
-        p = w["p"]; k = np.where(((p > box[:2] - 5) & (p < box[2:] + 5)).all(1))[0]
-        for run in np.split(k, np.where(np.diff(k) > 1)[0] + 1):     # a way may leave the square and come back
-            if len(run) < 2: continue
-            c = p[run]; h = half(w); got = surface(c, h, pts[0], tree[0]); air = surface(c, h, pts[1], tree[1]) if tree[1] else None     # air: the same road, should it turn out to be on a bridge the map does not know
-            if got is None: continue
-            out.append({**{k: w[k] for k in ("id", "kind", "lanes", "both")}, "ground": 1, "s": np.column_stack([c, got[0], np.full(len(c), -h), np.full(len(c), h), got[1] * 10, np.zeros(len(c))]), "air": air})
+    q, Z = job; lo = np.array(q) * SQ; W = ways(); out = []; xyz, att = points(np.r_[lo - 20, lo + SQ + 20.]); m = (att[:, 0] == 2) | (att[:, 0] == 17); pts, deck = xyz[m].astype("f8"), att[m, 0] == 17
+    if len(pts) < 50: return out
+    tree = cKDTree(pts[:, :2])
+    for n, w in enumerate(W):
+        own = np.where(((w["p"] >= lo) & (w["p"] < lo + SQ)).all(1))[0]
+        if not len(own): continue
+        d, nor = normals(w["p"]); h = half(w); z = Z[w["id"]]
+        for i in own:
+            k = np.array(tree.query_ball_point(w["p"][i], np.hypot(h, NEXT)), int); any_ = float(len(k) > 0); rel = pts[k, :2] - w["p"][i]; o, a = rel @ nor[i], rel @ d[i]; m = (np.abs(o) < h) & (np.abs(a) < NEXT) & (np.abs(pts[k, 2] - z[i]) < .8 + .1 * np.abs(o)); k, o = k[m], o[m]; v = pts[k, 2]; got = np.nan, np.nan
+            if len(o) >= 12 and np.ptp(o) > 2:
+                m = np.abs(v - np.median(v)) < .4 + .12 * np.abs(o)
+                for _ in range(2):
+                    if m.sum() < 8: break
+                    A = np.polyfit(o[m], v[m], 1); m = np.abs(v - np.polyval(A, o)) < .25
+                if m.sum() >= 8: got = A[1], np.clip(A[0], -.12, .12)
+            out.append((n, i, *got, int(deck[k].sum()), int((~deck[k]).sum()), any_))
     return out
 
 
-STEP_, EASE = 4., 30.
-
-
-def join(W, D):
-    """Near the end of a bridge the laser sees the slope under the road, not the road. So a road that goes on from a bridge eases into its height and tilt over EASE metres."""
-    E, H = [], []     # ends of the bridges, and which way they point out
-    for w in D:
-        if not w["kind"].startswith("motorway"): continue
-        s = np.array(w["s"])
-        for k, m in ((0, 1), (-1, -2)): v = s[k, :2] - s[m, :2]; E.append(s[k]); H.append(v / max(np.hypot(*v), 1e-6))
-    E, H = np.array(E), np.array(H); tree = cKDTree(E[:, :2]); n = 0
-    for w in W:
-        s = w["s"]; t = np.r_[0, np.cumsum(np.hypot(*np.diff(s[:, :2], axis=0).T))]
-        for k, m, far in ((0, 1, t), (-1, -2, t[-1] - t)):
-            v = s[m, :2] - s[k, :2]; v /= max(np.hypot(*v), 1e-6); c = [e for e in tree.query_ball_point(s[k, :2], 6.) if H[e] @ v > .9 and abs(E[e, 2] - s[k, 2]) < 4]
-            up = [e for e in tree.query_ball_point(s[k, :2], 6.) if abs(H[e] @ v) > .8 and w["air"] is not None and abs(E[e, 2] - w["air"][0][k]) < 1.5 and E[e, 2] - s[k, 2] > 4]
-            if up and not c: s[:, 2], s[:, 5], s[:, 6] = w["air"][0], w["air"][1] * 10, 3; w["ground"] = 0; n += 1; continue
-            if not c: continue
-            e = E[min(c, key=lambda e: np.hypot(*(E[e, :2] - s[k, :2])))]; f = np.clip(1 - far / min(EASE, max(t[-1], 1)), 0, 1); s[:, 2] += (e[2] - s[k, 2]) * f; s[:, 5] = np.clip(s[:, 5] + (e[5] - s[k, 5]) * f, -1.2, 1.2); n += 1
-    return n
+def edges(w, seen):
+    """Left and right edge of a bridge: what the laser saw, and over a gap what lies on both sides of it."""
+    ok = np.isfinite(seen).all(1); h = half(w); x = np.arange(len(seen))
+    if ok.sum() < 2: return np.full(len(x), -h), np.full(len(x), h)
+    return [np.array([np.median(v[max(0, i - 2):i + 3]) for i in x]) for v in (np.interp(x, x[ok], seen[ok, k]) for k in (0, 1))]
 
 
 def cut(W, D):
     """Where two roads run side by side at one height, each ends halfway to the other. D: the bridges, which keep their measured edges."""
-    line = [w["s"] for w in W] + [np.array(w["s"]) for w in D if w["kind"].startswith("motorway")]
-    far = []     # the bridges keep only the stations that matter: put the others back
-    for s in line: t = np.r_[0, np.cumsum(np.hypot(*np.diff(s[:, :2], axis=0).T))]; at = np.linspace(0, t[-1], max(2, int(t[-1] / 2) + 1)); far.append(np.column_stack([np.interp(at, t, s[:, k]) for k in range(3)]))
-    who = np.repeat(np.arange(len(far)), [len(f) for f in far]); P = np.concatenate(far); tree = cKDTree(P[:, :2])
+    line = [w["s"] for w in W] + [w["s"] for w in D]; who = np.repeat(np.arange(len(line)), [len(s) for s in line]); P = np.concatenate([s[:, :3] for s in line]); tree = cKDTree(P[:, :2])
     for n, w in enumerate(W):
         s = w["s"]; d, nor = normals(s[:, :2])
         for i, near in enumerate(tree.query_ball_point(s[:, :2], 2 * s[:, 4].max())):
             near = np.array([k for k in near if who[k] != n and abs(P[k, 2] - s[i, 2]) < FLOOR], int)
             if not len(near): continue
-            rel = P[near, :2] - s[i, :2]; o = rel[np.abs(rel @ d[i]) < 1.5] @ nor[i]
+            rel = P[near, :2] - s[i, :2]; o = rel[np.abs(rel @ d[i]) < 3.] @ nor[i]
             if (o > .3).any(): s[i, 4] = min(s[i, 4], o[o > .3].min() / 2 + .05)
             if (o < -.3).any(): s[i, 3] = max(s[i, 3], o[o < -.3].max() / 2 - .05)
-        w["s"] = np.round(s[thin(s)], 1).tolist(); w.pop("air")
 
 
-if __name__ == "__main__":
-    from download import SQ
-    every = sorted({(int(a), int(b)) for w in lines(True) for a, b in np.floor(w["p"] / SQ)}); have = {tuple(map(int, f.stem.split("_"))) for f in (OUT / "city" / "city3").glob("*_*.json")}; every = [q for q in every if q in have]
-    with ProcessPoolExecutor(int(sys.argv[1]) if len(sys.argv) > 1 else 6) as ex: W = [w for r in ex.map(square, every) for w in r]
-    D = json.loads((OUT / "decks.json").read_text()); n = join(W, D); cut(W, D); (OUT / "freeways.json").write_text(json.dumps(W, separators=(",", ":")))
-    km = sum(np.hypot(*np.diff(np.array(w["s"])[:, :2], axis=0).T).sum() for w in W) / 1000
-    ends = np.array([w["s"][k][:3] for w in D if w["kind"].startswith("motorway") for k in (0, -1)]); mine = np.array([w["s"][k][:3] for w in W for k in (0, -1)]); d, i = cKDTree(mine[:, :2]).query(ends[:, :2]); m = d < 6; gap = np.abs(mine[i[m], 2] - ends[m, 2])
-    print(len(every), "squares,", len(W), f"ribbons, {km:.1f} km, {sum(len(w['s']) for w in W)} stations; where they meet a bridge ({m.sum()} ends, {n} eased in): step in height median {np.median(gap):.2f} m, 90% {np.percentile(gap, 90):.2f} m")
+def meet(W, D):
+    """A road that goes on from a bridge starts as wide as the bridge ends."""
+    E = np.array([(*w["s"][k, :3], *(w["s"][k, :2] - w["s"][m, :2]), w["s"][k, 3], w["s"][k, 4], k) for w in D for k, m in ((0, 1), (-1, -2))]); tree = cKDTree(E[:, :2])
+    for w in W:
+        s = w["s"]; t = np.r_[0, np.cumsum(np.hypot(*np.diff(s[:, :2], axis=0).T))]; old = s[:, 3:5].copy()
+        for k, m, far in ((0, 1, t), (-1, -2, t[-1] - t)):
+            v = s[m, :2] - s[k, :2]; v /= max(np.hypot(*v), 1e-6); c = [e for e in tree.query_ball_point(s[k, :2], 1.) if abs(E[e, 2] - s[k, 2]) < 1 and E[e, 3:5] @ v > .9 * np.hypot(*E[e, 3:5])]
+            if not c: continue
+            e = E[c[0]]; l, r = e[5:7]
+            if e[7] == k: l, r = -r, -l     # the two were drawn towards each other: left is right
+            f = np.clip(1 - far / min(EASE, max(t[-1], 1)), 0, 1)[:, None]; s[:, 3:5] += (np.array([l, r]) - old[k]) * f
+
+
+def inland(w, near):
+    """The stretches of a ribbon that lie in the laser data: a gap of more than 100 m without a single point is outside it."""
+    tree, some = near[w["id"]]; ok = some[tree.query(w["s"][:, :2])[1]]; lab, n = nd.label(~ok); out = ~ok & (np.bincount(lab)[lab] > 20); k = np.where(~out)[0]
+    return [r for r in np.split(k, np.where(np.diff(k) > 1)[0] + 1) if len(r) > 1]
+
+
+def build(Z, seen, squares, workers=6, tell=print):
+    """Z: network.levels(), seen: {(way, station): left and right edge of the deck} -> ribbons on bridges, ribbons on the ground; stations every 5 m, column 6 of the ground left 0."""
+    W = ways(); M = [np.full((len(w["p"]), 5), np.nan) for w in W]
+    with ProcessPoolExecutor(workers) as ex:
+        for r in ex.map(square, [(q, Z) for q in squares], chunksize=2):
+            for n, i, *v in r: M[n][i] = v
+    z = smooth(W, [m[:, 0] for m in M], guess=[Z[w["id"]] for w in W]); tilt = smooth(W, [m[:, 1] * 10 for m in M], odd=True); D, G = [], []; hid = sum(int((~np.isfinite(m[:, 0]) & (m[:, 4] > 0)).sum()) for m in M); split = 0
+    for n, w in enumerate(W):
+        p, m = w["p"], M[n]; h = half(w); head = {k: w[k] for k in ("id", "kind", "lanes", "both")}
+        if not w["ground"]:
+            l, r = edges(w, np.array([seen.get((n, i), (np.nan, np.nan)) for i in range(len(p))])); D.append({**head, "s": np.column_stack([p, z[n], l, r, np.clip(tilt[n], -1.2, 1.2)])}); continue
+        s = np.column_stack([p, z[n], np.full(len(p), -h), np.full(len(p), h), np.clip(tilt[n], -1.2, 1.2), np.zeros(len(p))])
+        air = nd.median_filter((np.nan_to_num(m[:, 2]) > np.nan_to_num(m[:, 3])).astype(int), 5, mode="nearest")     # a bridge the map does not know
+        for run in np.split(np.arange(len(p)), np.where(np.diff(air))[0] + 1):
+            on = int(air[run[0]]); run = np.arange(max(0, run[0] - 1), run[-1] + 1)
+            if len(run) > 1: (D if on else G).append({**head, "s": s[run, :7 - on].copy(), **({} if on else {"ground": 1})}); split += on
+    near = {w["id"]: (cKDTree(w["p"]), np.nan_to_num(m[:, 4]) > 0) for w, m in zip(W, M)}; D, G = ([{**w, "s": w["s"][run]} for w in part for run in inland(w, near)] for part in (D, G)); cut(G, D); meet(G, D); tell(f"freeways: {sum(map(len, M))} stations, {hid} of them hidden from the laser and bridged; {split} stretches on bridges the map does not know"); return D, G
+
+
+def done(G): return [{**w, "s": np.round(w["s"][thin(w["s"])], 1).tolist()} for w in G]
