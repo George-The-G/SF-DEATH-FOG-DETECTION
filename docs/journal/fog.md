@@ -11,7 +11,7 @@ The picture has two parts: the **field** (where the cloud water is) and the **dr
 |---|---|---|
 | Live | One sky (since 2026-12-23), with the older street wind for wetness | classic march ("Old clouds") |
 | Beta | One sky | column march ("Beta clouds") |
-| Playground only (PR 165, not merged) | same data | film clouds; `close` fixes for the column march |
+| Playground only | same data | film clouds; `close` fixes for the column march |
 
 **George has not picked a drawing technique yet.** Beta's clouds stay as they are until he does. His last word on them (2026-12-23 evening): better from above, detail lost from streets and low angles, where the old technique was notably better; motion choppy. His goal: indistinguishable from the view out of the window, no repeating pattern, light on phones, good-looking on stronger machines. The wind simulation keeps steering the clouds inside the city.
 
