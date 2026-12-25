@@ -2,6 +2,7 @@
    Drawn: a thin arc where the deck begins, a ring under the thumb, and a ball that is the skater's real weight. The ball is read from the
    simulation, not from the thumb, so it lags behind, swings past and settles exactly as the skater does. */
 import { createThumb } from './thumb.js';
+import { TRICKS } from '../sim/tricks.js';
 
 export const LONG = 0.3, REACH_UP = 0.72; // share of the screen for steering on a longboard, and how far up a touch still counts: what steering leaves of it is for tricks. The board decides (setDeck)
 const TAUGHT = 4;                         // pushes until the feet at the sides only come back for a skater who has nearly stopped
@@ -46,12 +47,12 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
     /** Once a drawn frame, with the skater's state. */
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
-      thumb.feel(s.state === 1); thumb.stance = s.stance || 1;
+      thumb.feel(s.state === 1, s.state === 2); thumb.stance = s.stance || 1;
       const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : v.home ? v.home.y : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
       const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * (v.free ? v.free.bak : v.back) : up * (v.free ? v.free.fore : v.rise)), top + 4, H - 16);
       const near = s.state === 0 ? clamp(((s.load || 0) - 0.8) * 5, 0, 1) : 0, shake = near * 2.5 * Math.sin((n++) * 2.2); // the ball trembles as the wheels near what they can hold
       put(ball, x + shake, y); ball.setAttribute('class', v.sliding || s.edging || s.slide > 0.3 || s.slide < -0.3 ? 'ball loose' : near > 0.3 ? 'ball edge' : 'ball');
-      const tucked = v.tucked || s.tuck > 0.5, pose = slides && v.trick ? v.trick[0].toUpperCase() + v.trick.slice(1) : s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : (s.low || 0) > 0.45 ? 'Crouch' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.8 && s.speed > 0.5 ? 'Brake' : '';
+      const tucked = v.tucked || s.tuck > 0.5, pose = slides && v.trick ? v.trick[0].toUpperCase() + v.trick.slice(1) : slides && s.grab ? TRICKS[s.grab].name : s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : (s.low || 0) > 0.45 ? 'Crouch' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.8 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);

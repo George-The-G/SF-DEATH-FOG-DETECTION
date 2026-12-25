@@ -1,6 +1,6 @@
 /* Scripted riders. They see only what a player sees (the body's state and the street ahead) and answer with the same input a player gives:
    { steer, thr, btn }. No DOM and no Node, so the feel lab and the browser playtest run the same riders. */
-export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 };
+export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
