@@ -297,7 +297,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) facing += Math.atan2(Math.sin(wk.h - facing), Math.cos(wk.h - facing)) * ow;
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(K));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);

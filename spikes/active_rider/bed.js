@@ -7,7 +7,7 @@ const ASK = [['did', 'How well did you do it?', 'missed it', 'nailed it'], ['ska
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]); e.append(...kids); return e; };
 
 /** createBed({ root, now, opts, settings, store, build, fresh, screen }): now() is the slider; opts(slide) puts the same board under every attempt; settings() what is set; store() the database or null; fresh() clears trails and camera. */
-export function createBed({ root, now, opts, settings, store, build, fresh, screen }) {
+export function createBed({ root, now, put, course, opts, settings, store, build, fresh, screen }) {
   let slide = null, phase = 'list', rows = [], ticks = [], points = [], t0 = 0, x0 = 0, down = false, quiet = 0, at = 0, rec = null, kept = [], tried = {}, loaded = false;
   const show = (...kids) => { root.replaceChildren(...kids); root.className = phase === 'ready' || phase === 'ride' || phase === 'again' ? 'slim' : ''; root.scrollTop = 0; document.body.classList.toggle('riding', root.className === 'slim'); };
   const button = (text, on, main) => el('button', { textContent: text, onclick: on, className: main ? 'main' : '' });
@@ -22,10 +22,10 @@ export function createBed({ root, now, opts, settings, store, build, fresh, scre
         return el('li', {}, el('button', { onclick: () => ready(s) }, el('b', { textContent: s.name }), el('small', { textContent: s.say }), el('i', { textContent: mine.length ? `${mine.length} ${mine.length === 1 ? 'try' : 'tries'}\nyou ${mean('did')}\nskater ${mean('skater')}\nslide ${mean('slide')}` : 'not tried', style: 'white-space:pre-line' }))); }))); load();
   }
   function ready(s) {
-    slide = s; phase = 'ready'; opts(s); fresh(); rows = []; ticks = []; points = []; down = false; quiet = 0; at = 0; now().place(0, 0, 0, s.mph / MPH);
-    show(el('h2', { textContent: s.name }), el('p', { textContent: s.say }), el('div', { className: 'acts' }, button('Back to the list', list)));
+    slide = s; phase = 'ready'; opts(s); fresh(); rows = []; ticks = []; points = []; down = false; quiet = 0; at = 0; put(s.road ? 4 : 0, s.road ? 0 : s.mph / MPH);
+    show(el('h2', { textContent: s.name }), el('p', { textContent: s.road ? `${s.say} Touch to set off.` : s.say }), el('div', { className: 'acts' }, button('Back to the list', list)));
   }
-  const go = (x) => { rows = []; x0 = x; now().place(x, 0, 0, slide.mph / MPH); };
+  const go = (x) => { rows = []; x0 = x; put(x, slide.mph / MPH); };
 
   function over() {
     const m = measure(slide, rows, ticks, points); rec = { slide: slide.id, made: new Date().toISOString(), v: 1, build, set: settings(), screen: screen(), x0, ticks: JSON.stringify(ticks), points: JSON.stringify(points), measured: m, rate: {}, notes: {} }; tried[slide.id] = (tried[slide.id] || 0) + 1; ask();
@@ -41,18 +41,18 @@ export function createBed({ root, now, opts, settings, store, build, fresh, scre
     }
     show(el('h2', { textContent: `${slide.name}, how was it?` }), blind, ...rate, facts, el('div', { className: 'acts' }, keep, next, button('Watch it again', replay), button('Throw it away', () => ready(slide))), say); ok();
   }
-  function replay() { phase = 'again'; at = 0; fresh(); opts(slide); now().place(x0, 0, 0, slide.mph / MPH); show(el('h2', { textContent: 'The same ride again' }), el('div', { className: 'acts' }, button('Stop', ask))); }
+  function replay() { phase = 'again'; at = 0; fresh(); opts(slide); put(x0, slide.mph / MPH); show(el('h2', { textContent: 'The same ride again' }), el('div', { className: 'acts' }, button('Stop', ask))); }
 
   return {
     get on() { return phase === 'ready' || phase === 'ride' || phase === 'again'; }, get phase() { return phase; },
     open: list, leave() { phase = 'list'; slide = null; },
     /** The thumb, as it comes from the glass. Rolling along, the first touch is the start. */
-    touch(kind, x, y, t) { if (phase === 'ready' && kind === 0) { phase = 'ride'; t0 = t; go(now().s.x); show(el('div', { className: 'acts' }, button('Done', () => over()))); } if (phase !== 'ride') return; if (kind === 0) down = true; if (kind === 2) down = false; points.push([Math.round((t - t0) * 10) / 10, kind, Math.round(x * 10) / 10, Math.round(y * 10) / 10]); },
+    touch(kind, x, y, t) { if (phase === 'ready' && kind === 0) { phase = 'ride'; t0 = t; go(slide.road ? 4 : now().s.x); show(el('div', { className: 'acts' }, button('Done', () => over()))); } if (phase !== 'ride') return; if (kind === 0) down = true; if (kind === 2) down = false; points.push([Math.round((t - t0) * 10) / 10, kind, Math.round(x * 10) / 10, Math.round(y * 10) / 10]); },
     /** One tick; read() is the thumb's input. Gives the input used. */
     tick(t, read) {
-      if (phase === 'ready') { const x = now().s.x; now().place(x + slide.mph / MPH / 60, 0, 0, slide.mph / MPH); return { steer: 0, thr: 0, btn: 0 }; }
+      if (phase === 'ready') { if (slide.road) return { steer: 0, thr: 0, btn: 0 }; put(now().s.x + slide.mph / MPH / 60, slide.mph / MPH); return { steer: 0, thr: 0, btn: 0 }; }
       if (phase === 'again') { const q = ticks[at++]; if (!q) { ask(); return null; } const i = { steer: q[1], thr: q[2], btn: q[3] }; now().step(i, null); return i; }
-      if (phase !== 'ride') return null; const i = read(); now().step(i, null); ticks.push([Math.round((t - t0) * 10) / 10, i.steer, i.thr, i.btn]); rows.push(seen(now().s)); quiet = down ? 0 : quiet + 1; if (finished(rows, quiet)) over(); return i;
+      if (phase !== 'ride') return null; const i = read(); now().step(i, null); ticks.push([Math.round((t - t0) * 10) / 10, i.steer, i.thr, i.btn]); rows.push(seen(now().s, course())); quiet = down ? 0 : quiet + 1; if (finished(rows, quiet, slide)) over(); return i;
     },
   };
 }
