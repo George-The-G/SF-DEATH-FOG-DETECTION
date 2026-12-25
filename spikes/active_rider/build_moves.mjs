@@ -8,7 +8,7 @@ mkdirSync(out, { recursive: true });
 const site = join(here, '../../site/v3'), files = new Set();
 /** A file of the site and everything it imports. */
 function take(f) { if (files.has(f)) return; files.add(f); for (const [, g] of readFileSync(join(site, f), 'utf8').matchAll(/(?:from|import\()\s*'(\.[^']+\.js)'/g)) take(join(dirname(f), g)); }
-const own = ['moves.js', 'course.js', 'town.js'];
+const own = ['moves.js', 'watch.js', 'course.js', 'town.js'];
 for (const f of ['moves.html', ...own]) { const t = readFileSync(join(here, f), 'utf8'); for (const [, g] of t.matchAll(/'\.\.\/\.\.\/site\/v3\/([^']+\.js)'/g)) take(g); writeFileSync(join(out, f === 'moves.html' ? 'index.html' : f), t.replaceAll('../../site/v3/', './')); }
 const roads = JSON.parse(readFileSync(join(game, 'data/roads.json'), 'utf8')), data = ['game/data/roads.bin', 'game/data/roads.json', 'game/data/routes.json', 'game/data/terrain_city.bin', ...Object.values(roads.districts || {}).map((d) => `game/data/${d.terrain}`), 'data/buildings.bin', 'stars.bin'];
 for (const f of [...files, ...data]) { mkdirSync(join(out, dirname(f)), { recursive: true }); cpSync(join(site, f), join(out, f)); }

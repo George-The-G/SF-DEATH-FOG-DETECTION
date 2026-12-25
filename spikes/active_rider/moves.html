@@ -20,6 +20,7 @@ button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 #said b{display:block;font-size:34px;font-weight:600;line-height:1.05}#said span{font-size:17px}
 #mph{position:fixed;left:16px;bottom:calc(30% + 8px);font-size:19px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
 #deck{position:fixed;left:0;right:0;bottom:0;height:30%;border-top:2px solid #ffffffb0;pointer-events:none;display:grid;place-items:center;text-align:center;padding:4px 20px calc(4px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}
+#deck span{grid-area:1/1}#note{align-self:end;font-size:17px}
 #ball{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none;opacity:0}
 @media(prefers-reduced-motion:reduce){#said{transition:none}}
 </style>
@@ -33,7 +34,7 @@ button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 </header>
 <div id="said" aria-live="polite"><b></b><span></span></div>
 <div id="mph"></div>
-<div id="deck"><span id="hint">Above the line: swipe down to push, up for an ollie, up and to a side for a flip, flat for a shove-it. Keep holding and move sideways to turn in the air.<br>Below the line: steer and slide as before.</span></div>
+<div id="deck"><span id="hint">Above the line: swipe down to push, up for an ollie, up and to a side for a flip, flat for a shove-it. Keep holding and move sideways to turn in the air.<br>Below the line: steer and slide as before.</span><span id="note"></span></div>
 <div id="ball"></div>
 <script type="module" src="moves.js"></script>
 </body>

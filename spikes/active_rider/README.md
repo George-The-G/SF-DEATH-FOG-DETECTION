@@ -69,3 +69,7 @@ Moves (`rider.js`): there is no animation behind any of these. The physics says 
 Not done: air grabs, tic-tacs, bumps and take-offs without a pop, walls and cars, a fall caused by the road.
 
 What replacing the old skater on beta touches is in `REPLACE.md`.
+
+## The thumb of an example
+
+Every example shows the thumb that makes it (George, 2026-12-25). `site/v3/game/ui/hand.js` does it for any page: write the example as strokes (`watch.js` has them all for `moves.html`), `createStrokes` plays them through the game's own thumb reader and its `read(ms, flying)` drives the ride, `createHand().draw(strokes.hand, ms)` shows the touch, a trail and the lift. Because the picture is the input, it can't show a thumb that does something else; `tests_js/game/hand.test.mjs` rides every one on four screens, both stances. A move with no thumb gesture says so (`note`) and shows none.

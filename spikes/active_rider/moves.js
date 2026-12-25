@@ -5,29 +5,24 @@ import { createRider, MOVE } from '../../site/v3/game/skater/rider.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
-import { createThumb } from '../../site/v3/game/ui/thumb.js';
+import { newThumb, createStrokes, createHand } from '../../site/v3/game/ui/hand.js';
+import { WATCH } from './watch.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
-const $ = (id) => document.getElementById(id), JUMP = 1, TRICK = 2, SLIDE = 4, PUSH = 16, ramp = (t, from, n, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / n));
+const $ = (id) => document.getElementById(id), JUMP = 1, TRICK = 2, SLIDE = 4, PUSH = 16;
 let grade = 0.04, course, rider, see, stance = 1, view = 0, slow = false, demo = null, demoT = 0;
 const BODY = createPose(), P = { id: 1, color: 0xf2f4f5, body: BODY }, cam = { h: 0, y: 0, fresh: true };
 
-// @sec: moves to watch, as thumbs. t in ticks
-const pushes = (list) => (t) => { for (const [at, hard, n] of list) if (t >= at && t < at + n) return { steer: 0, thr: hard, btn: PUSH }; return { steer: 0, thr: 0, btn: 0 }; };
-const pop = (flip, { low = 90, snap = 110, turn = 0 } = {}) => (t) => ({ steer: flip && t === 52 ? flip[0] : t > 46 && t < 74 ? turn : 0, thr: t < 40 ? ramp(t, 8, 14, 0, low) : t === 41 ? snap : flip && t === 52 ? flip[1] : 0, btn: t === 40 ? JUMP : flip && t === 52 ? TRICK : 0 });
-const DEMOS = {
-  Push: { v: 0, ticks: 330, f: pushes([[25, 25, 3], [100, 50, 14], [185, 79, 30]]) },
-  Ollie: { v: 6.5, ticks: 170, f: pop(null) }, 'Ollie 180': { v: 6.5, ticks: 170, f: pop(null, { turn: 127 }) },
-  Kickflip: { v: 6.5, ticks: 170, f: pop([0, 0]) }, Heelflip: { v: 6.5, ticks: 170, f: pop([-127, 0]) }, 'Shove-it': { v: 6.5, ticks: 170, f: pop([127, 0]) }, '360 flip': { v: 6.5, ticks: 170, f: pop([0, 127]) }, Impossible: { v: 6.5, ticks: 170, f: pop([0, -127]) },
-  Manual: { v: 6, ticks: 230, f: (t) => { if (t > 190) return { steer: 0, thr: t < 215 ? 110 : 0, btn: 0 }; const m = rider.m, on = m.move === MOVE.MANUAL; return { steer: 0, thr: on ? Math.max(-127, Math.min(127, Math.round(-(m.bal * 170 + m.balV * 50)))) : -60, btn: t > 30 && t < 190 ? TRICK : 0 }; } },
-  'Run it out': { v: 5, ticks: 260, f: pop(null), bad: 1 }, 'Knee slide': { v: 10, ticks: 400, f: pop(null), bad: 1 },
-  'Sit down': { v: 11, ticks: 400, f: (t) => ({ steer: ramp(t, 30, 10, 0, 127), thr: -20, btn: t > 34 ? SLIDE : 0 }), bad: 2 },
-};
-for (const k in DEMOS) { const b = document.createElement('button'); b.textContent = k; b.addEventListener('click', () => { demo = DEMOS[k]; demoT = 0; run = -1; $('place').textContent = 'Test road'; $('hill').hidden = false; setCourse(0.02); rider.place(0, 0, 0, demo.v); cam.fresh = true; $('said').style.opacity = 0; }); $('watch').append(b); }
+// @sec: moves to watch: the strokes of a thumb (watch.js), read by the game's own reader and shown as they are made
+const shown = createHand(); let script = null, watched = '';
+/* no thumb move for a manual yet: numbers that keep it balanced */
+const manual = (t) => { if (t > 190) return { steer: 0, thr: t < 215 ? 110 : 0, btn: 0 }; const m = rider.m, on = m.move === MOVE.MANUAL; return { steer: 0, thr: on ? Math.round(Math.max(-127, Math.min(127, -(m.bal * 170 + m.balV * 50)))) : -60, btn: t > 30 && t < 190 ? TRICK : 0 }; };
+function watch(k) { watched = k; demo = WATCH[k]; demoT = 0; run = -1; $('place').textContent = 'Test road'; $('hill').hidden = false; setCourse(0.02); rider.place(0, 0, 0, demo.v); cam.fresh = true; $('said').style.opacity = 0; shown.hide(); script = demo.strokes ? createStrokes(demo.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7, stance }) : null; $('hint').style.opacity = 0; $('note').textContent = demo.note || ''; }
+for (const k in WATCH) { const b = document.createElement('button'); b.textContent = k; b.addEventListener('click', () => watch(k)); $('watch').append(b); }
 
 function setCourse(g) { course = createCourse({ bumps: [], halfW: 14, grade: g }); rider = createRider(course); see = createAhead(); drawn = -1e9; }
 let town = null, run = -1, loading = false; // run: which of the city's runs, -1 the plain test road
-const start = () => { demo = null; if (run >= 0) { course = town.course(); rider = createRider(course); see = createAhead(); town.place(rider, run); } else { setCourse(grade); rider.place(0, 0, 0, 0); } cam.fresh = true; };
+const start = () => { demo = script = null; shown.hide(); $('note').textContent = ''; if (run >= 0) { course = town.course(); rider = createRider(course); see = createAhead(); town.place(rider, run); } else { setCourse(grade); rider.place(0, 0, 0, 0); } cam.fresh = true; };
 const BASE = new URL(document.documentElement.dataset.base, location.href).href;
 $('place').addEventListener('click', async () => {
   if (loading) return; const b = $('place'); try { if (!town) { loading = true; b.textContent = 'Loading streets'; town = await (await import('./town.js')).createTown({ THREE, renderer, base: BASE, onProgress: (f) => { b.textContent = `Loading ${Math.round(f * 100)}%`; } }); size(); } run = run + 1 < town.routes.length ? run + 1 : -1; } catch (e) { console.error(e); run = -1; b.textContent = 'Streets did not load'; loading = false; return; }
@@ -45,7 +40,7 @@ function ground(x) { const g = Math.atan(course.grade * K); road.rotation.z = -g
 const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); thumb.size(w, h, h * 0.7, 1); if (town) town.size(w, h); };
 
 // @sec: input
-const thumb = createThumb({ hook: true, rise: true }), keys = new Set(); Object.assign(thumb, { letGo: true, steady: true, travel: 1 }); let ks = 0;
+const thumb = newThumb(), keys = new Set(); let ks = 0;
 canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); if (demo) start(); thumb.down(e.pointerId, e.clientX, e.clientY, performance.now()); $('hint').style.opacity = 0; e.preventDefault(); });
 canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) thumb.move(e.pointerId, q.clientX, q.clientY, performance.now()); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => thumb.up(e.pointerId, performance.now()));
@@ -56,7 +51,7 @@ function read(t) { // keys: arrows, P push, space held and let go to pop, F with
 }
 $('side').addEventListener('click', () => { view = (view + 1) % 3; $('side').textContent = ['Behind', 'Side', 'Front'][view]; cam.fresh = true; });
 $('slow').addEventListener('click', () => { slow = !slow; $('slow').setAttribute('aria-pressed', slow); });
-$('stance').addEventListener('click', () => { stance = -stance; $('stance').textContent = stance > 0 ? 'Goofy' : 'Regular'; });
+$('stance').addEventListener('click', () => { stance = -stance; $('stance').textContent = stance > 0 ? 'Goofy' : 'Regular'; if (demo) watch(watched); });
 $('hill').addEventListener('click', () => { grade = { 0: 0.04, 0.04: 0.08, 0.08: 0 }[grade]; $('hill').textContent = `Hill ${Math.round(grade * 100)}%`; start(); });
 $('again').addEventListener('click', start);
 
@@ -64,7 +59,7 @@ $('again').addEventListener('click', start);
 let saidT = 0; const says = (o) => { if (o.name === 'Gripped up' || o.name === 'Drift') return; $('said').firstChild.textContent = o.name || 'Fell'; $('said').lastChild.textContent = o.name ? '' : `${o.tried}, ${o.got}`; $('said').style.opacity = 1; saidT = 110; };
 function tick(t) {
   const m = rider.m, s = rider.s; thumb.stance = rider.opt.stance = stance; thumb.feel(m.move === MOVE.AIR || m.move === MOVE.POP); let i = read(t);
-  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 60) start(); return; } i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr);
+  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 60) start(); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP) : manual(demoT++);
     if (demo.bad === 1 && m.move === MOVE.AIR && m.fly === 12) { m.free = true; m.goR = 1; m.wr = 5; } if (demo.bad === 2 && demoT > 75 && m.move === MOVE.RIDE && s.on) { s.risk = m.lost = 99; s.astray = s.dir * 0.3; } }
   rider.step(i, says, run >= 0 ? town.cars(s) : null); P.next = rider.riding && !demo ? see(rider.slider, course, i, 22) : null; if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0; if (run < 0 && s.x > 1500) { s.x -= 1400; cam.fresh = true; }
 }
@@ -75,8 +70,9 @@ function draw(dt) {
   camera.position.set(s.x - c * D, Math.max(cam.y, gy(s.x - c * D) + 0.4), s.z - n * D); camera.lookAt(s.x, gy(s.x) + (tall ? 0.35 : 0.85), s.z); renderer.render(scene, camera);
 }
 function hud() {
+  if (script) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth });
   const s = rider.s, v = thumb.view, b = $('ball'); b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
 }
 let last = performance.now(), acc = 0; function frame(t) { const dt = Math.min(0.05, (t - last) / 1000) * (slow ? 0.25 : 1); last = t; acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(performance.now()); } draw(dt); requestAnimationFrame(frame); }
-addEventListener('resize', size); size(); start(); if (!window.__hold) requestAnimationFrame(frame);
-window.__test = { set course(c) { course = c; }, get town() { return town; }, start, set view(v) { view = v; }, tick, draw, BODY, P, get rider() { return rider; }, watch: (k, v, st = 1) => { demo = DEMOS[k]; demoT = 0; view = v; stance = st; setCourse(0.02); rider.place(0, 0, 0, demo.v); cam.fresh = true; }, says };
+addEventListener('resize', () => { size(); if (demo) watch(watched); }); size(); start(); if (!window.__hold) requestAnimationFrame(frame);
+window.__test = { set course(c) { course = c; }, get town() { return town; }, start, set view(v) { view = v; }, tick, draw, BODY, P, get rider() { return rider; }, watch: (k, v, st = 1) => { view = v; stance = st; watch(k); }, says };

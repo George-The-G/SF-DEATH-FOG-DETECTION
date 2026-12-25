@@ -86,13 +86,13 @@ export function createProgress(storage = null, list = LESSONS) {
   return api;
 }
 
-const REST = 800, SHOWN = 7000, QUIET = 20000, HIT = 700; // ms between two runs of the ball; how long a path not asked for stays, and stays away; how long a hit shows
-/** The path on the screen. where() = place() of thumb_ui.js, or null when one thumb is not in use. */
-export function createLessons({ doc = document, root = doc.body, storage = null, where, list = LESSONS, onLearned = () => {} }) {
+const REST = 800, SHOWN = 7000, QUIET = 20000, HIT = 700, LIFT = 480; // ms between two runs of the ball; how long a path not asked for stays, and stays away; how long a hit shows, and the ring where the thumb lifts
+/** The path on the screen. lift: show where and when the thumb lifts, as hand.js does. where() = place() of thumb_ui.js, or null when one thumb is not in use. */
+export function createLessons({ doc = document, root = doc.body, storage = null, where, list = LESSONS, lift = false, onLearned = () => {} }) {
   const p = createProgress(storage, list), win = doc.defaultView, el = doc.createElement('div'); el.className = 'df-lesson'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<svg><path class="under"/><path class="line"/><path class="under tip"/><path class="line tip"/><circle class="under" r="13"/><circle class="line" r="13"/><circle class="ball" r="9"/></svg><b></b>';
+  el.innerHTML = `<svg><path class="under"/><path class="line"/><path class="under tip"/><path class="line tip"/><circle class="under" r="13"/><circle class="line" r="13"/><circle class="ball" r="9"/>${lift ? '<circle class="up"/>' : ''}</svg><b></b>`;
   root.appendChild(el);
-  const all = (s) => [...el.querySelectorAll(s)], lines = all('path:not(.tip)'), tips = all('.tip'), rings = all('circle:not(.ball)'), ball = el.querySelector('.ball'), name = el.querySelector('b'), still = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const all = (s) => [...el.querySelectorAll(s)], lines = all('path:not(.tip)'), tips = all('.tip'), rings = all('circle:not(.ball):not(.up)'), ball = el.querySelector('.ball'), up = el.querySelector('.up'), name = el.querySelector('b'), still = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let shown = null, key = '', path = null, t0 = 0, from = 0, rest = 0, hit = 0;
   const mark = () => { if (doc.body) doc.body.dataset.dfHints = p.hints ? 'on' : 'off'; };
   const hide = () => { if (shown) { el.classList.remove('on', 'hit'); delete el.dataset.id; shown = null; key = ''; } };
@@ -123,6 +123,7 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
       el.classList.toggle('dim', q.at === 'deck' ? !!deck.held : deck.busy); // a thumb is at it
       const t = still ? 0 : (now - t0) % (path.end + (q.hold || 0) + REST), [x, y] = along(path.pts, t);
       ball.setAttribute('cx', x.toFixed(1)); ball.setAttribute('cy', y.toFixed(1)); ball.style.opacity = t > path.end + (q.hold || 0) + 60 ? 0 : 1; // gone = let go
+      if (up) { const k = still ? -1 : (t - path.end - (q.hold || 0)) / LIFT; up.style.opacity = k > 0 && k < 1 ? 1 - k : 0; if (k > 0 && k < 1) { up.setAttribute('cx', x.toFixed(1)); up.setAttribute('cy', y.toFixed(1)); up.setAttribute('r', (9 + 24 * k).toFixed(1)); } }
     },
     hide,
     destroy() { el.remove(); if (doc.body) delete doc.body.dataset.dfHints; },
