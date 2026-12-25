@@ -36,7 +36,7 @@ export async function createCityView(host, { show = true } = {}) {
   const world = F.createWorld(data), laid = []; await pause();
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
-  if (laser) laid.push(laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
+  if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
   if (laser) laid.push(laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e)));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE, measured: !!laser }); await one.ready; host.invalidate(4);
 
