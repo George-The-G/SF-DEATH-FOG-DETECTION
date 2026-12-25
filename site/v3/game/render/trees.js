@@ -85,24 +85,25 @@ function builder() {
   };
 }
 
+const FOOT = [0, -.04, 0]; // a trunk goes a little into the ground, which may slope
 /// The detailed model of each kind.
 function modelOf(THREE, kind) {
   const m = builder(), ball = (...a) => m.ball(THREE, ...a);
   if (kind === BROAD || kind === PLUM) { // one dense round head on a short trunk
-    m.limb([0, 0, 0], [0, .5, 0]); ball(0, .62, 0, .8, .3, 1, .14, 3 + kind); ball(.4, .56, .24, .52, .2, 1, .2, 5); ball(-.44, .6, -.2, .52, .21, 1, .2, 7); ball(.05, .8, -.12, .52, .2, 1, .2, 9);
+    m.limb(FOOT, [0, .5, 0]); ball(0, .62, 0, .8, .3, 1, .14, 3 + kind); ball(.4, .56, .24, .52, .2, 1, .2, 5); ball(-.44, .6, -.2, .52, .21, 1, .2, 7); ball(.05, .8, -.12, .52, .2, 1, .2, 9);
   } else if (kind === AIRY) { // spreading boughs with lumps of leaves and sky between them
-    m.limb([0, 0, 0], [0, .42, 0], 1, .8);
+    m.limb(FOOT, [0, .42, 0], 1, .8);
     [[.62, .62, .1, .4, .15], [-.2, .7, .58, .42, .15], [-.55, .6, -.3, .42, .15], [.2, .72, -.55, .4, .15], [0, .87, 0, .5, .13]].forEach(([x, y, z, r, t], i) => { m.limb([0, .38, 0], [x * .8, y - .04, z * .8], .6, .25, 4); ball(x, y, z, r, t, 1, .22, 11 + i); });
   } else if (kind === GUM) { // a tall pale trunk, bare for long, lumps of leaves at different heights
-    m.limb([0, 0, 0], [.06, .74, .04], 1.15, .5, 6);
+    m.limb(FOOT, [.06, .74, .04], 1.15, .5, 6);
     [[.5, .5, .1, .34, .08], [-.5, .6, -.12, .38, .085], [.2, .67, -.5, .4, .085], [-.16, .72, .48, .42, .09], [.46, .78, .2, .4, .085], [-.36, .84, -.1, .42, .085], [.06, .93, 0, .42, .075]].forEach(([x, y, z, r, t], i) => { m.limb([.03, y - .2, .02], [x * .8, y, z * .8], .5, .2, 4); ball(x, y, z, r, t, 1, .24, 21 + i); });
   } else if (kind === CYPRESS) { // Monterey cypress: dark flat plates, wide at the top
-    m.limb([0, 0, 0], [.08, .7, 0], 1.3, .6);
+    m.limb(FOOT, [.08, .7, 0], 1.3, .6);
     [[.34, .52, .1, .44, .06], [-.4, .62, .14, .5, .065], [.3, .74, -.24, .62, .07], [-.16, .82, .2, .68, .075], [.08, .925, 0, .56, .075]].forEach(([x, y, z, r, t], i) => { m.limb([.04, y - .16, 0], [x * .8, y, z * .8], .55, .25, 4); ball(x, y, z, r, t, 1, .2, 31 + i); });
-  } else if (kind === CONIFER) { m.limb([0, 0, 0], [0, .5, 0], 1.2, .5); [[.1, .4, 1], [.25, .56, .84], [.4, .7, .67], [.55, .84, .5], [.7, 1, .34]].forEach(([a, b, r], i) => m.skirt(a, b, r, 9, 41 + i));
-  } else if (kind === COLUMN) { m.limb([0, 0, 0], [0, .2, 0]); ball(0, .34, 0, .95, .3, 1, .12, 51); ball(.05, .62, 0, .82, .3, 1, .12, 53); ball(0, .84, 0, .5, .16, 1, .1, 55);
+  } else if (kind === CONIFER) { m.limb(FOOT, [0, .5, 0], 1.2, .5); [[.1, .4, 1], [.25, .56, .84], [.4, .7, .67], [.55, .84, .5], [.7, 1, .34]].forEach(([a, b, r], i) => m.skirt(a, b, r, 9, 41 + i));
+  } else if (kind === COLUMN) { m.limb(FOOT, [0, .2, 0]); ball(0, .34, 0, .95, .3, 1, .12, 51); ball(.05, .62, 0, .82, .3, 1, .12, 53); ball(0, .84, 0, .5, .16, 1, .1, 55);
   } else if (kind === PALM) { // a head of drooping fronds
-    m.limb([0, 0, 0], [0, .86, 0], .8, .75, 6);
+    m.limb(FOOT, [0, .86, 0], .8, .75, 6);
     for (let i = 0; i < 15; i++) {
       const a = i * 2.39996, up = i / 14, c = Math.cos(a), s = Math.sin(a), at = (d, y, w) => [c * d - s * w, y, s * d + c * w], root = .86 + .02 * up, mid = root + .02 + .1 * up, tip = root - .13 + .2 * up, r = 1 - .3 * up;
       m.leaf(at(.04, root, 0), at(.55 * r, mid, .13), at(.55 * r, mid, -.13), .6, 1, 1); m.leaf(at(r, tip, 0), at(.55 * r, mid, -.13), at(.55 * r, mid, .13), .85, 1, 1);
@@ -145,7 +146,7 @@ const NEAR = { // the detailed model
 const PLAIN = {
   head: HEAD,
   normal: `int kind = int(aMore.y + .5); float R = aMore.x, H = aTree.w * ${VIEW_EX.toFixed(1)}, ring = position.y; vec4 S = uShape[kind]; float foot = uFoot[kind];
-    vec2 at = ring < -.5 ? vec2(ring < -1.5 ? foot + .1 : 0., 1.) : ring < .5 ? vec2(foot, .25) : ring < 1.5 ? S.xy : ring < 2.5 ? S.zw : vec2(.985, .12);
+    vec2 at = ring < -.5 ? vec2(ring < -1.5 ? foot + .1 : -.04, 1.) : ring < .5 ? vec2(foot, .25) : ring < 1.5 ? S.xy : ring < 2.5 ? S.zw : vec2(.985, .12);
     vec2 side = turn(position.xz); float up = ring < -.5 ? 0. : ring < .5 ? -1.2 : ring < 1.5 ? -.1 : ring < 2.5 ? .7 : 2.5;
     vec3 objectNormal = normalize(vec3(side.x, up, side.y)); tint(kind, ring < -.5 ? 1. : 0., ring < -.5 ? .8 : ring < .5 ? .55 : ring < 1.5 ? .82 : 1.02);`,
   place: `float far = distance(cameraPosition, aTree.xyz), g = grown(far), slim = smoothstep(uNear - ${FADE + 9}., uNear - ${FADE}., far); vShow = 1.; vLeaf = vec4(0.);
