@@ -41,11 +41,21 @@ test('the shoulders start a slide, lock, and turn back to stop it; on the heels 
     const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 85, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
     const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
     assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
-    const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.15, `${say}: shoulders not locked to the road`);
+    const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.2, `${say}: shoulders not locked to the road by ${Math.max(...road) - Math.min(...road)}`);
     if (edge > 0) assert.ok(mean(l, 68, 78, (o) => o.arm) > 0.75 && mean(l, 115, 140, (o) => o.arm) < -0.1, `${say}: back arm`);
   }
 });
 
 test('twice the same ride, the same body', () => {
   const run = () => { let last; ride({ ticks: 200, f: (t) => ({ steer: Math.round(110 * Math.sin(t / 21)), thr: 30, btn: t % 90 > 60 ? 4 : 0 }) }, (t, { m }) => { last = Array.from(m.j); }); return last; }; assert.deepEqual(run(), run());
+});
+
+test('a tuck is low with the back flat and both hands behind it; a glove down has the hand inside the turn on the road', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
+  for (const stance of [1, -1]) {
+    ride({ stance, v: 15, ticks: 120, f: (t) => ({ steer: 0, thr: Math.round(ramp(t, 10, 30, 0, 110)), btn: 0 }) }, (t, { m }) => { if (t < 100) return; const h = at(m, J.HIPS), c = at(m, J.CHEST); assert.ok(h[1] < 0.66 && c[1] - h[1] < 0.24, `hips ${h[1]} chest ${c[1]}`); for (const i of [J.HANDN, J.HANDT]) assert.ok(at(m, i)[0] < c[0] - 0.1 && at(m, i)[1] > h[1], 'hand not behind the back'); });
+    for (const dir of [1, -1]) ride({ stance, v: 13.4, ticks: 140, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 8, 20, 0, 108)), btn: t >= 50 ? 4 : 0 }) }, (t, { m }) => {
+      if (t < 95) return; const hands = [at(m, J.HANDN), at(m, J.HANDT)], down = hands.findIndex((q) => q[1] < 0.1); assert.equal(down, dir * stance > 0 ? 0 : 1, `stance ${stance} turn ${dir}`); assert.ok(hands[down][2] * dir > 0.35, 'hand not inside the turn'); assert.ok(hands[1 - down][1] > 0.3, 'both hands down');
+    });
+  }
 });

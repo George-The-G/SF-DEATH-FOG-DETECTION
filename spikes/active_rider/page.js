@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2, KI
 let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, board = 'plain', mode = 'slides', demo = null, demoT = 0, view = 0; // view: 0 behind, 1 from the side, 2 from the front
 const sliding = () => mode !== 'bumps', oldOnly = () => who === 'old' && mode !== 'poses';
 const TESTS = {
-  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: that holds a check.<br>Moving down only stands the skater up. For a 180 draw a U from there: down and back in. Ease straight in to grip up.<br>Carving near the limit, a quick push further out kicks the board loose.' },
+  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: '' },
   bumps: { course: createCourse(), hint: 'Thumb here. Sideways carves, forward gets low, back stands tall.<br>Swipe up from above the line to ollie. To pump, be low over a bump and tall in the dip after it.' },
 };
 TESTS.poses = { ...TESTS.slides, hint: 'Two bodies on one ride. White: every pose worked out from balance, joints and effort.<br>Orange: the shapes the game draws today. Thumb back a little stands up, forward squats.' };
@@ -24,10 +24,16 @@ const LANE = 1.3; // both start in the middle of their physics and are only draw
 const start = (x) => { if (sliding()) now.place(x, 0, 0, speed); else now.place(x, 0, speed); old.place(x, 0, 0, speed); old.s.slick = slick; clearTrails(); };
 /* thumbs that were recorded as numbers: what the "Watch" buttons send to both skaters. t in ticks */
 const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));
+/* what the thumb does, by how a 180 is asked for */
+const HOW = {
+  free: 'Swipe sideways and stay out there: that holds a check. Ease back in to come home.<br><b>Lift the thumb while it is still out there: a 180.</b> Flick outward as you lift, or wind up the other way first: a 360. Touch again to catch it.<br>Thumb forward: tuck, and in a slide a hand on the road.',
+  u: 'Swipe sideways and stay out there: that holds a check. Ease straight in to come home.<br><b>Draw a U from there, down and back in: a 180.</b><br>Thumb forward: tuck, and in a slide a hand on the road.',
+};
+TESTS.slides.hint = HOW.free;
 const DEMOS = {
   check: { say: 'lean out and hold: a check, down to a stop', v: 26, ticks: 210, f: (t) => ({ steer: ramp(t, 40, 25, 0, 127), thr: 60, btn: t >= 46 ? SL : 0 }) },
-  hook: { say: 'lean, hold, then a U: down and back in', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
-  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 78 && t < 85 ? HOOK : 0) }) },
+  hook: { say: 'lean out and hold, then let the shoulders go', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
+  throw: { say: 'crouch, wind up, throw and let go', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 78 && t < 85 ? HOOK : 0) }) },
   corner: { say: 'slide for a second, then carve', v: 29, ticks: 230, slick: 0.4, f: (t) => ({ steer: t < 40 ? 0 : t < 105 ? Math.min(78, (t - 40) * 12) : 105, thr: 40, btn: t > 41 && t < 105 ? SL : 0 }) },
 };
 /* a stand-up slide: get low, come up while sweeping, hold it, ease off. Right is heelside for a goofy rider, left is toeside */
@@ -37,6 +43,12 @@ DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DE
 DEMOS.kick = { ...DEMOS.heel, v: 28, ticks: 260, f: (t) => ({ steer: t < 100 ? ramp(t, 25, 14, 0, 102) : t < 150 ? ramp(t, 100, 22, 102, 45) : t < 215 ? ramp(t, 150, 10, 45, 102) : ramp(t, 215, 14, 102, 0), thr: t < 45 ? 40 : 0, btn: (t >= 62 && t < 64) || (t >= 176 && t < 181) ? KICK : 0 }) };
 /* a long toeside, then a hook: nothing catches the turn, the shoulders go round with the board */
 DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)(t).steer : ramp(t, 134, 12, -118, 0), thr: stood(-1)(Math.min(t, 150)).thr, btn: t < 134 ? stood(-1)(t).btn | (t >= 126 ? HOOK : 0) : 0 }) };
+/* a full tuck, straight and then leaned into a turn each way; and a glove down each way, up to stand and away */
+/* the same lift of the thumb with a flick in it */
+DEMOS.three = { say: 'hold it, then flick outward and lift', v: 28, ticks: 190, f: (t) => ({ steer: t < 100 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 100 ? 60 : 0, btn: (t >= 46 && t < 100 ? SL : 0) | (t === 99 ? HOOK | KICK : 0) }) };
+DEMOS.tuck = { ...DEMOS.heel, v: 34, ticks: 270, f: (t) => ({ steer: t < 90 ? 0 : t < 165 ? ramp(t, 90, 25, 0, 50) : ramp(t, 165, 35, 50, -50), thr: ramp(t, 20, 40, 0, 110), btn: 0 }) };
+const glove = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 150 ? ramp(t, 45, 14, 0, 118) : ramp(t, 150, 20, 118, 0)), thr: t < 150 ? ramp(t, 8, 20, 0, 108) : ramp(t, 150, 25, 108, 0), btn: t >= 50 && t < 166 ? SL : 0 });
+DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
 /* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
 DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
 
@@ -92,21 +104,24 @@ function log(i, s) { ticks.push([Math.round(performance.now()), i.steer, i.thr, 
 const store = () => globalThis.claude?.use?.('db') ?? Promise.resolve(null);
 $('send').addEventListener('click', async () => {
   const b = $('send'), from = ticks.length ? ticks[0][0] : 0, p = pts.filter((q) => q[0] >= from); if (!p.length) { b.textContent = 'Ride first'; setTimeout(() => { b.textContent = 'Send my thumb'; }, 1800); return; }
-  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 2, mode, who, slick, grade, board, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
+  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 3, how: trial.letGo ? 'free' : 'u', mode, who, slick, tight, lively, grade, board, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
   try { const db = await Promise.race([store(), new Promise((r) => setTimeout(r, 10000, null))]); if (!db) throw new Error('no storage'); await db.doc(`rides/r${Date.now()}`).set(ride); b.textContent = 'Sent'; } catch (e) { console.warn(e); b.textContent = 'Not sent'; }
   setTimeout(() => { b.disabled = false; b.textContent = 'Send my thumb'; }, 2500);
 });
 const press = (group, on) => { for (const b of group) b.setAttribute('aria-pressed', on(b)); };
 $('who').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; who = v; press($('who').children, (b) => b.dataset.v === v); start(v === 'old' && mode !== 'poses' ? old.s.x : now.s.x); });
+trial.letGo = true; $('how').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; trial.letGo = v === 'free'; TESTS.slides.hint = HOW[v]; press($('how').children, (b) => b.dataset.v === v); $('hint').innerHTML = HOW[v]; $('hint').style.opacity = 1; touched = false; });
 $('mode').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) setMode(v); });
-function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('hill').hidden = v === 'bumps'; $('board').hidden = $('demo').hidden = v !== 'slides'; $('stood').hidden = v !== 'poses'; $('helps').hidden = v !== 'bumps'; $('who').querySelector('[data-v=old]').textContent = v === 'poses' ? 'Shapes' : 'Today'; $('who').querySelector('[data-v=new]').textContent = v === 'poses' ? 'Rules' : 'New'; if (v === 'poses') { who = 'both'; press($('who').children, (b) => b.dataset.v === who); } $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'bumps' ? 17 : 24); start(0); cam.fresh = true; }
+function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('trucks').hidden = $('rebound').hidden = $('hill').hidden = v === 'bumps'; $('board').hidden = $('demo').hidden = $('how').hidden = v !== 'slides'; $('stood').hidden = v !== 'poses'; $('helps').hidden = v !== 'bumps'; $('who').querySelector('[data-v=old]').textContent = v === 'poses' ? 'Shapes' : 'Today'; $('who').querySelector('[data-v=new]').textContent = v === 'poses' ? 'Rules' : 'New'; if (v === 'poses') { who = 'both'; press($('who').children, (b) => b.dataset.v === who); } $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'bumps' ? 17 : 24); start(0); cam.fresh = true; }
 for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const d = DEMOS[e.target.dataset.v]; if (!d) return; demo = d; demoT = 0; setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
-const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'ordinary' : 'slidey'; };
+const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'mid' : 'slidey'; };
+let tight = 0.3; const setTight = (v) => { tight = v; TESTS.slides.now.opt.trucks = v; $('tight').value = Math.round(v * 100); $('tightv').textContent = v < 0.2 ? 'loose' : v < 0.65 ? 'mid' : 'tight'; };
+let lively = 0.5; const setLively = (v) => { lively = v; TESTS.slides.now.opt.rebound = v; $('lively').value = Math.round(v * 100); $('livelyv').textContent = v < 0.35 ? 'dead' : v < 0.65 ? 'mid' : 'lively'; };
 const setSpeed = (m) => { speed = m / MPH; $('speed').value = m; $('speedv').textContent = `${m} mph`; };
-const setGrade = (g) => { grade = g; const S = TESTS.slides; S.course = createCourse({ bumps: [], halfW: 24, grade }); S.old = createBody(S.course.world); S.now = createSlider(S.course, { slick }); S.now.opt.board = SETUPS[board] || null; S.old.s.slick = slick; $('grade').value = Math.round(g * 100); $('gradev').textContent = `${Math.round(g * 100)}%`; Object.assign(TESTS.poses, { course: S.course, now: S.now, old: S.old }); if (sliding()) { ({ course, now, old } = S); lay(); start(0); cam.fresh = true; } };
-$('board').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; board = v; TESTS.slides.now.opt.board = SETUPS[v] || null; press($('board').children, (b) => b.dataset.v === v); });
+const setGrade = (g) => { grade = g; const S = TESTS.slides; S.course = createCourse({ bumps: [], halfW: 24, grade }); S.old = createBody(S.course.world); S.now = createSlider(S.course, { slick }); S.now.opt.board = SETUPS[board] || null; S.now.opt.trucks = tight; S.now.opt.rebound = lively; S.old.s.slick = slick; $('grade').value = Math.round(g * 100); $('gradev').textContent = `${Math.round(g * 100)}%`; Object.assign(TESTS.poses, { course: S.course, now: S.now, old: S.old }); if (sliding()) { ({ course, now, old } = S); lay(); start(0); cam.fresh = true; } };
+$('board').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; board = v; TESTS.slides.now.opt.board = SETUPS[v] || null; setTight(SETUPS[v]?.trucks ?? 0.3); press($('board').children, (b) => b.dataset.v === v); });
 $('grade').addEventListener('input', (e) => { demo = null; setGrade(e.target.value / 100); });
-$('slick').addEventListener('input', (e) => setSlick(e.target.value / 100));
+$('lively').addEventListener('input', (e) => setLively(e.target.value / 100)); $('tight').addEventListener('input', (e) => setTight(e.target.value / 100)); $('slick').addEventListener('input', (e) => setSlick(e.target.value / 100));
 $('side').addEventListener('click', () => { view = (view + 1) % 3; side = view === 1; $('side').textContent = ['Behind', 'Side', 'Front'][view]; cam.fresh = true; }); $('slow').addEventListener('click', () => { slow = !slow; press([$('slow')], () => slow); });
 $('help').addEventListener('input', (e) => { TESTS.bumps.now.opt.help = e.target.value / 100; $('helpv').textContent = `${e.target.value}%`; });
 $('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
