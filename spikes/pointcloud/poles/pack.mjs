@@ -1,0 +1,20 @@
+/* node pack.mjs <network.json>
+   network.json -> site/v3/lasercity/poles.<hash>.bin and site/v3/city/poles_file.js. Poles that would stand on a street or in a wall of the game step aside. */
+import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'; import { gzipSync } from 'node:zlib'; import { createHash } from 'node:crypto';
+const R = new URL('../../../site/v3/', import.meta.url).pathname, N = JSON.parse(readFileSync(process.argv[2]));
+const { loadLaser, loadLaserGround } = await import(R + 'city/laser.js'), { loadWorld, createWorld } = await import(R + 'game/world/index.js');
+const site = new URL('file://' + R), buf = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, read = async (p) => buf(new URL(p, site));
+const L = await loadLaser(read), land = await loadLaserGround(read), data = await loadWorld({ base: site.href + '?', read: async (u) => { const p = u.slice(u.indexOf('?') + 1); return land.get(p) || read(p); } });
+const w = createWorld({ ...data, graph: { ...data.graph, passages: L.passages }, walls: L.walls() }), sf = {}, hit = {};
+const free = (x, z) => { w.surface(x, z, 0, 0, sf); return !sf.onRoad && !w.collide(x, z, .15, hit).hits; }; let moved = 0, stuck = 0, low = 0;
+for (const p of N.poles) { let x = p[0], z = -p[1]; if (!free(x, z)) { let ok = false; for (let d = .3; d <= 3.3 && !ok; d += .3) for (let k = 0; k < 16 && !ok; k++) { const u = p[0] + d * Math.cos(k * Math.PI / 8), v = -p[1] + d * Math.sin(k * Math.PI / 8); if (free(u, v)) { x = u; z = v; ok = true; } } if (ok) moved++; else { stuck++; p.off = true; } } p.dx = x - p[0]; p.dz = z + p[1]; p[0] = x; p[1] = -z; w.surface(x, z, 0, 0, sf); if (p[3] < sf.y + 5) { p[3] = sf.y + 5; low++; } }
+// steel poles nothing can stand for are left out; the wire ends in the air over a wall there, as on a house front
+const keep = N.poles.map((p, i) => [p, i]).filter(([p]) => !(p.off && p[4])); keep.sort(([a], [b]) => (Math.floor(a[0] / 100) - Math.floor(b[0] / 100)) || a[1] - b[1]); const at = new Map(keep.map(([, i], k) => [i, k])), P = keep.map(([p]) => p);
+const out = [], col = (rows, run) => { if (!rows.length) return; for (let c = 0; c < rows[0].length; c++) { let was = 0; for (const r of rows) { const v = Math.round(r[c]); if (!Number.isFinite(v)) throw new Error('not a number'); out.push(c < run ? v - was : v); was = v; } } }, dm = (v) => Math.round(v * 10);
+const Pr = P.map((p) => [dm(p[0]), dm(-p[1]), dm(p[3]), p[4] + (p[7] ? 0 : 8), ((Math.round(p[5] * 180 / Math.PI) % 360) + 360) % 360]), Ar = []; P.forEach((p, i) => { for (const [h, e] of p[6]) Ar.push([i, dm(h), dm(e)]); });
+const Sr = N.spans.filter((s) => at.has(s[0]) && at.has(s[1])).map(([a, b, oa, ob, ha, hb, sag, k]) => [at.get(a), at.get(b) - at.get(a), dm(oa), dm(ob), dm(P[at.get(a)][3] - ha), dm(P[at.get(b)][3] - hb), sag * 100, k]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+const cell = (f) => Math.floor(f[0] / 100) * 1e4 + f[1] / 10, Fr = N.free.sort((a, b) => cell(a) - cell(b)).map(([x, n, y, u, m, v, sag, k]) => [dm(x), dm(-n), dm(y), dm(u) - dm(x), dm(-m) - dm(-n), dm(v) - dm(y), sag * 100, k]);
+out.push(0x314e504c, Pr.length, Ar.length, Sr.length, Fr.length); col(Pr, 3); col(Ar, 1); col(Sr, 1); col(Fr, 3);
+const raw = Buffer.from(Int32Array.from(out).buffer), name = `poles.${createHash('sha1').update(raw).digest('hex').slice(0, 10)}.bin`, gz = gzipSync(raw, { level: 9 }); for (const f of readdirSync(new URL('lasercity/', site))) if (/^poles\.[0-9a-f]+\.bin$/.test(f)) unlinkSync(new URL(`lasercity/${f}`, site));
+writeFileSync(new URL(`lasercity/${name}`, site), gz); writeFileSync(new URL('city/poles_file.js', site), `/* Written by spikes/pointcloud/poles/pack.mjs. The name changes with the content, so no phone keeps an old file. BYTES: its size once unpacked. */\nexport const FILE = 'lasercity/${name}', BYTES = ${raw.length};\n`);
+console.log(name, (gz.length / 1e6).toFixed(2), 'MB,', Pr.length, 'poles,', moved, 'stepped aside,', stuck, 'found no place,', low, 'raised,', Ar.length, 'arms,', Sr.length, 'spans,', Fr.length, 'other wires');
