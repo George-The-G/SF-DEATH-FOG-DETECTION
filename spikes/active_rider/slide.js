@@ -32,7 +32,7 @@ export const BOARD = {
   twist: 3,                               // the most two axles turned differently may twist a sliding board (rad/s2), less than the rider's own push
   rebound: 0.13,                          // how much further out the thumb must be to hold a slide on the liveliest bushings, and less on dead ones
   quickest: 40, slowest: 10,              // how quickly the deck leans over on the loosest bushings and on the tightest (1/s)
-  snapEasy: 2.6, easyAt: 75, windT: 45, round: 10.5, hookAt: 0.28, // rad/s a board is let round at by a hook that comes this many ticks into a slide: a long slow 180, the body going along, but quick enough to be round before the board stops; the ticks into a slide in which a wind-up still counts, and rad/s of a 360; the slide angle a hook needs when a carve broke loose by itself
+  snapEasy: 2.6, easyAt: 75, windT: 45, round: 10.5, hookAt: 0.4, // rad/s a board is let round at by a hook that comes this many ticks into a slide: a long slow 180, the body going along, but quick enough to be round before the board stops; the ticks into a slide in which a wind-up still counts, and rad/s of a 360; the slide angle a hook needs when a slow carve broke loose by itself; the quicker it was leant into, the less
   snap: 7.5, snapUp: 0.35,                // rad/s the board is driven round at after a hook, and more for each tick the stroke lasts
   flat: 1.3, soft: 3, tail: 0.45, lift: 8, // how much further out the thumb must be per unit of grade below 8%; m/s from which the wheels ease off to a stop; s before the stop in which the body comes up; how quickly it leans (1/s)
   drag: 3.4,                              // how quickly the wheels take a spin away (1/s): a throw of r rad/s carries r / drag rad on its own
@@ -72,7 +72,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     if (!s.on) s.coil = Math.abs(steer) > Math.abs(s.coil) || steer * s.coil < 0 && Math.abs(steer) > 0.3 && s.coilT++ > 12 ? (s.coilT = 0, steer) : s.coil * 0.985;
     if (!s.on && slideBtn && !s.spent && Math.abs(steer) > 0.15 && s.speed > BOARD.vMin) begin(steer < 0 ? -1 : 1);
     if (s.on && !(input.btn & BTN.TRICK) && s.open <= Math.abs(s.turned)) { const swept = steer - s.hand; s.r = clamp(s.r + swept * (BOARD.sweep + BOARD.wound * Math.max(s.light, 0.25) * clamp(-s.coil * s.dir, 0, 1)) * (Math.abs(swept) > 0.05 ? 1 : 0), -BOARD.max, BOARD.max); } // a slow lean is not a throw
-    const letGo = s.on && input.btn & BTN.TRICK && (s.hook || !s.edge || Math.abs(s.slide) > BOARD.hookAt);
+    const letGo = s.on && input.btn & BTN.TRICK && (s.hook || !s.edge || Math.abs(s.slide) > BOARD.hookAt * Math.min(1, (1 - s.power) * 2.5));
     if (letGo && Math.abs(steer) < 0.3 && s.open > Math.abs(s.turned)) s.open = Math.min(s.open, Math.abs(s.turned) + 1); // caught: no further than the half turn it is in
     else if (letGo) { if (!s.hook) { s.open = Math.abs(s.turned) + (input.btn & BTN.BOOST || (s.wind > 0.5 && s.holdT < BOARD.windT) ? 2 : 1); if (!s.openT) s.openT = s.holdT + 1; if (s.open > 1) s.pop = 1; } s.hook++; } else s.hook = 0; // one stroke, one half turn; two with a flick as it goes, or straight out of a wind-up
     s.hand = steer; const curve = steer * (0.45 + 0.55 * Math.abs(steer));
