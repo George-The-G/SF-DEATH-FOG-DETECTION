@@ -203,7 +203,7 @@ export function createRider(course, opt0 = {}) {
     const c = cos(s.h), n = sin(s.h); let tx = -q.nz, tz = q.nx; if (tx * c + tz * n < 0) { tx = -tx; tz = -tz; }
     if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { lean(q.nx, q.nz, into, tx, tz); return; }
     knock(q.nx, q.nz, into, 1.15); if (into > 0.5) note('wall', into, 0); if (m.move === MOVE.FALL || m.move === MOVE.UP) return; if (into > RIDER.wall) { fall(5); return; }
-    if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { s.on = false; s.slide = 0; s.psi = wrap(s.h + (s.fakie ? PI : 0)); } // stopped by it
+    if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { s.vx = s.vz = s.speed = 0; s.on = false; s.slide = 0; s.psi = wrap(s.h + (s.fakie ? PI : 0)); } // stopped by it, he puts a foot down
   }
   const near = {};
   function traffic(cars) {
