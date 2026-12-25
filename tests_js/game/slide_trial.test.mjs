@@ -98,3 +98,11 @@ test('with travel, slow is fine and quick is the same swipe as before; a crouch 
   for (const d of [1, -1]) { const swipe = [[0, 195, 690], [200, 195, 690], [330, 195 + d * 95, 690], [900, 195 + d * 95, 690]]; assert.equal(run(swipe, 1, 900).half, 1); assert.equal(run([...swipe.slice(0, 3), [3000, 195 + d * 95, 690]], 1).half, 0);
     for (const ms of [120, 250, 500]) { const r = run([[0, 195, 710], [300, 195, 620], [800, 195, 620], [800 + ms, 195 + d * 100, 700], [4000, 195 + d * 100, 705]], 1); assert.equal(r.half, 0, `${d} ${ms}`); assert.ok(r.slid > 20); } }
 });
+
+test('touchier at speed: off it changes nothing; on, the same small thumb change turns a fast slide further, a slow one as before, and a 180 is still one 180', () => {
+  const ride = (mph, touchy, hold, f = null) => { const b = createSlider(createCourse({ bumps: [], halfW: 4000, grade: 0.08 })); if (touchy !== null) b.opt.touchy = touchy; b.place(0, 0, 0, mph / 2.237); let from = 0, end = 0, half = 0;
+    for (let t = 0; t < 200; t++) { if (!from && Math.abs(b.s.slide) > 0.35) from = t; const steer = f ? f(t) : t < 20 ? 0 : !from ? Math.min(100, (t - 20) * 7) : hold; b.step({ steer, thr: 20, btn: f && t >= 70 ? (t === 70 ? 6 : 0) : t >= 25 ? 4 : 0 }, null); if (from && t === from + 20) end = Math.abs(b.s.slide); half = Math.max(half, Math.abs(b.s.turned)); } return { end, half, hash: b.hash() }; };
+  const reach = (mph, touchy) => ride(mph, touchy, 82).end - ride(mph, touchy, 70).end;
+  assert.equal(ride(40, 0, 80).hash, ride(40, null, 80).hash); assert.ok(Math.abs(reach(18, 1) - reach(18, 0)) < 0.02); assert.ok(reach(40, 1) > reach(40, 0) * 1.4, `${reach(40, 1)} ${reach(40, 0)}`);
+  for (const mph of [20, 45]) assert.equal(ride(mph, 1, 0, (t) => (t < 20 ? 0 : t <= 70 ? 118 : 0)).half, 1, `${mph} mph`);
+});
