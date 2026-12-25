@@ -18,15 +18,15 @@ export const KINDS = ['broad', 'airy', 'gum', 'cypress', 'conifer', 'column', 'p
 const [BROAD, AIRY, GUM, CYPRESS, CONIFER, COLUMN, PALM, PLUM, BUSH] = KINDS.keys();
 /* leaf, bark: linear colours. shape of the plain crown, in shares of the tree's height and crown radius: its foot, then height and radius of the lower and of the upper ring */
 const LOOK = [
-  { leaf: [0.088, 0.183, 0.091], bark: [.15, .11, .08], shape: [.30, .46, .95, .80, .84] },
-  { leaf: [0.146, 0.244, 0.098], bark: [.17, .14, .11], shape: [.30, .52, .82, .82, .92] },
-  { leaf: [0.128, 0.195, 0.140], bark: [.36, .31, .26], shape: [.40, .60, .74, .86, .78] },
-  { leaf: [0.051, 0.116, 0.076], bark: [.14, .11, .09], shape: [.38, .60, .62, .86, .98] },
+  { leaf: [0.088, 0.183, 0.091], bark: [.15, .11, .08], shape: [.30, .48, 1.0, .88, .72] },
+  { leaf: [0.146, 0.244, 0.098], bark: [.17, .14, .11], shape: [.30, .54, .90, .90, .78] },
+  { leaf: [0.128, 0.195, 0.140], bark: [.36, .31, .26], shape: [.40, .62, .80, .93, .66] },
+  { leaf: [0.051, 0.116, 0.076], bark: [.14, .11, .09], shape: [.38, .62, .70, .94, .92] },
   { leaf: [0.059, 0.137, 0.091], bark: [.17, .09, .06], shape: [.10, .20, .96, .58, .52] },
   { leaf: [0.055, 0.140, 0.067], bark: [.13, .10, .07], shape: [.04, .24, .92, .72, .74] },
   { leaf: [0.134, 0.226, 0.085], bark: [.24, .19, .14], shape: [.74, .84, 1.0, .94, .62] },
-  { leaf: [0.207, 0.076, 0.104], bark: [.12, .08, .07], shape: [.30, .48, .94, .80, .82] },
-  { leaf: [0.122, 0.201, 0.085], bark: [.12, .10, .07], shape: [.00, .28, 1.0, .72, .78] },
+  { leaf: [0.207, 0.076, 0.104], bark: [.12, .08, .07], shape: [.30, .50, 1.0, .88, .70] },
+  { leaf: [0.122, 0.201, 0.085], bark: [.12, .10, .07], shape: [.00, .34, 1.0, .82, .70] },
 ];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
