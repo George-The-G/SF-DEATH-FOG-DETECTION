@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pushing and tricks test</title>
+<meta name="claude:search" content="A 3D skateboarding test played with one thumb: push, ollie, flip the board, turn in the air, hold a manual, carve, slide, fall and get up again on an endless street. Buttons show each move by itself, from behind, the side or the front, and in slow motion. Physics experiment, prototype, skater animation, trick practice.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#6f8893;color:#fff;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:fixed;inset:0 0 auto;padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:grid;gap:0;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;z-index:2}
+.seg{display:flex;gap:0 16px;align-items:center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}.seg::-webkit-scrollbar{display:none}.seg>span{opacity:.75}
+button{font:inherit;color:inherit;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 2px;opacity:.85;text-shadow:inherit;cursor:pointer;white-space:nowrap;flex:none}
+button[aria-pressed=true]{opacity:1;border-color:currentColor}
+button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+#said{position:fixed;left:16px;right:16px;top:27%;text-align:center;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none;transition:opacity .4s;opacity:0}
+#said b{display:block;font-size:34px;font-weight:600;line-height:1.05}#said span{font-size:17px}
+#mph{position:fixed;left:16px;bottom:calc(30% + 8px);font-size:19px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
+#deck{position:fixed;left:0;right:0;bottom:0;height:30%;border-top:2px solid #ffffffb0;pointer-events:none;display:grid;place-items:center;text-align:center;padding:4px 20px calc(4px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}
+#ball{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none;opacity:0}
+@media(prefers-reduced-motion:reduce){#said{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Skater on a street"></canvas>
+<header>
+  <div class="seg" id="watch" role="group" aria-label="Watch a move"><span>Watch</span></div>
+  <div class="seg"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="stance">Goofy</button><button id="hill">Hill 4%</button><button id="again">Start over</button></div>
+</header>
+<div id="said" aria-live="polite"><b></b><span></span></div>
+<div id="mph"></div>
+<div id="deck"><span id="hint">Above the line: swipe down to push, up for an ollie, up and to a side for a flip, flat for a shove-it. Keep holding and move sideways to turn in the air.<br>Below the line: steer and slide as before.</span></div>
+<div id="ball"></div>
+<script type="module" src="moves.js"></script>
+</body>
+</html>

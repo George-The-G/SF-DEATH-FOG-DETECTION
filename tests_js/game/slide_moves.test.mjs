@@ -1,0 +1,58 @@
+/** Pushing, tricks and falls of the new skater (spikes/active_rider/rider.js), and the body that draws them. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCourse } from '../../spikes/active_rider/course.js';
+import { createRider, MOVE, FOOT } from '../../spikes/active_rider/rider.js';
+import { createPose } from '../../spikes/active_rider/pose.js';
+import { J } from '../../site/v3/game/render/rig.js';
+import { strain } from '../../site/v3/game/render/human.js';
+
+const flat = createCourse({ bumps: [], halfW: 400, grade: 0 }), JUMP = 1, TRICK = 2, PUSH = 16;
+function ride({ v = 6, ticks = 160, stance = 1, f, each = null, draw = false, course = flat }) {
+  const r = createRider(course), said = [], pose = createPose(), m = { j: new Float32Array(51) }, p = {}; r.opt.stance = stance; r.place(0, 0, 0, v);
+  for (let t = 0; t < ticks; t++) { const s0 = { x: r.s.x, foot: r.m.foot }; r.step(f(t, r), (o) => said.push(o)); if (draw) { r.show(p); pose(m, p, 1 / 60, p.slide || 0); } each?.(t, r, m, p, s0); } return { r, said, m, p };
+}
+const kick = (thr, from = 5, n = 25) => (t) => ({ steer: 0, thr: t >= from && t < from + n ? thr : 0, btn: t >= from && t < from + n ? PUSH : 0 });
+const pop = (low, snap, flip = null, at = 50, turn = 0) => (t) => ({ steer: flip && t === at ? flip[0] : t > 44 && t < 72 ? turn : 0, thr: t < 40 ? low : t === 41 ? snap : flip && t === at ? flip[1] : 0, btn: t === 40 ? JUMP : flip && t === at ? TRICK : 0 });
+
+test('a push: harder is faster, it gives less the faster you go, and nothing past what a leg can follow', () => {
+  const gain = (v, thr) => ride({ v, ticks: 70, f: kick(thr) }).r.s.speed - ride({ v, ticks: 70, f: () => ({ steer: 0, thr: 0, btn: 0 }) }).r.s.speed;
+  assert.ok(gain(0, 79) > gain(0, 25) + 0.5); let was = 9; for (const v of [0, 2, 4, 6]) { const g = gain(v, 79); assert.ok(g < was && g > 0.2, `${v}: ${g}`); was = g; } assert.ok(Math.abs(gain(9, 79)) < 0.05);
+});
+
+test('the pushing foot stays where it landed on the road', () => {
+  for (const stance of [1, -1]) { let at = null, n = 0, worst = 0; ride({ v: 3, ticks: 70, stance, draw: true, f: kick(79), each: (t, r, m) => { // toes in the frame of the board, drawn 1.0625 times life size
+    if (r.m.foot !== FOOT.DOWN) { at = null; return; } const x = r.s.x + m.j[J.TOET * 3] * 1.0625; assert.ok(m.j[J.TOET * 3 + 1] < 0.08, 'foot above the road'); if (at != null) { worst = Math.max(worst, Math.abs(x - at)); n++; } at = x; } }); assert.ok(n > 5 && worst < 0.02, `${n} ${worst}`); }
+});
+
+test('an ollie goes higher from a deeper crouch and a harder flick; the trick is named by what the board did', () => {
+  const high = (low, snap) => { let h = 0; ride({ f: pop(low, snap), each: (t, r) => { h = Math.max(h, r.m.b); } }); return h; }; const small = high(0, 57), hard = high(0, 127), deep = high(100, 127); assert.ok(small > 0.2 && hard > small + 0.05 && deep > hard + 0.2, `${small} ${hard} ${deep}`);
+  for (const [flip, name] of [[null, 'Ollie'], [[0, 0], 'Kickflip'], [[-127, 0], 'Heelflip'], [[127, 0], 'Pop shove-it'], [[0, 127], '360 flip'], [[0, -127], 'Impossible']]) for (const [low, snap] of [[0, 57], [100, 127]]) { const { r, said } = ride({ f: pop(low, snap, flip) }); assert.equal(said.at(-1).name, name, `${name} ${low} ${snap}`); assert.equal(r.m.move, MOVE.RIDE); }
+  const turned = ride({ f: pop(100, 127, null, 0, 127) }); assert.equal(turned.said[0].name, 'Ollie 180'); assert.ok(turned.r.s.fakie);
+});
+
+test('flicked too late there is no time for the board to come round, and it is a fall, not a kickflip', () => {
+  const late = ride({ ticks: 110, f: pop(0, 57, [0, 0], 70) }); assert.equal(late.said.length, 1); assert.notEqual(late.said[0].name, 'Kickflip');
+});
+
+test('a fall is saved: run out when slow, knees or seat when fast, and then up on the board again and able to push', () => {
+  for (const stance of [1, -1]) for (const [v, how] of [[4, 0], [11, 1]]) {
+    const { r, said } = ride({ v, stance, ticks: 600, f: (t) => (t > 480 ? kick(79, 490)(t) : pop(90, 110)(t)), each: (t, q) => { if (q.m.move === MOVE.AIR && q.m.fly === 12) { q.m.free = true; q.m.goR = 1; q.m.wr = 5; } } });
+    assert.equal(said[0].name, null); assert.equal(r.m.how, how); assert.equal(r.m.move, MOVE.RIDE); assert.ok(r.s.speed > 1.5, `${r.s.speed}`);
+  }
+});
+
+test('ordinary slides, 180s and quick changes of side never throw him off', () => {
+  const hill = createCourse({ bumps: [], halfW: 400, grade: 0.08 }), ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
+  const thumbs = { held: (t) => [ramp(t, 40, 14, 0, 127), t > 46 ? 4 : 0], half: (t) => [t < 100 ? ramp(t, 40, 25, 0, 127) : 0, t > 46 && t < 100 ? (t === 99 ? 6 : 4) : 0], full: (t) => [t < 100 ? ramp(t, 40, 25, 0, 127) : 0, t > 46 && t < 100 ? (t === 99 ? 14 : 4) : 0], back: (t) => [t < 80 ? ramp(t, 40, 4, 0, 127) : ramp(t, 80, 3, 127, -127), t > 42 ? 4 : 0] };
+  for (const k in thumbs) for (const v of [8, 14, 20]) for (const thr of [-30, 60]) ride({ v, ticks: 200, course: hill, f: (t) => { const [steer, btn] = thumbs[k](t); return { steer: Math.round(steer), thr, btn }; }, each: (t, r) => assert.ok(r.m.move < MOVE.FALL, `${k} at ${v}, tick ${t}: fell`) });
+});
+
+test('no joint past its limit and nothing jumps, in every move, both stances', () => {
+  const list = { push: { v: 0, ticks: 200, f: (t) => (t < 90 ? kick(50, 20, 14)(t) : kick(79, 100, 30)(t)) }, kickflip: { f: pop(90, 110, [0, 0], 52) }, turn: { f: pop(90, 110, null, 0, 127) }, manual: { ticks: 150, f: (t, r) => ({ steer: 0, thr: r.m.move === MOVE.MANUAL ? Math.max(-127, Math.min(127, Math.round(-(r.m.bal * 170 + r.m.balV * 50)))) : -60, btn: t > 30 ? TRICK : 0 }) } };
+  for (const k in list) for (const stance of [1, -1]) { let was = null; ride({ ...list[k], stance, draw: true, each: (t, r, m) => { const say = `${k}, stance ${stance}, tick ${t}`; assert.ok(m.j.every(Number.isFinite), say); for (const [name, d] of Object.entries(strain(m.j, stance))) assert.ok(d < 10, `${say}: ${name} ${d}`); if (was) for (let i = 0; i < 51; i += 3) assert.ok(Math.hypot(m.j[i] - was[i], m.j[i + 1] - was[i + 1], m.j[i + 2] - was[i + 2]) < 0.2, `${say}: joint ${i / 3} jumps`); was = Float32Array.from(m.j); } }); }
+});
+
+test('the same thumb, the same ride; saved in mid-air it goes on the same', () => {
+  const f = pop(100, 127, [0, 127]), a = ride({ f }).r, b = createRider(flat); let kept; ride({ ticks: 65, f, each: (t, r) => { if (t === 64) kept = r.save(); } }); b.load(kept); for (let t = 65; t < 160; t++) b.step(f(t)); assert.equal(a.hash(), b.hash());
+});

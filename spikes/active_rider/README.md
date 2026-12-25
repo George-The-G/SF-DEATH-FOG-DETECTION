@@ -10,9 +10,11 @@ Status: experiment, 2026-12-25
 - `measure_slides.mjs`, `measure.mjs`: the numbers. `node spikes/active_rider/measure_slides.mjs`
 - `ahead.js`: what the rider expects of the next moment, for `pose.js`.
 - `pose.js`: a skater with no key poses. Each frame the pose is searched for from what the body has to do: feet on the board, weight along the push of the wheels (`push` from `slide.js`), joints inside human limits, least effort, the height the thumb asks for. `STYLE` holds only what counts as comfortable. The shoulders start a slide, lock against the road, and turn back to hold or end it (`turn` from `slide.js`); the back arm swings forward with them and is pulled back, the front arm points down the road, and the board spins under an upper body with a turn of its own. The New skater on the page and the white one under Poses use it; the game does not. Fast half turns while low still show strained knees. Test: `tests_js/game/slide_pose.test.mjs`, which fails on a lean the wrong way for the turn.
+- `rider.js`: everything that is not carving or sliding, wrapped round `slide.js`: pushing, the ollie and its flips, turns in the air, manuals, falling and getting up. See "Moves" below. Test: `tests_js/game/slide_moves.test.mjs`.
+- `moves.html`, `moves.js`: a page of their own for these. `node spikes/active_rider/build_moves.mjs <new folder>` makes it ready to host.
 - `index.html`, `page.js`: the page. Uses the game's own figure (`render/entities.js`) and thumb reader (`ui/thumb.js`). `node spikes/active_rider/build.mjs <new folder>` makes it ready to host.
 
-The only change to game code is one line in `site/v3/game/render/rig.js` that places the hips where a body with `hips` says. No body in the game sends it.
+The only changes to game code are one line in `site/v3/game/render/rig.js` that places the hips where a body with `hips` says, and one in `render/entities.js` that draws the board where a body with `deckAt` says. No body in the game sends either.
 
 Known gaps: the two are not joined (no balance in a slide, no slides over bumps), flips and pushes have no body behind them, falls in a slide are missing, and the numbers are tuned by eye and by script, not by a rider. The game stretches hills 1.5 times when it draws; these pages do not.
 
@@ -51,3 +53,15 @@ Looking ahead (`ahead.js`): the ride is worked out by rules, so a copy of the bo
 Balance: the weight can only be swung so hard (`save`), so a quick change leaves the rider off balance (`astray`, rad, + too far to the right). `risk` is how much of what can be saved is used up; past 1 no pose would hold it. It uses the ride alone, so the same ride always gives the same number. It only drives the drawing: falling into a low turn puts the inside hand down, and steady riding (`nerve` in `STYLE`, the Rider slider) lets the hands go behind the back. Nobody falls yet. A fall would start where `risk` passes 1, with the body going on as it is; the feet are placed in one line of `build`, which would then have to be let go of the board.
 
 Put aside for now: a style measured from a video (`STYLES.freeride`), last in commit 25c0a26.
+
+Moves (`rider.js`): there is no animation behind any of these. The physics says where the feet, the board and the weight are, and `pose.js` finds the body that fits, through one optional field, `p.free`: a place for each foot (with how much of it applies), the point the weight goes over, how far the body is down on the road, where the hands are put, a height and a forward bend. Without it the body stays as it was. `deckAt` is where the board is, for `render/entities.js`.
+
+- Pushing: the back foot lands on the road and stays where it landed while the board rolls on. The shove lasts as long as the leg can reach, and a leg is weaker the faster it has to go, so a push from a standstill gives about 7 mph, one at 13 mph next to nothing, and nobody pushes past about 16 mph. The swipe sets how hard, how far back the foot goes, and how far the leg follows through. Standing still, one foot is on the road.
+- Ollie: the legs throw the body up, longer out of a deeper crouch. The tail hits the road, the nose comes up, the front foot levels the board. Standing up he has to dip first.
+- Flips: the board is let go with the spin the flick gave it, chosen for the time there is, and no faster than a foot can. The feet wait above it and stop it near flat. Flicked too late it is not round when it lands, and he falls. The name on the screen is read from the turns the board really made.
+- Falls: slow, he steps off and runs it out; fast, he goes down on knee pads and gloves, or, sliding on the heels, sits down into the hill. Then he gets up and steps back on. The board is steered to end up beside him, which is a cheat. Falls come from a bad landing or from being badly off balance (`lost`), set so high that no ordinary slide, 180 or 360 reaches it.
+- Manual: a weight balanced over the back wheels. It has no thumb gesture yet: on the page it is a button to watch, and F with the down arrow.
+
+Not done: air grabs, tic-tacs, bumps and take-offs without a pop, walls and cars, a fall caused by the road.
+
+What replacing the old skater on beta touches is in `REPLACE.md`.
