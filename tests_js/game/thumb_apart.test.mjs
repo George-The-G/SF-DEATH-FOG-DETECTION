@@ -27,10 +27,11 @@ test('tucks, leans and hands down never pop, also when the thumb goes far over t
     'a tuck past the line': () => { const x = R(120, 270), y = TOP - R(-15, 120); return [[x, HOME + R(-40, 50)], [x + R(-20, 20), y, R(90, 400)], ...out(x, y)]; },
     'a tuck with a thumb that lands near the line': () => { const x = R(120, 270), y = TOP - R(-20, 38); return [[x, y], [x + R(-15, 15), y - R(0, 60), R(60, 300)], ...out(x, y - 30)]; },
     'a lean out of a tuck': () => { const y = TOP - R(-15, 80), d = side() * R(50, 130); return [[195, HOME], [195, y, R(120, 400)], [195 + d, y - R(-20, 50), R(110, 500)], [195 + d, y, 300], [195, y, R(150, 400)]]; },
+    'a quick tuck, a little to one side': () => { const y = TOP - R(20, 120), d = side() * R(60, 115); return [[195, HOME], [195 + d, y, R(130, 220)], ...out(195 + d, y)]; },
     'a hand down': () => { const y = TOP - R(-20, 60), d = side() * R(80, 150); return [[195, HOME], [195, y, R(120, 350)], [195 + d, y - R(-20, 40), R(80, 170)], [195 + d, y - R(-10, 30), R(200, 700)], [195, y + R(0, 60), R(200, 400)]]; },
     'a hand down with a thumb that lands near the line': () => { const y = TOP - R(-15, 38), d = side() * R(80, 150); return [[195, y], [195, y - R(-5, 10), R(60, 300)], [195 + d, y - R(-20, 40), R(80, 170)], [195 + d, y - R(-10, 30), R(200, 700)], [195, y + R(0, 60), R(200, 400)]]; },
   };
-  for (const k in kinds) for (let i = 0; i < N; i++) { const q = ride(kinds[k](), 1, { stance: side() }); assert.equal(q.pops, 0, `${k}, ${i}`); assert.ok(q.low > 70, `${k}, ${i}: gets low (${q.low})`); }
+  for (const k in kinds) for (let i = 0; i < N; i++) { const q = ride(kinds[k](), 1, { stance: side() }); assert.equal(q.pops, 0, `${k}, ${i}`); assert.ok(q.low > 70, `${k}, ${i}: gets low (${q.low})`); if (/tuck/.test(k) && !/lean/.test(k)) assert.equal(q.slid, 0, `${k}, ${i}: no slide`); }
 });
 
 test('a flick is the trick it was meant to be, from below the line, out of a tuck, and from above it', () => {

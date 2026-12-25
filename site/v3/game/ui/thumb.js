@@ -222,7 +222,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
         }
       }
       const rise = -quickest(p, t, 2, THUMB.swipeMs), side = Math.abs(v) >= THUMB.swipe && sgn(v) === sgn(s) && Math.abs(s) >= THUMB.swipeOut, maybe = rises && !slide && rise >= Math.abs(v) * THUMB.off;
-      if (side && maybe) p.want = { t, v, lean: p.want ? p.want.lean : before(p, t) }; // up and to a side: a flick if it goes on over the line and lifts, a slide if not. Until that is clear he leans as he did before
+      if (side && maybe) p.want = { t, v, slide: rise < Math.abs(v), lean: p.want ? p.want.lean : before(p, t) }; // up and to a side: a flick if it goes on over the line and lifts, a slide if not and it went more to the side than up. Until that is clear he leans as he did before
       else if (side && rise < Math.abs(v)) breakLoose(p, t, v, sgn(s));
       if (p.keep && (p.x - p.ox) * p.keep < -THUMB.hangPx) { p.hang = p.keep; p.keep = 0; p.cx = p.x; }
       if (p.hang) { // caught: small moves trim the angle, a fast one back throws it
@@ -269,7 +269,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       if (rises) {
         now = t; for (const p of touches.values()) if (p.zone === 'zone' && !flying) rested(p, t);
         armed = !!deck && !flying && !deck.hang && (!slide || t - slidAt < THUMB.offLate) && leaving(deck, t) > 0 ? wouldBe(deck, t) : '';
-        const q = deck?.want; if (q && t - q.t > THUMB.wantMs) { const s = (deck.x - deck.ox) / G(); if (Math.abs(s) >= THUMB.swipeOut && sgn(s) === sgn(q.v) && !slide) breakLoose(deck, t, q.v, sgn(s)); deck.want = null; }
+        const q = deck?.want; if (q && t - q.t > THUMB.wantMs) { const s = (deck.x - deck.ox) / G(); if (q.slide && Math.abs(s) >= THUMB.swipeOut && sgn(s) === sgn(q.v) && !slide) breakLoose(deck, t, q.v, sgn(s)); deck.want = null; }
       }
       if (queue.length) return queue.shift();
       if (push && (flying || air || slide)) push = null;
