@@ -1,0 +1,37 @@
+/* The rides to watch on index.html, as strokes of a thumb (site/v3/game/ui/hand.js): what the page draws is what makes the move. No DOM, so that the tests can ride them.
+   v: mph at the start, ticks: how long to watch, slick: the wheels, grab: which hand goes for the board, note: what the picture of the thumb does not say. */
+const PACE = 100 / 78; // pathOf() in lessons.js gives a short stretch this much longer, for the wider reach of this thumb; taken off again here, so that the ticks below are the ticks it takes
+/** One touch: [tick, x, y] from where it lands to where it lifts. x 1 is a full lean to the right, y 1 the white line, -1 the foot of the screen. */
+export const touch = (...at) => ({ from: (at[0][0] * 1000) / 60, at: 'deck', path: at.map(([t, x, y], i) => { const ms = i ? ((t - at[i - 1][0]) * 1000) / 60 : 0; return [x, y, ms / PACE < 200 ? ms / PACE : ms]; }) });
+
+/* get low, come up while sweeping out, hold it, ease off. Right is heelside for a goofy rider, left is toeside. A slide wants a quick swipe: across first, then back */
+const stood = (d, low = 0.92, up = -0.35) => touch([6, 0, 0], [22, 0, low], [44, 0, low], [51, 0.95 * d, low - 0.12], [62, 1.1 * d, up], [146, 1.1 * d, up], [164, 0, up], [176, 0, 0], [196, 0, 0]);
+const squat = (d, low, off = 150) => touch([6, 0, 0], [26, 0, low], [44, 0, low], [51, 1.05 * d, low], [off, 1.05 * d, low], [off + 18, 0, low], [off + 42, 0, 0], [off + 52, 0, 0]);
+const GRAB = 'The thumb only makes the slide.<br>There is no thumb move for the grab yet.', held = (g) => ({ v: 30, ticks: 240, slick: 0.4, note: GRAB, grab: (t) => (t > 62 && t < 150 ? g : 0), strokes: [squat(1, 0.96, 154)] });
+const slow = { v: 30, ticks: 230, slick: 0.4 };
+export const RIDES = {
+  // lean out and hold: a check, down to a stop
+  check: { v: 26, ticks: 210, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1.1, 0.7], [205, 1.1, 0.7])] },
+  // the same, then lift the thumb while it is out there: a 180. With a flick outward as it lifts: a 360. Wound up the other way first, quicker
+  hook: { v: 26, ticks: 170, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1, 0.7], [98, 1, 0.7])] },
+  three: { v: 28, ticks: 190, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 0.9, 0.7], [94, 0.9, 0.7], [100, 1.5, 0.7])] },
+  throw: { v: 26, ticks: 150, strokes: [touch([4, 0, 0], [18, 0, 0.95], [26, 0, 0.95], [40, -0.9, 0.95], [48, -0.9, 0.95], [56, 1, 0.4], [80, 1, 0.4])] },
+  corner: { v: 29, ticks: 230, slick: 0.4, strokes: [touch([12, 0, 0], [28, 0, 0.5], [40, 0, 0.5], [47, 0.85, 0.5], [92, 0.85, 0.5], [102, 0.2, 0.5], [138, 0.82, 0.5], [212, 0.82, 0.5], [226, 0, 0.5])] },
+  heel: { ...slow, strokes: [stood(1)] }, toe: { ...slow, strokes: [stood(-1)] },
+  // leaning on a carve until the wheels let go by themselves: he sees it coming, gets low and kicks the board out. Then a quick swipe, and a quicker kick
+  kick: { ...slow, v: 28, ticks: 260, strokes: [touch([15, 0, 0], [25, 0, 0], [65, 1, 0], [95, 1, 0], [113, 0, 0], [165, 0, 0], [171, 1.05, 0], [215, 1.05, 0], [229, 0, 0], [240, 0, 0])] },
+  // a long toeside, then the thumb lifts: nothing catches the turn, the shoulders go round with the board
+  long: { ...slow, strokes: [touch([6, 0, 0], [22, 0, 0.92], [44, 0, 0.92], [51, -0.95, 0.8], [62, -1.1, -0.35], [128, -1.1, -0.35])] },
+  // a full tuck, straight and then leaned into a turn each way
+  tuck: { ...slow, v: 34, ticks: 270, strokes: [touch([18, 0, 0], [55, 0, 1], [90, 0, 1], [115, 0.52, 1], [165, 0.52, 1], [200, -0.52, 1], [262, -0.52, 1])] },
+  // three turns with the height going its own way. Nothing between the ends is a stance of its own
+  flow: { ...slow, v: 28, slick: 0.1, ticks: 480, strokes: [touch([4, 0, 0], [30, 0, 1], [36, 0, 1], [62, 0.73, 1], [70, 0.73, 1], [105, 0.73, -0.1], [145, -0.73, -0.25], [160, -0.73, -0.25], [210, -0.73, 1], [250, -0.73, 1], [300, -0.73, -0.25], [320, -0.73, -0.25], [360, 0.73, -0.25], [370, 0.73, -0.25], [415, 0.73, 1], [430, 0.73, 1], [455, 0, 1], [470, 0, 1])] },
+  // tucked through a corner each way on grippy wheels: the glove goes down for balance and the wheels never let go
+  puck: { ...slow, slick: 0.1, ticks: 300, strokes: [touch([13, 0, 0], [45, 0, 1], [60, 0, 1], [95, 0.8, 1], [150, 0.8, 1], [200, -0.8, 1], [290, -0.8, 1])] },
+  squat: { ...slow, strokes: [squat(1, 0.75, 146)] }, gheel: { ...slow, ticks: 240, strokes: [squat(1, 1)] }, gtoe: { ...slow, ticks: 240, strokes: [squat(-1, 1)] },
+  // a squat slide with a hand on the heel edge of the board: the front one is a melon, the back one a stalefish
+  melon: held(1), stale: held(2),
+  // a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180
+  save: { ...slow, ticks: 215, strokes: [touch([4, 0, 0], [16, 0, 0.92], [24, 0, 0.92], [42, -0.8, 0.92], [49, -0.8, 0.92], [57, 1.1, 0.5], [66, 1.2, -0.35], [84, 1.05, -0.35], [135, 1.05, -0.35], [153, 0, -0.35], [170, 0, 0], [190, 0, 0])] },
+};
+RIDES.ice = { ...RIDES.corner, slick: 1, ticks: 260 };

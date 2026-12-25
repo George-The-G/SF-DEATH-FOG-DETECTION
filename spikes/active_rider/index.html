@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skating physics test</title>
+<meta name="claude:search" content="A 3D longboard skating test played with one thumb. Free skate a wide downhill street and tune the board, touch area and rider, or use the test bed: set slides that always start the same, rated by the rider beside measured angle, hold, speed and thumb. Physics experiment, prototype, playground, slide practice.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#6f8893;color:#fff;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:fixed;inset:0 0 auto;padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;z-index:2}
+header>*{pointer-events:auto}#setup{margin-left:auto}#quick{width:100%}
+h2{font-size:24px;font-weight:600;line-height:1.1;margin:0}h3{font-size:17px;font-weight:600;margin:22px 0 2px}p{margin:0}
+.seg{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}.tabs{font-size:19px;font-weight:600}[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 2px;opacity:.75;text-shadow:inherit;cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{opacity:1;border-color:currentColor}button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+input{accent-color:#fff;width:100%}
+#panel,#bed{position:fixed;z-index:3;background:#14222b;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;text-shadow:none}
+#panel{top:0;right:0;bottom:0;width:min(400px,100%);padding:calc(8px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) 16px}
+.top{display:flex;align-items:center;gap:20px;position:sticky;top:calc(-8px - env(safe-area-inset-top));margin:0 -16px;padding:4px 16px;background:#14222b;z-index:1}.top h2{flex:1}
+.row{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4em;gap:0 12px;align-items:center;min-height:44px}.row>.seg{grid-column:2/-1}.row output{text-align:right;font-variant-numeric:tabular-nums}
+.testing #panel .street,.testing #panel .free,.testing #quick,.testing #body,.riding #setup{display:none}
+#bed{left:0;right:0;bottom:0;max-height:min(74%,640px);padding:14px max(16px,env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#bed>*{max-width:640px;margin-left:auto;margin-right:auto}
+#bed.slim{top:calc(56px + env(safe-area-inset-top));bottom:auto;max-height:none;background:none;text-shadow:0 1px 5px #0b1a22c0;pointer-events:none;overflow:visible;padding-block:0}#bed.slim button{pointer-events:auto}
+#bed ul{list-style:none;margin:8px auto 0;padding:0}#bed li button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;text-align:left;padding:9px 0;opacity:1;border:0;border-top:1px solid #ffffff2b;white-space:normal}#bed li b{font-size:19px;font-weight:600}#bed li small{grid-column:1;font-size:15px;opacity:.8}#bed li i{font-style:normal;grid-row:1/3;grid-column:2;align-self:center;text-align:right;font-size:15px;opacity:.85;font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:minmax(8.5em,1fr) auto minmax(0,7.5em);gap:3px 14px;margin:10px auto;font-variant-numeric:tabular-nums}dt{opacity:.85}dd{margin:0;font-weight:600;text-align:right}dd+dd{font-weight:500;text-align:left}dd.no{color:#ffb08a}dd.yes{color:#a9e6c0}
+.rate{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;border:0;margin:0 auto;padding:0}.rate .seg{flex-wrap:nowrap;gap:4px}.rate button{width:44px;font-size:19px;font-variant-numeric:tabular-nums;padding:0}.ends{font-size:15px;opacity:.8;text-align:right}
+.sure{display:flex;justify-content:space-between;align-items:center;gap:0 12px}.sure>span{opacity:.85}
+textarea{display:block;width:100%;min-height:52px;margin:10px auto;padding:9px 11px;font:inherit;color:#fff;background:#ffffff14;border:1px solid #ffffff55;border-radius:4px;resize:vertical;-webkit-user-select:text;user-select:text}textarea::placeholder{color:#ffffffb0}
+.acts{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-top:8px}button.main{background:#fff;color:#14222b;opacity:1;border:0;border-radius:4px;padding:0 18px;font-weight:600;text-shadow:none}button.main:disabled{opacity:.45}
+#said{position:fixed;left:16px;right:16px;top:27%;text-align:center;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none;transition:opacity .4s}
+#said b{display:block;font-size:34px;font-weight:600;line-height:1.05}
+#said span{font-size:17px}
+#note{position:fixed;left:16px;right:16px;top:20%;text-align:center;font-size:17px;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none}
+#body{position:fixed;left:16px;bottom:calc(var(--deck,30%) + 8px);font-size:15px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
+#deck{position:fixed;left:0;right:0;bottom:0;height:var(--deck,30%);border-top:2px solid #ffffffb0;pointer-events:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:center;text-align:center;padding:4px 16px calc(4px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}#deck i{font-style:normal;font-size:14px;opacity:.75;justify-self:end}
+#ball,#mid{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;opacity:0}#ball{width:54px;height:54px;margin:-27px;border:2px solid #fff}#mid{width:12px;height:12px;margin:-6px;background:#ffffff90}
+#err{position:fixed;inset:40% 16px auto;text-align:center}
+@media(max-width:600px){#said{top:29%}#said b{font-size:30px}#panel{width:100%}}
+@media(max-height:560px){#bed{max-height:88%}}
+@media(prefers-reduced-motion:reduce){#said{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Skater on a street with bumps"></canvas>
+<header>
+  <div class="seg tabs" id="tabs" role="group" aria-label="What to do"><button data-v="free" aria-pressed="true">Free skate</button><button data-v="bed" aria-pressed="false">Test bed</button></div>
+  <button id="setup" aria-expanded="false" aria-controls="panel">Settings</button>
+  <div class="seg" id="quick"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="send" aria-live="polite">Send my thumb</button></div>
+</header>
+<section id="panel" aria-label="Settings" hidden>
+  <div class="top"><h2>Settings</h2><button id="reset">Reset all</button><button id="shut">Done</button></div>
+  <h3>Touch area</h3>
+  <label class="row" id="linebox"><span>White line</span><input id="line" type="range" min="20" max="50" value="30"><output id="linev">30%</output></label>
+  <label class="row" id="roam"><span>Follows your thumb</span><input id="free" type="range" min="0" max="100" value="40"><output id="freev">some</output></label>
+  <label class="row" id="thumb"><span>Sideways reach</span><input id="travel" type="range" min="0" max="100" value="50"><output id="travelv">mid</output></label>
+  <div class="row" id="how" role="group" aria-label="To do a 180"><span>To do a 180</span><div class="seg"><button data-v="free" aria-pressed="true">Let go</button><button data-v="u" aria-pressed="false">Draw a U</button></div></div>
+  <div class="street"><h3>Board and street</h3>
+  <div class="row" id="board" role="group" aria-label="Board"><span>Board</span><div class="seg"><button data-v="plain" aria-pressed="true">Plain</button><button data-v="kick" aria-pressed="false">Single kick</button><button data-v="race" aria-pressed="false">Race</button></div></div>
+  <label class="row" id="wheels"><span>Wheels</span><input id="slick" type="range" min="0" max="100" value="40"><output id="slickv">mid</output></label>
+  <label class="row" id="trucks"><span>Trucks</span><input id="tight" type="range" min="0" max="100" value="30"><output id="tightv">mid</output></label>
+  <label class="row" id="rebound"><span>Rebound</span><input id="lively" type="range" min="0" max="100" value="50"><output id="livelyv">mid</output></label>
+  <div class="row" id="road" role="group" aria-label="Road"><span>Road</span><div class="seg"><button data-v="straight" aria-pressed="true">Straight</button><button data-v="corners" aria-pressed="false">Corners</button></div></div>
+  <label class="row" id="hill"><span>Hill</span><input id="grade" type="range" min="2" max="22" value="8"><output id="gradev">8%</output></label>
+  <label class="row" id="pace"><span>Speed</span><input id="speed" type="range" min="8" max="45" value="24"><output id="speedv">24 mph</output></label>
+  <label class="row" id="helps" hidden><span>Help over bumps</span><input id="help" type="range" min="0" max="100" value="60"><output id="helpv">60%</output></label></div>
+  <h3>Rider</h3>
+  <label class="row" id="nerve"><span>Skill</span><input id="skill" type="range" min="0" max="100" value="60"><output id="skillv">good</output></label>
+  <div class="row" id="look" role="group" aria-label="Looks ahead"><span>Looks ahead</span><div class="seg"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div></div>
+  <h3>Being tried out</h3>
+  <div class="row" id="weigh" role="group" aria-label="Squatting changes grip"><span>Squatting changes grip</span><div class="seg"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div></div>
+  <div class="row" id="steady" role="group" aria-label="Up and down keeps the lean"><span>Up and down keeps the lean</span><div class="seg"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div></div>
+  <div class="row" id="touchy" role="group" aria-label="Looser at speed"><span>Looser at speed</span><div class="seg"><button data-v="on" aria-pressed="false">On</button><button data-v="off" aria-pressed="true">Off</button></div></div>
+  <div class="free"><h3>Other views</h3>
+  <div class="row" id="who" role="group" aria-label="Skater"><span>Skater</span><div class="seg"><button data-v="new" aria-pressed="true">New</button><button data-v="old" aria-pressed="false">Today</button><button data-v="both" aria-pressed="false">Both</button></div></div>
+  <div class="row" id="mode" role="group" aria-label="Street"><span>Street</span><div class="seg"><button data-v="slides" aria-pressed="true">Slides</button><button data-v="bumps" aria-pressed="false">Bumps</button><button data-v="poses" aria-pressed="false">Poses</button></div></div>
+  <div class="row" id="demo" role="group" aria-label="Watch"><span>Watch</span><div class="seg"><button data-v="check" aria-pressed="false">Held check</button><button data-v="hook" aria-pressed="false">180</button><button data-v="three" aria-pressed="false">360</button><button data-v="throw" aria-pressed="false">Wound up</button><button data-v="corner" aria-pressed="false">Then turn</button><button data-v="ice" aria-pressed="false">Ice out</button></div></div>
+  <div class="row" id="stood" role="group" aria-label="Watch a pose" hidden><span>Watch a pose</span><div class="seg"><button data-v="heel" aria-pressed="false">Heelside</button><button data-v="toe" aria-pressed="false">Toeside</button><button data-v="save" aria-pressed="false">Pulled back</button><button data-v="kick" aria-pressed="false">Kick out</button><button data-v="long" aria-pressed="false">Long 180</button><button data-v="squat" aria-pressed="false">Squat</button><button data-v="flow" aria-pressed="false">Tuck to stand</button><button data-v="tuck" aria-pressed="false">Tuck</button><button data-v="puck" aria-pressed="false">Tucked corner</button><button data-v="melon" aria-pressed="false">Melon</button><button data-v="stale" aria-pressed="false">Stalefish</button><button data-v="gheel" aria-pressed="false">Glove heel</button><button data-v="gtoe" aria-pressed="false">Glove toe</button></div></div></div>
+</section>
+<section id="bed" aria-label="Test bed" hidden></section>
+<div id="note" aria-live="polite"></div>
+<div id="said" aria-live="polite"><b></b><span></span></div>
+<div id="body"></div>
+<div id="deck"><i>Full tuck</i><span id="hint"></span><i>Stand tall</i></div>
+<div id="mid"></div>
+<div id="ball"></div>
+<div id="err" role="alert"></div>
+<script type="module" src="page.js"></script>
+</body>
+</html>

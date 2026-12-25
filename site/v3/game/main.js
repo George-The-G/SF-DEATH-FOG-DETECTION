@@ -9,7 +9,7 @@ function fail(e) { console.error(e); $('load').hidden = false; $('load').classLi
 async function boot() {
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
-    setup: { real: list('real'), stub: list('stub'), district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1' },
+    setup: { real: list('real'), stub: list('stub'), district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', newSkater: Q.get('newskater') === '1' },
   });
   let frameErr = 0, loopOn = true;
   const loop = (now) => { try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };

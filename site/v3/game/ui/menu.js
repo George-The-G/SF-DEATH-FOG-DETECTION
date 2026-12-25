@@ -1,7 +1,6 @@
 /* Title screen, pause and finish panels. Modes and routes come in from the integrator; only the goals (goals.js) name a mode. */
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
-import { LESSONS, byId } from './lessons.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -18,6 +17,10 @@ const THUMB_CONTROLS = [
   ['Catch, pendulum', 'Ease back while the board goes round to stop it there: late in a 360 that is a 270 check. A fast swipe back swings any slide to the other side'],
   ['Ollie', 'Swipe up above the line. From the steering area, throw the thumb up past the line and off the screen. Tuck just before to go higher'], ['Turn in the air', 'Swipe up, keep hold and move to a side'], FLIP_ROWS, ['Flip with a 180', 'Flick, then touch again and hold; or turn into it'],
 ];
+/* what differs with the new skater (skater/player.js) */
+const NEW_THUMB = { 'Low and tall': 'Thumb forward is low, back is tall. All the way forward is a tuck', Slide: 'Swipe to a side and stay out there. To end it, bring the thumb back to the middle before you lift it', Push: 'Swipe down at the side of the screen, and the foot on that side pushes: the back one, or the front one for a mongo push. A short swipe is a small push, a long one is a big one', Ollie: 'Throw the thumb up over the line and let go. Holding or moving it up there is only a deep tuck. The line lights up and names the trick when letting go would do it. Tuck just before to go higher', 180: 'In a slide, lift the thumb while it is still out to the side', 'Catch, pendulum': 'Touch again to stop the board where it is' };
+const NEW_KEYS = CONTROLS.filter((r) => !/^(Boost|Grab)/.test(r[0])).map((r) => (r[0] === 'Push / brake' ? ['Push, then crouch / stand tall', ...r.slice(1)] : r));
+const newThumb = THUMB_CONTROLS.flatMap((r) => (NEW_THUMB[r[0]] ? [[r[0], NEW_THUMB[r[0]]], ...(r[0] === '180' ? [['360', 'Flick further out as you lift']] : [])] : [r]));
 const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
   ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Kickflip', 'Flick up and to the right, and let go. To the left is a heelflip. Regular: the other way round'], ['Pop shove-it', 'Flick up, then snap flat to the right as you let go. To the left is a 360 flip'],
@@ -44,7 +47,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -54,7 +57,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   const routesFor = () => { const mode = modes.find((m) => m.id === modeId); if (mode?.needsRoute === false) return []; return mode?.routes ? routes.filter((r) => mode.routes.includes(r.id)) : routes; };
   const soundBtn = () => (audio ? `<button type="button" class="df-btn ghost" data-a="mute" aria-pressed="${!audio.muted()}">Sound: ${audio.muted() ? 'off' : 'on'}</button>` : '');
-  const touchBtn = () => (input?.schemes?.() ? `<button type="button" class="df-btn ghost" data-a="touch">Controls: ${input.schemes()[input.scheme()]}</button>` : '');
+  const touchBtn = () => (Object.keys(input?.schemes?.() || {}).length > 1 ? `<button type="button" class="df-btn ghost" data-a="touch">Controls: ${input.schemes()[input.scheme()]}</button>` : '');
   const musicBtn = () => (audio?.setMusicMuted ? `<button type="button" class="df-btn ghost" data-a="music" aria-pressed="${!audio.musicMuted()}">Music: ${audio.musicMuted() ? 'off' : 'on'}</button>` : '');
   /* the page that shows how the fog is made (story/), in a new tab so the game stays as it is */
   const storyLink = '<a class="df-btn ghost df-story" href="story/" target="_blank" rel="noopener">How the fog is made</a>';
@@ -74,7 +77,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* a flip and its swipe: a dot where the thumb goes down, an arrow where it lets go */
   const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
   const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
-  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows(TOUCH_CONTROLS[input.scheme()].flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...CONTROLS]));
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS)]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll('button, summary, a[href]')];
@@ -109,10 +112,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
   const tricks = (back, sel) => {
-    const p = lessons.progress, now = byId(sel) || p.now || LESSONS[0], n = LESSONS.filter(p.done).length;
-    panel({ head: 'Tricks', tag: `★ ${n} of ${LESSONS.length} learned. Practise one anywhere as you ride.`,
+    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0], n = list.filter(p.done).length;
+    panel({ head: 'Tricks', tag: `★ ${n} of ${list.length} learned. Practise one anywhere as you ride.`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
-      sections: [{ kind: 'lesson', sel: now.id, cards: LESSONS.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
+      sections: [{ kind: 'lesson', sel: now.id, cards: list.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
       onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); } }, sel ? `[data-id="${sel}"]` : '.primary');
   };
   const rideBtn = () => (clips && clips.count() ? '<button type="button" class="df-btn" data-a="clips">Clips</button>' : '') + (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');

@@ -44,7 +44,7 @@ test('the film car jumping to another skater is a cut', () => {
 test('a long shoot keeps its last two minutes', () => { const { clip } = take(130 * 60), film = createFilm(clip); assert.ok(clip.n >= 110 * 60 && clip.n <= 120 * 60, `${clip.n}`); assert.ok(clip.slow[0].t <= clip.tick[0] + 6); near(film.at(clip.n - 1).me.x, 780, 0.05, 'the end is the end'); assert.equal(clip.b - clip.a + 1, 1200); });
 test('a long take opens on its best stretch', () => { const worth = new Uint8Array(5000); worth.fill(WORTH[3], 3000, 4000); const [a, b] = bestOf({ n: 5000, worth }, 1000); assert.deepEqual([a, b], [3000, 3999]); });
 test('everything the drawing reads of a body is kept', () => {
-  const known = new Set([...SELF, 'kind', 'pose', 'filming', 'lerp', 'fromBufferAttribute']); // pose: only made by hand; the last two are vectors called p
+  const known = new Set([...SELF, 'kind', 'pose', 'off', 'hips', 'body', 'bank', 'deckAt', 'filming', 'lerp', 'fromBufferAttribute']); // pose: only made by hand; off, hips, body, bank, deckAt: the new skater's (skater/player.js), which a clip keeps as `figure`; the last two are vectors called p
   for (const f of ['rig', 'entities', 'ragdoll', 'walk']) for (const [, k] of readFileSync(new URL(`../../site/v3/game/render/${f}.js`, import.meta.url), 'utf8').matchAll(/\bp\.([a-zA-Z][a-zA-Z0-9]*)/g)) assert.ok(known.has(k), `render/${f}.js reads ${k}: add it to core/clip.js`);
   for (const l of [SELF, OTHERS, CAR]) assert.deepEqual([l[0], l[1], l[3]], ['id', 'x', 'z']);
 });

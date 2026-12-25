@@ -15,7 +15,7 @@ import { createLoopback } from '../../site/v3/game/net/loopback.js';
 import { BTN, EVENT_DELAY, NET } from '../../site/v3/game/core/const.js';
 import { loadParts } from '../../site/v3/game/wire.js';
 
-const GAME = new URL('../../site/v3/game/', import.meta.url), SIM_DIRS = ['core', 'world', 'sim', 'traffic', 'npc', 'modes'];
+const GAME = new URL('../../site/v3/game/', import.meta.url), SIM_DIRS = ['core', 'world', 'sim', 'traffic', 'npc', 'modes', 'skater'];
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|[^:])\/\/.*$/gm, '$1');
 const BANNED = [
   [/\bMath\s*\.\s*(?!(?:sqrt|abs|min|max|floor|ceil|trunc|sign|round|imul)\b)\w+/, 'Math function outside the allowed list'],

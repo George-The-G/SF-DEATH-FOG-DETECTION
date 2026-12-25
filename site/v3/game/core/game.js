@@ -5,7 +5,7 @@ import { rng } from './rng.js';
 import { minuteAt, wetMinute } from './clock.js';
 import { cleanInput } from './inputlog.js';
 
-/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd? }: crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null.
+/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd?, createPlayerBody? }: createPlayerBody makes the player's own body where it is another one than the pack's; crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null.
 export function createGame({ parts, mode, route = null }) {
   const { world, graph, session, net, traffic, npc, crowd = null } = parts;
   const events = [], due = [], inp = { steer: 0, thr: 0, btn: 0 };
@@ -36,7 +36,7 @@ export function createGame({ parts, mode, route = null }) {
     dispose() { if (off) off(); },
   };
   world.minute = wetMinute(world, session, 0);
-  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, rng, emit, createBody: parts.createBody, createScore: parts.createScore });
+  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
   g.mode.start();
   return g;
 }
