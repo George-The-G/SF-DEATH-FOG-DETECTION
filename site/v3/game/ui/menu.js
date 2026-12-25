@@ -44,7 +44,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -115,7 +115,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       sections: [{ kind: 'lesson', sel: now.id, cards: LESSONS.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
       onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); } }, sel ? `[data-id="${sel}"]` : '.primary');
   };
-  const rideBtn = () => (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');
+  const rideBtn = () => (clips && clips.count() ? '<button type="button" class="df-btn" data-a="clips">Clips</button>' : '') + (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');
   /* wheels = { get() -> 0 grippy .. 1 slidy or null, set(v) }: the skater's, changed while paused */
   /* steering = { get() -> share of the screen that steers, set(v), range: [least, most] }: the board's */
   const slider = (key, name, lo, hi, min, max, step, v, say) => `<label class="df-wheels"><span>${name}</span><small>${lo}</small><input type="range" data-tune="${key}" min="${min}" max="${max}" step="${step}" value="${Math.round(v * 100)}" aria-label="${say}"><small>${hi}</small></label>`;
@@ -143,14 +143,16 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   /* in the open world a run ends in a line of text at the top, and you ride on under it. It goes away by itself */
   const done = doc.createElement('div'); done.className = 'df-way df-done'; done.hidden = true; done.setAttribute('role', 'status'); root.appendChild(done);
-  let doneTimer = 0, onAgain = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = null; };
-  const passing = (r, again, label) => {
+  let doneTimer = 0, onAgain = null, onWatch = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = onWatch = null; };
+  /* a line of news with one thing to do about it: { title, words, label } */
+  const notice = (title, words, label, go) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span><button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`; endPassing(); onAgain = go; done.hidden = false; doneTimer = setTimeout(endPassing, 12000); };
+  const passing = (r, again, label, watch = null) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r), next = nextRank(r.ranks, r.score || 0); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r);
     const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
-    done.innerHTML = `<span><b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small></span><button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
-    endPassing(); onAgain = again; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
+    done.innerHTML = `<span><b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small></span>${watch ? '<button type="button" class="df-again watch">Watch clip</button>' : ''}<button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
+    endPassing(); onAgain = again; onWatch = watch; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
   };
-  done.addEventListener('pointerup', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); audio?.unlock(); audio?.play('ui'); const go = b.className ? onAgain : null; endPassing(); go?.(); }); // not 'click': the other thumb may be on the stick
+  done.addEventListener('pointerup', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); audio?.unlock(); audio?.play('ui'); const go = b.classList.contains('watch') ? onWatch : b.className ? onAgain : null; endPassing(); go?.(); }); // not 'click': the other thumb may be on the stick
 
   const acts = {
     start: () => { hide(); onStart({ modeId, routeId }); },
@@ -171,6 +173,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
+    if (b.dataset.a === 'clips') { const again = el.innerHTML, was = screen; clips.show(() => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'ride') { onSaveRide().then((said) => { b.textContent = said; }); return; }
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
@@ -216,6 +219,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     showTricks: tricks, teaches,
     /// The result of an activity in the open world, over the game while it goes on. again() plays it once more; label is what that is called.
     showPassing: passing, endPassing,
+    /// Something happened that the player may want to act on: a clip is ready.
+    showNotice: notice,
     /// Someone came or went, or the connection did.
     refreshOnline,
     /// What is being played, for the best scores, when it was not picked on the title screen.

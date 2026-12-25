@@ -5,7 +5,7 @@ import { TICK_HZ, SLOW_EVERY, STATE, EV, STREAM } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
 import { together } from '../npc/crowd.js';
 import { hashFields } from './util.js';
-import { frameShot } from './shot.js';
+import { frameShot, WORTH } from './shot.js';
 
 export const FILM = Object.freeze({ NONE: 0, ASKED: 1, ON: 2 });
 /* why the last thing happened; the page puts it into words */
@@ -84,6 +84,9 @@ export function createFollow(ctx, p) {
     /** The last thing that happened (NOTE), and how many have: the page speaks when the count moves. */
     get note() { return note; }, get notes() { return notes; },
     get framed() { return framed === 1; },
+    /// For the clip (core/clip.js): is a take on, the skater in it (false if none), and how good the picture is. Reading only.
+    get filming() { return state === FILM.ON; }, get worth() { return framed ? WORTH[shot] : 0; },
+    subject(out, a) { if (state !== FILM.ON) return false; npc.view(sub, a, out); return true; },
     /** Ask the near skater. Called by the page, as roam.board is. */
     ask() {
       if (state !== FILM.NONE || near < 0 || p.body.s.state === STATE.BAIL) return false;
