@@ -7,7 +7,7 @@ export const touch = (...at) => ({ from: (at[0][0] * 1000) / 60, at: 'deck', pat
 /* get low, come up while sweeping out, hold it, ease off. Right is heelside for a goofy rider, left is toeside. A slide wants a quick swipe: across first, then back */
 const stood = (d, low = 0.92, up = -0.35) => touch([6, 0, 0], [22, 0, low], [44, 0, low], [51, 0.95 * d, low - 0.12], [62, 1.1 * d, up], [146, 1.1 * d, up], [164, 0, up], [176, 0, 0], [196, 0, 0]);
 const squat = (d, low, off = 150) => touch([6, 0, 0], [26, 0, low], [44, 0, low], [51, 1.05 * d, low], [off, 1.05 * d, low], [off + 18, 0, low], [off + 42, 0, 0], [off + 52, 0, 0]);
-const GRAB = 'The thumb only makes the slide.<br>There is no thumb move for the grab yet.', held = (g) => ({ v: 30, ticks: 240, slick: 0.4, note: GRAB, grab: (t) => (t > 62 && t < 150 ? g : 0), strokes: [squat(1, 0.96, 154)] });
+const GRAB = 'The thumb only makes the slide.<br>There is no thumb move for the grab yet.', held = (g, d = 1, low = 0.8) => ({ v: 30, ticks: 240, slick: 0.4, note: GRAB, grab: (t) => (t > 62 && t < 150 ? g : 0), strokes: [squat(d, low, 154)] });
 const slow = { v: 30, ticks: 230, slick: 0.4 };
 export const RIDES = {
   // lean out and hold: a check, down to a stop
@@ -29,8 +29,8 @@ export const RIDES = {
   // tucked through a corner each way on grippy wheels: the glove goes down for balance and the wheels never let go
   puck: { ...slow, slick: 0.1, ticks: 300, strokes: [touch([13, 0, 0], [45, 0, 1], [60, 0, 1], [95, 0.8, 1], [150, 0.8, 1], [200, -0.8, 1], [290, -0.8, 1])] },
   squat: { ...slow, strokes: [squat(1, 0.75, 146)] }, gheel: { ...slow, ticks: 240, strokes: [squat(1, 1)] }, gtoe: { ...slow, ticks: 240, strokes: [squat(-1, 1)] },
-  // a squat slide with a hand on the heel edge of the board: the front one is a melon, the back one a stalefish
-  melon: held(1), stale: held(2),
+  // squat slides with a hand on the board, numbered as GRABS in render/pose.js. Melon, stalefish and tail on the heels; Indy and nose on the toes, where the hand is on the side he leans to or reaches the road beside it
+  melon: held(11), stale: held(14, 1, 0.96), indy: held(10, -1), nose: held(12, -1, 0.96), tail: held(13),
   // a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180
   save: { ...slow, ticks: 215, strokes: [touch([4, 0, 0], [16, 0, 0.92], [24, 0, 0.92], [42, -0.8, 0.92], [49, -0.8, 0.92], [57, 1.1, 0.5], [66, 1.2, -0.35], [84, 1.05, -0.35], [135, 1.05, -0.35], [153, 0, -0.35], [170, 0, 0], [190, 0, 0])] },
 };
