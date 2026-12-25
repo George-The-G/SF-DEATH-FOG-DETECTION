@@ -21,6 +21,7 @@ decision: On beta (?beta=1; off with &feat=-poses) since George asked for it on 
 **Measured** (Node, 2026-12-23; `frames.test.mjs`, `rig.test.mjs`, `walk.test.mjs`, and headless audit):
 - Riding poses: 27 base + 57 extra = **84**. Tracks: **21**.
 - Bit-for-bit fallback verified: `createRig(false)` matches `v3-dev` `f0f893c` joint averages (`[3.60749, 12.92447, 2.44994]`).
+- 2026-12-25, both rigs: in a tucked turn on the heels (left for regular, right for goofy) the torso hung out of the turn, the head 27 cm outside the hips at a hard lean. George: "for a left turn, the skater would lean their torso forward into the left". Now it reaches into the turn on both edges, the head 37 to 41 cm inside. Anything higher than a crouch is unchanged.
 - Ollie track vs classic: `pop` hipY `0.990 m` (60.4°/56.1°) -> `drag` `0.880 m` (77.8°/81.2°) -> `apex` `0.690 m` (105.1°/110.2°) -> `meet` `0.985 m` (47.8°/41.9°). Clear improvement in vertical arc, though still symmetric at drag compared to `S17 f988` (`121.0°/28.4°`).
 - Inherits `heelGlove` (`legT across: +8.4°` at `slide = 0.9` / `+11.2°` raw / `+11.7°` with `shownSlide` at `1.15`) and `toeGlove` IK lift (`hipY: 0.544 m` at `-0.9` / `0.539 m`, `waist: -50.0°` at `-1.15`) from `POSES`.
 - 48 near skaters in Node: 0.7 to 0.9 ms/frame (identical to `classic`). Device speed not measured.

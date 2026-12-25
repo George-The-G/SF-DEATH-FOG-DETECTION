@@ -8,7 +8,7 @@ import { strain } from '../../site/v3/game/render/human.js';
 import { poseName } from '../../site/v3/game/render/entities.js';
 import { createBody, STATE, BTN } from '../../site/v3/game/sim/rider.js';
 
-const WAS = [3.60749, 12.92447, 2.44994]; // see 'without the key frames'
+const WAS = [3.68383, 12.87881, 2.43861]; // see 'without the key frames'
 const DT = 1 / 60, body = (o = {}) => ({ x: 0, y: 0, z: 0, h: 0, vx: 9, vz: 0, speed: 9, air: 0, lean: 0, pitch: 0, state: STATE.RIDE, trick: 0, kick: 0, tuck: 0, slide: 0, sh: 0, shV: 0, brace: 1, low: 0, stance: 1, ...o });
 const at = (j, i) => [j[i * 3], j[i * 3 + 1], j[i * 3 + 2]], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const hold = (o, n = 90, more = true) => { const m = createRig(more), p = body(o); for (let i = 0; i < n; i++) stepRig(m, p, poseName(p, p.speed), DT); return m.j; };
@@ -31,7 +31,7 @@ test('the data is sound: names are used once, every row is in order and names po
 });
 
 test('without the key frames a body moves exactly as it did before them', () => {
-  // the first rig, measured on v3-dev at f0f893c: where the joints were on average, over 1,500 ticks of the same ride
+  // the first rig, measured 2026-12-25 with the tuck reaching into its turns (that is all that changed since v3-dev at f0f893c): where the joints were on average, over 1,500 ticks of the same ride
   const m = createRig(), sum = [0, 0, 0]; let n = 0; wild(3, 1500, (b) => { stepRig(m, b.s, poseName(b.s, b.s.speed), DT); for (let i = 0; i < JOINTS * 3; i++) sum[i % 3] += Math.abs(m.j[i]); n++; });
   for (const [i, was] of WAS.entries()) assert.ok(Math.abs(sum[i] / n - was) < 1e-3, `${sum.map((v) => v / n)}`);
 });
@@ -86,4 +86,11 @@ test('getting up goes over the hands and one knee to standing', () => {
 test('a skater far from the camera is drawn from the first poses only, and changing over does not jump', () => {
   const m = createRig(true), few = createRig(), p = body({ state: STATE.AIR, air: 1, trick: 1, flip: 0.25 }); m.coarse = true; for (let i = 0; i < 90; i++) { stepRig(m, p, 'air', DT); stepRig(few, p, 'air', DT); }
   assert.ok(dist(at(m.j, J.HANDN), at(few.j, J.HANDN)) < 1e-3); m.coarse = false; const was = Float32Array.from(m.j); stepRig(m, p, 'air', DT); for (let k = 0; k < JOINTS; k++) assert.ok(dist(at(m.j, k), at(was, k)) < 0.12);
+});
+
+test('turning in a tuck, the torso reaches into the turn: left and right, both stances, riding switch, old and new poses', () => {
+  for (const more of [false, true]) for (const stance of [1, -1]) for (const fakie of [false, true]) for (const turn of [1, -1]) for (const hard of [0.3, 0.6]) {
+    const j = hold({ stance, fakie, speed: 13, low: 1, tuck: 1, lean: turn * hard, sh: turn * hard }, 90, more), right = fakie ? -1 : 1; // joints are in the frame of the nose, which points back in switch
+    const reach = turn * right * (at(j, J.CHEST)[2] - at(j, J.HIPS)[2]); assert.ok(reach > 0.05, `more ${more} stance ${stance} fakie ${fakie} turn ${turn} lean ${hard}: ${reach}`);
+  }
 });

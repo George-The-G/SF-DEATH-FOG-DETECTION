@@ -257,6 +257,9 @@ function aim(mem, p, name, drawn) {
   mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
   // hips go into the carve first and the chest stays above the board
   acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
+  // low down it is the other way round: the back is nearly flat, so the torso itself reaches forward into the turn, as far to the heels as to the toes
+  const into = riding && name !== 'push' ? Math.max(mem.tuck, ease(0.45, 0.8, p.low || 0)) * (1 - ease(0.05, 0.3, wide)) * ease(0, 0.12, Math.abs(carve)) : 0;
+  if (into > 0) { acc[CHEST] += (0.40 - acc[CHEST]) * into; acc[CHEST + 1] += (0.16 - acc[CHEST + 1]) * into; acc[CHEST + 2] += (0.02 + carve * 0.36 - acc[CHEST + 2]) * into; }
   if (riding) { feet(p, carve, side, sn); counter(ut * 0.35 + carve * 0.8 + put * 0.22, 1 - Math.max(ease(0.1, 0.6, mem.tuck), airBrake(p) * 0.7)); if (airBrake(p) > 0 && name !== 'push') steady(mem, p, carve); }
   // turn it from the travel frame into the board's: riding switch swaps which limb is on the nose
   const q = mem.goal; q.set(acc);
