@@ -21,6 +21,10 @@ Let go (`letGo` on a thumb reader, instead of the U): lifting the thumb while it
 
 One range, no stances: `slide.js` gives a height (`deep`, 0 standing to 1 a full tuck, below 0 extra tall), a lean (`push`) and a slide angle, and every hint in `pose.js` is a smooth function of them. The thumb means the same height rolling and sliding: level rides and slides standing, forward crouches, all the way forward is a tuck or a hand on the road. `slide_pose.test.mjs` sweeps the range slowly and quickly on both edges and fails if a joint jumps.
 
+Thumb travel (`travel` of a thumb reader, 0 in the game; the Thumb slider): the whole area under the line is the range, measured from wherever the thumb lands, with as much way between two heights in the middle as anywhere. A slow thumb has further to go for a full lean than a quick one, so swipes and lifts read as before. On the one recorded ride the thumb was between standing and a full tuck 13% of the time; the same movements now give 49%.
+
+Waist and knees: a quick move forward folds the waist first and the knees follow (`legs`, `dive`), and speed folds the rider into the wind at the same height (`bow`). Not over the heels, where a fold would hang out of the turn.
+
 Balance: the weight can only be swung so hard (`save`), so a quick change leaves the rider off balance (`astray`, rad, + too far to the right). `risk` is how much of what can be saved is used up; past 1 no pose would hold it. It uses the ride alone, so the same ride always gives the same number. It only drives the drawing: falling into a low turn puts the inside hand down, and steady riding (`nerve` in `STYLE`, the Rider slider) lets the hands go behind the back. Nobody falls yet. A fall would start where `risk` passes 1, with the body going on as it is; the feet are placed in one line of `build`, which would then have to be let go of the board.
 
 Put aside for now: a style measured from a video (`STYLES.freeride`), last in commit 25c0a26.

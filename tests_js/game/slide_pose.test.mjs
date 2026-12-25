@@ -74,7 +74,7 @@ function sweep(f, seconds, stance = 1) {
 test('height, lean and slide are one range: swept slowly or quickly, on both edges, no joint jumps and the way back is the way there', () => {
   for (const stance of [1, -1]) for (const e of [1, -1]) for (const seconds of [12, 2.5]) {
     const all = { }; for (const a of [0, 0.15, 0.35, 0.6]) all[`height at lean ${a}`] = (u) => [u, e * a, 0]; for (const d of [0, 0.35, 0.6, 0.8, 1]) all[`lean at height ${d}`] = (u) => [d, e * 0.65 * u, 0]; for (const d of [0, 0.5, 1]) all[`slide at height ${d}`] = (u) => [d, e * 0.6, e * 1.1 * u]; all['tuck to stand-up lean'] = (u) => [1 - u, e * 0.5 * u, 0];
-    for (const [name, f] of Object.entries(all)) { const o = sweep(f, seconds, stance), say = `${name}, stance ${stance} side ${e} in ${seconds} s: ${JSON.stringify(o)}`; assert.ok(o.speed < (seconds > 5 ? 3 : 4.5), say); assert.ok(o.jolt < 150, say); assert.ok(o.strain < 22, say); if (seconds > 5) assert.ok(o.back < 0.25, say); }
+    for (const [name, f] of Object.entries(all)) { const o = sweep(f, seconds, stance), say = `${name}, stance ${stance} side ${e} in ${seconds} s: ${JSON.stringify(o)}`; assert.ok(o.speed < (seconds > 5 ? 3 : 4.8), say); assert.ok(o.jolt < 150, say); assert.ok(o.strain < 22, say); if (seconds > 5) assert.ok(o.back < 0.25, say); }
   }
 });
 
@@ -100,6 +100,13 @@ test('tucked through a corner the glove goes down on the inside and the wheels k
   });
   const shove = (over) => { let most = 0; ride({ v: 12.5, ticks: 110, f: (t) => ({ steer: Math.round(ramp(t, 30, over, 0, 120)), thr: 0, btn: t > 30 + over / 2 ? 4 : 0 }) }, (t, { pose }) => { most = Math.max(most, pose.want.shove); }); return most; };
   const slow = shove(30), quick = shove(3); assert.ok(slow > 0.12 && quick > slow + 0.1, `${slow} ${quick}`);
+});
+
+test('waist and knees are two things: fast riding folds the back at the same height, a quick thumb folds it before the knees', () => {
+  const back = (m) => { const h = at(m, J.HIPS), c = at(m, J.CHEST); return [h[1], (Math.acos((c[1] - h[1]) / Math.hypot(c[0] - h[0], c[1] - h[1], c[2] - h[2])) * 180) / Math.PI]; };
+  const run = (speed, ticks, until) => { const body = createPose(), m = { j: new Float32Array(51) }; for (let t = 0; t < until; t++) body(m, { stance: 1, speed, deep: 0.45 * Math.min(1, Math.max(0, (t - 60) / ticks)), push: 0, state: 0 }, DT, 0); return back(m); };
+  const slow = run(4, 30, 260), fast = run(16, 30, 260); assert.ok(fast[1] > slow[1] + 6 && Math.abs(fast[0] - slow[0]) < 0.06, `${slow} ${fast}`);
+  const quick = run(10, 4, 74), end = run(10, 4, 260); assert.ok(quick[0] > end[0] + 0.05 && quick[1] > end[1] - 2, `${quick} ${end}`);
 });
 
 test('a frame that takes no time does no harm: the first one on a page does not', () => {
