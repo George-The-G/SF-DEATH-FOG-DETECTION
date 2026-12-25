@@ -411,6 +411,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (pushing || name === 'manual') for (const i of [FN, FT]) if (goal[i + ON] > 0.99 && q[i + ON] > 0.9) { q[i] = q[i] + (goal[i] - q[i]) * Math.min(1, dt * 14); }
   if (foot > 0) for (let i = 0; i < 2; i++) { const s = footOf(mem, i, mem.scale || 1, -stanceOf(p)), b = i ? FT : FN; for (let k = 0; k < 5; k++) q[b + k] += (s[k] - q[b + k]) * foot; q[b + ON] *= 1 - foot; if (foot === 1) for (let k = 0; k < 7; k++) v[b + k] = 0; } // straight from the steps: a foot on the ground does not lag
   solve(mem, p, name, drawn);
+  if (p.body) p.body(mem, p, dt, drawn); // a body worked out some other way (spikes/active_rider/pose.js). Nothing in the game sends one
   return mem;
 }
 

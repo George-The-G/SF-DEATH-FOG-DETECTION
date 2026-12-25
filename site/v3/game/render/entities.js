@@ -302,7 +302,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board, about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
-    body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
+    body.makeRotationAxis(dir, p.body ? 0 : lean).multiply(leanM.makeRotationY(-s[0]));
 
     // board: the feet are placed on it, so it takes no part in the hang
     local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));

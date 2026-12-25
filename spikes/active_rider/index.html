@@ -36,14 +36,15 @@ output{min-width:4.4em}
 <canvas id="gl" aria-label="Skater on a street with bumps"></canvas>
 <header>
   <h1>Skating test</h1>
-  <div class="seg" id="mode" role="group" aria-label="Test"><button data-v="slides" aria-pressed="true">Slides</button><button data-v="bumps" aria-pressed="false">Bumps</button></div>
+  <div class="seg" id="mode" role="group" aria-label="Test"><button data-v="slides" aria-pressed="true">Slides</button><button data-v="bumps" aria-pressed="false">Bumps</button><button data-v="poses" aria-pressed="false">Poses</button></div>
   <div class="seg" id="who" role="group" aria-label="Which skater"><button data-v="both" aria-pressed="false">Both</button><button data-v="new" aria-pressed="true">New</button><button data-v="old" aria-pressed="false">Today</button></div>
-  <div class="seg"><button id="side" aria-pressed="false">Side</button><button id="slow" aria-pressed="false">Slow</button><button id="send" aria-live="polite">Send my thumb</button></div>
+  <div class="seg"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="send" aria-live="polite">Send my thumb</button></div>
   <div class="seg" id="board" role="group" aria-label="Board"><span>Board</span><button data-v="plain" aria-pressed="true">Plain</button><button data-v="kick" aria-pressed="false">Single kick</button><button data-v="race" aria-pressed="false">Race</button></div>
   <label id="wheels">Wheels <input id="slick" type="range" min="0" max="100" value="40"><output id="slickv">ordinary</output></label>
   <label id="hill">Hill <input id="grade" type="range" min="2" max="22" value="8"><output id="gradev">8%</output></label>
   <label id="helps" hidden>Help <input id="help" type="range" min="0" max="100" value="60"><output id="helpv">60%</output></label>
   <label>Speed <input id="speed" type="range" min="8" max="45" value="24"><output id="speedv">24 mph</output></label>
+  <div class="seg" id="stood" hidden role="group" aria-label="Watch a stand-up slide"><span>Watch</span><button data-v="heel">Heelside</button><button data-v="toe">Toeside</button></div>
   <div class="seg" id="demo" role="group" aria-label="Watch a move"><span>Watch</span><button data-v="check">Held check</button><button data-v="hook">Hooked 180</button><button data-v="throw">Thrown 180</button><button data-v="corner">Then turn</button><button data-v="ice">Ice out</button></div>
 </header>
 <div id="said" aria-live="polite"><b></b><span></span></div>

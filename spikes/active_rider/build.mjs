@@ -5,6 +5,6 @@ import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('.', import.meta.url)), game = join(here, '../../site/v3/game'), out = process.argv[2];
 if (!out || (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'page.js')))) { console.error('give a new or empty folder'); process.exit(2); }
 mkdirSync(out, { recursive: true });
-const USED = { core: ['const', 'dmath', 'hash'], sim: ['body', 'drift', 'rider', 'swing', 'tricks', 'vehicle'], render: ['entities', 'human', 'models', 'moves', 'ragdoll', 'rig', 'scale', 'walk'], ui: ['thumb'] };
+const USED = { core: ['const', 'dmath', 'hash'], sim: ['body', 'drift', 'rider', 'swing', 'tricks', 'vehicle'], render: ['entities', 'frames', 'human', 'lens', 'models', 'moves', 'ragdoll', 'rig', 'scale', 'walk'], ui: ['thumb'] };
 for (const d in USED) { mkdirSync(join(out, 'game', d), { recursive: true }); for (const f of USED[d]) cpSync(join(game, d, `${f}.js`), join(out, 'game', d, `${f}.js`)); }
-for (const f of ['index.html', 'page.js', 'body.js', 'slide.js', 'setups.js', 'course.js']) writeFileSync(join(out, f), readFileSync(join(here, f), 'utf8').replaceAll('../../site/v3/game/', './game/'));
+for (const f of ['index.html', 'page.js', 'body.js', 'slide.js', 'setups.js', 'pose.js', 'course.js']) writeFileSync(join(out, f), readFileSync(join(here, f), 'utf8').replaceAll('../../site/v3/game/', './game/'));
