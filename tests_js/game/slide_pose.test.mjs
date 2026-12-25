@@ -171,3 +171,11 @@ test('a grab in a squat slide: the hand named holds the heel edge between the fe
     }
   }
 });
+
+test('getting low on the heels the back heel stays on the board, rolling and sliding, glove down too; in a straight tuck and on the toes it comes up', () => {
+  const LB = 8, lift = (stance, way, deep, slide, speed = 11) => { const body = createPose(), m = { j: new Float32Array(51) }; for (let t = 0; t < 200; t++) { const k = Math.min(1, t / 60), a = way * stance; body(m, { stance, speed, deep: deep * k, low: deep * k * 0.95, push: a * k, state: slide ? 2 : 0, slide: Math.sign(a) * slide * k }, DT, Math.sign(a) * slide * k); } return body.at[LB]; }; // way: + the heels
+  for (const stance of [1, -1]) {
+    for (const slide of [0, 1.05]) for (const deep of [0.25, 0.5, 0.75, 1]) for (const way of [0.25, 0.4, 0.6]) { const h = lift(stance, way, deep, slide); assert.ok(h < (way < 0.3 && !slide ? 0.05 : 0.03), `stance ${stance} slide ${slide} height ${deep} lean ${way}: heel up ${h}`); }
+    assert.ok(lift(stance, 0.15, 1, 1.05, 1.5) < 0.03, 'nearly stopped, glove down'); assert.ok(lift(stance, 0, 1, 0) > 0.08, 'straight tuck'); assert.ok(lift(stance, -0.4, 0.75, 0) > 0.08, 'toeside');
+  }
+});
