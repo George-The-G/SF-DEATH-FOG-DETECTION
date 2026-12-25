@@ -11,7 +11,7 @@ const PART = 10 * TICK_HZ, AROUND = 130, MOST_SKATERS = 16, MOST_CARS = 36, PEER
 /* what the drawing reads (render/entities.js, rig.js, walk.js, ragdoll.js); tests_js/game/clip.test.mjs checks that nothing is missing. SELF is only known of the player's own body */
 export const OTHERS = ['id', 'x', 'y', 'z', 'h', 'yaw', 'slide', 'speed', 'vx', 'vz', 'air', 'vAir', 'state', 'lean', 'pitch', 'kick', 'kickF', 'tuck', 'crouch', 'low', 'sit', 'trick', 'flip', 'popped', 'grab', 'chargeLvl', 'burst', 'gesture', 'bal', 'wobble',
   'stance', 'color', 'pants', 'hat', 'skin', 'deck', 'tall', 'move', 'act', 'rise', 'npc', 'fakie'];
-export const SELF = [...OTHERS, 'sh', 'shV', 'turned', 'dab', 'holdT', 'style', 'slideV', 'aim', 'wt', 'press', 'light', 'hung', 'gvy', 'downT', 'creep', 'thrown', 'spun', 'spin', 'pow', 'peak', 'letGo', 'foot', 'brace', 'airbrake', 'carve', 'braking', 'held', 'more'];
+export const SELF = [...OTHERS, 'sh', 'shV', 'turned', 'dab', 'holdT', 'style', 'slideV', 'aim', 'wt', 'press', 'light', 'hung', 'gvy', 'downT', 'creep', 'thrown', 'spun', 'spin', 'spinV', 'pow', 'peak', 'letGo', 'foot', 'brace', 'airbrake', 'carve', 'braking', 'held', 'more'];
 export const CAR = ['id', 'x', 'y', 'z', 'h', 'speed', 'kind', 'braking', 'held'];
 const SMOOTH = new Set(['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'vAir', 'crouch', 'tuck', 'carve', 'sh', 'low', 'sit', 'wt']), ANGLES = new Set(['h', 'yaw']), PHASES = new Set(['slide', 'spin', 'flip', 'kick']); // phases restart: a big step is not motion
 const FLAGS = new Set(['popped', 'braking', 'held', 'spun', 'letGo', 'hung', 'more']), MOVES = ['walk', 'wait', 'wave'], TAU = 6.283185307179586;

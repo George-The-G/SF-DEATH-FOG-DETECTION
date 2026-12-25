@@ -11,6 +11,7 @@
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
     filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
+    morePoses: draw every key pose and key frame there is (frames.js); without it, the first 29 poses. Skaters far from the camera always have the first ones.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
 import { SKATER_SCALE } from './scale.js';
@@ -70,7 +71,7 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400 }) {
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false }) {
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
@@ -270,7 +271,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
@@ -492,6 +493,24 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
         for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
         for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
       }
+    },
+    /** Read-only copy of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
+    inspect: (id) => {
+      const mem = memory.get(id);
+      return mem ? {
+        world: mem.joints.slice(),
+        rig: mem.rig.j.slice(),
+        boardAt: mem.boardAt.clone(),
+        bailing: mem.state === STATE.BAIL || !!mem.fall,
+        onFoot: !!(mem.rig.walk && mem.rig.walk.active),
+      } : null;
+    },
+    /** Reset cached rigs, skid marks, and pooled smoke/spark particles (used by the animations playground). */
+    clear() {
+      memory.clear(); tracks.clear(); playing.clear();
+      skidUsed = skidNew = skidNext = 0; skidGeo.setDrawRange(0, 0);
+      for (const o of pool) o.t = o.life;
+      for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; }
     },
     dispose() {
       scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();

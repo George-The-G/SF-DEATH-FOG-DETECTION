@@ -179,6 +179,7 @@ let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wet
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
+    morePoses: featOn('poses', true), // beta: every key frame of the skaters (game/render/frames.js); ?beta=1&feat=-poses shows them as on the public page
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,

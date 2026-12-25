@@ -52,7 +52,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   session: a running city with start({ mode, route }) -> game and pump(active) -> rate, like net/online.js. Without it each start makes its own
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic } (what game.html takes from its address). classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses } (what game.html takes from its address). poses: every key frame of the skaters (render/frames.js). classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -97,7 +97,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: null }, quality, base }));
   const roads = own(F.createRoads({ THREE, scene, graph: data.graph, world, quality, base }));
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
-  const entities = own(F.createEntities({ THREE, scene, groundAt })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
   const server = data.solo ? null : setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
@@ -152,7 +152,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const cinema = own(createCinema({ THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, saveFile: createFileSaver({ win, doc, what: 'Video' }),
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
-  async function watch(id, back) { const c = await store1.get(id); if (!c) { hud.toast('That clip is gone'); listClips(); return; } if (phase === 'idle' || !game) return; if (phase === 'play') hold(); menu.hide(); menu.endPassing(); const was = phase; phase = 'clip'; cinema.open(c, () => { phase = was; cam.reset(game.mode.body.s); back(); }); }
+  let opening = false; // a second tap while a clip loads does nothing
+  async function watch(id, back) { if (opening || phase === 'clip') return; opening = true; let c; try { c = await store1.get(id); } finally { opening = false; } if (!c) { hud.toast('That clip is gone'); listClips(); return; } if (phase === 'idle' || !game) return; if (phase === 'play') hold(); menu.hide(); menu.endPassing(); const was = phase; phase = 'clip'; cinema.open(c, () => { phase = was; cam.reset(game.mode.body.s); back(); }); }
   function showClips(back) {
     const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     menu.showPanel({ head: 'Clips', tag: 'What you filmed. The last six stay on this device.', sections: [{ kind: 'clip', cards: clips.map((c) => ({ id: c.id, name: c.place, blurb: `${clipTime(c.n)}, ${c.kind === 'skater' ? 'from your board' : 'from the film car'}`, note: when(c.made) })) }],
