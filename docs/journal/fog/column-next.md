@@ -1,12 +1,12 @@
 ---
 id: column-next
 name: Beta clouds, improved
-where: On beta since 2026-12-24
+where: On beta from 2026-12-24 to the release after 2026-12-25
 date: 2026-12-23
 status: keep
 how: Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. The high clouds are beta's sheet; a thin veil in its place is a setting, off.
 good: From the street you see the real sky and, on a dry day, the hills. At night far buildings sink into the dark. An overcast afternoon is gray, not blue, and no longer brown. The clouds glide, where beta's stand still for a few frames and then jump. An overcast has a shape from the street, not one gray.
-bad: Where the patches underneath are is made up, only the amount of cloud is measured or forecast. While the camera moves, roofs have a thin bright edge against the clouds. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
+bad: Where the patches underneath are is made up, only the amount of cloud is measured or forecast. On a dry day a phone has more to draw from the street than behind the old haze. How strong the haze gets at night is a matter of taste, not measured.
 score: At phone size one frame of clouds takes 47 ms, on every frame; beta takes 35 for a coarser picture, 10 to 15 times a second. From the street, city and clouds together take 1.6 to 2 times as long as now in dry air; in damp air the city takes no longer than now. All in a software renderer; a real phone is not measured.
 looks: George, 2026-12-24: "look a lot better", but at night he liked how far buildings darken with the old haze, and he saw the speed dip a bit. The haze that follows the weather is the answer to that, and he likes it (2:11 AM). He did not like the veil for the high clouds: the old sheet was better.
 decision: 2026-12-24: on beta, with the haze from the weather and the old high cloud sheet. The live site keeps the old clouds.
@@ -56,6 +56,15 @@ First try: too much weight on large patches, then too much on the bands (from ab
 - Counting every frame without a reported change as standing still: a pulse every 9 frames while the clock runs, since the app reports a change once per pixel of motion. It now waits 24 frames.
 - Taking every traced neighbor for a neighbor: bright, broken edges on roofs. Now only those count where the scene is about as far away.
 
+**Thin things in front of the clouds** (2026-12-24, after the release of the same day). Overhead wires broke into dashes against the sky, cables of the Golden Gate too, and roofs and trees had a pale rim. Three causes, each with its fix:
+- The clouds have half as many pixels each way as the screen on a phone, and the screen took them without looking at the distance, so a wire got the sky's cloud painted over it. Now a pixel takes clouds only from places about as far away; a wire that has none gets the part of the sky's cloud that lies in front of it (`fogUp` in `site/v3/fog2.js`).
+- Carried along from frame to frame, a wire or the sky beside it could take over the other's cloud: between two traced pixels the texture mixes both, and what a tree had just uncovered kept the tree's empty air. Edges now use whole traced pixels, and a place where something else stood a moment ago starts from its neighbors (`steady.js`).
+- On strong computers edges are smoothed: a pixel's color is part wire and part sky, but its depth is only one of them. Each part now gets its own cloud. How much of the pixel the wire covers is worked out from the colors, so for a thin thing as bright as the sky it is a guess.
+
+Found in review (2026-12-25): thin far buildings shone through thick fog as light dashes, dark ones at night. For a thing that no ray had met, the distance was cut off at the mean distance of the cloud, so at most 63 % of the fog before it counted. It now counts the whole way. Checked with the benchmark flight in all four weathers against the version before the wire fix: the dashes are gone.
+
+Checked still and in motion, phone and computer preset: wires, tree and roof edges, poles, the Golden Gate at 3 PM, 6 PM and in thick fog at midnight. A few single pale pixels stay in tiny gaps, as between a cable and its tower. Cost of a whole picture from the street, software renderer, 900 x 560: 4 % more on both presets (513 to 534 ms, 842 to 874 ms). The plain column march gives the same pictures as before. Picture: project files `clouds/wires-fixed-street.png`, `clouds/thin-things-before-after.png`.
+
 Average change of the picture from one frame to the next with the clock running (0 to 255, 3.6 s of weather per frame, 900 x 560, from above): beta mostly 0, then 0.2 to 0.5; this one 0.07 to 0.08 on every frame.
 
 **Undersides** (`belly` in `site/v3/skydeck.js`, setting "Patches underneath"). From the street the column march showed one even gray, because all its detail sits on the tops. The light under a cloud depends on how much cloud is above. So for a camera under the cloud base the water above each point varies in cells of 200 m to 1.5 km, from two turned scales of the existing noise that never line up. They drift with the wind. The fog that is drawn only ever gets thinner by it, so it hides no more of the city than was forecast. Overcast afternoon: clear thick and thin patches; night with low cloud: a slight change. Cost at 900 x 560 from the street: no difference beyond the scatter (646 to 729 ms with, 698 and 722 without). From above nothing changes.
@@ -73,5 +82,8 @@ Behind the haze beta draws no clouds at all from the street. With them the sums 
 
 **Reaction and decision.** George, 2026-12-24 (12:26 AM Pacific), after comparing in the playground: "The new clouds look a lot better, but at night I sort of liked the darkening of further away buildings." He also asked whether the world lacks a surface haze as a conditional setting, and noticed that "performance dipped a bit". No final pick yet. After trying the haze and the veil (2:11 AM): "I don't like the new cloud sheet changes. The old one was better but I do like the haze change." So the haze from the weather stays, and the veil is off.
 - 2026-12-24, 2:58 AM: "Okay then land all of them to live and deploy." It goes to beta with that release; the live site's clouds stay as they are. On beta a phone draws 1 pixel in 9 each frame and a computer 1 in 4, as in the playground's presets.
+
+- 2026-12-24, 7:27 PM: "The new clouds look a bit better from below but I like how the beta clouds have less noticeable vertical stacked layering to produce the effect". Cause and cure: [fewer layers](column-even.md). This entry stays as it is.
+- George, 2026-12-25, 12:22 AM Pacific, on the card asking which clouds beta should use from the next release: "Weather haze and smooth motion". So [that entry](column-glide.md) replaces this one on beta.
 
 **Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`, `clouds/haze-three-choices.jpg`, `clouds/high-veil-before-after.jpg`.

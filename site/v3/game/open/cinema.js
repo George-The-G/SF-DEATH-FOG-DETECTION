@@ -1,0 +1,77 @@
+/* Watching what you filmed: plays a clip (core/clip.js) in the city itself, through the camera in the filmer's hand or on the hood (render/lens.js), and makes a video of the chosen stretch.
+     cinema = createCinema({ ... }); cinema.open(clip, back); every frame: cinema.frame(dt); back() is called when the player is done.
+   paint(focus, dt) draws the city around a spot; canvas is what it ends up on. sharp(ratio) sets how finely it is drawn, 0 for as usual. */
+import { createFilm } from '../core/clip.js';
+import { createLens } from '../render/lens.js';
+import { createClipView } from '../ui/clip.js';
+import { createVideo, sizeFor, FPS } from '../ui/video.js';
+import { drawY } from '../render/scale.js';
+
+const TICK = 60, WARM = 24, SEEK = 20; // pictures drawn before the first one that counts, while the streets there are built; a bigger step along the clip than SEEK rows is a cut
+
+export function createCinema({ THREE, camera, entities, groundAt, canvas, doc, root, paint, sharp = () => {}, store, saveFile, win = doc.defaultView, make = createVideo }) {
+  let clip = null, film = null, row = 0, playing = false, back = null, job = null, file = null, was = 0, made = 0; const focus = { x: 0, y: 0, z: 0 }, filming = {};
+  const lens = createLens({ THREE, camera, entities, groundAt });
+  const view = createClipView({ doc, root, on: {
+    toggle() { if (job) return; playing = !playing; if (playing && (row >= clip.b - 1 || row < clip.a)) row = clip.a; },
+    seek(to, by = 0) { if (job) return; playing = false; row = Math.max(0, Math.min(clip.n - 1, to === null ? row + by : to)); },
+    trim(a, b, at) { playing = false; clip.a = a; clip.b = b; row = at; if (file) { file = null; view.state('idle'); } dirty = true; },
+    make: () => { film1().catch((e) => { console.warn('clip video:', e); stopJob('The video could not be made. Try a shorter one.'); }); }, cancel: () => stopJob(''),
+    share, save: () => save(), close: () => close(true),
+  } });
+  let dirty = false;
+  const fileName = () => `death-fog-${new Date(clip.made).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.mp4`;
+  const canShare = () => { try { return !!(file && win.navigator.canShare && win.navigator.canShare({ files: [file] })); } catch { return false; } };
+
+  // @sec: the video
+  async function film1() {
+    if (job) return; playing = false; const mine = job = { v: null, warm: WARM, at: clip.a, from: clip.a, to: clip.b, busy: true }, size = sizeFor(win.innerWidth, win.innerHeight); file = null; view.state('making', { said: 'Making video' });
+    const v = await make({ ...size, win }); if (job !== mine) { if (v) v.drop(); return; }
+    if (!v) { stopJob('This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.'); return; }
+    mine.v = v; mine.busy = false; row = clip.a; lens.cut(); sharp(Math.min(3, Math.max(1, size.width / win.innerWidth, size.height / win.innerHeight)));
+  }
+  function stopJob(said) { if (job && job.v) job.v.drop(); job = null; sharp(0); if (clip) view.state('idle', { said }); }
+  /* one picture of the video; false while the encoder catches up */
+  function shoot() {
+    const j = job; if (j.busy || !j.v.ready) return false; row = j.at; show(1 / FPS); if (j.warm > 0) { j.warm--; return true; }
+    queueMicrotask(() => { // when the page has finished drawing this frame, and before the picture is handed to the screen
+      if (job !== j) return;
+      try {
+        j.v.add(canvas); j.at += TICK / FPS; const k = Math.min(1, (j.at - j.from) / (j.to - j.from + 1)), said = `Making video ${Math.floor(k * 100)}%`; if (said !== j.said) view.state('making', { said: j.said = said });
+        if (j.at <= j.to) return; j.busy = true;
+        j.v.finish(fileName()).then((f) => { if (job !== j) return; job = null; made++; file = f; sharp(0); row = clip.a; view.state('ready', { said: `${Math.round(f.size / 104857.6) / 10} MB, no sound`, share: canShare(), both }); }, (e) => { console.warn('clip video:', e); if (job === j) stopJob('The video could not be made. Try a shorter one.'); });
+      } catch (e) { console.warn('clip video:', e); stopJob('The video could not be made. Try a shorter one.'); }
+    });
+    return true;
+  }
+  /* sharing has to start inside a tap, which is why the video is made first */
+  function share() {
+    if (!file) return; if (!canShare()) { save(); return; }
+    win.navigator.share({ files: [file] }).catch((e) => { if (e && e.name === 'AbortError') return; console.warn('share:', e); view.state('ready', { said: 'Sharing did not work here. Save it instead.', share: false }); });
+  }
+  const both = !win.matchMedia?.('(pointer: coarse)').matches; // a phone's share sheet saves too
+  function save() { if (file) saveFile(file.name, file).then((said) => { if (file) view.state('ready', { said, share: canShare(), both }); }); }
+
+  // @sec: the picture
+  function show(dt) {
+    const q = film.at(row); if (Math.abs(row - was) > SEEK) lens.cut(); was = row;
+    entities.from(q.me.x, q.me.z); entities.begin(); Object.assign(filming, { x: q.it.x, y: q.it.y, z: q.it.z, air: q.it.air || 0, unseen: true }); q.me.filming = filming;
+    if (q.me.kind === 'skater') entities.skater(q.me); else entities.vehicle(q.me);
+    entities.skater(q.it); for (const o of q.skaters) entities.skater(o); for (const o of q.cars) entities.vehicle(o); entities.end(dt);
+    lens.update(q, dt); focus.x = q.me.x; focus.z = q.me.z; focus.y = drawY(q.me.y, q.me.air || 0); paint(focus, dt);
+  }
+  function close(told) {
+    if (!clip) return; if (job) stopJob(''); view.hide(); if (dirty) store.trim(clip); const f = back; clip = film = back = file = null; dirty = false; if (told && f) f();
+  }
+  return {
+    get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
+    open(c, done) { close(false); clip = c; film = createFilm(c); back = done; row = was = c.a; playing = true; lens.cut(); view.show(c); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? '' : 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
+    close: () => close(false),
+    frame(dt) {
+      if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false); return; }
+      if (playing) { row += dt * TICK; if (row >= clip.b) row = clip.a; } // round and round, as clips are watched
+      show(playing || view.held ? dt : 0); view.frame(row, playing);
+    },
+    destroy() { close(false); view.destroy(); },
+  };
+}

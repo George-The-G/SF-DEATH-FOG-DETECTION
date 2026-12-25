@@ -1,5 +1,5 @@
 /* The benchmark without a person, and two of its files side by side.
-     node tools/play/bench.cjs run <out.json> [query] [--size 390x844] [--pictures 40] [--shots dir]     e.g. query beta=1&clouds=column-next, and costs=0 for the flight alone. --shots keeps 8 pictures of each weather
+     node tools/play/bench.cjs run <out.json> [query] [--size 390x844] [--pictures 40] [--shots dir]     e.g. query beta=1&clouds=column-next, costs=0 for the flight alone, or rounds=1 for quick, rough costs. --shots keeps 8 pictures of each weather
      node tools/play/bench.cjs compare <a.json> <b.json>
    "run" needs Playwright, and THREE_DIR = an unpacked three@0.160.0 where the CDN is blocked. A machine without a graphics card gives times that say nothing about a phone:
    use them only against each other, and the counts of draw calls and triangles as they are. Real numbers come from real devices (Settings > Performance > Run benchmark). */
@@ -9,10 +9,10 @@ const [, , what, ...args] = process.argv, opt = (k) => { const i = args.indexOf(
 function compare(a, b) {
   const [A, B] = [a, b].map((f) => JSON.parse(fs.readFileSync(f))), pct = (x, y) => (x && y ? `${y >= x ? '+' : ''}${Math.round((y / x - 1) * 100)}%` : ''), line = (...c) => console.log(c.map((t, i) => String(t ?? '-').padEnd(i ? 12 : 34)).join(''));
   if (A.bench !== B.bench) { console.error(`cannot be compared: benchmark ${A.bench} and ${B.bench} are different flights`); process.exit(1); }
-  for (const [n, R] of [['A', A], ['B', B]]) console.log(`${n}: ${R.channel}, clouds ${R.clouds}, city ${R.city}, ${R.device.browser} on ${R.device.system}, ${R.device.gpu}, ${R.legs[0].renderSizes.join(' ')}${R.interrupted ? ', INTERRUPTED' : ''}`);
+  for (const [n, R] of [['A', A], ['B', B]]) console.log(`${n}: ${R.channel}, clouds ${R.clouds}, city ${R.city}, ${R.device.browser} on ${R.device.system}, ${R.device.gpu}, ${R.legs[0].sizes ? Object.entries(R.legs[0].sizes.all).map(([s, n]) => `${s} (${n})`).join(' ') : R.legs[0].renderSizes.join(' ')}${R.interrupted ? ', INTERRUPTED' : ''}`);
   line('', 'A', 'B', 'change');
   for (const l of A.legs) { const m = B.legs.find((x) => x.id === l.id); for (const [k, f] of [['ms, median', (x) => x.ms?.median], ['ms, slowest 1%', (x) => x.ms?.p99], ['cpu ms, median', (x) => x.cpu?.median], ['gpu ms, median', (x) => x.gpu?.median], ['draw calls, median', (x) => x.calls.median], ['triangles, median', (x) => x.triangles.median], ['clouds drawn', (x) => x.cloudsDrawn]]) line(`${l.id}: ${k}`, f(l.all), f(m.all), pct(f(l.all), f(m.all))); }
-  console.log('\nms to draw one picture, without the screen\'s floor');
+  console.log('\nms to draw one picture, without the screen\'s floor' + ((A.timing || 1) === (B.timing || 1) ? '' : ' (timed in different ways: do not compare these)'));
   for (const c of A.costs) { const d = B.costs.find((x) => x.weather === c.weather && x.spot === c.spot && x.without === c.without); line(`${c.weather}, ${c.spot}, without ${c.without}`, c.ms, d && d.ms, d && pct(c.ms, d.ms)); }
 }
 

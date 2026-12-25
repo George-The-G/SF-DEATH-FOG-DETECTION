@@ -13,7 +13,7 @@ Also: **render on demand**. A frame is drawn only when the camera, an input, a d
 URL overrides: `?perf=0` (everything off) `?lod=0|1 &dynres=0|1 &aa=0|1 &ondemand=0`. Saved choices: localStorage `df3.perf`.
 
 ## The benchmark (real devices)
-Settings > Performance > **Run benchmark**, on the normal page and on beta. The camera flies the same way over Potrero Hill four times, in recorded weather (clear day, overcast, fog on the ground, night with low clouds), with 12 scripted skaters and the usual traffic. Then it times single pictures with parts left out. About two minutes at 60 pictures a second; a slow device takes longer, because no picture is skipped. "Save results" gives one JSON file. On beta the panel lets you pick the clouds and the city; the address does the same: `?beta=1&bench=1&clouds=column-next&city=laser`.
+Settings > Performance > **Run benchmark**, on the normal page and on beta. The camera flies the same way over Potrero Hill four times, in recorded weather (clear day, overcast, fog on the ground, night with low clouds), with 12 scripted skaters and the usual traffic. Then it times single pictures with parts left out. About two minutes at 60 pictures a second; a slow device takes longer, because no picture is skipped. "Share results" (phone) or "Save results" (computer) gives one JSON file, on a phone named .txt so that every app takes it; "Copy results" gives a short text to paste, without the single pictures. The last run stays in the browser: Run benchmark > **Last results**. On beta the panel lets you pick the clouds and the city; the address does the same: `?beta=1&bench=1&clouds=column-next&city=laser`.
 
 Two runs with the same settings draw the same pictures, pixel for pixel: the weather, the traffic's seed and the page's clock are fixed (`site/v3/play/bench.js`). So a difference between two files comes from the code, the settings or the device. Heat counts too: let a phone cool down between runs.
 
@@ -22,13 +22,14 @@ Two runs with the same settings draw the same pictures, pixel for pixel: the wea
 | In the file | Tells |
 |---|---|
 | `legs[].all.ms`, `.parts` | Time from one picture to the next, for the whole flight and for each part of it: `above` (down through the clouds), `roofs`, `street`, `sky` (looking up). Never less than the screen's own rhythm (`device.screenHz`), so a fast device shows 60 whatever changes |
-| `costs` | The same pictures drawn as fast as they go, without that floor. "without: nothing" minus "without: clouds" is what the clouds cost; the same for buildings. If "half the pixels" helps much, pixels are the limit, otherwise geometry or the page's code |
+| `costs` | The same pictures drawn as fast as they go, without that floor. "without: nothing" minus "without: clouds" is what the clouds cost; the same for buildings. Each is timed in four rounds, there and back; `swing` is how far the rounds were apart, and a difference smaller than that means nothing. Files without `timing: 2` were timed once, in a fixed order, and their differences can be off by 5 ms or more. If "half the pixels" helps much, pixels are the limit, otherwise geometry or the page's code |
 | `cpu`, `gpu` | The page's code against the graphics chip. `gpu` is null in Safari |
 | `calls`, `triangles`, `cloudsDrawn`, `hiddenBeyond` | How much was drawn: all passes of a picture, how often the clouds were drawn anew, and beyond how many metres buildings were left out |
+| `legs[].sizes` | How many pictures were drawn at which size, for the flight and each part. A phone draws fewer pixels while the camera moves, so 60 pictures a second is not at full sharpness (older files only have the list `renderSizes`) |
 | `slowest`, `newDuringFlight` | The ten slowest pictures with what was drawn in them; things built on the way |
 | `interrupted` | Not 0: the page was in the background, run it again |
 
-The file holds the graphics chip's name, browser, screen size and settings, and nothing about the person. It is not sent anywhere.
+The file holds the graphics chip's name, browser, screen size and settings, and nothing about the person. It is not sent anywhere unless the person shares it.
 
 Without a person: `node tools/play/bench.cjs run out.json "beta=1" --pictures 40 --shots dir`. A machine without a graphics card gives valid counts and pictures; its times say nothing about a phone. The weather comes from `tools/play/bench_weather.py`. Whoever changes the flight, the weather or the steps raises `BENCH`, and older files can no longer be compared.
 

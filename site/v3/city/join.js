@@ -13,6 +13,8 @@ import { createTrips, poseOf } from './arrive.js';
 import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
+import { withOthers } from './cities.js';
+import { keepWanted } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
@@ -26,7 +28,7 @@ const pause = () => new Promise((ok) => setTimeout(ok, 0)); // let the page draw
 export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const files = new Map(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
-  if (laser) files.set('data/buildings.bin', NO_WALLS); // beta: the walls come with the laser city, so today's are not fetched
+  if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
   const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
@@ -44,7 +46,7 @@ export async function createCityView(host, { show = true } = {}) {
   let on = show, life = null;
   const early = { x: 0, z: 0 };
   const api = {
-    world, one, fogAt, ratio: host.streetRatio, awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
+    world, one, fogAt, ratio: () => (life && life.sharp) || host.streetRatio(), awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
     /// Shown or hidden on the map. The map itself, and going down to the street, do not change with it.
     get on() { return on; }, setOn(v) { if (life && life.state !== 'above') return; on = v; if (life) life.show(v); host.invalidate(4); },
     /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.
@@ -84,7 +86,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* people and vehicles are drawn by one set of models, from above and on the street */
   const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
-  const models = F.createEntities({ THREE, scene, groundAt }), entities = Object.assign(Object.create(models), { dispose() {} });
+  const models = F.createEntities({ THREE, scene, groundAt, morePoses: !!host.morePoses }), entities = Object.assign(Object.create(models), { dispose() {} });
   const above = createAbove({ THREE, scene, entities, city, heightAt: host.heightAt, covered: one, pixelRatio: () => renderer.getPixelRatio() });
   const trips = createTrips({ THREE, camera, heightAt: host.heightAt });
 
@@ -118,9 +120,14 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online') },
-      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online') }, others,
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
+  }
+  /* online play is in the old city for now: the page opens again in it, or back in its own, on the same street (trail.js) */
+  function others(on) {
+    if (!on && !new URLSearchParams(location.search).has('city')) return false; // already in the page's own city
+    keepWanted(() => localStorage, on); location.search = withOthers(location.search, on); return true;
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
 
@@ -177,7 +184,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
   above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const life = {
-    city, above, levels, guide, join, back, leave, dropIn,
+    city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.
     get where() { const s = state === 'street' && app.body ? app.body.s : state === 'going' && landing ? landing.body : null; return s ? { x: s.x, z: s.z, h: s.h, speed: s.speed, mode: app && app.choice ? app.choice.modeId : '', goal: app ? app.goal : '' } : null; }, get app() { return app; }, get state() { return state; },
     show(v) { above.setVisible(v); guide.show(v); },

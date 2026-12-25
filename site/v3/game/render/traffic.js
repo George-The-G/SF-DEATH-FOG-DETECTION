@@ -41,6 +41,8 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
   return {
     setQuality(q) { if (LEVELS[q]) { level = LEVELS[q]; mat.size = level.size; } },
     stats: () => ({ models: nModels, points: nPoints }),
+    /// While something else is shown than this traffic, a clip.
+    hide() { points.visible = false; },
     update(focus, alpha) {
       fx = focus.x; fz = focus.z; nPoints = 0; close.length = 0; beyond.length = 0;
       const near2 = level.near * level.near, far2 = level.far * level.far;

@@ -97,6 +97,11 @@ test('half way through a kickflip the board is upside down', { skip }, () => {
   deck.getMatrixAt(0, mx); top.transformDirection(mx); assert.ok(top.y < -0.9, `deck faces ${top.y}`);
 });
 
+test('with morePoses the same skater is drawn from the key frames, in as many draw calls and triangles', { skip }, () => {
+  const shot = (morePoses) => { const scene = new THREE.Scene(), ents = createEntities({ THREE, scene, morePoses }); for (let i = 0; i < 40; i++) { ents.begin(); ents.skater(body({ id: 1, state: STATE.AIR, air: 1, trick: 1, flip: 0.25, popped: true, vAir: 0 })); ents.end(); } assert.ok(finite(ents.group)); return { calls: ents.stats().drawCalls, n: ents.group.children.map((m) => m.count || 0), at: ents.group.children.filter((m) => m.isInstancedMesh && m.count).flatMap((m) => [...m.instanceMatrix.array.slice(0, m.count * 16)]) }; };
+  const few = shot(false), all = shot(true); assert.equal(all.calls, few.calls); assert.deepEqual(all.n, few.n); assert.ok(all.at.some((v, i) => Math.abs(v - few.at[i]) > 0.05), 'a kickflip of its own');
+});
+
 test('the wheels stay on the road however far the rider leans', { skip }, () => {
   const scene = new THREE.Scene(), ents = createEntities({ THREE, scene }), mx = new THREE.Matrix4(), top = new THREE.Vector3();
   for (const o of [{ lean: 0.9 }, { lean: -0.9 }, { lean: 0.9, slide: 0.8, yaw: 0.8, state: STATE.SLIDE }]) {
