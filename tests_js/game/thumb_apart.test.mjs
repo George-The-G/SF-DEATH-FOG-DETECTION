@@ -75,3 +75,7 @@ test('slide grabs: a second finger while the first holds a slide, by the way it 
   const ways = { still: [0, 0], up: [0, -120], down: [0, 120], right: [120, 0], left: [-120, 0] }, heel = { still: 11, up: 12, down: 13, right: 14, left: 10 }, toe = { still: 10, up: 12, down: 13, left: 10, right: 11 }; // goofy: a slide to the right is on the heels
   for (const k in ways) { assert.deepEqual(go(ways[k]).ids, [heel[k]], `heels, ${k}`); assert.deepEqual(go(ways[k], { side: -1 }).ids, [toe[k]], `toes, ${k}`); assert.deepEqual(go(ways[k], { stance: -1, side: -1 }).ids, [heel[{ right: 'left', left: 'right' }[k] || k]], `heels, regular, ${k}`); assert.equal(go(ways[k], { slide: false }).held, 0, `no slide, ${k}`); }
 });
+
+test('a carve so hard that the wheels let go is a slide too: the second finger grabs in it, and in an ordinary carve it does not', () => {
+  for (const sliding of [true, false]) { const c = newThumb(); c.size(W, H, TOP, 1); c.stance = 1; c.down(1, 195, HOME, 0); for (let t = 0; t < 900; t += TICK) { c.move(1, 195 + Math.min(110, t * 0.15), HOME, t); c.feel(false, sliding); c.read(t); } c.down(2, 120, 500, 900); let held = 0; for (let t = 900; t < 1300; t += TICK) { c.feel(false, sliding); if (c.read(t).btn & 128) held++; } assert.equal(held > 10, sliding, `${sliding}: ${held}`); }
+});
