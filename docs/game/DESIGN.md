@@ -215,7 +215,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices. The bus loop above runs only on the six levels.
 
-**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
+**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
 

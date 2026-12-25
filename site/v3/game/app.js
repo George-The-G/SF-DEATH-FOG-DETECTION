@@ -53,7 +53,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   others(on) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses } (what game.html takes from its address). poses: every key frame of the skaters (render/frames.js). classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam } (what game.html takes from its address). poses: every key frame of the skaters (render/frames.js). clipCam: the Camera button on the clip screen. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -152,7 +152,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!clip) return; clip.id = clip.made = Date.now(); fresh = clip; clips = [clip, ...clips]; setTimeout(() => store1.add(clip).then(listClips), 0); // not in the middle of a tick
     if (!quiet && roaming()) menu.showNotice('Clip ready', clipWords(clip), 'Watch', () => watch(clip.id, () => pauseMenu()));
   }
-  const cinema = own(createCinema({ THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, saveFile: createFileSaver({ win, doc, what: 'Video' }),
+  const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, saveFile: createFileSaver({ win, doc, what: 'Video' }),
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
   let opening = false; // a second tap while a clip loads does nothing

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReel, createFilm, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
-import { hoodOf, lensFor, LENS } from '../../site/v3/game/render/lens.js';
+import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, createLens } from '../../site/v3/game/render/lens.js';
 import { muxMp4 } from '../../site/v3/game/ui/mp4.js';
 import { cropOf } from '../../site/v3/game/ui/video.js';
 import { createClipStore } from '../../site/v3/game/ui/clipstore.js';
@@ -51,7 +51,7 @@ test('everything the drawing reads of a body is kept', () => {
 test('the lens keeps a skater the same size until it cannot', () => { assert.equal(lensFor(1), LENS.wide); assert.equal(lensFor(500), LENS.tight); for (const d of [4, 8, 14]) near(2 * d * Math.tan(lensFor(d) * Math.PI / 360), 2 * LENS.half, 1e-6, `${d} m`); });
 test('the hood camera sits ahead of the car, on its slope', () => { const s = { x: 10, y: 20, z: 5, yaw: Math.PI / 2, h: 0, pitch: 0, kind: 'car' }, a = hoodOf(s), b = hoodOf({ ...s, pitch: -0.2 }); near(a.x, 10, 1e-9, 'x'); assert.ok(a.z > 6 && a.z < 8 && a.y > 31 && b.y < a.y); });
 test('in the hand: the lens is at arm’s length on the skater’s side, whoever turns', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, async () => {
-  const { createEntities } = await import('../../site/v3/game/render/entities.js'), { createLens } = await import('../../site/v3/game/render/lens.js');
+  const { createEntities } = await import('../../site/v3/game/render/entities.js');
   const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt: () => 0 }), camera = new THREE.PerspectiveCamera(), lens = createLens({ THREE, camera, entities: ents, groundAt: () => 0 }), dir = new THREE.Vector3(), to = new THREE.Vector3();
   for (const [ax, az] of [[6, 0], [4, 5], [0, -5], [-3, 4]]) for (let k = 0; k < 60; k++) {
     const me = { id: 'filmer', kind: 'skater', x: k * 0.1, y: 0, z: 0, h: 0, yaw: 0.6 * Math.sin(k / 9), slide: 0, vx: 6, vz: 0, speed: 6, air: 0, lean: 0, pitch: 0, state: 0, trick: 0, kick: 0, stance: 1 }, it = { x: me.x + ax, y: 0, z: az, vx: 6, vz: 0, air: 0 }; me.filming = { ...it, unseen: true };
@@ -60,6 +60,27 @@ test('in the hand: the lens is at arm’s length on the skater’s side, whoever
     to.set(it.x, 0.9 * 1.25, it.z).sub(camera.position).normalize(); camera.getWorldDirection(dir); assert.ok(dir.dot(to) > 0.999, 'aimed at them');
   }
   ents.dispose();
+});
+test('camera choices: odd ones are made good, and millimetres go both ways', () => {
+  assert.deepEqual(camOf(undefined), CAM); assert.deepEqual(camOf({ zoom: 'x', size: NaN, mm: 9000, follow: false, free: -3 }), { zoom: 'auto', size: 1, mm: 120, follow: false, free: 0 });
+  for (const up of [true, false]) for (const mm of [10, 24, 120]) near(mmOf(fovOf(mm, up), up), mm, 1e-9, `${mm} mm`);
+});
+test('fixed zoom, free movement and a camera that does not follow', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
+  /* a car drives ahead at 10 m/s, turning; the skater starts straight ahead of it and drifts to the side */
+  const film = (cam, side, turn = 0) => {
+    const camera = new THREE.PerspectiveCamera(50, 1), lens = createLens({ THREE, camera, entities: { lensOf: () => null, middleOf: () => NaN } }), dir = new THREE.Vector3(), to = new THREE.Vector3(), out = []; let mount = null, x = 0, z = 0;
+    for (let k = 0; k < 180; k++) {
+      const h = turn * k / 60; x += Math.cos(h) / 6; z += Math.sin(h) / 6; const s = side(k), me = { id: 'filmer', kind: 'car', x, y: 0, z, h, yaw: h, pitch: 0, air: 0 }, it = { id: 'it', x: x + Math.cos(h) * 10 - Math.sin(h) * s, z: z + Math.sin(h) * 10 + Math.cos(h) * s, y: 0, vx: 10, vz: 0, air: 0 };
+      if (!k) mount = mountOf({ at: () => ({ me, it }) }, 0, 1); lens.update({ me, it, scene: 0 }, 1 / 60, camOf(cam), mount); camera.getWorldDirection(dir); to.set(it.x - camera.position.x, 0, it.z - camera.position.z).normalize();
+      out.push({ off: Math.atan2(dir.x * to.z - dir.z * to.x, dir.x * to.x + dir.z * to.z) * 180 / Math.PI, fov: camera.fov, way: Math.atan2(dir.z, dir.x) - h });
+    }
+    return out;
+  };
+  const drift = (k) => k / 30, away = film({ follow: false }, drift); near(away[179].way, 0, 0.02, 'does not follow'); assert.ok(away[179].off > 25);
+  near(film({ follow: false }, () => 0, 0.4)[179].way, 0, 0.1, 'turns with the car');
+  const locked = film({}, drift), free = film({ free: 15 }, drift); assert.ok(Math.abs(locked[179].off) < 3, `${locked[179].off}`); const most = Math.max(...free.map((q) => Math.abs(q.off))); assert.ok(most > 10 && most < 20, `${most}`);
+  const early = film({ free: 40 }, (k) => (k < 30 ? k / 15 : 2)); assert.ok(early[30].off > 8 && early[179].off < early[40].off, 'comes back slowly');
+  const fixed = film({ zoom: 'fixed', mm: 35 }, drift); for (const q of fixed) near(q.fov, fovOf(35), 1e-6, 'fixed'); assert.ok(film({ size: 2 }, drift)[179].fov < locked[179].fov * 0.6);
 });
 test('the video keeps the middle of the screen', () => { assert.deepEqual(cropOf(900, 1600, 720, 1280), [0, 0, 900, 1600]); const [x, y, w, h] = cropOf(720, 1558, 720, 1280); assert.deepEqual([x, w, h], [0, 720, 1280]); assert.equal(y, 139); });
 test('clips survive without storage', async () => { const s = createClipStore(), { clip } = take(400); clip.id = 1; clip.made = 1; await s.add(clip); assert.equal((await s.list()).length, 1); assert.equal(await s.get(1), clip); await s.drop(1); assert.equal(await s.get(1), null); });
