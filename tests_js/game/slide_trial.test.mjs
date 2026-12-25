@@ -29,7 +29,7 @@ test('a Board choice keeps the same rules: a held lean is a check, a hook a 180'
   const { SETUPS } = await import('../../spikes/active_rider/setups.js');
   for (const board of [SETUPS.kick, SETUPS.race]) for (const v of [9, 13, 18]) for (const hook of [false, true]) {
     const b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); b.opt.board = board; b.place(0, 0, 0, v); let half = 0;
-    for (let t = 0; t < 400; t++) { b.step({ steer: Math.round(Math.min(127, Math.max(0, (t - 20) * 13))), thr: 60, btn: (t > 21 ? 4 : 0) | (hook && t >= 80 && t < 88 ? 2 : 0) }); half = Math.max(half, Math.abs(b.s.turned)); }
+    for (let t = 0; t < 400; t++) { b.step({ steer: Math.round(Math.min(127, Math.max(0, (t - 20) * 13))), thr: 60, btn: (t > 21 ? 4 : 0) | (hook && t >= 80 && t < 88 ? 2 : 0) }); if (b.s.on) half = Math.max(half, Math.abs(b.s.turned)); } // from a dead stop it may roll away backwards, which is no 180
     assert.equal(half, hook ? 1 : 0, `${board.name} ${v} ${hook}`);
   }
 });
