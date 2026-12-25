@@ -4,7 +4,7 @@ import { atan2, cos, sin } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, EV, BTN } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
-import { frameShot } from './shot.js';
+import { frameShot, WORTH } from './shot.js';
 
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail' };
 
@@ -95,6 +95,9 @@ export function create(ctx) {
   /* brake while rolling forwards, then leave the pedals alone: held back, a car reverses */
   const idle = () => (p.body.s.along > 0.5 ? BRAKE : STILL);
   const m = {
+    /// For the clip (core/clip.js): the shoot is on, the skater in it (false between takes), and how good the picture is. Reading only.
+    get filming() { return !m.done; }, get worth() { return framed ? WORTH[shot] : 0; },
+    subject(out, a) { if (m.done || t < 0 || sub < 0 || cut > 0) return false; npc.view(sub, a, out); return true; },
     body: p.body, score: p.score, actors: [], gates: mark, lens, done: false, result: null, status,
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); sub = pick(0); if (sub >= 0) follow(0); fill(0); },
     step(tick, input) {
