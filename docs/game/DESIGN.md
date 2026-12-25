@@ -114,6 +114,8 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ## 4. How it should feel
 
+The full agreed direction for skating and the skater's body (principles, form, slides, controls, what is still open) is in [SKATING.md](SKATING.md). This section is the summary.
+
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
 
 ### The thumb is the rider's weight
@@ -137,7 +139,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ### The rider's body
 
-**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who tries to save it first. The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
+**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who keeps trying to save it, not a limp ragdoll (not built yet). The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
 
 ### Speed
 
