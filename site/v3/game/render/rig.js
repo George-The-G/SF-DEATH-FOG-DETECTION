@@ -258,8 +258,8 @@ function aim(mem, p, name, drawn) {
   mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
   // hips go into the carve first and the chest stays above the board
   acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
-  // the torso goes into the turn on either edge. On the toes the poses do that; on the heels they sit the chest forward over the toes, out of the turn, so it is brought back
-  const hold = riding && name !== 'push' ? 1 - ease(0.05, 0.3, wide) : 0, heels = hold * ease(0, 0.12, -carve); acc[CHEST + 2] += (HEELS - acc[CHEST + 2]) * heels;
+  // the torso goes into the turn on either edge (with the key frames only, createRig(true): the page's `morePoses` is the one switch for all of it). On the toes the poses do that; on the heels they sit the chest forward over the toes, out of the turn, so it is brought back
+  const hold = mem.rich && riding && name !== 'push' ? 1 - ease(0.05, 0.3, wide) : 0, heels = hold * ease(0, 0.12, -carve); acc[CHEST + 2] += (HEELS - acc[CHEST + 2]) * heels;
   // low down the back is nearly flat, and it reaches forward into the turn as far to the heels as to the toes
   const into = hold * Math.max(mem.tuck, ease(0.45, 0.8, p.low || 0)) * ease(0, 0.12, Math.abs(carve));
   if (into > 0) { acc[CHEST] += (0.40 - acc[CHEST]) * into; acc[CHEST + 1] += (0.16 - acc[CHEST + 1]) * into; acc[CHEST + 2] += (0.02 + carve * 0.36 - acc[CHEST + 2]) * into; }
@@ -432,8 +432,8 @@ function bend(j, a, b, c, L1, L2, bx, by, bz) {
 /** How far the weight has strayed from where it belongs: over the board, about 60% on the front foot, plus what the slide itself holds off it. Small shifts are left alone. */
 const FRONT = 0.62, stray = [0, 0], slack = (d, free) => (d > free ? d - free : d < -free ? d + free : 0);
 function balance(mem, name, lead, zs, hx, hz, bx, bz) {
-  stray[0] = stray[1] = 0; if (name === 'air') { mem.offBal *= Math.exp(-mem.dt * 14); stray[0] = mem.strayX * mem.offBal; stray[1] = mem.strayZ * mem.offBal; return stray; } // leaving the road out of a lean, the hips come free over a few frames, not in one
-  mem.offBal = 1; mem.strayX = mem.strayZ = 0; if (name === 'bail' || name === 'manual' || name === 'block') return stray;
+  stray[0] = stray[1] = 0; if (name === 'air' && mem.rich) { mem.offBal *= Math.exp(-mem.dt * 14); stray[0] = mem.strayX * mem.offBal; stray[1] = mem.strayZ * mem.offBal; return stray; } // leaving the road out of a lean, the hips come free over a few frames, not in one
+  mem.offBal = 1; mem.strayX = mem.strayZ = 0; if (name === 'bail' || name === 'air' || name === 'manual' || name === 'block') return stray;
   const q = mem.q, j = mem.j, n = q[FN + ON] * (lead > 0 ? FRONT : 1 - FRONT), t = q[FT + ON] * (lead > 0 ? 1 - FRONT : FRONT), sum = n + t; if (sum < 0.05) return stray;
   const A = J.ANKN * 3, B = J.ANKT * 3, toX = (q[FN] * n + q[FT] * t) / sum + mem.offX, toZ = (q[FN + 2] * n + q[FT + 2] * t) / sum * zs + mem.offT * zs, w = 1 / 0.76; // moving the hips moves all but the feet
   const x = hx + bx * 0.46 + ((j[A] + j[B]) / 2 - hx) * 0.24, z = hz + bz * 0.46 + ((j[A + 2] + j[B + 2]) / 2 - hz) * 0.24, k = w * Math.min(1, sum * 2) * (1 - 0.9 * Math.min(1, q[HN + GROUND] + q[HT + GROUND])); // a hand on the road carries some of it

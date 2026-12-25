@@ -73,7 +73,7 @@ A pose is written once as (along the way you travel, up, toward the toes). Goofy
 | `hung` | A caught spin: sunk into the legs, arms wide |
 | `creep`, without `spun` or `letGo` | A slide held too long: stiff legs, arms up, chest left behind |
 | `airbrake` 0 to 1 | Standing tall, chest to the wind, arms in a T with small corrections |
-| `lean` | The body leans into the turn, torso included: left turn left lean, on the heels as on the toes and at every height. Arms go the other way, back foot pivots. In a tuck the torso reaches forward into the turn |
+| `lean` | The body leans into the turn, torso included: left turn left lean, on the heels as on the toes and at every height. Arms go the other way, back foot pivots. In a tuck the torso reaches forward into the turn. With the key frames only (beta); without them the torso still tips out of heelside turns |
 | `y` | Knees fold and stretch so the hips and head stay level over bumps |
 | `foot` | Which foot pushes, on which side of the board |
 | `vAir` | Nose up off the pop, knees up at the top, legs long to land |
