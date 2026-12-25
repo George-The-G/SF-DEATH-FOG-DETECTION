@@ -23,12 +23,11 @@ MAX_LINES, MAX_CHARS, BODY_CHARS = 6, 140, 2500
 
 ASK = f"""Write patch notes for the players of Death Fog, a San Francisco fog map with a skating game in it.
 Only summarise what the pull requests below say. Add nothing, promise nothing, and leave out what a player cannot see (tests, docs, agent rules, tools, refactoring).
-Keep two lists apart. "everyone": changes on the normal page. "beta": changes that only show on the beta page (?beta=1). When a pull request does not say which, read its
-title and text for "beta"; a change with no such limit is for everyone. If something listed below as "noted for beta earlier" now reaches everyone, write it under "everyone".
+Notes are for the normal page only. Leave out anything that shows only on beta (?beta=1), and anything a pull request marks as beta only.
 Fixes a player can see count. The reader may never have seen the beta page, so say what a thing does, not "as on beta", and do not write the word beta in a line. Never say that something is unchanged.
 Plain words, one change per line, at most {MAX_LINES} lines per list and {MAX_CHARS} characters per line, the most noticeable first. No pull request numbers, no code names.
 "fog": one short line only if the way fog or clouds are computed or drawn changed for everyone, else "".
-Answer with JSON only: {{"everyone": ["..."], "beta": ["..."], "fog": ""}}
+Answer with JSON only: {{"everyone": ["..."], "fog": ""}}
 """
 
 
@@ -55,9 +54,8 @@ def ask(a) -> None:
     if not numbers:
         sys.exit(f"Nothing merged since {since}.")
     print(ASK)
-    for title, key in (("Noted for beta earlier", "beta"), ("Already told to everyone", "everyone")):
-        lines = [line for n in notes[:8] for line in n.get(key, [])]
-        print(f"{title}:\n" + ("".join(f"- {line}\n" for line in lines) or "- nothing\n"))
+    lines = [line for n in notes[:8] for line in n.get("everyone", [])]
+    print("Already told to everyone:\n" + ("".join(f"- {line}\n" for line in lines) or "- nothing\n"))
     for n in numbers:
         pr = json.loads(run("gh", "api", f"repos/{REPO}/pulls/{n}"))
         body = re.split(r"\r?\n---\r?\n_Generated", pr["body"] or "")[0]                     # drop the footer and the attribution lines
@@ -74,10 +72,10 @@ def add(a) -> None:
     text = Path(a.reply).read_text(encoding="utf-8-sig")
     reply = json.loads(text[text.index("{"):text.rindex("}") + 1])     # a model may wrap its JSON in words or a code fence
     entry = {"date": a.date or date.today().isoformat(), "upto": run("git", "rev-parse", "--short=9", a.head).strip(),
-             "everyone": lines(reply.get("everyone")), "beta": lines(reply.get("beta"))}
+             "everyone": lines(reply.get("everyone"))}
     if isinstance(reply.get("fog"), str) and reply["fog"].strip():
         entry["fog"] = " ".join(reply["fog"].split())[:MAX_CHARS]
-    if not entry["everyone"] and not entry["beta"]:
+    if not entry["everyone"]:
         sys.exit("The reply holds no notes; nothing written.")
     notes = [entry, *load()]                                             # read before the file is opened, which empties it
     with NOTES.open("w", encoding="utf-8", newline="\n") as f:

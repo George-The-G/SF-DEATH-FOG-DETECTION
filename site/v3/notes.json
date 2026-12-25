@@ -11,11 +11,6 @@
     "The Online button opens the old city on the same street; tap it again to come back.",
     "Benchmark: on a phone, results can be shared as a file, or copied as text to paste into a chat."
    ],
-   "beta": [
-    "Skaters have new poses, with fewer sudden jumps in arm and body position.",
-    "Wires, poles and roof edges stay solid against the clouds instead of breaking into dashes.",
-    "Far buildings no longer show as light dashes through thick fog."
-   ],
    "fog": "Clouds drawn with weather haze and smooth motion"
   },
   {
@@ -26,14 +21,6 @@
     "New 'How the fog is made' button on the title and pause screens, and a picture card at the top of the info window.",
     "On 'How the fog is made', one swipe or wheel turn moves one full step, so text no longer stops halfway.",
     "On phones, the text on 'How the fog is made' sits higher off the bottom of the screen."
-   ],
-   "beta": [
-    "Improved clouds: haze near the street follows the weather, pale by day and dark at night, and far buildings show farther.",
-    "Clouds move more smoothly as the wind and camera move.",
-    "Freeways no longer jump up onto street bridges, and ramps dip smoothly to meet streets.",
-    "More buildings drawn as solid shapes across the whole city, on the same streets and freeways.",
-    "Streets under freeways run straight, and joined freeways no longer jump where they connect.",
-    "The weather line shows low and high cloud cover."
    ]
   },
   {
@@ -46,14 +33,6 @@
     "Skaters on every street around you, and skaters on foot who walk to the bus, wait, talk and sit.",
     "A switch shows plain roads without the weather colours.",
     "Fixed false fog on the map: the map now waits for the satellite's cloud height."
-   ],
-   "beta": [
-    "The city's buildings come from a laser scan: rounded and tapered, with tower lights on the measured towers.",
-    "Streets, ground and bridges follow the laser's measured heights; freeways sit on the ground with lane marks.",
-    "Clouds are fluffy, with no grain, fewer drawings, and a shorter fog menu.",
-    "Clouds: no strip on the horizon, no arc overhead, and white fog by day.",
-    "Your own skater is visible on the street again.",
-    "The wide map and the city join without an edge in the water."
    ]
   }
  ]
