@@ -166,7 +166,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       if (!right && p.y - p.oy > RISE) p.oy = p.y - RISE;
       if (!right && p.oy > H - 2 - THUMB.room) p.oy = Math.min(p.oy, Math.max(p.y, H - 2 - THUMB.room)); // begun at the very foot of the screen: come up a little and there is room behind to go back to
       const v = quickest(p, t, 1, THUMB.swipeMs), s = (p.x - p.ox) / R;
-      if (rises && !slide) { if (Math.abs(s) < THUMB.stay) p.from = null; else if (Math.abs(s) >= THUMB.hookOut && !p.from) risen(p, t); } // leaning out slowly is a way into a slide too
+      if (rises && !slide) { if (Math.abs(s) < THUMB.stay) { if (p.from) { const y = tallness(p); p.from = null; p.oy = p.y + (y ? sgn(y) * (THUMB.still + Math.abs(y) * (1 - THUMB.still)) * (y < 0 ? backRoom(p) : RISE) : 0); } } else if (Math.abs(s) >= THUMB.hookOut && !p.from) risen(p, t); } // leaning out slowly is a way into a slide too
       if (rises && p.deep && p.trail[p.trail.length - 2][2] <= p.deep.y + 2) p.deep.t = t; // it rested there until now
       if (rises && !slide && (!p.deep || p.y <= p.deep.y || t - p.deep.t > THUMB.upMsMax)) p.deep = { y: p.y, t, d: depth(p) };
       if (Math.abs(s) >= THUMB.freeOut) p.setAt ||= t; else p.setAt = 0;
@@ -238,7 +238,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       const down = y > 0 ? (rises ? Math.min(1, y * THUMB.lowSoon) : y) * THUMB.low : t - backAt < THUMB.backMs ? Math.max(y / THUMB.back, -1) * THUMB.stand : -THUMB.stand - (1 - THUMB.stand) * Math.min(1, (t - backAt - THUMB.backMs) / 200); // standing up is not braking until the thumb stays there
       if (right) return { steer: slide ? Math.round(clamp(s, -1, 1) * 127) : 0, thr: slide ? 0 : y < 0 ? Math.round(-y * THUMB.low * 127) : 0, btn: slide ? B.SLIDE : 0 };
       const hook = t - hookAt < THUMB.hookFor ? B.TRICK : 0;
-      if (slide) return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(asked * 127), btn: (s * slide > 0.15 || !pace ? B.SLIDE : 0) | hook };
+      if (slide) return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round((rises ? down : asked) * 127), btn: (s * slide > 0.15 || !pace ? B.SLIDE : 0) | hook };
       return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(down * 127), btn: hook };
     },
     /** For drawing: the thumb on the deck and what it is doing. */

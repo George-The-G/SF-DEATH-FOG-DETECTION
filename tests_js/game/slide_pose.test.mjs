@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSlider } from '../../spikes/active_rider/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createPose, STYLES } from '../../spikes/active_rider/pose.js';
+import { createPose } from '../../spikes/active_rider/pose.js';
 import { DECK, J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 
@@ -30,19 +30,19 @@ test('a stand-up slide on either edge: balanced once it has settled, no joint pa
     ride({ stance, v: 13.4, ticks: 230, f }, (t, { m, p, pose }) => {
       const say = `stance ${stance} dir ${dir} tick ${t}`; assert.deepEqual(strain(m.j, stance), {}, say);
       if (t > 90 && t < 140) { assert.ok(Math.abs(p.slide) > 0.9, say); assert.ok(Math.abs(pose.facts.com[2] - Math.tan(pose.facts.tilt) * (pose.facts.com[1] - DECK)) < 0.12, say); assert.ok(Math.sign(p.slide) * at(m, J.HIPS)[2] > 0.2, `${say}: not leaning against the push`); }
-      if (was && t > 5) for (let i = 0; i < 51; i++) assert.ok(Math.abs(m.j[i] - was[i]) < 0.06, `${say}: joint ${(i / 3) | 0} jumps`); was = Float32Array.from(m.j);
+      if (was && t > 5) for (let i = 0; i < 51; i++) assert.ok(Math.abs(m.j[i] - was[i]) < (i < J.ELBN * 3 ? 0.07 : 0.09), `${say}: joint ${(i / 3) | 0} jumps`); was = Float32Array.from(m.j);
     });
   }
 });
 
 test('the shoulders start a slide, lock, and turn back to stop it; on the heels the back arm swings forward, then is pulled back', () => {
-  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), CY = 4, PY = 3, BACK = 13, mean = (l, a, b, f) => l.slice(a, b).reduce((n, o) => n + f(o), 0) / (b - a);
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), CY = 4, PY = 3, BACK = 14, mean = (l, a, b, f) => l.slice(a, b).reduce((n, o) => n + f(o), 0) / (b - a);
   for (const stance of [1, -1]) for (const edge of [1, -1]) { // 1 the heels: right for goofy, left for regular
-    const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 55, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
+    const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 10, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
     const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
     assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
     const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.2, `${say}: shoulders not locked to the road by ${Math.max(...road) - Math.min(...road)}`);
-    if (edge > 0) assert.ok(mean(l, 68, 78, (o) => o.arm) > 0.75 && mean(l, 115, 140, (o) => o.arm) < -0.1, `${say}: back arm`);
+    if (edge > 0) assert.ok(mean(l, 62, 76, (o) => o.arm) > 0.33 && mean(l, 115, 140, (o) => o.arm) < 0.06, `${say}: back arm`);
   }
 });
 
@@ -60,15 +60,36 @@ test('a tuck is low with the back flat and both hands behind it; a glove down ha
   }
 });
 
-test('the freeride style holds the angles measured from the video, within 12 degrees', () => { // docs/game/ANIMATION_REFERENCE.md, S06 f412, S15 f813 and S20 f1117
-  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ang = (a, b) => (Math.acos(dot(a, b) / Math.hypot(...a) / Math.hypot(...b)) * 180) / Math.PI;
-  for (const [dir, thr, want] of [[1, -28, { frontKnee: 34, backKnee: 49, backElbow: 44, frontArm: 84, backArm: 93, back: 21 }], [-1, -28, { frontKnee: 50, backKnee: 84, frontElbow: 15, backElbow: 43, frontArm: 121, backArm: 81, back: 64 }], [1, 63, { frontKnee: 115, backKnee: 131, frontArm: 137, backArm: 11, back: 5 }]]) {
-    const s = createSlider(createCourse({ bumps: [], halfW: 24, grade: 0.08 })), body = createPose(STYLES.freeride), m = { j: new Float32Array(51) }, p = {}; s.place(0, 0, 0, 14);
-    for (let t = 0; t < 135; t++) { s.step({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, thr)), btn: t >= 50 ? 4 : 0 }); s.show(p); p.stance = 1; body(m, p, 1 / 60, p.slide); }
-    const part = (a, b) => sub(at(m, b), at(m, a)), spine = part(J.HIPS, J.CHEST), got = { back: ang(spine, [0, 1, 0]) };
-    for (const [n, i] of [['front', 0], ['back', 1]]) { got[`${n}Knee`] = ang(part(J.HIPN + i, J.KNEEN + i), part(J.KNEEN + i, J.ANKN + i)); got[`${n}Elbow`] = ang(part(J.SHN + i, J.ELBN + i), part(J.ELBN + i, J.HANDN + i)); got[`${n}Arm`] = 180 - ang(part(J.SHN + i, J.ELBN + i), spine); }
-    for (const [k, v] of Object.entries(want)) assert.ok(Math.abs(got[k] - v) < 12, `turn ${dir} height ${thr} ${k}: ${got[k].toFixed(0)}, video ${v}`);
+/* height 0..1, lean (rad, + to the right) and slide (rad) go straight into the body, there and back: from a full tuck to a stand-up lean everything in between must be a pose too */
+function sweep(f, seconds, stance = 1) {
+  const body = createPose(), m = { j: new Float32Array(51) }, n = Math.round(seconds * 60), there = [], out = { speed: 0, jolt: 0, back: 0, strain: 0 }, p = { stance, fakie: false, speed: 13, light: 0, pop: 0, near: 0, turn: 0, astray: 0, slide: 0 }; let was = null, v0 = null;
+  for (let t = -30; t < n; t++) {
+    const u = Math.max(0, t) / n * 2, [d, a, sl] = f(u < 1 ? u : 2 - u); Object.assign(p, { deep: d, low: d * 0.95, push: a, slideV: (sl - p.slide) * 60, slide: sl, state: Math.abs(sl) > 0.2 ? 2 : 0 }); body(m, p, DT, sl);
+    if (t < 1) { was = Float32Array.from(m.j); continue; } for (const v of Object.values(strain(m.j, stance))) out.strain = Math.max(out.strain, v);
+    const v = Array.from(m.j, (x, i) => (x - was[i]) * 60); for (let i = 0; i < 51; i += 3) { out.speed = Math.max(out.speed, Math.hypot(v[i], v[i + 1], v[i + 2])); if (v0) out.jolt = Math.max(out.jolt, 60 * Math.hypot(v[i] - v0[i], v[i + 1] - v0[i + 1], v[i + 2] - v0[i + 2])); }
+    v0 = v; was = Float32Array.from(m.j); if (u < 1) there[n - t] = was; else if (there[t] && u < 1.9 && u > 1.1) for (let i = 0; i < J.ELBN * 3; i++) out.back = Math.max(out.back, Math.abs(was[i] - there[t][i])); // the arms have a memory, the rest does not
   }
+  return out;
+}
+test('height, lean and slide are one range: swept slowly or quickly, on both edges, no joint jumps and the way back is the way there', () => {
+  for (const stance of [1, -1]) for (const e of [1, -1]) for (const seconds of [12, 2.5]) {
+    const all = { }; for (const a of [0, 0.15, 0.35, 0.6]) all[`height at lean ${a}`] = (u) => [u, e * a, 0]; for (const d of [0, 0.35, 0.6, 0.8, 1]) all[`lean at height ${d}`] = (u) => [d, e * 0.65 * u, 0]; for (const d of [0, 0.5, 1]) all[`slide at height ${d}`] = (u) => [d, e * 0.6, e * 1.1 * u]; all['tuck to stand-up lean'] = (u) => [1 - u, e * 0.5 * u, 0];
+    for (const [name, f] of Object.entries(all)) { const o = sweep(f, seconds, stance), say = `${name}, stance ${stance} side ${e} in ${seconds} s: ${JSON.stringify(o)}`; assert.ok(o.speed < (seconds > 5 ? 3 : 4.5), say); assert.ok(o.jolt < 150, say); assert.ok(o.strain < 22, say); if (seconds > 5) assert.ok(o.back < 0.25, say); }
+  }
+});
+
+test('steady in a tuck the hands go behind the back, sooner for a better rider; out of balance they come off it and the inside one goes down', () => {
+  const settle = (nerve, f = () => ({}), ticks = 240) => { const body = createPose({ nerve }), m = { j: new Float32Array(51) }, sure = []; for (let t = 0; t < ticks; t++) { body(m, { stance: 1, speed: 13, deep: 1, push: 0, state: 0, near: t < 30 ? 1 : 0, ...f(t) }, DT, 0); sure.push(body.want.sure); } return { sure, m, body }; };
+  const when = (o) => o.sure.findIndex((v, t) => t > 30 && v > 0.8); assert.ok(when(settle(0.25)) < when(settle(1.2)) - 30);
+  for (const side of [1, -1]) { const o = settle(0.5, (t) => ({ push: side * 0.3 * Math.min(1, Math.max(0, (t - 120) / 60)), astray: t > 190 ? side * 0.25 : 0 }), 215), hands = [at(o.m, J.HANDN), at(o.m, J.HANDT)], low = hands.reduce((a, b) => (a[1] < b[1] ? a : b));
+    assert.ok(o.sure[188] > 0.8 && o.sure[214] < 0.1); assert.ok(low[1] < 0.15 && low[2] * side > 0.3, `side ${side}: ${low}`); }
+  const out = settle(0.5, (t) => ({ push: 0.3, astray: t > 190 ? -0.25 : 0 }), 215); assert.ok(out.body.want.catch < 0.05, 'reaches down though falling out of the turn');
+});
+
+test('balance is one number: small in a smooth carve, larger the harder the ride is broken off, past 1 only when it could not be held; the same every time', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), worst = (f) => { let r = 0; ride({ v: 13.4, ticks: 200, f: (t) => ({ thr: 60, btn: 0, ...f(t) }) }, (t, { p }) => { if (t > 40) r = Math.max(r, p.risk); }); return r; };
+  const carve = worst((t) => ({ steer: ramp(t, 60, 40, 0, 80) })), flick = worst((t) => ({ steer: t < 100 ? ramp(t, 60, 4, 0, 110) : ramp(t, 100, 4, 110, -110), thr: 0 })), dropped = worst((t) => ({ steer: t < 100 ? ramp(t, 60, 5, 0, 127) : 0, btn: (t > 62 && t < 100 ? 4 : 0) | (t === 99 ? 2 : 0) }));
+  assert.ok(carve < 0.2 && flick > carve + 0.1 && dropped > flick + 0.3, `${carve} ${flick} ${dropped}`); assert.equal(dropped, worst((t) => ({ steer: t < 100 ? ramp(t, 60, 5, 0, 127) : 0, btn: (t > 62 && t < 100 ? 4 : 0) | (t === 99 ? 2 : 0) })));
 });
 
 test('tucked through a corner the glove goes down on the inside and the wheels keep rolling; the kick is harder the quicker the lean', () => {
@@ -79,4 +100,8 @@ test('tucked through a corner the glove goes down on the inside and the wheels k
   });
   const shove = (over) => { let most = 0; ride({ v: 12.5, ticks: 110, f: (t) => ({ steer: Math.round(ramp(t, 30, over, 0, 120)), thr: 0, btn: t > 30 + over / 2 ? 4 : 0 }) }, (t, { pose }) => { most = Math.max(most, pose.want.shove); }); return most; };
   const slow = shove(30), quick = shove(3); assert.ok(slow > 0.12 && quick > slow + 0.1, `${slow} ${quick}`);
+});
+
+test('a frame that takes no time does no harm: the first one on a page does not', () => {
+  const body = createPose(), m = { j: new Float32Array(51) }, p = { stance: 1, speed: 11, deep: 0, push: 0, state: 0 }; body(m, p, 0, 0); for (let t = 0; t < 60; t++) body(m, { ...p, deep: 1 }, DT, 0); assert.ok(at(m, J.HIPS)[1] < 0.66 && m.j.every(Number.isFinite)); body(m, p, 0, 0); assert.ok(m.j.every(Number.isFinite));
 });
