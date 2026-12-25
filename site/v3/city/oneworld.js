@@ -72,7 +72,8 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
       if (host.streets) host.streets.setLook(h < REACH ? look.streets : 1, h < REACH ? smooth(80, 350, h) : 1); host.showMarks(h > 60);
       chunkOn = onStreet || h < REACH; P.group.visible = chunkOn; roads.setVisible(chunkOn);
       if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); return; } // from high up the map's water still knows the time of day
-      city.update({ x: focus.x, y: 0, z: focus.z }); city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
+      if (city.update({ x: focus.x, y: 0, z: focus.z, eye: c, high: h })) host.invalidate(2); // trees are still being set down
+      city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
     },
     dispose() { gone = true; lamps.dispose(); sky.dispose(); city.dispose(); if (roads) roads.dispose(); },
   };
