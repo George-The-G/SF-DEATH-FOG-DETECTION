@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createSlider } from '../../spikes/active_rider/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
 import { createPose } from '../../spikes/active_rider/pose.js';
+import { createAhead } from '../../spikes/active_rider/ahead.js';
 import { DECK, J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 
@@ -124,5 +125,25 @@ test('low on the board the back toes and knee come round toward the nose, more o
     assert.ok(stand.foot > 75, say(stand)); // standing easy he is square to the board
     for (const o of [half, tuck]) { assert.ok(o.foot > 25 && o.foot < 55, say(o)); assert.ok(Math.abs(o.thigh) < 35, say(o)); assert.ok(o.out < 0.2, say(o)); assert.ok(Math.abs(o.front - 45) < 8, say(o)); }
     assert.ok(toes.foot < tuck.foot && heels.foot > tuck.foot + 20, `${say(toes)} ${say(heels)}`); assert.ok(Math.abs(heels.out) < 0.1, say(heels));
+  }
+});
+
+test('looking ahead: the guess comes true, the ride is not touched, and the rider is nearer the pose he holds when the wheels let go', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
+  for (const stance of [1, -1]) for (const dir of [1, -1]) {
+    const swipe = (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, -28)), btn: t >= 50 ? 4 : 0 });
+    const run = (ticks) => {
+      const s = createSlider(course), see = createAhead(), pose = createPose(), m = { j: new Float32Array(51) }, p = {}, out = { poses: [], said: [], slid: [], broke: 0, off: 0, jolt: 0 }; s.place(0, 0, 0, 13.4); let was = null, v0 = null;
+      for (let t = 0; t < 130; t++) {
+        const i = swipe(t); s.step(i, null); s.show(p); p.stance = stance; const h = s.hash(); p.next = ticks ? see(s, course, i, ticks) : null; assert.equal(s.hash(), h);
+        pose(m, p, DT, p.slide); if (!out.broke && Math.abs(p.slide) > 0.3) out.broke = t; out.slid.push(p.slide); out.said.push(p.next ? p.next.slide : 0); out.poses.push(Float32Array.from(m.j));
+        if (t > 40 && t < 90) out.off = Math.max(out.off, Math.abs(pose.facts.com[2] - 0.02 - Math.tan(-p.push * stance) * (pose.facts.com[1] - DECK)));
+        const v = was ? Array.from(m.j, (x, k) => (x - was[k]) * 60) : null; if (v && v0 && t > 5) for (let k = 0; k < 17; k++) out.jolt = Math.max(out.jolt, Math.hypot(...[0, 1, 2].map((n) => v[k * 3 + n] - v0[k * 3 + n])) * 60); was = Float32Array.from(m.j); v0 = v; assert.ok(Math.max(0, ...Object.values(strain(m.j, stance))) < 12);
+      }
+      const hold = out.poses[out.broke + 45], then = out.poses[out.broke]; out.short = 0; for (const i of [J.HIPS, J.CHEST, J.HEAD, J.KNEEN, J.KNEET, J.SHN, J.SHT]) out.short += Math.hypot(...[0, 1, 2].map((k) => hold[i * 3 + k] - then[i * 3 + k])) / 7; return out;
+    };
+    const off = run(0), on = run(24), say = `stance ${stance} dir ${dir}: ${JSON.stringify([off, on].map((o) => [o.short, o.off, o.jolt]))}`;
+    for (let t = 56; t < 100; t++) assert.ok(Math.abs(on.said[t] - on.slid[t + 24]) < 0.12, `${say} guess at ${t}`);
+    assert.ok(on.short < off.short * 0.85, say); assert.ok(on.off < off.off * 0.85, say); assert.ok(on.jolt < 150, say);
   }
 });
