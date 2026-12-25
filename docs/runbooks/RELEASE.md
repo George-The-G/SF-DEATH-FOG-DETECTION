@@ -35,6 +35,18 @@ A second run, `server`, starts next to it when the release changes what the onli
 
 Needed: git, node, npm, Chrome or Edge, and `gh` signed in.
 
+## Patch notes
+
+Players read them under (i) > What's new (`site/v3/notes.json`). Haiku writes them from the merged pull requests (George, 2026-12-25). Before `prepare`:
+
+1. `python tools/patch_notes.py ask > ask.txt`
+2. Give `ask.txt` to a Haiku subagent; save its JSON answer as `reply.json`.
+3. `python tools/patch_notes.py add reply.json` (add `--date` if the release goes out on another day).
+4. Read the new lines against the pull requests: nothing invented, and beta and the normal page apart. Fix wrong lines.
+5. Commit, and merge into the side branch with the release's other pull requests, so George's one go covers the notes too.
+
+**Notes never stop an update.** If any step fails, release without them: the next notes start where the last ones ended, so nothing is lost. Lines that are fog related also appear under "How it grew" on the "how it works" page.
+
 ## What must never stop an update
 
 The "how it works" page (George, 2026-12-23): a fault in it may be reported, but it never blocks a live or beta update. So it lives in its own folder (not in `site/v3` itself, `city/`, `ui/` or `game/`, whose files every release checks), the app only links to it, `live_ci/` and `microclimate/` have no step for it, and its own check stays out of `tests/`, `tests_js/` and `tests_mc/`.
