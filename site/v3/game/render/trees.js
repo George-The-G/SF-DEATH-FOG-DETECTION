@@ -146,7 +146,7 @@ const NEAR = { // the detailed model
 const PLAIN = {
   head: HEAD,
   normal: `int kind = int(aMore.y + .5); float R = aMore.x, H = aTree.w * ${VIEW_EX.toFixed(1)}, ring = position.y; vec4 S = uShape[kind]; float foot = uFoot[kind];
-    vec2 at = ring < -.5 ? vec2(ring < -1.5 ? foot + .1 : -.04, 1.) : ring < .5 ? vec2(foot, .25) : ring < 1.5 ? S.xy : ring < 2.5 ? S.zw : vec2(.985, .12);
+    vec2 at = ring < -.5 ? vec2(ring < -1.5 ? foot + .1 : -.04, 1.) : ring < .5 ? vec2(foot, 0.) : ring < 1.5 ? S.xy : ring < 2.5 ? S.zw : vec2(1., 0.);
     vec2 side = turn(position.xz); float up = ring < -.5 ? 0. : ring < .5 ? -1.2 : ring < 1.5 ? -.1 : ring < 2.5 ? .7 : 2.5;
     vec3 objectNormal = normalize(vec3(side.x, up, side.y)); tint(kind, ring < -.5 ? 1. : 0., ring < -.5 ? .8 : ring < .5 ? .55 : ring < 1.5 ? .82 : 1.02);`,
   place: `float far = distance(cameraPosition, aTree.xyz), g = grown(far), slim = smoothstep(uNear - ${FADE + 9}., uNear - ${FADE}., far); vShow = 1.; vLeaf = vec4(0.);
