@@ -1,4 +1,4 @@
-/* EXPERIMENT, not in the game: a skater with no key poses. Every frame the pose is worked out from what the body has to do:
+/* The new skater's body (skater/player.js): a skater with no key poses. Every frame the pose is worked out from what the body has to do:
 
      feet      stay on the board; the back heel may come up
      balance   the weight sits where the push of the wheels goes through it: the harder they push, the further it hangs off the board
@@ -15,8 +15,8 @@
    Heelside and toeside are never named. Leaning back over the heels the legs do the leaning, because a hip does not fold that way; over the toes the ankles run out and the
    back has to fold. Style is only what counts as comfortable (STYLE), so it can never put a foot off the board or a body off balance.
    Drawing only: reads what slide.js shows, writes nothing back. Units: metres, radians. Frame as in render/rig.js: +x nose, +y up from the street, +z right of the nose. */
-import { J, BONE, DECK } from '../../site/v3/game/render/rig.js';
-import { tameArms, thigh, tameWaist } from '../../site/v3/game/render/human.js';
+import { J, BONE, DECK } from './rig.js';
+import { tameArms, thigh, tameWaist } from './human.js';
 
 export const STYLE = {
   stand: 0.94, ride: 0.87, down: 0.5, crouch: 0.41, // height of the hips above the street: standing in a slide, riding, as low as a crouch goes, and with a hand on the road

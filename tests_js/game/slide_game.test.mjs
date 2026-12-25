@@ -1,4 +1,4 @@
-/** The new skater as the game's player (spikes/active_rider/player.js): events, points, saving, every mode on a board, clips. */
+/** The new skater as the game's player (site/v3/game/skater/player.js): events, points, saving, every mode on a board, clips. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ import * as race from '../../site/v3/game/modes/race.js';
 import * as group from '../../site/v3/game/modes/group.js';
 import * as free from '../../site/v3/game/modes/freeskate.js';
 import * as roam from '../../site/v3/game/modes/roam.js';
-import { createBody, dress } from '../../spikes/active_rider/player.js';
+import { createBody, dress } from '../../site/v3/game/skater/player.js';
 
 const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const sf = await loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, read }), world = createWorld(sf), IDLE = { steer: 0, thr: 0, btn: 0 }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

@@ -1,9 +1,9 @@
 /* The page for pushing, tricks and falls (rider.js), drawn with the game's own figure and read with the game's own thumb. A page of its own, so that the slide test page can go on changing. */
 import * as THREE from 'three';
 import { createCourse } from './course.js';
-import { createRider, MOVE } from './rider.js';
-import { createPose } from './pose.js';
-import { createAhead } from './ahead.js';
+import { createRider, MOVE } from '../../site/v3/game/skater/rider.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';

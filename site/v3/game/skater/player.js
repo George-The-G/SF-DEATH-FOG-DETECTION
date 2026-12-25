@@ -1,20 +1,20 @@
-/* EXPERIMENT: the new skater in the shape the game knows (docs/game/CONTRACTS.md section 6), so that score, screen, sound, modes and clips can use it in place of sim/rider.js. No DOM, deterministic.
+/* The new skater, beta's (`newSkater` in site/v3/app.js, off with ?beta=1&feat=-newskater), in the shape the game knows (docs/game/CONTRACTS.md section 6), so that score, screen, sound, modes and clips can use it in place of sim/rider.js. No DOM, deterministic.
    rider.js moves him. This file says what happened in the game's events, pays the game's points for it, and fills the fields others read.
      points   the same tables as the old skater (sim/tricks.js, endDrift in sim/drift.js), so a combo is worth the same. What a slide is worth comes from its angle, time and speed as before
      burst    the push from a drift gate or a slipstream works. The boost meter does not exist: boost is null, which hides it on the screen, and nothing fills it
      body.s   is what others may read. Written back into the ride are only the fields others write: vx, vz, burst, safeT, stance and slick */
-import { cos, sin, clamp, wrap } from '../../site/v3/game/core/dmath.js';
-import { DT, STATE, BTN, EV } from '../../site/v3/game/core/const.js';
-import { HASH0, hashNum } from '../../site/v3/game/core/hash.js';
-import { announce, nearestCar, BAIL } from '../../site/v3/game/sim/body.js';
-import { driftState, startDrift, endDrift, burstPush } from '../../site/v3/game/sim/drift.js';
-import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../../site/v3/game/sim/tricks.js';
-import { createVehicle } from '../../site/v3/game/sim/vehicle.js';
+import { cos, sin, clamp, wrap } from '../core/dmath.js';
+import { DT, STATE, BTN, EV } from '../core/const.js';
+import { HASH0, hashNum } from '../core/hash.js';
+import { announce, nearestCar, BAIL } from '../sim/body.js';
+import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
+import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js';
+import { createVehicle } from '../sim/vehicle.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { createStreet } from './street.js';
-import { createPose } from './pose.js';
+import { createPose } from '../render/pose.js';
 import { createAhead } from './ahead.js';
-import { SKATER_SCALE, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
+import { SKATER_SCALE, ENTITY_SCALE } from '../render/scale.js';
 
 const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WALL, BAIL.CAR, BAIL.LANDING]; // by WHY in rider.js
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
@@ -28,8 +28,8 @@ function pack(p, o) {
 }
 /** Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p) {
-  const o = p.figure; if (!o) return p; for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.body || createPose(); return p; // the drawing raises a body by more than a skater is enlarged
+  const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.ownBody || (p.ownBody = createPose()); return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */
@@ -78,7 +78,7 @@ export function createBody(world, kind = 'skater') {
     const q = r.s, m = r.m, u = course.look(q.x, q.z, q.h), air = m.move === MOVE.AIR; r.show(s); // the drawing's fields first
     s.onRoad = !!u.onRoad; s.edge = u.edge; s.node = u.node; s.vAir = air ? m.vA : m.vy; s.gvy = m.gvy; s.air = air || m.move === MOVE.FALL ? Math.max(0, m.A) : 0;
     s.state = m.move === MOVE.FALL || m.move === MOVE.UP ? STATE.BAIL : air ? STATE.AIR : m.move === MOVE.MANUAL ? STATE.MANUAL : m.foot === FOOT.REST ? (d.gesture ? STATE.BLOCKING : STATE.STOPPED) : s.state === STATE.SLIDE ? STATE.SLIDE : STATE.RIDE; s.gesture = s.state === STATE.BLOCKING ? d.gesture : 0;
-    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); s.wobble = m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn;
+    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); s.wobble = m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = s.sh = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn;
     s.peak = d.on ? d.peak : 0; d.vx = s.vx = q.vx; d.vz = s.vz = q.vz; pack(s, s.figure);
   }
 

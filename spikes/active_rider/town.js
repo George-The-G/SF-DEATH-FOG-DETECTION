@@ -11,7 +11,7 @@ import { createTrafficView } from '../../site/v3/game/render/traffic.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createChaseCamera } from '../../site/v3/game/render/camera.js';
 import { VIEW_EX, ENTITY_SCALE, SKATER_SCALE } from '../../site/v3/game/render/scale.js';
-import { createStreet } from './street.js';
+import { createStreet } from '../../site/v3/game/skater/street.js';
 
 const NOON = Date.UTC(2026, 5, 21, 21); // two in the afternoon in June
 const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05]; // by kind of car, as in modes/util.js

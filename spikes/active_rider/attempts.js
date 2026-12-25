@@ -1,9 +1,9 @@
 /* EXPERIMENT, not in the game: the test bed's slides, what is measured of an attempt, and riding one again from its record. No DOM, deterministic, so a record saved on the page gives
    the same numbers in Node (replay.mjs) as long as the physics has not changed, and shows what a change did to the same thumb when it has. */
-import { createSlider } from './slide.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createCourse } from './course.js';
 import { createTrack, CORNER } from './track.js';
-import { SETUPS } from './setups.js';
+import { SETUPS } from '../../site/v3/game/skater/setups.js';
 
 export const MPH = 2.237;
 /** Every attempt at a slide starts the same: this board, these wheels, straight down the middle. Goofy, so right is heelside. */

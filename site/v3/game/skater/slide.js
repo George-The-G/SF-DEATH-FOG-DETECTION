@@ -1,4 +1,4 @@
-/* EXPERIMENT, not in the game: a longboard on wheels that slide, beside the game's drift (sim/drift.js, sim/swing.js). No DOM, deterministic.
+/* A longboard on wheels that slide, beside the game's drift (sim/drift.js, sim/swing.js). No DOM, deterministic.
 
    The board has its own direction and the skater's weight has another; the angle between them is the slide. Each truck pushes only across its own wheels:
      rolling      up to the grip of the wheels, so a carve holds until the thumb asks for more than that
@@ -13,10 +13,10 @@
    The body leans back against the slowing board, by as much as the wheels push, and has to come up again as it stops. How far off the board that is depends on
    the hill: the flatter, the further out the thumb has to be to keep the wheels sliding, or they grip up.
      swept        a throw, once, on top. Light wheels (rising out of a crouch) take more of it and hold it back less. Nothing speeds a spin up afterwards */
-import { PI, atan, atan2, sin, cos, clamp, wrap } from '../../site/v3/game/core/dmath.js';
-import { persistence } from '../../site/v3/game/sim/body.js';
+import { PI, atan, atan2, sin, cos, exp, clamp, wrap } from '../core/dmath.js';
+import { persistence } from '../sim/body.js';
 import { geometry } from './setups.js';
-import { STATE, BTN } from '../../site/v3/game/core/const.js';
+import { STATE, BTN } from '../core/const.js';
 
 const G = 9.81, SUB = 2, H = 1 / 60 / SUB;
 export const BOARD = {
@@ -66,7 +66,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
       takes weight off them as it slows at the top; dropping takes weight off first and lands it at the bottom. Small moves of the thumb hardly move the body, so they hardly weigh. */
   function stand(asked) {
     const B = BOARD, w = B.spring, a = clamp((-asked * B.tall - s.up) * w * w - 1.5 * w * s.upV, -B.fall, B.legs); // up: height of the hips above the riding stance, m
-    s.upV += a / 60; s.up += s.upV / 60; s.low = -s.up / B.tall; s.load += (1 + a / G - s.load) * (1 - Math.exp(-1 / 60 / B.bed)); s.light = clamp((1 - s.load) * 1.6, 0, 1);
+    s.upV += a / 60; s.up += s.upV / 60; s.low = -s.up / B.tall; s.load += (1 + a / G - s.load) * (1 - exp(-1 / 60 / B.bed)); s.light = clamp((1 - s.load) * 1.6, 0, 1);
   }
   const fast = (v) => (opt.touchy ? opt.touchy * clamp((v - BOARD.fastFrom) / (BOARD.fastTo - BOARD.fastFrom), 0, 1.2) : 0);
   /** What resists the turning of a sliding board is the wheels being dragged round, and that gets weaker in step with speed, and with the grip that is left. So the same push turns it faster, and once turning it runs on for longer. How many times easier than at fastFrom. */

@@ -88,14 +88,14 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false } = {}) { // slides: for the skater of spikes/active_rider, who pushes with GRAB alone and slides at any height
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false } = {}) { // slides: for the new skater (skater/player.js), who pushes with GRAB alone and slides at any height
   const state = createInputState();
   let pace = 0, beat = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
   const pushes = (i) => { if (i.thr < MAX || i.btn & (BTN.SLIDE | BTN.JUMP | BTN.GRAB) || (pace > 6 && beat % 60 === 0)) { beat = 0; return i; } if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i; };
   let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
-  if (!SCHEMES[scheme]) scheme = 'thumb';
+  const offered = slides ? { thumb: SCHEMES.thumb } : SCHEMES; if (!offered[scheme]) scheme = 'thumb'; // the other layouts are made for today's slides
   const mine = () => (kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
   const using = () => (on && touch ? { thumb, sticks: flick, drive }[mine()] || null : null); // the gesture reader in use
   const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); drive.setKind(kind); drive.show(on && k === 'drive'); };
@@ -137,8 +137,8 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     /** How much of the screen steers with one thumb, 0..1. */
     setDeck(v) { deck = v; thumb?.setDeck(v); drive?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
-    schemes: () => (touch ? SCHEMES : null), scheme: () => scheme,
-    setScheme(v) { if (!SCHEMES[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
+    schemes: () => (touch ? offered : null), scheme: () => scheme,
+    setScheme(v) { if (!offered[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
     /* k = the mode's kind, 'skater' when left out; it picks the touch buttons */
     show(v, k = 'skater') {
       if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only

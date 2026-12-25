@@ -1,4 +1,4 @@
-/* EXPERIMENT, not in the game: what a rider expects of the next moment. Good riders do not wait for the wheels to let go; they know roughly where that will be, and are already on
+/* What a rider expects of the next moment. Good riders do not wait for the wheels to let go; they know roughly where that will be, and are already on
    the way to the pose they will hold the slide in.
 
    The ride is worked out by rules, so it can be worked out a little early: the same board, carried on by itself for up to `ticks`, with the thumb going on the way it is going.

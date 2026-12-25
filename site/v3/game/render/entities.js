@@ -280,7 +280,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const k = 1 - Math.exp(-dtLast * (bailing ? 7 : 11)), s = mem.board;
     if (s[1] > Math.PI || s[1] < -Math.PI) s[1] = 0; if (Math.abs(s[2]) > Math.PI) s[2] = 0; // left over from a flip
     for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
-    if (p.deckAt) s.set(p.deckAt); // a body that knows where its board is (spikes/active_rider/rider.js). Nothing in the game sends this
+    if (p.deckAt) s.set(p.deckAt); // a body that knows where its board is (skater/rider.js, beta)
     mem.rig.pitch = p.trick ? 0 : s[1];
     const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
     const K = SKATER_SCALE * (p.tall || 1), rig = mem.rig; rig.scale = K; rig.coarse = plain;

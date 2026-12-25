@@ -180,6 +180,7 @@ function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
     morePoses: featOn('poses', true), // beta: the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?beta=1&feat=-poses shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poses')`
+    newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back. Online play is off with him
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
     heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer

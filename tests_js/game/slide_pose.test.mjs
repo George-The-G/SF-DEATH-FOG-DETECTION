@@ -1,10 +1,10 @@
-/** The body posed by rules (spikes/active_rider/pose.js): the weight must sit where the feet can hold it. A lean the wrong way for the turn fails here. */
+/** The body posed by rules (site/v3/game/render/pose.js): the weight must sit where the feet can hold it. A lean the wrong way for the turn fails here. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSlider } from '../../spikes/active_rider/slide.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createPose } from '../../spikes/active_rider/pose.js';
-import { createAhead } from '../../spikes/active_rider/ahead.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { DECK, J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 

@@ -73,7 +73,7 @@ export function flickFlip(dx, dy, stance = 1) { // the board flips off the toes 
   return a > 0 ? { steer: 127, thr: 0, name: 'shove-it' } : { steer: 0, thr: 127, name: '360 flip' };
 }
 
-/** hook, rise: trial controls of spikes/active_rider, off in the game.
+/** hook, rise: controls of the new skater (skater/player.js) and of spikes/active_rider, off for today's.
     api.letGo: instead of the U, a thumb lifted while it is out to a side lets go of the shoulders (one TRICK; with BOOST for a flick, a 360). Touching again catches it (TRICK, no lean). hook: a U while the thumb is out to a side, down and back in, is sent as TRICK. rise: a slide begun
     out of a crouch stands up by how far the thumb comes back from there, not by where it first touched. */
 /** right: this is the right one of two sticks (flick_ui.js). It starts anywhere, steers only a slide or a spin, never pushes, and pulling down crouches. */
@@ -234,6 +234,8 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     },
     cancel() { touches.clear(); queue.length = 0; push = null; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = calm = hookAt = -1e9; },
     stance: 1, // 1 goofy, -1 regular
+    /** With travel: how far forward there is from a thumb whose middle is at y. */
+    fore: (y) => Math.max(THUMB.fwdMin, y - top - THUMB.line),
     letGo: false,
     /** Trial, 0 is off (the game): the whole deck is the range, standing tall at its foot and a full tuck at the line. 1 is the usual way out to a full lean, more is longer. Set before size(). */
     travel: 0,

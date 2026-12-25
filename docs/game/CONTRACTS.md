@@ -333,6 +333,7 @@ Simulation side (no DOM, no three.js):
 ```js
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
+createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }

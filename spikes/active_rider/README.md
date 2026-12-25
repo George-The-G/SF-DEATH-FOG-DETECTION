@@ -1,7 +1,9 @@
 # Skating physics test
 
-Purpose: two experiments for physics and intent based skating. Nothing in the game uses them.
-Status: experiment, 2026-12-25
+The skater himself lives in the game since 2026-12-25: `site/v3/game/skater/` (`slide.js`, `setups.js`, `street.js`, `rider.js`, `ahead.js`, `player.js`) and `site/v3/game/render/pose.js`. The names below mean those files. Here are the test pages, their courses and the measuring scripts.
+
+Purpose: the test pages for physics and intent based skating, and the notes on how it works. `body.js` is an experiment nothing in the game uses.
+Status: the skater is ready to go on beta, not judged by George yet, 2026-12-25
 
 - `slide.js`: a longboard on wheels that slide, beside today's drift. Each truck pushes only across its own wheels; the thumb is a push on the board, not an angle. A lean or a throw stops well short of square (`side`, less out of a hard carve); letting go of it, or a U, makes the 180. Bushings are a deck that leans over like a weight on a spring: `opt.trucks` is their hardness, `opt.rebound` how much they want back to straight. No wobble, on purpose. The body leans back against the wheels' push. Trial thumb controls are the `hook` and `rise` options of `ui/thumb.js`, off in the game; tests: `tests_js/game/slide_trial.test.mjs`. "Send my thumb" keeps the last half minute in the page's own storage.
 - `setups.js`, `measure_setups.mjs`: real boards as numbers (truck angles, wheelbase, hangers) and which of them a rider would feel. The Board choice on the page uses them; Plain is the slide model without them.

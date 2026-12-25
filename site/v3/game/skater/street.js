@@ -1,8 +1,8 @@
 /* The game's own streets as ground for the new skater: the questions slide.js asks of a course (see track.js), answered by world.surface. No DOM, deterministic.
    Make one for every rider: it is told each tick how high that rider is, so that a bridge and the street under it are not mixed up, and how hard the road curves up under the wheels.
    Both come from the rider's saved numbers, so nothing here has to be saved. */
-import { cos, sin } from '../../site/v3/game/core/dmath.js';
-import { newSurface } from '../../site/v3/game/sim/body.js';
+import { cos, sin } from '../core/dmath.js';
+import { newSurface } from '../sim/body.js';
 
 /** createStreet(world): world as in docs/game/CONTRACTS.md section 4, or anything with surface(), collide() and nearestRoad(). */
 export function createStreet(world) {

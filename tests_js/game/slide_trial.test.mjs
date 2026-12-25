@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
-import { createSlider } from '../../spikes/active_rider/slide.js';
-import { SETUPS } from '../../spikes/active_rider/setups.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
+import { SETUPS } from '../../site/v3/game/skater/setups.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
 
 /** path: [[ms, x, y], ...] on a 390 x 844 screen, straight lines between. Returns what the board did, 13 m/s to begin with. */
@@ -27,7 +27,7 @@ test('from a full crouch, coming part of the way back while sweeping stands up, 
 });
 test('a flat sweep out of a crouch stays low', () => { const r = ride([START, [250, 190, 640], [700, 190, 640], [860, 285, 646], [3400, 285, 646]]); assert.ok(r.sit > 0.6, `${r.sit}`); });
 test('a Board choice keeps the same rules: a held lean is a check, a hook a 180', async () => {
-  const { SETUPS } = await import('../../spikes/active_rider/setups.js');
+  const { SETUPS } = await import('../../site/v3/game/skater/setups.js');
   for (const board of [SETUPS.kick, SETUPS.race]) for (const v of [9, 13, 18]) for (const hook of [false, true]) {
     const b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); b.opt.board = board; b.place(0, 0, 0, v); let half = 0;
     for (let t = 0; t < 400; t++) { b.step({ steer: Math.round(Math.min(127, Math.max(0, (t - 20) * 13))), thr: 60, btn: (t > 21 ? 4 : 0) | (hook && t >= 80 && t < 88 ? 2 : 0) }); if (b.s.on) half = Math.max(half, Math.abs(b.s.turned)); } // from a dead stop it may roll away backwards, which is no 180

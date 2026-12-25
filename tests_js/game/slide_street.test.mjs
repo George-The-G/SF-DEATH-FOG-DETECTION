@@ -1,4 +1,4 @@
-/** The new skater (spikes/active_rider/rider.js) on the game's own streets: hills, crests, houses, cars, the bay. */
+/** The new skater (site/v3/game/skater/rider.js) on the game's own streets: hills, crests, houses, cars, the bay. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,9 +7,9 @@ import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { rng } from '../../site/v3/game/core/rng.js';
-import { createStreet } from '../../spikes/active_rider/street.js';
-import { createRider, MOVE, FOOT } from '../../spikes/active_rider/rider.js';
-import { createPose } from '../../spikes/active_rider/pose.js';
+import { createStreet } from '../../site/v3/game/skater/street.js';
+import { createRider, MOVE, FOOT } from '../../site/v3/game/skater/rider.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
 
 const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const sf = await loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, read }), city = createWorld(sf), IDLE = { steer: 0, thr: 0, btn: 0 }, PUSH = 16;

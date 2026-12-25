@@ -1,8 +1,8 @@
 /* node spikes/active_rider/measure_setups.mjs: which numbers of a real board would a rider feel? Not part of any page.
    1 geometry, 2 a rider with slow reflexes balancing on it (wobble), 3 the twist the wheels give a sliding board, 4 the load on each wheel.
    The rider is a point mass on a massless leg over the board, the usual model for this (https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061); the wheels push as in slide.js. */
-import { SETUPS, geometry } from './setups.js';
-import { createSlider } from './slide.js';
+import { SETUPS, geometry } from '../../site/v3/game/skater/setups.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createCourse } from './course.js';
 const G = 9.81, MPH = 2.237, RAD = Math.PI / 180, K = SETUPS.kick, R = SETUPS.race, pad = (s, n = 12) => String(s).padEnd(n);
 const ONE = { 'kick 42/42': { ...K, front: 42, rear: 42 }, 'kick 44/44': K, 'kick 46/46': { ...K, front: 46, rear: 46 }, 'race 55/30': { ...R, rear: 30 }, 'race 55/20': R, 'race 55/17': { ...R, rear: 17 },

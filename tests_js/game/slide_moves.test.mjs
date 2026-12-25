@@ -1,9 +1,9 @@
-/** Pushing, tricks and falls of the new skater (spikes/active_rider/rider.js), and the body that draws them. */
+/** Pushing, tricks and falls of the new skater (site/v3/game/skater/rider.js), and the body that draws them. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createRider, MOVE, FOOT } from '../../spikes/active_rider/rider.js';
-import { createPose } from '../../spikes/active_rider/pose.js';
+import { createRider, MOVE, FOOT } from '../../site/v3/game/skater/rider.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 

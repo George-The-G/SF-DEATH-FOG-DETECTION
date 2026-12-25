@@ -1,4 +1,4 @@
-/* EXPERIMENT, not in the game: everything the new skater does that is not carving or sliding. Pushing, the ollie and its flips, manuals, falling and getting up. No DOM, deterministic.
+/* Everything the new skater does that is not carving or sliding. Pushing, the ollie and its flips, manuals, falling and getting up. No DOM, deterministic.
 
    Wraps slide.js, which goes on doing the riding. What is added is what slide.js has no room for: a foot that leaves the board, a board that leaves the feet, and a body that leaves both.
      push    the back foot lands on the road and stays where it landed while the board rolls on, so the shove lasts as long as the leg can reach: long from a standstill, short at speed. That, and
@@ -11,10 +11,10 @@
      fall    no ragdoll: the body goes on and does what it can. Slow enough it steps off and runs it out; faster it goes down on its knee pads and gloves, or sits down into the hill
    What it is called is read from what the board and the body did, not from what was asked.
    show() adds for the drawing: free (where the feet, the weight and the hands are, for pose.js) and deckAt (where the board is, for render/entities.js). */
-import { PI, TAU, sin, cos, atan, atan2, clamp, wrap } from '../../site/v3/game/core/dmath.js';
-import { persistence, nearestCar, KNEES } from '../../site/v3/game/sim/body.js';
-import { pickFlip, TRICKS } from '../../site/v3/game/sim/tricks.js';
-import { STATE, BTN } from '../../site/v3/game/core/const.js';
+import { PI, TAU, sin, cos, atan, atan2, clamp, wrap } from '../core/dmath.js';
+import { persistence, nearestCar, KNEES } from '../sim/body.js';
+import { pickFlip, TRICKS } from '../sim/tricks.js';
+import { STATE, BTN } from '../core/const.js';
 import { createSlider } from './slide.js';
 
 const FLIPS = TRICKS.slice(0, 6).map((k) => (k ? [k.rollTurns, k.yawTurns, k.pitchTurns] : [0, 0, 0]));

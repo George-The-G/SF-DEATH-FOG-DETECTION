@@ -1,6 +1,6 @@
 /* node spikes/active_rider/measure_slides.mjs: the same scripted thumbs through today's slides and the slidey-wheel board. */
 import { createCourse } from './course.js';
-import { createSlider } from './slide.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 const MPH = 2.237, SL = 4, wide = (grade) => createCourse({ bumps: [], halfW: 400, grade });
 const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTrack } from '../../spikes/active_rider/track.js';
-import { createSlider } from '../../spikes/active_rider/slide.js';
+import { createSlider } from '../../site/v3/game/skater/slide.js';
 
 const board = (only) => { const c = createTrack({ only }), S = createSlider(c); S.opt.weigh = 1; const p = c.spot(24); return { c, S, s: S.s, from: c.corners[0].from, place: (mph) => S.place(p.x, p.z, p.h, mph / 2.237) }; };
 /** A rider who looks half a second ahead along the middle of the road and leans for it. */
