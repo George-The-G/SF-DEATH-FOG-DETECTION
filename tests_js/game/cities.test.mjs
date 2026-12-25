@@ -1,13 +1,14 @@
 // Which city a visit gets, and the city playground's switching between them.   node --test tests_js/game/cities.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CITIES, DEFAULT, pickCity } from '../../site/v3/city/cities.js';
+import { CITIES, DEFAULT, pickCity, withOthers } from '../../site/v3/city/cities.js';
 import * as own from '../../site/v3/city/laser_files.js';
 import world from '../../site/v3/play/world.js';
 
 const q = (s) => new URLSearchParams(s), OWN = { ...own };
 
-test('the public page always gets its default, whatever the address says', () => {
+test('the public page gets its default or the old city with online play, whatever else the address says', () => {
+  assert.deepEqual(DEFAULT, { live: 'laser', beta: 'laser' }); assert.deepEqual(pickCity(false, q('city=today')), { id: 'today', laser: false, name: '' });
   for (const s of ['', 'city=laser', 'city=some-idea', 'play=world&city=laser', 'feat=lasercity']) assert.deepEqual(pickCity(false, q(s)), { id: DEFAULT.live, laser: DEFAULT.live !== 'today', name: '' });
 });
 
@@ -16,6 +17,10 @@ test('beta gets its default, a named city, a variant, or what the public page ha
   assert.deepEqual(pickCity(true, q('city=some-idea')), { id: 'some-idea', laser: true, name: 'some-idea' });
   for (const s of ['city=today', 'feat=-lasercity', 'feat=x,-lasercity&city=laser']) assert.deepEqual(pickCity(true, q(s)), { id: 'today', laser: false, name: '' });
   assert.ok(CITIES.every((c) => c.id && c.name) && Object.values(DEFAULT).every((id) => CITIES.some((c) => c.id === id)));
+});
+
+test('the way to online play and back keeps the rest of the address', () => {
+  assert.equal(withOthers('', true), '?city=today'); assert.equal(withOthers('?beta=1', true), '?beta=1&city=today'); assert.equal(withOthers('?beta=1&city=today', false), '?beta=1'); assert.equal(withOthers('?city=today', false), '');
 });
 
 /* the app as the playground sees it, and three variants: other buildings, other ground, and a list entry without a file */

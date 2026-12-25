@@ -1,6 +1,6 @@
 /* The ways to draw the clouds. One entry = one technique behind one small interface, so the app, beta and the playground (play/clouds.js) all run the same code:
      create(ctx) returns the fog controller the app talks to (fog2.js createFogVol lists its methods).
-   To roll a technique out, change one word in DEFAULT and release. On beta ?clouds=<id> picks another one, and ?oldclouds shows what the public page has.
+   To roll a technique out, change one word in DEFAULT and release; live: 'classic' brings the old clouds back for everyone. On beta ?clouds=<id> picks another one, and ?oldclouds the old clouds.
    load: the file with a technique's own drawing code. It is fetched only when the technique is used, so a broken experiment cannot stop a page that does not use it.
    What each one is, how it did and what George said about it is in the research journal: docs/journal/fog/<id>.md.
    controls: rows of foglab.js [key, label, kind, min, max, step, hint]; the keys are settings of fog2.js.
@@ -8,7 +8,7 @@
    near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; near: 'weather' = the same with a haze as thick as the humidity and the rain make it (city/weather.js sightKm); without either the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
-export const DEFAULT = { live: 'classic', beta: 'column-glide' };
+export const DEFAULT = { live: 'column-glide', beta: 'column-glide' };
 
 const LIGHT = [
   ['Light'],
@@ -86,5 +86,5 @@ export async function startCloud(c, beta, ctx) {
 /// The technique this visit uses. beta: is this the beta page; q: the address's URLSearchParams.
 export function pickCloud(beta, q) {
   if (!beta) return cloudById(DEFAULT.live);
-  return q.has('oldclouds') ? cloudById(DEFAULT.live) : cloudById(q.get('clouds')) || cloudById(DEFAULT.beta);
+  return q.has('oldclouds') ? cloudById('classic') : cloudById(q.get('clouds')) || cloudById(DEFAULT.beta);
 }
