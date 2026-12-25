@@ -2,7 +2,7 @@
  "clouds": {
   "classic": {
    "name": "Old clouds",
-   "where": "On the live site now",
+   "where": "On the live site until 2026-12-25; on beta with ?oldclouds",
    "date": "2026-12-23",
    "status": "keep",
    "how": "Walks along each line of sight in even steps and adds up the cloud it meets. Small random offsets hide the gaps between steps, and several frames are averaged when nothing moves.",
@@ -10,7 +10,7 @@
    "bad": "The random offsets show as grain, most of all in thin cloud. It redraws the clouds all the time, so it uses the most power while you watch.",
    "score": "Software renderer, 900 x 560, looking up from the street: 0.86 s a picture still, 0.07 s moving. Device speed not measured.",
    "looks": "2026-12-23: notably better than the beta clouds from the streets and low angles. Before that, on beta: noisy, worst where thin.",
-   "decision": "Stays on the live site until George picks a technique.",
+   "decision": "Replaced by \"Weather haze and smooth motion\" on 2026-12-25. Stays as the fallback when a technique does not load.",
    "file": "docs/journal/fog/classic.md"
   },
   "column-even": {
@@ -28,7 +28,7 @@
   },
   "column-glide": {
    "name": "Weather haze and smooth motion",
-   "where": "Beta from the next release after 2026-12-25",
+   "where": "On the live site and beta since 2026-12-25",
    "date": "2026-12-25",
    "status": "keep",
    "how": "The earlier beta clouds with the haze from the weather, and the clouds move on every frame. Each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along.",
@@ -36,7 +36,7 @@
    "bad": "From below an overcast is flat and gray. Where the cloud is thin it has holes, and an overcast afternoon is brown.",
    "score": "Per frame about as much work as the improved beta clouds.",
    "looks": "George picked it over the improved clouds with fewer layers, the haze alone and what beta had (2026-12-25).",
-   "decision": "2026-12-25: beta's clouds from the next release. The live site keeps the old clouds.",
+   "decision": "2026-12-25: for beta and the live site (George: \"Have that go on beta and let's push beta to live\").",
    "file": "docs/journal/fog/column-glide.md"
   },
   "column-haze": {
@@ -108,15 +108,15 @@
   },
   "laser": {
    "name": "Laser city",
-   "where": "On beta. Since 2026-12-24 with \"More shapes\" and \"Joined freeways\"",
+   "where": "On the live site and beta since 2026-12-25, with \"More shapes\" and \"Joined freeways\"",
    "date": "2026-12-23",
    "status": "keep",
    "how": "A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, freeways, trees and wires come from the same points.",
    "good": "Real heights, setbacks and roof shapes for the whole city, and nothing made by hand.",
    "bad": "Windows and paint are invented. Some flat roofs have small bumps, and City Hall has a pointed roof for a dome.",
-   "score": "92.5 % of roof area within 0.5 m citywide; buildings file 3.44 MB, all files 7.4 MB. Ready to skate in 10.5 s at phone size. Not tried on a real phone.",
+   "score": "92.5 % of roof area within 0.5 m citywide; buildings file 3.44 MB, all files 7.4 MB. Ready to skate in 10.5 s at phone size. George's iPhone, 2026-12-24: 59 to 60 frames a second, 56 to 57 from above in overcast, fog and night.",
    "looks": "2026-12-23, before \"Joined freeways\": freeways and telephone poles still need work.",
-   "decision": "On beta. Not approved for the live site.",
+   "decision": "2026-12-25, George: \"let's push beta to live\", world geometry is \"in a much better spot\". Online play stays in the old city until its server has this one.",
    "file": "docs/journal/city/laser.md"
   },
   "roads": {
@@ -146,8 +146,8 @@
    "file": "docs/journal/city/shapes.md"
   },
   "today": {
-   "name": "Today's city",
-   "where": "On the live site now",
+   "name": "Old city",
+   "where": "On the live site until 2026-12-25; since then only for online play (?city=today)",
    "date": "2026-12-23",
    "status": "keep",
    "how": "Boxes and simple outlines from the city's map of buildings, one height each, with a few landmarks modelled by hand.",
@@ -155,7 +155,7 @@
    "bad": "One height for each building: no setbacks, no real roof shapes, and most freeways are missing.",
    "score": "13 to 34 % of roof area within 0.5 m on three test squares; about 8 bytes a building.",
    "looks": "None recorded.",
-   "decision": "Stays on the live site until the laser city is approved.",
+   "decision": "Replaced on the live site by the laser city on 2026-12-25 (George, \"let's push beta to live\"). Stays for online play, whose server has no laser city yet, and as the fallback when the laser files do not load.",
    "file": "docs/journal/city/today.md"
   }
  },

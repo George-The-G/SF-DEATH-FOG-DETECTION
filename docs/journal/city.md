@@ -11,7 +11,8 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 ## Current best
 | Where | City |
 |---|---|
-| Live | today's city: DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
+| Live | the laser city, as on beta, since 2026-12-25 |
+| Online play | the old city (`?city=today`), until the server has the new one: DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
 | Beta | laser city: fitted recipes plus tapered solids, laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164); since 2026-12-24 with "More shapes" (solids at a quarter of the error threshold, 92.5 %) and "Joined freeways" (heights solved together, freeways pass below street bridges) (PR 175). Loading time and memory as before |
 
 PR 168 (merged into the side branch) makes an experiment into a named city in one command and builds freeways with less memory.
@@ -19,7 +20,7 @@ Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
 **George, 2026-12-23 8:50 PM Pacific:** "More shapes" has the best looks in the playground. Freeways and poles still need work. See [more shapes](city/shapes.md). **9:50 PM:** "Joined freeways" looks a lot better than before, but freeways still cross through roads. See [joined freeways](city/roads.md). **2026-12-24, 12:30 AM:** "Merge, prepare More shapes".
 
-The laser city has not been tried on a real phone.
+On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second, 56 to 57 from above in overcast, fog and night.
 
 Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md).
 

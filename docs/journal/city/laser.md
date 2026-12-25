@@ -1,15 +1,15 @@
 ---
 id: laser
 name: Laser city
-where: On beta. Since 2026-12-24 with "More shapes" and "Joined freeways"
+where: On the live site and beta since 2026-12-25, with "More shapes" and "Joined freeways"
 date: 2026-12-23
 status: keep
 how: A program fits every building to laser points measured from an airplane: it cuts the outline into boxes with fitted roofs, and adds tapered and rounded shapes where boxes miss. Streets, bridges, freeways, trees and wires come from the same points.
 good: Real heights, setbacks and roof shapes for the whole city, and nothing made by hand.
 bad: Windows and paint are invented. Some flat roofs have small bumps, and City Hall has a pointed roof for a dome.
-score: 92.5 % of roof area within 0.5 m citywide; buildings file 3.44 MB, all files 7.4 MB. Ready to skate in 10.5 s at phone size. Not tried on a real phone.
+score: 92.5 % of roof area within 0.5 m citywide; buildings file 3.44 MB, all files 7.4 MB. Ready to skate in 10.5 s at phone size. George's iPhone, 2026-12-24: 59 to 60 frames a second, 56 to 57 from above in overcast, fog and night.
 looks: 2026-12-23, before "Joined freeways": freeways and telephone poles still need work.
-decision: On beta. Not approved for the live site.
+decision: 2026-12-25, George: "let's push beta to live", world geometry is "in a much better spot". Online play stays in the old city until its server has this one.
 ---
 
 # Laser city

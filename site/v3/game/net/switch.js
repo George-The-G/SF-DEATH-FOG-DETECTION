@@ -2,6 +2,9 @@
    app.js then lets the player ride on in the other city. No DOM. */
 const KEY = 'deathfog.online';
 
+/// Remember for the next visit whether the player wants to be online.
+export function keepWanted(storage, v) { try { storage()?.setItem(KEY, v ? '1' : '0'); } catch { /* private mode */ } }
+
 /** dial() -> Promise of what online.js join() gives. always: on whatever was remembered, for an address with ?online=. onChange(error) after every change.
     storage() -> localStorage; a function because only asking for it already throws where it is blocked. */
 export function createSwitch({ dial, storage = () => null, always = false, onChange = () => {} }) {
@@ -20,7 +23,7 @@ export function createSwitch({ dial, storage = () => null, always = false, onCha
     old() { turn++; const s = session; session = null; state = 'old'; if (s) s.leave(); onChange(); },
     /// Leave, but come back at the next open(): out of the street, or a hidden page.
     rest() { turn++; const s = session; session = null; if (state !== 'old') state = 'off'; if (s) s.leave(); onChange(); },
-    toggle() { wanted = !(wanted && state !== 'failed'); try { storage()?.setItem(KEY, wanted ? '1' : '0'); } catch { /* private mode */ } if (wanted) api.open(); else api.rest(); },
+    toggle() { wanted = !(wanted && state !== 'failed'); keepWanted(storage, wanted); if (wanted) api.open(); else api.rest(); },
     label() {
       if (state !== 'on') return { off: 'off', joining: 'joining', failed: 'no answer', old: 'reload the page' }[state];
       const n = session.net.names.size; return !session.net.up ? 'joining' : n ? `on, ${n + 1} here` : 'on, just you';
