@@ -24,7 +24,7 @@ const RESOLVE = `precision highp float; varying vec2 vUv;
     if (uExact > .5 && nn < .5) dn = db;
     bool alone = nn < .5 && a0 < far; // a wire or a pole that no ray has met this time
     vec4 v = uInvProjR * vec4(vUv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRotR * dv);
-    float t0 = min(dn, 40000.), t = t0; if (dpx < .99999) { float vz = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR); t = min(t, vz / dv.z); }
+    float t0 = min(dn, 40000.), t = t0, ts = 1e6; if (dpx < .99999) { ts = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR) / dv.z; t = min(t, ts); } // ts: how far away the scene is
     vec4 c = uPrevVP * vec4(uCamR + rd * t - uMove, 1.); vec2 p = c.xy / c.w * .5 + .5; pc_depth = vec4(t0 / 40000., a0, 0., 1.);
     bool other = false; // something else stood here a moment ago, or right beside it
     if (uExact > .5 && uExact < 1.5) for (int k = 0; k < 8; k++) { float b = texture2D(uHistD, p + (k % 2 == 0 ? 2. : 1.) * AROUND[k] / uFullN).g; other = other || abs(b - a0) > .3 * min(a0, b); }
@@ -40,7 +40,7 @@ const RESOLVE = `precision highp float; varying vec2 vUv;
       }
     }
     m1 /= nn; vec4 sig = sqrt(max(m2 / nn - m1 * m1, 0.)), cur = texture2D(uNew, at);
-    if (uExact > .5 && alone) { gl_FragColor = m1 * (1. - exp(-t / max(t0, 1.))); return; } // the part of its neighbors' cloud that lies in front of it
+    if (uExact > .5 && alone) { gl_FragColor = m1 * (1. - exp(-ts / max(t0, 1.))); return; } // the part of its neighbors' cloud that lies in front of it
     if (uHas < .5 || c.w <= 0. || any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.)))) { gl_FragColor = mix(cur, m1, .6); return; }
     vec4 h = hist(p), w = other ? vec4(.012) : sig * uCam_ + .012; h = clamp(h, m1 - w, m1 + w);
     if (uExact < .5) { gl_FragColor = mix(h, cur, uW); return; }
