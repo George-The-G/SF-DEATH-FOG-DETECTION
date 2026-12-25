@@ -178,7 +178,8 @@ body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-
 body:has(.df-done:not([hidden])) .df-way:not(.df-done) { visibility: hidden; }
 
 /* a menu covers the run display and the touch controls */
-body:has(:is(.df-menu, .df-clip):not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .df-lesson, .cl-back) { visibility: hidden; }
+body:has(:is(.df-menu, .df-clip):not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back) { visibility: hidden; }
+body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 
 /* ---------- watching a clip: only what is needed, over the picture (ui/clip.js) */
 .df-clip { position: fixed; inset: 0; z-index: 31; font: 500 16px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; background: linear-gradient(rgba(var(--ui-deep), .6), rgba(var(--ui-deep), 0) 130px), linear-gradient(0deg, rgba(var(--ui-deep), .75), rgba(var(--ui-deep), 0) 240px); }
