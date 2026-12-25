@@ -8,8 +8,8 @@ how: The clouds beta had until 2026-12-24, with one change. Near the street the 
 good: Smooth tops without slices, no bands from below, and the haze George likes.
 bad: While you move, wires against the sky break up and trees and roofs get a bright rim. The clouds stand still and then jump. From below an overcast is flat and gray. Where the cloud is thin it has holes, and an overcast afternoon is brown.
 score: Not measured by itself. The clouds cost what the earlier beta clouds cost; from the street they are drawn, where the gray haze hid them.
-looks: Not judged yet as an entry of its own.
-decision: Open. George chooses between this, the same with smooth motion, and what beta has.
+looks: Not picked. George chose the same with smooth motion (2026-12-25).
+decision: 2026-12-25: stays in the playground.
 ---
 
 # Earlier beta clouds, weather haze

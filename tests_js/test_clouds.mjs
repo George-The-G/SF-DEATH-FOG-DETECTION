@@ -12,7 +12,7 @@ test('the public page always gets its default, whatever the address says', () =>
 });
 
 test('beta gets its default, a named one, or the public one', () => {
-  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta); assert.deepEqual(DEFAULT, { live: 'classic', beta: 'column-next' });
+  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta); assert.deepEqual(DEFAULT, { live: 'classic', beta: 'column-glide' });
   assert.equal(pickCloud(true, q('clouds=nonsense')).id, DEFAULT.beta);
   for (const c of CLOUDS) assert.equal(pickCloud(true, q('clouds=' + c.id)).id, c.id);
   assert.equal(pickCloud(true, q('oldclouds=1')).id, DEFAULT.live);

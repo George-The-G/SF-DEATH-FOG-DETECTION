@@ -8,8 +8,8 @@ how: The improved beta clouds with two changes against visible layers. Seen from
 good: No thin slices on the tops, no long dark bands above the horizon, and still smooth motion and an overcast with a shape.
 bad: Far away the underside is plainer. Where the patches are is still made up.
 score: As fast as the improved beta clouds (software renderer, 842 against 852 ms a picture from above, 798 against 800 from the street). On George's iPhone those run at 56 to 60 frames a second.
-looks: Not judged yet.
-decision: Open.
+looks: Not picked. George chose "Weather haze and smooth motion" for beta (2026-12-25).
+decision: 2026-12-25: stays in the playground.
 ---
 
 # Improved, fewer layers

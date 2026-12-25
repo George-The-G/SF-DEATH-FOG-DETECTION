@@ -1,7 +1,7 @@
 ---
 id: column-next
 name: Beta clouds, improved
-where: On beta since 2026-12-24
+where: On beta from 2026-12-24 to the release after 2026-12-25
 date: 2026-12-23
 status: keep
 how: Beta's clouds with four changes. Near the street the clouds stay overhead and the haze is as thick as the humidity and the rain make it, pale by day, dark at night; the site now ends the view in the same gray haze in any weather and hides the clouds. Thin cloud over the city is drawn in full, where beta cuts holes into it. And the clouds move on every frame: each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along with the wind and the camera. From below, thick parts of a cloud are darker and thin ones brighter. The high clouds are beta's sheet; a thin veil in its place is a setting, off.
@@ -83,6 +83,7 @@ Behind the haze beta draws no clouds at all from the street. With them the sums 
 **Reaction and decision.** George, 2026-12-24 (12:26 AM Pacific), after comparing in the playground: "The new clouds look a lot better, but at night I sort of liked the darkening of further away buildings." He also asked whether the world lacks a surface haze as a conditional setting, and noticed that "performance dipped a bit". No final pick yet. After trying the haze and the veil (2:11 AM): "I don't like the new cloud sheet changes. The old one was better but I do like the haze change." So the haze from the weather stays, and the veil is off.
 - 2026-12-24, 2:58 AM: "Okay then land all of them to live and deploy." It goes to beta with that release; the live site's clouds stay as they are. On beta a phone draws 1 pixel in 9 each frame and a computer 1 in 4, as in the playground's presets.
 
-- 2026-12-24, 7:27 PM: "The new clouds look a bit better from below but I like how the beta clouds have less noticeable vertical stacked layering to produce the effect". Cause and cure: [fewer layers](column-even.md). This entry stays as it is on beta.
+- 2026-12-24, 7:27 PM: "The new clouds look a bit better from below but I like how the beta clouds have less noticeable vertical stacked layering to produce the effect". Cause and cure: [fewer layers](column-even.md). This entry stays as it is.
+- George, 2026-12-25, 12:22 AM Pacific, on the card asking which clouds beta should use from the next release: "Weather haze and smooth motion". So [that entry](column-glide.md) replaces this one on beta.
 
 **Links.** Setting "Near the street" in the cloud playground, for every technique. Pictures: project files `clouds/street-haze.jpg`, `clouds/undersides-before-after.jpg`, `clouds/haze-three-choices.jpg`, `clouds/high-veil-before-after.jpg`.
