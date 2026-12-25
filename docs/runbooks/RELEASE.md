@@ -37,7 +37,7 @@ Needed: git, node, npm, Chrome or Edge, and `gh` signed in.
 
 ## Patch notes
 
-Players read them under (i) > What's new (`site/v3/notes.json`). Haiku writes them from the merged pull requests (George, 2026-12-25). Before `prepare`:
+Players read them under (i) > What's new (`site/v3/notes.json`). Haiku writes them from the merged pull requests (George, 2026-12-25). Only for a release that changes the normal page, not for beta-only releases (George, 2026-12-25); they cover everything since the last notes. Before `prepare`:
 
 1. `python tools/patch_notes.py ask > ask.txt`
 2. Give `ask.txt` to a Haiku subagent; save its JSON answer as `reply.json`.
