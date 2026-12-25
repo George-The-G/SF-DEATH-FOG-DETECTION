@@ -18,7 +18,7 @@ test('left turn, left lean; right turn, right lean: every stance, riding switch,
   for (const c of cases) for (const thr of [0, 45, 100]) ride({ ...c, ticks: 110, f: (t) => ({ steer: t < 20 ? 0 : c.dir * 75, thr, btn: 0 }) }, (t, { m, p, pose, turn }) => {
     const say = `${JSON.stringify(c)} thr ${thr} tick ${t}`, right = p.fakie ? -1 : 1, off = pose.facts; // joints are in the frame of the nose, which points back in switch
     if (t > 45) assert.equal(turn, c.dir, say);
-    if (t > 38) assert.ok(c.dir * right * at(m, J.HIPS)[2] > 0, `${say}: hips out of the turn`);
+    if (t > 38) assert.ok(c.dir * right * -c.stance * off.com[2] > 0, `${say}: weight out of the turn`); // a crouched rider's hips sit behind the heels, so it is the weight that counts
     if (t > 60) { assert.ok(c.dir * p.lean > 0.3, say); assert.ok(c.dir * right * (at(m, J.CHEST)[2] - at(m, J.HIPS)[2]) > 0, `${say}: torso out of the turn`); assert.ok(Math.abs(off.com[2] - Math.tan(off.tilt) * (off.com[1] - DECK)) < 0.12, `${say}: a weight the feet cannot hold`); }
   });
 });
