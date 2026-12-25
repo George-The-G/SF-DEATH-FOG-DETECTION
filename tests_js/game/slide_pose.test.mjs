@@ -179,3 +179,19 @@ test('getting low on the heels the back heel stays on the board, rolling and sli
     assert.ok(lift(stance, 0.15, 1, 1.05, 1.5) < 0.03, 'nearly stopped, glove down'); assert.ok(lift(stance, 0, 1, 0) > 0.08, 'straight tuck'); assert.ok(lift(stance, -0.4, 0.75, 0) > 0.08, 'toeside');
   }
 });
+
+test('the hand on the side of the lean goes down, front on the heels and back on the toes, and never both; no flipping when he is nearly upright', () => {
+  let seed = 7; const rnd = () => (((seed = (Math.imul(seed, 1103515245) + 12345) | 0) >>> 8) & 65535) / 65536; let low = 0, wrong = 0, both = 0, swaps = 0;
+  for (let n = 0; n < 24; n++) {
+    let x = 0, y = 0, aim = [0, 0, 0.1, 0.1], slides = false, until = 0, last = -1, when = -99;
+    ride({ stance: n & 1 ? 1 : -1, fakie: !!(n & 2), v: 6 + rnd() * 9, ticks: 700, f: (t) => {
+      if (t >= until) { until = t + 15 + rnd() * 70; aim = [rnd() < 0.2 ? 0 : (rnd() < 0.5 ? -1 : 1) * (0.3 + rnd() * 0.7), rnd() < 0.6 ? 0.55 + rnd() * 0.5 : rnd() * 1.2 - 0.3, 0.04 + rnd() * 0.25, 0.04 + rnd() * 0.15]; slides = rnd() < 0.45; }
+      x += (aim[0] - x) * aim[2]; y += (aim[1] - y) * aim[3]; return { steer: Math.round(x * 127), thr: Math.round(Math.min(0.8, y) * 127), btn: slides && Math.abs(x) > 0.3 ? 4 : 0 };
+    } }, (t, { m, p }) => {
+      if (t < 20) return; const h = [at(m, J.HANDN)[1] < 0.16, at(m, J.HANDT)[1] < 0.16], toes = p.push * -p.stance, lead = p.fakie ? 1 : 0; if (h[0] && h[1]) both++;
+      for (const k of [0, 1]) if (h[k]) { low++; const front = (k ^ lead) === 0; if (Math.abs(toes) > 0.03 && front === toes > 0) wrong++; if (last >= 0 && last !== k && t - when < 12) swaps++; last = k; when = t; }
+    });
+  }
+  assert.ok(low > 1500, `${low}`); assert.equal(both, 0); assert.ok(wrong < low * 0.01, `${wrong} of ${low}`); assert.ok(swaps <= 3, `${swaps} swaps`);
+  const wiggle = createPose(), m = { j: new Float32Array(51) }, seen = new Set(); for (let t = 0; t < 400; t++) { wiggle(m, { stance: 1, speed: 11, deep: 1, low: 0.95, push: 0.03 * Math.sin(t / 5), state: 2, slide: 1.05 * Math.min(1, t / 40) }, DT, 1.05 * Math.min(1, t / 40)); for (const i of [J.HANDN, J.HANDT]) if (at(m, i)[1] < 0.1) seen.add(i); } assert.ok(seen.size <= 1);
+});
