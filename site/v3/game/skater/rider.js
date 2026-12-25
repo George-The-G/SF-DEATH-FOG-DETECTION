@@ -233,7 +233,8 @@ export function createRider(course, opt0 = {}) {
     if (m.foot === FOOT.REST) { s.speed = 0; const e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - clamp(e, -0.04, 0.04) + steer * 0.03); s.h = wrap(s.h + steer * 0.03); s.slide = e; s.r = 0; s.on = false; s.up *= 0.9; s.upV = 0; s.low = -s.up / 0.42; for (const k of ['push', 'back', 'lat', 'astray', 'risk', 'turn', 'near']) if (k in s) s[k] *= 0.85; return; }
     if (m.move === MOVE.RIDE && !s.on && m.foot === FOOT.ON && pressed & BTN.TRICK && s.speed > 1.5 && Math.abs(s.slide) < 0.2 && thr < -0.2) { m.move = MOVE.MANUAL; m.t = 0; m.bal = -0.15; m.balV = 0; }
     const busy = m.foot !== FOOT.ON || m.move === MOVE.MANUAL; input1.steer = busy ? clamp(input.steer * 0.45, -55, 55) : input.steer; input1.thr = kicking ? 0 : m.move === MOVE.MANUAL ? 0 : input.thr; input1.btn = busy || kicking ? 0 : input.btn & ~(BTN.GRAB | BTN.JUMP);
-    const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } m.th *= 0.7; m.b *= 0.7;
+    const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
+    if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
     m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
   }
