@@ -6,11 +6,13 @@
      pop     the legs throw the body up: the deeper the crouch, the longer they push and the higher it goes. The tail hits the road, the nose comes up, the front foot levels it
      flip    a flick lets the board go. It turns freely at the speed it was given; the feet wait above it and stop it when it is the right way up. Too little height and it is not round in time
      manual  a weight balanced over the back wheels
+     launch  on the game's streets (street.js) a road that drops away faster than he can fall leaves him in the air, with the board held under his feet
+     meet    houses turn him along the wall, cars push him; hit hard he comes off, and what he does then is a fall like any other
      fall    no ragdoll: the body goes on and does what it can. Slow enough it steps off and runs it out; faster it goes down on its knee pads and gloves, or sits down into the hill
    What it is called is read from what the board and the body did, not from what was asked.
    show() adds for the drawing: free (where the feet, the weight and the hands are, for pose.js) and deckAt (where the board is, for render/entities.js). */
-import { PI, TAU, sin, cos, atan2, clamp, wrap } from '../../site/v3/game/core/dmath.js';
-import { persistence } from '../../site/v3/game/sim/body.js';
+import { PI, TAU, sin, cos, atan, atan2, clamp, wrap } from '../../site/v3/game/core/dmath.js';
+import { persistence, nearestCar, KNEES } from '../../site/v3/game/sim/body.js';
 import { pickFlip, TRICKS } from '../../site/v3/game/sim/tricks.js';
 import { STATE, BTN } from '../../site/v3/game/core/const.js';
 import { createSlider } from './slide.js';
@@ -28,6 +30,8 @@ export const RIDER = {
   turn: 9, crooked: 0.95, primo: 0.6,                  // rad/s the body can turn in the air; rad off the way it goes that can still be ridden out, and rad off flat that can still be stood on
   runs: 6.5, run: 4.2, knees: 4, seat: 4.6, up: 0.95, on: 0.35, // m/s he can still run at; m/s2 lost running, on knee pads, sitting; s to get up, and to step back on
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
+  wide0: 0.35, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
+  rough: 1.6, press: [-8.8, 15], give: 0.5, follow: 1.3, // m/s2 lost off the road; the least and the most a bend in the road can add to his weight (m/s2), and how much of it the knees take up; how firmly he lines up with the street when the thumb asks for nothing (1/s)
   axle: 0.27, tip: 0.3,                                // m from the middle to the back wheels; rad the board is tipped in a manual when it is in balance
 };
 const mix = (a, b, k) => a + (b - a) * k, soft = (t) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
@@ -38,13 +42,16 @@ const fresh = () => ({
   A: 0, vA: 0, b: 0, vb: 0, th: 0, w: 0, ground: 0,     // height of the body above riding, height of the board above the road, m; nose up, rad
   roll: 0, wr: 0, yaw: 0, wy: 0, flipP: 0, wp: 0, ask: 0, free: false, caught: false, fly: 0, spun: 0, spinV: 0, tk: 0, want: 0, goR: 0, goY: 0, goP: 0,
   bal: 0, balV: 0, how: 0, down: 0, lost: 0, stride: 0, bx: 0, bz: 0, bh: 0, bv: 0, side: 1, why: 0, v0: 0, get: 0, stood: 0,
+  vy: 0, gvy: 0, hop: 0, lift: 0, pitch: 0, bank: 0, popped: true, slid: false, safe: 0, carT: 0, // on streets: how fast he and the road under him go up (m/s), how far he is off it before that counts as air, how hard the road pushes up; the drawn tilt; whether he jumped or was thrown, and still sliding; ticks cars leave him alone
 });
-const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit'];
+const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit', 'hit a wall', 'hit by a car', 'came down too hard'];
 
 export function createRider(course, opt0 = {}) {
   const sl = createSlider(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
   let split = 0;
-  const place = (x, z, h, v) => { sl.place(x, z, h, v); Object.assign(m, fresh()); };
+  const place = (x, z, h, v) => { sl.place(x, z, h, v); Object.assign(m, fresh()); if (course.street) { course.tell(undefined, 0); s.y = course.y(x, z); course.tell(s.y, 0); m.gvy = m.vy = rising0(); m.pitch = atan(uphill()); m.safe = v > 0 ? 0 : RIDER.safe; } };
+  /** How steeply the road goes up the way he goes, and how fast that takes him up. */
+  const uphill = () => (course.street ? course.slope(s.x, s) : course.slope ? course.slope(s.x, s) * (course.at ? 1 : cos(s.h)) : 0), rising0 = () => uphill() * s.speed;
   const free = { off: 0, down: 0, hold: 1, at: [0, 0], trunk: 0, hip: null, feet: [[FEET, 0, 0, 0, 0, 0], [-FEET, 0, 0, 0, 0, 0]], hands: [[0, 0, 0], [0, 0, 0]] }, deckAt = new Float32Array(7);
 
   // @sec: pushing
@@ -72,12 +79,12 @@ export function createRider(course, opt0 = {}) {
 
   // @sec: in the air
   const start = (snap) => { m.move = MOVE.POP; m.t = 0; m.snap = snap; m.ask = 0; m.th = m.w = m.b = m.vb = m.roll = m.yaw = m.flipP = m.wr = m.wy = m.wp = 0; m.free = m.caught = false; m.fly = m.spun = m.spinV = m.tk = 0; m.want = 0; if (m.foot) { stage(FOOT.ON); } };
-  /** Seconds until the body is back at riding height. */
-  const left = () => (m.vA + Math.sqrt(Math.max(0, m.vA * m.vA + 2 * G * Math.max(0, m.A - 0.03)))) / G;
+  /** Seconds until the body is back at riding height, if the road goes on as steep as it is. */
+  const left = () => { const v = m.vA - m.gvy; return (v + Math.sqrt(Math.max(0, v * v + 2 * G * Math.max(0, m.A - 0.03)))) / G; };
   function pop() {
     const R = RIDER; m.t++; if (m.t === 1 && s.up > -R.dip) m.want = -R.dip; // standing up there is nothing to push with: down first
     if (m.want < 0) { s.upV = -3.4; s.up += s.upV * DT; if (s.up <= m.want) { m.want = 0; s.upV = 0; } } else { s.upV = Math.min(R.top, s.upV + mix(R.legs[0], R.legs[1], m.snap) * DT); s.up += s.upV * DT; }
-    s.low = -s.up / 0.42; if (s.upV > 0 && s.up > -0.03) { m.move = MOVE.AIR; m.fly = 0; m.A = s.up; m.vA = s.upV; m.w = R.strike; m.ground = s.y; }
+    s.low = -s.up / 0.42; if (s.upV > 0 && s.up > -0.03) { m.move = MOVE.AIR; m.fly = 0; m.popped = true; m.slid = false; if (!course.street) m.gvy = rising0(); m.A = s.up + m.hop; m.vA = s.upV + Math.max(m.vy, m.gvy); m.b = m.hop; m.hop = 0; m.w = R.strike; m.ground = s.y; }
   }
   function flick(steer, thr) { m.ask = pickFlip(steer, thr); }
   function release() { // the front foot slides off the side of the nose and the back one scoops: how fast depends on how long there is
@@ -86,7 +93,7 @@ export function createRider(course, opt0 = {}) {
   }
   function air(steer, thr, pressed) {
     const R = RIDER, dt = DT; m.fly++; if (pressed & BTN.TRICK && !m.free) flick(steer * 127, thr * 127);
-    s.x += s.vx * dt; s.z += s.vz * dt; const y = course.y(s.x, s.z), fell = y - m.ground; m.ground = y; s.y = y; m.A -= fell; m.b -= fell; // heights are above the road, and the road may drop away
+    s.x += s.vx * dt; s.z += s.vz * dt; const y = course.y(s.x, s.z), fell = y - m.ground; m.gvy += (rising0() - m.gvy) * 0.3; m.ground = y; s.y = y; m.A -= fell; m.b -= fell; // heights are above the road, and the road may drop away
     m.vA -= G * dt; m.A += m.vA * dt; s.load = 0; s.light = Math.max(0, s.light - 0.05);
     const tail = () => Math.max(0, 0.43 * sin(Math.max(0, m.th)) - 0.13), T = left(), top = mix(R.nose[0], R.nose[1], m.snap);
     // the knees come up under the body and reach for the road again
@@ -94,7 +101,7 @@ export function createRider(course, opt0 = {}) {
     if (!m.free) {
       if (m.fly < 7 && m.w > 0) { m.th += m.w * dt; if (m.th >= top) { m.th = top; m.vb = m.vA + 0.9; m.w = 0; m.fly = Math.max(m.fly, 4); } m.b = Math.max(m.b, tail()); if (m.w > 0) { m.vb = m.vA; } }
       else { // the front foot drags it level, and shoes hold it under the feet
-        const f = clamp((m.A + m.tk - m.b) * 260 + (m.vA - m.vb) * 26, -70, 45); m.vb += (f - G * (m.b > m.A + m.tk ? 1 : 0)) * dt; m.w += (-m.th * 170 - m.w * 22) * dt; m.th += m.w * dt; m.b += m.vb * dt; if (m.b < tail() && m.th > 0.05) { m.b = tail(); m.vb = Math.max(m.vb, 0); }
+        const f = clamp((m.A + m.tk - m.b) * 260 + (m.vA - m.vb) * 26, -70, 45); m.vb += (f - G * (m.b > m.A + m.tk ? 1 : 0)) * dt; m.w += (-m.th * 170 - m.w * 22) * dt; m.th += m.w * dt; m.b += m.vb * dt; if (m.b < tail() && m.th > 0.05) { m.b = tail(); m.vb = Math.max(m.vb, m.gvy); }
       }
       if (m.ask && m.fly > 7 && m.th < 0.45 && T > 0.12 && !m.caught) release();
     } else {
@@ -103,8 +110,8 @@ export function createRider(course, opt0 = {}) {
     }
     if (m.caught) { const near = (a, step) => Math.round(a / step) * step, hold = (a, w, step) => clamp((near(a, step) - a) * 26, -14, 14); m.wr = mix(m.wr, hold(m.roll, m.wr, TAU), 0.5); m.wy = mix(m.wy, hold(m.yaw, m.wy, PI), 0.5); m.wp = mix(m.wp, hold(m.flipP, m.wp, TAU), 0.5); m.roll += m.wr * dt; m.yaw += m.wy * dt; m.flipP += m.wp * dt; }
     // the body turns with the thumb, or squares up to the nearest half turn
-    { const half = Math.round(m.spun / PI) * PI, w = Math.abs(steer) > 0.25 ? steer * R.turn : clamp((half - m.spun) * 9, -5, 5); m.spinV += (w - m.spinV) * 0.14; m.spun += m.spinV * dt; s.psi = wrap(s.psi + m.spinV * dt); s.r = m.spinV; }
-    if (m.fly > 8 && m.vA < 0 && (m.b <= 0.004 || m.A < -0.05)) land();
+    { const half = Math.round(m.spun / PI) * PI, w = m.slid ? 0 : m.popped && Math.abs(steer) > 0.25 ? steer * R.turn : clamp((half - m.spun) * 9, -5, 5); m.spinV += (w - m.spinV) * 0.14; m.spun += m.spinV * dt; s.psi = wrap(s.psi + m.spinV * dt); s.r = m.spinV; }
+    if ((m.fly > 8 || !m.popped) && m.vA < m.gvy && (m.b <= 0.004 || m.A < -0.05)) land();
   }
   let say = null;
   const off = (a, step) => Math.abs(a - Math.round(a / step) * step);
@@ -113,11 +120,11 @@ export function createRider(course, opt0 = {}) {
     return flip && turn ? `${flip} ${turn}` : flip || (turn ? `Ollie ${turn}` : 'Ollie');
   }
   function land() {
-    const R = RIDER, name = named(), bad = off(m.roll, TAU) > R.primo || off(m.flipP, TAU) > R.primo, askew = off(m.yaw, PI), hit = -m.vA; s.up = clamp(m.A, -0.1, 0.12); s.upV = Math.max(-3.2, m.vA); s.low = -s.up / 0.42; s.load = 1.6; m.b = 0; m.move = MOVE.RIDE; m.th = m.roll = m.flipP = m.yaw = 0; s.lat = 0;
-    let e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); if (Math.abs(e) > PI / 2) { e -= e < 0 ? -PI : PI; s.fakie = !s.fakie; } s.slide = e; s.on = false; s.r = 0; s.coil = 0; s.push = s.pushV = s.astray = 0; s.hand = 0; m.A = 0;
-    m.u0 = bad || askew > R.primo ? Math.min(R.most, R.clear + 0.02) : 0; const why = bad ? 2 : askew > R.primo || Math.abs(e) > R.crooked ? 3 : 0; if (why) { fall(why); return; }
-    if (say) say({ name, tried: 'a pop', got: `${m.fly} ticks up, landed at ${hit.toFixed(1)} m/s`, air: m.fly / 60 });
-    if (Math.abs(e) < 0.3) { s.psi = wrap(s.h + (s.fakie ? PI : 0)); s.slide = 0; }
+    const R = RIDER, name = named(), bad = off(m.roll, TAU) > R.primo || off(m.flipP, TAU) > R.primo, askew = off(m.yaw, PI), hit = m.gvy - m.vA, on = m.slid; s.up = clamp(m.A, -0.1, 0.12); s.upV = Math.max(-3.2, -hit); m.vy = m.gvy; m.hop = 0; m.slid = false; s.low = -s.up / 0.42; s.load = 1.6; m.b = 0; m.move = MOVE.RIDE; m.th = m.roll = m.flipP = m.yaw = 0; s.lat = 0;
+    let e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); if (Math.abs(e) > PI / 2) { e -= e < 0 ? -PI : PI; s.fakie = !s.fakie; } s.slide = e; s.on = on && Math.abs(e) < 1.4; s.r = 0; s.coil = 0; s.push = s.pushV = s.astray = 0; s.hand = 0; m.A = 0;
+    m.u0 = bad || askew > R.primo ? Math.min(R.most, R.clear + 0.02) : 0; const why = bad ? 2 : askew > R.primo || (Math.abs(e) > R.crooked && !s.on) ? 3 : hit > R.drop ? 7 : 0; if (why) { fall(why); return; }
+    if (say && (m.popped || m.fly > 14)) say({ name: m.popped ? name : name.replace('Ollie', 'Air'), tried: m.popped ? 'a pop' : 'a drop in the road', got: `${m.fly} ticks up, landed at ${hit.toFixed(1)} m/s`, air: m.fly / 60 });
+    if (Math.abs(e) < 0.3 && !s.on) { s.psi = wrap(s.h + (s.fakie ? PI : 0)); s.slide = 0; }
   }
 
   // @sec: manual
@@ -128,25 +135,72 @@ export function createRider(course, opt0 = {}) {
 
   // @sec: falling
   function fall(why) {
-    const v = s.speed; if (why !== 2 && why !== 3) m.u0 = 0; m.why = why; m.v0 = v; m.move = MOVE.FALL; m.t = 0; m.down = 0; m.lost = 0; m.get = 0; m.stride = 0;
+    const v = s.speed; if (m.move !== MOVE.AIR) m.A = 0; m.slid = false; m.hop = 0; if (why !== 2 && why !== 3) m.u0 = 0; m.why = why; m.v0 = v; m.move = MOVE.FALL; m.t = 0; m.down = 0; m.lost = 0; m.get = 0; m.stride = 0;
     m.how = v < RIDER.runs ? 0 : s.on && s.dir * opt.stance > 0 && s.astray * s.dir > -0.1 ? 2 : 1; // 0 runs it out; 1 knees and gloves; 2 sliding on the heels and falling into the hill, he sits down
     m.side = s.dir || 1; const h = s.h; m.bx = 0.05; m.bz = 0; m.bh = wrap(s.psi - h); m.bv = 0; m.foot = 0; m.off = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = m.kf = m.next = 0; s.on = s.edge = false; s.r = 0; s.lat = 0; s.push = s.pushV = 0; s.pop = 0; if (say) say({ name: null, tried: WHY[why], got: ['ran it out', 'knees and gloves', 'sat down into it'][m.how] });
   }
   function falling() {
-    const R = RIDER; m.t += DT; const v = s.speed, a = [R.run, R.knees, R.seat][m.how], hill = -G * (course.slope ? course.slope(s.x) * cos(s.h) : 0), slow = Math.max(0, v - Math.max(0.5, m.how ? a : a + hill) * DT); m.down = m.how ? Math.min(1, m.down + DT / 0.3) : 0;
-    s.vx = cos(s.h) * slow; s.vz = sin(s.h) * slow; s.speed = slow; s.x += s.vx * DT; s.z += s.vz * DT; s.y = course.y(s.x, s.z); if (course.halfW) s.z = clamp(s.z, -course.halfW, course.halfW); const nose = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - nose * 0.12); s.slide = 0; s.up *= 0.85; s.upV = 0; s.low = -s.up / 0.42; s.astray *= 0.9; s.back *= 0.9; s.risk *= 0.9; s.turn *= 0.9;
+    const R = RIDER; m.t += DT; const v = s.speed, a = [R.run, R.knees, R.seat][m.how], hill = -G * uphill(), slow = m.A > 0 ? v : Math.max(0, v - Math.max(0.5, m.how ? a : a + hill) * DT), y0 = s.y; m.down = m.how ? Math.min(1, m.down + DT / 0.3) : 0;
+    s.vx = cos(s.h) * slow; s.vz = sin(s.h) * slow; s.speed = slow; s.x += s.vx * DT; s.z += s.vz * DT; s.y = course.y(s.x, s.z); if (m.A > 0) { m.vA -= G * DT; m.A = Math.max(0, m.A + m.vA * DT - (s.y - y0)); } if (course.halfW) s.z = clamp(s.z, -course.halfW, course.halfW); const nose = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - nose * 0.12); s.slide = 0; s.up *= 0.85; s.upV = 0; s.low = -s.up / 0.42; s.astray *= 0.9; s.back *= 0.9; s.risk *= 0.9; s.turn *= 0.9;
     m.stride += DT / Math.max(0.36, 0.62 - 0.035 * slow); // steps
     // the board rolls on ahead without him, then waits: it is slowed so that he ends up beside it. How far ahead, and to the side
     const stop = (slow * slow) / (2 * a), ahead = m.how ? 1.7 : 0.75; m.bv += ((Math.min(1, m.t / 0.5) * ahead - m.bx) * 9 - m.bv * 6) * DT; m.bx += m.bv * DT; m.bz += (0.3 * m.side * soft(m.t / 0.4) - m.bz) * 0.08; m.bh += (0 - wrap(m.bh)) * 0.04; m.b *= 0.8; if (stop < 0) m.bx = 0;
-    if (slow < 0.35) { m.move = MOVE.UP; m.t = 0; s.vx = s.vz = 0; s.speed = 0; }
+    if (slow < 0.35 && m.A <= 0) { m.move = MOVE.UP; m.t = 0; s.vx = s.vz = 0; s.speed = 0; }
   }
   function rising() { // off the knees or the seat, on to his feet, and back on the board
     const R = RIDER; m.t += DT; s.vx = s.vz = s.speed = 0; const n = m.how ? R.up : 0.15; m.get = clamp(m.t / n, 0, 1); m.down = m.how ? 1 - soft((m.get - 0.15) / 0.75) : 0; const on = clamp((m.t - n * 0.6) / (n * 0.4 + 0.1), 0, 1); m.bx *= 1 - 0.14 * on; m.bz *= 1 - 0.14 * on; m.bh *= 1 - 0.14 * on;
-    if (m.t >= n + R.on) { m.move = MOVE.RIDE; m.fx = -0.12; m.fu = -DECK; m.fz = 0.24; stage(FOOT.REST); m.ft = 1; m.off = 1; m.bx = m.bz = m.bh = 0; }
+    if (m.t >= n + R.on) { m.move = MOVE.RIDE; m.fx = -0.12; m.fu = -DECK; m.fz = 0.24; stage(FOOT.REST); m.ft = 1; m.off = 1; m.safe = R.safe; m.bx = m.bz = m.bh = 0; }
+  }
+
+  // @sec: streets
+  function respawn() { const r = course.nearest(s.x, s.z); if (r) { const f = cos(s.h) * r.tx + sin(s.h) * r.tz < 0 ? -1 : 1; place(r.x, r.z, atan2(r.tz * f, r.tx * f), 0); } else place(s.x, s.z, s.h, 0); }
+
+  /** With the thumb asking for nothing he leans a little himself, to go the way the street goes and to stay off its edge. */
+  const lined = { steer: 0, thr: 0, btn: 0 };
+  function lineUp(input) {
+    if (s.on || Math.abs(input.steer) > 40 || s.speed < 1 || input.btn & BTN.SLIDE) return input; const u = course.look(s.x, s.z, s.h); if (!u.onRoad || u.node >= 0) return input;
+    const c = cos(s.h), n = sin(s.h), side = c * u.tx + n * u.tz < 0 ? -1 : 1, cross = clamp((c * u.tz - n * u.tx) * side, -0.5, 0.5), lat = u.lat * side, over = clamp(Math.abs(lat) - (u.halfW - 1.2), 0, 1.2); // lat: to his right
+    const turn = cross * RIDER.follow - (lat < 0 ? -1 : 1) * over * 0.5 * Math.min(1, 8 / s.speed), lean = clamp((turn * s.speed) / (12.4 * 0.5), -0.5, 0.5) * (1 - Math.abs(input.steer) / 40); // 12.4: BOARD.ask in slide.js
+    lined.steer = clamp(input.steer + Math.round(lean * 127), -127, 127); lined.thr = input.thr; lined.btn = input.btn; return lined;
+  }
+
+  /* The road pushes him up whenever falling freely would take him under it. So one that drops away faster than he can fall leaves him in the air by itself. The same rule as sim/body.js */
+  function ground(y0) {
+    const was = m.gvy, slope = uphill(); m.pitch += ((m.move === MOVE.AIR ? m.pitch * 0.97 : atan(slope)) - m.pitch) * 0.25; m.bank += ((m.move === MOVE.AIR ? 0 : s.bank) - m.bank) * 0.25; if (m.move === MOVE.AIR) { m.lift = 0; return; }
+    m.gvy += (slope * s.speed - m.gvy) * 0.3; const top = y0 + m.hop + (m.vy - G * DT) * DT; m.vy -= G * DT; if (top <= s.y) { m.hop = 0; m.vy = m.gvy; } else m.hop = top - s.y;
+    const up = clamp((m.gvy - was) / DT, RIDER.press[0], RIDER.press[1]); m.lift += (up - m.lift) * 0.5; if (m.move === MOVE.RIDE) { s.upV -= m.lift * RIDER.give * DT; s.up = clamp(s.up, -0.42, 0.2); }
+    if (!course.look(s.x, s.z, s.h).onRoad && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
+    if (m.hop > KNEES && (m.move === MOVE.RIDE || m.move === MOVE.MANUAL)) { const h = m.hop, b = m.th > 0.05 && m.move === MOVE.MANUAL ? m.b : 0, slid = s.on; start(0); m.move = MOVE.AIR; m.popped = false; m.slid = slid; m.A = h; m.b = h + b; m.vA = m.vb = m.vy; m.ground = s.y; m.hop = 0; m.off = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = 0; if (!slid) m.spun = wrap(s.psi - s.h - (s.fakie ? PI : 0)); }
+  }
+
+  /** Thrown against something: n points away from it, rel is how fast they met. The board is turned with him, so a brush is not a slide. */
+  function knock(nx, nz, rel, back) {
+    s.vx += nx * rel * back; s.vz += nz * rel * back; const v = Math.sqrt(s.vx * s.vx + s.vz * s.vz); s.speed = v; if (v < 0.4) return; const h = atan2(s.vz, s.vx), d = wrap(h - s.h); s.h = h; if (Math.abs(d) < PI / 2) s.psi = wrap(s.psi + d); else s.fakie = !s.fakie; m.gvy = rising0(); if (m.move !== MOVE.AIR) m.vy = m.gvy;
+  }
+  function walls(ox, oz) {
+    const q = course.walls(s.x, s.z, RIDER.wide0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
+    const into = -(s.vx * q.nx + s.vz * q.nz); s.y = course.y(s.x, s.z); if (into <= 0 || q.wedged) return;
+    const c = cos(s.h), n = sin(s.h); let tx = -q.nz, tz = q.nx; if (tx * c + tz * n < 0) { tx = -tx; tz = -tz; }
+    knock(q.nx, q.nz, into, 1.15); if (m.move === MOVE.FALL || m.move === MOVE.UP) return; if (into > RIDER.wall) { fall(5); return; }
+    if (s.speed < 1.2 && m.move !== MOVE.AIR) { const d = clamp(wrap(atan2(tz, tx) - s.h), -0.12, 0.12); s.vx = s.vz = s.speed = 0; s.h = wrap(s.h + d); s.psi = wrap(s.h + (s.fakie ? PI : 0)); s.on = false; s.slide = 0; } // stopped by it, he puts a foot down and turns along it
+  }
+  const near = {};
+  function traffic(cars) {
+    if (m.carT > 0) m.carT--; if (m.safe > 1) m.safe--; if (m.move === MOVE.FALL || m.move === MOVE.UP) return; if (!cars || !cars.n) { if (m.safe === 1) m.safe = 0; return; } if (m.move === MOVE.AIR && m.A > 1.5) return; // they go round, or over, someone who is down
+    nearestCar(cars, s.x, s.z, RIDER.wide0, s.vx, s.vz, near); if (m.safe > 0) { if (m.safe === 1 && (near.i < 0 || near.gap > 0.3)) m.safe = 0; return; } if (near.i < 0 || near.gap >= 0) return; // it never ends inside one
+    s.x -= near.nx * near.gap; s.z -= near.nz * near.gap; s.y = course.y(s.x, s.z); if (near.rel <= 0) return; if (m.foot === FOOT.REST) { stage(FOOT.ON); m.fx = -FEET; m.fu = m.fz = m.tilt = 0; } knock(near.nx, near.nz, near.rel, 1.1); m.carT = 30; if (near.rel > RIDER.car) fall(6);
   }
 
   // @sec: tick
-  function step(input, tell = null) {
+  /** One tick. tell({ name, tried, got }) hears what was done; cars: as env.cars in the game (sim/body.js), only on streets. */
+  function step(input, tell = null, cars = null) {
+    if (!course.street) { tick(input, tell); return; }
+    if (input.btn & ~m.btn & BTN.RESPAWN) { m.btn = input.btn; respawn(); return; }
+    course.tell(s.y, m.lift); const ox = s.x, oz = s.z, y0 = s.y; tick(m.move === MOVE.RIDE ? lineUp(input) : input, tell); ground(y0); if (s.x !== ox || s.z !== oz) walls(ox, oz); traffic(cars);
+    const u = course.look(s.x, s.z, s.h); if (!u.onRoad && u.y < 0.2 && m.move !== MOVE.AIR) respawn(); // the bay
+  }
+
+  function tick(input, tell) {
     say = tell; const pressed = input.btn & ~m.btn, let1 = m.btn & ~input.btn, steer = clamp(input.steer, -127, 127) / 127, thr = clamp(input.thr, -127, 127) / 127; m.btn = input.btn;
     if (m.move === MOVE.POP) { if (pressed & BTN.TRICK) flick(input.steer, input.thr); glide(steer); pop(); return; }
     if (m.move === MOVE.AIR) { air(steer, thr, pressed); return; }
@@ -193,6 +247,7 @@ export function createRider(course, opt0 = {}) {
       const hands = D * (up ? 1 - soft((m.get - 0.35) / 0.3) : 1); if (m.how === 1) { H[0][0] = 0.42; H[0][1] = -0.24; H[1][0] = 0.42; H[1][1] = 0.24; H[0][2] = H[1][2] = hands; } else if (m.how === 2) { const q = H[1]; q[0] = -0.34; q[1] = 0.3; q[2] = hands; }
       deckAt[0] = 0; deckAt[2] = m.bh * (1 - on); deckAt[4] = m.bx * lead / SIZE; deckAt[6] = m.bz / SIZE; deckAt[5] = 0.1 + m.b;
     }
+    if (course.street) { out.pitch = m.pitch; out.bank = m.bank; if (m.move === MOVE.FALL && m.A > 0) { out.air = m.A; deckAt[5] -= m.A; } }
     return out;
   }
   return { s, m, opt, slider: sl, place, step, show, get riding() { return m.move === MOVE.RIDE && m.foot === FOOT.ON; }, save: () => [sl.save(), keep.save()], load: (a) => { sl.load(a[0]); keep.load(a[1]); }, hash: () => `${sl.hash()}${keep.hash()}` };
