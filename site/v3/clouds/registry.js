@@ -8,7 +8,7 @@
    near: 'clear' = near the street the air is as clear as measured and the clouds stay overhead; near: 'weather' = the same with a haze as thick as the humidity and the rain make it (city/weather.js sightKm); without either the view there ends in haze after 1 to 2 km in any weather, and the clouds are hidden unless there is fog on the ground (city/oneworld.js). */
 import { createFogVol } from '../fog2.js';
 
-export const DEFAULT = { live: 'classic', beta: 'column-next' };
+export const DEFAULT = { live: 'classic', beta: 'column-glide' };
 
 const LIGHT = [
   ['Light'],
@@ -20,6 +20,10 @@ const RES = ['res', 'Resolution', 'select', [[0, 'Automatic'], [0.35, '35%'], [0
 const SPREAD = ['spread', 'New pixels each frame', 'select', [[1, 'All'], [2, '1 in 4'], [3, '1 in 9'], [4, '1 in 16']], null, null, 'The rest comes from the frames before'];
 const STEPS = ['steps', 'Steps (0 = automatic)', 'range', 0, 48, 1, 'Samples along each line of sight'];
 
+// Clouds that already run on a page or that George has judged stay as they are: every later change is an entry of its own, with its own journal page, so there is always something to compare it with.
+const COLUMN = [['Movement'], ['redraw', 'Draw the clouds', 'select', [['moved', 'Once they have moved a pixel'], ['always', 'On every frame']], null, null, 'The first is how this technique ran on beta, and it looks choppy. The second is smooth and costs more'],
+  ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Off, as this technique ran on beta'], ...LIGHT];
+
 export const CLOUDS = [
   {
     id: 'classic', name: 'Old clouds', density: .33,
@@ -29,18 +33,37 @@ export const CLOUDS = [
     create: (ctx) => createFogVol(ctx),
   },
   {
-    id: 'column', name: 'Beta clouds', density: 1,
-    controls: [['Movement'], ['redraw', 'Draw the clouds', 'select', [['moved', 'Once they have moved a pixel'], ['always', 'On every frame']], null, null, 'The first is how this technique ran on beta, and it looks choppy. The second is smooth and costs more'],
-      ['Speed'], RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'Off, as this technique ran on beta'], ...LIGHT],
+    id: 'column', name: 'Earlier beta clouds, gray haze', density: 1,
+    controls: COLUMN,
     presets: { phone: { tier: 1 }, strong: { tier: 3 } },
     create: (ctx) => createFogVol({ ...ctx, soft: true }),
   },
   {
+    id: 'column-haze', name: 'Earlier beta clouds, weather haze', density: 1, near: 'weather',
+    controls: COLUMN,
+    presets: { phone: { tier: 1 }, strong: { tier: 3 } },
+    create: (ctx) => createFogVol({ ...ctx, soft: true }),
+  },
+  {
+    id: 'column-glide', name: 'Weather haze and smooth motion', density: 1, near: 'weather',
+    controls: [['Speed'], SPREAD, ...COLUMN.slice(3)],
+    presets: { phone: { tier: 1, spread: 3 }, strong: { tier: 3, spread: 2 } },
+    load: () => import('./steady.js').then((m) => m.steady),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }),
+  },
+  {
     id: 'column-next', name: 'Beta clouds, improved', density: 1, near: 'weather',
-    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'On for beta'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, 'On, as this technique ran on beta'], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
     presets: { phone: { tier: 1, close: 1, belly: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, veil: 0, spread: 2 } },
     load: () => import('./steady.js').then((m) => m.steady),
     create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }), // spread: as in the presets, so a phone draws 1 pixel in 9 each frame
+  },
+  {
+    id: 'column-even', name: 'Improved, fewer layers', density: 1, near: 'weather',
+    controls: [['Speed'], SPREAD, RES, STEPS, ['Shape'], ['detail', 'Domes', 'range', 0, 1.5, 0.05, 'Strength of the round domes near you'], ['close', 'Fixes for close-up creases and brown afternoons', 'check', null, null, null, null], ['belly', 'Patches underneath', 'range', 0, 1.5, 0.05, 'How much thick and thin parts show from below'], ['under', 'Patches fade toward the horizon', 'check', null, null, null, 'Off: they reach up through the cloud and add up to long bands far away'], ['veil', 'High clouds as a thin veil', 'check', null, null, null, 'Streaks along the high wind, thin enough to see the coast through. Off: George prefers the sheet'], ...LIGHT],
+    presets: { phone: { tier: 1, close: 1, belly: 1, under: 1, veil: 0, spread: 3 }, strong: { tier: 3, close: 1, belly: 1, under: 1, veil: 0, spread: 2 } },
+    load: () => import('./steady.js').then((m) => m.steady),
+    create: (ctx, tech) => createFogVol({ ...ctx, params: { ...ctx.params, close: 1, belly: 1, under: 1, starts: .25, spread: ctx.isTouch ? 3 : 2 }, soft: true, tech }), // spread: as in the presets, so a phone draws 1 pixel in 9 each frame
   },
   {
     id: 'film', name: 'Film clouds', density: 1,
