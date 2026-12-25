@@ -36,7 +36,7 @@ export const RIDER = {
   square: 0.1, turn: 9, crooked: 0.95, primo: 0.6,                  // s before landing by which a turn has to be round; rad/s the body can turn in the air; rad off the way it goes that can still be ridden out, and rad off flat that can still be stood on
   runs: 6.5, run: 4.2, knees: 4, seat: 4.6, up: 0.95, on: 0.35, // m/s he can still run at; m/s2 lost running, on knee pads, sitting; s to get up, and to step back on
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
-  wide0: 0.35, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
+  wide0: 0.35, slow: 1.2, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
   rough: 1.6, press: [-8.8, 15], give: 0.5, follow: 1.3, // m/s2 lost off the road; the least and the most a bend in the road can add to his weight (m/s2), and how much of it the knees take up; how firmly he lines up with the street when the thumb asks for nothing (1/s)
   axle: 0.27, tip: 0.3,                                // m from the middle to the back wheels; rad the board is tipped in a manual when it is in balance
 };
@@ -192,12 +192,20 @@ export function createRider(course, opt0 = {}) {
   function knock(nx, nz, rel, back) {
     s.vx += nx * rel * back; s.vz += nz * rel * back; const v = Math.sqrt(s.vx * s.vx + s.vz * s.vz); s.speed = v; if (v < 0.4) return; const h = atan2(s.vz, s.vx), d = wrap(h - s.h); s.h = h; if (Math.abs(d) < PI / 2) s.psi = wrap(s.psi + d); else s.fakie = !s.fakie; m.gvy = rising0(); if (m.move !== MOVE.AIR) m.vy = m.gvy;
   }
+  /** Turned where he stands or barely rolls: he, the board and the little speed he has. */
+  function turnBy(d) { s.h = wrap(s.h + d); s.psi = wrap(s.psi + d); s.vx = cos(s.h) * s.speed; s.vz = sin(s.h) * s.speed; }
+  /** Barely rolling into a wall: it takes only the speed into it, and turns him along it if he points at it. Never back to it. */
+  function lean(nx, nz, into, tx, tz) {
+    const vx = s.vx + nx * into, vz = s.vz + nz * into; s.speed = Math.sqrt(vx * vx + vz * vz); s.on = false; s.slide = 0; s.psi = wrap(s.h + (s.fakie ? PI : 0));
+    turnBy(cos(s.h) * nx + sin(s.h) * nz < 0 ? clamp(wrap(atan2(tz, tx) - s.h), -0.12, 0.12) : 0);
+  }
   function walls(ox, oz) {
     const q = course.walls(s.x, s.z, RIDER.wide0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
     const into = -(s.vx * q.nx + s.vz * q.nz); s.y = course.y(s.x, s.z); if (into <= 0 || q.wedged) return;
     const c = cos(s.h), n = sin(s.h); let tx = -q.nz, tz = q.nx; if (tx * c + tz * n < 0) { tx = -tx; tz = -tz; }
+    if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { lean(q.nx, q.nz, into, tx, tz); return; }
     knock(q.nx, q.nz, into, 1.15); if (into > 0.5) note('wall', into, 0); if (m.move === MOVE.FALL || m.move === MOVE.UP) return; if (into > RIDER.wall) { fall(5); return; }
-    if (s.speed < 1.2 && m.move !== MOVE.AIR) { const d = clamp(wrap(atan2(tz, tx) - s.h), -0.12, 0.12); s.vx = s.vz = s.speed = 0; s.h = wrap(s.h + d); s.psi = wrap(s.h + (s.fakie ? PI : 0)); s.on = false; s.slide = 0; } // stopped by it, he puts a foot down and turns along it
+    if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { s.vx = s.vz = s.speed = 0; s.on = false; s.slide = 0; s.psi = wrap(s.h + (s.fakie ? PI : 0)); } // stopped by it, he puts a foot down
   }
   const near = {};
   function traffic(cars) {
@@ -234,7 +242,7 @@ export function createRider(course, opt0 = {}) {
     if (m.foot === FOOT.REST) { s.speed = 0; const e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - clamp(e, -0.04, 0.04) + steer * 0.03); s.h = wrap(s.h + steer * 0.03); s.slide = e; s.r = 0; s.on = false; s.up *= 0.9; s.upV = 0; s.low = -s.up / 0.42; for (const k of ['push', 'back', 'lat', 'astray', 'risk', 'turn', 'near']) if (k in s) s[k] *= 0.85; return; }
     if (m.move === MOVE.RIDE && !s.on && m.foot === FOOT.ON && pressed & BTN.TRICK && s.speed > 1.5 && Math.abs(s.slide) < 0.2 && thr < -0.2) { m.move = MOVE.MANUAL; m.t = 0; m.bal = -0.15; m.balV = 0; }
     const busy = m.foot !== FOOT.ON || m.move === MOVE.MANUAL; input1.steer = busy ? clamp(input.steer * 0.45, -55, 55) : input.steer; input1.thr = kicking ? 0 : m.move === MOVE.MANUAL ? 0 : input.thr; input1.btn = busy || kicking ? 0 : input.btn & ~(BTN.GRAB | BTN.JUMP);
-    const was = s.on; sl.step(input1, tell); if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } m.th *= 0.7; m.b *= 0.7;
+    const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
     m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
   }
