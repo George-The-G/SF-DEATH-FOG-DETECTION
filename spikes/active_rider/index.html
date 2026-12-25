@@ -28,7 +28,8 @@ output{min-width:4.4em}
 #deck{position:fixed;left:0;right:0;bottom:0;height:30%;border-top:1px solid #ffffff66;pointer-events:none;display:grid;place-items:center;text-align:center;padding:8px 16px calc(8px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}
 #ball{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none;opacity:0}
 #err{position:fixed;inset:40% 16px auto;text-align:center}
-@media(max-width:600px){header{gap:0 14px;font-size:15px}h1{display:none}.seg{gap:13px}input{width:62px}output{min-width:3.6em}#demo{width:100%;justify-content:space-between;gap:6px}#demo span{display:none}button{white-space:nowrap}label{gap:5px}label input{width:46px}label output{min-width:2.9em!important}#said{top:29%}#said b{font-size:30px}}
+#setup{display:none}
+@media(max-width:600px){#setup{display:inline-block}header:not(.open) #board,header:not(.open) label{display:none}header{gap:0 14px;font-size:15px}h1{display:none}.seg{gap:13px}input{width:62px}output{min-width:3.6em}#demo{width:100%;justify-content:space-between;gap:6px}#demo span{display:none}button{white-space:nowrap}label{gap:5px}label input{width:46px}label output{min-width:2.9em!important}#said{top:29%}#said b{font-size:30px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
@@ -38,7 +39,8 @@ output{min-width:4.4em}
   <h1>Skating test</h1>
   <div class="seg" id="mode" role="group" aria-label="Test"><button data-v="slides" aria-pressed="true">Slides</button><button data-v="bumps" aria-pressed="false">Bumps</button><button data-v="poses" aria-pressed="false">Poses</button></div>
   <div class="seg" id="who" role="group" aria-label="Which skater"><button data-v="both" aria-pressed="false">Both</button><button data-v="new" aria-pressed="true">New</button><button data-v="old" aria-pressed="false">Today</button></div>
-  <div class="seg"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="send" aria-live="polite">Send my thumb</button></div>
+  <div class="seg"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="send" aria-live="polite">Send my thumb</button><button id="setup" aria-pressed="false">Setup</button></div>
+  <div class="seg" id="style" role="group" aria-label="Style"><span>Style</span><button data-v="plain" aria-pressed="true">Plain</button><button data-v="freeride" aria-pressed="false">Video</button></div>
   <div class="seg" id="how" role="group" aria-label="How to do a 180"><span>180</span><button data-v="free" aria-pressed="true">Let go</button><button data-v="u" aria-pressed="false">Draw a U</button></div>
   <div class="seg" id="board" role="group" aria-label="Board"><span>Board</span><button data-v="plain" aria-pressed="true">Plain</button><button data-v="kick" aria-pressed="false">Single kick</button><button data-v="race" aria-pressed="false">Race</button></div>
   <label id="wheels">Wheels <input id="slick" type="range" min="0" max="100" value="40"><output id="slickv">mid</output></label>
@@ -47,7 +49,7 @@ output{min-width:4.4em}
   <label id="hill">Hill <input id="grade" type="range" min="2" max="22" value="8"><output id="gradev">8%</output></label>
   <label id="helps" hidden>Help <input id="help" type="range" min="0" max="100" value="60"><output id="helpv">60%</output></label>
   <label>Speed <input id="speed" type="range" min="8" max="45" value="24"><output id="speedv">24 mph</output></label>
-  <div class="seg" id="stood" hidden role="group" aria-label="Watch a move"><span>Watch</span><button data-v="heel">Heelside</button><button data-v="toe">Toeside</button><button data-v="save">Pulled back</button><button data-v="kick">Kick out</button><button data-v="long">Long 180</button><button data-v="tuck">Tuck</button><button data-v="gheel">Glove heel</button><button data-v="gtoe">Glove toe</button></div>
+  <div class="seg" id="stood" hidden role="group" aria-label="Watch a move"><span>Watch</span><button data-v="heel">Heelside</button><button data-v="toe">Toeside</button><button data-v="save">Pulled back</button><button data-v="kick">Kick out</button><button data-v="long">Long 180</button><button data-v="squat">Squat</button><button data-v="tuck">Tuck</button><button data-v="gheel">Glove heel</button><button data-v="gtoe">Glove toe</button></div>
   <div class="seg" id="demo" role="group" aria-label="Watch a move"><span>Watch</span><button data-v="check">Held check</button><button data-v="hook">180</button><button data-v="three">360</button><button data-v="throw">Wound up</button><button data-v="corner">Then turn</button><button data-v="ice">Ice out</button></div>
 </header>
 <div id="said" aria-live="polite"><b></b><span></span></div>

@@ -18,3 +18,7 @@ Known gaps: the two are not joined (no balance in a slide, no slides over bumps)
 Thumb, trial options of `ui/thumb.js` (off in the game): out to a side holds a check; down alone stands up; a U (rest out there, down, back in) is the 180; a quick push further out from a steady carve kicks the board loose (BOOST for 1 to 5 ticks, by how quick it was), easily at the limit of grip and hardly inside it. `tests_js/game/slide_trial.test.mjs` rides crouch-to-stand-up slides that must never spin.
 
 Let go (`letGo` on a thumb reader, instead of the U): lifting the thumb while it is out to a side in a slide is a 180, with a flick or straight out of a wind-up a 360, and touching again catches it. Lifting near the middle, or in a carve that still grips, does nothing. Thumb forward is the full tuck, and in a slide a hand on the road; `rise` reaches both sooner than the game does.
+
+Styles (`STYLES` in `pose.js`, the Style choice on the page): the same rules with other comforts, looks only. `freeride` follows the angles in `docs/game/ANIMATION_REFERENCE.md`.
+- Measured: knees, elbows, how high the arms go and how far the back leans in a heelside stand-up, a toeside stand-up and a heelside squat; the back heel up on the toes; the drop when the wheels grip again.
+- Guessed: how far the shoulders swing, the size of the kick, how quickly he moves, how he tucks and glove down on the heels (not in the footage), and everything between those moments. The notes say his squat hand is on the board; the measured arm hangs just above it, and that is what is drawn.

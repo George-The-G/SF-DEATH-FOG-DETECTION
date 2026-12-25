@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSlider } from '../../spikes/active_rider/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createPose } from '../../spikes/active_rider/pose.js';
+import { createPose, STYLES } from '../../spikes/active_rider/pose.js';
 import { DECK, J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
 
@@ -57,5 +57,16 @@ test('a tuck is low with the back flat and both hands behind it; a glove down ha
     for (const dir of [1, -1]) ride({ stance, v: 13.4, ticks: 140, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 8, 20, 0, 108)), btn: t >= 50 ? 4 : 0 }) }, (t, { m }) => {
       if (t < 95) return; const hands = [at(m, J.HANDN), at(m, J.HANDT)], down = hands.findIndex((q) => q[1] < 0.1); assert.equal(down, dir * stance > 0 ? 0 : 1, `stance ${stance} turn ${dir}`); assert.ok(hands[down][2] * dir > 0.35, 'hand not inside the turn'); assert.ok(hands[1 - down][1] > 0.3, 'both hands down');
     });
+  }
+});
+
+test('the freeride style holds the angles measured from the video, within 12 degrees', () => { // docs/game/ANIMATION_REFERENCE.md, S06 f412, S15 f813 and S20 f1117
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ang = (a, b) => (Math.acos(dot(a, b) / Math.hypot(...a) / Math.hypot(...b)) * 180) / Math.PI;
+  for (const [dir, thr, want] of [[1, -28, { frontKnee: 34, backKnee: 49, backElbow: 44, frontArm: 84, backArm: 93, back: 21 }], [-1, -28, { frontKnee: 50, backKnee: 84, frontElbow: 15, backElbow: 43, frontArm: 121, backArm: 81, back: 64 }], [1, 63, { frontKnee: 115, backKnee: 131, frontArm: 137, backArm: 11, back: 5 }]]) {
+    const s = createSlider(createCourse({ bumps: [], halfW: 24, grade: 0.08 })), body = createPose(STYLES.freeride), m = { j: new Float32Array(51) }, p = {}; s.place(0, 0, 0, 14);
+    for (let t = 0; t < 135; t++) { s.step({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, thr)), btn: t >= 50 ? 4 : 0 }); s.show(p); p.stance = 1; body(m, p, 1 / 60, p.slide); }
+    const part = (a, b) => sub(at(m, b), at(m, a)), spine = part(J.HIPS, J.CHEST), got = { back: ang(spine, [0, 1, 0]) };
+    for (const [n, i] of [['front', 0], ['back', 1]]) { got[`${n}Knee`] = ang(part(J.HIPN + i, J.KNEEN + i), part(J.KNEEN + i, J.ANKN + i)); got[`${n}Elbow`] = ang(part(J.SHN + i, J.ELBN + i), part(J.ELBN + i, J.HANDN + i)); got[`${n}Arm`] = 180 - ang(part(J.SHN + i, J.ELBN + i), spine); }
+    for (const [k, v] of Object.entries(want)) assert.ok(Math.abs(got[k] - v) < 12, `turn ${dir} height ${thr} ${k}: ${got[k].toFixed(0)}, video ${v}`);
   }
 });

@@ -4,7 +4,7 @@ import { createCourse } from './course.js';
 import { createActive } from './body.js';
 import { createSlider } from './slide.js';
 import { SETUPS } from './setups.js';
-import { createPose } from './pose.js';
+import { createPose, STYLES } from './pose.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
@@ -17,7 +17,7 @@ const TESTS = {
   slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: '' },
   bumps: { course: createCourse(), hint: 'Thumb here. Sideways carves, forward gets low, back stands tall.<br>Swipe up from above the line to ollie. To pump, be low over a bump and tall in the dip after it.' },
 };
-TESTS.poses = { ...TESTS.slides, hint: 'Two bodies on one ride. White: every pose worked out from balance, joints and effort.<br>Orange: the shapes the game draws today. Thumb back a little stands up, forward squats.' };
+const POSED = 'Two bodies on one ride. White: every pose worked out from balance, joints and effort.<br>Orange: the shapes the game draws today. Thumb back a little stands up, forward squats.'; TESTS.poses = { ...TESTS.slides, hint: POSED };
 for (const t of [TESTS.slides, TESTS.bumps]) t.old = createBody(t.course.world); TESTS.slides.now = createSlider(TESTS.slides.course, { slick }); TESTS.bumps.now = createActive(TESTS.bumps.course, { help: 0.6 }); Object.assign(TESTS.poses, { now: TESTS.slides.now, old: TESTS.slides.old });
 let { course, now, old } = TESTS.slides; const vel = (b) => b.s.v ?? b.s.speed;
 const LANE = 1.3; // both start in the middle of their physics and are only drawn apart
@@ -48,7 +48,7 @@ DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)
 DEMOS.three = { say: 'hold it, then flick outward and lift', v: 28, ticks: 190, f: (t) => ({ steer: t < 100 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 100 ? 60 : 0, btn: (t >= 46 && t < 100 ? SL : 0) | (t === 99 ? HOOK | KICK : 0) }) };
 DEMOS.tuck = { ...DEMOS.heel, v: 34, ticks: 270, f: (t) => ({ steer: t < 90 ? 0 : t < 165 ? ramp(t, 90, 25, 0, 50) : ramp(t, 165, 35, 50, -50), thr: ramp(t, 20, 40, 0, 110), btn: 0 }) };
 const glove = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 150 ? ramp(t, 45, 14, 0, 118) : ramp(t, 150, 20, 118, 0)), thr: t < 150 ? ramp(t, 8, 20, 0, 108) : ramp(t, 150, 25, 108, 0), btn: t >= 50 && t < 166 ? SL : 0 });
-DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
+DEMOS.squat = { ...DEMOS.heel, f: (t) => ({ ...stood(1)(t), thr: ramp(t, 8, 14, 0, 63) }) }; DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
 /* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
 DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
 
@@ -104,15 +104,19 @@ function log(i, s) { ticks.push([Math.round(performance.now()), i.steer, i.thr, 
 const store = () => globalThis.claude?.use?.('db') ?? Promise.resolve(null);
 $('send').addEventListener('click', async () => {
   const b = $('send'), from = ticks.length ? ticks[0][0] : 0, p = pts.filter((q) => q[0] >= from); if (!p.length) { b.textContent = 'Ride first'; setTimeout(() => { b.textContent = 'Send my thumb'; }, 1800); return; }
-  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 3, how: trial.letGo ? 'free' : 'u', mode, who, slick, tight, lively, grade, board, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
+  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 3, how: trial.letGo ? 'free' : 'u', mode, who, style, slick, tight, lively, grade, board, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
   try { const db = await Promise.race([store(), new Promise((r) => setTimeout(r, 10000, null))]); if (!db) throw new Error('no storage'); await db.doc(`rides/r${Date.now()}`).set(ride); b.textContent = 'Sent'; } catch (e) { console.warn(e); b.textContent = 'Not sent'; }
   setTimeout(() => { b.disabled = false; b.textContent = 'Send my thumb'; }, 2500);
 });
 const press = (group, on) => { for (const b of group) b.setAttribute('aria-pressed', on(b)); };
 $('who').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; who = v; press($('who').children, (b) => b.dataset.v === v); start(v === 'old' && mode !== 'poses' ? old.s.x : now.s.x); });
 trial.letGo = true; $('how').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; trial.letGo = v === 'free'; TESTS.slides.hint = HOW[v]; press($('how').children, (b) => b.dataset.v === v); $('hint').innerHTML = HOW[v]; $('hint').style.opacity = 1; touched = false; });
+$('setup').addEventListener('click', () => press([$('setup')], () => document.querySelector('header').classList.toggle('open')));
 $('mode').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) setMode(v); });
-function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('trucks').hidden = $('rebound').hidden = $('hill').hidden = v === 'bumps'; $('board').hidden = $('demo').hidden = $('how').hidden = v !== 'slides'; $('stood').hidden = v !== 'poses'; $('helps').hidden = v !== 'bumps'; $('who').querySelector('[data-v=old]').textContent = v === 'poses' ? 'Shapes' : 'Today'; $('who').querySelector('[data-v=new]').textContent = v === 'poses' ? 'Rules' : 'New'; if (v === 'poses') { who = 'both'; press($('who').children, (b) => b.dataset.v === who); } $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'bumps' ? 17 : 24); start(0); cam.fresh = true; }
+function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('trucks').hidden = $('rebound').hidden = $('hill').hidden = v === 'bumps'; $('board').hidden = $('demo').hidden = $('how').hidden = v !== 'slides'; $('stood').hidden = v !== 'poses'; $('helps').hidden = v !== 'bumps'; $('style').hidden = v === 'bumps'; names(); if (v === 'poses') { who = 'both'; press($('who').children, (b) => b.dataset.v === who); } $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'bumps' ? 17 : 24); start(0); cam.fresh = true; }
+/* a style changes only how the body is held. The measured one comes with the kind of board and wheels it was filmed on */
+let style = 'plain'; const names = () => { $('who').querySelector('[data-v=old]').textContent = mode !== 'poses' ? 'Today' : style === 'plain' ? 'Shapes' : 'Plain'; $('who').querySelector('[data-v=new]').textContent = mode !== 'poses' ? 'New' : style === 'plain' ? 'Rules' : 'Video'; TESTS.poses.hint = style === 'plain' ? POSED : 'One ride, two styles of the same rules. White: angles measured from the skater in the video.<br>Orange: the plain skater. Single kick, medium wheels.'; };
+$('style').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; style = v; press($('style').children, (b) => b.dataset.v === v); names(); if (v !== 'plain') { $('board').querySelector('[data-v=kick]').click(); setSlick(0.4); } if (mode === 'poses') { $('hint').innerHTML = TESTS.poses.hint; $('hint').style.opacity = 1; touched = false; } });
 for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const d = DEMOS[e.target.dataset.v]; if (!d) return; demo = d; demoT = 0; setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
 const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'mid' : 'slidey'; };
 let tight = 0.3; const setTight = (v) => { tight = v; TESTS.slides.now.opt.trucks = v; $('tight').value = Math.round(v * 100); $('tightv').textContent = v < 0.2 ? 'loose' : v < 0.65 ? 'mid' : 'tight'; };
@@ -142,10 +146,11 @@ const A = { id: 1, color: 0xf2f4f5, body: null }, B = { id: 2, color: 0xff7a2f }
 /** The game stretches heights when it draws; this ground is not stretched, so undo it. */
 const scaled = (p, z) => { p.y = ((p.y - 1000) * K) / VIEW_EX; p.air = (p.air * K) / ENTITY_SCALE; p.pitch = Math.atan((Math.tan(p.pitch) * K) / VIEW_EX); p.z += z; return p; };
 /* the same ride twice, side by side as the camera sees it: posed by rules, and by the game's shapes */
-const RULES = createPose(), twin = { id: 3, color: 0xf2f4f5, body: RULES }, shape = { id: 4, color: 0xff7a2f };
+const BODIES = Object.fromEntries(Object.keys(STYLES).map((k) => [k, createPose(STYLES[k])])), twin = { id: 3, color: 0xf2f4f5, body: BODIES.plain }, shape = { id: 4, color: 0xff7a2f };
 function drawPoses(dt) {
   const s = now.s, tall = innerWidth < innerHeight, turn = [0, Math.PI / 2, Math.PI][view]; if (cam.fresh) cam.h = s.h; cam.h += Math.atan2(Math.sin(s.h - cam.h), Math.cos(s.h - cam.h)) * (1 - Math.exp(-dt * 2.2)); cam.fresh = false;
   const a = cam.h + turn, c = Math.cos(a), n = Math.sin(a), D = tall ? 6.6 : 4.9, gap = who === 'both' ? (tall ? 0.72 : 0.95) : 0; ground(s.x); ents.begin();
+  twin.body = BODIES[style]; shape.body = style === 'plain' ? null : BODIES.plain;
   const at = (p, k) => { now.show(p); if (!p.body) p.off = 0; scaled(p, c * k); const x = p.x; p.x -= n * k; p.y += (gy(p.x) - gy(x)) / VIEW_EX; ents.skater(p); };
   if (who !== 'old') at(twin, -gap); if (who !== 'new') at(shape, gap); ents.end(dt);
   const x = s.x - c * D, z = s.z - n * D, y = gy(s.x); camera.position.set(x, Math.max(gy(x) + 0.5, y + 1.7), z); camera.lookAt(s.x, y + (tall ? 0.45 : 0.95), s.z); renderer.render(scene, camera);
@@ -153,7 +158,7 @@ function drawPoses(dt) {
 function draw(dt) {
   if (mode === 'poses') { drawPoses(dt); ball(); return; }
   const a = oldOnly() ? old.s : now.s, both = who === 'both' && sliding() && Math.hypot(old.s.x - a.x, old.s.z - a.z) < 26, gap = both ? Math.hypot(old.s.x - a.x, old.s.z - a.z) : 0, k = both ? (demo ? 0.5 : 0.2) : 0, s = { x: a.x + (old.s.x - a.x) * k, z: a.z + (old.s.z - a.z) * k, h: a.h }, apart = who === 'both' ? (side ? -LANE : LANE) : 0; ground(s.x); ents.begin();
-  A.body = sliding() ? RULES : null; if (who !== 'old') ents.skater(scaled(now.show(A), -apart)); if (who !== 'new') ents.skater(scaled(Object.assign(B, old.s), apart)); ents.end(dt);
+  A.body = sliding() ? BODIES[style] : null; if (who !== 'old') ents.skater(scaled(now.show(A), -apart)); if (who !== 'new') ents.skater(scaled(Object.assign(B, old.s), apart)); ents.end(dt);
   if (cam.fresh) { cam.h = s.h; } const far = sliding() ? (demo ? 1.7 : 1.45) + gap * (demo ? 0.13 : 0.03) * (innerWidth < innerHeight ? 2.6 : 1) : 1, tall = innerWidth < innerHeight; cam.h += Math.atan2(Math.sin((demo ? 0 : s.h) - cam.h), Math.cos((demo ? 0 : s.h) - cam.h)) * (1 - Math.exp(-dt * 2.6));
   const c = Math.cos(cam.h), n = Math.sin(cam.h), D = (side ? (tall ? 7.6 : 5.6) : 4.6) * far, ox = side ? -n * D : -c * D, oz = side ? c * D : -n * D, want = [s.x + ox, gy(s.x + ox) + (side ? (who === 'both' ? 2.4 : 1.1) : 2.1) * far, s.z + oz], f = cam.fresh ? 1 : 1 - Math.exp(-dt * 7); cam.fresh = false;
   cam.y += (want[1] - cam.y) * (Math.abs(want[1] - cam.y) > 5 ? 1 : f); camera.position.set(want[0], cam.y, want[2]); const drop = tall ? 0.5 : 0; if (side) camera.lookAt(s.x, cam.y - (who === 'both' ? 1.6 : 0.4) - drop, s.z); else camera.lookAt(s.x + c * 3, gy(s.x + c * 3) + 0.7 - drop, s.z + n * 3); renderer.render(scene, camera);

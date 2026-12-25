@@ -85,7 +85,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     // where the weight has to be for the feet to hold it, + to the right of the nose: along the push of the wheels. A rider leans for the turn asked for before the wheels answer, and into the push of a slide as it comes
     { const v = Math.max(0.3, s.speed), ask = Math.min(Math.abs(curve) * BOARD.ask / v, 2.8) * v * (curve < 0 ? -1 : 1), want = s.on ? atan(s.lat / G) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1), w = s.on ? 9 : 11; s.pushV += ((want - s.push) * w * w - 2 * w * s.pushV) / 60; s.push += s.pushV / 60; }
     s.turn += (shoulders(steer) - s.turn) * 0.3;
-    if (s.on) { s.holdT++; sitDown(s, s.edge ? clamp(s.low / 0.6, 0, 2) : sitAsk(thr)); s.peak = Math.max(s.peak, Math.abs(s.r)); s.held += steer * s.dir > 0.75 ? 1 : 0; finish(slideBtn, say); } else { s.sit += (0 - s.sit) * 0.1; }
+    if (s.on) { s.holdT++; sitDown(s, s.edge ? clamp(s.low / 0.6, 0, 1) + clamp((s.low - 0.6) / 0.3, 0, 1) : sitAsk(thr)); s.peak = Math.max(s.peak, Math.abs(s.r)); s.held += steer * s.dir > 0.75 ? 1 : 0; finish(slideBtn, say); } else { s.sit += (0 - s.sit) * 0.1; }
   }
 
   /** The feet push the board out from under the hips: what is left of the grip gives way, all at once or a little at a time. */
