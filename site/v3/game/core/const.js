@@ -9,7 +9,7 @@ export const EVENT_DELAY = 12;            // ticks between sending an ordered ev
    while the skating is tuned; rain, fog and wet streets are still drawn and heard. Everyone in a session, and a replay, must use the same value. */
 export const RULES = { weather: false };
 
-export const BTN = Object.freeze({ JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 });
+export const BTN = Object.freeze({ JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 }); // HOLD: the new skater's hand on the board in a slide (skater/rider.js)
 export const STATE = Object.freeze({ RIDE: 0, AIR: 1, SLIDE: 2, MANUAL: 3, BAIL: 4, STOPPED: 5, BLOCKING: 6 });
 export const KIND = Object.freeze({ CAR: 0, WAYMO: 1, BUS: 2, VAN: 3 });              // traffic.view().kind
 export const DENSITY = Object.freeze([0, 300, 900, 1800]);                             // cars per density setting

@@ -20,8 +20,9 @@
      flick and let go            the way the whole swipe went counts (FLIPS): straight up is an ollie, up and to a side a kickflip or heelflip, flat to a side a shove-it or 360 flip,
                                  up and back down again an impossible
      touch again in the air      turns the body too, so a flick then a hold is a flip with a 180
-   A turn held into the swipe also carries into the air. */
-const B = { JUMP: 1, TRICK: 2, SLIDE: 4, KICK: 8, GRAB: 16 }; // on the ground GRAB is a push
+   A turn held into the swipe also carries into the air.
+   For the new skater (rise): while one thumb holds a slide, another finger anywhere on the screen is a hand on the board, for as long as it stays. */
+const B = { JUMP: 1, TRICK: 2, SLIDE: 4, KICK: 8, GRAB: 16, HOLD: 128 }; // on the ground GRAB is a push
 
 export const THUMB = {
   reach: 78, rise: 62,          // px of travel for a full lean, and for a full crouch or lean back
@@ -53,6 +54,7 @@ export const THUMB = {
   offPxNew: 55, offOverNew: 12, // offPx and offOver with createThumb({ rise }), where a slide no longer hides a throw: a thumb still going up fast as it lifts, over the line, meant it
   band: 40, restMs: 250, off: 0.6, offLate: 220, wantMs: 50, carryMs: 190, toldMs: 700, // only with createThumb({ rise }): px over the line that still steer, since a full tuck and a hand down are at the line; ms a touch above that may rest before it steers too; a swipe going up at least this share of how fast it goes to a side may be a flick, so the wheels hold until it has stopped going up for wantMs; ms into a slide in which a throw still counts as one; carryMs: how long before the lift the lean is read that carries into the air as a turn, so that a flick to a side is not taken for one; ms a trick just asked for is still named
   mid: 0.17,                    // only with createThumb({ rise }): share of the screen to each side of the middle in which a push is with whichever foot is behind; further out it is with the foot on that side
+  grabPx: 24, grabMs: 110,                       // only with createThumb({ rise }): px a second finger moves, while the first holds a slide, to ask for another grab than the nearest, and how long it may lie still before it is that one
   carry: 0.5,                   // lean that carries into the air as a turn
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sgn = (v) => (v < 0 ? -1 : 1);
@@ -183,6 +185,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     feel(inAir) { flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kt = n[0]; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
     down(id, x, y, t) {
       const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false }; touches.set(id, p);
+      if (rises && deck && (slide || deck.hang)) { p.zone = 'grab'; p.way = 0; p.out = slide || deck.hang; return; }
       if (flying) { p.zone = 'air'; p.again = true; air = p; return; }
       if (api.letGo && t - freeAt < THUMB.keepMs) { queue.push({ steer: 0, thr: 0, btn: B.TRICK }); freeAt = -1e9; }
       if (p.zone === 'deck' && !deck) { settle(p, y); if (thrown && t - thrownAt < THUMB.againMs) p.keep = thrown; thrown = 0; }
@@ -191,6 +194,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       const p = touches.get(id); if (!p) return;
       p.x = x; p.y = y; p.moved = Math.max(p.moved, Math.hypot(x - p.trail[0][1], y - p.trail[0][2]), Math.hypot(x - p.ox, 0));
       p.trail.push([t, x, y]); while (p.trail.length > 2 && t - p.trail[1][0] > 200) p.trail.shift();
+      if (p.zone === 'grab') { const dx = x - p.ox, dy = y - p.oy; if (Math.hypot(dx, dy) >= THUMB.grabPx) p.way = Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx * p.out > 0 ? 3 : 4; return; }
       if (p.zone === 'zone' || (right && p.zone === 'deck')) { const v = flying ? 0 : flicked(p, t) || flat(p, t); if (v) { pop(p, t, v); return; } }
       if (p.zone === 'zone' && !flying) { kicked(p, t); if (p.y >= top + 24 && quickest(p, t, 2, 60) < 0.25) settle(p, p.y); else rested(p, t); }
       if (p === air && p.popped) { p.hi = Math.min(p.hi, y); if (t - popAt < THUMB.spinMs) p.hx = x; }
@@ -266,6 +270,11 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     side: 1, // the way the last flick went, for a hold that does not move
     /** The input for one tick. t in ms. */
     read(t) {
+      const i = api.steer(t); if (rises && !(i.btn & (B.JUMP | B.TRICK | B.GRAB))) for (const p of touches.values()) if (p.zone === 'grab' && (p.way || t - p.t0 > THUMB.grabMs)) { i.btn = (i.btn & B.SLIDE) | B.HOLD | (p.way & 3) | (p.way & 4 ? B.KICK : 0); break; } // which grab: 0 the nearest, 1 forward, 2 back, 3 the way the slide leans, 4 the other way. JUMP, TRICK and KICK are its bits as long as HOLD is there
+      return i;
+    },
+    /** The first thumb alone. */
+    steer(t) {
       if (rises) {
         now = t; for (const p of touches.values()) if (p.zone === 'zone' && !flying) rested(p, t);
         armed = !!deck && !flying && !deck.hang && (!slide || t - slidAt < THUMB.offLate) && leaving(deck, t) > 0 ? wouldBe(deck, t) : '';

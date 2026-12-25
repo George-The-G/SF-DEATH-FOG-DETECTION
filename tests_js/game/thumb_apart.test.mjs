@@ -61,3 +61,17 @@ test('the foot on the side of the swipe pushes, the one behind if it is in the m
     const behind = (stance > 0) !== fakie ? LEFT : RIGHT, say = `stance ${stance}, fakie ${fakie}, ${bit}, ${v}`; assert.equal(mongo, bit && bit !== behind ? 1 : 0, say); assert.ok(top > v0 + 0.5, `${say}: ${top}`); assert.equal(r.m.foot, 0, say); assert.equal(r.m.mongo, 0, say);
   }
 });
+
+test('slide grabs: a second finger while the first holds a slide, by the way it moves; never a trick, and nothing without a slide', () => {
+  const HOLD = 128, go = (way, { slide = true, stance = 1, side = 1 } = {}) => {
+    const c = newThumb(), r = createRider(createCourse({ bumps: [], halfW: 400, grade: 0.04 })), said = [], ids = new Set(); c.size(W, H, TOP, 1); c.stance = r.opt.stance = stance; r.place(0, 0, 0, 13); let held = 0, btn = 0; c.down(1, 195, HOME, 0);
+    for (let t = 0; t < 2600; t += TICK) {
+      if (t < 200) c.move(1, 195, HOME - 90 * ease(t / 200), t); else if (slide && t < 330) c.move(1, 195 + side * 110 * Math.min(1, (t - 200) / 110), HOME - 90, t);
+      if (t >= 800 && t < 800 + TICK) c.down(2, 120, 500, t); if (t > 830 && t < 1000) c.move(2, 120 + way[0] * Math.min(1, (t - 830) / 90), 500 + way[1] * Math.min(1, (t - 830) / 90), t); if (t >= 1500 && t < 1500 + TICK) c.up(2, t);
+      c.feel(r.m.move === MOVE.AIR || r.m.move === MOVE.POP); const q = c.read(t); btn |= q.btn; if (q.btn & HOLD) held++; r.step(q, (o) => said.push(o.name)); if (r.m.grab) ids.add(r.m.grab); if (t > 1540) assert.equal(r.m.grab, 0, 'let go with the finger'); if (slide) assert.ok(r.m.move === MOVE.RIDE, 'no pop, no fall');
+    }
+    return { ids: [...ids], held, btn };
+  };
+  const ways = { still: [0, 0], up: [0, -120], down: [0, 120], right: [120, 0], left: [-120, 0] }, heel = { still: 11, up: 12, down: 13, right: 14, left: 10 }, toe = { still: 10, up: 12, down: 13, left: 10, right: 11 }; // goofy: a slide to the right is on the heels
+  for (const k in ways) { assert.deepEqual(go(ways[k]).ids, [heel[k]], `heels, ${k}`); assert.deepEqual(go(ways[k], { side: -1 }).ids, [toe[k]], `toes, ${k}`); assert.deepEqual(go(ways[k], { stance: -1, side: -1 }).ids, [heel[{ right: 'left', left: 'right' }[k] || k]], `heels, regular, ${k}`); assert.equal(go(ways[k], { slide: false }).held, 0, `no slide, ${k}`); }
+});

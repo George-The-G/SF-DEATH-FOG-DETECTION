@@ -9,6 +9,8 @@ export const WATCH = {
   Push: { v: 0, ticks: 330, strokes: [push(400, 60, 90), push(1650, 125, 240), push(3000, 195, 430)] },
   'Mongo push': { v: 0, ticks: 330, strokes: [push(400, 90, 160, -1), push(1700, 125, 240, -1), push(3000, 195, 430, -1)] },
   Ollie: trick('ollie'), 'Ollie 180': trick('spin'), Kickflip: trick('kickflip'), Heelflip: trick('heelflip'), 'Shove-it': trick('shuvit'), '360 flip': trick('treflip'), Impossible: trick('impossible'),
+  ...Object.fromEntries([['Melon', 1, []], ['Stalefish', 1, [[45, 0, 90]]], ['Indy', -1, []], ['Nose grab', -1, [[0, 60, 90]]], ['Tail grab', 1, [[0, -60, 90]]]].map(([k, side, to]) => [k, { v: 13, ticks: 230, strokes: [
+    { from: 300, at: 'deck', flips: true, path: [[0, 0], [0, 0.8, 300], [1.05 * side, 0.8, 110], [1.05 * side, 0.8, 1000], [0, 0.6, 260], [0, 0, 250]], hold: 100 }, { from: 1050, at: 'other', flips: true, path: [[0, 0], [0, 0, 60], ...to.map(([x, y, ms]) => [x * side, y, ms])], hold: 650 }] }])),
   Manual: { v: 6, ticks: 230, note: 'No thumb move for this yet' },
   'Run it out': trick('ollie', { v: 5, ticks: 260, bad: 1, note: STAGED }), 'Knee slide': trick('ollie', { v: 10, ticks: 400, bad: 1, note: STAGED }),
   'Sit down': { v: 11, ticks: 400, bad: 2, note: STAGED, strokes: [{ from: 450, at: 'deck', path: [[0, 0], [1.2, -0.15, 120]], hold: 1100 }] },
