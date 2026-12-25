@@ -56,6 +56,8 @@ const glove = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 150 ? ramp(t, 45
 /* tucked through a corner each way on grippy wheels: the glove goes down for balance and the wheels never let go */
 /* three turns with the height going its own way: a tucked lean that stands up, a stand-up lean that goes down to a tuck and up again, and down once more. Nothing between the ends is a stance of its own */
 DEMOS.flow = { ...DEMOS.heel, v: 28, slick: 0.1, ticks: 480, f: (t) => ({ steer: t < 105 ? ramp(t, 35, 25, 0, 80) : t < 320 ? ramp(t, 105, 40, 80, -80) : t < 430 ? ramp(t, 320, 40, -80, 80) : ramp(t, 430, 25, 80, 0), thr: t < 70 ? ramp(t, 5, 25, 0, 105) : t < 160 ? ramp(t, 70, 45, 105, -20) : t < 250 ? ramp(t, 160, 50, -20, 105) : t < 350 ? ramp(t, 250, 50, 105, -20) : ramp(t, 365, 50, -20, 105), btn: 0 }) };
+/* a squat slide with a hand on the heel edge of the board: the front one is a melon, the back one a stalefish */
+const held = (g) => ({ v: 30, ticks: 240, slick: 0.4, grab: (t) => (t > 62 && t < 150 ? g : 0), f: (t) => ({ ...stood(1)(t), thr: t < 160 ? ramp(t, 8, 18, 0, 92) : ramp(t, 160, 25, 92, 0) }) }); DEMOS.melon = held(1); DEMOS.stale = held(2);
 DEMOS.puck = { ...DEMOS.heel, v: 30, slick: 0.1, ticks: 300, f: (t) => ({ steer: t < 150 ? ramp(t, 60, 35, 0, 92) : ramp(t, 150, 50, 92, -92), thr: ramp(t, 15, 30, 0, 110), btn: 0 }) };
 DEMOS.squat = { ...DEMOS.heel, f: (t) => ({ ...stood(1)(t), thr: ramp(t, 8, 14, 0, 63) }) }; DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
 /* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
@@ -190,7 +192,7 @@ const twin = { id: 3, color: 0xf2f4f5, body: BODY }, shape = { id: 4, color: 0xf
 function drawPoses(dt) {
   const s = now.s, tall = innerWidth < innerHeight, turn = [0, Math.PI / 2, Math.PI][view]; if (cam.fresh) cam.h = s.h; cam.h += Math.atan2(Math.sin(s.h - cam.h), Math.cos(s.h - cam.h)) * (1 - Math.exp(-dt * 2.2)); cam.fresh = false;
   const a = cam.h + turn, c = Math.cos(a), n = Math.sin(a), D = tall ? 6.6 : 4.9, gap = who === 'both' ? (tall ? 0.72 : 0.95) : 0; ground(s.x); ents.begin();
-  const at = (p, k) => { now.show(p); if (!p.body) p.off = 0; scaled(p, c * k); const x = p.x; p.x -= n * k; p.y += (gy(p.x, p.z) - gy(x, p.z)) / VIEW_EX; ents.skater(p); };
+  const at = (p, k) => { now.show(p); p.grab = p.body && demo?.grab ? demo.grab(demoT) : 0; if (p.next) p.next.grab = p.grab; if (!p.body) p.off = 0; scaled(p, c * k); const x = p.x; p.x -= n * k; p.y += (gy(p.x, p.z) - gy(x, p.z)) / VIEW_EX; ents.skater(p); };
   if (who !== 'old') at(twin, -gap); if (who !== 'new') at(shape, gap); ents.end(dt);
   const x = s.x - c * D, z = s.z - n * D, y = gy(s.x); camera.position.set(x, Math.max(gy(x) + 0.5, y + 1.7), z); camera.lookAt(s.x, y + (tall ? 0.45 : 0.95), s.z); renderer.render(scene, camera);
 }

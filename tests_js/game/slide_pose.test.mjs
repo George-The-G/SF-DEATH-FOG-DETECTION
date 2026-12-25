@@ -43,7 +43,7 @@ test('the shoulders start a slide, lock, and turn back to stop it; on the heels 
     const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
     assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
     const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.2, `${say}: shoulders not locked to the road by ${Math.max(...road) - Math.min(...road)}`);
-    if (edge > 0) assert.ok(mean(l, 62, 76, (o) => o.arm) > 0.33 && mean(l, 115, 140, (o) => o.arm) < 0.06, `${say}: back arm`);
+    if (edge > 0) { const swing = Math.max(...l.slice(62, 95).map((o) => o.arm)), set = Math.min(...l.slice(50, 66).map((o) => o.arm)); assert.ok(swing > set + 0.15 && mean(l, 115, 140, (o) => o.arm) < 0.06, `${say}: back arm ${set} ${swing}`); } // how far it swings; where it starts from is up to the wind
   }
 });
 
@@ -145,5 +145,29 @@ test('looking ahead: the guess comes true, the ride is not touched, and the ride
     const off = run(0), on = run(24), say = `stance ${stance} dir ${dir}: ${JSON.stringify([off, on].map((o) => [o.short, o.off, o.jolt]))}`;
     for (let t = 56; t < 100; t++) assert.ok(Math.abs(on.said[t] - on.slid[t + 24]) < 0.12, `${say} guess at ${t}`);
     assert.ok(on.short < off.short * 0.85, say); assert.ok(on.off < off.off * 0.85, say); assert.ok(on.jolt < 150, say);
+  }
+});
+
+/* a rider going straight down into a tuck in two thirds of a second: how far the elbows stand out from the board on the way, m, added up over the ticks */
+const wide = (speed, style = {}, extra = {}) => { const body = createPose(style), m = { j: new Float32Array(51) }; let sum = 0, most = 0; for (let t = -60; t < 60; t++) { const deep = Math.min(1, Math.max(0, t / 40)); body(m, { stance: 1, speed, deep, low: deep * 0.95, push: 0, state: 0, ...extra }, DT, 0); if (t >= 0) { const e = Math.max(Math.abs(at(m, J.ELBN)[2]), Math.abs(at(m, J.ELBT)[2])); sum += e / 60; most = Math.max(most, e); } } return { sum, most, slim: body.want.slim }; };
+test('wind against balance: the faster he goes the closer the arms come in on the way down, and trouble brings them out again', () => {
+  const slow = wide(3), fast = wide(13), never = wide(13, { slip: 0 }); assert.ok(fast.most < 0.33 && fast.most < slow.most - 0.03 && fast.sum < never.sum - 0.03, JSON.stringify({ slow, fast, never }));
+  const settle = (o) => { const body = createPose(), m = { j: new Float32Array(51) }; for (let t = 0; t < 120; t++) body(m, { stance: 1, speed: 11, deep: 0.5, push: 0, state: 0, ...o }, DT, 0); return body.want.slim; }; assert.ok(settle({ push: 0.5, risk: 1 }) < settle({}) - 0.2);
+});
+
+test('in a glove-down slide on the heels the back arm stays by the body, and goes out when the slide is hard to hold', () => {
+  const reach = (risk) => { const body = createPose(), m = { j: new Float32Array(51) }; for (let t = 0; t < 150; t++) body(m, { stance: 1, speed: 11, deep: 1, low: 0.95, push: 0.6 * Math.min(1, t / 30), state: 2, risk, slide: 1.1 * Math.min(1, t / 40) }, DT, 1.1 * Math.min(1, t / 40)); const h = [at(m, J.HANDN), at(m, J.HANDT)]; assert.ok(h[0][1] < 0.1 && h[1][1] > 0.25, `hands ${h}`); return Math.hypot(...h[1].map((v, i) => v - at(m, J.CHEST)[i])); };
+  const easy = reach(0), hard = reach(1); assert.ok(hard > easy + 0.06, `${easy} ${hard}`);
+});
+
+test('a grab in a squat slide: the hand named holds the heel edge between the feet, the other one is in the air, no joint past its limit', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
+  for (const stance of [1, -1]) for (const grab of [1, 2]) {
+    const s = createSlider(course, { slick: 0.4 }), pose = createPose(), m = { j: new Float32Array(51) }, p = {}; s.place(0, 0, 0, 13.4);
+    for (let t = 0; t < 150; t++) {
+      s.step({ steer: Math.round(stance * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 8, 18, 0, 92)), btn: t >= 50 ? 4 : 0 }, null); s.show(p); p.stance = stance; p.grab = t > 62 ? grab : 0; pose(m, p, DT, p.slide);
+      const say = `stance ${stance} grab ${grab} tick ${t}`; if (t < 115) continue; const on = at(m, grab === 1 ? J.HANDN : J.HANDT), off = at(m, grab === 1 ? J.HANDT : J.HANDN);
+      assert.ok(Math.abs(on[1] - DECK) < 0.05 && on[2] * stance > 0.08 && on[2] * stance < 0.18 && Math.abs(on[0]) < 0.2, `${say}: hand at ${on}`); assert.ok(off[1] > 0.35, `${say}: other hand at ${off}`); assert.deepEqual(strain(m.j, stance), {}, say);
+    }
   }
 });
