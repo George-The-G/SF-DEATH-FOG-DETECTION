@@ -27,3 +27,15 @@ George, 2026-12-25: a full replacement on beta, no work on making the old and ne
 **Left:** George's judgement of arms, pushing and falls. A real phone. Keyboard and gamepad are not tuned. The raised hand that stops a car is still the old figure's.
 
 **Street differences from the old skater.** A wall takes him off the board from 5 m/s (old 7.5), because a fall here is mostly run out or slid out. Near misses count. Wet streets and the tuck's lower air drag are not in the new physics. As in today's game, parked cars are scenery and can be ridden through, and the pavement is drawn a kerb higher than the physics has it, so the board sinks a little into it.
+
+## The thumb, after George tried it (2026-12-25)
+
+He found it hard to know whether he was flicking or going into a deep tuck or a hand down, and asked for mongo pushes. Measured with hand-like strokes through the reader and the ride (`tests_js/game/thumb_apart.test.mjs`):
+
+- A thumb landing just above the line, where a full tuck is, did nothing two times out of three and popped one time out of ten. Now 40 px over the line still steer, and a touch higher up that lies still steers too.
+- A kickflip or heelflip thrown from below the line was one about one time in five: the way to the side was taken for a slide or a carve, and the pop got lost. Now a stroke going up as well as to a side leaves the lean and the wheels alone until it is clear what it is.
+- From below the line only lifting the thumb while it goes up fast, past the line, is a trick. Holding it or moving it there never is. The line lights up and the trick is named while a lift would do it.
+- The push-off is quicker (`legs`, `dip`, `sink` in `rider.js`), and the board is let go sooner. A kickflip turns 230 ms after the stroke starts above the line (was 370) and 350 ms from below (was 450). What is left from below is the thumb's own way to the line: before it lifts, the same stroke could be a tuck.
+- A held turn in the air goes to as many half turns as there is time for.
+- The foot on the side of the swipe pushes (`LEFT`, `RIGHT` in `rider.js`); in the middle, or from the keyboard, the one behind.
+

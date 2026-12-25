@@ -133,6 +133,7 @@
 .df-thumb .ball.edge { stroke: var(--ui-ink); stroke-width: 6; stroke-opacity: .7; } /* the grip is running out */
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
 .df-thumb.flick .arc { stroke: var(--ui-ink); }
+.df-thumb.armed .arc { stroke: var(--ui-ink); stroke-width: 6; }
 .df-thumb .ball.tuck { stroke: var(--ui-ink); stroke-width: 9; stroke-opacity: .45; } /* tucked: heavier and lower */
 .df-thumb .foot { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .6); stroke-width: 2; paint-order: stroke; opacity: 0; transition: opacity .4s; }
 .df-thumb.push .foot { opacity: .9; } /* swipe down here to push */

@@ -71,7 +71,7 @@ function draw(dt) {
 }
 function hud() {
   if (script) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth });
-  const s = rider.s, v = thumb.view, b = $('ball'); b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
+  const s = rider.s, v = script ? script.thumb.view : thumb.view, b = $('ball'); $('deck').classList.toggle('armed', !!v.trick); if (v.trick) $('trick').textContent = v.trick[0].toUpperCase() + v.trick.slice(1); if (script) v.deck = null; b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
 }
 let last = performance.now(), acc = 0; function frame(t) { const dt = Math.min(0.05, (t - last) / 1000) * (slow ? 0.25 : 1); last = t; acc += dt; while (acc >= 1 / 60) { acc -= 1 / 60; tick(performance.now()); } draw(dt); requestAnimationFrame(frame); }
 addEventListener('resize', () => { size(); if (demo) watch(watched); }); size(); start(); if (!window.__hold) requestAnimationFrame(frame);

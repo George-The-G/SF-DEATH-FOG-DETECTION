@@ -41,7 +41,7 @@ export function createBody(world, kind = 'skater') {
     on: false, manT: 0, missT: 0, gesture: 0, foot: 0, toldState: STATE.STOPPED, toldBoost: false, vx: 0, vz: 0 }, KEYS = Object.keys(d);
   const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, safeT: 0, btn: 0,
     // the old skater's, which the new one has no use for
-    charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, body: createPose(), figure: new Float32Array(MORE) };
+    charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, body: createPose(), figure: new Float32Array(MORE) };
   let emit = () => {}; const see = createAhead();
   const trick = (id, pts) => { if (pts > 0) emit(EV.TRICK, id, pts); };
 
@@ -78,7 +78,7 @@ export function createBody(world, kind = 'skater') {
     const q = r.s, m = r.m, u = course.look(q.x, q.z, q.h), air = m.move === MOVE.AIR; r.show(s); // the drawing's fields first
     s.onRoad = !!u.onRoad; s.edge = u.edge; s.node = u.node; s.vAir = air ? m.vA : m.vy; s.gvy = m.gvy; s.air = air || m.move === MOVE.FALL ? Math.max(0, m.A) : 0;
     s.state = m.move === MOVE.FALL || m.move === MOVE.UP ? STATE.BAIL : air ? STATE.AIR : m.move === MOVE.MANUAL ? STATE.MANUAL : m.foot === FOOT.REST ? (d.gesture ? STATE.BLOCKING : STATE.STOPPED) : s.state === STATE.SLIDE ? STATE.SLIDE : STATE.RIDE; s.gesture = s.state === STATE.BLOCKING ? d.gesture : 0;
-    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); s.wobble = m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = s.sh = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn;
+    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); s.wobble = m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = s.sh = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
     s.peak = d.on ? d.peak : 0; d.vx = s.vx = q.vx; d.vz = s.vz = q.vz; pack(s, s.figure);
   }
 

@@ -6,7 +6,7 @@ import { T } from '../sim/tricks.js';
 const SIDE = 46; // px from the side of the screen to a push, as in thumb_ui.js
 /* at: where the path begins. 'side' = by the foot, 'above' = over the line, 'deck' = in the steering area, under the thumb if one is there.
    path: [x, y, ms] from there. On the deck 1 is a full lean across or a full crouch up; elsewhere px. The first point is the start. y is up. hold: ms the thumb then stays
-   flips: mirrored for a regular rider. min: m/s it needs. tricks: ids that count, slide: the way to stand in one (s.style); without either the frame decides (see watch). times: how often until it is learned */
+   flips: mirrored for a regular rider. foot: on the side of the back foot (1) or the front one (-1), which is the left and the right one for a goofy rider. min: m/s it needs. tricks: ids that count, slide: the way to stand in one (s.style); without either the frame decides (see watch). times: how often until it is learned */
 export const LESSONS = [
   { id: 'push', name: 'Push', say: 'Swipe down by your foot', at: 'side', path: [[0, 0], [0, -190, 330]], min: 0 },
   { id: 'steer', name: 'Carve', say: 'Left and right along the bottom', at: 'deck', path: [[0, 0], [0.75, 0, 350], [-0.75, 0, 700]], hold: 300, min: 2, times: 4 },
@@ -31,15 +31,17 @@ const NEW = {
   glove: { path: [[0, 0], [0, 1.05, 300], [1.2, 1.05, 110], [1.2, 1.05, 520], [0, 0, 250]], hold: 200, say: 'Forward, a quick swipe, stay, then back' },
   stand: { path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110], [1.2, -0.8, 600], [0, 0, 250]], hold: 200, say: 'Back, a quick swipe, stay, then home' },
   slide180: { path: [[0, 0], [1.2, 0, 110]], hold: 600, say: 'Swipe to a side, stay, then lift your thumb' },
+  push: { foot: 1, say: 'Swipe down on the side of your back foot' },
   slide360: { path: [[0, 0], [0.75, 0, 110], [0.75, 0, 400], [1.35, 0, 60]], hold: 0, say: 'Swipe to a side, stay, then flick further out as you lift' },
 };
 export const NEW_LESSONS = LESSONS.filter((q) => q.id !== 'brake').map((q) => ({ ...q, ...NEW[q.id] }));
+NEW_LESSONS.push({ ...NEW_LESSONS[0], id: 'mongo', name: 'Mongo push', say: 'Swipe down on the other side: the front foot pushes', foot: -1 });
 const TIMES = 3;
 
 /** Where the thumb goes on this screen: { pts: [[x, y, t ms], ...], end } in px and ms from the start. deck = place() of thumb_ui.js. */
 export function pathOf(q, deck, stance = 1) {
   const { W, H, top, home, held, reach, rise, fore = null, bak = rise } = deck, m = q.flips && stance < 0 ? -1 : 1; let t = 0, at, kx = 1, ky = 1, pace = 1;
-  if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else { at = [W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
+  if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
   const up = q.at === 'deck' && fore ? fore(at[1]) : ky, dn = q.at === 'deck' ? bak : ky; // the new skater's thumb has more room forward than back
   const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + m * x * kx, Math.min(H - 4, at[1] - y * (y > 0 ? up : dn)), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
   return { pts, end: t };
@@ -57,7 +59,7 @@ export function createProgress(storage = null, list = LESSONS) {
   const save = () => { try { storage?.setItem(KEY, JSON.stringify(d)); } catch { /* blocked */ } };
   const leans = list === LESSONS ? 0.45 : 0.18; // how far over counts as a carve
   const need = (q) => q.times || TIMES, count = (q) => Math.min(need(q), d.n[q.id] | 0), done = (q) => count(q) >= need(q);
-  let side = 0, low = 0, deep = 0, slid = [0, 0, 0], again = 0; // again: times a picked one that was learned long ago has been done since
+  let side = 0, mongo = false, low = 0, deep = 0, slid = [0, 0, 0], again = 0; // again: times a picked one that was learned long ago has been done since
   const api = {
     need, count, done, list, byId,
     get hints() { return !d.off; }, setHints(v) { d.off = !v; save(); },
@@ -80,6 +82,7 @@ export function createProgress(storage = null, list = LESSONS) {
       deep = roll && s.tuck > 0.6 ? deep + 1 : 0; if (deep === 25) id = 'tuck';
       low = roll && s.low < -0.85 ? low + 1 : 0; if (low === 9) id = 'brake';
       if (s.state === 2 && !s.edging) { if (!s.turned) slid[s.style | 0]++; } else if (slid[0] + slid[1] + slid[2]) { const k = slid.indexOf(Math.max(...slid)); if (s.state === 0 && slid[k] >= 24 && !s.turned) id = list.find((q) => q.slide === k).id; slid = [0, 0, 0]; }
+      if (!!s.mongo !== mongo && (mongo = !mongo)) id = 'mongo';
       return byId(id);
     },
   };
@@ -118,8 +121,8 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
       let q = p.now; const picked = p.picked; if (!p.hints || !q || (!open && !picked) || s.state === 1 || s.state === 2 || s.state === 4) { hide(); return; }
       if ((s.speed || 0) < q.min - (shown === q ? 0.7 : 0)) { q = list[0]; if (!picked && p.done(q)) { hide(); return; } } // too slow for it: get going first. Someone who knows how sees the feet at the sides (thumb_ui.js)
       if (!picked && q !== list[0]) { if (now < rest) { hide(); return; } if (shown === q && now - from > SHOWN) { rest = now + QUIET; hide(); return; } }
-      const k = [q.id, s.stance, deck.W, deck.H, Math.round(deck.top), ...(q.at === 'deck' && deck.held || [])].join();
-      if (k !== key) { if (shown !== q) from = now; if (shown !== q || q.at !== 'deck') t0 = now; shown = q; key = k; draw(q, deck, s.stance || 1); el.dataset.id = q.id; el.classList.add('on'); }
+      const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top), ...(q.at === 'deck' && deck.held || [])].join();
+      if (k !== key) { if (shown !== q) from = now; if (shown !== q || q.at !== 'deck') t0 = now; shown = q; key = k; draw(q, deck, way); el.dataset.id = q.id; el.classList.add('on'); }
       el.classList.toggle('dim', q.at === 'deck' ? !!deck.held : deck.busy); // a thumb is at it
       const t = still ? 0 : (now - t0) % (path.end + (q.hold || 0) + REST), [x, y] = along(path.pts, t);
       ball.setAttribute('cx', x.toFixed(1)); ball.setAttribute('cy', y.toFixed(1)); ball.style.opacity = t > path.end + (q.hold || 0) + 60 ? 0 : 1; // gone = let go

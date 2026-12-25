@@ -49,7 +49,7 @@ test('ordinary slides, 180s and quick changes of side never throw him off', () =
 });
 
 test('no joint past its limit and nothing jumps, in every move, both stances', () => {
-  const list = { push: { v: 0, ticks: 200, f: (t) => (t < 90 ? kick(50, 20, 14)(t) : kick(79, 100, 30)(t)) }, kickflip: { f: pop(90, 110, [0, 0], 52) }, turn: { f: pop(90, 110, null, 0, 127) }, manual: { ticks: 150, f: (t, r) => ({ steer: 0, thr: r.m.move === MOVE.MANUAL ? Math.max(-127, Math.min(127, Math.round(-(r.m.bal * 170 + r.m.balV * 50)))) : -60, btn: t > 30 ? TRICK : 0 }) } };
+  const list = { push: { v: 0, ticks: 200, f: (t) => (t < 90 ? kick(50, 20, 14)(t) : kick(79, 100, 30)(t)) }, mongo: { v: 0, ticks: 260, f: (t, r) => { const i = t < 90 ? kick(50, 20, 14)(t) : t < 160 ? kick(79, 100, 30)(t) : kick(60, 165, 20)(t); if (i.btn && t < 160) i.btn |= r.opt.stance > 0 ? 4 : 8; return i; } }, kickflip: { f: pop(90, 110, [0, 0], 52) }, turn: { f: pop(90, 110, null, 0, 127) }, manual: { ticks: 150, f: (t, r) => ({ steer: 0, thr: r.m.move === MOVE.MANUAL ? Math.max(-127, Math.min(127, Math.round(-(r.m.bal * 170 + r.m.balV * 50)))) : -60, btn: t > 30 ? TRICK : 0 }) } };
   for (const k in list) for (const stance of [1, -1]) { let was = null; ride({ ...list[k], stance, draw: true, each: (t, r, m) => { const say = `${k}, stance ${stance}, tick ${t}`; assert.ok(m.j.every(Number.isFinite), say); for (const [name, d] of Object.entries(strain(m.j, stance))) assert.ok(d < 10, `${say}: ${name} ${d}`); if (was) for (let i = 0; i < 51; i += 3) assert.ok(Math.hypot(m.j[i] - was[i], m.j[i + 1] - was[i + 1], m.j[i + 2] - was[i + 2]) < 0.2, `${say}: joint ${i / 3} jumps`); was = Float32Array.from(m.j); } }); }
 });
 
