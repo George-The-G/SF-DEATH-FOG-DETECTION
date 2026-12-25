@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { back, createPath, LEGS, PARTS, PICTURES, spread, sum, there } from '../../site/v3/play/bench.js';
+import { back, brief, createPath, LEGS, PARTS, PICTURES, settle, sizesOf, spread, sum, there } from '../../site/v3/play/bench.js';
 import { parseSky } from '../../site/v3/skydeck.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 
@@ -34,4 +34,15 @@ test('after the benchmark the page is the one it was started from', () => {
     for (const k of ['play', 'route', 'night', 'live', 'oldclouds']) assert.equal(at.get(k), null, k); assert.equal(back('?' + p), q);
   }
   assert.equal(back('?beta=1&bench=1'), 'beta=1');
+});
+test('the copied text is short and has every weather, part and cost', () => {
+  const part = sum([{ ms: 16.7, cpu: 5, gpu: null, calls: 400, triangles: 1e6, clouds: 1 }]), long = (id) => ({ id, name: id, all: part, parts: Object.fromEntries(PARTS.map(([p]) => [p, part])), sizes: { all: { '819x1772': 400, '731x1582': 800 } }, hiddenBeyond: [2600], newDuringFlight: { geometries: 10, textures: 0 }, slowest: [{ picture: 7, ms: 50 }] });
+  const costs = LEGS.flatMap((l) => ['above', 'roofs', 'street', 'sky'].flatMap((spot) => ['nothing', 'clouds', 'buildings', 'half the pixels'].map((without) => ({ weather: l.id, spot, without, ms: 12.34, swing: 1 }))));
+  const R = { bench: 1, made: '2026-12-25T03:00Z', app: null, channel: 'beta', clouds: 'column', city: 'laser', device: { browser: 'Safari 26', system: 'iOS', gpu: 'Apple GPU', cores: 6, window: [390, 844], pixelRatio: 3, screenHz: 60 }, quality: {}, flight: { picturesPerWeather: 1200 }, loadedAfterMs: 9000, interrupted: 0, costs, legs: LEGS.map((l) => long(l.id)) };
+  const t = brief(R); assert.ok(t.length < 4000, String(t.length)); assert.doesNotMatch(t, /undefined|NaN/); for (const l of LEGS) assert.match(t, new RegExp(`^${l.id}: above 12.3/12.3/12.3/12.3~1,`, 'm')); assert.equal(t.match(/^ street: 59.9/gm).length, 4);
+  const old = { ...R, legs: R.legs.map((l) => ({ ...l, sizes: undefined, renderSizes: ['880x1592'] })), costs: costs.map((c) => ({ ...c, swing: undefined })) }; for (const x of [{ ...R, costs: [] }, old]) assert.doesNotMatch(brief(x), /undefined|NaN/); // a run kept from the version before too
+});
+test('sizes and rounds', () => {
+  assert.deepEqual(sizesOf([{ size: 'a', part: 'sky' }, { size: 'a', part: 'roofs' }, { size: 'b', part: 'sky' }]), { all: { a: 2, b: 1 }, sky: { a: 1, b: 1 }, roofs: { a: 1 } });
+  assert.deepEqual(settle([10, 30, 12, 14]), { ms: 13, swing: 20 }); assert.deepEqual(settle([7]), { ms: 7, swing: 0 });
 });
