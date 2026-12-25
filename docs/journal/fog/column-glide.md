@@ -1,7 +1,7 @@
 ---
 id: column-glide
 name: Weather haze and smooth motion
-where: Beta from the next release after 2026-12-25
+where: On the live site and beta since 2026-12-25
 date: 2026-12-25
 status: keep
 how: The earlier beta clouds with the haze from the weather, and the clouds move on every frame. Each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along.
@@ -9,7 +9,7 @@ good: The clouds glide, wires and edges stay clean, and the tops stay as smooth 
 bad: From below an overcast is flat and gray. Where the cloud is thin it has holes, and an overcast afternoon is brown.
 score: Per frame about as much work as the improved beta clouds.
 looks: George picked it over the improved clouds with fewer layers, the haze alone and what beta had (2026-12-25).
-decision: 2026-12-25: beta's clouds from the next release. The live site keeps the old clouds.
+decision: 2026-12-25: for beta and the live site (George: "Have that go on beta and let's push beta to live").
 ---
 
 # Weather haze and smooth motion

@@ -12,10 +12,10 @@ test('the public page always gets its default, whatever the address says', () =>
 });
 
 test('beta gets its default, a named one, or the public one', () => {
-  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta); assert.deepEqual(DEFAULT, { live: 'classic', beta: 'column-glide' });
+  assert.equal(pickCloud(true, q('')).id, DEFAULT.beta); assert.deepEqual(DEFAULT, { live: 'column-glide', beta: 'column-glide' });
   assert.equal(pickCloud(true, q('clouds=nonsense')).id, DEFAULT.beta);
   for (const c of CLOUDS) assert.equal(pickCloud(true, q('clouds=' + c.id)).id, c.id);
-  assert.equal(pickCloud(true, q('oldclouds=1')).id, DEFAULT.live);
+  assert.equal(pickCloud(true, q('oldclouds=1')).id, 'classic');
 });
 
 test('every technique has a name, both presets and a page in the research journal', () => {
@@ -46,8 +46,8 @@ test('a technique that does not load gives way to one that does', async (t) => {
   t.mock.method(console, 'warn', () => {}); const made = [], bad = { id: 'bad', load: () => Promise.reject(new SyntaxError('broken file')), create: () => assert.fail('made without its code') };
   for (const c of CLOUDS) if (!c.load) t.mock.method(c, 'create', () => { made.push(c.id); return fake([]); });
   const safe = (id) => (cloudById(id).load ? 'classic' : id); // a default with a file of its own could fail the same way, so then the old clouds
-  assert.equal((await startCloud(bad, true, {})).cloud.id, safe(DEFAULT.beta)); assert.equal((await startCloud(bad, false, {})).cloud.id, DEFAULT.live);
-  assert.deepEqual(made, [safe(DEFAULT.beta), DEFAULT.live]);
+  assert.equal((await startCloud(bad, true, {})).cloud.id, safe(DEFAULT.beta)); assert.equal((await startCloud(bad, false, {})).cloud.id, safe(DEFAULT.live));
+  assert.deepEqual(made, [safe(DEFAULT.beta), safe(DEFAULT.live)]);
   const next = cloudById('column-next'); t.mock.method(next, 'load', bad.load); assert.equal((await startCloud(next, true, {})).cloud.id, 'classic'); // beta still opens
   const film = cloudById('film'), sw = createSwitch(fake([]), {}, 'classic'); t.mock.method(film, 'load', bad.load);
   await assert.rejects(sw.use('film', 'A')); assert.equal(sw.id('A'), 'classic');
