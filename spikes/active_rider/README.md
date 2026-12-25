@@ -1,0 +1,14 @@
+# Skating physics test
+
+Purpose: two experiments for physics and intent based skating. Nothing in the game uses them.
+Status: experiment, 2026-12-25
+
+- `slide.js`: a longboard on wheels that slide, beside today's drift. Each truck pushes only across its own wheels; the thumb is a push on the board, not an angle.
+- `body.js`: a skater as a weight on two pushing legs, balancing on the board. The thumb sets a target height and lean and controllers chase it.
+- `course.js`: made-up streets with the game's world API, so today's skater (`sim/rider.js`) rides the same ground.
+- `measure_slides.mjs`, `measure.mjs`: the numbers. `node spikes/active_rider/measure_slides.mjs`
+- `index.html`, `page.js`: the page. Uses the game's own figure (`render/entities.js`) and thumb reader (`ui/thumb.js`). `node spikes/active_rider/build.mjs <new folder>` makes it ready to host.
+
+The only change to game code is one line in `site/v3/game/render/rig.js` that places the hips where a body with `hips` says. No body in the game sends it.
+
+Known gaps: the two are not joined (no balance in a slide, no slides over bumps), flips and pushes have no body behind them, falls in a slide are missing, and the numbers are tuned by eye and by script, not by a rider. The game stretches hills 1.5 times when it draws; these pages do not.

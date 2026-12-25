@@ -1,0 +1,111 @@
+/* The page of the active skater test: draws both skaters with the game's own figure, reads the game's own one-thumb control. */
+import * as THREE from 'three';
+import { createCourse } from './course.js';
+import { createActive } from './body.js';
+import { createSlider } from './slide.js';
+import { createBody } from '../../site/v3/game/sim/rider.js';
+import { createEntities } from '../../site/v3/game/render/entities.js';
+import { createThumb } from '../../site/v3/game/ui/thumb.js';
+import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
+
+const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4;
+let who = 'both', side = false, slow = false, speed = 24 / MPH, slick = 0.4, mode = 'slides', demo = null, demoT = 0;
+const TESTS = {
+  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: the board keeps coming round.<br>Ease back to hold the angle, further back to straighten. Forward is low, back is tall.' },
+  bumps: { course: createCourse(), hint: 'Thumb here. Sideways carves, forward gets low, back stands tall.<br>Swipe up from above the line to ollie. To pump, be low over a bump and tall in the dip after it.' },
+};
+for (const t of Object.values(TESTS)) t.old = createBody(t.course.world); TESTS.slides.now = createSlider(TESTS.slides.course, { slick }); TESTS.bumps.now = createActive(TESTS.bumps.course, { help: 0.6 });
+let { course, now, old } = TESTS.slides; const vel = (b) => b.s.v ?? b.s.speed;
+const LANE = 1.3; // both start in the middle of their physics and are only drawn apart
+const start = (x) => { if (mode === 'slides') now.place(x, 0, 0, speed); else now.place(x, 0, speed); old.place(x, 0, 0, speed); old.s.slick = slick; clearTrails(); };
+/* thumbs that were recorded as numbers: what the "Watch" buttons send to both skaters. t in ticks */
+const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));
+const DEMOS = {
+  lean: { say: 'swipe, then keep leaning', v: 26, ticks: 200, f: (t) => ({ steer: ramp(t, 40, 10, 0, 127), thr: 60, btn: t >= 42 && t < 160 ? SL : 0 }) },
+  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: t >= 53 && t < 95 ? SL : 0 }) },
+  corner: { say: 'slide for a second, then carve', v: 29, ticks: 230, slick: 0.4, f: (t) => ({ steer: t < 40 ? 0 : t < 105 ? Math.min(78, (t - 40) * 12) : 105, thr: 40, btn: t > 41 && t < 105 ? SL : 0 }) },
+}; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
+
+// @sec: scene. The ground is drawn at the skaters' own scale, so that a level body looks level
+const canvas = $('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
+const SKY = 0x8fa6b0; renderer.setClearColor(SKY); scene.fog = new THREE.Fog(SKY, 30, 115);
+scene.add(new THREE.HemisphereLight(0xeaf3f7, 0x59636a, 1.9)); const sun = new THREE.DirectionalLight(0xfff0d8, 1.7); sun.position.set(-6, 10, 5); scene.add(sun);
+const gy = (x) => (course.y(x) - 1000) * K, ents = createEntities({ THREE, scene, groundAt: (x) => gy(x) / VIEW_EX, maxSkaters: 4, maxFar: 1, maxVehicles: 1 });
+const STEP = 0.25, COLS = 480, EDGE = (w) => [-70, -w - 0.6, -w, -0.06, 0.06, w, w + 0.6, 70], tint = [0x59686a, 0xa9b1b3, 0x353d43, 0xd9b34a, 0x353d43, 0xa9b1b3, 0x59686a];
+const strips = tint.map((color, i) => {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(COLS * 6), col = new Float32Array(COLS * 6), idx = []; for (let n = 0; n < COLS - 1; n++) { const a = n * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(COLS * 6), 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.frustumCulled = false; scene.add(m); return { g, pos, col, nor: g.attributes.normal.array, base: new THREE.Color(color), a: 0, b: 0 };
+});
+const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 1, 6), new THREE.MeshLambertMaterial({ color: 0x2c353b }), 40); posts.frustumCulled = false; scene.add(posts);
+const lay = () => { const e = EDGE(course.halfW); strips.forEach((s, i) => { s.a = e[i]; s.b = e[i + 1]; }); drawnFrom = -1e9; };
+let drawnFrom = -1e9; lay(); const mat = new THREE.Matrix4();
+function ground(x) {
+  const from = Math.floor((x - 30) / STEP) * STEP; if (from === drawnFrom) return; drawnFrom = from;
+  for (const s of strips) {
+    for (let n = 0; n < COLS; n++) {
+      const X = from + n * STEP, y = gy(X), r = course.rise(X), d = course.slope(X), l = Math.hypot(d, 1), road = s.a >= -course.halfW && s.b <= course.halfW, stripe = !road ? 0 : r > 0 ? 0.16 + r * 0.5 : !course.bumps.length && Math.abs(X / 5 - Math.round(X / 5)) < 0.01 ? 0.09 : 0, off = Math.abs(s.a) === 0.06 || s.b === 0.06 ? 0.004 : 0;
+      for (let e = 0; e < 2; e++) { const i = (n * 2 + e) * 3; s.pos[i] = X; s.pos[i + 1] = y + off; s.pos[i + 2] = e ? s.b : s.a; s.nor[i] = -d / l; s.nor[i + 1] = 1 / l; s.col[i] = s.base.r + stripe; s.col[i + 1] = s.base.g + stripe * 0.9; s.col[i + 2] = s.base.b + stripe * 0.7; }
+    }
+    for (const k of ['position', 'color', 'normal']) s.g.attributes[k].needsUpdate = true;
+  }
+  const p0 = Math.floor(x / 10) - 2; for (let i = 0; i < 40; i++) { const X = (p0 + (i >> 1)) * 10; mat.makeTranslation(X, gy(X) + 0.5, (i & 1 ? 1 : -1) * (course.halfW + 0.9)); posts.setMatrixAt(i, mat); } posts.instanceMatrix.needsUpdate = true;
+}
+/* where each skater has been: a ribbon on the ground, wide while the board is across it */
+const TRAIL = 700, trail = (color) => { const g = new THREE.BufferGeometry(), pos = new Float32Array(TRAIL * 6), idx = []; for (let i = 0; i < TRAIL - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(idx); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.frustumCulled = false; scene.add(m); return { m, g, pos, n: 0 }; };
+const trails = [trail(0xf2f4f5), trail(0xff9a55)]; function clearTrails() { for (const t of trails) { t.n = 0; t.g.setDrawRange(0, 0); } }
+function mark(t, s, z) {
+  if (t.n === TRAIL) { t.pos.copyWithin(0, 6); t.n--; } const w = 0.05 + 0.35 * Math.abs(Math.sin(s.slide || 0)), c = Math.cos(s.h), n = Math.sin(s.h), i = t.n++ * 6;
+  for (const [k, d] of [[0, w], [3, -w]]) { const x = s.x - n * d; t.pos[i + k] = x; t.pos[i + k + 1] = gy(x) + 0.025; t.pos[i + k + 2] = s.z + z + c * d; } t.g.setDrawRange(0, Math.max(0, t.n - 1) * 6); t.g.attributes.position.needsUpdate = true;
+}
+const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); thumb.size(w, h, h * 0.7, 1); };
+
+// @sec: input
+const thumb = createThumb(), keys = new Set(); let touched = false;
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); thumb.down(e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
+canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) thumb.move(e.pointerId, q.clientX, q.clientY, performance.now()); });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => thumb.up(e.pointerId, performance.now()));
+addEventListener('keydown', (e) => { if (e.target === document.body) { keys.add(e.key); if (/^Arrow| $/.test(e.key)) e.preventDefault(); } }); addEventListener('keyup', (e) => keys.delete(e.key)); addEventListener('blur', () => { keys.clear(); thumb.cancel(); });
+let ks = 0; const read = (t) => {
+  if (!keys.size && Math.abs(ks) < 0.02) return thumb.read(t);
+  ks += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) - ks) * 0.12; return { steer: Math.round(ks * 100), thr: keys.has('ArrowUp') ? 100 : keys.has('ArrowDown') ? -40 : 0, btn: keys.has(' ') ? 1 : 0 };
+};
+const press = (group, on) => { for (const b of group) b.setAttribute('aria-pressed', on(b)); };
+$('who').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; who = v; press($('who').children, (b) => b.dataset.v === v); start(v === 'old' ? old.s.x : now.s.x); });
+$('mode').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) setMode(v); });
+function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('demo').hidden = v !== 'slides'; $('helps').hidden = v === 'slides'; $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'slides' ? 24 : 17); start(0); cam.fresh = true; }
+$('demo').addEventListener('click', (e) => { const d = DEMOS[e.target.dataset.v]; if (!d) return; demo = d; demoT = 0; setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
+const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'ordinary' : 'slidey'; };
+const setSpeed = (m) => { speed = m / MPH; $('speed').value = m; $('speedv').textContent = `${m} mph`; };
+$('slick').addEventListener('input', (e) => setSlick(e.target.value / 100));
+$('side').addEventListener('click', () => { side = !side; press([$('side')], () => side); }); $('slow').addEventListener('click', () => { slow = !slow; press([$('slow')], () => slow); });
+$('help').addEventListener('input', (e) => { TESTS.bumps.now.opt.help = e.target.value / 100; $('helpv').textContent = `${e.target.value}%`; });
+$('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
+
+// @sec: loop
+let saidT = 0; const says = (m) => { if (who === 'old') return; $('said').firstChild.textContent = m.name || 'Fell'; $('said').lastChild.textContent = m.name ? `Tried: ${m.tried}. Got: ${m.got}` : 'The weight went past saving'; $('said').style.opacity = 1; saidT = 150; };
+function tick(t) {
+  if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 70) { demo = null; start(now.s.x); } return; } // stay on the end of it for a moment
+  const lead = who === 'old' ? old.s : now.s; thumb.feel(lead.air > 0 || lead.air === true); let i = read(t); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); }
+  now.step(i, says); old.step(mode === 'slides' ? i : { ...i, btn: i.btn & ~SL }, {}, () => {}); // no slides over the bumps
+  const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
+  if (!demo) { if (mode === 'bumps') m.v += (speed - m.v) * 0.004; else if (!m.on) { const g = (speed - m.speed) * 0.006; m.vx += Math.cos(m.h) * g; m.vz += Math.sin(m.h) * g; } if (o.state === 0) { o.vx += Math.cos(o.h) * k; o.vz += Math.sin(o.h) * k; } if (o.state === 5) old.place(o.x, o.z, 0, 4); if (mode === 'slides' && !m.on && m.speed < 1) now.place(m.x, m.z, 0, 4); }
+  if (!demo && Math.hypot(o.x - m.x, o.z - m.z) > (mode === 'slides' ? 30 : 12)) { if (who === 'old') { if (mode === 'slides') now.place(o.x, o.z, o.h, o.speed); else now.place(o.x, 0, speed); } else { old.place(m.x, m.z, m.h, Math.max(3, vel(now))); o.slick = slick; } }
+  if (mode === 'slides') { const apart = who === 'both' ? (side ? -LANE : LANE) : 0; if (who !== 'old') mark(trails[0], m, -apart); if (who !== 'new') mark(trails[1], o, apart); }
+  if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0;
+}
+const A = { id: 1, color: 0xf2f4f5 }, B = { id: 2, color: 0xff7a2f }, cam = { x: 0, y: 0, z: 0, h: 0, fresh: true };
+/** The game stretches heights when it draws; this ground is not stretched, so undo it. */
+const scaled = (p, z) => { p.y = ((p.y - 1000) * K) / VIEW_EX; p.air = (p.air * K) / ENTITY_SCALE; p.pitch = Math.atan((Math.tan(p.pitch) * K) / VIEW_EX); p.z += z; return p; };
+function draw(dt) {
+  const a = who === 'old' ? old.s : now.s, both = who === 'both' && mode === 'slides' && Math.hypot(old.s.x - a.x, old.s.z - a.z) < 26, gap = both ? Math.hypot(old.s.x - a.x, old.s.z - a.z) : 0, k = both ? (demo ? 0.5 : 0.2) : 0, s = { x: a.x + (old.s.x - a.x) * k, z: a.z + (old.s.z - a.z) * k, h: a.h }, apart = who === 'both' ? (side ? -LANE : LANE) : 0; ground(s.x); ents.begin();
+  if (who !== 'old') ents.skater(scaled(now.show(A), -apart)); if (who !== 'new') ents.skater(scaled(Object.assign(B, old.s), apart)); ents.end(dt);
+  if (cam.fresh) { cam.h = s.h; } const far = mode === 'slides' ? (demo ? 1.7 : 1.45) + gap * (demo ? 0.13 : 0.03) * (innerWidth < innerHeight ? 2.6 : 1) : 1, tall = innerWidth < innerHeight; cam.h += Math.atan2(Math.sin((demo ? 0 : s.h) - cam.h), Math.cos((demo ? 0 : s.h) - cam.h)) * (1 - Math.exp(-dt * 2.6));
+  const c = Math.cos(cam.h), n = Math.sin(cam.h), D = (side ? (tall ? 7.6 : 5.6) : 4.6) * far, ox = side ? -n * D : -c * D, oz = side ? c * D : -n * D, want = [s.x + ox, gy(s.x + ox) + (side ? (who === 'both' ? 2.4 : 1.1) : 2.1) * far, s.z + oz], f = cam.fresh ? 1 : 1 - Math.exp(-dt * 7); cam.fresh = false;
+  cam.y += (want[1] - cam.y) * (Math.abs(want[1] - cam.y) > 5 ? 1 : f); camera.position.set(want[0], cam.y, want[2]); const drop = tall ? 0.5 : 0; if (side) camera.lookAt(s.x, cam.y - (who === 'both' ? 1.6 : 0.4) - drop, s.z); else camera.lookAt(s.x + c * 3, gy(s.x + c * 3) + 0.7 - drop, s.z + n * 3); renderer.render(scene, camera);
+  const v = thumb.view, b = $('ball'); b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`;
+}
+let last = performance.now(), acc = 0, n = 0;
+function frame(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; acc += dt * (slow ? 0.25 : 1); while (acc >= 1 / 60) { acc -= 1 / 60; tick(performance.now()); } draw(dt * (slow ? 0.25 : 1)); if (n++ % 6 === 0) { const s = now.s; $('body').innerHTML = who === 'old' ? `${Math.round(old.s.speed * MPH)} mph` : mode === 'slides' ? `${Math.round(s.speed * MPH)} mph, today ${Math.round(old.s.speed * MPH)}<br>${Math.round(Math.abs(s.slide) * 57.3)}° across, today ${Math.round(Math.abs(old.s.slide) * 57.3)}°` : `${Math.round(s.v * MPH)} mph<br>legs push ${s.legF.toFixed(1)} g<br>front foot ${Math.round(s.front * 100)}%`; } requestAnimationFrame(frame); }
+addEventListener('resize', size); size(); $('hint').innerHTML = TESTS.slides.hint; start(0); if (!window.__hold) requestAnimationFrame(frame);
+window.__test = { tick, draw, setMode, get now() { return now; }, get old() { return old; }, set: (o) => { ({ who = who, side = side } = o); } };

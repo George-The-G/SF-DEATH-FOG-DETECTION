@@ -415,6 +415,7 @@ function solve(mem, p, name, drawn) {
 
   // hips
   const hy = q[HYAW] + mem.twist * 0.32; let hx = q[HIP] - mem.surge * 0.4 * lead, hu = Math.max(0.24, q[HIP + 1] - (live ? mem.dip : 0)), hz = q[HIP + 2] * zs;
+  if (p.hips && live) { hu = Math.max(0.24, p.hips.up); hx += p.hips.along * lead; } // a body whose height comes from the physics (spikes/active_rider). Nothing in the game sends this
   if (p.wobble) hz += Math.sin(mem.clock * 15 + (p.id | 0)) * 0.09 * p.wobble;
   const sx = Math.sin(hy) * BONE.hip, sz = -Math.cos(hy) * zs * BONE.hip; // the nose-side hip, from the middle
   let bx = q[CHEST] - mem.surge * 0.7 * lead, bu = q[CHEST + 1], bz = q[CHEST + 2] * zs; const bl = BONE.spine / (Math.sqrt(bx * bx + bu * bu + bz * bz) || 1); bx *= bl; bz *= bl;

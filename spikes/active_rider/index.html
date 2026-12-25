@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skating physics test</title>
+<meta name="claude:search" content="A small 3D skating test. Slide a longboard with one thumb down a wide slope, or ride over bumps, and compare new physics (white) with the game's current skater (orange), side by side. Shows what each move tried to do and what happened. Physics experiment, prototype, ragdoll, longboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#6f8893;color:#fff;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:fixed;inset:0 0 auto;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font-size:18px;font-weight:600;margin:0}
+.seg{display:flex;gap:14px;align-items:center}[hidden]{display:none!important}
+button{font:inherit;color:#fff;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 2px;opacity:.72;text-shadow:inherit;cursor:pointer}
+button[aria-pressed=true]{opacity:1;border-color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+label{display:flex;align-items:center;gap:8px;min-height:44px}
+input{accent-color:#fff;width:104px}
+output{min-width:4.4em}
+#said{position:fixed;left:16px;right:16px;top:27%;text-align:center;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none;transition:opacity .4s}
+#said b{display:block;font-size:34px;font-weight:600;line-height:1.05}
+#said span{font-size:17px}
+#body{position:fixed;left:16px;bottom:calc(31% + 8px);font-size:15px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
+#deck{position:fixed;left:0;right:0;bottom:0;height:30%;border-top:1px solid #ffffff66;pointer-events:none;display:grid;place-items:center;text-align:center;padding:8px 16px calc(8px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}
+#ball{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none;opacity:0}
+#err{position:fixed;inset:40% 16px auto;text-align:center}
+@media(max-width:600px){header{gap:0 14px;font-size:15px}h1{display:none}.seg{gap:13px}input{width:62px}output{min-width:3.6em}#demo{width:100%;justify-content:space-between;gap:6px}#demo span{display:none}button{white-space:nowrap}label{gap:6px}#said{top:25%}#said b{font-size:30px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Skater on a street with bumps"></canvas>
+<header>
+  <h1>Skating test</h1>
+  <div class="seg" id="mode" role="group" aria-label="Test"><button data-v="slides" aria-pressed="true">Slides</button><button data-v="bumps" aria-pressed="false">Bumps</button></div>
+  <div class="seg" id="who" role="group" aria-label="Which skater"><button data-v="both" aria-pressed="true">Both</button><button data-v="new" aria-pressed="false">New</button><button data-v="old" aria-pressed="false">Today</button></div>
+  <div class="seg"><button id="side" aria-pressed="false">Side</button><button id="slow" aria-pressed="false">Slow</button></div>
+  <label id="wheels">Wheels <input id="slick" type="range" min="0" max="100" value="40"><output id="slickv">ordinary</output></label>
+  <label id="helps" hidden>Help <input id="help" type="range" min="0" max="100" value="60"><output id="helpv">60%</output></label>
+  <label>Speed <input id="speed" type="range" min="8" max="45" value="24"><output id="speedv">24 mph</output></label>
+  <div class="seg" id="demo" role="group" aria-label="Watch a move"><span>Watch</span><button data-v="lean">Leaned 180</button><button data-v="throw">Thrown 180</button><button data-v="corner">Slide, then turn</button><button data-v="ice">Ice out</button></div>
+</header>
+<div id="said" aria-live="polite"><b></b><span></span></div>
+<div id="body"></div>
+<div id="deck"><span id="hint"></span></div>
+<div id="ball"></div>
+<div id="err" role="alert"></div>
+<script type="module" src="page.js"></script>
+</body>
+</html>
