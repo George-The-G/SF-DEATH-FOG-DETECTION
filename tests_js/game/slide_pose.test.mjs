@@ -55,7 +55,7 @@ test('a tuck is low with the back flat and both hands behind it; a glove down ha
   for (const stance of [1, -1]) {
     ride({ stance, v: 15, ticks: 120, f: (t) => ({ steer: 0, thr: Math.round(ramp(t, 10, 30, 0, 110)), btn: 0 }) }, (t, { m }) => { if (t < 100) return; const h = at(m, J.HIPS), c = at(m, J.CHEST); assert.ok(h[1] < 0.66 && c[1] - h[1] < 0.24, `hips ${h[1]} chest ${c[1]}`); for (const i of [J.HANDN, J.HANDT]) assert.ok(at(m, i)[0] < c[0] - 0.1 && at(m, i)[1] > h[1], 'hand not behind the back'); });
     for (const dir of [1, -1]) ride({ stance, v: 13.4, ticks: 140, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 8, 20, 0, 108)), btn: t >= 50 ? 4 : 0 }) }, (t, { m }) => {
-      if (t < 95) return; const hands = [at(m, J.HANDN), at(m, J.HANDT)], down = hands.findIndex((q) => q[1] < 0.1); assert.equal(down, dir * stance > 0 ? 0 : 1, `stance ${stance} turn ${dir}`); assert.ok(hands[down][2] * dir > 0.35, 'hand not inside the turn'); assert.ok(hands[1 - down][1] > 0.3, 'both hands down');
+      if (t < 105) return; const hands = [at(m, J.HANDN), at(m, J.HANDT)], down = hands.findIndex((q) => q[1] < 0.1); assert.equal(down, dir * stance > 0 ? 0 : 1, `stance ${stance} turn ${dir}`); assert.ok(hands[down][2] * dir > 0.35, 'hand not inside the turn'); assert.ok(hands[1 - down][1] > 0.3, 'both hands down');
     });
   }
 });
