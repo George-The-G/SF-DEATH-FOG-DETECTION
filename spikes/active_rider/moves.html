@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-base="../../site/v3/">
 <head>
 <meta charset="utf-8">
 <title>Pushing and tricks test</title>
-<meta name="claude:search" content="A 3D skateboarding test played with one thumb: push, ollie, flip the board, turn in the air, hold a manual, carve, slide, fall and get up again on an endless street. Buttons show each move by itself, from behind, the side or the front, and in slow motion. Physics experiment, prototype, skater animation, trick practice.">
+<meta name="claude:search" content="A 3D skateboarding test played with one thumb: push, ollie, flip the board, turn in the air, hold a manual, carve, slide, fall and get up again on an endless street or on real streets of San Francisco with houses and cars. Buttons show each move by itself, from behind, the side or the front, and in slow motion. Physics experiment, prototype, skater animation, trick practice.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&display=swap">
 <style>
@@ -12,7 +12,7 @@
 html,body{height:100%;margin:0;overflow:hidden;background:#6f8893;color:#fff;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 header{position:fixed;inset:0 0 auto;padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:grid;gap:0;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;z-index:2}
-.seg{display:flex;gap:0 16px;align-items:center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}.seg::-webkit-scrollbar{display:none}.seg>span{opacity:.75}
+.seg{display:flex;gap:0 16px;align-items:center;overflow-x:auto;scrollbar-width:none;pointer-events:auto}[hidden]{display:none!important}.seg::-webkit-scrollbar{display:none}.seg>span{opacity:.75}
 button{font:inherit;color:inherit;background:none;border:0;border-bottom:2px solid transparent;min-height:44px;padding:0 2px;opacity:.85;text-shadow:inherit;cursor:pointer;white-space:nowrap;flex:none}
 button[aria-pressed=true]{opacity:1;border-color:currentColor}
 button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
@@ -29,7 +29,7 @@ button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 <canvas id="gl" aria-label="Skater on a street"></canvas>
 <header>
   <div class="seg" id="watch" role="group" aria-label="Watch a move"><span>Watch</span></div>
-  <div class="seg"><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="stance">Goofy</button><button id="hill">Hill 4%</button><button id="again">Start over</button></div>
+  <div class="seg"><button id="place">Test road</button><button id="side">Behind</button><button id="slow" aria-pressed="false">Slow</button><button id="stance">Goofy</button><button id="hill">Hill 4%</button><button id="again">Start over</button></div>
 </header>
 <div id="said" aria-live="polite"><b></b><span></span></div>
 <div id="mph"></div>

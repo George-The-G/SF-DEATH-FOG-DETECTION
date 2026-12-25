@@ -1,7 +1,7 @@
 # Replacing the old skater on beta
 
 Purpose: what a full switch to the new skater (`rider.js`, `slide.js`, `pose.js`) touches in the game, and what breaks.
-Status: list made from reading the code, 2026-12-25. Nothing here has been built.
+Status: list made from reading the code, 2026-12-25. Streets, houses and cars are built (test page only), the rest is not.
 
 George, 2026-12-25: a full replacement on beta, no work on making the old and new skater run together, rough flips are fine. The normal page stays as it is.
 
@@ -9,7 +9,7 @@ George, 2026-12-25: a full replacement on beta, no work on making the old and ne
 
 | Part | What has to happen | Without it |
 |---|---|---|
-| Streets: kerbs, walls, crossings, cars, the bay | The new physics only knows the test streets (`course.y`, `course.slope`). It needs the game's `world.surface` and `world.collide`, take-offs where the street drops away, wall and car hits, and respawn, all of which `sim/rider.js` has | **Cannot ship.** This is the largest piece |
+| Streets: hills, crests, houses, cars, the bay | **Done** in `street.js` and `rider.js` ("streets"), tried on all six runs and by random riding across the city. The body is made with `createRider(createStreet(world))` and stepped with `env.cars` | |
 | Events | Send push, jump, land, slide on and off, trick and bail as `EV` says, with the points for each trick | No score, combos, gates, sound or camera shake |
 | Fields others read | `boost`, `charge`, `wobble`, `driftPts`, `holdT`, `popped` and others are read by the HUD, gates, sound, follow mode, climbs and the draft in races | Wrong or missing readings, possibly errors |
 | Controls | The game's thumb already sends everything the moves need. The slides are tuned to trial options that are off in the game (`travel`, `steady`, `letGo`, `rise`), so they and their settings come along | The new slides feel wrong. 180s cannot be let go |
@@ -24,4 +24,6 @@ George, 2026-12-25: a full replacement on beta, no work on making the old and ne
 | Getting on a bus, walking, sitting | `walk.js` and `moves.js` draw these over the old figure | Hand over to the old figure while on foot. Falls and getting up are the new body's own |
 | Hints and lessons | Timed on old events and names | Work once events do. The manual has no thumb gesture yet |
 
-**Order that gets it on beta soonest:** streets and walls, then events and points, then the trial thumb with the switch, Online and two sticks off, clips last.
+**Order that gets it on beta soonest:** events and points, then the trial thumb with the switch, Online and two sticks off, clips last.
+
+**Street differences from the old skater.** A wall takes him off the board from 5 m/s (old 7.5), because a fall here is mostly run out or slid out. Near misses, wet streets and the tuck's lower air drag are not in the new physics; near misses belong with the events. As in today's game, parked cars are scenery and can be ridden through, and the pavement is drawn a kerb higher than the physics has it, so the board sinks a little into it.
