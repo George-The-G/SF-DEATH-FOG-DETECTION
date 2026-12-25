@@ -35,6 +35,17 @@ test('a stand-up slide on either edge: balanced once it has settled, no joint pa
   }
 });
 
+test('the shoulders start a slide, lock, and turn back to stop it; on the heels the back arm swings forward, then is pulled back', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), CY = 4, PY = 3, BACK = 13, mean = (l, a, b, f) => l.slice(a, b).reduce((n, o) => n + f(o), 0) / (b - a);
+  for (const stance of [1, -1]) for (const edge of [1, -1]) { // 1 the heels: right for goofy, left for regular
+    const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 85, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
+    const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
+    assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
+    const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.15, `${say}: shoulders not locked to the road`);
+    if (edge > 0) assert.ok(mean(l, 68, 78, (o) => o.arm) > 0.75 && mean(l, 115, 140, (o) => o.arm) < -0.1, `${say}: back arm`);
+  }
+});
+
 test('twice the same ride, the same body', () => {
   const run = () => { let last; ride({ ticks: 200, f: (t) => ({ steer: Math.round(110 * Math.sin(t / 21)), thr: 30, btn: t % 90 > 60 ? 4 : 0 }) }, (t, { m }) => { last = Array.from(m.j); }); return last; }; assert.deepEqual(run(), run());
 });

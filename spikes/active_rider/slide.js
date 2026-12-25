@@ -38,7 +38,7 @@ export const BOARD = {
 
 const fresh = () => ({
   x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, slideV: 0, fakie: false, btn: 0, was: 0, hand: 0, low: 0, light: 0, on: false, edge: false, dir: 1, snapV: 0, spent: false, lat: 0, sit: 0, sitV: 0, style: 0, turned: 0, holdT: 0, wt: 0, sh: 0, shV: 0, press: 0, path: 0,
-  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0,
+  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0, turn: 0,
 });
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
@@ -71,7 +71,16 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     { const a = Math.abs(sin(s.slide)), mu = s.on ? tyre(1.5, s.speed) * a : 0, want = atan(mu) * clamp(s.speed / Math.max(0.5, mu * G) / BOARD.tail, 0, 1), w = BOARD.lift; s.backV += ((want - s.back) * w * w - 2 * w * s.backV) / 60; s.back += s.backV / 60; }
     // where the weight has to be for the feet to hold it, + to the right of the nose: along the push of the wheels. A rider leans for the turn asked for before the wheels answer, and into the push of a slide as it comes
     { const v = Math.max(0.3, s.speed), ask = Math.min(Math.abs(curve) * BOARD.ask / v, 2.8) * v * (curve < 0 ? -1 : 1), want = s.on ? atan(s.lat / G) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1), w = s.on ? 9 : 11; s.pushV += ((want - s.push) * w * w - 2 * w * s.pushV) / 60; s.push += s.pushV / 60; }
+    s.turn += (shoulders(steer) - s.turn) * 0.3;
     if (s.on) { s.holdT++; sitDown(s, sitAsk(thr)); s.peak = Math.max(s.peak, Math.abs(s.r)); s.held += steer * s.dir > 0.75 ? 1 : 0; finish(slideBtn, say); } else { s.sit += (0 - s.sit) * 0.1; }
+  }
+
+  /** What the rider asks of the shoulders, -1..1, + to the right: they go first, stop, and hold the angle; to keep a check from going round, or to bring the board home, they turn back against it. Only drawn. */
+  function shoulders(steer) {
+    if (!s.on) return 0.4 * steer; const a = clamp(s.slide * s.dir / BOARD.side, 0, 1.2), out = (s.r - s.path) * s.dir, step = (x, y, a1 = a) => { const t = clamp((a1 - x) / (y - x), 0, 1); return t * t * (3 - 2 * t); };
+    if (s.open > Math.abs(s.turned)) return s.dir; if (s.turned !== 0) return -s.dir * clamp(out * 0.15, 0, 0.8); // thrown on through, then caught
+    const hand = steer * s.dir, back = clamp((0.45 - hand) / 0.45, 0, 1);
+    return s.dir * clamp((1 - back) * (1 - step(0.25, 0.7)) - step(0.7, 1, a + Math.max(0, out - 2.5) * 0.09) * (0.35 + clamp(out * 0.25, 0, 0.65)) - back * step(0.05, 0.4), -1, 1);
   }
 
   function begin(dir) {
@@ -116,7 +125,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
   function show(out) {
     const slid = s.on || Math.abs(s.slide) > 0.2; out.x = s.x; out.y = s.y; out.z = s.z; out.air = 0; out.vx = s.vx; out.vz = s.vz; out.h = s.h; out.slide = s.slide; out.yaw = s.psi; out.speed = s.speed; out.fakie = s.fakie; out.state = slid ? STATE.SLIDE : STATE.RIDE;
     const side = s.slide < 0 ? -1 : 1; out.lean = slid ? 0 : atan(s.lat / G) * (s.fakie ? -1 : 1); /* right of the way it goes, not of the nose */ out.pitch = atan(course.slope(s.x) * cos(s.h)); out.low = s.low; out.light = s.light; out.sit = s.sit; out.style = s.sit > 1.5 ? 2 : s.sit > 0.5 ? 1 : 0; out.slideV = s.r; out.holdT = s.on ? s.holdT : 0; out.turned = s.on ? s.turned : 0; out.more = false; out.hung = false; out.creep = 0; out.press = 0; out.tuck = clamp((s.low - 0.6) / 0.35, 0, 1) * (slid ? 0 : 1); out.kick = 0; out.stance = 1;
-    out.wt = slid ? 0.7 * side : 0.6 * s.hand; out.brace = Math.abs(s.r) < 2.5 ? 1 : 0; out.sh = slid ? s.slide * (Math.abs(s.r) < 2.5 ? 0.5 : 1) + clamp(s.r * 0.07, -0.6, 0.6) : s.hand * 0.5; out.shV = slid ? s.r : 0; out.hips = null; out.off = s.back; out.push = s.push; return out;
+    out.wt = slid ? 0.7 * side : 0.6 * s.hand; out.brace = Math.abs(s.r) < 2.5 ? 1 : 0; out.sh = slid ? s.slide * (Math.abs(s.r) < 2.5 ? 0.5 : 1) + clamp(s.r * 0.07, -0.6, 0.6) : s.hand * 0.5; out.shV = slid ? s.r : 0; out.hips = null; out.off = s.back; out.push = s.push; out.turn = s.turn; return out;
   }
   return { s, opt, place, step, show, tyre, ...persistence(s, KEYS) };
 }

@@ -32,7 +32,9 @@ const DEMOS = {
 };
 /* a stand-up slide: get low, come up while sweeping, hold it, ease off. Right is heelside for a goofy rider, left is toeside */
 const stood = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 145 ? ramp(t, 45, 14, 0, 118) : ramp(t, 145, 16, 118, 0)), thr: t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, t > 175 ? 0 : -28), btn: t >= 50 && t < 158 ? SL : 0 });
-DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DEMOS.heel, f: stood(-1) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
+DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DEMOS.heel, f: stood(-1) };
+/* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
+DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
 
 // @sec: scene. The ground is drawn at the skaters' own scale, so that a level body looks level
 const canvas = $('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
