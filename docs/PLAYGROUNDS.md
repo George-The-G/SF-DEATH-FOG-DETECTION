@@ -45,3 +45,9 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - What you bump into, and the cars and crossings, stay those of the city the app started with.
 - Dots under "Show where it misses" are the 400 places with the most volume off from the laser points. The score counts roof area within half a meter.
 - Private page: `node tools/play/build.mjs world <out dir> --weather <dir> --at 27 --hours 26-28 --with roads,boxes`. The app starts in the first; start in one that others can stand beside (same ground).
+
+## Animations: things to know
+- Studio page: `site/v3/animations.html` (standalone, needs no live weather or city data). It loads the real `rig.js`, `frames.js`, `moves.js`, `walk.js`, `human.js`, `ragdoll.js`, `entities.js`, and `tricks.js` in a bright grid studio with drag-orbit camera, rear-chase/side/front/foot/top presets, playback speed and frame step.
+- Side-by-side A/B compares `classic` (`createRig(false)`, 27 poses) and `frames` (`createRig(true)`, 84 poses + 21 tracks + 8-frame walk) driven by the same `body.s`.
+- Overlays include 17-joint skeleton, live `human.js` `strain()` limit violations, CoM plumb line over the board, foot angles, onion-skin ghost trail, slope/step test, notes from the footage study, expected-move gap checklist, and journal notes (`site/v3/play/notes.json` under `animation`).
+- Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.

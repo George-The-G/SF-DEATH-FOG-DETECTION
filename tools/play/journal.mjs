@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const NOTES = join(ROOT, 'site/v3/play/notes.json');
-const FOLDERS = { clouds: 'fog', world: 'city' }; // the playground's name (?play=) -> the journal's folder
+const FOLDERS = { clouds: 'fog', world: 'city', animation: 'animation' }; // the playground's name (?play=) -> the journal's folder
 const NEEDED = ['id', 'name', 'where', 'status', 'how', 'good', 'bad', 'score', 'looks', 'decision'], MAY = ['date', 'picture'], STATUS = ['keep', 'drop', 'open', 'waiting'];
 
 export function readJournal(ground) {

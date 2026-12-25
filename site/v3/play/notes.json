@@ -119,5 +119,33 @@
    "decision": "Stays on the live site until the laser city is approved.",
    "file": "docs/journal/city/today.md"
   }
+ },
+ "animation": {
+  "classic": {
+   "name": "Classic rig (27 poses)",
+   "where": "On the live site now",
+   "date": "2026-12-23",
+   "status": "keep",
+   "how": "Uses 27 hand-tuned riding poses in rig.js blended by physics state and smoothed with per-channel springs. One pose stands for each jump, flip, grab and idle state, while pushing uses a tuned procedural formula.",
+   "good": "Small, fast and predictable. Every pose mirrors cleanly between goofy, regular and switch. Foot placement and knee suspension are battle-tested in unit tests.",
+   "bad": "One static pose carries an entire ollie, all five flips share the same foot lift, grabs cannot show off when held, standing still freezes, and getting up jumps straight from brace to one knee.",
+   "score": "Node (48 near skaters, 2026-12-23): ~0.8 ms/frame, ~1,870 triangles each (no extra draw calls for the crowd). Device speed not measured.",
+   "looks": "2026-12-23: George asked for \"more animations and frames. That way, there's more poses to interpolate between in general.\"",
+   "decision": "Stays on the live site (and beyond 45 m LOD) until George approves the beta key-frame rig.",
+   "file": "docs/journal/animation/classic.md"
+  },
+  "frames": {
+   "name": "Key-frame rig (84 poses)",
+   "where": "On beta now",
+   "date": "2026-12-23",
+   "status": "waiting",
+   "how": "Adds 57 more riding poses in frames.js strung into 21 monotone-Hermite tracks (no overshoot), plus 11 extra on-foot poses (8-frame walk/jog, phone, stretch, point, laugh). Falls back to classic beyond 45 m.",
+   "good": "Jumps, carves, landings, all five flips, all four grabs, standing idle, blocking gestures and getting up each get distinct multi-beat silhouettes. Zero change without morePoses, bit for bit.",
+   "bad": "Ollie drag still lifts both knees nearly symmetrically (77.8 vs 81.2 deg) compared to footage (121 vs 28 deg). Inherits classic's heelGlove legT across strain (+8.4 deg at slide 0.9 / +11.7 deg with shownSlide at 1.15). Foot brake, boneless, pump and burst reactions are still missing.",
+   "score": "Node (48 near skaters, 2026-12-23): 0.7 to 0.9 ms/frame (same as classic). All 76 non-Three animation tests pass. Device speed not measured.",
+   "looks": "2026-12-25: George did not really like the results at first, then: \"just bring in the new animations since we have them. Idk how much better they actually are but hopefully won't hurt.\"",
+   "decision": "On beta (?beta=1; off with &feat=-poses) since George asked for it on 2026-12-25. The normal page keeps classic until he approves more.",
+   "file": "docs/journal/animation/frames.md"
+  }
  }
 }
