@@ -8,6 +8,8 @@ import { SETUPS } from '../../site/v3/game/skater/setups.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { createBed, SAME } from './bed.js';
+import { RIDES } from './poses.js';
+import { createStrokes, createHand } from '../../site/v3/game/ui/hand.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
@@ -15,7 +17,7 @@ import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/ren
 
 const BUILD = 'dev'; // build.mjs puts the fingerprint of the files here, so that a kept attempt says which physics it was ridden on
 const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2, KICK = 8;
-let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, board = 'plain', mode = 'slides', demo = null, demoT = 0, view = 0; // view: 0 behind, 1 from the side, 2 from the front
+let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, board = 'plain', mode = 'slides', demo = null, demoT = 0, script = null, view = 0; // view: 0 behind, 1 from the side, 2 from the front
 const sliding = () => mode !== 'bumps', oldOnly = () => who === 'old' && mode !== 'poses';
 const TESTS = {
   slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: '' },
@@ -26,8 +28,6 @@ for (const t of [TESTS.slides, TESTS.bumps]) t.old = createBody(t.course.world);
 let { course, now, old } = TESTS.slides; const vel = (b) => b.s.v ?? b.s.speed;
 const LANE = 1.3; // both start in the middle of their physics and are only drawn apart
 const start = (x) => { if (course.spot) { const p = course.spot(4); now.place(p.x, p.z, p.h, speed); old.place(p.x, p.z, p.h, speed); old.s.slick = slick; clearTrails(); return; } if (sliding()) now.place(x, 0, 0, speed); else now.place(x, 0, speed); old.place(x, 0, 0, speed); old.s.slick = slick; clearTrails(); };
-/* thumbs that were recorded as numbers: what the "Watch" buttons send to both skaters. t in ticks */
-const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));
 /* what the thumb does, by how a 180 is asked for */
 const HOW = {
   free: 'Swipe sideways and stay out there: that holds a check. Ease back in to come home.<br><b>Lift the thumb while it is still out there: a 180.</b> Flick outward as you lift, or wind up the other way first: a 360. Touch again to catch it.<br>Thumb forward: bend the knees, all the way up to the line a full tuck, or a hand on the road in a slide.',
@@ -35,34 +35,6 @@ const HOW = {
 };
 TESTS.slides.hint = HOW.free;
 const BODY = createPose(), see = createAhead(); let looking = true;
-const DEMOS = {
-  check: { say: 'lean out and hold: a check, down to a stop', v: 26, ticks: 210, f: (t) => ({ steer: ramp(t, 40, 25, 0, 127), thr: 60, btn: t >= 46 ? SL : 0 }) },
-  hook: { say: 'lean out and hold, then let the shoulders go', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
-  throw: { say: 'crouch, wind up, throw and let go', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 78 && t < 85 ? HOOK : 0) }) },
-  corner: { say: 'slide for a second, then carve', v: 29, ticks: 230, slick: 0.4, f: (t) => ({ steer: t < 40 ? 0 : t < 105 ? Math.min(78, (t - 40) * 12) : 105, thr: 40, btn: t > 41 && t < 105 ? SL : 0 }) },
-};
-/* a stand-up slide: get low, come up while sweeping, hold it, ease off. Right is heelside for a goofy rider, left is toeside */
-const stood = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 145 ? ramp(t, 45, 14, 0, 118) : ramp(t, 145, 16, 118, 0)), thr: t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, t > 175 ? 0 : -28), btn: t >= 50 && t < 158 ? SL : 0 });
-DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DEMOS.heel, f: stood(-1) };
-/* leaning on a carve until the wheels let go by themselves: the rider sees it coming, gets low and kicks the board out. Then a quick swipe, and a quicker kick */
-DEMOS.kick = { ...DEMOS.heel, v: 28, ticks: 260, f: (t) => ({ steer: t < 95 ? ramp(t, 25, 40, 0, 120) : t < 150 ? ramp(t, 95, 18, 120, 0) : t < 215 ? ramp(t, 165, 5, 0, 120) : ramp(t, 215, 14, 120, 0), thr: 0, btn: t >= 168 && t < 226 ? SL : 0 }) };
-/* a long toeside, then a hook: nothing catches the turn, the shoulders go round with the board */
-DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)(t).steer : ramp(t, 134, 12, -118, 0), thr: stood(-1)(Math.min(t, 150)).thr, btn: t < 134 ? stood(-1)(t).btn | (t >= 126 ? HOOK : 0) : 0 }) };
-/* a full tuck, straight and then leaned into a turn each way; and a glove down each way, up to stand and away */
-/* the same lift of the thumb with a flick in it */
-DEMOS.three = { say: 'hold it, then flick outward and lift', v: 28, ticks: 190, f: (t) => ({ steer: t < 100 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 100 ? 60 : 0, btn: (t >= 46 && t < 100 ? SL : 0) | (t === 99 ? HOOK | KICK : 0) }) };
-DEMOS.tuck = { ...DEMOS.heel, v: 34, ticks: 270, f: (t) => ({ steer: t < 90 ? 0 : t < 165 ? ramp(t, 90, 25, 0, 50) : ramp(t, 165, 35, 50, -50), thr: ramp(t, 20, 40, 0, 110), btn: 0 }) };
-const glove = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 150 ? ramp(t, 45, 14, 0, 118) : ramp(t, 150, 20, 118, 0)), thr: t < 150 ? ramp(t, 8, 20, 0, 108) : ramp(t, 150, 25, 108, 0), btn: t >= 50 && t < 166 ? SL : 0 });
-/* tucked through a corner each way on grippy wheels: the glove goes down for balance and the wheels never let go */
-/* three turns with the height going its own way: a tucked lean that stands up, a stand-up lean that goes down to a tuck and up again, and down once more. Nothing between the ends is a stance of its own */
-DEMOS.flow = { ...DEMOS.heel, v: 28, slick: 0.1, ticks: 480, f: (t) => ({ steer: t < 105 ? ramp(t, 35, 25, 0, 80) : t < 320 ? ramp(t, 105, 40, 80, -80) : t < 430 ? ramp(t, 320, 40, -80, 80) : ramp(t, 430, 25, 80, 0), thr: t < 70 ? ramp(t, 5, 25, 0, 105) : t < 160 ? ramp(t, 70, 45, 105, -20) : t < 250 ? ramp(t, 160, 50, -20, 105) : t < 350 ? ramp(t, 250, 50, 105, -20) : ramp(t, 365, 50, -20, 105), btn: 0 }) };
-/* a squat slide with a hand on the heel edge of the board: the front one is a melon, the back one a stalefish */
-const held = (g) => ({ v: 30, ticks: 240, slick: 0.4, grab: (t) => (t > 62 && t < 150 ? g : 0), f: (t) => ({ ...stood(1)(t), thr: t < 160 ? ramp(t, 8, 18, 0, 92) : ramp(t, 160, 25, 92, 0) }) }); DEMOS.melon = held(1); DEMOS.stale = held(2);
-DEMOS.puck = { ...DEMOS.heel, v: 30, slick: 0.1, ticks: 300, f: (t) => ({ steer: t < 150 ? ramp(t, 60, 35, 0, 92) : ramp(t, 150, 50, 92, -92), thr: ramp(t, 15, 30, 0, 110), btn: 0 }) };
-DEMOS.squat = { ...DEMOS.heel, f: (t) => ({ ...stood(1)(t), thr: ramp(t, 8, 14, 0, 63) }) }; DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
-/* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
-DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
-
 // @sec: scene. The ground is drawn at the skaters' own scale, so that a level body looks level
 const canvas = $('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
 const SKY = 0x8fa6b0; renderer.setClearColor(SKY); scene.fog = new THREE.Fog(SKY, 30, 115);
@@ -148,7 +120,7 @@ const names = () => { $('who').querySelector('[data-v=old]').textContent = mode 
 /* a better rider settles sooner: the hands are back behind the back in a quarter of a second instead of a second and a half */
 $('look').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; looking = v === 'on'; press($('look').querySelectorAll('button'), (b) => b.dataset.v === v); });
 let skill = 0.6; const setSkill = (v) => { skill = v; BODY.style.nerve = 1.5 * Math.pow(0.17, v); $('skillv').textContent = v < 0.34 ? 'new' : v < 0.75 ? 'good' : 'expert'; }; $('skill').addEventListener('input', () => setSkill($('skill').value / 100));
-for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const d = DEMOS[e.target.dataset.v]; if (!d) return; panel(false); demo = d; demoT = 0; setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
+for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const d = RIDES[e.target.dataset.v]; if (!d) return; panel(false); demo = d; demoT = 0; script = createStrokes(d.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * (1 - deck()) }); shown.hide(); setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
 const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'mid' : 'slidey'; };
 let tight = 0.3; const setTight = (v) => { tight = v; TESTS.slides.now.opt.trucks = v; $('tight').value = Math.round(v * 100); $('tightv').textContent = v < 0.2 ? 'loose' : v < 0.65 ? 'mid' : 'tight'; };
 let lively = 0.5; const setLively = (v) => { lively = v; TESTS.slides.now.opt.rebound = v; $('lively').value = Math.round(v * 100); $('livelyv').textContent = v < 0.35 ? 'dead' : v < 0.65 ? 'mid' : 'lively'; };
@@ -175,7 +147,7 @@ function tick(t) {
   }
   if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 70) { demo = null; start(now.s.x); } return; } // stay on the end of it for a moment
   if (course.spot && course.find((oldOnly() ? old : now).s.x, (oldOnly() ? old : now).s.z).s > course.length - 40) { start(0); cam.fresh = true; }
-  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else log(i, lead);
+  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else log(i, lead);
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   A.next = twin.next = looking && mode !== 'bumps' && !oldOnly() ? see(now, course, i, 8 + 24 * skill) : null; // a better rider sees further: 0.13 to 0.53 s
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
@@ -196,7 +168,11 @@ function drawPoses(dt) {
   if (who !== 'old') at(twin, -gap); if (who !== 'new') at(shape, gap); ents.end(dt);
   const x = s.x - c * D, z = s.z - n * D, y = gy(s.x); camera.position.set(x, Math.max(gy(x) + 0.5, y + 1.7), z); camera.lookAt(s.x, y + (tall ? 0.45 : 0.95), s.z); renderer.render(scene, camera);
 }
+const shown = createHand(); let told = '';
+/* an example shows the thumb that makes it, in place of the words about the controls */
+function drawThumb() { if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); $('hint').style.visibility = demo ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
 function draw(dt) {
+  drawThumb();
   if (mode === 'poses') { drawPoses(dt); ball(); return; }
   const a = oldOnly() ? old.s : now.s, both = who === 'both' && sliding() && Math.hypot(old.s.x - a.x, old.s.z - a.z) < 26, gap = both ? Math.hypot(old.s.x - a.x, old.s.z - a.z) : 0, k = both ? (demo ? 0.5 : 0.2) : 0, s = { x: a.x + (old.s.x - a.x) * k, z: a.z + (old.s.z - a.z) * k, h: a.h }, apart = who === 'both' ? (side ? -LANE : LANE) : 0; ground(s.x, s.z); ents.begin();
   A.body = sliding() ? BODY : null; if (who !== 'old') ents.skater(scaled(now.show(A), -apart)); if (who !== 'new') ents.skater(scaled(Object.assign(B, old.s), apart)); ents.end(dt);
