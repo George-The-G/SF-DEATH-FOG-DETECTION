@@ -10,11 +10,11 @@ import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
-const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2;
+const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2, KICK = 8;
 let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, board = 'plain', mode = 'slides', demo = null, demoT = 0, view = 0; // view: 0 behind, 1 from the side, 2 from the front
 const sliding = () => mode !== 'bumps', oldOnly = () => who === 'old' && mode !== 'poses';
 const TESTS = {
-  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: that holds a check.<br>To finish it as a 180, hook the thumb down a little at the end. Ease back in to straighten.' },
+  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: that holds a check.<br>Moving down only stands the skater up. For a 180 draw a U from there: down and back in. Ease straight in to grip up.<br>Carving near the limit, a quick push further out kicks the board loose.' },
   bumps: { course: createCourse(), hint: 'Thumb here. Sideways carves, forward gets low, back stands tall.<br>Swipe up from above the line to ollie. To pump, be low over a bump and tall in the dip after it.' },
 };
 TESTS.poses = { ...TESTS.slides, hint: 'Two bodies on one ride. White: every pose worked out from balance, joints and effort.<br>Orange: the shapes the game draws today. Thumb back a little stands up, forward squats.' };
@@ -26,13 +26,17 @@ const start = (x) => { if (sliding()) now.place(x, 0, 0, speed); else now.place(
 const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));
 const DEMOS = {
   check: { say: 'lean out and hold: a check, down to a stop', v: 26, ticks: 210, f: (t) => ({ steer: ramp(t, 40, 25, 0, 127), thr: 60, btn: t >= 46 ? SL : 0 }) },
-  hook: { say: 'lean, hold, then hook down', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
-  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 57 && t < 64 ? HOOK : 0) }) },
+  hook: { say: 'lean, hold, then a U: down and back in', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
+  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 78 && t < 85 ? HOOK : 0) }) },
   corner: { say: 'slide for a second, then carve', v: 29, ticks: 230, slick: 0.4, f: (t) => ({ steer: t < 40 ? 0 : t < 105 ? Math.min(78, (t - 40) * 12) : 105, thr: 40, btn: t > 41 && t < 105 ? SL : 0 }) },
 };
 /* a stand-up slide: get low, come up while sweeping, hold it, ease off. Right is heelside for a goofy rider, left is toeside */
 const stood = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 145 ? ramp(t, 45, 14, 0, 118) : ramp(t, 145, 16, 118, 0)), thr: t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, t > 175 ? 0 : -28), btn: t >= 50 && t < 158 ? SL : 0 });
 DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DEMOS.heel, f: stood(-1) };
+/* a carve near the limit of grip and a soft kick, eased off again: a small slide. Then the same carve and a hard kick: round at once */
+DEMOS.kick = { ...DEMOS.heel, v: 28, ticks: 260, f: (t) => ({ steer: t < 100 ? ramp(t, 25, 14, 0, 102) : t < 150 ? ramp(t, 100, 22, 102, 45) : t < 215 ? ramp(t, 150, 10, 45, 102) : ramp(t, 215, 14, 102, 0), thr: t < 45 ? 40 : 0, btn: (t >= 62 && t < 64) || (t >= 176 && t < 181) ? KICK : 0 }) };
+/* a long toeside, then a hook: nothing catches the turn, the shoulders go round with the board */
+DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)(t).steer : ramp(t, 134, 12, -118, 0), thr: stood(-1)(Math.min(t, 150)).thr, btn: t < 134 ? stood(-1)(t).btn | (t >= 126 ? HOOK : 0) : 0 }) };
 /* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
 DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
 
@@ -71,7 +75,7 @@ function mark(t, s, z) {
 const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); for (const q of [trial, plain]) q.size(w, h, h * 0.7, 1); };
 
 // @sec: input
-const plain = createThumb(), trial = createThumb({ hook: true, rise: true }), keys = new Set(); let touched = false;
+const plain = createThumb(), trial = createThumb({ hook: true, rise: true, kick: true }), keys = new Set(); let touched = false;
 canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch(0, e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
 canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) touch(1, e.pointerId, q.clientX, q.clientY, performance.now()); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => touch(2, e.pointerId, 0, 0, performance.now()));
@@ -111,7 +115,7 @@ $('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
 let saidT = 0; const says = (m) => { if (oldOnly()) return; $('said').firstChild.textContent = m.name || 'Fell'; $('said').lastChild.textContent = m.name ? `Tried: ${m.tried}. Got: ${m.got}` : 'The weight went past saving'; $('said').style.opacity = 1; saidT = 150; };
 function tick(t) {
   if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 70) { demo = null; start(now.s.x); } return; } // stay on the end of it for a moment
-  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); j = { ...i, btn: i.btn & ~HOOK }; } else log(i, lead);
+  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else log(i, lead);
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
   if (!demo) { if (mode === 'bumps') m.v += (speed - m.v) * 0.004; else if (!m.on) { const g = (speed - m.speed) * 0.006; m.vx += Math.cos(m.h) * g; m.vz += Math.sin(m.h) * g; } if (o.state === 0) { o.vx += Math.cos(o.h) * k; o.vz += Math.sin(o.h) * k; } if (o.state === 5) old.place(o.x, o.z, 0, 4); if (sliding() && !m.on && m.speed < 1) now.place(m.x, m.z, 0, 4); }

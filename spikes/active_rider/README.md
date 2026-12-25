@@ -14,3 +14,5 @@ Status: experiment, 2026-12-25
 The only change to game code is one line in `site/v3/game/render/rig.js` that places the hips where a body with `hips` says. No body in the game sends it.
 
 Known gaps: the two are not joined (no balance in a slide, no slides over bumps), flips and pushes have no body behind them, falls in a slide are missing, and the numbers are tuned by eye and by script, not by a rider. The game stretches hills 1.5 times when it draws; these pages do not.
+
+Thumb, trial options of `ui/thumb.js` (off in the game): out to a side holds a check; down alone stands up; a U (rest out there, down, back in) is the 180; a quick push further out from a steady carve kicks the board loose (BOOST for 1 to 5 ticks, by how quick it was), easily at the limit of grip and hardly inside it. `tests_js/game/slide_trial.test.mjs` rides crouch-to-stand-up slides that must never spin.
