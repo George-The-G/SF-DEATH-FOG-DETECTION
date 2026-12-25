@@ -5,9 +5,12 @@
      sliding      less than the grip, and less again the faster you go and the slidier the wheels are. Side on, all of it brakes; at a small angle most of it turns
    So a slide never turns harder than a carve at the same speed: it tightens a corner by killing speed, and fast or on slidey wheels it runs wide (ices out).
    The thumb is the push of the hips on the board, not an angle:
-     held out     keeps pushing the board round, slowly, against the wheels: lean on it and it comes all the way to a 180
+     held out     pushes the board round, slowly, against the wheels, until it is nearly side on. There it stays: a check
+     hooked down  a short stroke down at the end of the lean (TRICK) lets the shoulders go and the board snaps round to a 180. Nothing else does, a hard throw neither
      in between   holds the angle it has
      eased back   brings it home
+   The body leans back against the slowing board, by as much as the wheels push, and has to come up again as it stops. How far off the board that is depends on
+   the hill: the flatter, the further out the thumb has to be to keep the wheels sliding, or they grip up.
      swept        a throw, once, on top. Light wheels (rising out of a crouch) take more of it and hold it back less. Nothing speeds a spin up afterwards */
 import { PI, atan, atan2, sin, cos, clamp, wrap } from '../../site/v3/game/core/dmath.js';
 import { persistence } from '../../site/v3/game/sim/body.js';
@@ -23,6 +26,9 @@ export const BOARD = {
   biteFrom: 0.10, biteTo: 0.30,           // slide angle (rad) up to which the wheels steer the board, and from which only the rider does
   carve: 14, home: 26,                    // how firmly rolling wheels turn the board to the carve (1/s) and back in line (1/s2)
   hold: 0.55, lean: 1.5, back: 1.5,       // thumb that just holds an angle; rad/s a full thumb pushes the board round, and brings it back
+  side: 1.36, wall: 90,                   // the angle a lean or a throw can reach on its own (rad), and how firmly the hips stop it there (1/s2)
+  snap: 7.5, snapUp: 0.35,                // rad/s the board is driven round at after a hook, and more for each tick the stroke lasts
+  flat: 1.3, soft: 3, tail: 0.45, lift: 8, // how much further out the thumb must be per unit of grade below 8%; m/s from which the wheels ease off to a stop; s before the stop in which the body comes up; how quickly it leans (1/s)
   drag: 3.4,                              // how quickly the wheels take a spin away (1/s): a throw of r rad/s carries r / drag rad on its own
   kick: 2.3, sweep: 1.5, wound: 6, max: 12,         // rad/s from letting the wheels go, for each whole thumb swept, and as much more for one swept from a wind-up on light wheels; the most
   light: 0.55, from: 11, keep: 0.94,      // what a full rise takes off the wheels, and how it comes and goes (as TUNE.lightFrom in rider.js)
@@ -30,8 +36,8 @@ export const BOARD = {
 };
 
 const fresh = () => ({
-  x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, slideV: 0, fakie: false, btn: 0, was: 0, hand: 0, low: 0, light: 0, on: false, edge: false, dir: 1, spent: false, lat: 0, sit: 0, sitV: 0, style: 0, turned: 0, holdT: 0, wt: 0, sh: 0, shV: 0, press: 0, path: 0,
-  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0,
+  x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, slideV: 0, fakie: false, btn: 0, was: 0, hand: 0, low: 0, light: 0, on: false, edge: false, dir: 1, snapV: 0, spent: false, lat: 0, sit: 0, sitV: 0, style: 0, turned: 0, holdT: 0, wt: 0, sh: 0, shV: 0, press: 0, path: 0,
+  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0,
 });
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
@@ -41,7 +47,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
 
   /** Sideways push of one truck, in g, for a slip angle a (rad) at speed v: climbs to the grip, then falls to what sliding wheels give. */
   function tyre(a, v) {
-    const k = BOARD.grip * (1.2 - 0.5 * opt.slick), low = (BOARD.slide * (1.3 - 0.75 * opt.slick)) / (1 + v / (BOARD.fast * (1.4 - opt.slick))), u = Math.abs(a) / BOARD.slips, top = u < 1 ? k * u : low + (k - low) / (1 + (u - 1) * (u - 1) * 4);
+    const k = BOARD.grip * (1.2 - 0.5 * opt.slick), low = Math.min(1, 0.35 + (0.65 * v) / BOARD.soft) * (BOARD.slide * (1.3 - 0.75 * opt.slick)) / (1 + v / (BOARD.fast * (1.4 - opt.slick))), u = Math.abs(a) / BOARD.slips, top = u < 1 ? k * u : low + (k - low) / (1 + (u - 1) * (u - 1) * 4);
     return a < 0 ? -top : top;
   }
 
@@ -52,16 +58,20 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     let slideBtn = (input.btn & BTN.SLIDE) !== 0; if (!slideBtn && Math.abs(steer) < 0.6) s.spent = false;
     if (s.on && s.edge) { if (slideBtn) s.edge = false; else slideBtn = steer * s.dir > 0.5; } // a carve that broke loose is held by leaning on it, with no swipe
     if (!s.on && !slideBtn && !s.spent && Math.abs(steer) > 0.9 && Math.abs(s.slide) > BOARD.slips * 0.8 && s.slide * steer > 0 && s.speed > 5) { begin(steer < 0 ? -1 : 1); s.r -= s.dir * BOARD.kick * 0.5; s.edge = slideBtn = true; }
+    if (!s.on && !s.spent && input.btn & BTN.TRICK && Math.abs(steer) > 0.85 && s.speed > 5) { begin(steer < 0 ? -1 : 1); s.edge = slideBtn = true; } // hooked while the wheels still held
     if (!s.on) s.coil = Math.abs(steer) > Math.abs(s.coil) || steer * s.coil < 0 && Math.abs(steer) > 0.3 && s.coilT++ > 12 ? (s.coilT = 0, steer) : s.coil * 0.985;
     if (!s.on && slideBtn && !s.spent && Math.abs(steer) > 0.15 && s.speed > BOARD.vMin) begin(steer < 0 ? -1 : 1);
     if (s.on) { const swept = steer - s.hand; s.r = clamp(s.r + swept * (BOARD.sweep + BOARD.wound * Math.max(s.light, 0.25) * clamp(-s.coil * s.dir, 0, 1)) * (Math.abs(swept) > 0.05 ? 1 : 0), -BOARD.max, BOARD.max); } // a slow lean is not a throw
+    if (s.on && input.btn & BTN.TRICK) { if (!s.hook) { s.open = Math.abs(s.turned) + 1; if (!s.openT) s.openT = s.holdT + 1; } s.hook++; } else s.hook = 0; // one stroke, one half turn
     s.hand = steer; const curve = steer * (0.45 + 0.55 * Math.abs(steer));
     for (let i = 0; i < SUB; i++) sub(curve, steer, slideBtn);
+    // how far the body leans off the board, from square to the street: what holds it up against the wheels' push, less in the last moment before a stop
+    { const a = Math.abs(sin(s.slide)), mu = s.on ? tyre(1.5, s.speed) * a : 0, want = atan(mu) * clamp(s.speed / Math.max(0.5, mu * G) / BOARD.tail, 0, 1), w = BOARD.lift; s.backV += ((want - s.back) * w * w - 2 * w * s.backV) / 60; s.back += s.backV / 60; }
     if (s.on) { s.holdT++; sitDown(s, sitAsk(thr)); s.peak = Math.max(s.peak, Math.abs(s.r)); s.held += steer * s.dir > 0.75 ? 1 : 0; finish(slideBtn, say); } else { s.sit += (0 - s.sit) * 0.1; }
   }
 
   function begin(dir) {
-    s.on = true; s.edge = false; s.dir = dir; s.turned = 0; s.holdT = 0; s.v0 = s.speed; s.h0 = s.h; s.peak = 0; s.held = 0; s.top = 0; s.sit = clamp(s.low / 0.6, 0, 1); s.sitV = 0;
+    s.on = true; s.edge = false; s.open = 0; s.openT = 0; s.hook = 0; s.dir = dir; s.wind = -s.coil * dir; s.turned = 0; s.holdT = 0; s.v0 = s.speed; s.h0 = s.h; s.peak = 0; s.held = 0; s.top = 0; s.sit = clamp(s.low / 0.6, 0, 1); s.sitV = 0;
     s.r += dir * (BOARD.kick + Math.max(0, -s.coil * dir) * 2 * s.light); // the shoulders were wound the other way
   }
 
@@ -69,9 +79,12 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     const B = BOARD, v = Math.max(0.3, s.speed), ends = s.fakie ? PI : 0, off = wrap(s.psi - s.h - ends), a = Math.abs(off); // off: the slide angle, 0 rolling
     const into = steer * s.dir, weight = 1 - B.light * s.light, t = clamp((a - B.biteFrom) / (B.biteTo - B.biteFrom), 0, 1), loose = s.on ? Math.max(t * t * (3 - 2 * t), s.holdT < 14 ? 0.95 : held && s.turned === 0 && into > 0.3 ? 0.8 : 0) : t * t * (3 - 2 * t);
     // the turn of the board: rolling wheels steer it, a sliding one is pushed round by the hips
-    const goal = Math.min(Math.abs(curve) * B.ask, B.ask) / v * (curve < 0 ? -1 : 1), push = !s.on ? 0 : into > B.hold ? ((into - B.hold) / (1 - B.hold)) * B.lean : ((into - B.hold) / (1 - B.hold)) * B.back;
-    const free = held && s.on ? s.path + s.dir * push * (0.75 + 0.6 * opt.slick) : -clamp(off * 7, -5, 5), keep = B.drag * weight * (1.2 - 0.5 * opt.slick);
+    const far = clamp(B.hold + (0.08 + course.slope(s.x) * cos(s.h)) * B.flat, 0.35, 0.7); // thumb that just holds an angle on this hill
+    const goal = Math.min(Math.abs(curve) * B.ask, B.ask) / v * (curve < 0 ? -1 : 1), push = !s.on ? 0 : into > far ? ((into - far) / (1 - far)) * B.lean * clamp((B.side - s.slide * s.dir) / 0.35, 0, 1) : ((into - far) / (1 - far)) * B.back;
+    const e0 = s.slide * s.dir, going = s.on && s.open > Math.abs(s.turned); if (going) s.snapV = Math.max(s.snapV, B.snap + B.snapUp * s.hook); else s.snapV = 0;
+    const free = going ? s.path + s.dir * s.snapV : s.turned !== 0 ? -clamp(off * 7, -5, 5) : held && s.on ? s.path + s.dir * push * (0.75 + 0.6 * opt.slick) : -clamp(off * 7, -5, 5), keep = B.drag * weight * (1.2 - 0.5 * opt.slick);
     s.r += ((1 - loose) * ((Math.min(2.8, Math.abs(goal)) * (goal < 0 ? -1 : 1) - s.r) * B.carve - off * B.home * (1 - 0.9 * Math.min(1, Math.abs(curve) * 1.3))) + loose * (free - s.r) * keep) * H;
+    if (s.on && !going && s.turned === 0 && e0 > B.side - 0.12) { const over = e0 - B.side + 0.12, out = (s.r - s.path) * s.dir; s.r -= s.dir * (over * B.wall + Math.max(0, out) * 28) * H; if (e0 > 1.55 && out > 0) s.r = s.path; } // the hips stop it side on
     s.psi = wrap(s.psi + s.r * H);
     // the push of each truck, square to the board
     const c = cos(s.psi), n = sin(s.psi), along = s.vx * c + s.vz * n, across = -s.vx * n + s.vz * c, spin = (s.r * B.base) / 2, lead = s.fakie ? 1 - B.front : B.front, turnIn = clamp(goal * (1 - loose), -2.8, 2.8) * B.base / 2 / Math.max(1, Math.abs(along)) * Math.abs(along);
@@ -88,15 +101,15 @@ export function createSlider(course, { slick = 0.4 } = {}) {
   function finish(held, say) {
     const home = Math.abs(s.slide) < 0.16 && s.holdT > 12, stopped = s.speed < 1.2; if (!(home && (!held || s.turned !== 0 || s.hand * s.dir < 0.3 || s.holdT > 40) && Math.abs(s.r) < 5) && !stopped) return;
     s.on = false; s.spent = held; const half = Math.abs(s.turned), lost = (s.v0 - s.speed) * 2.237, turned = Math.abs(wrap(s.h - s.h0)) * 57.3, secs = s.holdT / 60; s.wt = 0;
-    if (!say || s.holdT < 14) return; const thrown = s.peak > 4.6, tried = thrown ? (s.peak > 7.5 ? 'a hard throw' : 'a throw') : s.held > 25 ? 'leaning on it' : 'a check';
-    say({ name: stopped ? 'Stopped' : half >= 2 ? '360' : half === 1 ? (secs > 1.1 ? 'Slow 180' : '180') : s.top > 0.9 ? 'Check' : 'Drift', tried, got: `${secs.toFixed(1)} s, ${Math.max(0, lost).toFixed(0)} mph lost, ${turned.toFixed(0)}° of turn`, secs, lost, turned, half });
+    if (!say || s.holdT < 14) return; const thrown0 = s.openT < 40, wound = s.wind > 0.3, grips = half === 0 && held && s.hand * s.dir > 0.3 && !stopped, thrown = s.peak > 4.6, tried = grips ? 'a lean too small for this hill' : s.openT ? (wound ? 'a throw with a hook' : 'a lean, then a hook') : thrown ? (s.peak > 7.5 ? 'a hard throw' : 'a throw') : s.held > 25 ? 'leaning on it' : 'a check';
+    say({ name: grips ? 'Gripped up' : stopped ? 'Stopped' : half >= 2 ? '360' : half === 1 ? (thrown0 ? '180' : 'Slow 180') : s.top > 0.9 ? 'Check' : 'Drift', tried, got: `${secs.toFixed(1)} s, ${Math.max(0, lost).toFixed(0)} mph lost, ${turned.toFixed(0)}° of turn`, secs, lost, turned, half });
   }
 
   /** The fields the game's drawing reads. */
   function show(out) {
     const slid = s.on || Math.abs(s.slide) > 0.2; out.x = s.x; out.y = s.y; out.z = s.z; out.air = 0; out.vx = s.vx; out.vz = s.vz; out.h = s.h; out.slide = s.slide; out.yaw = s.psi; out.speed = s.speed; out.fakie = s.fakie; out.state = slid ? STATE.SLIDE : STATE.RIDE;
     const side = s.slide < 0 ? -1 : 1; out.lean = slid ? 0 : atan(s.lat / G); out.pitch = atan(course.slope(s.x) * cos(s.h)); out.low = s.low; out.light = s.light; out.sit = s.sit; out.style = s.sit > 1.5 ? 2 : s.sit > 0.5 ? 1 : 0; out.slideV = s.r; out.holdT = s.on ? s.holdT : 0; out.turned = s.on ? s.turned : 0; out.more = false; out.hung = false; out.creep = 0; out.press = 0; out.tuck = clamp((s.low - 0.6) / 0.35, 0, 1) * (slid ? 0 : 1); out.kick = 0; out.stance = 1;
-    out.wt = slid ? 0.7 * side : 0.6 * s.hand; out.brace = Math.abs(s.r) < 2.5 ? 1 : 0; out.sh = slid ? s.slide * (Math.abs(s.r) < 2.5 ? 0.5 : 1) + clamp(s.r * 0.07, -0.6, 0.6) : s.hand * 0.5; out.shV = slid ? s.r : 0; out.hips = null; return out;
+    out.wt = slid ? 0.7 * side : 0.6 * s.hand; out.brace = Math.abs(s.r) < 2.5 ? 1 : 0; out.sh = slid ? s.slide * (Math.abs(s.r) < 2.5 ? 0.5 : 1) + clamp(s.r * 0.07, -0.6, 0.6) : s.hand * 0.5; out.shV = slid ? s.r : 0; out.hips = null; out.off = s.back; return out;
   }
   return { s, opt, place, step, show, tyre, ...persistence(s, KEYS) };
 }

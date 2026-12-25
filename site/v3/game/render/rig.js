@@ -223,6 +223,7 @@ function aim(mem, p, name, drawn) {
   const wt = riding && name !== 'push' ? weightOf(p) * ease(1.5, 4, p.speed || 0) : 0, ahead = wt * (1 - sn), put = ahead * (1 - 0.6 * ease(0.1, 0.6, mem.tuck)); // ahead: weight already moved that the board has not answered yet
   const k = (0.03 + 0.05 * clamp((p.speed || 0) / 14, 0, 1)) * (p.wt != null ? 0.6 + 0.6 * Math.abs(wt) : 1), ux = -Math.cos(wide) * sn, ut = side * sn, hand = Math.min(1, acc[HN + GROUND] + acc[HT + GROUND]);
   mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
+  if (p.off) { const o = Math.tan(clamp(p.off, 0, 0.7)) * 0.7; mem.offX += ux * o * lead; mem.offT += ut * o; } // a body that leans back against the wheels' push (spikes/active_rider/slide.js). Nothing in the game sends this
   // hips go into the carve first and the chest stays above the board
   acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
   if (riding) { feet(p, carve, side, sn); counter(ut * 0.35 + carve * 0.8 + put * 0.22, 1 - Math.max(ease(0.1, 0.6, mem.tuck), airBrake(p) * 0.7)); if (airBrake(p) > 0 && name !== 'push') steady(mem, p, carve); }

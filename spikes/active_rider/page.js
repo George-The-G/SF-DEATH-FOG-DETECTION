@@ -8,10 +8,10 @@ import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
-const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4;
-let who = 'both', side = false, slow = false, speed = 24 / MPH, slick = 0.4, mode = 'slides', demo = null, demoT = 0;
+const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2;
+let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, mode = 'slides', demo = null, demoT = 0;
 const TESTS = {
-  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: the board keeps coming round.<br>Ease back to hold the angle, further back to straighten. Forward is low, back is tall.' },
+  slides: { course: createCourse({ bumps: [], halfW: 24, grade: 0.08 }), hint: 'Thumb here. Swipe sideways and stay out there: that holds a check.<br>To finish it as a 180, hook the thumb down a little at the end. Ease back in to straighten.' },
   bumps: { course: createCourse(), hint: 'Thumb here. Sideways carves, forward gets low, back stands tall.<br>Swipe up from above the line to ollie. To pump, be low over a bump and tall in the dip after it.' },
 };
 for (const t of Object.values(TESTS)) t.old = createBody(t.course.world); TESTS.slides.now = createSlider(TESTS.slides.course, { slick }); TESTS.bumps.now = createActive(TESTS.bumps.course, { help: 0.6 });
@@ -21,8 +21,9 @@ const start = (x) => { if (mode === 'slides') now.place(x, 0, 0, speed); else no
 /* thumbs that were recorded as numbers: what the "Watch" buttons send to both skaters. t in ticks */
 const ramp = (t, from, ticks, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - from) / ticks));
 const DEMOS = {
-  lean: { say: 'swipe, then keep leaning', v: 26, ticks: 200, f: (t) => ({ steer: ramp(t, 40, 10, 0, 127), thr: 60, btn: t >= 42 && t < 160 ? SL : 0 }) },
-  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: t >= 53 && t < 95 ? SL : 0 }) },
+  check: { say: 'lean out and hold: a check, down to a stop', v: 26, ticks: 210, f: (t) => ({ steer: ramp(t, 40, 25, 0, 127), thr: 60, btn: t >= 46 ? SL : 0 }) },
+  hook: { say: 'lean, hold, then hook down', v: 26, ticks: 170, f: (t) => ({ steer: t < 118 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 98 ? 60 : -20, btn: (t >= 46 && t < 118 ? SL : 0) | (t >= 98 && t < 105 ? HOOK : 0) }) },
+  throw: { say: 'crouch, wind up, throw while rising', v: 26, ticks: 130, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -100) : t < 95 ? ramp(t, 50, 5, -100, 127) : 0, thr: t < 48 ? 100 : t < 68 ? -25 : 80, btn: (t >= 53 && t < 95 ? SL : 0) | (t >= 57 && t < 64 ? HOOK : 0) }) },
   corner: { say: 'slide for a second, then carve', v: 29, ticks: 230, slick: 0.4, f: (t) => ({ steer: t < 40 ? 0 : t < 105 ? Math.min(78, (t - 40) * 12) : 105, thr: 40, btn: t > 41 && t < 105 ? SL : 0 }) },
 }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
 
@@ -58,25 +59,39 @@ function mark(t, s, z) {
   if (t.n === TRAIL) { t.pos.copyWithin(0, 6); t.n--; } const w = 0.05 + 0.35 * Math.abs(Math.sin(s.slide || 0)), c = Math.cos(s.h), n = Math.sin(s.h), i = t.n++ * 6;
   for (const [k, d] of [[0, w], [3, -w]]) { const x = s.x - n * d; t.pos[i + k] = x; t.pos[i + k + 1] = gy(x) + 0.025; t.pos[i + k + 2] = s.z + z + c * d; } t.g.setDrawRange(0, Math.max(0, t.n - 1) * 6); t.g.attributes.position.needsUpdate = true;
 }
-const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); thumb.size(w, h, h * 0.7, 1); };
+const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); for (const q of [trial, plain]) q.size(w, h, h * 0.7, 1); };
 
 // @sec: input
-const thumb = createThumb(), keys = new Set(); let touched = false;
-canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); thumb.down(e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
-canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) thumb.move(e.pointerId, q.clientX, q.clientY, performance.now()); });
-for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => thumb.up(e.pointerId, performance.now()));
-addEventListener('keydown', (e) => { if (e.target === document.body) { keys.add(e.key); if (/^Arrow| $/.test(e.key)) e.preventDefault(); } }); addEventListener('keyup', (e) => keys.delete(e.key)); addEventListener('blur', () => { keys.clear(); thumb.cancel(); });
-let ks = 0; const read = (t) => {
+const plain = createThumb(), trial = createThumb({ hook: true, rise: true }), keys = new Set(); let touched = false;
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch(0, e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
+canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) touch(1, e.pointerId, q.clientX, q.clientY, performance.now()); });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => touch(2, e.pointerId, 0, 0, performance.now()));
+addEventListener('keydown', (e) => { if (e.target === document.body) { keys.add(e.key); if (/^Arrow| $/.test(e.key)) e.preventDefault(); } }); addEventListener('keyup', (e) => keys.delete(e.key)); addEventListener('blur', () => { keys.clear(); for (const h of [trial, plain]) h.cancel(); });
+let ks = 0; const read = (t, thumb) => {
   if (!keys.size && Math.abs(ks) < 0.02) return thumb.read(t);
-  ks += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) - ks) * 0.12; return { steer: Math.round(ks * 100), thr: keys.has('ArrowUp') ? 100 : keys.has('ArrowDown') ? -40 : 0, btn: keys.has(' ') ? 1 : 0 };
+  if (thumb === trial) ks += ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) - ks) * 0.12; const across = mode === 'slides' && Math.abs(ks) > 0.6; if (across) return { steer: Math.round(ks * 127), thr: keys.has('ArrowUp') ? 100 : 40, btn: SL | (keys.has('ArrowDown') && thumb === trial ? HOOK : 0) }; return { steer: Math.round(ks * 100), thr: keys.has('ArrowUp') ? 100 : keys.has('ArrowDown') ? -40 : 0, btn: keys.has(' ') ? 1 : 0 };
 };
+/** One touch to both readers: the trial one for the new skater, the game's as it is for today's. */
+function touch(kind, id, x, y, t) { for (const h of [trial, plain]) { if (kind === 0) h.down(id, x, y, t); else if (kind === 1) h.move(id, x, y, t); else h.up(id, t); } if (kind !== 1 || e10(id)) { pts.push([Math.round(t), kind, Math.round(x * 10) / 10, Math.round(y * 10) / 10]); if (pts.length > 6000) pts.splice(0, 1000); } }
+/* the last half minute of the thumb and of what it did, kept on the page until "Send my thumb" is pressed */
+const pts = [], ticks = [], downs = new Set(), KEEP = 1800; canvas.addEventListener('pointerdown', (e) => downs.add(e.pointerId), true); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => downs.delete(e.pointerId), true); const e10 = (id) => downs.has(id);
+function log(i, s) { ticks.push([Math.round(performance.now()), i.steer, i.thr, i.btn, Math.round((s.slide || 0) * 57.3), Math.round((s.speed ?? s.v) * 10) / 10, s.turned || 0]); if (ticks.length > KEEP) ticks.shift(); }
+const store = () => globalThis.claude?.use?.('db') ?? Promise.resolve(null);
+$('send').addEventListener('click', async () => {
+  const b = $('send'), from = ticks.length ? ticks[0][0] : 0, p = pts.filter((q) => q[0] >= from); if (!p.length) { b.textContent = 'Ride first'; setTimeout(() => { b.textContent = 'Send my thumb'; }, 1800); return; }
+  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 2, mode, who, slick, grade, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
+  try { const db = await Promise.race([store(), new Promise((r) => setTimeout(r, 10000, null))]); if (!db) throw new Error('no storage'); await db.doc(`rides/r${Date.now()}`).set(ride); b.textContent = 'Sent'; } catch (e) { console.warn(e); b.textContent = 'Not sent'; }
+  setTimeout(() => { b.disabled = false; b.textContent = 'Send my thumb'; }, 2500);
+});
 const press = (group, on) => { for (const b of group) b.setAttribute('aria-pressed', on(b)); };
 $('who').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; who = v; press($('who').children, (b) => b.dataset.v === v); start(v === 'old' ? old.s.x : now.s.x); });
 $('mode').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) setMode(v); });
-function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('demo').hidden = v !== 'slides'; $('helps').hidden = v === 'slides'; $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'slides' ? 24 : 17); start(0); cam.fresh = true; }
+function setMode(v) { mode = v; demo = null; ({ course, now, old } = TESTS[v]); press($('mode').children, (b) => b.dataset.v === v); $('wheels').hidden = $('hill').hidden = $('demo').hidden = v !== 'slides'; $('helps').hidden = v === 'slides'; $('hint').innerHTML = TESTS[v].hint; $('hint').style.opacity = 1; touched = false; $('said').style.opacity = 0; lay(); setSpeed(v === 'slides' ? 24 : 17); start(0); cam.fresh = true; }
 $('demo').addEventListener('click', (e) => { const d = DEMOS[e.target.dataset.v]; if (!d) return; demo = d; demoT = 0; setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
 const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'ordinary' : 'slidey'; };
 const setSpeed = (m) => { speed = m / MPH; $('speed').value = m; $('speedv').textContent = `${m} mph`; };
+const setGrade = (g) => { grade = g; const S = TESTS.slides; S.course = createCourse({ bumps: [], halfW: 24, grade }); S.old = createBody(S.course.world); S.now = createSlider(S.course, { slick }); S.old.s.slick = slick; $('grade').value = Math.round(g * 100); $('gradev').textContent = `${Math.round(g * 100)}%`; if (mode === 'slides') { ({ course, now, old } = S); lay(); start(0); cam.fresh = true; } };
+$('grade').addEventListener('input', (e) => { demo = null; setGrade(e.target.value / 100); });
 $('slick').addEventListener('input', (e) => setSlick(e.target.value / 100));
 $('side').addEventListener('click', () => { side = !side; press([$('side')], () => side); }); $('slow').addEventListener('click', () => { slow = !slow; press([$('slow')], () => slow); });
 $('help').addEventListener('input', (e) => { TESTS.bumps.now.opt.help = e.target.value / 100; $('helpv').textContent = `${e.target.value}%`; });
@@ -86,8 +101,8 @@ $('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
 let saidT = 0; const says = (m) => { if (who === 'old') return; $('said').firstChild.textContent = m.name || 'Fell'; $('said').lastChild.textContent = m.name ? `Tried: ${m.tried}. Got: ${m.got}` : 'The weight went past saving'; $('said').style.opacity = 1; saidT = 150; };
 function tick(t) {
   if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 70) { demo = null; start(now.s.x); } return; } // stay on the end of it for a moment
-  const lead = who === 'old' ? old.s : now.s; thumb.feel(lead.air > 0 || lead.air === true); let i = read(t); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); }
-  now.step(i, says); old.step(mode === 'slides' ? i : { ...i, btn: i.btn & ~SL }, {}, () => {}); // no slides over the bumps
+  const lead = who === 'old' ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = demo.f(demoT++); i.steer = Math.round(i.steer); i.thr = Math.round(i.thr); j = { ...i, btn: i.btn & ~HOOK }; } else log(i, lead);
+  now.step(i, says); old.step(mode === 'slides' ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
   if (!demo) { if (mode === 'bumps') m.v += (speed - m.v) * 0.004; else if (!m.on) { const g = (speed - m.speed) * 0.006; m.vx += Math.cos(m.h) * g; m.vz += Math.sin(m.h) * g; } if (o.state === 0) { o.vx += Math.cos(o.h) * k; o.vz += Math.sin(o.h) * k; } if (o.state === 5) old.place(o.x, o.z, 0, 4); if (mode === 'slides' && !m.on && m.speed < 1) now.place(m.x, m.z, 0, 4); }
   if (!demo && Math.hypot(o.x - m.x, o.z - m.z) > (mode === 'slides' ? 30 : 12)) { if (who === 'old') { if (mode === 'slides') now.place(o.x, o.z, o.h, o.speed); else now.place(o.x, 0, speed); } else { old.place(m.x, m.z, m.h, Math.max(3, vel(now))); o.slick = slick; } }
@@ -103,7 +118,7 @@ function draw(dt) {
   if (cam.fresh) { cam.h = s.h; } const far = mode === 'slides' ? (demo ? 1.7 : 1.45) + gap * (demo ? 0.13 : 0.03) * (innerWidth < innerHeight ? 2.6 : 1) : 1, tall = innerWidth < innerHeight; cam.h += Math.atan2(Math.sin((demo ? 0 : s.h) - cam.h), Math.cos((demo ? 0 : s.h) - cam.h)) * (1 - Math.exp(-dt * 2.6));
   const c = Math.cos(cam.h), n = Math.sin(cam.h), D = (side ? (tall ? 7.6 : 5.6) : 4.6) * far, ox = side ? -n * D : -c * D, oz = side ? c * D : -n * D, want = [s.x + ox, gy(s.x + ox) + (side ? (who === 'both' ? 2.4 : 1.1) : 2.1) * far, s.z + oz], f = cam.fresh ? 1 : 1 - Math.exp(-dt * 7); cam.fresh = false;
   cam.y += (want[1] - cam.y) * (Math.abs(want[1] - cam.y) > 5 ? 1 : f); camera.position.set(want[0], cam.y, want[2]); const drop = tall ? 0.5 : 0; if (side) camera.lookAt(s.x, cam.y - (who === 'both' ? 1.6 : 0.4) - drop, s.z); else camera.lookAt(s.x + c * 3, gy(s.x + c * 3) + 0.7 - drop, s.z + n * 3); renderer.render(scene, camera);
-  const v = thumb.view, b = $('ball'); b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`;
+  const v = trial.view, b = $('ball'); b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`;
 }
 let last = performance.now(), acc = 0, n = 0;
 function frame(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; acc += dt * (slow ? 0.25 : 1); while (acc >= 1 / 60) { acc -= 1 / 60; tick(performance.now()); } draw(dt * (slow ? 0.25 : 1)); if (n++ % 6 === 0) { const s = now.s; $('body').innerHTML = who === 'old' ? `${Math.round(old.s.speed * MPH)} mph` : mode === 'slides' ? `${Math.round(s.speed * MPH)} mph, today ${Math.round(old.s.speed * MPH)}<br>${Math.round(Math.abs(s.slide) * 57.3)}° across, today ${Math.round(Math.abs(old.s.slide) * 57.3)}°` : `${Math.round(s.v * MPH)} mph<br>legs push ${s.legF.toFixed(1)} g<br>front foot ${Math.round(s.front * 100)}%`; } requestAnimationFrame(frame); }
