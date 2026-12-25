@@ -83,13 +83,17 @@ test('no board skips back against a held lean, whatever the trucks, and a held c
   }
 });
 
-test('with travel the deck is the range: three heights in five lie well apart, from wherever the thumb lands, and nothing steps', () => {
-  const thumb = (travel) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); return th; };
-  for (const y0 of [600, 640, 700, 760, 825]) for (const travel of [0.6, 1, 1.6]) {
-    const th = thumb(travel), at = []; th.down(1, 195, y0, 0); let was = 0; for (let px = 0; px <= 340; px++) { th.move(1, 195, y0 - px, px * 30); const v = th.read(px * 30).thr; assert.ok(v >= was && v - was <= 8 / travel, `from ${y0}, ${px} px: ${was} to ${v}`); was = v; at.push(v); }
-    const px = (v) => at.findIndex((q) => q >= v), full = px(100); assert.ok(full > 110 * travel && full < 210 * travel, `${y0} ${travel}: tuck at ${full}`); assert.ok(px(76) - px(25) > full * 0.45, `${y0} ${travel}: the middle has ${px(76) - px(25)} of ${full}`);
-    let t = 9000, low = 1e3; for (let y = y0 - 340; y <= 840; y++) { t += 30; th.move(1, 195, y, t); low = Math.min(low, th.read(t).thr); } assert.ok(low < -25, `${y0}: cannot stand up again, ${low}`);
+test('with travel the white line is the top: a full tuck is there wherever the thumb landed, standing tall is at the foot, and how far the deck moves itself is a setting', () => {
+  const thumb = (top, free) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = 1; th.free = free; th.size(390, 844, top, 1); return th; };
+  for (const top of [500, 591, 660]) for (const free of [0, 0.4, 1]) for (const y0 of [top + 5, 700, 770, 838]) {
+    const th = thumb(top, free), say = `line ${top} free ${free} from ${y0}`; let t = 0, was = null, tuck = null, half = null, low = 1e3; th.down(1, 195, y0, 0);
+    const go = (y) => { t += 30; th.move(1, 195, y, t); return th.read(t).thr; };
+    for (let y = Math.min(y0, 834); y <= 834; y++) low = Math.min(low, go(y)); for (let y = 834; y > top - 60; y--) { const v = go(y); assert.ok(was === null || was < -40 || (v >= was && v - was <= 12), `${say}: ${was} to ${v} at ${y}`); if (half === null && v >= 38) half = y; if (tuck === null && v >= 101) tuck = y; was = v; }
+    assert.ok(low < -25, `${say}: cannot stand tall, ${low}`); assert.ok(tuck !== null && tuck >= top && tuck < top + 16, `${say}: full tuck at ${tuck}`); assert.ok(half - tuck > (free === 1 && y0 < 700 ? 20 : (834 - top) * 0.25), `${say}: half way at ${half}, tuck at ${tuck}`);
   }
+  const at = (free, x0, y0) => { const th = thumb(591, free); th.down(1, x0, y0, 0); for (let i = 1; i <= 60; i++) th.move(1, x0 + (215 - x0) * i / 60, y0 + (690 - y0) * i / 60, i * 30); const { steer, thr } = th.read(1900); return [steer, thr]; };
+  assert.deepEqual(at(0, 120, 640), at(0, 300, 800)); assert.notDeepEqual(at(1, 120, 640), at(1, 300, 800)); // fixed: a place on the glass is a pose
+  { const th = thumb(591, 1); th.down(1, 90, 700, 0); assert.equal(th.read(20).steer, 0); } { const th = thumb(591, 0); th.down(1, 90, 700, 0); assert.ok(th.read(20).steer < -90); }
 });
 test('with travel, slow is fine and quick is the same swipe as before; a crouch into a stand-up slide never spins', () => {
   const run = (path, travel, up = 0) => { const th = createThumb({ hook: true, rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })), o = { half: 0, slid: 0, steer: 0 }; th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); b.place(0, 0, 0, 12); let k = 0, done = false; th.down(1, path[0][1], path[0][2], 0);
