@@ -11,6 +11,7 @@ import { VIEW_EX } from './scale.js';
 /// near: detailed models out to so many metres, at most `most` of them. reach: how far a tree of 12 m is seen; others in proportion. work: ms a frame for setting trees down, or an eighth of a slow frame.
 const QUALITY = { low: { near: 85, most: 130, reach: 1000, work: 2 }, med: { near: 130, most: 320, reach: 1700, work: 3 }, high: { near: 170, most: 600, reach: 2400, work: 4 } };
 const CELL = 400, FADE = 14, SOFT = 400; // m: a square; the width of the change between the models; from here on the plain model has fewer corners
+const GROW = .9;                         // s a tree takes to grow once it is set down
 const TALLEST = 2.3, LEAST = 0.3;        // a tree's reach, as a share of `reach`
 const HIGH = [950, 1450];                // m of camera height over which the trees sink away, before the street detail is switched off (REACH in city/oneworld.js)
 
@@ -59,7 +60,7 @@ function builder() {
   return {
     /// A lump of leaves: a rough ball. Darker below, where the light does not reach.
     ball(THREE, x, y, z, rx, ry, detail = 1, rough = .16, seed = 1) {
-      const g = new THREE.IcosahedronGeometry(1, detail).toNonIndexed(), p = g.attributes.position.array, v = [];
+      const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position.array, v = [];
       for (let i = 0; i < p.length; i += 3) { const k = 1 + rough * (2 * hash(Math.round(p[i] * 99) * 7 + seed, Math.round(p[i + 1] * 99) * 131 + Math.round(p[i + 2] * 99)) - 1); v.push([p[i] * k, p[i + 1] * k, p[i + 2] * k]); }
       for (let i = 0; i < v.length; i += 3) {
         const [a, b, c] = [v[i], v[i + 1], v[i + 2]], n = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3), at = (q) => [x + q[0] * rx, y, z + q[2] * rx], up = (q) => [0, 0, q[1] * ry], dim = (q) => .78 + .3 * q[1] + .12 * hash(i, seed); // the face's own direction, so it reads as a facet
@@ -125,11 +126,11 @@ const HEAD = `
 attribute vec4 aTree;   // where it stands (drawn space), and its height (m)
 attribute vec4 aMore;   // crown radius (m), kind, a number of its own, when it was set down (s)
 uniform vec4 uShape[9]; uniform vec3 uLeaf[9]; uniform vec3 uBark[9]; uniform float uFoot[9];
-uniform float uReach, uNear, uGrow, uNow; uniform vec2 uWind;
+uniform float uReach, uNear, uGrow, uNow, uWave; uniform vec2 uWind;
 varying vec3 vTint; varying float vShow; varying vec4 vLeaf; // vLeaf: where on the tree, and how much of the leaf pattern shows
 float thick() { return .07 + .011 * aTree.w; }
 /* 0 to 1: how much of the tree has grown at this distance */
-float grown(float d) { float far = uReach * clamp(aTree.w / 12., ${LEAST}, ${TALLEST}); return (1. - smoothstep(.62 * far, far, d)) * uGrow * smoothstep(0., .9, uNow - aMore.w); }
+float grown(float d) { float far = uReach * clamp(aTree.w / 12., ${LEAST}, ${TALLEST}); return (1. - smoothstep(.62 * far, far, d)) * uGrow * smoothstep(0., ${GROW}, uNow - aMore.w); }
 vec2 turn(vec2 p) { float a = aMore.z * 6.2831853, c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 void tint(int k, float bark, float shade) { float v = fract(aMore.z * 7.13); vec3 leaf = uLeaf[k] * (.78 + .44 * v) * mix(vec3(1.12, 1., .8), vec3(.9, 1., 1.1), fract(aMore.z * 31.7)); vTint = mix(leaf, uBark[k], bark) * shade; }
 `;
@@ -139,7 +140,7 @@ const NEAR = { // the detailed model
     float lift = kind == ${COLUMN} ? H : min(1.92 * sqrt(R * H), 1.3 * H); vec3 objectNormal = normalize(aShade.y > .5 ? normal : normal / vec3(R, lift * .4, R)); objectNormal.xz = turn(objectNormal.xz); tint(kind, aShade.y, aShade.x);`,
   place: `float far = distance(cameraPosition, aTree.xyz), g = grown(far); vShow = 1. - smoothstep(uNear - ${FADE}., uNear, far);
     vec3 transformed = vec3(turn(position.xz * R + aLimb.xy * thick()), position.y * H + aLimb.z * lift).xzy;
-    float bend = max(0., position.y - .2) * H; transformed.xz += uWind * .009 * bend * (.6 + .4 * sin(uNow * 2.1 + aTree.x + aTree.z) + .15 * sin(uNow * 5.3 + position.x * 5. + aTree.x));
+    float bend = max(0., position.y - .2) * H; transformed.xz += uWind * .009 * bend * (.6 + .4 * sin(uWave * 2.1 + aTree.x + aTree.z) + .15 * sin(uWave * 5.3 + position.x * 5. + aTree.x));
     vLeaf = vec4(transformed, (1. - aShade.y) * (1. - smoothstep(25., 70., far)));
     transformed = transformed * g + aTree.xyz; if (vShow <= 0. || g <= 0.) transformed = vec3(0., -9e3, 0.);`,
 };
@@ -169,12 +170,12 @@ function material(THREE, uniforms, { head, normal, place }, dither) {
 }
 
 // @sec: factory
-export function createTrees({ THREE, parent, world, quality = 'med', now = () => performance.now() / 1000 % 10000 }) {
+export function createTrees({ THREE, parent, world, quality = 'med', now = () => performance.now() / 1000 /* never starts over: a tree remembers when it was set down */ }) {
   let Q = QUALITY[quality] || QUALITY.med, planted = null;
   const group = new THREE.Group(); group.name = 'dress-trees'; group.userData.stats = () => api.stats(); parent.add(group); // the city playground finds it by name (play/pair.js)
   const U = {
     uShape: { value: LOOK.map(({ shape: s }) => new THREE.Vector4(s[1], s[2], s[3], s[4])) }, uFoot: { value: LOOK.map((k) => k.shape[0]) }, uLeaf: { value: LOOK.map((k) => new THREE.Vector3(...k.leaf)) }, uBark: { value: LOOK.map((k) => new THREE.Vector3(...k.bark)) },
-    uReach: { value: Q.reach }, uNear: { value: 0 }, uGrow: { value: 1 }, uNow: { value: 0 }, uWind: { value: new THREE.Vector2() },
+    uReach: { value: Q.reach }, uNear: { value: 0 }, uGrow: { value: 1 }, uNow: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
   };
   const nearMat = material(THREE, U, NEAR, true), plainMat = material(THREE, U, PLAIN, false), fine = plainModel(THREE, 6, true), rough = plainModel(THREE, 5, false);
   const close = KINDS.map((name, k) => {
@@ -208,7 +209,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', now = () =>
     c.upto[++c.done] = c.n;
   }
 
-  const last = { x: 1e9, y: 0, z: 0 }, wish = []; let stale = true, clock = 0;
+  const last = { x: 1e9, y: 0, z: 0 }, wish = []; let stale = true, clock = 0, grownAt = 0;
   function closeUp(e) { // which trees get the detailed model
     const found = [], R = Q.near + 10;
     if (e.y < 1e8) for (const c of cells.values()) if (c.n && away(c, e) < R) for (let k = 0, A = c.tree.array; k < c.n; k++) { const d = Math.hypot(A[k * 4] - e.x, A[k * 4 + 1] - e.y, A[k * 4 + 2] - e.z); if (d < R) found.push([d, c, k]); }
@@ -220,10 +221,10 @@ export function createTrees({ THREE, parent, world, quality = 'med', now = () =>
   let edge = 0;
   const api = {
     group,
-    /// eye: the camera in drawn space. high: its height over the ground, m. Returns true while there is something left to do.
+    /// eye: the camera in drawn space. high: its height over the ground, m. Returns true while there is something left to do or still growing.
     update(eye, high = 0) {
       const t = now(), dt = clamp(t - clock, 0, .1); clock = t; if (planted !== world.trees) { open(world.trees); stale = true; } if (!planted) return false;
-      U.uNow.value = t; U.uGrow.value = 1 - smooth(HIGH[0], HIGH[1], high); wish.length = 0;
+      U.uNow.value = t; U.uWave.value = t % 1000; U.uGrow.value = 1 - smooth(HIGH[0], HIGH[1], high); wish.length = 0;
       for (const c of cells.values()) {
         const flat = away(c, eye), d = Math.hypot(flat, high * .8), full = d < Q.near + CELL / 2 ? c.ids.length : wanted(c, d), ahead = d < Q.near + CELL / 2 ? c.ids.length : wanted(c, Math.max(0, d - 60)); // 60 m ahead of time
         if (!ahead) { if (c.mesh) { if (d > Q.reach * TALLEST * 1.25) drop(c); else c.mesh.visible = false; } continue; }
@@ -235,7 +236,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', now = () =>
       for (const [, c, upto] of wish) {
         if (!c.mesh) start(c); const n0 = c.n; do { for (let k = 0; k < 8 && c.done < upto; k++) plant(c, t); } while (c.done < upto && performance.now() < stop);
         if (c.n > n0) { // the new ones start growing now
-          c.tree.needsUpdate = c.more.needsUpdate = true; c.sent = c.n; stale = true;
+          c.tree.needsUpdate = c.more.needsUpdate = true; c.sent = c.n; stale = true; grownAt = t + GROW + .1;
           const y = (c.lo + c.hi) / 2 * VIEW_EX, s = c.fine.boundingSphere; s.center.y = y; s.radius = Math.hypot(CELL * .72 + 9, (c.hi - c.lo) / 2 * VIEW_EX); c.rough.boundingSphere.copy(s);
         }
         if (performance.now() >= stop) break;
@@ -243,7 +244,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', now = () =>
       const moved = Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z); let want = edge;
       if (moved > 5 || stale) { want = edge = closeUp(eye); last.x = eye.x; last.y = eye.y; last.z = eye.z; stale = false; }
       const v = U.uNear; v.value = want < v.value ? want : Math.min(want, v.value + dt * 40); // outward slowly, so nothing jumps
-      return wish.length > 0 || v.value < want;
+      return wish.length > 0 || v.value < want || t < grownAt;
     },
     wind(w) { U.uWind.value.set(w.wx, w.wz); },
     setQuality(name) { Q = QUALITY[name] || Q; U.uReach.value = Q.reach; stale = true; },
