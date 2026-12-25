@@ -13,6 +13,45 @@
    "decision": "Stays on the live site until George picks a technique.",
    "file": "docs/journal/fog/classic.md"
   },
+  "column-even": {
+   "name": "Improved, fewer layers",
+   "where": "Playground",
+   "date": "2026-12-25",
+   "status": "open",
+   "how": "The improved beta clouds with two changes against visible layers. Seen from above, the depth at which the steps through the cloud start changes from frame to frame, so the steps average out. Seen from below, the thick and thin patches lie at one height and fade toward the horizon.",
+   "good": "No thin slices on the tops, no long dark bands above the horizon, and still smooth motion and an overcast with a shape.",
+   "bad": "Far away the underside is plainer. Where the patches are is still made up.",
+   "score": "As fast as the improved beta clouds (software renderer, 842 against 852 ms a picture from above, 798 against 800 from the street). On George's iPhone those run at 56 to 60 frames a second.",
+   "looks": "Not judged yet.",
+   "decision": "Open.",
+   "file": "docs/journal/fog/column-even.md"
+  },
+  "column-glide": {
+   "name": "Weather haze and smooth motion",
+   "where": "Playground",
+   "date": "2026-12-25",
+   "status": "open",
+   "how": "The earlier beta clouds with the haze from the weather, and the clouds move on every frame. Each frame draws one pixel in 9 (phone) or 4 (computer) and carries the rest along.",
+   "good": "The clouds glide, wires and edges stay clean, and the tops stay as smooth as in the earlier clouds.",
+   "bad": "From below an overcast is flat and gray. Where the cloud is thin it has holes, and an overcast afternoon is brown.",
+   "score": "Per frame about as much work as the improved beta clouds.",
+   "looks": "Not judged yet.",
+   "decision": "Open.",
+   "file": "docs/journal/fog/column-glide.md"
+  },
+  "column-haze": {
+   "name": "Earlier beta clouds, weather haze",
+   "where": "Playground",
+   "date": "2026-12-25",
+   "status": "open",
+   "how": "The clouds beta had until 2026-12-24, with one change. Near the street the haze is as thick as the humidity and the rain make it, and the clouds stay overhead, instead of the same gray haze in any weather.",
+   "good": "Smooth tops without slices, no bands from below, and the haze George likes.",
+   "bad": "While you move, wires against the sky break up and trees and roofs get a bright rim. The clouds stand still and then jump. From below an overcast is flat and gray. Where the cloud is thin it has holes, and an overcast afternoon is brown.",
+   "score": "Not measured by itself. The clouds cost what the earlier beta clouds cost; from the street they are drawn, where the gray haze hid them.",
+   "looks": "Not judged yet as an entry of its own.",
+   "decision": "Open. George chooses between this, the same with smooth motion, and what beta has.",
+   "file": "docs/journal/fog/column-haze.md"
+  },
   "column-next": {
    "name": "Beta clouds, improved",
    "where": "On beta since 2026-12-24",
@@ -27,7 +66,7 @@
    "file": "docs/journal/fog/column-next.md"
   },
   "column": {
-   "name": "Beta clouds",
+   "name": "Earlier beta clouds, gray haze",
    "where": "On beta until 2026-12-24",
    "date": "2026-12-23",
    "status": "keep",

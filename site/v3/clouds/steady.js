@@ -56,7 +56,7 @@ export function temporal({ THREE, quad, ortho, U, params }, { steps = null, star
   const mrt = (w, h) => { const r = new THREE.WebGLMultipleRenderTargets(w, h, 2, o); r.texture[1].minFilter = r.texture[1].magFilter = THREE.NearestFilter; r.texture[1].type = THREE.UnsignedByteType; return r; };
   const R = { uNew: { value: null }, uNewD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam, uMove: { value: new THREE.Vector3() }, uNearR: U.uNear, uFarR: U.uFar, uW: { value: 1 }, uHas: { value: 0 }, uCam_: { value: 1 }, uNewN: { value: new THREE.Vector2() }, uFullN: { value: new THREE.Vector2() }, uSpot: { value: new THREE.Vector2() }, uAt: { value: new THREE.Vector2() }, uExact: { value: 0 } };
   const resolve = quad(RESOLVE, R), VP = new THREE.Matrix4();
-  let small = null, hist = null, cur = 0, n = 0, frame = 0, stood = 0, held = 0, size = '', at = null, key = '';
+  let small = null, hist = null, cur = 0, n = 0, frame = 0, count = 0, stood = 0, held = 0, size = '', at = null, key = '';
   const drop = () => { if (small) small.dispose(); if (hist) hist.forEach((h) => h.dispose()); small = hist = null; size = ''; };
   return {
     dispose: drop,
@@ -69,10 +69,11 @@ export function temporal({ THREE, quad, ortho, U, params }, { steps = null, star
       if (done) return out();
       frame = (frame + 1) % (start ? 64 : 4 * k * k); const spot = frame * STRIDE[k] % (k * k); // another spot in the coarse pixel on every frame: anywhere, or one after the other the places of the picture's own pixels
       const jx = (start ? (frame * .7548776662) % 1 - .5 : (spot % k + .5) / k - .5) / sw, jy = (start ? (frame * .5698402910) % 1 - .5 : (Math.floor(spot / k) + .5) / k - .5) / sh;
-      U.uAA.value.set(jx + ex, jy + ey); f.trace(small, P.steps > 0 ? P.steps : (steps ? steps[f.tier] : f.steps), start ? (frame * .61803399) % 1 : !same ? 0 : [0, .5, .25, .75][Math.floor(stood / (k * k)) % 4]); U.uAA.value.set(0, 0); // standing still the samples start elsewhere each time around, which is averaged, so the steps leave no lines; within one round, and while things move, they all start alike, or neighboring pixels would differ
+      U.uDown.value = !same && P.starts ? 1 : 0; // other starts only for rays that come down onto the clouds
+      U.uAA.value.set(jx + ex, jy + ey); f.trace(small, P.steps > 0 ? P.steps : (steps ? steps[f.tier] : f.steps), start ? (frame * .61803399) % 1 : !same ? (P.starts ? .01 + .98 * (count++ * .6180339887 % 1) : 0) : [0, .5, .25, .75][Math.floor(stood / (k * k)) % 4]); U.uAA.value.set(0, 0); U.uDown.value = 0; // standing still the samples start elsewhere each time around, which is averaged, so the steps leave no lines; within one round, and while things move, they all start alike, or neighboring pixels would differ
       const m = f.moveNow, mv = at ? [m[0] - at[0], m[1] - at[1]] : [0, 0], far = Math.hypot(mv[0], mv[1]) > 400; at = m; if (far) n = 0; // the clouds jumped (another hour): start again
       R.uNew.value = small.texture[0]; R.uNewD.value = small.texture[1]; R.uHist.value = hist[cur].texture[0]; R.uHistD.value = hist[cur].texture[1]; R.uDepthR.value = f.depth; R.uPrevVP.value.copy(VP); R.uMove.value.set(mv[0], 0, mv[1]);
-      R.uHas.value = n > 0 ? 1 : 0; R.uW.value = start ? Math.max(1 / (n + 1), 1 / full) : same ? 1 / (Math.floor(stood / (k * k)) + 1) : .75; R.uExact.value = start ? 0 : same ? 2 : 1; if (!start) { R.uSpot.value.set(jx, jy); R.uAt.value.set(ex, ey); } R.uCam_.value = same ? 6 : 1.6; R.uNewN.value.set(sw, sh); R.uFullN.value.set(w, h);
+      R.uHas.value = n > 0 ? 1 : 0; R.uW.value = start ? Math.max(1 / (n + 1), 1 / full) : same ? 1 / (Math.floor(stood / (k * k)) + (P.starts ? 4 : 1)) : P.starts || .75; R.uExact.value = start ? 0 : same ? 2 : 1; if (!start) { R.uSpot.value.set(jx, jy); R.uAt.value.set(ex, ey); } R.uCam_.value = same ? 6 : 1.6; R.uNewN.value.set(sw, sh); R.uFullN.value.set(w, h);
       f.renderer.setRenderTarget(hist[cur ^ 1]); f.renderer.render(resolve, ortho); cur ^= 1; n++; stood++; VP.copy(f.vp);
       return out();
     },

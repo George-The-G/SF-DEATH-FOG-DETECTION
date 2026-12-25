@@ -73,6 +73,8 @@ export const DEFAULTS = {
   macro: 1,        // beta: the wide-area view (macro.js, guide 09): wide terrain, the satellite cloud bank out to 60 km, longer camera range; the voxel fog stays the truth inside the city grid. Live data only; the camera range and the wide data load only when the camera is pulled back
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
+  under: 0,        // 1 = the patches of `belly` lie at one height and fade toward the horizon, so they do not add up to bands
+  starts: 0,       // clouds/steady.js while things move: above 0, every frame's steps start at another depth where one looks down onto the clouds, and this is the share a new sample gets (0: all start alike, which shows the steps as slices)
   belly: 0,        // column march: thick and thin patches in a cloud seen from below, 1 = as designed (clouds/registry.js, "Beta clouds, improved")
   veil: 0,         // column march: high cloud as a thin veil of ice, drawn out along its wind, instead of a sheet with a grain
   air: 1,          // strength of the weather's haze near the street, 1 = as the weather says
@@ -120,7 +122,7 @@ const COMMON_U = `
   precision highp sampler3D;
   uniform sampler2D uDepth, uTex, uHt; uniform sampler3D uNoise;
   uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam;
-  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uSubOn; uniform vec2 uSub, uFull;
+  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uDown, uSubOn; uniform vec2 uSub, uFull;
   uniform vec4 uTiles; uniform vec2 uTexel, uGo, uGs;
   uniform vec3 uSun, uSunCol, uMoon, uAmb, uMoonCol, uOff;
   uniform float uSunI, uCity, uEX, uDbg, uFollow, uSoft, uDetail, uWarp, uDither;
@@ -480,7 +482,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     uDepth: { value: null }, uTex: { value: null }, uHt: { value: null },
     uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uCam: { value: V3() },
     uNear: { value: 8 }, uFar: { value: 90000 }, uTime: { value: 0 }, uDens: { value: 1 }, uH: { value: 300 * EX }, uYmax: { value: 900 }, uHtMax: { value: 1 },
-    uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
+    uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uDown: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
     uGo: { value: V2() }, uGs: { value: new THREE.Vector2(1, 1) }, uOff: { value: V3() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: V3() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uMoonCol: { value: V3() },
     uAA: { value: V2() }, uSubOn: { value: 0 }, uSub: { value: V2() }, uFull: { value: V2() },
@@ -845,7 +847,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; airNow(); paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';

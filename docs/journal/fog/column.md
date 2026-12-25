@@ -1,6 +1,6 @@
 ---
 id: column
-name: Beta clouds
+name: Earlier beta clouds, gray haze
 where: On beta until 2026-12-24
 date: 2026-12-23
 status: keep
@@ -12,7 +12,9 @@ looks: 2026-12-23: better from the top, all fidelity lost from the streets and l
 decision: 2026-12-24: replaced on beta by "Beta clouds, improved", which builds on it.
 ---
 
-# Beta clouds
+# Earlier beta clouds, gray haze
+
+Called "Beta clouds" in the playground until 2026-12-25.
 
 **Question.** Can the clouds look fluffy instead of noisy, above all where thin, and cost less?
 
@@ -33,5 +35,7 @@ decision: 2026-12-24: replaced on beta by "Beta clouds, improved", which builds 
 - Decision: no more beta cloud changes; compare techniques in a playground and pick together.
 - George, 2026-12-23 9:28 PM Pacific, in the playground: "The beta clouds look better than the film clouds. I think the sky haze I'm seeing at super low angles, maybe 10-50ft up from street surface has always been there and the cloud playground proved it for me".
 - Decision: this technique is the base to improve. Not a final pick.
+
+- George, 2026-12-24, 7:27 PM Pacific, comparing with "Beta clouds, improved": "I like how the beta clouds have less noticeable vertical stacked layering to produce the effect". See [fewer layers](column-even.md).
 
 **Links.** PR 154, 162 (both on beta), 165. `?beta=1&oldclouds=1` shows the classic march. Pictures: project files `clouds/fluffy-before-after.jpg`.

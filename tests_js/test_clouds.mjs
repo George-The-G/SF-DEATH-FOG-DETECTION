@@ -68,7 +68,7 @@ for (const [name, innerWidth, isTouch] of [['a computer', 1280, false], ['a phon
   await start('clouds', { q: q(''), isTouch, fog: fake([]), fogCtx: {}, cloud: DEFAULT.beta, controls: {}, heightAt: () => 0, renderer: { info: { render: { frame: 0 } } }, invalidate: none, setPlaying: none, setSpeed: none, fly: none });
   const byId = (id) => body.all().find((e) => e.id === id), button = (text) => body.all().find((e) => e.tag === 'button' && e.textContent === text), nameOf = (id) => cloudById(id).name;
   const names = () => body.all().filter((e) => e.className === 'playname').map((e) => e.textContent.trim());
-  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('column')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
+  assert.deepEqual(names(), [nameOf(DEFAULT.beta), nameOf('column-even')]); assert.equal(byId('playcut').style.display, isTouch ? 'none' : 'block');
   assert.equal(body.all().filter((e) => e.textContent === 'Set up for').length, isTouch ? 1 : 2); // a panel for each side where there is room
   for (const b of ['Side by side', 'Only A', 'Only B', 'Side by side', 'Only A']) button(b).onclick();
   const pick = body.all().find((e) => e.attrs['aria-label'] === 'Side A'); pick.value = 'classic'; await pick.onchange();

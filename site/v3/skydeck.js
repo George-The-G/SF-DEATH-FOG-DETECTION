@@ -249,6 +249,7 @@ const SUMC = `
   float topAt(vec4 d){ return uBaseM + (d.a - uBaseM) * smoothstep(0., .1, d.r); }
   float puff3(vec3 q, float w){ float l = log2(max(w / 13.7, 1e-3)); vec3 a = vec3(q.x * .8 - q.z * .6, q.y, q.x * .6 + q.z * .8) / 880.; return textureLod(uNoise, a, max(l, 0.)).a; } // domes of 220 to 55 m, near the camera
   float fluff(vec3 q, float t, float w){ float near = 1. - smoothstep(2500., 6000., t); return near > 0. ? (puff3(q, w) - .52 + .5 * (textureLod(uNoise, q.zxy / 410., max(log2(max(w / 6.4, 1e-3)), 0.)).g - .5)) * near * uDetail : 0.; } // t: how far away, w: blurred to so many metres
+  uniform float uUnder; // 1: the patches lie at one height and fade toward the horizon, 0: they reach up through the cloud, which far away adds up to long bands
   uniform float uBelly; // how much a cloud's underside is told apart: cells of thicker and thinner cloud, as one sees them from below (0: beta)
   float belly(vec3 q, float w){ // -.5 (thin, bright) to .5 (thick, dark): cells of 1.5 km to 200 m. Two turned scales that never line up, so no pattern repeats in sight
     float l = log2(max(w, 1.)); vec3 a = vec3(q.x * .28 - q.z * .96, q.y * .4, q.x * .96 + q.z * .28) / 5300., b = vec3(q.x * .9 + q.z * .44, q.y * .7, q.z * .9 - q.x * .44) / 1910.;
@@ -268,6 +269,8 @@ const SUMC = `
 `;
 const MARCH_SOFT = `
     float bel = rd.y > 0. && uBaseM > 30. ? uBelly * smoothstep(0., .05, rd.y) * (1. - smoothstep(uBaseM - 40., uBaseM + 20., ro.y / uEX)) : 0.; // only from below
+    float patches = 0.;
+    if (bel > 0. && uUnder > .5) { float tb = max((uBaseM * uEX - ro.y) / rd.y, 0.), w = tb * uPix * 1.5; vec3 b = ro + rd * tb; bel *= smoothstep(.03, .3, rd.y); patches = belly(vec3(b.x - uNoff.x, uBaseM, b.z - uNoff.y), w); }
     float hd = length(rd.xz), ts = t0, len = t1 - t0, s0 = len / N;
     if (low) { // first where the ray meets the top of the cloud: the light is decided there, so the short steps go there
       float ta = t0, tb = t0, ga = above(ro + rd * t0, t0), gb = 1.;
@@ -279,8 +282,9 @@ const MARCH_SOFT = `
           for (int k = 0; k < 4; k++) { float tm = mix(ta, tb, clamp(ga / max(ga - gb, 1e-3), .15, .85)); float gm = above(ro + rd * tm, tm); if (gm > 0.) { ta = tm; ga = gm; } else { tb = tm; gb = gm; } }
           ta = mix(ta, tb, clamp(ga / max(ga - gb, 1e-3), 0., 1.));
         }
+        if (uDown > .5) jit *= smoothstep(.02, .15, -rd.y);
         float lead = min(18. * uEX / (abs(rd.y) + .25 * hd), .5 * t1); ts = max(ta - lead, t0); len = max(t1 - ts, 1.); s0 = max(lead * .8, 1.5 * ta * uPix);
-      } else s0 = 16.; // the eye is in the cloud
+      } else { s0 = 16.; if (uDown > .5) jit = 0.; } // the eye is in the cloud or under it: the steps are long there, and another start changes the brightness of the whole sky
     }
     s0 = min(s0, len / N); float rest = len - s0 * N; // even short steps where the light is decided, then ever longer ones to the end of the ray
     float lvl = rd.y > 0. ? 1. - smoothstep(.02, .08, rd.y) : 1. - smoothstep(.004, .02, -rd.y), fA = mix(.6 * FARM, 3000., lvl), fB = mix(FARM, 17000., lvl); // a thin layer far away at the height of the eye is a hard bar across the sky: at that angle the haze takes it sooner
@@ -305,7 +309,7 @@ const MARCH_SOFT = `
         tau = mix(tau, dc * dt * uTauLen, wc); tot = mix(tot, tc, wc); tAb = mix(tAb, mix(min(tu, df * max(ztc - 25. - z, 0.)), tu, smoothstep(40., 160., ztc - z)), wc);
       }
       if (bel > 0. && tau > 1e-5) { // seen from below: less light comes through where a cell is thick. The fog itself only ever gets thinner by it, so it hides no more than was forecast
-        float c = exp(bel * 4.5 * belly(vec3(p.x - uNoff.x, z, p.z - uNoff.y), max(tm * uPix, .3 * foot))); tot *= c; tAb *= c; tau *= mix(1., min(c, 1.), .6);
+        float c = exp(bel * 4.5 * (uUnder > .5 ? patches : belly(vec3(p.x - uNoff.x, z, p.z - uNoff.y), max(tm * uPix, .3 * foot)))); tot *= c; tAb *= c; tau *= mix(1., min(c, 1.), .6);
       }
       tau *= uDens3;
       if (tau > 1e-5) {
@@ -410,7 +414,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   const unpackS = quad(UNPACK, UU), PUFF = soft ? { PUFFS: 1 } : undefined, deckS = quad(DECK, DU, PUFF), shadeS = quad(SHADE, SU, PUFF);
   /// uniforms the ray march adds (fog2.js merges them into its own)
   const U = { uDeckW: { value: null }, uDeckN: { value: null }, uHiT: { value: null }, uDeckRW: { value: V4() }, uDeckRN: { value: V4() }, uSig: { value: .06 }, uTau: { value: 22 }, uBaseM: DU.uBaseM, uTopM: DU.uTopM, uCityOn: { value: 1 },
-    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uVeil: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
+    uPix: { value: .001 }, uHiOn: { value: 0 }, uNoff: DU.uDrift, uHaze: { value: new THREE.Vector3(.5, .55, .6) }, uHazeLo: { value: new THREE.Vector3(.35, .4, .45) }, uGlowC: { value: .05 }, uDens3: { value: 1 }, uTcS: { value: 1 }, uTauLen: { value: 1 / EX }, uFind: { value: 40 }, uAirK: { value: 1 }, uAirC: { value: new THREE.Vector4() }, uBelly: { value: 0 }, uUnder: { value: 0 }, uVeil: { value: 0 }, uHiDir: { value: new THREE.Vector2(1, 0) }, uHiAt: { value: V2() }, uClose: { value: 0 }, uKey: SU.uS, uShift: { value: V2() }, uShiftW: { value: V2() }, uShiftHi: { value: V2() } };
   const SIG_BAKE = 22 / 300 / EX; // the extinction the city volumes are integrated with (CITY_B); uTcS brings it to the shown hour's
   if (soft) U.uNoff = { value: V2() }; // the small domes slide without waiting for a new deck
   let rt = null;
