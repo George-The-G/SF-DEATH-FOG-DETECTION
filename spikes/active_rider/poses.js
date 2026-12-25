@@ -7,7 +7,7 @@ export const touch = (...at) => ({ from: (at[0][0] * 1000) / 60, at: 'deck', pat
 /* get low, come up while sweeping out, hold it, ease off. Right is heelside for a goofy rider, left is toeside. A slide wants a quick swipe: across first, then back */
 const stood = (d, low = 0.92, up = -0.35) => touch([6, 0, 0], [22, 0, low], [44, 0, low], [51, 0.95 * d, low - 0.12], [62, 1.1 * d, up], [146, 1.1 * d, up], [164, 0, up], [176, 0, 0], [196, 0, 0]);
 const squat = (d, low, off = 150) => touch([6, 0, 0], [26, 0, low], [44, 0, low], [51, 1.05 * d, low], [off, 1.05 * d, low], [off + 18, 0, low], [off + 42, 0, 0], [off + 52, 0, 0]);
-const GRAB = 'The thumb only makes the slide.<br>There is no thumb move for the grab yet.', held = (g, d = 1, low = 0.8) => ({ v: 30, ticks: 240, slick: 0.4, note: GRAB, grab: (t) => (t > 62 && t < 150 ? g : 0), strokes: [squat(d, low, 154)] });
+const GRAB = 'The thumb shown only makes the slide.<br>In the game a second finger makes the grab: see the moves page.', held = (g, d = 1, low = 0.8) => ({ v: 30, ticks: 240, slick: 0.4, note: GRAB, grab: (t) => (t > 62 && t < 150 ? g : 0), strokes: [squat(d, low, 154)] });
 const slow = { v: 30, ticks: 230, slick: 0.4 };
 export const RIDES = {
   // lean out and hold: a check, down to a stop
