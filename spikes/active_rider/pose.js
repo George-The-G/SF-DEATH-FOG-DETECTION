@@ -16,11 +16,13 @@
    back has to fold. Style is only what counts as comfortable (STYLE), so it can never put a foot off the board or a body off balance.
    Drawing only: reads what slide.js shows, writes nothing back. Units: metres, radians. Frame as in render/rig.js: +x nose, +y up from the street, +z right of the nose. */
 import { J, BONE, DECK } from '../../site/v3/game/render/rig.js';
-import { tameArms, tameWaist } from '../../site/v3/game/render/human.js';
+import { tameArms, thigh, tameWaist } from '../../site/v3/game/render/human.js';
 
 export const STYLE = {
   stand: 0.94, ride: 0.87, down: 0.5, crouch: 0.41, // height of the hips above the street: standing in a slide, riding, as low as a crouch goes, and with a hand on the road
-  feet: 0.26, front: 45, back: 85, backToe: 52, // half the distance between the feet; how they stand, degrees from straight ahead, and the back one when the weight is over the toes
+  feet: 0.26, front: 45, back: 82, // half the distance between the feet; which way each points when standing, degrees from straight ahead
+  tuckBack: 40, toeBack: 50, // the back foot pivots: low in a straight line it is up on its toes and points this way, on a toeside it comes round this far, on a heelside it stays across the board
+  rail: 0.09, // m a knee may hang out past the line of the push before it is work to hold it there
   knee: 30, upright: 1, // degrees of bend that feel right, and how much the rider minds a back that is not upright
   arms: 24, wings: 84, elbow: 62, open: 18, // degrees the arms hang out when nothing is happening, and when all is; how bent the elbows are; how far the chest turns to the road
   swing: 34, reach: 0.6, pull: 46, throw: 58, // degrees the shoulders turn to start a slide or to stop one; how much the front arm points down the road; how far the back arm pulls back, and swings forward
@@ -38,11 +40,11 @@ export const STYLE = {
 const R = Math.PI / 180, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, hyp = Math.hypot;
 const ANKLE = 0.075, FOOT = DECK + ANKLE;
 /* the numbers the search may move: hips along, up, out over the toes; pelvis and chest turned (from the nose, toward the toes); back folded forward and to the tail; heels of the
-   front and back foot; and where the front hand is, then the back one, from its own shoulder: out, up along the back, forward of the chest. The elbow follows */
-const HX = 0, HU = 1, HT = 2, PY = 3, CY = 4, BF = 5, BS = 6, LF = 7, LB = 8, AF = 9, AB = 12, N = 15;
-const STEP = [2e-3, 2e-3, 2e-3, 5e-3, 5e-3, 5e-3, 5e-3, 2e-3, 2e-3, 4e-3, 4e-3, 4e-3, 4e-3, 4e-3, 4e-3];
+   front and back foot; and where the front hand is, then the back one, from its own shoulder: out, up along the back, forward of the chest, the elbow follows; which way each foot points; and how far each knee swings off the way its foot points, + toward the toes */
+const HX = 0, HU = 1, HT = 2, PY = 3, CY = 4, BF = 5, BS = 6, LF = 7, LB = 8, AF = 9, AB = 12, YF = 15, KF = 17, N = 19;
+const STEP = [2e-3, 2e-3, 2e-3, 5e-3, 5e-3, 5e-3, 5e-3, 2e-3, 2e-3, 4e-3, 4e-3, 4e-3, 4e-3, 4e-3, 4e-3, 5e-3, 5e-3, 5e-3, 5e-3];
 /* how quickly each follows, 1/s: hips and legs first, then the back, the arms last */
-const RATE = [15, 15, 15, 13, 15, 15, 13, 14, 14, 9, 9, 9, 8, 8, 8];
+const RATE = [15, 15, 15, 13, 15, 15, 13, 14, 14, 9, 9, 9, 8, 8, 8, 11, 11, 13, 13];
 const M = 96, ELBOW = [0.7, -0.35, -0.6], ARMS = BONE.upper + BONE.fore, TRUNK = 0.15; // most residuals; the way an elbow points, in the same frame as the hands; how thick a chest is
 /** Where a hand is for an arm raised by el from the side, brought forward by f, and bent by b (rad). */
 const handAt = (o, el, f, b) => { const ce = Math.cos(el), se = Math.sin(el), u = [se * Math.cos(f), -ce, se * Math.sin(f)], e = 0.35 * u[1] + u[2], w = [-e * u[0], 0.35 - e * u[1], 1 - e * u[2]], l = hyp(...w) || 1e-6, c = Math.cos(b), n = Math.sin(b) / l; for (let i = 0; i < 3; i++) o[i] = u[i] * (BONE.upper + BONE.fore * c) + w[i] * n * BONE.fore; return o; };
@@ -52,7 +54,7 @@ const MASS = { trunk: 0.5, head: 0.08, upper: 0.027, fore: 0.022, thigh: 0.1, sh
 /** createPose(style): body(mem, p, dt, slide) for a skater's `body` field (see rig.js). */
 export function createPose(style = {}) {
   const S = { ...STYLE, ...style }, x = new Float64Array(N), v = new Float64Array(N), goal = new Float64Array(N), res = new Float64Array(M), res1 = new Float64Array(M), Jm = new Float64Array(M * N), A = new Float64Array(N * N), b = new Float64Array(N), trial = new Float64Array(N);
-  const j = new Float64Array(51), com = [0, 0, 0], want = { hip: S.ride, tilt: 0, deep: 0, legs: 0, bow: 0, flat: 0, lean: 0, busy: 0, look: 0, toe: 0, turn: 0, slid: 0, open: 0, pop: 0, ready: 0, shove: 0, sure: 0, knee: 0.5, sit: 0, squat: 0, road: [0, 0], hand: 0, arm: [[0, 0, 0], [0, 0, 0]] }, facts = { far: [0, 0], go: [[0, 0, 0], [0, 0, 0]] }, feet = [S.front * R, S.back * R], keep = new Float64Array(N), roadV = [0, 0], grip = [[S.glove[0], S.glove[1]], [S.glove[2], S.glove[3]]], spot = new Float64Array(9), raw = new Float64Array(12), eased = new Float64Array(12); let count = 0, stuck = 0, fresh = true, was = false, load = 0, loadV = 0, shoveV = 0, tilt0 = 0, stance = 0;
+  const j = new Float64Array(51), com = [0, 0, 0], want = { hip: S.ride, tilt: 0, deep: 0, legs: 0, bow: 0, flat: 0, lean: 0, busy: 0, look: 0, toe: 0, turn: 0, slid: 0, open: 0, pop: 0, ready: 0, shove: 0, sure: 0, knee: 0.5, sit: 0, squat: 0, road: [0, 0], hand: 0, arm: [[0, 0, 0], [0, 0, 0]] }, facts = { yaw: [0, 0], far: [0, 0], go: [[0, 0, 0], [0, 0, 0]] }, feet = [S.front * R, S.back * R], keep = new Float64Array(N), roadV = [0, 0], grip = [[S.glove[0], S.glove[1]], [S.glove[2], S.glove[3]]], spot = new Float64Array(9), socket = [0, 0, 0], raw = new Float64Array(12), eased = new Float64Array(12); let count = 0, stuck = 0, fresh = true, was = false, load = 0, loadV = 0, shoveV = 0, tilt0 = 0, stance = 0;
   const set = (i, a, u, t) => { j[i * 3] = a; j[i * 3 + 1] = u; j[i * 3 + 2] = t; };
 
   /* Everything below is for a rider whose front foot is on the +x side and whose toes point to +t; it is turned round for the others at the end. */
@@ -65,10 +67,10 @@ export function createPose(style = {}) {
 
   /** Joints of the body the numbers q describe. */
   function build(q) {
-    const yaw = feet; let short = 0;
+    const yaw = facts.yaw; yaw[0] = q[YF]; yaw[1] = q[YF + 1]; let short = 0;
     for (let s = 0; s < 2; s++) { const c = Math.cos(yaw[s]), n = Math.sin(yaw[s]), X = s ? -S.feet : S.feet, lift = Math.max(0, q[LF + s]), f = lift * 0.4; set(J.ANKN + s, X - c * 0.05 + c * f, FOOT + lift, -n * 0.05 + n * f); set(J.TOEN + s, X + c * 0.13, FOOT - 0.045, n * 0.13); }
     const hc = Math.cos(q[PY]), hs = Math.sin(q[PY]); set(J.HIPS, q[HX], q[HU], q[HT]); set(J.HIPN, q[HX] + hs * BONE.hip, q[HU], q[HT] - hc * BONE.hip); set(J.HIPT, q[HX] - hs * BONE.hip, q[HU], q[HT] + hc * BONE.hip);
-    for (let s = 0; s < 2; s++) { const y = yaw[s] - (s ? 0.35 * (0.4 + 0.6 * want.toe) + 0.6 * want.flat * (1 - 0.6 * want.toe * want.lean) + 0.35 * want.squat * (1 - want.toe) : 0.4 * want.flat * (1 - 0.7 * want.toe * want.lean) + 0.6 * want.road[1] * want.toe); short += Math.max(0, limb(s ? J.HIPT : J.HIPN, J.KNEEN + s, J.ANKN + s, BONE.thigh, BONE.shin, Math.cos(y), s ? 0.12 - 0.5 * want.flat : 0.12, Math.sin(y))); }
+    for (let s = 0; s < 2; s++) { const y = yaw[s] + q[KF + s]; short += Math.max(0, limb(s ? J.HIPT : J.HIPN, J.KNEEN + s, J.ANKN + s, BONE.thigh, BONE.shin, Math.cos(y), s ? 0.12 - 0.5 * want.flat : 0.12, Math.sin(y))); }
     // the back: folded forward the way the ribs face, half way between hips and chest
     const mid = q[PY] + (q[CY] - q[PY]) * 0.5, mc = Math.cos(mid), ms = Math.sin(mid), sf = Math.sin(q[BF]), ss = Math.sin(q[BS]), up = Math.sqrt(Math.max(0.02, 1 - sf * sf - ss * ss)), tx = mc * sf - ms * ss, tt = ms * sf + mc * ss;
     const cx = q[HX] + tx * BONE.spine, cu = q[HU] + up * BONE.spine, ct = q[HT] + tt * BONE.spine; set(J.CHEST, cx, cu, ct);
@@ -92,7 +94,7 @@ export function createPose(style = {}) {
     com[0] = com[1] = com[2] = 0; const add = (p1, p2, m, k = 0.5) => { for (let i = 0; i < 3; i++) com[i] += (j[p1 * 3 + i] * (1 - k) + j[p2 * 3 + i] * k) * m; };
     add(J.HIPS, J.CHEST, MASS.trunk, 0.55); add(J.CHEST, J.HEAD, MASS.head, 1); for (let s = 0; s < 2; s++) { add(J.SHN + s, J.ELBN + s, MASS.upper); add(J.ELBN + s, J.HANDN + s, MASS.fore, 0.6); add(s ? J.HIPT : J.HIPN, J.KNEEN + s, MASS.thigh, 0.45); add(J.KNEEN + s, J.ANKN + s, MASS.shin, 0.5); }
     const all = MASS.trunk + MASS.head + 2 * (MASS.upper + MASS.fore + MASS.thigh + MASS.shin); for (let i = 0; i < 3; i++) com[i] /= all;
-    facts.ou = ou; facts.ox = ox; facts.tx = tx; facts.up = up; facts.tt = tt; facts.short = short; facts.yaw = yaw;
+    facts.ou = ou; facts.ox = ox; facts.tx = tx; facts.up = up; facts.tt = tt; facts.short = short;
   }
 
   /** What is wrong with a pose, as a list of numbers whose squares add up to its cost. */
@@ -103,22 +105,25 @@ export function createPose(style = {}) {
     like(foot - (in1 - in2) * 0.6, 0.07 + 0.05 * want.hand); over(foot - 0.085 - in1, 0.01); over(-foot - 0.055 - in2, 0.01); over(facts.far[0], 0.008); over(facts.far[1], 0.008);
     like(com[0] - 0.035, 0.04); over(facts.short, 0.004);
     // the height asked for
-    like(hyp(q[HU] - FOOT, q[HT], q[HX]) - (want.hip - FOOT), 0.055); over(0.42 - 0.08 * want.hand - q[HU], 0.01); like(q[HT] - want.sit, 0.13); // measured along the legs: leaning off the board is not standing up
+    like(hyp(q[HU] - FOOT, q[HT], q[HX]) - (want.hip - FOOT), 0.055); over(0.42 - 0.08 * want.hand - q[HU], 0.01); like(q[HT] - want.sit, 0.13); like(q[HX] + 0.22 * ease(0.1, 0.75, want.legs) * (1 - 0.7 * want.slid), 0.12); // measured along the legs: leaning off the board is not standing up
     for (let s = 0; s < 2; s++) {
       const a = (J.ANKN + s) * 3, k = (J.KNEEN + s) * 3, y = facts.yaw[s], h = Math.max(0, q[LF + s]), sx = j[k] - j[a], su = j[k + 1] - j[a + 1], st = j[k + 2] - j[a + 2], sole = Math.asin(clamp(h / 0.17, 0, 0.95));
       const fold = Math.atan2(sx * Math.cos(y) + st * Math.sin(y), su) - sole; over(fold - 28 * R, 3 * R); over(-fold - 25 * R, 4 * R); like(fold - 8 * R, 45 * R); // shin over the foot
       const knee = bendOf(s ? J.HIPT : J.HIPN, J.KNEEN + s, J.ANKN + s); like(knee - Math.max(0, want.knee + (s ? 12 - 55 * want.shove : 16 * want.shove) * R), (34 - 14 * want.shove) * R); over(8 * R - knee, 4 * R); over(knee - 140 * R, 4 * R);
       const H = (s ? J.HIPT : J.HIPN) * 3, wx = j[k] - j[H], wu = j[k + 1] - j[H + 1], wt = j[k + 2] - j[H + 2], c = Math.cos(q[PY]), o = Math.sin(q[PY]), fx = c * facts.up, fu = -(c * facts.tx + o * facts.tt), ft = o * facts.up; // thigh against the back, front to back
       let hug = Math.atan2(wx * fx + wu * fu + wt * ft, -(wx * facts.tx + wu * facts.up + wt * facts.tt)); if (hug < -90 * R) hug += 360 * R; over(-hug - 12 * R, 5 * R); over(hug - 172 * R, 5 * R); // no further open than this, and the chest stops at the thighs
-      { const sg = s ? -1 : 1, across = -(wx * o - wt * c) * sg; over(Math.asin(clamp(across / BONE.thigh, -1, 1)) - 24 * R, 5 * R); } // a knee crosses in front of the other only so far
-      like(h - (s ? 0.07 * want.flat : 0), s ? 0.07 : 0.02); over(-q[LF + s], 0.004); over(h - (s ? 0.12 : 0.04), 0.01); if (s) { like((q[LB] - 0.07) * want.flat, 0.03); like((q[LB] - 0.09) * want.shove, 0.03); }
+      thigh(socket, j, s, -1); over(socket[0] + 20, 24 - 18 * want.slid); over(socket[1] + 8, 6); over(socket[2] + 8, 6); // a knee crosses in front of the other only so far, and a thigh rolls only so far in its socket
+      // which way the foot points and the knee over it. A knee is a hinge: it goes where the toes go, give or take. It is a weight as well, and hanging out past the line of the push it has to be held there
+      const swing = q[KF + s], out = j[k + 2] - 0.02 - 0.5 * tan * (j[k + 1] - DECK); like(q[YF + s] - feet[s], 9 * R); like(swing + (s ? 10 + 22 * want.squat * (1 - want.toe) : 8 + 14 * want.flat * (1 - want.lean * (1 - 0.4 * want.toe)) + 30 * want.road[1] * want.toe) * R, 14 * R); over(Math.abs(swing) - 30 * R, 5 * R);
+      like(Math.max(0, out - S.rail) + Math.min(0, out + S.rail), 0.07 + 0.1 * want.slid);
+      like(h - (s ? 0.07 * want.flat : 0), s ? 0.07 : 0.02 + 0.03 * want.toe); over(-q[LF + s], 0.004); over(h - (s ? 0.12 : 0.04 + 0.03 * want.toe), 0.01); if (s) { like((q[LB] - 0.07) * want.flat, 0.03); like((q[LB] - 0.09) * want.shove, 0.03); }
     }
     // the back is a weight on the hips: easiest along the push, but people like it, and their eyes, upright
     const T = want.flat, L = want.hand, side = Math.atan2(facts.tt, hyp(facts.up, facts.tx * T)); // the flatter the back, the more it lies along the board, and it leans over into the turn with the rest
-    like(side - want.tilt, (60 - 30 * T) * R); like(Math.atan2(facts.tx, facts.up), (30 + 200 * T + 30 * L) * R); like(q[BF] - (12 + (S.fold - 12) * T) * R - want.bow * (1 - T), (28 / S.upright - 16 * T) * R); like(q[BS], 26 * R); like(facts.ou * T * (1 - 0.8 * want.lean), 0.04); like(facts.ox * T * (1 - 0.7 * want.lean), 0.08); over(side - 68 * R, 5 * R); over(-q[BF] - 14 * R, 5 * R); over(q[BF] - (66 + 16 * T) * R, 5 * R); over(Math.abs(q[BS]) - (24 + 12 * L) * R, 4 * R);
+    like(side - want.tilt, (60 - 30 * T) * R); like(Math.atan2(facts.tx, facts.up), (30 + 200 * T + 30 * L) * R); like(q[BF] - (12 + (S.fold - 12) * T) * R - want.bow * (1 - T), (28 / S.upright - 16 * T) * R); like(q[BS], 15 * R); like(facts.ou * T * (1 - 0.8 * want.lean), 0.04); like(facts.ox * T * (1 - 0.7 * want.lean), 0.08); over(side - 68 * R, 5 * R); over(-side * Math.tanh(want.tilt * 6) + 3 * R * want.lean, 5 * R); over(-q[BF] - 14 * R, 5 * R); over(q[BF] - (66 + 16 * T) * R, 5 * R); over(Math.abs(q[BS]) - (24 + 12 * L) * R, 4 * R);
     // turned to the road. The hips go with the feet, the chest with the eyes as far as the waist lets it
     const hips = (facts.yaw[0] + facts.yaw[1]) / 2 - S.downhill * want.open * R; like(q[PY] - hips - (S.tuckHip * R - hips) * T, (16 - 5 * want.open + 8 * L * (1 - want.toe)) * R); const twist = (q[CY] - q[PY]); like(twist + ((S.open - S.swing * want.turn + 0.5 * S.downhill * want.open) * (1 - T) * (1 - L) + (S.tuckHip - S.tuckChest) * T + 34 * want.road[0]) * R, (26 - 14 * Math.abs(want.turn) * (1 - L) + 60 * T) * R); over(Math.abs(twist) - 42 * R, 4 * R); over(Math.abs(q[CY] - want.look) - 72 * R, 14 * R);
-    for (let s = 0; s < 2; s++) { const i = s ? AB : AF, h = (J.HANDN + s) * 3; for (let n = 0; n < 3; n++) like(j[h + n] - facts.go[s][n], 0.11 - 0.08 * want.road[s]); over(hyp(q[i], q[i + 1], q[i + 2]) - ARMS * 0.985, 0.01); }
+    for (let s = 0; s < 2; s++) { const i = s ? AB : AF, h = (J.HANDN + s) * 3; for (let n = 0; n < 3; n++) like(j[h + n] - facts.go[s][n], 0.11 - 0.08 * want.road[s]); over(hyp(q[i], q[i + 1], q[i + 2]) - ARMS * 0.985, 0.01); over(0.29 - hyp(j[h] - j[(J.SHN + s) * 3], j[h + 1] - j[(J.SHN + s) * 3 + 1], j[h + 2] - j[(J.SHN + s) * 3 + 2]), 0.02); }
     return count = n;
   }
 
@@ -137,14 +142,14 @@ export function createPose(style = {}) {
     }
   }
 
-  const begin = () => goal.set([want.tilt * 0.02, want.hip, Math.sin(want.tilt) * (want.hip - FOOT), 1.05, 0.8, 0.3, 0, 0, 0, ...handAt([], 0.5, 0.4, 0.8), ...handAt([], 0.5, 0.4, 1)]), total = (l) => { let c = 0; for (let i = 0; i < count; i++) c += l[i] * l[i]; return c; };
+  const begin = () => goal.set([want.tilt * 0.02, want.hip, Math.sin(want.tilt) * (want.hip - FOOT), 1.05, 0.8, 0.3, 0, 0, 0, ...handAt([], 0.5, 0.4, 0.8), ...handAt([], 0.5, 0.4, 1), feet[0], feet[1], -0.14, -0.17]), total = (l) => { let c = 0; for (let i = 0; i < count; i++) c += l[i] * l[i]; return c; };
 
   function body(mem, p, dt, slide) {
     const st = p.stance === -1 ? -1 : 1, lead = p.fakie ? -1 : 1, on = p.state === 2 || Math.abs(slide) > 0.2, s = Math.sin(slide), wide = Math.abs(s);
     /* turn everything to a rider with the front foot at +x and the toes at +t: x = lead * X, z = zs * t, with zs the side the toes are on */
     const zs = -st, push = p.push ?? (p.lean || 0) * lead; // the way the wheels push the rider, + to the right of the nose
     if (stance !== st * 2 + lead) { if (stance && Math.sign(stance) === st) { // riding switch swaps what the front limb is
-        const swap = (o) => { o[HX] *= -1; o[BS] *= -1; for (let i = 0; i < 3; i++) [o[AF + i], o[AB + i]] = [o[AB + i], o[AF + i]]; [o[LF], o[LB]] = [o[LB], o[LF]]; }; swap(goal); swap(x); swap(v); for (const o of [goal, x]) { o[PY] = Math.PI - o[PY]; o[CY] = Math.PI - o[CY]; } v[PY] *= -1; v[CY] *= -1; [feet[0], feet[1]] = [Math.PI - feet[1], Math.PI - feet[0]]; want.road.reverse(); roadV.reverse(); grip.reverse(); for (const g of grip) g[0] *= -1; } else fresh = true; stance = st * 2 + lead; }
+        const swap = (o) => { o[HX] *= -1; o[BS] *= -1; for (let i = 0; i < 3; i++) [o[AF + i], o[AB + i]] = [o[AB + i], o[AF + i]]; for (const i of [LF, YF, KF]) [o[i], o[i + 1]] = [o[i + 1], o[i]]; o[KF] *= -1; o[KF + 1] *= -1; }; swap(goal); swap(x); swap(v); for (const o of [goal, x]) { o[PY] = Math.PI - o[PY]; o[CY] = Math.PI - o[CY]; o[YF] = Math.PI - o[YF]; o[YF + 1] = Math.PI - o[YF + 1]; } for (const i of [PY, CY, YF, YF + 1]) v[i] *= -1; [feet[0], feet[1]] = [Math.PI - feet[1], Math.PI - feet[0]]; want.road.reverse(); roadV.reverse(); grip.reverse(); for (const g of grip) g[0] *= -1; } else fresh = true; stance = st * 2 + lead; }
     if (was && !on) loadV += 1.5; was = on; loadV += (-load * 70 - loadV * 13) * dt; load += loadV * dt; // the wheels grip again and the legs take it
     /* the three numbers everything follows: how low (0 standing to 1), how far over (rad, + over the toes), how far the board is sideways */
     const f = 1 - Math.exp(-dt * 9), low = clamp(p.deep ?? (p.low || 0) / 0.95, -1, 1), deep = Math.max(0, low), k = ease(0, 0.5, wide), ahead = 1 - ease(0.1, 0.7, wide), spin1 = Math.abs(p.slideV || 0); want.tilt = push * zs; const bend = Math.abs(want.tilt); if (fresh) tilt0 = want.tilt;
@@ -166,7 +171,10 @@ export function createPose(style = {}) {
     { const top = S.ride + (S.stand - S.ride) * k + 0.06 * Math.max(0, -low) * (1 - k), fold = 1 - (1 - want.legs) * Math.sqrt(1 - want.legs), hip = top + (S.down - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) - load, 0.38, 0.98); }
     { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; want.sit = 0.8 * Math.sin(want.tilt) * (want.hip - FOOT); } // how bent legs of that length are, and how far over that puts the hips
     want.busy = Math.max(ease(0.08, 0.5, bend) * ease(1, 7, p.speed), 0.7 * (p.light || 0), 0.5 * ease(3, 8, spin1), ease(0.06, 0.25, Math.abs(over)));
-    { const spin = ease(2.5, 6, Math.abs(p.slideV || 0)), f = fresh ? 1 : 1 - Math.exp(-dt * 9), T = want.flat * want.lean, to = [S.front + 12 * T * (1 - 2 * want.toe), S.back + (S.backToe - S.back) * want.toe - 4 * want.open - 12 * T * want.toe]; for (let i = 0; i < 2; i++) feet[i] += (to[i] * R + (80 - to[i]) * R * spin - feet[i]) * f; } // the feet pivot on their balls, both nearly square in a fast spin
+    { // how the feet would like to stand; the search has the last word. The front one hardly moves. The back one works the rail: round toward the nose and up on its toes when the rider is low or on his toes, across the board on the heels and in a slide on them. In a fast spin both are nearly square
+      const spin = ease(2.5, 6, spin1), g = fresh ? 1 : 1 - Math.exp(-dt * 9), T = want.flat * want.lean, heel = ease(0.08, 0.42, -want.tilt), bent = ease(0, 0.75, deep) * (1 - k) * (1 - 0.8 * heel), round = Math.max(bent * (S.back - S.tuckBack), want.toe * (S.back - S.toeBack)) + 6 * bent * want.toe, to = [S.front + T * (4 - 12 * want.toe), S.back - round - 4 * want.open];
+      for (let i = 0; i < 2; i++) feet[i] += (to[i] * R + (80 - to[i]) * R * spin - feet[i]) * g;
+    }
     { const g = 1 - Math.exp(-dt * 25); want.turn += (clamp((p.turn || 0) * lead * zs, -1, 1) - want.turn) * g; } // + turns the chest toward the tail, - opens it to the nose
     want.open += (want.toe * ease(0.5, 1, wide) * ease(0.05, 0.3, -want.turn) - want.open) * (1 - Math.exp(-dt * 7)); // on the toes a rider ends up scrunched over the board; to hold it there, or to stop it going round, the chest has to come open to the road
     /* the kick that breaks the last of the grip: the hips throw themselves into the turn and up off the board, and the legs push it out from under them */

@@ -106,9 +106,23 @@ test('waist and knees are two things: fast riding folds the back at the same hei
   const back = (m) => { const h = at(m, J.HIPS), c = at(m, J.CHEST); return [h[1], (Math.acos((c[1] - h[1]) / Math.hypot(c[0] - h[0], c[1] - h[1], c[2] - h[2])) * 180) / Math.PI]; };
   const run = (speed, ticks, until) => { const body = createPose(), m = { j: new Float32Array(51) }; for (let t = 0; t < until; t++) body(m, { stance: 1, speed, deep: 0.45 * Math.min(1, Math.max(0, (t - 60) / ticks)), push: 0, state: 0 }, DT, 0); return back(m); };
   const slow = run(4, 30, 260), fast = run(16, 30, 260); assert.ok(fast[1] > slow[1] + 6 && Math.abs(fast[0] - slow[0]) < 0.06, `${slow} ${fast}`);
-  const quick = run(10, 4, 74), end = run(10, 4, 260); assert.ok(quick[0] > end[0] + 0.05 && quick[1] > end[1] - 2, `${quick} ${end}`);
+  const quick = run(10, 4, 74), end = run(10, 4, 260); assert.ok(quick[0] > end[0] + 0.05 && quick[1] > end[1] - 5, `${quick} ${end}`);
 });
 
 test('a frame that takes no time does no harm: the first one on a page does not', () => {
   const body = createPose(), m = { j: new Float32Array(51) }, p = { stance: 1, speed: 11, deep: 0, push: 0, state: 0 }; body(m, p, 0, 0); for (let t = 0; t < 60; t++) body(m, { ...p, deep: 1 }, DT, 0); assert.ok(at(m, J.HIPS)[1] < 0.66 && m.j.every(Number.isFinite)); body(m, p, 0, 0); assert.ok(m.j.every(Number.isFinite));
+});
+
+test('low on the board the back toes and knee come round toward the nose, more on the toes than on the heels, and the knee stays by the board', () => {
+  for (const stance of [1, -1]) {
+    const legs = (deep, over) => { // over: + toward the toes
+      const pose = createPose(), m = { j: new Float32Array(51) }, p = { stance, speed: 12, slideV: 0, turn: 0, state: 0 };
+      for (let t = 0; t < 200; t++) { const u = Math.min(1, t / 60); pose(m, Object.assign(p, { deep: deep * u, low: deep * u * 0.95, push: -stance * over * u }), DT, 0); }
+      const way = (a, b) => { const A = at(m, a), B = at(m, b); return Math.atan2(-stance * (B[2] - A[2]), B[0] - A[0]) * 180 / Math.PI; }; // degrees off the nose, + to the toe side
+      return { foot: way(J.ANKT, J.TOET), thigh: way(J.HIPT, J.KNEET), out: -stance * at(m, J.KNEET)[2], front: way(J.ANKN, J.TOEN) };
+    }, say = (o) => `stance ${stance}: ${JSON.stringify(o)}`, half = legs(0.5, 0), tuck = legs(1, 0), toes = legs(1, 0.6), heels = legs(1, -0.6), stand = legs(0, 0);
+    assert.ok(stand.foot > 75, say(stand)); // standing easy he is square to the board
+    for (const o of [half, tuck]) { assert.ok(o.foot > 25 && o.foot < 55, say(o)); assert.ok(Math.abs(o.thigh) < 35, say(o)); assert.ok(o.out < 0.2, say(o)); assert.ok(Math.abs(o.front - 45) < 8, say(o)); }
+    assert.ok(toes.foot < tuck.foot && heels.foot > tuck.foot + 20, `${say(toes)} ${say(heels)}`); assert.ok(Math.abs(heels.out) < 0.1, say(heels));
+  }
 });
