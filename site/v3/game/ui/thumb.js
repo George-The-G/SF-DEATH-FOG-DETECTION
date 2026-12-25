@@ -48,7 +48,7 @@ export const THUMB = {
   hookPx: 13, hookOut: 0.5, hookSet: 200, hookDown: 320, hookBack: 240, hookIn: 700, hookFor: 60, // only with createThumb({ hook }), a U that finishes a slide into a 180: px down and then px back in; the share of reach and the ms the thumb must have been out there before; ms each half may take, and are looked back on; ms the ask outlasts the movement
   upFrom: 0.35, upMsMax: 600, upFar: 0.65, // only with createThumb({ rise }): crouched at least this deep within this many ms of the swipe, and the share of `rise` to come back to stand right up
   freeOut: 0.5, freeV: 0.42, freeBack: 0.3, freeRest: 60, freeSet: 150, handSoon: 0.62, lowSoon: 1.35, // only with letGo: the share of reach out to a side at which lifting the thumb lets a slide go round; px/ms outward as it lifts, from a thumb that had been out there for this many ms, that ask for a 360; px/ms back in that is on its way home; ms since it last moved that make it a rest. handSoon: handAt with rise; lowSoon: a full tuck that much sooner
-  wide: 100, slowV: 0.2, quickV: 0.36, fwd: [96, 150], bak: [30, 64], line: 6, even: 0.7, rest: 0.04, upPart: 0.6, // only with api.travel: px for a full lean by a slow thumb; px/ms below which it is slow, and from where it is quick and `reach` is enough; least and most px from where the thumb came down to a full tuck, and back to standing tall, as the room allows, up to this far short of the line; the bend that gives every height the same share of the way; the still middle; the share of the way back up that stands a slide up
+  wide: 100, slowV: 0.2, quickV: 0.36, fwd: [130, 200], bak: [30, 64], over: 90, even: 0.7, rest: 0.04, upPart: 0.72, // only with api.travel: px for a full lean by a slow thumb; px/ms below which it is slow, and from where it is quick and `reach` is enough; least and most px from where the thumb came down to a full tuck, and back to standing tall, as the room allows, up to this far past the line, where a thumb that steers may go; the bend that gives every height the same share of the way; the still middle; the share of the way back up that stands a slide up
   carry: 0.5,                   // lean that carries into the air as a turn
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sgn = (v) => (v < 0 ? -1 : 1);
@@ -137,7 +137,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   /* a touch that comes to rest on the deck steers, wherever it began */
   function settle(p, y) {
     p.zone = 'deck'; if (deck) return; deck = p; tuck = false; slide = 0; p.ox = p.x; p.oy = y;
-    if (api.travel) { const [a, b] = THUMB.fwd, [c, d] = THUMB.bak; p.fwd = clamp(y - top - THUMB.line, a, b) * api.travel; p.bak = clamp(H - 10 - y, c, d) * Math.min(1, api.travel); }
+    if (api.travel) { const [a, b] = THUMB.fwd, [c, d] = THUMB.bak; p.fwd = Math.min(clamp(y - top + THUMB.over, a, b) * api.travel, y - 70); p.bak = clamp(H - 10 - y, c, d) * Math.min(1, api.travel); }
   }
 
   const risen = (p, t) => { p.from ||= p.deep && t - p.deep.t < THUMB.upMsMax && p.deep.d > THUMB.upFrom ? { ...p.deep } : null; };

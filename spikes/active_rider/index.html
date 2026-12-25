@@ -29,7 +29,7 @@ output{min-width:4.4em}
 #ball{position:fixed;left:0;top:0;width:54px;height:54px;margin:-27px;border:2px solid #fff;border-radius:50%;pointer-events:none;opacity:0}
 #err{position:fixed;inset:40% 16px auto;text-align:center}
 #setup{display:none}
-@media(max-width:600px){#setup{display:inline-block}header:not(.open) #board,header:not(.open) label{display:none}header{gap:0 14px;font-size:15px}h1{display:none}.seg{gap:13px}input{width:62px}output{min-width:3.6em}#demo{width:100%;justify-content:space-between;gap:6px}#demo span{display:none}button{white-space:nowrap}label{gap:5px}label input{width:46px}label output{min-width:2.9em!important}#said{top:29%}#said b{font-size:30px}}
+@media(max-width:600px){#setup{display:inline-block}header:not(.open) #board,header:not(.open) #weigh,header:not(.open) #touchy,header:not(.open) #look,header:not(.open) label{display:none}header{gap:0 14px;font-size:15px}h1{display:none}.seg{gap:13px}input{width:62px}output{min-width:3.6em}#demo{width:100%;justify-content:space-between;gap:6px}#demo span{display:none}button{white-space:nowrap}label{gap:5px}label input{width:46px}label output{min-width:2.9em!important}#said{top:29%}#said b{font-size:30px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 </head>
@@ -43,6 +43,7 @@ output{min-width:4.4em}
   <div class="seg" id="how" role="group" aria-label="How to do a 180"><span>180</span><button data-v="free" aria-pressed="true">Let go</button><button data-v="u" aria-pressed="false">Draw a U</button></div>
   <div class="seg" id="board" role="group" aria-label="Board"><span>Board</span><button data-v="plain" aria-pressed="true">Plain</button><button data-v="kick" aria-pressed="false">Single kick</button><button data-v="race" aria-pressed="false">Race</button></div>
   <label id="thumb">Thumb <input id="travel" type="range" min="0" max="100" value="50"><output id="travelv">mid</output></label>
+  <div class="seg" id="weigh" role="group" aria-label="Squatting and rising changes the weight on the wheels"><span>Weight</span><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
   <div class="seg" id="touchy" role="group" aria-label="Slides get touchier with speed"><span>Touchier at speed</span><button data-v="on" aria-pressed="false">On</button><button data-v="off" aria-pressed="true">Off</button></div>
   <div class="seg" id="look" role="group" aria-label="Rider looks ahead into a slide"><span>Look ahead</span><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
   <label id="nerve">Rider <input id="skill" type="range" min="0" max="100" value="60"><output id="skillv">good</output></label>

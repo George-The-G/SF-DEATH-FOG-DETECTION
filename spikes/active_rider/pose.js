@@ -20,6 +20,7 @@ import { tameArms, thigh, tameWaist } from '../../site/v3/game/render/human.js';
 
 export const STYLE = {
   stand: 0.94, ride: 0.87, down: 0.5, crouch: 0.41, // height of the hips above the street: standing in a slide, riding, as low as a crouch goes, and with a hand on the road
+  folded: 0.07, // how much higher a crouch ends going straight, where the feet point ahead and the knees meet the chest: past it the thumb would move nothing
   feet: 0.26, front: 45, back: 82, // half the distance between the feet; which way each points when standing, degrees from straight ahead
   tuckBack: 40, toeBack: 50, // the back foot pivots: low in a straight line it is up on its toes and points this way, on a toeside it comes round this far, on a heelside it stays across the board
   rail: 0.09, // m a knee may hang out past the line of the push before it is work to hold it there
@@ -182,7 +183,7 @@ export function createPose(style = {}) {
     }
     want.catch = Math.max(want.catch, want.catch0); for (let s = 0; s < 2; s++) for (let i = 0; i < 2; i++) grip[s][i] += (S.glove[s * 2 + i] - grip[s][i]) * f; // a hand on the road is not picked up because the board has come round under it
     want.hand = Math.max(want.road[0], want.road[1]);
-    { const top = S.ride + (S.stand - S.ride) * k + 0.06 * Math.max(0, -low) * (1 - k), fold = 1 - (1 - want.legs) * Math.sqrt(1 - want.legs), hip = top + (S.down - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) - load, 0.38, 0.98); }
+    { const top = S.ride + (S.stand - S.ride) * k + 0.06 * Math.max(0, -low) * (1 - k), fold = 1 - (1 - want.legs) * Math.sqrt(1 - want.legs), hip = top + (S.down + S.folded * (1 - k) * (1 - want.lean) - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) - load, 0.38, 0.98); }
     { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; want.sit = 0.8 * Math.sin(want.tilt) * (want.hip - FOOT); } // how bent legs of that length are, and how far over that puts the hips
     want.busy = Math.max(ease(0.08, 0.5, bend) * ease(1, 7, p.speed), 0.7 * (p.light || 0), 0.5 * ease(3, 8, spin1), ease(0.06, 0.25, Math.abs(over)));
     { // how the feet would like to stand; the search has the last word. The front one hardly moves. The back one works the rail: round toward the nose and up on its toes when the rider is low or on his toes, across the board on the heels and in a slide on them. In a fast spin both are nearly square

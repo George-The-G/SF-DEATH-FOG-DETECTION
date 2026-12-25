@@ -86,9 +86,9 @@ test('no board skips back against a held lean, whatever the trucks, and a held c
 test('with travel the deck is the range: three heights in five lie well apart, from wherever the thumb lands, and nothing steps', () => {
   const thumb = (travel) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); return th; };
   for (const y0 of [600, 640, 700, 760, 825]) for (const travel of [0.6, 1, 1.6]) {
-    const th = thumb(travel), at = []; th.down(1, 195, y0, 0); let was = 0; for (let px = 0; px <= 260; px++) { th.move(1, 195, y0 - px, px * 30); const v = th.read(px * 30).thr; assert.ok(v >= was && v - was <= 8 / travel, `from ${y0}, ${px} px: ${was} to ${v}`); was = v; at.push(v); }
-    const px = (v) => at.findIndex((q) => q >= v), full = px(100); assert.ok(full > 80 * travel && full < 165 * travel, `${y0} ${travel}: tuck at ${full}`); assert.ok(px(76) - px(25) > full * 0.45, `${y0} ${travel}: the middle has ${px(76) - px(25)} of ${full}`);
-    let t = 9000, low = 1e3; for (let y = y0 - 260; y <= 840; y++) { t += 30; th.move(1, 195, y, t); low = Math.min(low, th.read(t).thr); } assert.ok(low < -25, `${y0}: cannot stand up again, ${low}`);
+    const th = thumb(travel), at = []; th.down(1, 195, y0, 0); let was = 0; for (let px = 0; px <= 340; px++) { th.move(1, 195, y0 - px, px * 30); const v = th.read(px * 30).thr; assert.ok(v >= was && v - was <= 8 / travel, `from ${y0}, ${px} px: ${was} to ${v}`); was = v; at.push(v); }
+    const px = (v) => at.findIndex((q) => q >= v), full = px(100); assert.ok(full > 110 * travel && full < 210 * travel, `${y0} ${travel}: tuck at ${full}`); assert.ok(px(76) - px(25) > full * 0.45, `${y0} ${travel}: the middle has ${px(76) - px(25)} of ${full}`);
+    let t = 9000, low = 1e3; for (let y = y0 - 340; y <= 840; y++) { t += 30; th.move(1, 195, y, t); low = Math.min(low, th.read(t).thr); } assert.ok(low < -25, `${y0}: cannot stand up again, ${low}`);
   }
 });
 test('with travel, slow is fine and quick is the same swipe as before; a crouch into a stand-up slide never spins', () => {
@@ -108,4 +108,16 @@ test('touchier at speed: off it changes nothing; on, a fast slide breaks loose w
   for (const f of [runs, swipe]) assert.ok(ride(40, 1, f).top > ride(40, 0, f).top * 1.15);
   assert.ok(ride(40, 1, carve(105)).broke && !ride(40, 0, carve(105)).broke && !ride(17, 1, carve(105)).broke);
   for (const mph of [20, 45]) assert.equal(ride(mph, 1, round).half, 1, `${mph} mph`);
+});
+
+test('weight on the wheels comes from the body speeding up and slowing down, not from how low it is', () => {
+  const course = createCourse({ bumps: [], halfW: 40000, grade: 0.08 }), ramp = (t, n, a, b) => a + (b - a) * Math.min(1, Math.max(0, (t - 40) / n));
+  const ride = (thr, steer = () => 0, btn = () => 0, weigh = 1) => { const b = createSlider(course), o = { load: [], top: 0, broke: false }; if (weigh !== null) b.opt.weigh = weigh; b.place(0, 0, 0, 11); for (let t = 0; t < 120; t++) { b.step({ steer: steer(t), thr: Math.round(thr(t)), btn: btn(t) }, null); if (t >= 40) { o.load.push(b.s.load); o.top = Math.max(o.top, Math.abs(b.s.slide)); o.broke ||= b.s.on; } } o.hash = b.hash(); return o; };
+  const rise = (t) => ramp(t, 12, 90, -25), drop = (t) => ramp(t, 12, -20, 90), max = (o) => Math.max(...o.load), min = (o) => Math.min(...o.load), when = (o, v) => o.load.indexOf(v);
+  const up = ride(rise), down = ride(drop); assert.ok(max(up) > 1.4 && min(up) < 0.7 && when(up, max(up)) < when(up, min(up)), 'rising: heavy, then light'); assert.ok(min(down) < 0.5 && max(down) > 1.25 && when(down, min(down)) < when(down, max(down)), 'dropping: light, then heavy');
+  for (const thr of [-20, 40, 95]) { const o = ride(() => thr); for (const v of o.load.slice(30)) assert.ok(Math.abs(v - 1) < 0.03, `held at ${thr}: ${v}`); } // no height weighs more than another
+  { const o = ride((t) => 40 + 3 * Math.sin(t * 1.7)); assert.ok(max(o) < 1.06 && min(o) > 0.94, 'a trembling thumb'); }
+  const swipe = (at) => [(t) => (t >= at && t < at + 8 ? 80 : 0), (t) => (t >= at && t < at + 8 ? 4 : 0)], still = ride(() => 40, ...swipe(46)).top; assert.ok(ride(drop, ...swipe(44)).top > still * 1.3 && ride(rise, ...swipe(60)).top > still * 1.2 && ride(rise, ...swipe(44)).top < still);
+  const lean = (t) => Math.min(105, t * 5); assert.ok(!ride(() => 40, lean).broke && ride(drop, lean).broke); // a carve that holds lets go when the weight comes off it
+  assert.equal(ride(rise, lean, () => 0, 0).hash, ride(rise, lean, () => 0, null).hash);
 });
