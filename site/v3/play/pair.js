@@ -3,7 +3,7 @@
    A city is { mesh: its buildings, roads, trees, over: its wires and their poles }. */
 import { createDressing } from '../game/render/dress.js';
 
-const TREES = 'dress-trees', WIRES = 'dress-wires', POLES = 'dress-poles', MINE = [TREES, WIRES, POLES]; // what of the dressing belongs to a city; parked cars and crossings are the same in all
+const TREES = 'dress-trees', WIRES = 'dress-wires', POLES = 'dress-poles', MINE = [TREES, WIRES, POLES, 'dress-wires-network', 'dress-arms', 'dress-cans']; // what of the dressing belongs to a city; parked cars and crossings are the same in all
 
 /// Draw an object only left (side 'A') or right ('B') of the line, or whole again (null).
 export function createCut(THREE, renderer) {

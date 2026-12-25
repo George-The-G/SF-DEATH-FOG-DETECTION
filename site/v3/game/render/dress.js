@@ -2,6 +2,7 @@
    it. Four draws: cars and trees instanced, wires one line buffer, crossings one mesh. What stands on a street is worked out the first
    time the player comes near it, from the street's number alone, so it is the same on every device. */
 import { VIEW_EX } from './scale.js';
+import { createWires } from './wires.js';
 
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
 const MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_POLES = 400, MAX_WIRE = 5000, MAX_STRIPES = 1800;
@@ -143,11 +144,12 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
-  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null;
+  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, net = null, faint = 1;
   function update(focus) {
     sway.uSway.value = performance.now() / 1000 % 10000;
     if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null) && hung === (world.overhead || null)) return;
-    hung = world.overhead || null; if (hung && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; poles.name = 'dress-poles'; parent.add(poles); } // the laser city's own wires
+    hung = world.overhead || null; if (hung && hung.network && !net) { net = createWires({ THREE, parent, material: wireMat }); net.show(faint > 0.01); } // the city's real poles (city/poles.js)
+    if (hung && !hung.network && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; poles.name = 'dress-poles'; parent.add(poles); } // the laser city's own wires
     lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
     const near = [];
     for (let e = 0; e < g.nEdges; e++) {
@@ -158,7 +160,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
     let c = 0, t = 0, w = 0; stripes = 0;
     for (const [, e] of near) {
       let d = cache.get(e); if (!d) cache.set(e, d = dressEdge(world, e));
-      if (hung && d.hung === undefined) d.hung = hung.near(mid[e * 3], mid[e * 3 + 1], 30).wires.length > 4; // the laser misses many wires: a street without measured ones keeps these
+      if (hung && !hung.network && d.hung === undefined) d.hung = hung.near(mid[e * 3], mid[e * 3 + 1], 30).wires.length > 4; // the laser misses many wires: a street without measured ones keeps these
       for (const [x, y, z, tx, grade, tz, paint] of d.cars) {
         if (c >= MAX_CARS) break;
         fwd.set(tx, grade * VIEW_EX, tz).normalize(); side.crossVectors(fwd, UP).normalize(); top.crossVectors(side, fwd);
@@ -169,14 +171,15 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
         if (t >= MAX_TREES) break;
         o.position.set(x, y, z); o.rotation.set(0, size * 40, 0); o.scale.setScalar(size * 1.15); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix);
       }
-      if (!hung || !d.hung) for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
+      if (!hung || (!hung.network && !d.hung)) for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
       for (const v of d.stripes) { if (stripes >= MAX_STRIPES) break; zebraPos.array.set(v, stripes++ * 12); }
     }
     if (measured) for (const [x, y, z, h, r] of measured.near(focus.x, focus.z, Q.reach)) {
       if (t >= MAX_MEASURED) break;
       o.position.set(x, y * VIEW_EX, z); o.rotation.set(0, x * 7 + z, 0); o.scale.set(r / TREE_R, h * VIEW_EX / TREE_H, r / TREE_R); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix); // as tall as the houses are drawn
     }
-    if (hung) {
+    if (hung && hung.network) net.update(hung, focus, Q.reach);
+    else if (hung) {
       const over = hung.near(focus.x, focus.z, Q.reach); let n = 0;
       for (const [x, y, z, u, v, q] of over.wires) { if (w >= MAX_WIRE) break; wirePos.array.set([x, y * VIEW_EX, z, u, v * VIEW_EX, q], w++ * 6); }
       for (const [x, y, z, top] of over.poles) { if (n >= MAX_POLES) break; const h = (top - y) * VIEW_EX + 0.5; o.position.set(x, top * VIEW_EX - h / 2, z); o.rotation.set(0, 0, 0); o.scale.set(1, h, 1); o.updateMatrix(); poles.setMatrixAt(n++, o.matrix); }
@@ -188,12 +191,12 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
   return {
     update,
     /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets. wind: { wx, wz } in m/s, for the trees.
-    setWires(k, wind) { if (wind) sway.uWind.value.set(wind.wx, wind.wz); wireMat.opacity = k; wires.visible = k > 0.01; },
+    setWires(k, wind) { if (wind) sway.uWind.value.set(wind.wx, wind.wz); wireMat.opacity = k; wires.visible = k > 0.01; faint = k; if (net) net.show(k > 0.01); },
     setQuality(name) { Q = QUALITY[name] || Q; lastX = Infinity; },
-    stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes }; },
+    stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes, ...(net ? { overhead: net.counts } : {}) }; },
     dispose() {
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
-      cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); if (poles) { parent.remove(poles); poles.dispose(); poles.geometry.dispose(); poles.material.dispose(); } for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
+      cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); if (net) net.dispose(); if (poles) { parent.remove(poles); poles.dispose(); poles.geometry.dispose(); poles.material.dispose(); } for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },
   };
 }
