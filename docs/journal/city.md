@@ -46,6 +46,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Decks as ribbons along map lines | on beta: 96 % of deck points within 0.35 m (7) |
 | Trim whatever stands in a deck; edge walls only where a deck ends | on beta (13, 14); ramp splits still rough |
 | Wires and poles from the points | on beta; no yardstick, faint wires missed (20) |
+| Trees far out, growing in with distance, in nine kinds, street trees from the city's list | beta, 2026-12-25 ([trees](city/2026-12-25-trees.md)) |
 | Join touching ribbons into one road surface | not tried |
 | Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |
