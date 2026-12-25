@@ -443,7 +443,7 @@ export function createCity(opts) {
   ]).then(([buildings, terrain]) => { if (!gone) city = buildCity({ ...opts, quality, assets: { buildings, terrain } }); });
   return {
     ready,
-    update(focus) { if (city) city.update(focus); },
+    update(focus) { return !!city && city.update(focus); }, // true while there is more to come
     get parts() { return city && city.parts; },
     /// How strong the overhead wires are drawn, 0 to 1, and the wind in the trees: { wx, wz } in m/s.
     light() { if (city) city.light(); },
@@ -731,7 +731,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
-    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (dress) dress.update(focus); },
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
     wires(k, wind) { if (dress) dress.setWires(k, wind); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
