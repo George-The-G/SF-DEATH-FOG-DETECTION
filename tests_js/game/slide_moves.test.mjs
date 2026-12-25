@@ -56,3 +56,12 @@ test('no joint past its limit and nothing jumps, in every move, both stances', (
 test('the same thumb, the same ride; saved in mid-air it goes on the same', () => {
   const f = pop(100, 127, [0, 127]), a = ride({ f }).r, b = createRider(flat); let kept; ride({ ticks: 65, f, each: (t, r) => { if (t === 64) kept = r.save(); } }); b.load(kept); for (let t = 65; t < 160; t++) b.step(f(t)); assert.equal(a.hash(), b.hash());
 });
+
+test('a manual ends: left alone he tips off it, kept in balance it ends when he is out of speed, and the board comes down flat again', () => {
+  const start = (t) => ({ steer: 0, thr: t === 5 ? -60 : 0, btn: t === 5 ? TRICK : 0 }), hold = (t, r) => (t <= 5 ? start(t) : { steer: 0, thr: Math.max(-127, Math.min(127, Math.round(-(r.m.bal * 3 + r.m.balV) * 127))), btn: 0 }); // what a steady thumb does: against where he tips
+  for (const [say, f, v, longest] of [['left alone', start, 6, 200], ['kept in balance', hold, 3, 3000]]) {
+    let n = 0; const { r } = ride({ v, ticks: longest + 400, f, each: (t, q) => { if (q.m.move === MOVE.MANUAL) n++; } });
+    assert.ok(n > 10 && n < longest, `${say}: ${n} ticks`); assert.equal(r.m.move, MOVE.RIDE, say); if (f === hold) assert.ok(r.s.speed < 0.8, `${say}: ${r.s.speed} m/s`);
+  }
+  const { r, said } = ride({ v: 3, ticks: 40, f: start }); r.m.bal = 1.1; r.step({ steer: 0, thr: 0, btn: 0 }, (o) => said.push(o)); assert.equal(r.m.move, MOVE.RIDE, 'the nose down on the road ends it too'); assert.ok(r.m.th > 0.05); for (let t = 0; t < 40; t++) r.step({ steer: 0, thr: 0, btn: 0 }); assert.ok(r.s.speed > 1.5 && r.m.th < 0.01 && r.m.b < 0.01, `level again: ${r.m.th} ${r.m.b}`);
+});
