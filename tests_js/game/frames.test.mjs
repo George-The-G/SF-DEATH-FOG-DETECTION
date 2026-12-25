@@ -87,3 +87,11 @@ test('a skater far from the camera is drawn from the first poses only, and chang
   const m = createRig(true), few = createRig(), p = body({ state: STATE.AIR, air: 1, trick: 1, flip: 0.25 }); m.coarse = true; for (let i = 0; i < 90; i++) { stepRig(m, p, 'air', DT); stepRig(few, p, 'air', DT); }
   assert.ok(dist(at(m.j, J.HANDN), at(few.j, J.HANDN)) < 1e-3); m.coarse = false; const was = Float32Array.from(m.j); stepRig(m, p, 'air', DT); for (let k = 0; k < JOINTS; k++) assert.ok(dist(at(m.j, k), at(was, k)) < 0.12);
 });
+
+test('in a turn the torso goes into it, standing, crouched or tucked: left and right, both stances, riding switch', () => {
+  for (const stance of [1, -1]) for (const fakie of [false, true]) for (const turn of [1, -1]) for (const hard of [0.3, 0.6]) for (const low of [-0.6, 0, 0.3, 0.6, 1]) {
+    const j = hold({ stance, fakie, speed: 13, low, tuck: low > 0.6 ? 1 : 0, lean: turn * hard, sh: turn * hard }, 90), right = fakie ? -1 : 1; // joints are in the frame of the nose, which points back in switch
+    // entities.js then rolls the body about its feet by the lean, at most 0.36
+    const out = turn * right * (at(j, J.CHEST)[2] - at(j, J.HIPS)[2]), up = at(j, J.CHEST)[1] - at(j, J.HIPS)[1], tip = Math.atan2(out, up) + 0.36 * Math.tanh(hard / 0.36); assert.ok(tip > 0.08, `stance ${stance} fakie ${fakie} turn ${turn} lean ${hard} low ${low}: ${tip}`);
+  }
+});
