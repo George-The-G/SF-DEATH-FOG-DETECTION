@@ -44,7 +44,7 @@ export async function createCityView(host, { show = true } = {}) {
   let on = show, life = null;
   const early = { x: 0, z: 0 };
   const api = {
-    world, one, fogAt, ratio: host.streetRatio, awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
+    world, one, fogAt, ratio: () => (life && life.sharp) || host.streetRatio(), awake: null, laid: Promise.all(laid) /* what the laser city brings later is in place */,
     /// Shown or hidden on the map. The map itself, and going down to the street, do not change with it.
     get on() { return on; }, setOn(v) { if (life && life.state !== 'above') return; on = v; if (life) life.show(v); host.invalidate(4); },
     /// The city view moves the camera: on the street, or on the way down or up. Then app.js calls frame() in place of its own controls.
@@ -119,7 +119,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
       F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online') },
-      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail,
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
@@ -177,7 +177,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const refine = (f, onStreet = false) => one.update(f, wetMinute(world, running().session, running().tick), weather.update(f.x, f.z), onStreet);
   above.setVisible(on()); guide.show(on()); host.invalidate(); setTimeout(() => ensureApp().catch((e) => console.warn(e)), 400); // the street is ready before you ask for it
   const life = {
-    city, above, levels, guide, join, back, leave, dropIn,
+    city, above, levels, guide, join, back, leave, dropIn, sharp: 0 /* pixels for one of the page while a clip is made into a video */,
     /// Where the player is, for city/trail.js: also while still on the way down. null on the map.
     get where() { const s = state === 'street' && app.body ? app.body.s : state === 'going' && landing ? landing.body : null; return s ? { x: s.x, z: s.z, h: s.h, speed: s.speed, mode: app && app.choice ? app.choice.modeId : '', goal: app ? app.goal : '' } : null; }, get app() { return app; }, get state() { return state; },
     show(v) { above.setVisible(v); guide.show(v); },

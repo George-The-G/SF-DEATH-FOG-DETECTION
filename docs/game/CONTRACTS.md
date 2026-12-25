@@ -23,9 +23,9 @@ site/v3/game/sim/            rider.js tricks.js vehicle.js score.js  (no DOM, no
 site/v3/game/traffic/        network.js trips.js cars.js junctions.js (no DOM, no three.js)
 site/v3/game/npc/            skaters.js pack.js                      (no DOM, no three.js)
 site/v3/game/modes/          one file per mode                       (no DOM, no three.js)
-site/v3/game/open/           street.js me.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
-site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js fx.js traffic.js scale.js (scale.js: integrator)
-site/v3/game/ui/             menu.js hud.js touch.js input.js game.css
+site/v3/game/open/           street.js me.js cinema.js: the open world's screens, prompts, guiding and saved skater (render/places.js draws the markers)
+site/v3/game/render/         city.js roads.js sky.js entities.js rig.js ragdoll.js models.js camera.js lens.js fx.js traffic.js scale.js (scale.js: integrator)
+site/v3/game/ui/             menu.js hud.js touch.js input.js clip.js clipstore.js video.js mp4.js game.css
 site/v3/game/audio/          audio.js
 site/v3/game/net/            protocol.js client.js online.js switch.js server.js sync.js night.js loopback.js city.js
 site/v3/game/data/           generated data, written by tools/game/
@@ -407,6 +407,16 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 ### Filming from your board
 
 `modes/follow.js`, run by `roam`. A rolling NPC skater who has stayed within 22 m for about a second is offered (`mode.film.near`). `film.ask()` and `film.stop()` are called by the page, like `board()`. Three in four agree, chosen from the session seed. Framing is `modes/shot.js`, shared with the film car, and needs no input. Real players will be asked by direct relay messages (`ask(target)`, `answer(to, yes)`, `end(target)`), kept out of simulation state; not built.
+
+### Clips
+
+Every take, from your board or from the film car, becomes a clip to watch, trim and share. Nothing of this feeds the simulation.
+
+- The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and always points it at the middle of the filmed skater's drawn body.
+- `core/clip.js` records what was drawn, not the inputs: filmer and filmed on every tick, everybody near them ten times a second. A mode is filmed when it has `filming` (true while the camera runs), `subject(out, alpha)` and `worth` (0 to 1, how good the shot is). A take shorter than three seconds is dropped.
+- A clip carries its own list of fields (`keys`, `v: 1`), so changes to the physics do not change it. The city, light and weather are today's when it is played.
+- `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six clips on the device.
+- Where the browser has no video encoder the clip can still be watched; the Share button is not offered.
 
 ### The way down a run
 

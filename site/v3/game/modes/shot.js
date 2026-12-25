@@ -1,6 +1,8 @@
 /* What a camera sees: is the subject in the shot, how far off, and is it beside us. Shared by the film car and filming from your own board. */
 import { atan2, angDiff } from '../core/dmath.js';
 
+/// How good a picture is, by the number of its shot (0 = the subject is not in it): used to find the best stretch of a clip (core/clip.js).
+export const WORTH = Object.freeze([0, 5, 4, 3, 2, 1]);
 /** True when no building stands between the camera at c and the subject at o (both { x, y, z }, true metres). */
 export function inSight(world, c, o) {
   if (!world.roofAt) return true;
