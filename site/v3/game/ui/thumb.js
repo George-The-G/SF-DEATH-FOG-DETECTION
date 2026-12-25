@@ -49,6 +49,7 @@ export const THUMB = {
   upFrom: 0.35, upMsMax: 600, upFar: 0.65, // only with createThumb({ rise }): crouched at least this deep within this many ms of the swipe, and the share of `rise` to come back to stand right up
   freeOut: 0.5, freeV: 0.42, freeBack: 0.3, freeRest: 60, freeSet: 150, handSoon: 0.62, lowSoon: 1.35, // only with letGo: the share of reach out to a side at which lifting the thumb lets a slide go round; px/ms outward as it lifts, from a thumb that had been out there for this many ms, that ask for a 360; px/ms back in that is on its way home; ms since it last moved that make it a rest. handSoon: handAt with rise; lowSoon: a full tuck that much sooner
   wide: 100, slowV: 0.2, quickV: 0.36, foot: 10, line: 6, bak: [0.18, 30, 64], fwdMin: 70, even: 0.7, rest: 0.04, upPart: 0.72, // only with api.travel: px for a full lean by a slow thumb; px/ms below which it is slow, and from where it is quick and `reach` is enough; px kept free at the foot of the screen and under the line; the share of the deck, and least and most px, from the middle back to standing tall; the least px from the middle to the line, where the full tuck is; the bend that gives every height the same share of the way; the still middle; the share of the way back up that stands a slide up
+  steadyMs: 90, steadyFrom: 0.25, steadyTo: 0.8, steadyPx: 35, catchUp: 0.6, // only with api.steady: ms over which the way of a stroke is judged; sideways px for each px up or down below which the lean stays as it is, and from which it follows in full; the most px the lean may lag the thumb, and how much of that each px sideways makes up
   carry: 0.5,                   // lean that carries into the air as a turn
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sgn = (v) => (v < 0 ? -1 : 1);
@@ -88,7 +89,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   const quickest = (p, t, axis, ms) => { let v = 0; for (const q of p.trail) { const dt = t - q[0]; if (dt > ms) continue; const u = ((axis === 1 ? p.x : p.y) - q[axis]) / Math.max(dt, 22); if (Math.abs(u) > Math.abs(v)) v = u; } return v; };
   /* px that a sideways gesture is measured in. With api.travel a full lean is further out than that, and swipes stay the size they were */
   const G = () => (api.travel ? THUMB.reach : R);
-  const lean = (p) => { const v = clamp((p.x - p.ox) / (p.r || R), -1, 1), a = Math.abs(v); return a < THUMB.dead ? 0 : sgn(v) * ((a - THUMB.dead) / (1 - THUMB.dead)) ** THUMB.curve; };
+  const lean = (p) => { const v = clamp(((p.fwd && api.steady && !slide ? p.lx : p.x) - p.ox) / (p.r || R), -1, 1), a = Math.abs(v); return a < THUMB.dead ? 0 : sgn(v) * ((a - THUMB.dead) / (1 - THUMB.dead)) ** THUMB.curve; };
   const backRoom = (p) => (p.bak ? p.bak : right ? RISE : clamp(H - 2 - p.oy, THUMB.room, RISE));
   const foreRoom = (p) => (p.fwd ? Math.max(THUMB.fwdMin, p.oy - top - THUMB.line) : RISE);
   /* only with travel: where the middle of the deck is, and how far from there a touch may bring it. The line stays the top whatever happens: a full tuck is there and nowhere past it */
@@ -140,7 +141,17 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   /* a touch that comes to rest on the deck steers, wherever it began */
   function settle(p, y) {
     p.zone = 'deck'; if (deck) return; deck = p; tuck = false; slide = 0; p.ox = p.x; p.oy = y;
-    if (api.travel) { [p.ox, p.oy] = within(p.x, y); p.fwd = true; p.bak = home().bak; }
+    if (api.travel) { [p.ox, p.oy] = within(p.x, y); p.fwd = true; p.bak = home().bak; p.lx = p.x; p.r = 0; }
+  }
+
+  /* api.steady: a thumb on its way up or down wanders sideways, and that is not steering. The lean follows only as far as the stroke goes sideways; what it left out is made up
+     by the next move that does. The middle stays where it is, and a thumb out past a full lean stretches the way back instead of taking the middle along */
+  function steadied(p, t) {
+    const n = p.trail[p.trail.length - 2], dx = p.x - n[1], o = past(p, t, THUMB.steadyMs), w = Math.abs(p.x - o[1]), h = Math.abs(p.y - o[2]), k = clamp((w / Math.max(h, 0.01) - THUMB.steadyFrom) / (THUMB.steadyTo - THUMB.steadyFrom), 0, 1), share = k * k * (3 - 2 * k), lag = p.x - dx - p.lx;
+    p.lx += dx * share; if (lag) p.lx += sgn(lag) * Math.min(Math.abs(lag), Math.abs(dx) * share * THUMB.catchUp); p.lx = clamp(p.lx, p.x - THUMB.steadyPx, p.x + THUMB.steadyPx);
+    // how quickly it went out says how far a full lean is, as without steady; but once it has come to rest out there that is settled until it is back in the middle
+    const out = Math.abs(p.lx - p.ox), v = Math.abs(quickest(p, t, 1, THUMB.swipeMs)), r = R + (Math.min(G(), R) - R) * clamp((v - THUMB.slowV) / (THUMB.quickV - THUMB.slowV), 0, 1);
+    if (out < THUMB.stay * G()) { p.r = r; p.set = false; } else { if (!p.set) p.r = Math.min(p.r || R, r); if (v < THUMB.slowV) p.set = true; } p.r = Math.max(p.r, out);
   }
 
   const risen = (p, t) => { p.from ||= p.deep && t - p.deep.t < THUMB.upMsMax && p.deep.d > THUMB.upFrom ? { ...p.deep } : null; };
@@ -169,15 +180,16 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       if (p !== deck) return;
       // the ball's middle follows a thumb that goes past the end, so turning back is felt at once. But never forward: a thumb that strayed up over the line
       // and eased back would then be behind the middle, standing up and braking, still far above where it came down
-      if (p.fwd) { // a slow thumb has the whole way for its fine work, a quick one gets there sooner; that lasts until it is back in the middle
+      if (p.fwd && api.steady) { if (slide) { p.lx = p.x; p.r = R; } else steadied(p, t); }
+      else if (p.fwd) { // a slow thumb has the whole way for its fine work, a quick one gets there sooner; that lasts until it is back in the middle
         const q = clamp((Math.abs(quickest(p, t, 1, THUMB.swipeMs)) - THUMB.slowV) / (THUMB.quickV - THUMB.slowV), 0, 1), r = R + (Math.min(G(), R) - R) * q; p.r = Math.abs(p.x - p.ox) < THUMB.stay * G() ? r : Math.min(p.r || R, r);
       }
-      const full = p.r || R; if (Math.abs(p.x - p.ox) > full) { const ox = p.x - sgn(p.x - p.ox) * full; p.ox = p.fwd ? within(ox, p.oy)[0] : ox; }
+      const full = p.r || R; if (!(p.fwd && api.steady) && Math.abs(p.x - p.ox) > full) { const ox = p.x - sgn(p.x - p.ox) * full; p.ox = p.fwd ? within(ox, p.oy)[0] : ox; }
       p.trail[p.trail.length - 1][3] = lean(p); // how far over it was, for a turn carried into the air
-      if (!right && p.y - p.oy > (p.bak || RISE)) p.oy = p.fwd ? Math.max(p.oy, within(p.x, p.y - p.bak)[1]) : p.y - (p.bak || RISE);
+      if (!right && !(p.fwd && api.steady) && p.y - p.oy > (p.bak || RISE)) p.oy = p.fwd ? Math.max(p.oy, within(p.x, p.y - p.bak)[1]) : p.y - (p.bak || RISE);
       if (!right && !p.fwd && p.oy > H - 2 - THUMB.room) p.oy = Math.min(p.oy, Math.max(p.y, H - 2 - THUMB.room)); // begun at the very foot of the screen: come up a little and there is room behind to go back to
       const v = quickest(p, t, 1, THUMB.swipeMs), s = (p.x - p.ox) / G();
-      if (rises && !slide) { if (Math.abs(s) < THUMB.stay) { if (p.from) { const y = tallness(p); p.from = null; if (p.fwd) { const q = clamp(sgn(y) * (THUMB.rest + Math.abs(y) * (1 - THUMB.rest)), -1, 0.95), L = top + THUMB.line; p.oy = within(p.x, y < 0 ? p.y + q * p.bak : (p.y - q * L) / (1 - q))[1]; } else p.oy = p.y + (y ? sgn(y) * (THUMB.still + Math.abs(y) * (1 - THUMB.still)) * (y < 0 ? backRoom(p) : foreRoom(p)) : 0); } } else if (Math.abs(s) >= THUMB.hookOut && !p.from) risen(p, t); } // leaning out slowly is a way into a slide too
+      if (rises && !slide) { if (Math.abs(s) < THUMB.stay) { if (p.from) { const y = tallness(p); p.from = null; if (p.fwd) { const q = clamp(sgn(y) * (THUMB.rest + Math.abs(y) * (1 - THUMB.rest)), -1, 0.95), L = top + THUMB.line; p.oy = within(p.x, y < 0 ? p.y + q * p.bak : (p.y - q * L) / (1 - q))[1]; } else p.oy = p.y + (y ? sgn(y) * (THUMB.still + Math.abs(y) * (1 - THUMB.still)) * (y < 0 ? backRoom(p) : foreRoom(p)) : 0); } } else if (Math.abs(s) >= THUMB.hookOut && !p.from && !(p.fwd && api.steady)) risen(p, t); } // leaning out slowly is a way into a slide too
       if (rises && p.deep && p.trail[p.trail.length - 2][2] <= p.deep.y + 2) p.deep.t = t; // it rested there until now
       if (rises && !slide && (!p.deep || p.y <= p.deep.y || t - p.deep.t > THUMB.upMsMax)) p.deep = { y: p.y, t, d: depth(p) };
       if (Math.abs(s) >= THUMB.freeOut) p.setAt ||= t; else p.setAt = 0;
@@ -227,6 +239,8 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     travel: 0,
     /** Only with travel: how far the deck may move itself to where the thumb is. 0 stays put, so a place on the glass is always the same height and lean; 1 begins under the thumb wherever it lands. */
     free: 0.4,
+    /** Trial, only with travel: up-and-down strokes leave the lean alone, the way to a full lean and the middle stay as they are once the thumb is out there, and a place on the glass is the same height whether leaning or not. */
+    steady: false,
     side: 1, // the way the last flick went, for a hold that does not move
     /** The input for one tick. t in ms. */
     read(t) {

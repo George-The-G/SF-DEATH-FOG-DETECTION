@@ -9,7 +9,7 @@ const all = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('"ti
 
 /** What today's thumb reader makes of the same thumb. */
 export function reread(d) {
-  const th = createThumb({ hook: true, rise: true }), points = JSON.parse(d.points), ticks = JSON.parse(d.ticks), [w, h] = d.screen, u = d.set; th.letGo = u.how === 'free'; th.travel = u.travel; th.free = u.free; th.size(w, h, h * (1 - u.line), 1); let k = 0;
+  const th = createThumb({ hook: true, rise: true }), points = JSON.parse(d.points), ticks = JSON.parse(d.ticks), [w, h] = d.screen, u = d.set; th.letGo = u.how === 'free'; th.travel = u.travel; th.free = u.free; th.steady = !!u.steady; th.size(w, h, h * (1 - u.line), 1); let k = 0;
   return ticks.map(([t]) => { for (; k < points.length && points[k][0] <= t; k++) { const [at, kind, x, y] = points[k]; if (kind === 0) th.down(1, x, y, at); else if (kind === 1) th.move(1, x, y, at); else th.up(1, at); } const i = th.read(t); return [i.steer, i.thr, i.btn]; });
 }
 const line = (m) => (m.slid ? `${m.angle}° held ${m.hold} s, lost ${m.lost} mph, half turns ${m.half}, balance ${Math.round(m.balance * 100)}%, ${m.end}` : 'never let go');

@@ -125,3 +125,10 @@ test('weight on the wheels comes from the body speeding up and slowing down, not
   const lean = (t) => Math.min(105, t * 5); assert.ok(!ride(() => 40, lean).broke && ride(drop, lean).broke); // a carve that holds lets go when the weight comes off it
   assert.equal(ride(rise, lean, () => 0, 0).hash, ride(rise, lean, () => 0, null).hash);
 });
+
+test('steady: a stroke up or down leaves the lean alone, a slanted one steers, and a height is the same height in a lean', () => {
+  const ride = (steady, tilt) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = 1; th.free = 0; th.steady = steady; th.size(390, 844, 591, 1); let t = 0, x = 195, y = 740; th.down(1, x, y, 0); const go = (x1, y1, ms) => { const x0 = x, y0 = y; for (let i = 8; i <= ms; i += 8) { x = x0 + ((x1 - x0) * i) / ms; y = y0 + ((y1 - y0) * i) / ms; th.move(1, x, y, t += 8); } return th.read(t); };
+    go(245, 740, 500); const a = go(245, 740, 200), b = go(245 + 130 * tilt, 610, 450); go(245, 740, 450); go(195, 740, 400); go(195, 740, 200); const c = go(195, 610, 450); return { a, b, c }; };
+  const old = ride(false, 0.2), now = ride(true, 0.2), slant = ride(true, 1); assert.ok(old.b.steer - old.a.steer > 25, 'a slightly slanted stroke used to steer'); assert.ok(Math.abs(now.b.steer - now.a.steer) <= 2, `${now.a.steer} ${now.b.steer}`); assert.ok(slant.b.steer > slant.a.steer + 40, 'meant');
+  assert.ok(Math.abs(now.b.thr - now.c.thr) <= 3, `leaning ${now.b.thr}, upright ${now.c.thr}`);
+});
