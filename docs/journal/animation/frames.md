@@ -21,6 +21,7 @@ decision: On beta (?beta=1; off with &feat=-poses) since George asked for it on 
 **Measured** (Node, 2026-12-23; `frames.test.mjs`, `rig.test.mjs`, `walk.test.mjs`, and headless audit):
 - Riding poses: 27 base + 57 extra = **84**. Tracks: **21**.
 - Bit-for-bit fallback verified: `createRig(false)` matches `v3-dev` `f0f893c` joint averages (`[3.60749, 12.92447, 2.44994]`).
+- 2026-12-25: in heelside turns (left for regular, right for goofy) the torso tipped out of the turn at every height, 5 to 23 degrees above a tuck. George: "Left turn left lean. Right turn right lean." Now 9 to 15 degrees into the turn from standing tall to leaning, more in a crouch, and in a tuck it reaches forward into the turn. The body also no longer starts a turn with a short lean the other way (the head moved up to 18 cm out). Only in this rig: `classic`, on the normal page, keeps the fault, because George wants animation work on beta until it is ready.
 - Ollie track vs classic: `pop` hipY `0.990 m` (60.4°/56.1°) -> `drag` `0.880 m` (77.8°/81.2°) -> `apex` `0.690 m` (105.1°/110.2°) -> `meet` `0.985 m` (47.8°/41.9°). Clear improvement in vertical arc, though still symmetric at drag compared to `S17 f988` (`121.0°/28.4°`).
 - Inherits `heelGlove` (`legT across: +8.4°` at `slide = 0.9` / `+11.2°` raw / `+11.7°` with `shownSlide` at `1.15`) and `toeGlove` IK lift (`hipY: 0.544 m` at `-0.9` / `0.539 m`, `waist: -50.0°` at `-1.15`) from `POSES`.
 - 48 near skaters in Node: 0.7 to 0.9 ms/frame (identical to `classic`). Device speed not measured.

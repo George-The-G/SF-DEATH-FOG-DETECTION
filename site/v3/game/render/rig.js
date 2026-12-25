@@ -132,7 +132,7 @@ export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? 
 export function createRig(more = false) {
   return { rich: more, coarse: false, stillT: 0, landT: 9, hard: 0, sink: 0, grabT: 0, upT: 0, walk: null, onFoot: 0, move: '', moveT: 0, turnNo: 0, seed: 0, hold: 'arm', q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, phase: 0, force: 0.6, kick: 9, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
-    arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
+    arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0, offBal: 0, strayX: 0, strayZ: 0 };
 }
 
 /* spring stiffness and damping of each channel: feet are quick and dead, legs firm, the chest slower, the arms last. A foot turns on the board slower than it steps */
@@ -202,6 +202,7 @@ function onFoot(mem, p, dt) {
 const step = new Float32Array(5);
 function footOf(mem, i, scale, zs) { const w = mem.walk, f = w.foot[i], dx = f.x - w.x, dz = f.z - w.z, c = Math.cos(w.h), n = Math.sin(w.h); step[0] = (c * dx + n * dz) / scale; step[1] = (f.y - w.y) / scale; step[2] = (c * dz - n * dx) / scale * zs; step[3] = f.heel; step[4] = wrap(f.h - w.h) * zs; return step; }
 
+const HEELS = 0.04; // where the chest sits toward the toes in a heelside turn: with the body's own lean, 9 to 15 degrees into the turn
 /** Which key poses the physics asks for right now, into mem.goal (board frame). Returns the angle from the way of travel to the leading end of the board, as drawn. */
 function aim(mem, p, name, drawn) {
   acc.fill(0); total = 0;
@@ -257,6 +258,11 @@ function aim(mem, p, name, drawn) {
   mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
   // hips go into the carve first and the chest stays above the board
   acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
+  // the torso goes into the turn on either edge (with the key frames only, createRig(true): the page's `morePoses` is the one switch for all of it). On the toes the poses do that; on the heels they sit the chest forward over the toes, out of the turn, so it is brought back
+  const hold = mem.rich && riding && name !== 'push' ? 1 - ease(0.05, 0.3, wide) : 0, heels = hold * ease(0, 0.12, -carve); acc[CHEST + 2] += (HEELS - acc[CHEST + 2]) * heels;
+  // low down the back is nearly flat, and it reaches forward into the turn as far to the heels as to the toes
+  const into = hold * Math.max(mem.tuck, ease(0.45, 0.8, p.low || 0)) * ease(0, 0.12, Math.abs(carve));
+  if (into > 0) { acc[CHEST] += (0.40 - acc[CHEST]) * into; acc[CHEST + 1] += (0.16 - acc[CHEST + 1]) * into; acc[CHEST + 2] += (0.02 + carve * 0.36 - acc[CHEST + 2]) * into; }
   if (riding) { feet(p, carve, side, sn); counter(ut * 0.35 + carve * 0.8 + put * 0.22, 1 - Math.max(ease(0.1, 0.6, mem.tuck), airBrake(p) * 0.7)); if (airBrake(p) > 0 && name !== 'push') steady(mem, p, carve); }
   // turn it from the travel frame into the board's: riding switch swaps which limb is on the nose
   const q = mem.goal; q.set(acc);
@@ -426,11 +432,12 @@ function bend(j, a, b, c, L1, L2, bx, by, bz) {
 /** How far the weight has strayed from where it belongs: over the board, about 60% on the front foot, plus what the slide itself holds off it. Small shifts are left alone. */
 const FRONT = 0.62, stray = [0, 0], slack = (d, free) => (d > free ? d - free : d < -free ? d + free : 0);
 function balance(mem, name, lead, zs, hx, hz, bx, bz) {
-  stray[0] = stray[1] = 0; if (name === 'bail' || name === 'air' || name === 'manual' || name === 'block') return stray;
+  stray[0] = stray[1] = 0; if (name === 'air' && mem.rich) { mem.offBal *= Math.exp(-mem.dt * 14); stray[0] = mem.strayX * mem.offBal; stray[1] = mem.strayZ * mem.offBal; return stray; } // leaving the road out of a lean, the hips come free over a few frames, not in one
+  mem.offBal = 1; mem.strayX = mem.strayZ = 0; if (name === 'bail' || name === 'air' || name === 'manual' || name === 'block') return stray;
   const q = mem.q, j = mem.j, n = q[FN + ON] * (lead > 0 ? FRONT : 1 - FRONT), t = q[FT + ON] * (lead > 0 ? 1 - FRONT : FRONT), sum = n + t; if (sum < 0.05) return stray;
   const A = J.ANKN * 3, B = J.ANKT * 3, toX = (q[FN] * n + q[FT] * t) / sum + mem.offX, toZ = (q[FN + 2] * n + q[FT + 2] * t) / sum * zs + mem.offT * zs, w = 1 / 0.76; // moving the hips moves all but the feet
   const x = hx + bx * 0.46 + ((j[A] + j[B]) / 2 - hx) * 0.24, z = hz + bz * 0.46 + ((j[A + 2] + j[B + 2]) / 2 - hz) * 0.24, k = w * Math.min(1, sum * 2) * (1 - 0.9 * Math.min(1, q[HN + GROUND] + q[HT + GROUND])); // a hand on the road carries some of it
-  stray[0] = slack(x - toX, 0.03) * k; stray[1] = slack(z - toZ, 0.025) * k; return stray;
+  stray[0] = slack(x - toX, 0.03) * k; stray[1] = slack(z - toZ, 0.025) * k; mem.strayX = stray[0]; mem.strayZ = stray[1]; return stray;
 }
 
 /** An arm swings no faster than an arm can. Where a joint limit lets go of it on one side and takes it on the other, it would jump: instead it goes there a step
