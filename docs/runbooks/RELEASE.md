@@ -47,6 +47,10 @@ The undone work is still on the side branch, but git counts it as already merged
 2. `git revert <the undo commit that prepare names>` (this puts the work back)
 3. Fix what was wrong, and open a pull request into the side branch as usual.
 
+## Only the old clouds or the old city back
+
+One word each, and a release: `live: 'classic'` in `DEFAULT` of `site/v3/clouds/registry.js`, `live: 'today'` in `DEFAULT` of `site/v3/city/cities.js`. The rest of the update stays.
+
 ## If the release tool itself is broken
 
 Every run of `collect` (about every 20 minutes) copies whatever is on `v3-dev` to the site. Merging or reverting on `v3-dev` is enough; **Actions > collect > Run workflow** only makes it sooner. `/v3/?street=0` shows the map without the game for one visit.

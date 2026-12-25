@@ -45,6 +45,7 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | One-thumb buses and cars, scheduled stop times | live (PR 117) | headless browser at phone size |
 | Clearer pause menu; less slide dust | live (PRs 120, 122) | simulated browser with an iPhone's edges |
 | Filming other skaters from your board | live (PR 121) | tests |
+| Clips: watch, trim and share what you filmed | built, not yet on a real phone | tests, desktop browser |
 | Street weather switch: plain roads from above | live (PR 123) | headless browser |
 | Skaters on every street, and on foot | live (PRs 124, 127) | tests |
 | Trick lessons that show the swipe, hints switch | live (PR 126) | tests ride every path as drawn |

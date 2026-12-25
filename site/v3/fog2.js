@@ -73,6 +73,8 @@ export const DEFAULTS = {
   macro: 1,        // beta: the wide-area view (macro.js, guide 09): wide terrain, the satellite cloud bank out to 60 km, longer camera range; the voxel fog stays the truth inside the city grid. Live data only; the camera range and the wide data load only when the camera is pulled back
   sky: 0,          // beta (guide 13): sky layers above the fog (macro.js keeps upper satellite cloud decks when top > fogTop + 100..250 m). Off by default
   travel: 1,       // voxel: 1 = inside the 5-minute window of fog5/index.json (guide 08) the fog is blended between 5-minute frames; outside it the hourly data as before. On in beta (George 2026-11-16); when the build has no fog5/ folder it changes nothing. Live data only
+  under: 0,        // 1 = the patches of `belly` lie at one height and fade toward the horizon, so they do not add up to bands
+  starts: 0,       // clouds/steady.js while things move: above 0, every frame's steps start at another depth where one looks down onto the clouds, and this is the share a new sample gets (0: all start alike, which shows the steps as slices)
   belly: 0,        // column march: thick and thin patches in a cloud seen from below, 1 = as designed (clouds/registry.js, "Beta clouds, improved")
   veil: 0,         // column march: high cloud as a thin veil of ice, drawn out along its wind, instead of a sheet with a grain
   air: 1,          // strength of the weather's haze near the street, 1 = as the weather says
@@ -120,7 +122,7 @@ const COMMON_U = `
   precision highp sampler3D;
   uniform sampler2D uDepth, uTex, uHt; uniform sampler3D uNoise;
   uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam;
-  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uSubOn; uniform vec2 uSub, uFull;
+  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uDown, uSubOn; uniform vec2 uSub, uFull;
   uniform vec4 uTiles; uniform vec2 uTexel, uGo, uGs;
   uniform vec3 uSun, uSunCol, uMoon, uAmb, uMoonCol, uOff;
   uniform float uSunI, uCity, uEX, uDbg, uFollow, uSoft, uDetail, uWarp, uDither;
@@ -360,10 +362,36 @@ const ACC_FS = `precision highp float; varying vec2 vUv; uniform sampler2D uPrev
   void main(){ gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNew, vUv), uW); }`;
 
 const COMP_FS = `
-  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;` + LAND_HAZE + `
+  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;
+  uniform sampler2D uFogD; uniform float uUp; uniform vec2 uFogN, uFogAt;` + LAND_HAZE + `
   float lin(vec2 uv){ float d = texture2D(uDepthC, uv).r; return -(uNearC * uFarC) / ((uFarC - uNearC) * d - uFarC); }
+  const vec2 AROUND[8] = vec2[8](vec2(1., 0.), vec2(1.), vec2(0., 1.), vec2(-1., 1.), vec2(-1., 0.), vec2(-1.), vec2(0., -1.), vec2(1., -1.));
+  float away(vec2 uv){ return 1. / (1.0001 - texture2D(uDepthC, uv).r); } // goes with the distance
+  /* Clouds with fewer pixels than the screen (clouds/steady.js): each pixel takes them only from places that are about as far away. Where there is none, for a wire in front of the sky,
+     it gets the part of the sky's cloud that lies before it: uFogD has the mean distance of that cloud (1 = 40 km). */
+  vec4 fogUp(vec2 uv){
+    if (uFogN == vec2(textureSize(uDepthC, 0))) return texture2D(uFog, uv); // as many pixels as the screen
+    vec2 p = uv * uFogN - .5, i = floor(p), w = p - i; float a0 = away(uv), W = 0., most = 0.; vec4 sum = vec4(0.), back = sum; vec2 ub = uv;
+    for (int k = 0; k < 4; k++) {
+      vec2 o = vec2(float(k & 1), float(k >> 1)), u = (i + o + .5) / uFogN; float a = away(u + uFogAt), b = (o.x > .5 ? w.x : 1. - w.x) * (o.y > .5 ? w.y : 1. - w.y); vec4 q = texture2D(uFog, u);
+      if (abs(a - a0) < .1 * min(a, a0)) { sum += q * b; W += b; }
+      if (a > most) { most = a; back = q; ub = u; }
+    }
+    if (W > .02) return sum / W;
+    return a0 < most ? back * (1. - exp(-lin(uv) / max(texture2D(uFogD, ub).r * 40000., 1.))) : back;
+  }
+  vec3 shade(vec3 c, vec2 uv, vec4 f){
+    f *= uMix;
+    // from the street at night the volume read as bright blue: greyer and darker there, the same thickness (uStreet is 0 on the weather map)
+    f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
+    // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
+    f *= 1. - uGlow * smoothstep(.05, .3, dot(c, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
+    float land = step(texture2D(uDepthC, uv).r, .99999);
+    if (uSkyC.z > .5 && land + uAirC.a > 0.) c = landHaze(c, uv, lin(uv), land, uMix);
+    return c * (1. - f.a) + f.rgb;
+  }
   void main(){
-    vec4 s = texture2D(uScene, vUv), f = texture2D(uFog, vUv);
+    vec4 s = texture2D(uScene, vUv), f = uUp > .5 && uUp < 1.5 ? fogUp(vUv) : texture2D(uFog, vUv);
     if (uBlur > 0.) { // depth-aware 3x3 blur of the fog buffer: smooths the dither grain without smearing fog across building edges
       float dc = lin(vUv); vec4 acc = f; float ws = 1.;
       for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -374,14 +402,24 @@ const COMP_FS = `
       }
       f = acc / ws;
     }
-    f *= uMix;
-    // from the street at night the volume read as bright blue: greyer and darker there, the same thickness (uStreet is 0 on the weather map)
-    f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
-    // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
-    f *= 1. - uGlow * smoothstep(.05, .3, dot(s.rgb, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
-    float land = step(texture2D(uDepthC, vUv).r, .99999);
-    if (uSkyC.z > .5 && land + uAirC.a > 0.) s.rgb = landHaze(s.rgb, vUv, lin(vUv), land, uMix);
-    gl_FragColor = vec4(s.rgb * (1. - f.a) + f.rgb, 1.);
+    vec3 c = s.rgb; bool edge = false;
+    if (uUp > 1.5) { // smoothed edges: the colour of such a pixel is part roof and part sky, its depth is only one of the two. Each part gets its own cloud, or roofs have a bright rim and wires turn into beads
+      vec2 px = 1. / vec2(textureSize(uDepthC, 0)), un = vUv, uf = vUv; float an = away(vUv), af = an;
+      for (int k = 0; k < 9; k++) { vec2 u = vUv + vec2(float(k % 3 - 1), float(k / 3 - 1)) * px; float a = k == 4 ? af : away(u); if (a < an) { an = a; un = u; } if (a > af) { af = a; uf = u; } }
+      edge = af > 1.25 * an;
+      if (edge) { // F: the far side as it looks two pixels from here, away from any bit of the near side. cov: how much of this pixel the near side covers
+        vec3 F = texture2D(uScene, uf).rgb, e[8]; float most = 1e9; bool ok[8]; vec2 at[8];
+        for (int k = 0; k < 8; k++) { at[k] = vUv + 2. * AROUND[k] * px; ok[k] = away(at[k]) > .9 * af; e[k] = texture2D(uScene, at[k]).rgb; }
+        for (int k = 0; k < 8; k++) if (ok[k]) { float d = 0.; for (int j = 0; j < 8; j++) if (ok[j]) d += distance(e[k], e[j]); if (d < most) { most = d; F = e[k]; uf = at[k]; } } // the one most like the others: a few of them may have a bit of a wire too
+        if (away(vUv) > .9 * af && dot(c - F, vec3(1.)) > 0.) { F = c; uf = vUv; } // between a wire and a roof hardly any sky is left to choose from
+        most = .0004; for (int k = 0; k < 9; k++) { vec3 d = texture2D(uScene, vUv + vec2(float(k % 3 - 1), float(k / 3 - 1)) * px).rgb - F; most = max(most, dot(d, d)); }
+        float cov = min(sqrt(dot(c - F, c - F) / most), 1.); bool thin = false;
+        for (int k = 0; k < 4; k++) { vec2 o = 2. * px * AROUND[k]; thin = thin || min(away(un + o), away(un - o)) > 1.25 * an; }
+        if (thin) { vec3 q = max(1. - c / max(F, .001), (c - F) / max(1. - F, .001)); cov = clamp(max(q.r, max(q.g, q.b)), 0., 1.); } // a wire may cover no pixel here completely, so none shows its colour: at least this much of the far side is hidden
+        c = (1. - cov) * shade(F, uf, fogUp(uf)) + (cov > .01 ? cov * shade(max((c - (1. - cov) * F) / cov, 0.), un, fogUp(un)) : vec3(0.));
+      } else f = fogUp(vUv);
+    }
+    gl_FragColor = vec4(edge ? c : shade(c, vUv, f), 1.);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
   }`;
 
@@ -444,7 +482,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     uDepth: { value: null }, uTex: { value: null }, uHt: { value: null },
     uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uCam: { value: V3() },
     uNear: { value: 8 }, uFar: { value: 90000 }, uTime: { value: 0 }, uDens: { value: 1 }, uH: { value: 300 * EX }, uYmax: { value: 900 }, uHtMax: { value: 1 },
-    uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
+    uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uDown: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
     uGo: { value: V2() }, uGs: { value: new THREE.Vector2(1, 1) }, uOff: { value: V3() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: V3() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uMoonCol: { value: V3() },
     uAA: { value: V2() }, uSubOn: { value: 0 }, uSub: { value: V2() }, uFull: { value: V2() },
@@ -460,7 +498,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   Object.assign(U, deck.uniforms);
   let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
   const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
-  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 } };
+  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 }, uFogD: { value: null }, uUp: { value: 0 }, uFogN: { value: V2() }, uFogAt: { value: V2() } };
   if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
   const even = soft && (!tech || tech.even); // no random start for the samples
   const own = tech ? tech.create({ THREE, quad, ortho, U, deck, params: () => P }) : null;
@@ -809,7 +847,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     else if (tier === 0) setTier(baseTier, 'lab');
     const bSig = [P.mode, P.follow, P.soft, P.bump, P.warp, P.advect, P.topSrc, P.topFixed, P.topMin, P.topMax, P.smooth, P.vres, P.vlayers, P.data3d, P.travel].join('|');
     if (bSig !== lastBakeSig) { lastBakeSig = bSig; bakeVer++; occKey = ''; }
-    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; airNow(); paramVer++;
+    deck.uniforms.uClose.value = P.close ? 1 : 0; deck.uniforms.uBelly.value = P.belly || 0; deck.uniforms.uUnder.value = P.under ? 1 : 0; deck.uniforms.uVeil.value = P.veil ? 1 : 0; airNow(); paramVer++;
     applyTop(); if (lastL) setLight(lastL); tvSync();
   }
   let lightSig = '', softLight = '';
@@ -960,7 +998,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     const vsig = vox ? prepVoxel(renderer) : '';
     if (vox && vsig === null) { renderer.setRenderTarget(prev); draw(); phase = 'waiting for data'; return; }
     setCamUniforms(camera);
-    renderer.setRenderTarget(sceneRT); renderer.render(scn, camera);
+    renderer.setRenderTarget(sceneRT); renderer.render(scn, camera); CU.uUp.value = 0;
     if (!vox) { // procedural march: unchanged pipeline (its noise drifts with wall time, so every frame is new)
       fogPass(renderer, fogRT, stepsFor(false), 0); CU.uFog.value = fogRT.texture; CU.uBlur.value = qs.get('blur') === '0' ? 0 : P.blur;
       CU.uFogTexel.value.set(1 / fogRT.width, 1 / fogRT.height); phase = 'march';
@@ -975,6 +1013,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
       if (calm && tech) {
         const sh = deck.moved, r = own.frame({ renderer, trace: (rt, n, jit) => fogPass(renderer, rt, n, jit), steps: stepsFor(true), tier, key, moved: lastMoveT === now, moveNow: sh, w: rtW * rtScale, h: rtH * rtScale, depth: sceneRT.depthTexture, vp: curVP, now, camera });
         CU.uFog.value = r.tex; CU.uFogTexel.value.set(1 / r.w, 1 / r.h); CU.uBlur.value = r.blur; phase = r.phase;
+        if (r.dist) { CU.uUp.value = rtMs > 0 ? 2 : 1; CU.uFogD.value = r.dist; CU.uFogN.value.set(r.w, r.h); CU.uFogAt.value.set(r.at, r.at * r.w / r.h); }
       } else if (calm) { // no pixel has a random start here, so one pass is a finished picture: half resolution while things move, then full, then a few passes for smooth outlines
         const moving = now - Math.max(lastMoveT, lastFastT) < MOTION_LINGER_MS;
         if (moving) {

@@ -9,12 +9,15 @@
       waiting (1 talking, 2 sitting on the kerb). The steps follow x and z, so the walk fits any speed. play(id, 'wave') adds one move over what the body is doing on foot.
       Looks, fixed per person: pants, hat, skin (colours) and tall (0.92 to 1.08). Skaters far from the camera are drawn from a few boxes and moved less often.
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
+    filming = { x, y, z, air } of somebody: the near hand holds a camera out toward them, and lensOf(id) says where its lens is.
     vehicle(p): {x,y,z,h,speed,braking,kind,held,id} plus optional yaw, pitch, air.
+    morePoses: draw every key pose and key frame there is (frames.js); without it, the first 29 poses. Skaters far from the camera always have the first ones.
     Poses blend between frames, keyed by p.id (or call order). Draw calls do not grow with the number of entities. */
 import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } from './models.js';
 import { SKATER_SCALE } from './scale.js';
+import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
-import { J, JOINTS, createRig, stepRig, stanceOf } from './rig.js';
+import { J, JOINTS, BONE, createRig, stepRig, stanceOf } from './rig.js';
 import { createWalk, stepWalk, resetWalk } from './walk.js';
 import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
@@ -68,7 +71,7 @@ function dotTexture(THREE) {
   return t;
 }
 
-export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400 }) {
+export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96, maxFar = 320, maxVehicles = 400, morePoses = false }) {
   const LEGS = [[J.HIPN, J.KNEEN, J.ANKN, J.TOEN], [J.HIPT, J.KNEET, J.ANKT, J.TOET]], ARMS = [[J.ELBN, J.HANDN], [J.ELBT, J.HANDT]];
   const group = new THREE.Group(); group.name = 'entities'; scene.add(group);
   const meshes = [], owned = [], tmpC = new THREE.Color();
@@ -106,7 +109,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const S = maxSkaters;
   const far = inst(cube, cloth, maxFar * 11), eye = { x: 0, z: 0, on: false }; // the camera, seen from the last frame that was drawn
   const P = {
-    deck: inst(cube, cloth, S), grip: inst(cube, cloth, S), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
+    deck: inst(cube, cloth, S), grip: inst(cube, cloth, S * 2), tails: inst(cube, cloth, S * 2), wheels: inst(wheelG, cloth, S * 4),
     shoes: inst(shoeG, cloth, S * 2), limbs: inst(limbG, cloth, S * 9), hips: inst(hipG, cloth, S), torso: inst(chestG, cloth, S),
     hands: inst(shoeG, skin, S * 2), head: inst(ball, skin, S), hat: inst(shell, cloth, S), finger: inst(cube, skin, S),
   };
@@ -268,7 +271,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
@@ -325,11 +328,32 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's
       if (!bailing && mix >= 1) mem.fall = null;
     }
+    holdCamera(mem, p, world, K, !bailing && !wk, jumped);
     mem.lag = 0; mem.plain = plain; mem.name = name; mem.facing = facing; mem.py = yy; mem.sy = drawY(p.y, p.air || 0); mem.scale = K; mem.joints.set(world); mem.speed = p.speed; mem.seen = frame; mem.pushHold = pushHold; mem.state = p.state; mem.x = p.x; mem.z = p.z;
     if (plain) simple(world, mem, p, name); else figure(world, mem, p, name, facing, hoodie, pants);
     shade(p, facing, wk ? yy : gy);
     drift(p, 0.3, 0.26, WHEELS);
     mark(id, p, facing, BOARD_WHEELS, 0.07);
+  }
+  /* filming: the hand on the side of whoever is being filmed holds a small camera out toward them. p.filming = { x, y, z } of them, true metres; unseen: this is the picture
+     the camera itself takes, so it is not in it. Only the drawn joints move */
+  const HOLD = 0.47, aimV = v(), shoulder = v(), chestV = v(), handV = v(), elbowV = v();
+  function holdCamera(mem, p, w, K, free, jumped) {
+    const f = p.filming, want = f && free ? 1 : 0; if (!want && !(mem.hold > 0.01)) { mem.hold = 0; return; }
+    if (f) mem.aim = Object.assign(mem.aim || {}, { x: f.x, y: drawY(f.y, f.air || 0) + 0.9 * K, z: f.z, unseen: !!f.unseen }); const t = mem.aim; jointAt(chestV, w, J.CHEST); aimV.set(t.x - chestV.x, t.y - chestV.y, t.z - chestV.z).normalize();
+    const lean = (w[J.SHN * 3] - w[J.SHT * 3]) * aimV.x + (w[J.SHN * 3 + 2] - w[J.SHT * 3 + 2]) * aimV.z, nose = mem.holdN === undefined || jumped ? lean > 0 : lean > 0.12 * K ? true : lean < -0.12 * K ? false : mem.holdN; // which shoulder is nearer; it takes some turning to change hands
+    if (nose !== mem.holdN && (jumped || !(mem.hold > 0.05))) mem.holdN = nose; const to1 = nose === mem.holdN ? want : 0; // the arm comes in before the other one goes out
+    mem.hold = jumped ? to1 : (mem.hold || 0) + (to1 - (mem.hold || 0)) * (1 - Math.exp(-dtLast * 7)); const k = ease01(mem.hold), [E, H] = mem.holdN ? [J.ELBN, J.HANDN] : [J.ELBT, J.HANDT];
+    jointAt(shoulder, w, mem.holdN ? J.SHN : J.SHT); aimV.set(t.x - shoulder.x, Math.max(-6, Math.min(6, t.y - shoulder.y)), t.z - shoulder.z).normalize(); const gap = Math.hypot(t.x - shoulder.x, t.z - shoulder.z) / K, reach = Math.max(0.18, Math.min(HOLD, (gap - 0.9) * 0.4)); handV.copy(shoulder).addScaledVector(aimV, reach * K); // drawn in when they are very near
+    const up1 = BONE.upper * K, d = reach * K, along = (up1 * up1 - (BONE.fore * K) ** 2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, up1 * up1 - along * along)); Y.set(0, -1, 0).addScaledVector(aimV, aimV.y).normalize(); elbowV.copy(shoulder).addScaledVector(aimV, along).addScaledVector(Y, off); // the elbow hangs
+    jointAt(a, w, E).lerp(elbowV, k); w[E * 3] = a.x; w[E * 3 + 1] = a.y; w[E * 3 + 2] = a.z; jointAt(a, w, H).lerp(handV, k); w[H * 3] = a.x; w[H * 3 + 1] = a.y; w[H * 3 + 2] = a.z;
+    const at0 = mem.lens || (mem.lens = { x: 0, y: 0, z: 0 }); at0.x = a.x + aimV.x * 0.13 * K; at0.y = a.y + (aimV.y * 0.13 + 0.07) * K; at0.z = a.z + aimV.z * 0.13 * K;
+    if (t.unseen || mem.plain || k < 0.3) return; a.addScaledVector(up, 0.07 * K); drawCamera(a, aimV, K);
+  }
+  /* a small camera at `spot`, looking along `way` */
+  function drawCamera(spot, way, K) {
+    Z.crossVectors(way, up).normalize(); Y.crossVectors(Z, way); basis.makeBasis(way, Y, Z); q.setFromRotationMatrix(basis);
+    local.compose(b.copy(spot).addScaledVector(way, 0.05 * K), q, scl.set(0.1 * K, 0.1 * K, 0.13 * K)); push(P.grip, null, local, 0x15171c); local.compose(b.addScaledVector(way, 0.06 * K), q, scl.set(0.05 * K, 0.06 * K, 0.06 * K)); push(P.grip, null, local, 0x8fa6bd);
   }
   function shade(p, facing, gy) {
     if (eye.on && (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 > (2 * FAR) ** 2) return;
@@ -400,6 +424,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     a.addScaledVector(Y, 0.025 * K).addScaledVector(X, -0.02 * K); local.compose(a, q, scl.set(0.29 * K, 0.28 * K, 0.255 * K)); push(P.hat, null, local, p.hat ?? 0x1d2b52);
     bone(P.limbs, at[J.CHEST], at[J.HEAD], 0.11 * K, 0.11 * K, SKIN);
   }
+  const hood = {};
   function vehicle(p) {
     const wanted = p.kind === 'bus' ? KIND.BUS : p.kind === 'car' ? KIND.CAR : p.kind; // a driven body names its kind, traffic numbers it
     const kind = V[wanted] ? wanted : KIND.CAR, set = V[kind], k = set.k;
@@ -416,6 +441,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     q.setFromEuler(e.set(p.lean || 0, -facing, pitch, 'YZX'));
     root.compose(pos.set(p.x, drawY(p.y, p.air || 0), p.z), q, scl.setScalar(ENTITY_SCALE));
     const paint = p.color ?? (kind === KIND.WAYMO ? WHITE : kind === KIND.BUS ? BUS_SILVER : kind === KIND.VAN ? VAN_COLORS[id % VAN_COLORS.length] : CAR_COLORS[id % CAR_COLORS.length]);
+    if (p.filming && !p.filming.unseen) { const f = p.filming, h = hoodOf(p, hood); a.set(h.x, h.y - 0.02, h.z); aimV.set(f.x - h.x, drawY(f.y, f.air || 0) + 1.1 - h.y, f.z - h.z).normalize(); drawCamera(a, aimV, ENTITY_SCALE * 1.3); } // the film car's
     const stop = p.braking || p.held;
     push(set.paint, null, root, paint); push(set.trim, null, root, 0xffffff);
     push(set.head, null, root, 0xfff1c9); push(set.tail, null, root, stop ? 0xff2a1f : 0x5a1210);
@@ -437,8 +463,14 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     /** Play a move of moves.js once, over whatever the skater with this id is doing on foot. */
     play(id, name) { if (MOVES[name] && !MOVES[name].loop) playing.set(id, { name, t: 0 }); },
     moves: Object.keys(MOVES),
+    /** The next picture is taken from about here, so who is near is drawn in full at once: for a cut. */
+    from(x, z) { eye.x = x; eye.z = z; eye.on = true; },
     begin() { nS = 0; nF = 0; nV = 0; for (const x of meshes) x.userData.n = 0; },
     skater, vehicle,
+    /// The height of the middle of a skater as drawn last, between head and board: low in a slide. NaN when they were not drawn.
+    middleOf: (id) => { const m1 = memory.get(id); return m1 ? (m1.joints[J.HEAD * 3 + 1] + 0.12 + Math.min(m1.joints[J.ANKN * 3 + 1], m1.joints[J.ANKT * 3 + 1])) / 2 : NaN; },
+    /// Where the lens of the camera in this skater's hand is, in drawn space, or null: see filming in skater().
+    lensOf: (id) => { const m1 = memory.get(id); return (m1 && m1.lens) || null; },
     end(dt = 1 / 60) {
       dtLast = Math.min(0.1, Math.max(0, dt)); clock += dtLast; frame++;
       drawFx();
@@ -461,6 +493,24 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
         for (const [id, mem] of memory) if (frame - mem.seen > 120) memory.delete(id);
         for (const [key, t] of tracks) if (frame - t.frame > 120) tracks.delete(key);
       }
+    },
+    /** Read-only copy of an active skater's exact drawn world joints, board-frame rig joints, and board matrix. */
+    inspect: (id) => {
+      const mem = memory.get(id);
+      return mem ? {
+        world: mem.joints.slice(),
+        rig: mem.rig.j.slice(),
+        boardAt: mem.boardAt.clone(),
+        bailing: mem.state === STATE.BAIL || !!mem.fall,
+        onFoot: !!(mem.rig.walk && mem.rig.walk.active),
+      } : null;
+    },
+    /** Reset cached rigs, skid marks, and pooled smoke/spark particles (used by the animations playground). */
+    clear() {
+      memory.clear(); tracks.clear(); playing.clear();
+      skidUsed = skidNew = skidNext = 0; skidGeo.setDrawRange(0, 0);
+      for (const o of pool) o.t = o.life;
+      for (const x of meshes) { x.userData.n = 0; x.count = 0; x.visible = false; }
     },
     dispose() {
       scene.remove(group); tracks.clear(); for (const x of meshes) x.dispose(); for (const x of owned) x.dispose(); kit.dispose(); memory.clear();

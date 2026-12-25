@@ -8,10 +8,11 @@
       stance  1 goofy (right foot forward, the default), -1 regular
       lead    1 the nose goes first, -1 the tail goes first (switch, s.fakie)
     Angles of the hips, chest and feet are in degrees from "along" (0) toward the toe side (90).
-    How the poses were chosen: docs/game/ANIMATION.md. */
+    createRig(true) also draws the poses and rows of key frames in frames.js. How the poses were chosen: docs/game/ANIMATION.md. */
 import { STATE } from '../core/const.js';
 import { tameArms, kneeStrained, tameWaist, LIMIT } from './human.js';
 import { SHAPES, MOVES, HOLDS, CARRY } from './moves.js';
+import { FRAMES, TRACKS, pose } from './frames.js';
 
 export const BONE = { thigh: 0.44, shin: 0.44, spine: 0.48, upper: 0.29, fore: 0.28, shoulder: 0.19, hip: 0.1, neck: 0.2 };
 /** Joint numbers in mem.j (three numbers each). N is the limb on the side of the board's nose, T on the side of its tail. */
@@ -25,9 +26,7 @@ const HEEL = 3, YAW = 4, ON = 5, KNEE = 6, GROUND = 3, GRAB = 4;
 const ANKLE = 0.075; // ankle above the sole
 export const DECK = 0.115; // top of the deck above the wheels' contact
 
-/** One key pose: hips [along, up, toes], chest from the hips [along, up, toes], turn of the hips and chest, feet [along, toes, heel lift, yaw, knee],
-    hands [out, up, forward] from the chest. l = leading limb, t = trailing limb. */
-const pose = (hip, chest, turn, l, t, hl, ht, more = {}) => ({ hip, chest, turn, l, t, hl, ht, ...more });
+/** The first key poses (what the numbers mean: `pose` in frames.js, where the rest of them are). */
 export const POSES = {
   // Small, controlled shapes: the weight over the board and a little on the front foot, the front foot at 45 degrees, hands low and quiet.
   // Arms stay in by the ribs with bent elbows, loose rather than pinned. They open only through `rise` (weight off the board), a lean (`counter` below) or a thrown spin.
@@ -80,17 +79,18 @@ const RAD = Math.PI / 180, WAIST = (LIMIT.waist - 4) * RAD, NEAR = (BONE.thigh +
 /** Pose object -> channels, in the travel frame with the leading limb in the N block. */
 function compile(o) {
   const q = new Float32Array(N); q.set(o.hip, HIP); q.set(o.chest, CHEST); q[HYAW] = o.turn[0] * RAD; q[CYAW] = o.turn[1] * RAD;
-  const foot = (i, f, off) => { q[i] = f[0]; q[i + 1] = off ? 0 : DECK; q[i + 2] = f[1]; q[i + HEEL] = f[2]; q[i + YAW] = f[3] * RAD; q[i + ON] = off ? 0 : 1; q[i + KNEE] = f[4]; };
+  const foot = (i, f, off) => { q[i] = f[0]; q[i + 1] = f[5] ?? (off ? 0 : DECK); q[i + 2] = f[1]; q[i + HEEL] = f[2]; q[i + YAW] = f[3] * RAD; q[i + ON] = f[6] ?? (off ? 0 : 1); q[i + KNEE] = f[4]; };
   foot(FN, o.l, o.offL); foot(FT, o.t, o.offT);
   q.set(o.hl, HN); q.set(o.ht, HT);
   q[HN + GROUND] = o.groundL || 0; q[HT + GROUND] = o.groundT || 0; q[HN + GRAB] = o.grabL || 0; q[HT + GRAB] = o.grabT || 0;
-  if (o.at) { q[GX] = o.at[0]; q[GT] = o.at[1]; } q[RAIL] = o.rail || 0;
+  if (o.at) { q[GX] = o.at[0]; q[GT] = o.at[1]; } q[RAIL] = o.rail || 0; q[LOOK] = (o.look || 0) * RAD;
   return q;
 }
-const KEY = {}; for (const k in POSES) KEY[k] = compile(POSES[k]);
+const KEY = {}; for (const k in POSES) KEY[k] = compile(POSES[k]); for (const k in FRAMES) KEY[k] = compile(FRAMES[k]);
 /* the shapes of moves.js use the same channels: limb a is the leading one. '~' swaps the limbs and turns the sides round */
 const flat = [0, 0, 0, 0, 0];
 for (const k in SHAPES) {
+  if (KEY[k]) throw new Error(`two poses are called ${k}`);
   const o = SHAPES[k], q = compile(pose(o.hips, o.chest, o.turn, flat, flat, o.a, o.b, { offL: 1, offT: 1 })), m = Float32Array.from(q); q[LOOK] = o.look * RAD; KEY[k] = q;
   for (const i of [HIP + 2, CHEST + 2, HYAW, CYAW]) m[i] = -q[i]; m[LOOK] = -q[LOOK]; for (let i = 0; i < 5; i++) { m[HN + i] = q[HT + i]; m[HT + i] = q[HN + i]; } KEY[`~${k}`] = m;
 }
@@ -128,8 +128,9 @@ export const weightOf = (p) => -stanceOf(p) * (p.fakie ? -1 : 1) * clamp(p.wt ??
 /** 0..1: how far a slide held too long has got away from the rider (s.creep, rad). A spin thrown on purpose is never late. */
 export const lateness = (p) => (p.creep > 0 && !p.spun && !p.letGo && !p.hung ? ease(0.04, 0.5, p.creep) : 0);
 
-export function createRig() {
-  return { walk: null, onFoot: 0, move: '', moveT: 0, turnNo: 0, seed: 0, hold: 'arm', q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
+/** more: draw between the poses and tracks of frames.js as well. */
+export function createRig(more = false) {
+  return { rich: more, coarse: false, stillT: 0, landT: 9, hard: 0, sink: 0, grabT: 0, upT: 0, walk: null, onFoot: 0, move: '', moveT: 0, turnNo: 0, seed: 0, hold: 'arm', q: new Float32Array(N), v: new Float32Array(N), goal: new Float32Array(N), j: new Float32Array(JOINTS * 3), fresh: true, clock: 0,
     twist: 0, twistV: 0, look: 0, dip: 0, dipV: 0, surge: 0, surgeV: 0, lean: 0, leanV: 0, y: 0, vy: 0, speed: 0, slideV: 0, brake: 0, load: 0, thrown: 0, stroke: 0, phase: 0, force: 0.6, kick: 9, fromX: 0, fromOn: 1, footX: 0, footOn: 1, sit: undefined, sliding: false, air: false, holdSim: 0, slideT: 0,
     arm: 0, armV: 0, rate: 0, elbow: new Float32Array(6), arms: new Float32Array(12), still: true, dt: 0, after: 9, tuck: 0, turned: 0, more: false, catching: 0, caught: 0, pitch: 0, offX: 0, offT: 0 };
 }
@@ -145,6 +146,32 @@ const add = (name, w) => { if (w <= 0) return; const k = KEY[name]; for (let i =
 /** Put `w` of a pose over what is there. */
 const over = (name, w) => { if (w <= 0) return; const k = KEY[name], g = total || 1; for (let i = 0; i < N; i++) acc[i] = (acc[i] / g) * (1 - w) + k[i] * w; total = 1; };
 
+/** A row of poses as one smooth movement: through every pose without stopping at it, never past the two it is between, and at rest where two in a row are the same.
+    loop: how long until it starts over. */
+function row(keys, loop = 0) {
+  const n = keys.length, t = keys.map((k) => k[0]), k = keys.map((x) => { if (!KEY[x[1]]) throw new Error(`no pose ${x[1]}`); return KEY[x[1]]; }), m = k.map(() => new Float32Array(N));
+  for (let a = 0; a < n; a++) for (let i = 0; i < N; i++) {
+    if (!loop && (a === 0 || a === n - 1)) continue; const b = (a + n - 1) % n, c = (a + 1) % n, h0 = t[a] - t[b] + (a ? 0 : loop), h1 = t[c] - t[a] + (c ? 0 : loop), d0 = (k[a][i] - k[b][i]) / h0, d1 = (k[c][i] - k[a][i]) / h1;
+    if (d0 * d1 > 0) m[a][i] = (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1); // the slope that cannot overshoot
+  }
+  return { t, k, m, loop };
+}
+const ROW = {}; for (const k in TRACKS) ROW[k] = row(TRACKS[k].keys, TRACKS[k].loop);
+const at = new Float32Array(N);
+/** The body at moment x of a row, into `at`. */
+function sample(r, x) {
+  const { t, k, m, loop } = r, n = t.length; if (loop) x = t[0] + (((x - t[0]) % loop) + loop) % loop; else x = clamp(x, t[0], t[n - 1]);
+  let a = n - 1; while (a > 0 && t[a] > x) a--; const c = (a + 1) % n, h = c ? t[c] - t[a] : loop; if (!h) { at.set(k[a]); return; }
+  const u = clamp((x - t[a]) / h, 0, 1), u2 = u * u, u3 = u2 * u, A = 2 * u3 - 3 * u2 + 1, B = (u3 - 2 * u2 + u) * h, C = 3 * u2 - 2 * u3, D = (u3 - u2) * h, p0 = k[a], p1 = k[c], m0 = m[a], m1 = m[c];
+  for (let i = 0; i < N; i++) at[i] = p0[i] * A + m0[i] * B + p1[i] * C + m1[i] * D;
+}
+/** Put `w` of a row at moment x over what is there; or add only what it changes against just riding, so that it goes with any height. */
+function lay(r, x, w) { if (w <= 0) return; sample(r, x); const g = total || 1; for (let i = 0; i < N; i++) acc[i] = (acc[i] / g) * (1 - w) + at[i] * w; total = 1; }
+function shift(r, x, w) { if (w <= 0) return; sample(r, x); const g = total || 1; for (let i = 0; i < N; i++) acc[i] = acc[i] / g + (at[i] - KEY.ride[i]) * w; total = 1; }
+/* the moves on foot as rows, every key frame included */
+const STEPS = {}; for (const k in MOVES) { const m = MOVES[k]; m.id = k; if (m.keys) { const own = m.stride && m.more ? m.more : m.keys, end = m.stride ? 1 : m.time; STEPS[k] = row(m.loop && own[own.length - 1][0] >= end ? own.slice(0, -1) : own, m.loop ? end : 0); } }
+const midway = (x) => 4 * x * (1 - x); // 0 at both ends of a change from one pose to another, 1 half way
+
 /** Any height, riding straight: standing tall from s.low -0.6 down, riding at 0, leaning forward at 0.3, crouched from 0.6. The last step down, into the tuck, is on top of this. */
 function height(low) {
   over('tall', ease(0.03, 0.6, -low)); if (low <= 0) return;
@@ -156,14 +183,14 @@ function keys(m, t, w) {
   const k = m.keys, end = m.stride ? 1 : m.time; let i = k.length - 1; while (i > 0 && k[i][0] > t) i--;
   const a = k[i], b = k[i + 1] || (m.loop ? k[0] : a), span = (k[i + 1] ? b[0] : end) - a[0], u = span > 0 ? clamp((t - a[0]) / span, 0, 1) : 0; over(a[1], w); over(b[1], w * ease(0, 1, u));
 }
-const blendKeys = (m, t, w) => { if (w <= 0) return; if (w >= 1) { keys(m, t, 1); return; } const was = Float32Array.from(acc), wasT = total || 1; keys(m, t, 1); for (let i = 0; i < N; i++) acc[i] = acc[i] * w + (was[i] / wasT) * (1 - w); total = 1; };
+const blendFew = (m, t, w) => { if (w <= 0) return; if (w >= 1) { keys(m, t, 1); return; } const was = Float32Array.from(acc), wasT = total || 1; keys(m, t, 1); for (let i = 0; i < N; i++) acc[i] = acc[i] * w + (was[i] / wasT) * (1 - w); total = 1; };
 /** What a body on foot is doing. Walking comes from the steps, everything else runs on its own clock and lies over it. */
 function onFoot(mem, p, dt) {
   const w = mem.walk, walk = MOVES.walk, id = typeof p.id === 'number' ? p.id : 7; let name = MOVES[p.move] ? p.move : mem.move && !p.move ? mem.move : 'walk';
   if (name !== mem.move) { mem.move = name; mem.moveT = 0; mem.turnNo = id % 11; mem.seed = id; } else mem.moveT += dt;
   let m = MOVES[name]; w.goAhead = m.feet && w.v < 0.3 ? m.feet[0] : 0; w.goHalf = m.feet ? m.feet[1] : 0.095; const holds = m.hold || CARRY; mem.hold = holds[id % holds.length];
-  const pace = ease(0.15, 0.7, w.v), go = m.stride ? 1 : 0; keys(MOVES[walk.still], (mem.clock + id) % MOVES[walk.still].time, 1);
-  if (m.pick) { m = MOVES[m.pick[(mem.turnNo * 5 + mem.seed) % m.pick.length]]; if (mem.moveT > m.time) { mem.moveT = 0; mem.turnNo++; } }
+  const pace = ease(0.15, 0.7, w.v), go = m.stride ? 1 : 0, rich = mem.rich && !mem.coarse, blendKeys = (m, t, w) => (rich ? lay(STEPS[m.id], t, w) : blendFew(m, t, w)); blendKeys(MOVES[walk.still], (mem.clock + id) % MOVES[walk.still].time, 1);
+  if (m.pick) { const pick = (mem.rich && m.more) || m.pick; m = MOVES[pick[(mem.turnNo * 5 + mem.seed) % pick.length]]; if (mem.moveT > m.time) { mem.moveT = 0; mem.turnNo++; } }
   if (!go) blendKeys(m, m.loop ? mem.moveT % m.time : Math.min(mem.moveT, m.time), 1);
   if (pace > 0) { const slow = go ? pace : pace * 0.55; blendKeys(walk, w.phase, slow); blendKeys(MOVES[walk.fast], w.phase, slow * w.run); if (w.run > 0) acc[HIP + 1] += 0.06 * w.run * Math.abs(Math.cos(w.phase * 2 * Math.PI)); }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g; total = 1;
@@ -179,7 +206,9 @@ function footOf(mem, i, scale, zs) { const w = mem.walk, f = w.foot[i], dx = f.x
 function aim(mem, p, name, drawn) {
   acc.fill(0); total = 0;
   const eff = stanceOf(p) * (p.fakie ? -1 : 1), lead = p.fakie ? -1 : 1, side = drawn * eff > 0 ? -1 : 1, wide = Math.abs(drawn);
-  if (name === 'bail') add(mem.up ? 'getUp' : 'brace', 1);
+  const rich = mem.rich && !mem.coarse, id = typeof p.id === 'number' ? p.id : 0;
+  if (rich && name in OWN) { add('ride', 1); OWN[name](mem, p, id); }
+  else if (name === 'bail') add(mem.up ? 'getUp' : 'brace', 1);
   else if (name === 'air') add('air', 1);
   else if (name === 'manual') add('manual', 1);
   else if (name === 'stopped') add('stopped', 1);
@@ -187,7 +216,7 @@ function aim(mem, p, name, drawn) {
   else {
     // a crouch with the shoulders winding up, or one that has just caught a slide, is a loaded stance with the arms free, not a speed tuck
     const free = Math.max(p.sh != null ? ease(0.4, 0.75, Math.abs(p.sh - (p.slide || 0))) : 0, 1 - ease(0.35, 0.9, mem.after)), high = p.low == null ? 1 : clamp((p.low - 0.6) / 0.35, 0, 1), tuck = Math.min(p.tuck ?? (name === 'tuck' ? 1 : 0), high) * (1 - free), low = Math.max(p.crouch || 0, ease(0, 0.9, p.low || 0) * 0.9);
-    add('ride', 1); height(p.low || 0); over('coil', Math.max(p.crouch || 0, low * free)); over('tuck', ease(0.05, 0.9, tuck) * (name === 'push' ? 0 : 1));
+    add('ride', 1); if (rich) rolling(mem, p, eff, tuck, name, id); else height(p.low || 0); over('coil', Math.max(p.crouch || 0, low * free)); over('tuck', ease(0.05, 0.9, tuck) * (name === 'push' ? 0 : 1)); if (rich && name !== 'push') { over('tuckIn', 0.8 * midway(ease(0.05, 0.9, tuck))); over('popReady', ease(0.15, 0.8, p.crouch || 0) * (1 - ease(0.05, 0.3, wide))); }
     // winding the shoulders up loads the legs too, and so does a hard carve
     const wound = p.sh != null && !p.slide ? Math.max(ease(0.35, 0.95, Math.abs(p.sh)), ease(3, 8, Math.abs(p.pow || 0))) : 0;
     over('coil', Math.max(wound * 0.85, mem.load, Math.abs(p.lean || 0) * 0.6) * (1 - tuck * 0.7) * (p.speed > 2 ? 1 : 0));
@@ -200,23 +229,26 @@ function aim(mem, p, name, drawn) {
       const was = Float32Array.from(acc), wasT = total || 1; acc.fill(0); total = 0;
       add(`${s}Stand`, stand); add(`${s}Squat`, squat); add(`${s}Grab`, grab); add(`${s}Glove`, glove * down); add(`${s}Squat`, glove * (1 - down));
       over(`${s}Late`, late * 0.9); over(`${s}Held`, p.hung ? 0.8 * (1 - glove) * (1 - squat - grab) : 0);
+      if (rich) { over(`${s}Half`, 0.85 * midway(Math.min(1, squat + grab)) * (1 - glove) * (p.hung ? 0 : 1)); over(`${s}Drop`, 0.85 * midway(glove) * down * (p.dab > 0 ? 0 : 1)); }
       for (let i = 0; i < N; i++) acc[i] = (acc[i] / total) * slide + (was[i] / wasT) * (1 - slide); total = 1;
+      if (rich) over(`${s}Tip`, 0.7 * midway(slide) * stand * (1 - late)); // just as the wheels let go
     }
     // the rise that takes the weight off the wheels: from the physics, or for a third of a second as the slide starts
     const rise = p.light != null ? p.light : p.state === STATE.SLIDE && mem.slideT < 0.34 ? Math.sin((mem.slideT / 0.34) * Math.PI) : 0;
     if (rise > 0 && !(p.dab > 0)) { const low1 = p.state === STATE.SLIDE ? Math.max(slideStyle(p, mem.sit).stand, mem.thrown) : 1; over('rise', ease(0, 0.75, rise) * (0.35 + 0.5 * low1) * (p.shV != null ? 0.55 + 0.45 * mem.thrown : 1)); } // eased into, the body only floats up a little
     if (p.press > 0 && p.state === STATE.SLIDE) { const w = clamp(p.press, 0, 1); acc[HIP + 1] -= 0.13 * w * total; acc[HN + 1] += 0.10 * w * total; acc[HT + 1] += 0.10 * w * total; } // the weight lands: the knees take it and the arms float
     over('coil', mem.caught * 0.8); // the crouch that catches a spin
+    if (rich && mem.landT < 0.6 && name !== 'push') lay(ROW.land, mem.landT, mem.hard * (1 - ease(0.3, 0.6, mem.landT)) * (1 - 0.6 * slide));
   }
   const g = total || 1; for (let i = 0; i < N; i++) acc[i] /= g;
   if (name === 'push') pushStroke(p, eff, mem); else mem.stroke = 0;
-  if (name === 'manual') { acc[HIP] -= (p.bal || 0) * 0.08; acc[CHEST] += (p.bal || 0) * 0.12; }
-  if (name === 'air' && p.vAir != null) { // knees come up under the rider at the top, legs reach for the landing
+  if (name === 'manual' && !rich) { acc[HIP] -= (p.bal || 0) * 0.08; acc[CHEST] += (p.bal || 0) * 0.12; }
+  if (name === 'air' && p.vAir != null && !rich) { // knees come up under the rider at the top, legs reach for the landing
     const rise = p.vAir - (p.gvy || 0), top = 1 - clamp(Math.abs(rise) / 3.2, 0, 1), reach = clamp((-rise - 1.5) / 3, 0, 1);
     acc[HIP + 1] += 0.08 - 0.22 * top + 0.08 * reach; acc[CHEST] += 0.05 * top; acc[HN + 1] += 0.14 * (1 - top) - 0.1 * reach; acc[HT + 1] += 0.1 * (1 - top);
   }
-  if (p.grab && name === 'air') airGrab(p.grab);
-  if (p.trick) { const lift = Math.sin(Math.PI * clamp(p.flip || 0, 0, 1)); for (const i of [FN, FT]) { acc[i + 1] += 0.2 * lift; acc[i + 2] -= 0.05 * lift; acc[i + ON] = 1 - lift; } }
+  if (p.grab && name === 'air' && !rich) airGrab(p.grab);
+  if (p.trick && !(rich && name === 'air')) { const lift = Math.sin(Math.PI * clamp(p.flip || 0, 0, 1)); for (const i of [FN, FT]) { acc[i + 1] += 0.2 * lift; acc[i + 2] -= 0.05 * lift; acc[i + ON] = 1 - lift; } }
 
   // the board leans the rider: into a carve, and uphill in a slide, against the way it is dragged. Everything else keeps the weight over it (balance, in solve)
   const riding = name !== 'bail' && name !== 'air' && name !== 'stopped' && name !== 'block', sn = riding ? Math.sin(wide) : 0, carve = riding && name !== 'push' ? clamp(-eff * (p.lean || 0), -0.6, 0.6) * (1 - sn) : 0; // carve: + to the toes
@@ -236,6 +268,28 @@ function aim(mem, p, name, drawn) {
     for (const i of [FN, FT]) { q[i] = -q[i]; q[i + YAW] = Math.PI - q[i + YAW]; }
   }
   return eff;
+}
+
+/* what replaces the single pose of the first version, by what the rider is doing */
+const OWN = {
+  /* an ollie or a launch by how fast the board rises or falls, then the flip, the grab or the spin over it */
+  air(mem, p) {
+    const u = p.vAir == null ? 0 : (0.6 - (p.vAir - (p.gvy || 0))) / 3.2; lay(p.popped === false ? ROW.launch : ROW.ollie, u, 1); // a little early, because the body follows its goal a little late
+    over('spinTight', 0.85 * ease(3, 8, Math.abs(p.spinV || 0)) * (1 - ease(0.45, 0.9, u)) * (p.trick || p.grab ? 0.4 : 1));
+    const f = ROW[`flip${p.trick}`], g = ROW[`grab${p.grab}`], t = clamp((p.flip || 0) + 0.05, 0, 1);
+    if (p.trick && f) lay(f, t, ease(0, 0.12, t) * (1 - ease(0.86, 1, t))); if (p.grab && g) lay(g, mem.grabT, 1);
+  },
+  manual(mem, p) { lay(ROW.manual, p.bal || 0, 1); },
+  stopped(mem, p, id) { lay(ROW.still, mem.stillT + (id % 9) * 2.7, 1); },
+  block(mem, p, id) { lay(p.gesture === 2 || p.gesture === 'finger' ? ROW.finger : ROW.palm, mem.clock + id * 0.37, 1); },
+  bail(mem) { if (mem.up) lay(ROW.getUp, mem.upT, 1); else over('brace', 1); },
+};
+/** Rolling along: the height, small shifts of weight when nothing else is going on, and the lean of a carve on either edge. */
+function rolling(mem, p, eff, tuck, name, id) {
+  const low = clamp(p.low || 0, -0.6, 0.6); lay(ROW.height, low, 1); if (name === 'push') return;
+  const lean = clamp(-eff * (p.lean || 0), -0.8, 0.8), busy = Math.max(ease(0.05, 0.3, Math.abs(low)), ease(0.03, 0.2, Math.abs(lean)), ease(0.1, 0.4, Math.abs(p.sh || 0)), ease(0.05, 0.3, airBrake(p)), ease(0.02, 0.2, p.crouch || 0));
+  shift(ROW.roll, mem.clock + (id % 7) * 1.3, 1 - busy);
+  shift(lean > 0 ? ROW.toeCarve : ROW.heelCarve, Math.abs(lean), (1 - 0.6 * ease(0.1, 0.6, Math.abs(low))) * (1 - tuck) * ease(1.5, 4, p.speed || 0) * (1 - ease(0.05, 0.3, Math.abs(p.slide || 0))));
 }
 
 /** The front foot stands at 45 degrees. The back one pivots on its ball: straight across for the heels, and for the toes turned from 45 to 25 degrees off
@@ -305,6 +359,9 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (sliding && !mem.sliding) mem.slideT = 0; else mem.slideT = p.holdT != null && sliding ? p.holdT / 60 : mem.slideT + dt;
   if (!sliding && mem.sliding && !inAir) mem.load = 0.8; // the wheels grip again and the legs take it: a deep bend, then up
   mem.after = sliding ? 0 : mem.after + dt;
+  // clocks of the key frames: since the wheels touched down, a grab was taken, the rider began to get up, the board stood still
+  if (inAir) { mem.landT = 9; if (p.vAir != null) mem.sink = (p.gvy || 0) - p.vAir; } else { if (mem.air && !mem.fresh) { mem.landT = 0; mem.hard = 0.25 + 0.75 * ease(1.5, 6.5, mem.sink); } else mem.landT += dt; }
+  mem.grabT = p.grab ? mem.grabT + dt : 0; mem.upT = mem.up && p.state === STATE.BAIL ? mem.upT + dt : 0; mem.stillT = p.state === STATE.STOPPED ? mem.stillT + dt : 0;
   // a spin is caught by crouching into it: from broadside on, when the board is not going round again, until the wheels have hold
   const caughtIt = p.turned && p.turned !== mem.turned && !p.more && sliding && !mem.fresh; mem.turned = p.turned || 0; if (caughtIt || (mem.more && !p.more && p.turned)) mem.catching = 0.32; mem.more = !!p.more;
   mem.catching = Math.max(0, mem.catching - dt); mem.caught += ((mem.catching > 0 ? 1 : 0) - mem.caught) * (1 - Math.exp(-dt * (mem.catching > 0 ? 16 : 5)));
@@ -319,7 +376,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (mem.stance !== stanceOf(p)) { mem.stance = stanceOf(p); q.set(goal); v.fill(0); } // changed in the menu: no passing through the board
 
   // what the motion does to a body with weight
-  const vy = dt > 0 ? clamp((y - mem.y) / dt, -12, 12) : 0, lift = dt > 0 && !mem.fresh ? (vy - mem.vy) / dt : 0, gain = dt > 0 ? (p.speed - mem.speed) / dt : 0;
+  const vy = dt > 0 ? clamp((y - mem.y) / dt, -12, 12) : 0, lift = dt > 0 && !mem.fresh && !(mem.rich && !mem.coarse && inAir) ? (vy - mem.vy) / dt : 0, gain = dt > 0 ? (p.speed - mem.speed) / dt : 0;
   if (mem.air && !inAir) mem.dipV += 1.8; // landing
   const stop = dt > 0 ? (Math.abs(slideV) - Math.abs(mem.slideV)) / dt : 0; // a spin being caught: the shoulders brake it and swing the other way
   const caught = clamp(-stop / 90, 0, 1) * (mem.slideV < 0 ? -1 : 1) * (Math.abs(mem.slideV) > 1.5 ? 1 : 0);

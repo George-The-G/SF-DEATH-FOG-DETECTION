@@ -125,9 +125,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     offer(''); save();
     const spots = go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
     menu.showPanel({ head: 'Paused', tag: summary(), settings: true, wheels: true, sections: spots,
-      buttons: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'me', label: 'Your skater' }, ...(menu.teaches?.() ? [{ id: 'tricks', label: 'Tricks' }] : []), { id: 'ride', label: 'Save this ride' }, { id: 'quit', label: go.leaveLabel }],
+      buttons: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'me', label: 'Your skater' }, ...(menu.teaches?.() ? [{ id: 'tricks', label: 'Tricks' }] : []), ...(go.clips?.count() ? [{ id: 'clips', label: 'Clips' }] : []), { id: 'ride', label: 'Save this ride' }, { id: 'quit', label: go.leaveLabel }],
       onPick: (_, id) => { menu.hide(); aim(id); go.resume(); }, onBack: () => { menu.hide(); go.resume(); },
-      onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else go.resume(); } } }, focus);
+      onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else go.resume(); } } }, focus);
   }
   function skater(back, focus) {
     const n = me.stars(), d = me.data, hex = (c) => `#${c.toString(16).padStart(6, '0')}`, cards = (all) => all.map(([id, name, c, need]) => ({ id, name, color: hex(c), blurb: '', note: n >= need ? '' : `Needs ★ ${need}` }));

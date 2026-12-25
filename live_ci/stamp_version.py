@@ -13,9 +13,9 @@ import re
 import sys
 
 STAMP = re.compile(r"\?v=[0-9a-f]+")
-CODE = ("", "ui", "city", "game", "clouds", "play")      # "": the files of the viewer itself, without its other folders
+CODE = ("", "ui", "city", "game", "clouds", "play", "animations")      # "": the files of the viewer itself, without its other folders
 TEXT = (".js", ".css", ".json")
-PAGES = ("index.html", "game.html")
+PAGES = ("index.html", "game.html", "animations.html")
 NAMED = re.compile(r"""(['"])(\.{1,2}/[\w./-]+\.js|[\w./-]+\.css|game/data/[\w.-]+)(?:\?v=[0-9a-f]+)?\1""")
 BESIDE = re.compile(r"""(")([\w-]+\.bin)(?:\?v=[0-9a-f]+)?(")""")     # a file named inside game/data/*.json: the ground of each district
 TAGS = re.compile(r"""(src=")([\w./-]+\.js)(?:\?v=[0-9a-f]+)?(")""")

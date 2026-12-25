@@ -27,13 +27,14 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
-- "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy. Film and "Beta clouds, improved" draw on every frame.
+- "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy. Film and the ones with smooth motion draw on every frame.
 - Near the street the app draws a haze that ends the view and hides the clouds, unless there is fog on the ground. The setting "Near the street" of each side replaces it with clear air (`clear`) or with a haze that follows humidity and rain (`weather`); a technique that brings `near` has that everywhere (`docs/journal/fog/column-next.md`).
 
 ### The techniques (results: `docs/journal/fog.md`)
-- **classic** (live) and **column** (on beta until 2026-12-24): `docs/fog/one-sky.md`.
+- **classic** (live until 2026-12-25) and **column** (on beta until 2026-12-24): `docs/fog/one-sky.md`.
 - **film** (`clouds/film.js`): the measured field with bulges up and down, frayed edges, a short march toward the sun from every sample, and a history that follows the camera and the wind. A technique of its own is `{ march, fun, uniforms, set, create }`, given to `createFogVol` as `tech`.
-- **column-next** (beta, `clouds/steady.js`): the column march, each frame a part of the pixels at their exact places, the rest carried along. A technique without a `march` of its own draws the column march its own way; `even: true` keeps the samples free of a random start.
+- **column-next** (on beta from 2026-12-24 until **column-glide** took over, there and on the live page, on 2026-12-25, `clouds/steady.js`): the column march, each frame a part of the pixels at their exact places, the rest carried along. A technique without a `march` of its own draws the column march its own way; `even: true` keeps the samples free of a random start.
+- **column-haze**, **column-glide**, **column-even**: column with only the weather haze; that plus smooth motion; column-next with fewer visible layers (settings `starts` and `under`). Clouds that run on a page or that George has judged are not changed any more: a later change gets an entry and a journal page of its own.
 - Software-rendered cost of one picture at 900 x 560, looking up from the street: film 0.78 s, column 0.75 s still and 0.14 s moving, classic 0.86 s still and 0.07 s moving. Film pays its price on every frame. These only compare the techniques with each other; real devices are not measured.
 - Gaps over the city: the column march starts its rays too low where the cloud is thin, so **column** shows clear holes where the data has thin cloud. The setting `close` puts that right (on in **column-next**); film and classic never had it (checked 2026-12-24, 15:00 forecast, from above).
 
@@ -45,3 +46,9 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - What you bump into, and the cars and crossings, stay those of the city the app started with.
 - Dots under "Show where it misses" are the 400 places with the most volume off from the laser points. The score counts roof area within half a meter.
 - Private page: `node tools/play/build.mjs world <out dir> --weather <dir> --at 27 --hours 26-28 --with roads,boxes`. The app starts in the first; start in one that others can stand beside (same ground).
+
+## Animations: things to know
+- Studio page: `site/v3/animations.html` (standalone, needs no live weather or city data). It loads the real `rig.js`, `frames.js`, `moves.js`, `walk.js`, `human.js`, `ragdoll.js`, `entities.js`, and `tricks.js` in a bright grid studio with drag-orbit camera, rear-chase/side/front/foot/top presets, playback speed and frame step.
+- Side-by-side A/B compares `classic` (`createRig(false)`, 27 poses) and `frames` (`createRig(true)`, 84 poses + 21 tracks + 8-frame walk) driven by the same `body.s`.
+- Overlays include 17-joint skeleton, live `human.js` `strain()` limit violations, CoM plumb line over the board, foot angles, onion-skin ghost trail, slope/step test, notes from the footage study, expected-move gap checklist, and journal notes (`site/v3/play/notes.json` under `animation`).
+- Variants live in `docs/journal/animation/<id>.md` and compile via `node tools/play/journal.mjs`.
