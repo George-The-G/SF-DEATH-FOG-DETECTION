@@ -47,7 +47,7 @@ export function poseName(p, prevSpeed) {
     case STATE.AIR: return 'air';
     case STATE.SLIDE: return 'slide';
     case STATE.MANUAL: return 'manual';
-    case STATE.BAIL: return 'bail';
+    case STATE.BAIL: return p.deckAt ? 'stopped' : 'bail'; // a body that knows where its board is gets itself out of a fall
     case STATE.BLOCKING: return 'block';
     case STATE.STOPPED: return gestureOf(p) ? 'block' : 'stopped';
     default:

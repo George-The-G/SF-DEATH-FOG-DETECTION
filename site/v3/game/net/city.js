@@ -18,7 +18,7 @@ export function createCitySession({ F, data, world, minute = 1290, density = 2, 
   const net = createLoopback(), send = net.send, listen = net.onOrdered; let offs = []; // offs: what the mode now playing listens to
   const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes });
   const npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
-  const parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
+  const parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
   if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd });
   const clock = createCityClock(parts, (tick, fn) => { const off = listen(fn); net.step(tick); off(); });
   /* junctions the player or their crew told traffic they are standing in: given back when they leave, or a Waymo would wait there for ever */

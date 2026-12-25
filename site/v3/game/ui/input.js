@@ -88,8 +88,11 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false } = {}) { // slides: for the skater of spikes/active_rider, who pushes with GRAB alone and slides at any height
   const state = createInputState();
+  let pace = 0, beat = 0; // m/s, and ticks forward has been held
+  /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
+  const pushes = (i) => { if (i.thr < MAX || i.btn & (BTN.SLIDE | BTN.JUMP | BTN.GRAB) || (pace > 6 && beat % 60 === 0)) { beat = 0; return i; } if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i; };
   let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
   if (!SCHEMES[scheme]) scheme = 'thumb';
@@ -100,7 +103,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const ensureTouch = () => {
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause });
-    thumb = createThumbUi({ doc, root: touch.el, win, onTouch });
+    thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
     showTouch();
@@ -122,12 +125,13 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     read() {
       if (!on) return { steer: 0, thr: 0, btn: 0 };
       if (state.gamepad(firstPad(win))) pause();
-      const i = state.read(), g = using(); if (!g) return i;
+      const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
       const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
+      if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
       return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
     },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
-    frame(s) { using()?.frame(s); },
+    frame(s) { pace = s.speed || 0; using()?.frame(s); },
     /** Where the one thumb goes (place() in thumb_ui.js), null while other controls are in use. */
     place: () => (thumb && using() === thumb ? thumb.place() : null),
     /** How much of the screen steers with one thumb, 0..1. */
