@@ -299,8 +299,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
     q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(K));
-    // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (not in a tuck: the lag starts a turn leaning the wrong way), about the direction of travel
-    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + ((mem.rig.lean - (p.lean || 0)) * 0.5 * (1 - mem.rig.tuck))) / most);
+    // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring), never first the other way, about the direction of travel
+    const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh(mem.rig.lean / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
     body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
 
