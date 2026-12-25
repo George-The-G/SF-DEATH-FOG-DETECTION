@@ -2,7 +2,7 @@
      cinema = createCinema({ ... }); cinema.open(clip, back); every frame: cinema.frame(dt); back() is called when the player is done.
    paint(focus, dt) draws the city around a spot; canvas is what it ends up on. sharp(ratio) sets how finely it is drawn, 0 for as usual. */
 import { createFilm } from '../core/clip.js';
-import { createLens } from '../render/lens.js';
+import { createLens, camOf, mountOf } from '../render/lens.js';
 import { createClipView } from '../ui/clip.js';
 import { createVideo, sizeFor, FPS } from '../ui/video.js';
 import { drawY } from '../render/scale.js';
@@ -14,12 +14,13 @@ export function createCinema({ THREE, camera, entities, groundAt, canvas, doc, r
   const lens = createLens({ THREE, camera, entities, groundAt });
   const view = createClipView({ doc, root, on: {
     toggle() { if (job) return; playing = !playing; if (playing && (row >= clip.b - 1 || row < clip.a)) row = clip.a; },
+    camera(change) { if (job) return; clip.cam = Object.assign(camOf(clip.cam), change.zoom === 'fixed' ? { mm: Math.round(lens.mm) } : null, change); clip.cam = cam = camOf(clip.cam); view.camera(cam); stale(); if (!playing) lens.cut(); }, // a fixed lens starts from the zoom that is on
     seek(to, by = 0) { if (job) return; playing = false; row = Math.max(0, Math.min(clip.n - 1, to === null ? row + by : to)); },
-    trim(a, b, at) { playing = false; clip.a = a; clip.b = b; row = at; if (file) { file = null; view.state('idle'); } dirty = true; },
+    trim(a, b, at) { playing = false; clip.a = a; clip.b = b; row = at; stale(); },
     make: () => { film1().catch((e) => { console.warn('clip video:', e); stopJob('The video could not be made. Try a shorter one.'); }); }, cancel: () => stopJob(''),
     share, save: () => save(), close: () => close(true),
   } });
-  let dirty = false;
+  let dirty = false, cam = camOf(), mount = null, mounted = ''; const stale = () => { if (file) { file = null; view.state('idle'); } dirty = true; }; // the video made earlier is not of this any more
   const fileName = () => `death-fog-${new Date(clip.made).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.mp4`;
   const canShare = () => { try { return !!(file && win.navigator.canShare && win.navigator.canShare({ files: [file] })); } catch { return false; } };
 
@@ -54,18 +55,22 @@ export function createCinema({ THREE, camera, entities, groundAt, canvas, doc, r
 
   // @sec: the picture
   function show(dt) {
+    if (!cam.follow) { // over the chosen stretch, as far as it is in this scene
+      const s = film.scene(row), key = `${s} ${clip.a} ${clip.b}`;
+      if (key !== mounted) { let a = Math.floor(row), b = a; while (a > 0 && film.scene(a - 1) === s) a--; while (b < clip.n - 1 && film.scene(b + 1) === s) b++; const lo = Math.max(a, clip.a), hi = Math.min(b, clip.b); mount = lo < hi ? mountOf(film, lo, hi) : mountOf(film, a, b); mounted = key; }
+    }
     const q = film.at(row); if (Math.abs(row - was) > SEEK) lens.cut(); was = row;
-    entities.from(q.me.x, q.me.z); entities.begin(); Object.assign(filming, { x: q.it.x, y: q.it.y, z: q.it.z, air: q.it.air || 0, unseen: true }); q.me.filming = filming;
+    entities.from(q.me.x, q.me.z); entities.begin(); Object.assign(filming, { x: q.it.x, y: q.it.y, z: q.it.z, air: q.it.air || 0, unseen: true }); lens.toward(q.me, q.it, filming); q.me.filming = filming;
     if (q.me.kind === 'skater') entities.skater(q.me); else entities.vehicle(q.me);
     entities.skater(q.it); for (const o of q.skaters) entities.skater(o); for (const o of q.cars) entities.vehicle(o); entities.end(dt);
-    lens.update(q, dt); focus.x = q.me.x; focus.z = q.me.z; focus.y = drawY(q.me.y, q.me.air || 0); paint(focus, dt);
+    lens.update(q, dt, cam, mount); focus.x = q.me.x; focus.z = q.me.z; focus.y = drawY(q.me.y, q.me.air || 0); paint(focus, dt);
   }
   function close(told) {
     if (!clip) return; if (job) stopJob(''); view.hide(); if (dirty) store.trim(clip); const f = back; clip = film = back = file = null; dirty = false; if (told && f) f();
   }
   return {
     get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
-    open(c, done) { close(false); clip = c; film = createFilm(c); back = done; row = was = c.a; playing = true; lens.cut(); view.show(c); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? '' : 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
+    open(c, done) { close(false); clip = c; film = createFilm(c); back = done; cam = camOf(c.cam); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? '' : 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
     close: () => close(false),
     frame(dt) {
       if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false); return; }

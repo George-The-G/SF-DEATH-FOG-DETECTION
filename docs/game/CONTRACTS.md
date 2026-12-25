@@ -412,7 +412,8 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 Every take, from your board or from the film car, becomes a clip to watch, trim and share. Nothing of this feeds the simulation.
 
-- The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and always points it at the middle of the filmed skater's drawn body.
+- The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and points it at the middle of the filmed skater's drawn body.
+- The player can change how a clip was filmed afterwards, because the camera is only played back: `CAM` in `render/lens.js` has the choices (zoom auto or fixed, the lens, follow the skater or not, how far they may drift from the middle). They are kept with the clip as `clip.cam`; a clip without it is locked on, with auto zoom.
 - `core/clip.js` records what was drawn, not the inputs: filmer and filmed on every tick, everybody near them ten times a second. A mode is filmed when it has `filming` (true while the camera runs), `subject(out, alpha)` and `worth` (0 to 1, how good the shot is). A take shorter than three seconds is dropped.
 - A clip carries its own list of fields (`keys`, `v: 1`), so changes to the physics do not change it. The city, light and weather are today's when it is played.
 - `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six clips on the device.
