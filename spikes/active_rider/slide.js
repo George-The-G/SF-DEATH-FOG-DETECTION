@@ -15,6 +15,7 @@
 import { PI, atan, atan2, sin, cos, clamp, wrap } from '../../site/v3/game/core/dmath.js';
 import { persistence } from '../../site/v3/game/sim/body.js';
 import { sitDown, sitAsk } from '../../site/v3/game/sim/swing.js';
+import { geometry } from './setups.js';
 import { STATE, BTN } from '../../site/v3/game/core/const.js';
 
 const G = 9.81, SUB = 2, H = 1 / 60 / SUB;
@@ -42,7 +43,8 @@ const fresh = () => ({
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
 export function createSlider(course, { slick = 0.4 } = {}) {
-  const s = fresh(), KEYS = Object.keys(s), opt = { slick };
+  const s = fresh(), KEYS = Object.keys(s), opt = { slick, board: null }; // board: one of SETUPS, or null for the plain one, which has no trucks of its own
+  let geo = null, geoOf = null; const trucks = () => { if (geoOf !== opt.board) { geoOf = opt.board; geo = geoOf ? { ...geometry(geoOf), base: geoOf.base, quick: BOARD.base / geoOf.base } : null; } return geo; };
   const place = (x, z, h, v) => { Object.assign(s, fresh()); s.x = x; s.z = z; s.h = s.psi = h; s.vx = cos(h) * v; s.vz = sin(h) * v; s.speed = v; s.y = course.y(x); };
 
   /** Sideways push of one truck, in g, for a slip angle a (rad) at speed v: climbs to the grip, then falls to what sliding wheels give. */
@@ -72,25 +74,28 @@ export function createSlider(course, { slick = 0.4 } = {}) {
 
   function begin(dir) {
     s.on = true; s.edge = false; s.open = 0; s.openT = 0; s.hook = 0; s.dir = dir; s.wind = -s.coil * dir; s.turned = 0; s.holdT = 0; s.v0 = s.speed; s.h0 = s.h; s.peak = 0; s.held = 0; s.top = 0; s.sit = clamp(s.low / 0.6, 0, 1); s.sitV = 0;
-    s.r += dir * (BOARD.kick + Math.max(0, -s.coil * dir) * 2 * s.light); // the shoulders were wound the other way
+    s.r += dir * (trucks()?.quick ?? 1) * (BOARD.kick + Math.max(0, -s.coil * dir) * 2 * s.light); // the shoulders were wound the other way
   }
 
   function sub(curve, steer, held) {
+    const g = trucks(), nose = g ? (s.fakie ? g.r : g.f) : 0, tail = g ? (s.fakie ? g.f : g.r) : 0, quick = g ? g.quick : 1, sharp = g ? 0.6 + 0.8 * (nose / (nose + tail)) : 1; // a shorter board comes round more easily; one that steers from the front answers sooner, from the back later
     const B = BOARD, v = Math.max(0.3, s.speed), ends = s.fakie ? PI : 0, off = wrap(s.psi - s.h - ends), a = Math.abs(off); // off: the slide angle, 0 rolling
     const into = steer * s.dir, weight = 1 - B.light * s.light, t = clamp((a - B.biteFrom) / (B.biteTo - B.biteFrom), 0, 1), loose = s.on ? Math.max(t * t * (3 - 2 * t), s.holdT < 14 ? 0.95 : held && s.turned === 0 && into > 0.3 ? 0.8 : 0) : t * t * (3 - 2 * t);
     // the turn of the board: rolling wheels steer it, a sliding one is pushed round by the hips
     const far = clamp(B.hold + (0.08 + course.slope(s.x) * cos(s.h)) * B.flat, 0.35, 0.7); // thumb that just holds an angle on this hill
     const goal = Math.min(Math.abs(curve) * B.ask, B.ask) / v * (curve < 0 ? -1 : 1), push = !s.on ? 0 : into > far ? ((into - far) / (1 - far)) * B.lean * clamp((B.side - s.slide * s.dir) / 0.35, 0, 1) : ((into - far) / (1 - far)) * B.back;
     const e0 = s.slide * s.dir, going = s.on && s.open > Math.abs(s.turned); if (going) s.snapV = Math.max(s.snapV, B.snap + B.snapUp * s.hook); else s.snapV = 0;
-    const free = going ? s.path + s.dir * s.snapV : s.turned !== 0 ? -clamp(off * 7, -5, 5) : held && s.on ? s.path + s.dir * push * (0.75 + 0.6 * opt.slick) : -clamp(off * 7, -5, 5), keep = B.drag * weight * (1.2 - 0.5 * opt.slick);
-    s.r += ((1 - loose) * ((Math.min(2.8, Math.abs(goal)) * (goal < 0 ? -1 : 1) - s.r) * B.carve - off * B.home * (1 - 0.9 * Math.min(1, Math.abs(curve) * 1.3))) + loose * (free - s.r) * keep) * H;
+    const free = going ? s.path + s.dir * s.snapV : s.turned !== 0 ? -clamp(off * 7, -5, 5) : held && s.on ? s.path + s.dir * push * quick * (0.75 + 0.6 * opt.slick) : -clamp(off * 7, -5, 5), keep = (B.drag / quick) * weight * (1.2 - 0.5 * opt.slick);
+    s.r += ((1 - loose) * ((Math.min(2.8, Math.abs(goal)) * (goal < 0 ? -1 : 1) - s.r) * B.carve * sharp - off * B.home * (1 - 0.9 * Math.min(1, Math.abs(curve) * 1.3))) + loose * (free - s.r) * keep) * H;
     if (s.on && !going && s.turned === 0 && e0 > B.side - 0.12) { const over = e0 - B.side + 0.12, out = (s.r - s.path) * s.dir; s.r -= s.dir * (over * B.wall + Math.max(0, out) * 28) * H; if (e0 > 1.55 && out > 0) s.r = s.path; } // the hips stop it side on
     s.psi = wrap(s.psi + s.r * H);
     // the push of each truck, square to the board
-    const c = cos(s.psi), n = sin(s.psi), along = s.vx * c + s.vz * n, across = -s.vx * n + s.vz * c, spin = (s.r * B.base) / 2, lead = s.fakie ? 1 - B.front : B.front, turnIn = clamp(goal * (1 - loose), -2.8, 2.8) * B.base / 2 / Math.max(1, Math.abs(along)) * Math.abs(along);
+    const c = cos(s.psi), n = sin(s.psi), along = s.vx * c + s.vz * n, across = -s.vx * n + s.vz * c, spin = (s.r * (g ? g.base : B.base)) / 2, lead = s.fakie ? 1 - B.front : B.front, turnIn = clamp(goal * (1 - loose), -2.8, 2.8) * B.base / 2 / Math.max(1, Math.abs(along)) * Math.abs(along);
     const A = Math.abs(along) + 0.4, f = G * weight * (lead * tyre(atan2(across + spin - turnIn, A), v) + (1 - lead) * tyre(atan2(across - spin + turnIn, A), v));
+    let c1 = c, n1 = n; if (g && s.on) { // leaning back in a slide turns the axles: they push a little to one side of straight across, and not quite the same, which twists the board
+      const deck = sin(0.14 * clamp(into, 0, 1)) * s.dir * loose, sf = atan(deck * nose), sr = -atan(deck * tail), a0 = atan2(across, A); s.r += ((tyre(a0 - sf, v) - tyre(a0 - sr, v)) * 75 * G * g.base * 0.25 * weight) / 0.9 * -1 * H; c1 = cos(s.psi + (sf + sr) / 2); n1 = sin(s.psi + (sf + sr) / 2); }
     const most = Math.abs(across) / H, F = clamp(f, -most, most); s.lat = -F;
-    const dv = -F * H; s.path = clamp((dv * (c * s.vx + n * s.vz)) / (H * v * v), -3, 3) * loose; s.vx += -n * dv; s.vz += c * dv; // path: how fast the way of travel turns. The rider turns with it, so an angle held is held against the road
+    const dv = -F * H; s.path = clamp((dv * (c * s.vx + n * s.vz)) / (H * v * v), -3, 3) * loose; s.vx += -n1 * dv; s.vz += c1 * dv; // path: how fast the way of travel turns. The rider turns with it, so an angle held is held against the road
     const hill = -G * course.slope(s.x), sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz) || 1, slow = B.roll + B.air * sp * sp, k = Math.max(0, 1 - slow * H / sp); s.vx = s.vx * k + hill * H * c * c; s.vz = s.vz * k + hill * H * c * n; // the hill pulls along the wheels; across them they hold
     s.x += s.vx * H; s.z += s.vz * H; s.y = course.y(s.x); s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz); if (s.speed > 0.4) s.h = atan2(s.vz, s.vx);
     let e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); if (Math.abs(e) > 1.75) { const side = e < 0 ? -1 : 1; e -= side * PI; s.fakie = !s.fakie; s.turned += side; }

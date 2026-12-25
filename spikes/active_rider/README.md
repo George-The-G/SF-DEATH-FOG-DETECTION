@@ -4,6 +4,7 @@ Purpose: two experiments for physics and intent based skating. Nothing in the ga
 Status: experiment, 2026-12-25
 
 - `slide.js`: a longboard on wheels that slide, beside today's drift. Each truck pushes only across its own wheels; the thumb is a push on the board, not an angle. A lean or a throw stops side on; a short stroke down at the end (a hook) makes the 180. The body leans back against the wheels' push. Trial thumb controls are the `hook` and `rise` options of `ui/thumb.js`, off in the game; tests: `tests_js/game/slide_trial.test.mjs`. "Send my thumb" keeps the last half minute in the page's own storage.
+- `setups.js`, `measure_setups.mjs`: real boards as numbers (truck angles, wheelbase, hangers) and which of them a rider would feel. The Board choice on the page uses them; Plain is the slide model without them.
 - `body.js`: a skater as a weight on two pushing legs, balancing on the board. The thumb sets a target height and lean and controllers chase it.
 - `course.js`: made-up streets with the game's world API, so today's skater (`sim/rider.js`) rides the same ground.
 - `measure_slides.mjs`, `measure.mjs`: the numbers. `node spikes/active_rider/measure_slides.mjs`
