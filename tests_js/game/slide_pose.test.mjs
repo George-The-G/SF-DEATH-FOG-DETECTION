@@ -38,7 +38,7 @@ test('a stand-up slide on either edge: balanced once it has settled, no joint pa
 test('the shoulders start a slide, lock, and turn back to stop it; on the heels the back arm swings forward, then is pulled back', () => {
   const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n)), CY = 4, PY = 3, BACK = 13, mean = (l, a, b, f) => l.slice(a, b).reduce((n, o) => n + f(o), 0) / (b - a);
   for (const stance of [1, -1]) for (const edge of [1, -1]) { // 1 the heels: right for goofy, left for regular
-    const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 85, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
+    const dir = edge * stance, l = []; ride({ stance, v: 13.4, ticks: 160, f: (t) => ({ steer: Math.round(dir * ramp(t, 45, 14, 0, 118)), thr: Math.round(ramp(t, 40, 14, 55, -28)), btn: t >= 50 ? 4 : 0 }) }, (t, { p, pose }) => l.push({ twist: pose.at[CY] - pose.at[PY], road: pose.at[CY] - edge * Math.abs(p.slide), arm: pose.at[BACK] }));
     const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
     assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
     const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.2, `${say}: shoulders not locked to the road by ${Math.max(...road) - Math.min(...road)}`);
@@ -69,4 +69,14 @@ test('the freeride style holds the angles measured from the video, within 12 deg
     for (const [n, i] of [['front', 0], ['back', 1]]) { got[`${n}Knee`] = ang(part(J.HIPN + i, J.KNEEN + i), part(J.KNEEN + i, J.ANKN + i)); got[`${n}Elbow`] = ang(part(J.SHN + i, J.ELBN + i), part(J.ELBN + i, J.HANDN + i)); got[`${n}Arm`] = 180 - ang(part(J.SHN + i, J.ELBN + i), spine); }
     for (const [k, v] of Object.entries(want)) assert.ok(Math.abs(got[k] - v) < 12, `turn ${dir} height ${thr} ${k}: ${got[k].toFixed(0)}, video ${v}`);
   }
+});
+
+test('tucked through a corner the glove goes down on the inside and the wheels keep rolling; the kick is harder the quicker the lean', () => {
+  const ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
+  for (const stance of [1, -1]) for (const dir of [1, -1]) ride({ stance, v: 13.4, ticks: 260, f: (t) => ({ steer: Math.round(dir * ramp(t, 60, 35, 0, 90) * (t < 150 ? 1 : ramp(t, 150, 40, 1, -1))), thr: Math.round(ramp(t, 10, 30, 0, 110)), btn: 0 }) }, (t, { m, p }) => {
+    assert.notEqual(p.state, 2, 'slid'); const hands = [at(m, J.HANDN), at(m, J.HANDT)]; for (const h of hands) assert.ok(h[1] > 0, 'hand under the road');
+    const way = t > 120 && t < 145 ? dir : t > 235 ? -dir : 0; if (way) { const down = hands.filter((h) => h[1] < 0.12); assert.equal(down.length, 1, `stance ${stance} turn ${way}`); assert.ok(down[0][2] * way > 0.35, 'hand on the outside'); }
+  });
+  const shove = (over) => { let most = 0; ride({ v: 12.5, ticks: 110, f: (t) => ({ steer: Math.round(ramp(t, 30, over, 0, 120)), thr: 0, btn: t > 30 + over / 2 ? 4 : 0 }) }, (t, { pose }) => { most = Math.max(most, pose.want.shove); }); return most; };
+  const slow = shove(30), quick = shove(3); assert.ok(slow > 0.12 && quick > slow + 0.1, `${slow} ${quick}`);
 });

@@ -8,7 +8,7 @@ import { createCourse } from '../../spikes/active_rider/course.js';
 
 /** path: [[ms, x, y], ...] on a 390 x 844 screen, straight lines between. Returns what the board did, 13 m/s to begin with. */
 export function ride(path, { trial = true, grade = 0.08, ms = 3500 } = {}) {
-  const th = createThumb(trial ? { hook: true, rise: true, kick: true } : {}), b = createSlider(createCourse({ bumps: [], halfW: 400, grade })), out = { half: 0, thr: [], hooks: 0, kicks: 0, said: [], sit: 9, top: 0 };
+  const th = createThumb(trial ? { hook: true, rise: true } : {}), b = createSlider(createCourse({ bumps: [], halfW: 400, grade })), out = { half: 0, thr: [], hooks: 0, kicks: 0, said: [], sit: 9, top: 0 };
   th.size(390, 844, 844 * 0.7, 1); b.place(0, 0, 0, 13); let k = 0, last = null; th.down(1, path[0][1], path[0][2], 0);
   const at = (t) => { while (k < path.length - 2 && t > path[k + 1][0]) k++; const [t0, x0, y0] = path[k], [t1, x1, y1] = path[k + 1], u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * u]; };
   for (let t = 8; t < ms; t += 8) { const p = at(t); if (!last || p[0] !== last[0] || p[1] !== last[1]) th.move(1, ...p, t); last = p; if (Math.floor(t / 16.667) === Math.floor((t - 8) / 16.667)) continue; const i = th.read(t); if (i.btn & 2) out.hooks++; if (i.btn & 8) out.kicks++; b.step(i, (m) => out.said.push(m.name)); if (b.s.on && t < path[path.length - 1][0] + 400) out.sit = Math.min(out.sit, b.s.sit); out.half = Math.max(out.half, Math.abs(b.s.turned)); out.top = Math.max(out.top, b.s.top); }
@@ -35,22 +35,14 @@ test('a Board choice keeps the same rules: a held lean is a check, a hook a 180'
   }
 });
 
-/* a carve with the thumb 60 of 78 px out, then a push further out by px over ms */
-const carve = (px, over, end = 2600) => [START, [500, 250, 700], [900, 250, 700], [900 + over, 250 + px, 700], [end, 250 + px, 700]];
-test('a short push further out kicks a carving board loose, and a harder one brings it round further', () => {
-  const soft = ride(carve(18, 50), { ms: 1500 }), hard = ride(carve(34, 40), { ms: 1500 }); assert.ok(soft.kicks >= 1 && hard.kicks > soft.kicks, `${soft.kicks} ${hard.kicks}`);
-  assert.ok(hard.top > 0.6 && soft.top < hard.top - 0.1, `${soft.top} ${hard.top}`); assert.equal(hard.half + soft.half, 0); assert.equal(ride([START, [500, 250, 700], [2600, 250, 700]]).kicks, 0);
+const plain = (f, n, each, v = 12.5) => { const b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })), p = {}; b.place(0, 0, 0, v); for (let t = 0; t < n; t++) { b.step(f(t)); b.show(p); each(t, b.s, p); } };
+test('there is no kick on the thumb, and leaning a carve past its grip adds no turn of its own', () => {
+  plain((t) => ({ steer: 60, thr: 0, btn: t > 40 && t < 50 ? 8 : 0 }), 120, (t, s) => assert.ok(!s.on));
+  let near = -1, off = -1, before = 0, after = 0; plain((t) => ({ steer: Math.round(Math.min(1, t / 50) * 120), thr: 0, btn: 0 }), 120, (t, s, p) => { if (near < 0 && p.near > 0.3) near = t; if (s.on && off < 0) off = t; if (off < 0) before = Math.max(before, s.r); else if (t < off + 8) after = Math.max(after, s.r); });
+  assert.ok(near > 0 && off - near >= 6, `felt ${near}, let go ${off}`); assert.ok(after < before + 0.5, `${before} ${after}`);
 });
-test('steering is not a kick: leaning in at any pace, easing further out, or moving up and down', () => {
-  for (const ms of [120, 200, 300, 500, 900]) assert.equal(ride([START, [ms, 262, 700], [2000, 262, 700]]).kicks, 0, `lean in ${ms} ms`);
-  assert.equal(ride([START, [500, 240, 700], [900, 240, 700], [1500, 264, 700], [2600, 264, 700]]).kicks, 0); assert.equal(ride([START, [500, 250, 700], [900, 250, 700], [980, 256, 735], [2600, 256, 735]]).kicks, 0);
-});
-test('a kick is stronger near the limit of grip than well inside it, and never makes a 180', () => {
-  const go = (steer, n) => { const b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); let top = 0, half = 0; b.place(0, 0, 0, 13); for (let t = 0; t < 200; t++) { b.step({ steer: t < 30 ? 0 : steer, thr: 0, btn: t >= 70 && t < 70 + n ? 8 : 0 }); if (b.s.on) { top = Math.max(top, Math.abs(b.s.slide)); half = Math.max(half, Math.abs(b.s.turned)); } } return [top, half]; };
-  assert.equal(go(105, 2)[0] > 0.4, true); assert.equal(go(60, 2)[0], 0); assert.ok(go(60, 5)[0] < go(85, 5)[0]); for (const n of [2, 3, 5, 12]) for (const steer of [60, 85, 105, 127, -105]) assert.equal(go(steer, n)[1], 0);
-});
-test('a hook still makes a 180 after a kick, a long slow one late in a slide', () => {
-  const go = (at) => { const b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); let from = 0, spin = 0, half = 0; b.place(0, 0, 0, 17); for (let t = 0; t < 240; t++) { b.step({ steer: t < 30 ? 0 : t < at + 12 ? 105 : 0, thr: 0, btn: t >= 70 && t < 74 ? 8 : t >= at && t < at + 7 ? 2 : 0 }); from ||= b.s.hook ? t : 0; if (from) spin = Math.max(spin, Math.abs(b.s.r)); half = Math.max(half, b.s.on ? Math.abs(b.s.turned) : 0); } return [half, spin]; };
+test('a hook makes a quick 180 early in a slide and a long slow one late', () => {
+  const go = (at) => { let from = 0, spin = 0, half = 0; plain((t) => ({ steer: t < 30 ? 0 : t < at + 12 ? 105 : 0, thr: 0, btn: t >= at && t < at + 7 ? 2 : t >= 60 && t < at ? 4 : 0 }), 240, (t, s) => { from ||= s.hook ? t : 0; if (from) spin = Math.max(spin, Math.abs(s.r)); half = Math.max(half, s.on ? Math.abs(s.turned) : 0); }, 17); return [half, spin]; };
   const quick = go(95), slow = go(150); assert.equal(quick[0], 1); assert.equal(slow[0], 1); assert.ok(slow[1] < quick[1] - 2, `${slow} ${quick}`);
 });
 
@@ -69,7 +61,7 @@ test('straight down at any speed only stands up; straight back in only comes hom
 });
 
 const letGoRide = (path, { v = 12, board = null } = {}) => { // path: [ms, x, y] points of one thumb, lifted at the last
-  const th = createThumb({ hook: true, rise: true, kick: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); th.letGo = true; b.opt.board = board; th.size(390, 844, 591, 1); b.place(0, 0, 0, v); th.down(1, path[0][1], path[0][2], 0); let half = 0; const end = path.at(-1)[0];
+  const th = createThumb({ hook: true, rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); th.letGo = true; b.opt.board = board; th.size(390, 844, 591, 1); b.place(0, 0, 0, v); th.down(1, path[0][1], path[0][2], 0); let half = 0; const end = path.at(-1)[0];
   for (let t = 8; t < end + 1800; t += 8) {
     if (t <= end) { const k = path.findIndex((q) => q[0] >= t), [a, x0, y0] = path[k - 1], [c, x1, y1] = path[k], u = (t - a) / (c - a); if (x0 !== x1 || y0 !== y1) th.move(1, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, t); } else if (t - 8 <= end) th.up(1, t);
     if (Math.floor(t / 16.667) !== Math.floor((t - 8) / 16.667)) { b.step(th.read(t)); if (b.s.on) half = Math.max(half, Math.abs(b.s.turned)); }

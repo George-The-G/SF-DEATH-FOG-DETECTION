@@ -39,8 +39,8 @@ const DEMOS = {
 /* a stand-up slide: get low, come up while sweeping, hold it, ease off. Right is heelside for a goofy rider, left is toeside */
 const stood = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 145 ? ramp(t, 45, 14, 0, 118) : ramp(t, 145, 16, 118, 0)), thr: t < 40 ? ramp(t, 8, 14, 0, 85) : ramp(t, 40, 14, 85, t > 175 ? 0 : -28), btn: t >= 50 && t < 158 ? SL : 0 });
 DEMOS.heel = { v: 30, ticks: 230, slick: 0.4, f: stood(1) }; DEMOS.toe = { ...DEMOS.heel, f: stood(-1) };
-/* a carve near the limit of grip and a soft kick, eased off again: a small slide. Then the same carve and a hard kick: round at once */
-DEMOS.kick = { ...DEMOS.heel, v: 28, ticks: 260, f: (t) => ({ steer: t < 100 ? ramp(t, 25, 14, 0, 102) : t < 150 ? ramp(t, 100, 22, 102, 45) : t < 215 ? ramp(t, 150, 10, 45, 102) : ramp(t, 215, 14, 102, 0), thr: t < 45 ? 40 : 0, btn: (t >= 62 && t < 64) || (t >= 176 && t < 181) ? KICK : 0 }) };
+/* leaning on a carve until the wheels let go by themselves: the rider sees it coming, gets low and kicks the board out. Then a quick swipe, and a quicker kick */
+DEMOS.kick = { ...DEMOS.heel, v: 28, ticks: 260, f: (t) => ({ steer: t < 95 ? ramp(t, 25, 40, 0, 120) : t < 150 ? ramp(t, 95, 18, 120, 0) : t < 215 ? ramp(t, 165, 5, 0, 120) : ramp(t, 215, 14, 120, 0), thr: 0, btn: t >= 168 && t < 226 ? SL : 0 }) };
 /* a long toeside, then a hook: nothing catches the turn, the shoulders go round with the board */
 DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)(t).steer : ramp(t, 134, 12, -118, 0), thr: stood(-1)(Math.min(t, 150)).thr, btn: t < 134 ? stood(-1)(t).btn | (t >= 126 ? HOOK : 0) : 0 }) };
 /* a full tuck, straight and then leaned into a turn each way; and a glove down each way, up to stand and away */
@@ -48,6 +48,8 @@ DEMOS.long = { ...DEMOS.toe, ticks: 230, f: (t) => ({ steer: t < 134 ? stood(-1)
 DEMOS.three = { say: 'hold it, then flick outward and lift', v: 28, ticks: 190, f: (t) => ({ steer: t < 100 ? ramp(t, 40, 25, 0, 127) : 0, thr: t < 100 ? 60 : 0, btn: (t >= 46 && t < 100 ? SL : 0) | (t === 99 ? HOOK | KICK : 0) }) };
 DEMOS.tuck = { ...DEMOS.heel, v: 34, ticks: 270, f: (t) => ({ steer: t < 90 ? 0 : t < 165 ? ramp(t, 90, 25, 0, 50) : ramp(t, 165, 35, 50, -50), thr: ramp(t, 20, 40, 0, 110), btn: 0 }) };
 const glove = (dir) => (t) => ({ steer: dir * (t < 45 ? 0 : t < 150 ? ramp(t, 45, 14, 0, 118) : ramp(t, 150, 20, 118, 0)), thr: t < 150 ? ramp(t, 8, 20, 0, 108) : ramp(t, 150, 25, 108, 0), btn: t >= 50 && t < 166 ? SL : 0 });
+/* tucked through a corner each way on grippy wheels: the glove goes down for balance and the wheels never let go */
+DEMOS.puck = { ...DEMOS.heel, v: 30, slick: 0.1, ticks: 300, f: (t) => ({ steer: t < 150 ? ramp(t, 60, 35, 0, 92) : ramp(t, 150, 50, 92, -92), thr: ramp(t, 15, 30, 0, 110), btn: 0 }) };
 DEMOS.squat = { ...DEMOS.heel, f: (t) => ({ ...stood(1)(t), thr: ramp(t, 8, 14, 0, 63) }) }; DEMOS.gheel = { ...DEMOS.heel, ticks: 240, f: glove(1) }; DEMOS.gtoe = { ...DEMOS.heel, ticks: 240, f: glove(-1) };
 /* a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180 */
 DEMOS.save = { ...DEMOS.heel, ticks: 215, f: (t) => ({ steer: t < 50 ? ramp(t, 25, 15, 0, -95) : t < 74 ? ramp(t, 50, 6, -95, 127) : t < 135 ? ramp(t, 74, 10, 127, 90) : ramp(t, 135, 18, 90, 0), thr: t < 48 ? 85 : t > 175 ? 0 : -25, btn: t >= 53 && t < 148 ? SL : 0 }) }; DEMOS.ice = { ...DEMOS.corner, slick: 1, ticks: 260 };
@@ -87,7 +89,7 @@ function mark(t, s, z) {
 const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 48; camera.updateProjectionMatrix(); for (const q of [trial, plain]) q.size(w, h, h * 0.7, 1); };
 
 // @sec: input
-const plain = createThumb(), trial = createThumb({ hook: true, rise: true, kick: true }), keys = new Set(); let touched = false;
+const plain = createThumb(), trial = createThumb({ hook: true, rise: true }), keys = new Set(); let touched = false;
 canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch(0, e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
 canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) touch(1, e.pointerId, q.clientX, q.clientY, performance.now()); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => touch(2, e.pointerId, 0, 0, performance.now()));

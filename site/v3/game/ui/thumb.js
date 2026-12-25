@@ -47,8 +47,7 @@ export const THUMB = {
   againMs: 380, keepMs: 1200,    // touch again this soon after lifting out of a slide to keep the board turning, for at most this long
   hookPx: 13, hookOut: 0.5, hookSet: 200, hookDown: 320, hookBack: 240, hookIn: 700, hookFor: 60, // only with createThumb({ hook }), a U that finishes a slide into a 180: px down and then px back in; the share of reach and the ms the thumb must have been out there before; ms each half may take, and are looked back on; ms the ask outlasts the movement
   upFrom: 0.35, upMsMax: 600, upFar: 0.65, // only with createThumb({ rise }): crouched at least this deep within this many ms of the swipe, and the share of `rise` to come back to stand right up
-  freeOut: 0.5, freeV: 0.42, freeRest: 60, freeSet: 150, handSoon: 0.62, lowSoon: 1.35, // only with letGo: the share of reach out to a side at which lifting the thumb lets a slide go round; px/ms outward as it lifts, from a thumb that had been out there for this many ms, that ask for a 360; ms since it last moved that make it a rest. handSoon: handAt with rise; lowSoon: a full tuck that much sooner
-  nudgePx: 12, nudgeMs: 70, nudgeStill: 7, nudgeV: [0.3, 1], nudgeTicks: 5, // only with createThumb({ kick }): px outward within these ms, after as long again with less than this much movement, that kick the board out of a carve; px/ms of the softest and the hardest, and ticks the hardest lasts
+  freeOut: 0.5, freeV: 0.42, freeBack: 0.3, freeRest: 60, freeSet: 150, handSoon: 0.62, lowSoon: 1.35, // only with letGo: the share of reach out to a side at which lifting the thumb lets a slide go round; px/ms outward as it lifts, from a thumb that had been out there for this many ms, that ask for a 360; px/ms back in that is on its way home; ms since it last moved that make it a rest. handSoon: handAt with rise; lowSoon: a full tuck that much sooner
   carry: 0.5,                   // lean that carries into the air as a turn
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sgn = (v) => (v < 0 ? -1 : 1);
@@ -72,16 +71,16 @@ export function flickFlip(dx, dy, stance = 1) { // the board flips off the toes 
   return a > 0 ? { steer: 127, thr: 0, name: 'shove-it' } : { steer: 0, thr: 127, name: '360 flip' };
 }
 
-/** hook, rise, kick: trial controls of spikes/active_rider, off in the game. kick: a short push further out while leaning is sent as BOOST, for more ticks the quicker it was.
+/** hook, rise: trial controls of spikes/active_rider, off in the game.
     api.letGo: instead of the U, a thumb lifted while it is out to a side lets go of the shoulders (one TRICK; with BOOST for a flick, a 360). Touching again catches it (TRICK, no lean). hook: a U while the thumb is out to a side, down and back in, is sent as TRICK. rise: a slide begun
     out of a crouch stands up by how far the thumb comes back from there, not by where it first touched. */
 /** right: this is the right one of two sticks (flick_ui.js). It starts anywhere, steers only a slide or a spin, never pushes, and pulling down crouches. */
-export function createThumb({ right = false, hook: hooks = false, rise: rises = false, kick: kicks = false } = {}) {
+export function createThumb({ right = false, hook: hooks = false, rise: rises = false } = {}) {
   let R = THUMB.reach, RISE = THUMB.rise;         // px for a full lean and a full crouch, on this board
   let W = 390, H = 844, top = 675;                // screen and the y where the deck begins
   const touches = new Map();                      // id -> { zone, ox, oy, x, y, t0, moved, trail: [[t, x, y, lean], ...], done }
   const queue = [];                               // whole ticks to send before anything else
-  let deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, backAt = 0, calm = -1e9, far = 0, held = 0, push = null, pace = 0, went = 0, gripAt = -1e9, hookAt = -1e9, nudgeAt = -1e9, nudged = 0, nudge = 0, freeAt = -1e9, last = { x: 0, y: 0 }; // far: how far out the thumb has been in this slide
+  let deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, backAt = 0, calm = -1e9, far = 0, held = 0, push = null, pace = 0, went = 0, gripAt = -1e9, hookAt = -1e9, freeAt = -1e9, last = { x: 0, y: 0 }; // far: how far out the thumb has been in this slide
 
   const past = (p, t, ms) => { let o = p.trail[0]; for (const q of p.trail) { if (t - q[0] <= ms) break; o = q; } return o; };
   /* the quickest the thumb went just now, px/ms, sideways (axis 1) or down the screen (axis 2): the best stretch of the last few moments, so resting before a swipe does not slow it */
@@ -182,12 +181,6 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
           }
         }
       }
-      if (kicks && Math.abs(s) >= THUMB.hookOut) { // a short push further out from a thumb that was leaning there quietly
-        const o = past(p, t, THUMB.nudgeMs), o1 = past(p, t, THUMB.nudgeMs * 2), out = (p.x - o[1]) * sgn(s);
-        if (out >= THUMB.nudgePx && v * sgn(s) >= THUMB.nudgeV[0] && out > Math.abs(p.y - o[2]) * 1.3 && Math.abs(o[1] - o1[1]) < THUMB.nudgeStill && ((o[1] - p.ox) * sgn(s)) / R > 0.3) {
-          if (t - nudgeAt > 260) { nudgeAt = t; nudged = nudge = 0; } const n = 1 + Math.round((THUMB.nudgeTicks - 1) * clamp((v * sgn(s) - THUMB.nudgeV[0]) / (THUMB.nudgeV[1] - THUMB.nudgeV[0]), 0, 1)); nudge = Math.max(nudge, n - nudged);
-        }
-      }
       if (Math.abs(v) >= THUMB.swipe && -quickest(p, t, 2, THUMB.swipeMs) < Math.abs(v) && sgn(v) === sgn(s) && Math.abs(s) >= THUMB.swipeOut) { if (slide !== sgn(s)) { if (rises) risen(p, t); far = 0; tuck = false; went = last.x; slide = sgn(s); pace = Math.abs(v) / R; } else if (pace) pace = Math.max(pace, Math.abs(v) / R); } // the slide lets go of the tuck
       if (p.keep && (p.x - p.ox) * p.keep < -THUMB.hangPx) { p.hang = p.keep; p.keep = 0; p.cx = p.x; }
       if (p.hang) { // caught: small moves trim the angle, a fast one back throws it
@@ -204,7 +197,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       const p = touches.get(id); if (!p) return; touches.delete(id);
       if (api.letGo && p === deck && !flying) {
         const s = (p.x - p.ox) / R, n = p.trail[p.trail.length - 1], v = t - n[0] > THUMB.freeRest ? 0 : quickest(p, n[0], 1, THUMB.swipeMs) * sgn(s);
-        if (Math.abs(s) >= THUMB.freeOut && v > -THUMB.nudgeV[0] && -quickest(p, n[0], 2, THUMB.swipeMs) < THUMB.swipe) { queue.push({ steer: sgn(s) * 127, thr: 0, btn: (slide === sgn(s) ? B.SLIDE : 0) | B.TRICK | (v >= THUMB.freeV && p.setAt && t - p.setAt > THUMB.freeSet ? B.KICK : 0) }); freeAt = t; deck = null; slide = 0; for (const q of touches.values()) if (q.zone === 'deck') { deck = q; break; } return; }
+        if (Math.abs(s) >= THUMB.freeOut && v > -THUMB.freeBack && -quickest(p, n[0], 2, THUMB.swipeMs) < THUMB.swipe) { queue.push({ steer: sgn(s) * 127, thr: 0, btn: (slide === sgn(s) ? B.SLIDE : 0) | B.TRICK | (v >= THUMB.freeV && p.setAt && t - p.setAt > THUMB.freeSet ? B.KICK : 0) }); freeAt = t; deck = null; slide = 0; for (const q of touches.values()) if (q.zone === 'deck') { deck = q; break; } return; }
       }
       if (p === deck && !right && !flying && !slide && !p.hang && !p.keep) thrownOff(p, t);
       if (p === deck) {
@@ -216,7 +209,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
         if (air === p) air = null;
       }
     },
-    cancel() { touches.clear(); queue.length = 0; push = null; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = calm = hookAt = nudgeAt = -1e9; nudge = 0; },
+    cancel() { touches.clear(); queue.length = 0; push = null; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = calm = hookAt = -1e9; },
     stance: 1, // 1 goofy, -1 regular
     letGo: false,
     side: 1, // the way the last flick went, for a hold that does not move
@@ -244,7 +237,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       if (y > -THUMB.back || Math.abs(s) > THUMB.backLean || t - calm < THUMB.backRest) backAt = t;
       const down = y > 0 ? (rises ? Math.min(1, y * THUMB.lowSoon) : y) * THUMB.low : t - backAt < THUMB.backMs ? Math.max(y / THUMB.back, -1) * THUMB.stand : -THUMB.stand - (1 - THUMB.stand) * Math.min(1, (t - backAt - THUMB.backMs) / 200); // standing up is not braking until the thumb stays there
       if (right) return { steer: slide ? Math.round(clamp(s, -1, 1) * 127) : 0, thr: slide ? 0 : y < 0 ? Math.round(-y * THUMB.low * 127) : 0, btn: slide ? B.SLIDE : 0 };
-      let hook = t - hookAt < THUMB.hookFor ? B.TRICK : 0; if (nudge > 0) { nudge--; nudged++; hook |= B.KICK; }
+      const hook = t - hookAt < THUMB.hookFor ? B.TRICK : 0;
       if (slide) return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(asked * 127), btn: (s * slide > 0.15 || !pace ? B.SLIDE : 0) | hook };
       return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(down * 127), btn: hook };
     },
