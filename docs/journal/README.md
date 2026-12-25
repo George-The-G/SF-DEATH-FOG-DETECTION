@@ -6,7 +6,8 @@ Last verified: 2026-12-23
 
 - [`fog.md`](fog.md): fog and clouds. Current best and map of the solution space.
 - [`city.md`](city.md): world geometry. Current best and map of the solution space.
-- `fog/`, `city/`: one file per experiment.
+- [`animation.md`](animation.md): skater animation. Current best, full move audit, expected-move coverage, and roadmap.
+- `fog/`, `city/`, `animation/`: one file per experiment.
 
 **Read** the topic file before you start, so that you do not repeat a dropped idea without a new reason. Open an entry only when its row matters to you.
 

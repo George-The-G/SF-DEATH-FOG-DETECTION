@@ -47,7 +47,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   F (wire.js loadParts), data (loadWorld), world (createWorld), buildings (ArrayBuffer), meta: already loaded parts
 ///   session: a running city with start({ mode, route }) -> game and pump(active) -> rate, like net/online.js. Without it each start makes its own
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic } (what game.html takes from its address). classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses } (what game.html takes from its address). poses: every key frame of the skaters (render/frames.js). classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -92,7 +92,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings, terrain: null }, quality, base }));
   const roads = own(F.createRoads({ THREE, scene, graph: data.graph, world, quality, base }));
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
-  const entities = own(F.createEntities({ THREE, scene, groundAt })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
   const server = data.solo ? null : setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
