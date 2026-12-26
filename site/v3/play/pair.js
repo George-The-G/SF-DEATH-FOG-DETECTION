@@ -22,7 +22,8 @@ export function createPair(host) {
   /// The streets, with everything that belongs to the city of the start in place. null = there are none here.
   const settle = () => view || (view = R.view().then(async (v) => { if (!v) return null; await v.laid; Object.assign(first(), { roads: scene.getObjectByName('laser-freeways'), trees: v.world.trees, over: v.world.overhead }); return settle.done = v; }).catch(() => null));
   const each = (c, side) => { for (const o of [c.mesh, c.roads]) if (o) o.traverse((m) => { if (m.isMesh) line.half(m, side); }); };
-  const dressed = (group, side) => { for (const n of MINE) { const m = group && group.children.find((o) => o.name === n); if (m) m.traverse((o) => { if (o.isMesh || o.isLine) line.half(o, side); }); } };
+  const partOf = (group, n) => group.children.find((o) => o.name === n) || (group.parent && group.parent.children.find((o) => o.name === n)) || null; // trees hang beside the city's group, not in it, to be seen from any height
+  const dressed = (group, side) => { for (const n of MINE) { const m = group && partOf(group, n); if (m) m.traverse((o) => { if (o.isMesh || o.isLine) line.half(o, side); }); } };
 
   function whole() { // back to one city: nothing is cut any more
     if (!b) return; for (const c of [a, b]) each(c, null); dressed(street(), null);
@@ -35,8 +36,8 @@ export function createPair(host) {
   }
   function frame() { // before every picture of two cities: they load their near buildings as the camera moves
     b.mesh.visible = a.mesh.visible; R.lod(b.mesh); each(a, 'A'); each(b, 'B'); const at = street(); if (!second || !at || !at.visible) return;
-    const f = host.riding ? host.camera.position : host.controls.target; second.update({ x: f.x, z: f.z, eye: host.camera.position });
-    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = at.children.find((o) => o.name === n); if (mine && other) { mine.material = other.material; mine.visible = other.visible; } } // the same wind and strength
+    const f = host.riding ? host.camera.position : host.controls.target; second.update({ x: f.x, z: f.z, eye: host.camera.position, camera: host.camera });
+    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = partOf(at, n); if (mine && other) { mine.material = other.material; mine.visible = other.visible; } } // the same wind and strength
     dressed(at, 'A'); dressed(second.group, 'B');
   }
   const draw = host.fog.renderFrame; let counted = null;

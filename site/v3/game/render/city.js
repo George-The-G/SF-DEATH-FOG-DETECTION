@@ -447,6 +447,8 @@ export function createCity(opts) {
     get parts() { return city && city.parts; },
     /// How strong the overhead wires are drawn, 0 to 1, and the wind in the trees: { wx, wz } in m/s.
     light() { if (city) city.light(); },
+    /// Only the trees, for a view from high up. true while there is more to come.
+    plants(eye, camera) { return !!city && city.plants(eye, camera); },
     wires(k, wind) { if (city) city.wires(k, wind); },
     setQuality(name) { quality = name; if (city) city.setQuality(name); },
     stats() { return city ? city.stats() : {}; },
@@ -726,13 +728,23 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     haloMat.uniforms.uStrength.value = 0.9 * L.night; poolMat.uniforms.uStrength.value = 0.3 * L.night;
   }
 
-  const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, world, quality }) : null;
+  /// The ground of a wood is as green as a park's, so a wood seen from the air has no bare floor. S: all trees (standing() in trees.js).
+  function woods(S) {
+    if (!landTex) return; const { data, width: w, height: h } = landTex.image, b = groundLook.uLandBox.value, full = new Float32Array(w * h), a = LAND_CELL * LAND_CELL;
+    for (let i = 0; i < S.n; i++) if (S.wood[i]) { // shared out over the four cells around it, as the shader reads them
+      const x = (S.x[i] - b.x) / LAND_CELL - .5, z = (S.z[i] - b.y) / LAND_CELL - .5, c = Math.floor(x), r = Math.floor(z), u = x - c, v = z - r; if (c < 0 || r < 0 || c > w - 2 || r > h - 2) continue;
+      const k = 2 * Math.PI * S.r[i] * S.r[i] / a, j = r * w + c; full[j] += k * (1 - u) * (1 - v); full[j + 1] += k * u * (1 - v); full[j + w] += k * (1 - u) * v; full[j + w + 1] += k * u * v;
+    }
+    for (let i = 0; i < full.length; i++) if (full[i] > 0) data[i * 2] = Math.max(data[i * 2], Math.min(255, full[i] * 255)); landTex.needsUpdate = true;
+  }
+  const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality }) : null;
 
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
     update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
     wires(k, wind) { if (dress) dress.setWires(k, wind); },
+    plants(eye, camera) { return !!dress && dress.plants(eye, camera); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;

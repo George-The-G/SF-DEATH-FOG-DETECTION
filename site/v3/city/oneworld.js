@@ -71,8 +71,8 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
       const nearest = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(nearest - camera.near) > 0.02 * nearest) { camera.near = nearest; camera.updateProjectionMatrix(); }
       if (host.streets) host.streets.setLook(h < REACH ? look.streets : 1, h < REACH ? smooth(80, 350, h) : 1); host.showMarks(h > 60);
       chunkOn = onStreet || h < REACH; P.group.visible = chunkOn; roads.setVisible(chunkOn);
-      if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); return; } // from high up the map's water still knows the time of day
-      if (city.update({ x: focus.x, y: 0, z: focus.z, eye: c, high: h })) host.invalidate(2); // trees are still being set down
+      if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); if (city.plants(c, camera)) host.invalidate(2); return; } // from high up the map's water still knows the time of day
+      if (city.update({ x: focus.x, y: 0, z: focus.z, eye: c, camera })) host.invalidate(2); // the trees are still being built
       city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
     },
     dispose() { gone = true; lamps.dispose(); sky.dispose(); city.dispose(); if (roads) roads.dispose(); },
