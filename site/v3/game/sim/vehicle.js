@@ -11,12 +11,12 @@ export const VEHICLES = {
   car: {
     halfL: 2.25, halfW: 0.9, circles: [-1.35, 0, 1.35],  // body size, and centres of the collision circles along it
     acc: 6.5, vMax: 36, vRev: 7, brake: 11, drag: 0.0022, roll: 0.25, offRoll: 2.2,
-    turnR: 5, grip: 10, gripWet: 6, drift: { ...DRIFT, vMin: 5, turn: 15, turnWet: 11, spring: 80, damp: 14, burstAcc: 7 }, hop: 3.4, boostAcc: 7, bounce: 0.45, spin: 0.5, rollK: 0.012,
+    turnR: 5, grip: 10, gripWet: 6, drift: { ...DRIFT, vMin: 5, turn: 15, turnWet: 11, spring: 80, damp: 14, burstAcc: 7 }, hop: 3.4, boostAcc: 7, bounce: 0.45, spin: 0.5, rollK: 0.012, shove: 0.5, lose: 0.55, plow: 0,
   },
   bus: {
     halfL: 6, halfW: 1.3, circles: [-4.7, -2.35, 0, 2.35, 4.7],
     acc: 2.6, vMax: 21, vRev: 4, brake: 6, drag: 0.002, roll: 0.2, offRoll: 1.8,
-    turnR: 9, grip: 5, gripWet: 3.6, drift: { ...DRIFT, vMin: 5, mid: 0.35, into: 0.3, counter: 0.12, check: 0.9, turn: 9, turnWet: 7, spring: 36, damp: 10, burstAcc: 3.5 }, hop: 2.4, boostAcc: 3.2, bounce: 0.15, spin: 0.06, rollK: 0.018,
+    turnR: 9, grip: 5, gripWet: 3.6, drift: { ...DRIFT, vMin: 5, mid: 0.35, into: 0.3, counter: 0.12, check: 0.9, turn: 9, turnWet: 7, spring: 36, damp: 10, burstAcc: 3.5 }, hop: 2.4, boostAcc: 3.2, bounce: 0.15, spin: 0.06, rollK: 0.018, shove: 0.35, lose: 0.6, plow: 9, // shove: share of the impact a parked car gets, lose: what the driver loses of it; plow: m/s from which, on the boost, cars are knocked out of the way (0: never)
   },
 };
 
@@ -35,7 +35,7 @@ export function createVehicle(world, kind) {
   if (!P) throw new Error('createBody: unknown kind ' + kind);
   const s = newState(), KEYS = Object.keys(s), u = newSurface(), hit = { x: 0, z: 0, nx: 0, nz: 0, hits: 0, wedged: false }, near = {};
   const none = () => {};
-  let emit = none;
+  const none1 = {}; let emit = none, env1 = none1;
 
   /** Put the vehicle down at (x, z) facing h, rolling at `speed`. */
   function place(x, z, h, speed = 0) {
@@ -142,6 +142,23 @@ export function createVehicle(world, kind) {
     if (worst > 0.8) emit(EV.WALL_HIT, worst, 0);
   }
 
+  /** Fast enough and on the boost, a bus goes through cars (world/parking.js); otherwise it is stopped by them and only shoves. */
+  const plowing = (least = P.plow) => !!world.parking && P.plow > 0 && s.speed >= least && (s.boosting || (s.state === STATE.AIR && (s.btn & BTN.BOOST) !== 0 && s.boost > 0));
+  function parked() {
+    const K = world.parking; if (!K || s.air > 1.5) return; const fast = plowing(), pushing = plowing(1); let worst = 0; // cars that are loose already give way sooner
+    for (let i = 0; i < P.circles.length; i++) {
+      const off = P.circles[i];
+      for (let k = 0; k < 3; k++) { // up to three cars at one spot
+        K.closest(s.x + cos(s.h + s.slide) * off, s.z + sin(s.h + s.slide) * off, P.halfW, s.y, near); const c = near.car; if (!c || near.gap >= 0) break;
+        const rel = ((c.vx || 0) - s.vx) * near.nx + ((c.vz || 0) - s.vz) * near.nz, nx = near.nx, nz = near.nz, d = -near.gap;
+        if (fast || (pushing && c.awake !== undefined)) { let q = c; if (rel > 1.5) { const first = !c.side; q = K.hit(c, s, nx, nz, rel, true, 0); if (first) { s.vx *= 0.97; s.vz *= 0.97; } if (rel > worst) worst = rel; } K.shift(q, -nx, -nz, d); continue; }
+        s.x += nx * d; s.z += nz * d; if (rel <= 0) continue;
+        if (rel > 0.6) K.hit(c, s, nx, nz, rel, false, P.shove); shove(off, nx, nz, rel * P.lose); if (rel > worst) worst = rel;
+      }
+    }
+    if (worst > 0.8 && s.carT === 0) { emit(EV.WALL_HIT, worst, 0); s.carT = 20; }
+  }
+
   function traffic(cars) {
     if (s.carT > 0) s.carT--;
     if (s.missT > 0) s.missT--;
@@ -155,6 +172,7 @@ export function createVehicle(world, kind) {
         gap = near.gap; const c = near.i, ax = s.vx - cars.speed[c] * cos(cars.h[c]), az = s.vz - cars.speed[c] * sin(cars.h[c]); rel2 = ax * ax + az * az;
       }
       if (near.gap >= 0) continue;
+      if (near.rel > 1.5 && plowing()) { const q = env1.take && env1.take(cars.id[near.i]); if (q) { world.parking.hit(world.parking.adopt(q), s, near.nx, near.nz, near.rel, true, 0); s.vx *= 0.97; s.vz *= 0.97; cars.speed[near.i] = 0; cars.x[near.i] = 1e9; if (s.carT === 0) emit(EV.CAR_HIT, near.rel, q.id); s.carT = 30; s.missT = 90; continue; } }
       s.x -= near.nx * near.gap; s.z -= near.nz * near.gap;
       if (near.rel <= 0) continue;
       shove(off, near.nx, near.nz, near.rel * 0.6);
@@ -186,7 +204,7 @@ export function createVehicle(world, kind) {
     const ox = s.x, oz = s.z;
     s.x += s.vx * DT; s.z += s.vz * DT;
     if (s.vx !== 0 || s.vz !== 0) walls(ox, oz);
-    traffic(env && env.cars);
+    env1 = env || none1; traffic(env1.cars); parked();
 
     readSurface(world, s, u);
     s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
