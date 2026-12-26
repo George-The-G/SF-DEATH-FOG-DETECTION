@@ -66,7 +66,7 @@ $('again').addEventListener('click', () => { if (tutor.trying) { coach.clear(); 
 let saidT = 0; const same = (a, b) => a.replace(/\W/g, '').toLowerCase() === b.replace(/\W/g, '').toLowerCase(), says = (o) => { if (o.name && tutor.trying && same(o.name, watched)) coach.worked(); if (o.name === 'Gripped up' || o.name === 'Drift') return; $('said').firstChild.textContent = o.name || 'Fell'; $('said').lastChild.textContent = o.name ? '' : `${o.tried}, ${o.got}`; $('said').style.opacity = 1; saidT = 110; };
 function tick(t) {
   const m = rider.m, s = rider.s; thumb.stance = rider.opt.stance = stance; thumb.feel(m.move === MOVE.AIR || m.move === MOVE.POP, s.on); let i = read(t);
-  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) watch(watched); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP) : manual(demoT++);
+  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) watch(watched); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP, s.on) : manual(demoT++);
     if (demo.bad === 1 && m.move === MOVE.AIR && m.fly === 12) { m.free = true; m.goR = 1; m.wr = 5; } if (demo.bad === 2 && demoT > 75 && m.move === MOVE.RIDE && s.on) { s.risk = m.lost = 99; s.astray = s.dir * 0.3; } }
   rider.step(i, says, run >= 0 ? town.cars(s) : null); if (tutor.trying && rider.m.grab && same(TRICKS[rider.m.grab].name, watched)) coach.worked(); P.next = rider.riding && !demo ? see(rider.slider, course, i, 22) : null; if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0; if (run < 0 && s.x > 1500) { s.x -= 1400; cam.fresh = true; }
 }
@@ -77,7 +77,7 @@ function draw(dt) {
   camera.position.set(s.x - c * D, Math.max(cam.y, gy(s.x - c * D) + 0.4), s.z - n * D); camera.lookAt(s.x, gy(s.x) + (tall ? (tutor.open ? 0.95 : 0.35) : 0.85), s.z); renderer.render(scene, camera);
 }
 function hud() {
-  if (demo) tutor.at((demoT * 1000) / 60); grabs.draw((script ? script.thumb : thumb).view, { sliding: rider.s.on, grab: rider.m.grab, heels: P.heels }, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7 });
+  if (demo) tutor.at((demoT * 1000) / 60); grabs.draw((script ? script.thumb : thumb).view, { sliding: rider.s.on, grab: rider.m.grab, heels: P.heels }, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7, full: !!script || tutor.trying });
   coach.draw(performance.now(), { W: innerWidth }); if (script) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth });
   const s = rider.s, v = script ? script.thumb.view : thumb.view, b = $('ball'); $('deck').classList.toggle('armed', !!v.trick); if (v.trick) $('trick').textContent = v.trick[0].toUpperCase() + v.trick.slice(1); if (script) v.deck = null; b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
 }

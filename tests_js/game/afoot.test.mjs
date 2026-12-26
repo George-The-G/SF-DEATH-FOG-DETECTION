@@ -62,7 +62,7 @@ test('drawn: a foot on the ground stays where it is, both hang together, and no 
 });
 
 test('on foot the thumb is a plain stick wherever it comes down, and nothing it does pushes, pops or slides', () => {
-  assert.equal(SENT, AFOOT); const u = Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }); u.size(390, 844, 590); u.foot = true;
+  assert.equal(SENT, AFOOT); const u = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); u.size(390, 844, 590); u.foot = true;
   u.down(1, 100, 400, 0); assert.deepEqual(u.read(16), at(0, 0)); u.move(1, 100, 400 - THUMB.walkPx, 32); assert.deepEqual(u.read(33), at(0, 127)); u.move(1, 100 + THUMB.walkPx, 400, 48); let i = u.read(49); assert.ok(i.steer > 120 && Math.abs(i.thr) < 40 && i.btn === 0, 'round to the side it is still all the way out'); u.move(1, 104, 404, 52); u.move(1, 300, 700, 60); u.up(1, 64); for (let t = 65; t < 400; t += 16) assert.deepEqual(u.read(t), at(0, 0));
   u.foot = false; u.down(2, 195, 700, 1000); u.move(2, 195, 640, 1100); assert.ok(u.read(1110).thr > 0);
 });

@@ -32,12 +32,8 @@ for (const t of [TESTS.slides, TESTS.bumps]) t.old = createBody(t.course.world);
 let { course, now, old } = TESTS.slides; const vel = (b) => b.s.v ?? b.s.speed;
 const LANE = 1.3; // both start in the middle of their physics and are only drawn apart
 const start = (x) => { if (course.spot) { const p = course.spot(4); now.place(p.x, p.z, p.h, speed); old.place(p.x, p.z, p.h, speed); old.s.slick = slick; clearTrails(); return; } if (sliding()) now.place(x, 0, 0, speed); else now.place(x, 0, speed); old.place(x, 0, 0, speed); old.s.slick = slick; clearTrails(); };
-/* what the thumb does, by how a 180 is asked for */
-const HOW = {
-  free: 'Swipe sideways and stay out there: that holds a check. Ease back in to come home.<br><b>Lift the thumb while it is still out there: a 180.</b> Flick outward as you lift, or wind up the other way first: a 360. Touch again to catch it.<br>Thumb forward: bend the knees, all the way up to the line a full tuck, or a hand on the road in a slide.',
-  u: 'Swipe sideways and stay out there: that holds a check. Ease straight in to come home.<br><b>Draw a U from there, down and back in: a 180.</b><br>Thumb forward: bend the knees, all the way up to the line a full tuck, or a hand on the road in a slide.',
-};
-TESTS.slides.hint = HOW.free;
+const HOW = 'Swipe sideways and stay out there: that holds a check. Ease straight back in to come home.<br><b>Swipe and curve round like a U, then lift: a 180.</b> Keep going round, a full circle: a 360. Stop before the circle closes and stay there: a check held at 270.<br>Thumb forward: bend the knees, all the way up to the line a full tuck, or a hand on the road in a slide.';
+TESTS.slides.hint = HOW;
 const BODY = createPose(), see = createAhead(); let looking = true;
 // @sec: scene. The ground is drawn at the skaters' own scale, so that a level body looks level
 const canvas = $('gl'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
@@ -88,7 +84,7 @@ const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRat
 let line = 0.3; const deck = () => line * (0.5 + (0.5 * (SETUPS[board]?.base ?? 0.7)) / 0.7);
 
 // @sec: input
-const plain = createThumb(), trial = createThumb({ hook: true, rise: true }), keys = new Set(); let touched = false;
+const plain = createThumb(), trial = createThumb({ rise: true }), keys = new Set(); let touched = false;
 canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch(0, e.pointerId, e.clientX, e.clientY, performance.now()); if (!touched) { touched = true; $('hint').style.opacity = 0; } e.preventDefault(); });
 canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) touch(1, e.pointerId, q.clientX, q.clientY, performance.now()); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => touch(2, e.pointerId, 0, 0, performance.now()));
@@ -105,7 +101,7 @@ function log(i, s) { ticks.push([Math.round(performance.now()), i.steer, i.thr, 
 const store = () => globalThis.claude?.use?.('db') ?? Promise.resolve(null);
 $('send').addEventListener('click', async () => {
   const b = $('send'), from = ticks.length ? ticks[0][0] : 0, p = pts.filter((q) => q[0] >= from); if (!p.length) { b.textContent = 'Ride first'; setTimeout(() => { b.textContent = 'Send my thumb'; }, 1800); return; }
-  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 3, how: trial.letGo ? 'free' : 'u', mode, who, skill, travel, build: BUILD, line, free: trial.free, steady: trial.steady, road, slick, tight, lively, grade, board, touchy, weigh, force, looking, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
+  b.disabled = true; b.textContent = 'Sending'; const ride = { made: new Date().toISOString(), v: 3, how: 'swirl', mode, who, skill, travel, build: BUILD, line, free: trial.free, steady: trial.steady, road, slick, tight, lively, grade, board, touchy, weigh, force, looking, help: TESTS.bumps.now.opt.help, screen: [innerWidth, innerHeight], points: JSON.stringify(p), ticks: JSON.stringify(ticks) };
   try { const db = await db10(); if (!db) throw new Error('no storage'); await db.doc(`rides/r${Date.now()}`).set(ride); b.textContent = 'Sent'; } catch (e) { console.warn(e); b.textContent = 'Not sent'; }
   setTimeout(() => { b.disabled = false; b.textContent = 'Send my thumb'; }, 2500);
 });
@@ -114,7 +110,7 @@ const press = (group, on) => { for (const b of group) b.setAttribute('aria-press
 $('who').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; who = v; press($('who').querySelectorAll('button'), (b) => b.dataset.v === v); start(v === 'old' && mode !== 'poses' ? old.s.x : now.s.x); });
 /* how far the thumb goes for the same move: short is quick, long is fine */
 let travel = 1; const setTravel = (v) => { travel = trial.travel = 0.6 * Math.pow(2.8, v); $('travelv').textContent = v < 0.34 ? 'short' : v < 0.67 ? 'mid' : 'long'; size(); }; $('travel').addEventListener('input', () => setTravel($('travel').value / 100));
-trial.letGo = true; $('how').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; trial.letGo = v === 'free'; TESTS.slides.hint = HOW[v]; press($('how').querySelectorAll('button'), (b) => b.dataset.v === v); $('hint').innerHTML = HOW[v]; $('hint').style.opacity = 1; touched = false; });
+trial.letGo = true;
 const setLine = (v) => { line = v; $('line').value = Math.round(v * 100); $('linev').textContent = `${Math.round(v * 100)}%`; size(); }; $('line').addEventListener('input', () => setLine($('line').value / 100));
 const setFree = (v) => { trial.free = v; $('free').value = Math.round(v * 100); $('freev').textContent = v < 0.05 ? 'never' : v < 0.3 ? 'a little' : v < 0.7 ? 'some' : v < 0.95 ? 'a lot' : 'always'; }; $('free').addEventListener('input', () => setFree($('free').value / 100));
 const panel = (open) => { $('panel').hidden = !open; $('setup').setAttribute('aria-expanded', open); }; $('setup').addEventListener('click', () => panel($('panel').hidden)); $('shut').addEventListener('click', () => { panel(false); remember(); });
@@ -158,11 +154,11 @@ function reach(i) {
 }
 function tick(t) {
   if (testing) { // the test bed: one skater, nothing helps the speed along, every tick is written down
-    if (!bed.on) return; trial.feel(false); const i = bed.tick(t, () => read(t, trial)); if (i) { A.next = looking ? see(now, course, i, 8 + 24 * skill) : null; mark(trails[0], now.s, 0); } return;
+    if (!bed.on) return; trial.feel(false, now.s.on); const i = bed.tick(t, () => read(t, trial)); if (i) { A.next = looking ? see(now, course, i, 8 + 24 * skill) : null; mark(trails[0], now.s, 0); } return;
   }
   if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) play(demo); return; } // stay on the end of it for a moment
   if (course.spot && course.find((oldOnly() ? old : now).s.x, (oldOnly() ? old : now).s.z).s > course.length - 40) { start(0); cam.fresh = true; }
-  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); alone(i); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else { log(i, lead); i = reach(i); if (hand && tutor.trying && picked?.grab?.(100) === hand) coach.worked(); }
+  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true, lead.on); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60, false, now.s.on); alone(i); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else { log(i, lead); i = reach(i); if (hand && tutor.trying && picked?.grab?.(100) === hand) coach.worked(); }
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   A.next = twin.next = looking && mode !== 'bumps' && !oldOnly() ? see(now, course, i, 8 + 24 * skill) : null; // a better rider sees further: 0.13 to 0.53 s
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
@@ -185,7 +181,7 @@ function drawPoses(dt) {
 }
 const shown = createHand(); let told = '';
 /* an example shows the thumb that makes it, in place of the words about the controls */
-function drawThumb() { if (demo) tutor.at((demoT * 1000) / 60); else if (!tutor.trying) tutor.hide(); if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); const s = now.s; grabs.draw((demo ? script.thumb : trial).view, { sliding: !!s.on, grab: demo ? demo.grab?.(demoT) || 0 : hand, heels: onHeels(s) }, { W: innerWidth, H: innerHeight, top: above() }); coach.draw(performance.now(), { W: innerWidth }); $('hint').style.visibility = tutor.open ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
+function drawThumb() { if (demo) tutor.at((demoT * 1000) / 60); else if (!tutor.trying) tutor.hide(); if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); const s = now.s; grabs.draw((demo ? script.thumb : trial).view, { sliding: !!s.on, grab: demo ? demo.grab?.(demoT) || 0 : hand, heels: onHeels(s) }, { W: innerWidth, H: innerHeight, top: above(), full: !!demo || tutor.trying }); coach.draw(performance.now(), { W: innerWidth }); $('hint').style.visibility = tutor.open ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
 function draw(dt) {
   drawThumb();
   if (mode === 'poses') { drawPoses(dt); ball(); return; }
@@ -207,14 +203,14 @@ const bed = createBed({
   root: $('bed'), now: () => now, build: BUILD, store: db10, screen: () => [innerWidth, innerHeight], fresh: () => { clearTrails(); cam.fresh = true; $('said').style.opacity = 0; $('hint').style.opacity = 0; if (now) A.next = null; for (const h of [trial, plain]) h.cancel(); },
   put: (x, v) => { const p = course.spot ? course.spot(x) : { x, z: 0, h: 0 }; now.place(p.x, p.z, p.h, v); }, course: () => course,
   opts: (s) => { road = s.road || 'straight'; setBoard(SAME.board); setSlick(SAME.slick); setTight(SAME.tight); setLively(SAME.lively); setGrade(s.grade); setSpeed(s.mph); },
-  settings: () => ({ road, board, slick, tight, lively, grade, touchy, weigh, force, looking, skill, line, free: trial.free, steady: trial.steady, travel, how: trial.letGo ? 'free' : 'u' }),
+  settings: () => ({ road, board, slick, tight, lively, grade, touchy, weigh, force, looking, skill, line, free: trial.free, steady: trial.steady, travel, how: 'swirl' }),
 });
 function enter() { panel(false); if (mode !== 'slides') setMode('slides'); before = { road, board, slick, tight, lively, grade, who, speed: Math.round(speed * MPH) }; demo = null; who = 'new'; testing = true; document.body.classList.add('testing'); $('bed').hidden = false; press($('tabs').children, (b) => b.dataset.v === 'bed'); now.place(0, 0, 0, 0); bed.open(); }
 function leave() { if (!testing) return; testing = false; bed.leave(); document.body.classList.remove('testing'); $('bed').hidden = true; const b = before; who = b.who; setRoad(b.road); setBoard(b.board); setSlick(b.slick); setTight(b.tight); setLively(b.lively); setGrade(b.grade); setSpeed(b.speed); press($('tabs').children, (q) => q.dataset.v === 'free'); $('hint').style.opacity = touched ? 0 : 1; cam.fresh = true; }
 $('tabs').addEventListener('click', (e) => { const v = e.target.dataset.v; if (v === 'bed' && !testing) enter(); else if (v === 'free') { panel(false); leave(); } });
 
 // @sec: settings kept between visits, on this device
-const DIALS = ['line', 'free', 'travel', 'slick', 'tight', 'lively', 'grade', 'speed', 'skill'], PICKS = ['road', 'how', 'board', 'look', 'weigh', 'force', 'steady', 'touchy'], KEY = 'skating-test-settings';
+const DIALS = ['line', 'free', 'travel', 'slick', 'tight', 'lively', 'grade', 'speed', 'skill'], PICKS = ['road', 'board', 'look', 'weigh', 'force', 'steady', 'touchy'], KEY = 'skating-test-settings';
 const read1 = () => ({ ...Object.fromEntries(DIALS.map((d) => [d, +$(d).value])), ...Object.fromEntries(PICKS.map((p) => [p, $(p).querySelector('[aria-pressed=true]')?.dataset.v])) }), usual = read1();
 function put(v) { for (const p of PICKS) if (v[p] && $(p).querySelector(`[aria-pressed=true]`)?.dataset.v !== v[p]) $(p).querySelector(`[data-v="${CSS.escape(String(v[p]))}"]`)?.click(); for (const d of DIALS) if (Number.isFinite(v[d]) && +$(d).value !== v[d]) { $(d).value = v[d]; $(d).dispatchEvent(new Event('input')); } }
 function remember() { if (testing) return; try { localStorage.setItem(KEY, JSON.stringify(read1())); } catch { /* private window: only for this visit */ } }

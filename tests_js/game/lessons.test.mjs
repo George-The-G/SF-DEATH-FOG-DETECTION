@@ -56,10 +56,10 @@ test('lessons come in order, one can be picked, and what is learned is kept', ()
   assert.equal(createProgress(null).hints, true);
 });
 test('every path drawn for the new skater does its trick with him', () => {
-  const bad = [], c = Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }); // as in ui/thumb_ui.js
+  const bad = [], c = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); // as in ui/thumb_ui.js
   for (const q of NEW_LESSONS) for (const stance of [1, -1]) for (const [W, H] of [[390, 844], [320, 568], [844, 390]]) for (const share of [0.12, 0.3, 0.4]) for (const v of [q.min + 0.5, q.min + 5]) {
     const d = place(W, H, share); c.size(W, H, d.top, d.tall); const h = c.view.home, deck = { ...d, home: [W / 2, h.y], fore: c.fore, bak: h.bak };
-    const r = ride(q, deck, stance, v, 1, { make: newBody, list: NEW_LESSONS, thumb: Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) }); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
+    const r = ride(q, deck, stance, v, 1, { make: newBody, list: NEW_LESSONS, thumb: Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }) }); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
   }
   assert.deepEqual(bad, []);
 });
@@ -71,6 +71,12 @@ test('the names of the grabs are one cross, always over the thumb; what they cov
     assert.equal(!under, t >= free, say); if (under) assert.ok(under.startsWith('left') ? l + WIDE <= W / 2 : l >= W / 2, `one half stays free, ${say}`); assert.equal(under.includes('top'), t < 112, say);
   }
   assert.deepEqual([0, 1, 2, 3, 4].map((w) => lit(w, 0, false)), ['mid', 'up', 'down', 'mid', 'left']); assert.equal(lit(3, 0, true), 'right'); assert.equal(lit(3, 0, null), 'right'); assert.equal(lit(0, 14, false), 'right', 'what he does is lit');
+});
+
+test('the names of the grabs keep quiet: none before the slide, faint in it, gone once a grab is held; in full for one who learns', async () => {
+  const { amount } = await import('../../site/v3/game/ui/grabs.js');
+  assert.equal(amount({ sliding: false }), 'ring'); assert.equal(amount({ sliding: true }), 'faint'); assert.equal(amount({ sliding: true, held: 300 }), 'faint'); assert.equal(amount({ sliding: true, held: 900 }), 'ring');
+  assert.equal(amount({ sliding: true, hints: false }), 'ring'); for (const sliding of [true, false]) assert.equal(amount({ sliding, held: 900, full: true, hints: false }), 'full');
 });
 
 test("the single grabs can be picked, and are never asked for", () => {

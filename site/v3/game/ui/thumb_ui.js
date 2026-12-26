@@ -12,7 +12,7 @@ const SIDE = 46;                           // px from the side of the screen to 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null, slides = false }) { // slides: how the thumb is read for the new skater (skater/player.js)
-  const thumb = slides ? Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) : createThumb(), el = doc.createElement('div'); el.className = slides ? 'df-thumb feet' : 'df-thumb'; el.hidden = true;
+  const thumb = slides ? Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }) : createThumb(), el = doc.createElement('div'); el.className = slides ? 'df-thumb feet' : 'df-thumb'; el.hidden = true;
   if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
   el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
@@ -64,7 +64,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
-      grabs?.draw(v, { sliding: s.state === 2, grab: s.grab, heels: s.heels }, { W, H, top, hints: doc.body?.dataset.dfHints !== 'off' }); word.classList.toggle('grab', !!s.grab);
+      grabs?.draw(v, { sliding: s.state === 2, grab: s.grab, heels: s.heels }, { W, H, top, hints: doc.body?.dataset.dfHints !== 'off', full: !!doc.body?.dataset.dfGrab }); word.classList.toggle('grab', !!s.grab);
       el.classList.toggle('flick', v.flicking); el.classList.toggle('armed', slides && !!v.trick); // lifting the thumb now does that trick
     },
     /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
