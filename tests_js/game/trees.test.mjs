@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { createTrees, guessKind, KINDS, LUSH, packStand, QUALITY, RISE, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
+import { createTrees, guessKind, KINDS, LUSH, packStand, QUALITY, RISE, ROOM, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
 import { STAND, STAND_BYTES, STAND_FOR } from '../../site/v3/city/stand_files.js';
 import { woodMap } from '../../site/v3/city/streets.js';
 import * as own from '../../site/v3/city/laser_files.js';
@@ -14,7 +14,7 @@ const THREE = process.env.THREE_PATH ? await import(pathToFileURL(process.env.TH
 function wood(n = 6000, crowd = 60) {
   let s = 7; const rnd = () => ((s = Math.imul(s, 48271) & 0x7fffffff) / 0x7fffffff), T = { x: [], z: [], h: [], r: [] };
   for (let i = 0; i < n; i++) { T.x.push(rnd() * 2000); T.z.push(rnd() * 2000); T.h.push(2 + rnd() ** 3 * 40); T.r.push(1 + rnd() * 5); }
-  return { list: T, spot: (i) => (i % 9 ? [T.x[i], 10, T.z[i], T.h[i], T.r[i]] : null), kind: (i) => (i % 3 ? undefined : i % KINDS.length), crowd: () => crowd };
+  return { list: T, spot: (i) => (i % 9 ? [T.x[i], 10, T.z[i], T.h[i], T.r[i]] : null), kind: (i) => (i % 3 ? undefined : i % KINDS.length), crowd: () => crowd, street: (x) => Math.abs(x - 1000) };
 }
 const run = (steps) => { let s; do s = steps.next(); while (!s.done); return s.value; };
 /** What the shader's grown() needs of tree k of a square: the distance at which it is gone. */
@@ -32,7 +32,7 @@ test('packing and reading keeps every tree in its place', () => {
   const S = run(standing(wood())); for (let i = 0; i < S.n; i++) { S.x[i] = 2000 + S.x[i] * 8; S.z[i] = -17000 + S.z[i] * 8; } // over the whole square that fits
   const P = readStand(packStand(S).buffer); assert.equal(P.n, S.n);
   const at = new Map(); for (let i = 0; i < P.n; i++) at.set(`${P.x[i]} ${P.z[i]}`, i);
-  for (let i = 0; i < S.n; i++) { const j = at.get(`${Math.round(S.x[i] * 4) / 4} ${Math.round(S.z[i] * 4) / 4}`); assert.notEqual(j, undefined); assert.equal(P.kind[j], S.kind[i]); assert.equal(P.wood[j], S.wood[i]); assert.ok(Math.abs(P.y[j] - S.y[i]) < .06); assert.ok(Math.abs(P.h[j] - S.h[i]) < .13); assert.ok(Math.abs(P.r[j] - S.r[i]) < .021); }
+  for (let i = 0; i < S.n; i++) { const j = at.get(`${Math.round(S.x[i] * 4) / 4} ${Math.round(S.z[i] * 4) / 4}`); assert.notEqual(j, undefined); assert.equal(P.kind[j], S.kind[i]); assert.equal(P.wood[j], S.wood[i]); assert.equal(P.room[j], S.room[i]); assert.ok(Math.abs(P.y[j] - S.y[i]) < .06); assert.ok(Math.abs(P.h[j] - S.h[i]) < .13); assert.ok(Math.abs(P.r[j] - S.r[i]) < .021); }
   S.z[5] = 0; assert.throws(() => packStand(S), /outside/); S.z[5] = -9000;
   assert.throws(() => readStand(new Uint8Array(50).buffer)); assert.throws(() => readStand(packStand(S).slice(0, 900).buffer));
 });
@@ -87,4 +87,10 @@ test('a tree that grows to fill its wood stays a speck: never large near a stree
 test('plain trees have a trunk at every distance', { skip }, () => {
   const clock = { t: 5 }, G = createTrees({ THREE, parent: new THREE.Group(), world: { trees: wood(3000) }, quality: 'low', now: () => clock.t }), eye = { x: 0, y: 20, z: 0 }; settle(G, eye, clock);
   const rings = (g) => new Set(Array.from(g.attributes.position.array).filter((_, i) => i % 3 === 1)), models = new Set(); for (const c of squares(G)) if (c.visible) { models.add(c.material.name); assert.ok(rings(c.geometry).has(-1) && rings(c.geometry).has(-2)); } assert.equal(models.size, 2); G.dispose();
+});
+
+test('a tree of a wood knows how much room it has to the next street, and no more than that', () => {
+  const S = run(standing(wood())), seen = new Set(); for (let i = 0; i < S.n; i++) if (S.wood[i]) { const d = Math.abs(S.x[i] - 1000), k = S.room[i]; seen.add(k); assert.ok(d >= ROOM[k] && (k === ROOM.length - 1 || d < ROOM[k + 1]), `${d} m, class ${k}`); } else assert.equal(S.room[i], 0);
+  assert.equal(seen.size, ROOM.length); assert.equal(ROOM.length, 8, 'three bits');
+  const raw = gunzipSync(readFileSync(new URL(`../../site/v3/${STAND}`, import.meta.url))), C = readStand(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); assert.equal(new Set(C.room).size, 8, 'the file was made before trees knew this: run trees_stand.mjs again');
 });
