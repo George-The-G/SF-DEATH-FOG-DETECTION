@@ -169,7 +169,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
 | `kickF` 0..1 | how hard this push is; it can grow until the foot leaves (`kick` 0.5) |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
-| `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
+| `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 (the new skater: 1 while `totter` > 0, the share of the time he can still save a slide by sinking down) |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |

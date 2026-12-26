@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createRider, MOVE, FOOT, LEFT, RIGHT } from '../../site/v3/game/skater/rider.js';
+import { createRider, MOVE, RIDER, FOOT, LEFT, RIGHT } from '../../site/v3/game/skater/rider.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
@@ -57,13 +57,29 @@ const over = (thr) => (t) => [t < 50 ? up(t, 20, 18) * -100 : t < 58 ? -100 + (t
 const both = (f) => { for (const d of [1, -1]) for (const stance of [1, -1]) f({ d, stance }); };
 
 test('balance: standing tall a quick slide throws him over the board; with his knees bent he holds it, and the lower the easier', () => {
-  both((o) => { const q = slid(24, hold(TALL), o); assert.equal(q.fell, 8, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); });
+  both((o) => { const q = slid(36, hold(TALL), o); assert.equal(q.fell, 8, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, q.r.m.v0 < RIDER.runs ? 0 : 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); });
   for (const f of [hold, over]) for (const mph of [18, 24, 28, 34, 42]) { let was = 1; for (const thr of [0, 60, 110]) { const q = slid(mph, f(thr)); assert.ok(!q.fell && q.most < was, `${mph} ${thr}: ${q.most}`); was = q.most; } assert.ok(was < 0.25, `${mph}: ${was}`); }
 });
 
 test('balance: shooting up tall out of a crouch in a slide he leans on a push that is gone, and the board slides from under him', () => {
   const rise = (to) => hold((t) => (t < 36 ? 120 : t < 42 ? 120 + ((to - 120) * (t - 36)) / 6 : to));
-  both((o) => { const q = slid(34, rise(TALL), o); assert.equal(q.fell, 9, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'Low side'); assert.equal(q.r.m.how, o.d * o.stance > 0 ? 2 : 1, 'on his heels he sits down, on his toes it is knees and gloves'); assert.ok(q.r.m.bx > 1.4, 'the board shoots ahead'); }); assert.equal(slid(34, rise(0)).fell, 0, 'up, but with his knees bent');
+  both((o) => { const q = slid(42, rise(TALL), o); assert.equal(q.fell, 9, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'Low side'); assert.equal(q.r.m.how, q.r.m.v0 < RIDER.runs ? 0 : o.d * o.stance > 0 ? 2 : 1, 'on his heels he sits down, on his toes it is knees and gloves'); assert.ok(q.r.m.bx > 1.4, 'the board shoots ahead'); }); assert.equal(slid(34, rise(0)).fell, 0, 'up, but with his knees bent');
+});
+
+test('no fall without a warning: he totters first, sinking down in that time saves him, and the ride itself is not touched', () => {
+  const rise = hold((t) => (t < 36 ? 120 : t < 42 ? 120 - (220 * (t - 36)) / 6 : TALL)); for (const [f, mph] of [[hold(TALL), 24], [rise, 34], [over(-50), 38]]) for (const late of [0, 20, 36, 99]) {
+    let n = 0, sunk = false, out = 0; const r = createRider(HILL), free = createRider(HILL); free.opt.falls = 0; for (const q of [r, free]) q.place(0, 0, 0, mph / 2.237);
+    for (let t = 0; t < 200 && !out; t++) { const [steer, thr, btn = 4] = f(t); if (r.s.totter > 0) { n++; if (n > late) sunk = true; } const i = { steer: Math.round(steer), thr: sunk ? 60 : Math.round(thr), btn: t > 22 ? btn : 0 }; for (const q of [r, free]) q.step(i, () => {}); if (r.m.move === MOVE.FALL) out = r.m.why; else assert.equal(r.s.x, free.s.x); }
+    if (late === 99) assert.ok(out && n >= 40, `${mph}: ${n} ticks of warning`); else { assert.equal(out, 0, `${mph}, ${late} ticks late`); assert.equal(r.s.saved, 1, `${mph}, ${late} ticks late: ${n}`); assert.equal(r.s.totter, 0); }
+  }
+  for (const f of [hold, over]) for (const mph of [18, 28, 38]) assert.equal(slid(mph, f(110)).r.s.saved, 0, 'low, nothing to save');
+});
+
+test('skill: a better rider has longer to save it and sinks less for it; a new one is shaky after a save, and the next hard move is worse', () => {
+  const go = (skill, late, to) => { const r = createRider(HILL); r.opt.skill = skill; r.place(0, 0, 0, 36 / 2.237); let n = 0; for (let t = 0; t < 200; t++) { const [steer, thr] = hold(TALL)(t); if (r.s.totter > 0) n++; r.step({ steer: Math.round(steer), thr: n > late ? to : thr, btn: t > 22 ? 4 : 0 }, () => {}); if (r.m.move === MOVE.FALL) return -1; } return r.s.saved; };
+  assert.deepEqual([0, 0.6, 1].map((k) => go(k, 20, 110)), [1, 1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 34, 110)), [-1, 1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 52, 110)), [-1, -1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 5, 0)), [-1, -1, 1], 'only a little lower');
+  const again = (skill) => { const r = createRider(HILL); r.opt.skill = skill; r.place(0, 0, 0, 12); r.s.shaky = 0; let k = 0; for (let t = 0; t < 30; t++) { if (t === 10) { r.s.totter = 1; r.s.sinkTo = -1; } r.step({ steer: 0, thr: 0, btn: 0 }, () => {}); k = Math.max(k, r.s.shaky); } return k; };
+  assert.ok(again(0) > 0.4 && again(0.6) === 0 && again(1) === 0);
 });
 
 test('his shoes: more push than they can hold and they slide across the board, then off it; if it stops in time he shuffles back', () => {

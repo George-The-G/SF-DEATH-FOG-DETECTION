@@ -42,7 +42,6 @@ export const RIDER = {
   square: 0.1, turn: 9, crooked: 0.95, primo: 0.6,                  // s before landing by which a turn has to be round; rad/s the body can turn in the air; rad off the way it goes that can still be ridden out, and rad off flat that can still be stood on
   walk: 1.5, jog: 5.2, backwards: 0.9, halfway: 0.55, still: 0.15, go: 8, stop: 9, turnOn: [5, 4], turnIn: 12, plant: 16, bend: 0.32, climb: 1.6, off: 0.3, hop: 0.35, own: 0.7, // on foot: m/s walking, running, backwards; the share of the thumb's way where a walk becomes a run, and where nothing happens yet; m/s2 speeding up and slowing down; rad/s he turns standing and running, and how soon (1/s); m/s2 his feet hold him in a turn, so he slows for a sharp one by himself; rad he leans into it at most; how much a climb slows him; s to step off, to step on, and until he has forgotten which way round he rode
   runs: 6.5, run: 4.2, knees: 4, seat: 4.6, up: 0.95, on: 0.35, // m/s he can still run at; m/s2 lost running, on knee pads, sitting; s to get up, and to step back on
-  saves: 1.5,                                        // m/s: slower than this a slide throws nobody, he steps it off
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
   wide0: 0.35, slow: 1.2, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
   thrown: [0.7, 0.09, 2.4], tumble: 0.6, hang: -1.3, gone: 2.6, // a high side: m/s up he is thrown with, and more for each m/s he had, at most; s the board takes to roll over once; m it stays behind him. A low side: m it shoots ahead
@@ -296,7 +295,7 @@ export function createRider(course, opt0 = {}) {
     const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
     if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } if (m.move === MOVE.PIVOT) return; m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
-    m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4); else if (opt.falls && s.speed > RIDER.saves && sl.spilt() >= 1) fall(s.fuel < BOARD.tired ? SPENT : s.over > 0 ? HIGH : LOWSIDE); else if (opt.falls && s.speed > RIDER.saves && sl.skidded() >= 1) fall(SLIPPED);
+    m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4); else if (opt.falls && sl.gone()) fall([0, HIGH, LOWSIDE, SPENT, SLIPPED][s.why]);
   }
   const glide = (steer) => { input1.steer = clamp(steer * 40, -40, 40); input1.thr = 0; input1.btn = 0; const up = s.up, upV = s.upV, low = s.low; sl.step(input1, null); s.up = up; s.upV = upV; s.low = low; };
 

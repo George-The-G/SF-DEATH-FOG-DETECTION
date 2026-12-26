@@ -52,7 +52,7 @@ export function createPlayer(ctx, kind) {
 export function fillStatus(status, p) {
   const s = p.body.s, c = p.score, t = TRICKS[p.stats.last];
   const d = status.driftBox || (status.driftBox = {}); d.angle = s.slide || 0; d.pts = s.driftPts || 0; d.charge = s.charge || 0; d.level = s.chargeLvl || 0;
-  status.speed = s.speed; status.score = c.total; status.combo = c.multiplier; status.pot = c.pending; status.trick = c.pending > 0 && t ? t.name : ''; status.boost = s.boost; status.wobble = s.wobble; status.drift = s.state === STATE.SLIDE ? d : null;
+  status.speed = s.speed; status.score = c.total; status.combo = c.multiplier; status.pot = c.pending; status.trick = c.pending > 0 && t ? t.name : ''; status.boost = s.boost; status.wobble = s.wobble; status.sink = s.totter > 0; status.drift = s.state === STATE.SLIDE ? d : null;
 }
 /// Mix a mode's own numbers into a hash.
 export function hashFields(h, ...v) { for (const x of v) h = hashNum(h, x); return h; }

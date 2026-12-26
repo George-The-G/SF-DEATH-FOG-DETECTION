@@ -151,7 +151,7 @@ $('help').addEventListener('input', (e) => { TESTS.bumps.now.opt.help = e.target
 $('speed').addEventListener('input', (e) => setSpeed(+e.target.value));
 
 // @sec: loop
-let saidT = 0; const says = (m) => { if (oldOnly()) return; $('said').firstChild.textContent = m.name || m.fell || 'Fell'; $('said').lastChild.textContent = m.name ? `Tried: ${m.tried}. Got: ${m.got}` : `${m.tried[0].toUpperCase()}${m.tried.slice(1)}`; $('said').style.opacity = 1; saidT = 150; };
+let saidT = 0, wob = 0; const call = (a, b) => { $('said').firstChild.textContent = a; $('said').lastChild.textContent = b; $('said').style.opacity = 1; }, says = (m) => { if (oldOnly()) return; $('said').firstChild.textContent = m.name || m.fell || 'Fell'; $('said').lastChild.textContent = m.name ? `Tried: ${m.tried}. Got: ${m.got}` : `${m.tried[0].toUpperCase()}${m.tried.slice(1)}`; $('said').style.opacity = 1; saidT = 150; };
 /* the hand on the board on your own ride: the slide alone knows nothing of it, so it is read here as rider.js reads it, and he gets low for it. The bits that say which grab would throw a 180 */
 let hand = 0, way = -1; const LOW = 96;
 function reach(i) {
@@ -169,10 +169,11 @@ function tick(t) {
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   A.next = twin.next = looking && !fallen() && mode !== 'bumps' && !oldOnly() ? see(now.slider || now, course, i, 8 + 24 * skill) : null; // a better rider sees further: 0.13 to 0.53 s
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
-  TESTS.slides.now.opt.falls = fallsNow(); if (!demo) { if (mode === 'bumps') m.v += (speed - m.v) * 0.004; else if (!m.on && !fallen()) { const g = (speed - m.speed) * 0.006; m.vx += Math.cos(m.h) * g; m.vz += Math.sin(m.h) * g; } if (o.state === 0) { o.vx += Math.cos(o.h) * k; o.vz += Math.sin(o.h) * k; } if (o.state === 5) old.place(o.x, o.z, course.spot ? course.find(o.x, o.z).h : 0, 4); if (sliding() && !m.on && m.speed < 1 && !fallen()) now.place(m.x, m.z, course.spot ? course.find(m.x, m.z).h : 0, 4); }
+  TESTS.slides.now.opt.falls = fallsNow(); TESTS.slides.now.opt.skill = demo ? 0.6 : skill; if (!demo) { if (mode === 'bumps') m.v += (speed - m.v) * 0.004; else if (!m.on && !fallen()) { const g = (speed - m.speed) * 0.006; m.vx += Math.cos(m.h) * g; m.vz += Math.sin(m.h) * g; } if (o.state === 0) { o.vx += Math.cos(o.h) * k; o.vz += Math.sin(o.h) * k; } if (o.state === 5) old.place(o.x, o.z, course.spot ? course.find(o.x, o.z).h : 0, 4); if (sliding() && !m.on && m.speed < 1 && !fallen()) now.place(m.x, m.z, course.spot ? course.find(m.x, m.z).h : 0, 4); }
   if (!demo && Math.hypot(o.x - m.x, o.z - m.z) > (sliding() ? 30 : 12)) { if (oldOnly()) { if (sliding()) now.place(o.x, o.z, o.h, o.speed); else now.place(o.x, 0, speed); } else { old.place(m.x, m.z, m.h, Math.max(3, vel(now))); o.slick = slick; } }
   if (mode === 'slides') { const apart = who === 'both' ? (side ? -LANE : LANE) : 0; if (who !== 'old') mark(trails[0], m, -apart); if (who !== 'new') mark(trails[1], o, apart); }
-  if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0;
+  { const w = sliding() && !oldOnly() ? now.s.totter : 0; if (w > 0 && !(wob > 0)) { call('Sink down!', 'Thumb forward'); saidT = 1e4; } else if (wob > 0 && w <= 0 && !fallen()) { call('Saved it', ''); saidT = 60; } wob = w; } // the warning stays for as long as he can still save it
+  $('said').style.top = demo ? '62%' : ''; /* an example has its steps up there */ if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0;
 }
 const A = { id: 1, color: 0xf2f4f5, body: null }, B = { id: 2, color: 0xff7a2f }, cam = { x: 0, y: 0, z: 0, h: 0, fresh: true };
 /** The game stretches heights when it draws; this ground is not stretched, so undo it. */
@@ -200,7 +201,7 @@ function draw(dt) {
   ball();
 }
 function ball() {
-  const v = trial.view, b = $('ball'), m = $('mid'); b.style.opacity = m.style.opacity = v.deck ? 1 : 0; if (!v.deck) return; b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; m.style.transform = `translate(${v.deck.ox}px,${v.deck.oy}px)`; // the dot is the middle: upright and easy
+  const v = trial.view, b = $('ball'), m = $('mid'), up = $('forward'); up.style.opacity = wob > 0 && v.deck ? 1 : 0; if (v.deck) up.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; b.style.opacity = m.style.opacity = v.deck ? 1 : 0; if (!v.deck) return; b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; m.style.transform = `translate(${v.deck.ox}px,${v.deck.oy}px)`; // the dot is the middle: upright and easy
 }
 
 // @sec: test bed

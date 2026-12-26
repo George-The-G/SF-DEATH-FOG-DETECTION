@@ -40,10 +40,10 @@ export const RIDES = {
   // a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180
   save: { ...slow, ticks: 215, strokes: [touch([4, 0, 0], [16, 0, 0.92], [24, 0, 0.92], [42, -0.45, 0.92], [49, -0.45, 0.92], [57, 1.1, 0.5], [66, 1.2, -0.35], [84, 1.05, -0.35], [135, 1.05, -0.35], [153, 0, -0.35], [170, 0, 0], [190, 0, 0])] },
 };
-/* falls out of a slide, each from asking for more than he can hold. high: he throws it standing tall, the wheels grip and there is nothing low to hold against; sink: the same, but he sinks into it as it comes. low: out of a crouch he shoots up tall in the slide, and leans on a push that is gone.
+/* falls out of a slide, each from asking for more than he can hold. high: he throws it standing tall, the wheels grip and there is nothing low to hold against; He totters first, as before every fall. sink: the same, but at the wobble the thumb goes forward and he has saved it. low: out of a crouch he shoots up tall in the slide, and leans on a push that is gone.
    feet: leaning to his toes he jerks the board to the other side, more than his shoes can hold. spent: one 360 after another, until he has not enough left to finish one */
 const thrown = (then) => [touch([10, 0, 0], [20, 0, -0.6], [34, 0, -0.6], [40, 1.1, then < 0 ? then : 0], [50, 1.1, then], [130, 1.1, then], [148, 0, Math.min(0, then)])];
-RIDES.high = { v: 26, ticks: 300, slick: 0.4, fall: 'High side', strokes: thrown(-0.6) }; RIDES.sink = { v: 26, ticks: 210, slick: 0.4, strokes: thrown(0.6) };
+RIDES.high = { v: 26, ticks: 300, slick: 0.4, fall: 'High side', strokes: thrown(-0.6) }; RIDES.sink = { v: 26, ticks: 210, slick: 0.4, save: true, strokes: [touch([10, 0, 0], [20, 0, -0.6], [34, 0, -0.6], [40, 1.1, -0.6], [100, 1.1, -0.6], [108, 1.1, 0.7], [146, 1.1, 0.7], [164, 0, 0.7])] };
 RIDES.low = { v: 34, ticks: 340, slick: 0.4, fall: 'Low side', strokes: [touch([10, 0, 0], [28, 0, 1], [44, 0, 1], [50, 1.1, 1], [60, 1.1, 1], [66, 1.1, -0.8], [150, 1.1, -0.8])] };
 RIDES.feet = { v: 26, ticks: 300, slick: 0.4, fall: 'Feet slid off', strokes: [touch([10, 0, 0], [24, 0, 0], [42, -0.8, -0.2], [50, -0.8, -0.2], [58, 1.1, -0.2], [140, 1.1, -0.2])] };
 RIDES.spent = { v: 38, ticks: 500, slick: 0.4, fall: 'Out of energy', strokes: [200, 1600, 3000].map((from) => ({ from, at: 'deck', path: swirl(390), hold: 0 })) };
@@ -71,9 +71,9 @@ export const HOW = {
   melon: heldHow(RIGHT), stale: heldHow(RIGHT, 'Move the other thumb right'), indy: heldHow(LEFT, 'Move the other thumb left'), nose: heldHow(LEFT, 'Move the other thumb up'), tail: heldHow(RIGHT, 'Move the other thumb down'),
   save: [[at(4), 'Thumb forward, then lean to the left'], [at(47), 'Throw it hard to the right, coming back as you go'], [at(66), 'Hold it there: he pulls the board back'], [at(135), 'Ease back to the middle']],
 };
-HOW.high = [[at(10), 'Thumb back a little: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, still standing tall`], [at(55), 'The wheels grip and push harder than he can hold: over the board he goes']];
-HOW.sink = [[at(10), 'The same: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, and forward as you go`], [at(55), 'He sinks into it, and low he can hold it'], [at(130), 'Ease back to the middle']];
-HOW.low = [[at(10), 'Thumb all the way up to the line'], [at(44), `Quick swipe ${RIGHT}, and stay low`], [at(60), 'Now all the way back at once'], [at(75), 'He shoots up, leaning on a push that is gone: down he goes']];
-HOW.feet = [[at(24), 'Lean to the left'], [at(50), 'Jerk it all the way to the right at once'], [at(60), 'The board goes, and his shoes cannot hold on: watch them slide across it']];
-HOW.spent = [[200, 'A 360: swipe and draw a full circle'], [1600, 'Another at once: it takes most of what he has left'], [3000, 'And another: he cannot finish it']];
+HOW.high = [[at(10), 'Thumb back a little: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, still standing tall`], [at(55), 'The wheels grip and push harder than he can hold: he wobbles'], [at(100), 'Nobody sinks down, so over the board he goes']];
+HOW.sink = [[at(10), 'The same: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, still standing tall`], [at(80), 'He wobbles'], [at(100), 'Thumb forward: he sinks down and has saved it'], [at(146), 'Ease back to the middle']];
+HOW.low = [[at(10), 'Thumb all the way up to the line'], [at(44), `Quick swipe ${RIGHT}, and stay low`], [at(60), 'Now all the way back at once'], [at(75), 'He shoots up, leaning on a push that is gone: a wobble, and down he goes']];
+HOW.feet = [[at(24), 'Lean to the left'], [at(50), 'Jerk it all the way to the right at once'], [at(60), 'The board goes, and his shoes cannot hold on: watch them slide to the edge and off']];
+HOW.spent = [[200, 'A 360: swipe and draw a full circle'], [1600, 'Another at once: it takes most of what he has left'], [3000, 'And another: he cannot finish it, wobbles and falls']];
 HOW.ice = HOW.corner;

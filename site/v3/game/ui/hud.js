@@ -67,7 +67,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
       const wobble = s.wobble > 0.4;
       n.wrong.hidden = !wobble && !s.wrongWay;
-      if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
+      if (!n.wrong.hidden) set(n.wrong, s.sink ? 'Wobble! Sink down' : wobble ? 'Wobble! Slow down' : 'Wrong way');
       set(n.score, s.score == null || (tidy && !Math.round(s.score)) ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');

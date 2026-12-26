@@ -39,7 +39,7 @@ textarea{display:block;width:100%;min-height:52px;margin:10px auto;padding:9px 1
 #note{position:fixed;left:16px;right:16px;top:20%;text-align:center;font-size:17px;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none}
 #body{position:fixed;left:16px;bottom:calc(var(--deck,30%) + 8px);font-size:15px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
 #deck{position:fixed;left:0;right:0;bottom:0;height:var(--deck,30%);border-top:2px solid #ffffffb0;pointer-events:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:center;text-align:center;padding:4px 16px calc(4px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}#deck i{font-style:normal;font-size:14px;opacity:.75;justify-self:end}
-#ball,#mid{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;opacity:0}#ball{width:54px;height:54px;margin:-27px;border:2px solid #fff}#mid{width:12px;height:12px;margin:-6px;background:#ffffff90}
+#ball,#mid{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;opacity:0}#ball{width:54px;height:54px;margin:-27px;border:2px solid #fff}#mid{width:12px;height:12px;margin:-6px;background:#ffffff90}#forward{position:fixed;left:-22px;top:-122px;width:44px;height:72px;pointer-events:none;opacity:0;filter:drop-shadow(0 1px 4px #0b1a22c0)}
 #err{position:fixed;inset:40% 16px auto;text-align:center}
 @media(max-width:600px){#said{top:29%}#said b{font-size:30px}#panel{width:100%}}
 @media(max-height:560px){#bed{max-height:88%}}
@@ -93,6 +93,7 @@ textarea{display:block;width:100%;min-height:52px;margin:10px auto;padding:9px 1
 <div id="deck"><i>Full tuck</i><span id="hint"></span><i>Stand tall</i></div>
 <div id="mid"></div>
 <div id="ball"></div>
+<svg id="forward" viewBox="0 0 44 72" aria-hidden="true"><path d="M22 68V8M6 26 22 8l16 18" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
 <div id="err" role="alert"></div>
 <script type="module" src="page.js"></script>
 </body>
