@@ -72,8 +72,8 @@ test('slide grabs: a second finger while the first holds a slide, by the way it 
     }
     return { ids: [...ids], held, btn };
   };
-  const ways = { still: [0, 0], up: [0, -120], down: [0, 120], right: [120, 0], left: [-120, 0] }, heel = { still: 11, up: 12, down: 13, right: 14, left: 10 }, toe = { still: 10, up: 12, down: 13, left: 10, right: 11 }; // goofy: a slide to the right is on the heels
-  for (const k in ways) { assert.deepEqual(go(ways[k]).ids, [heel[k]], `heels, ${k}`); assert.deepEqual(go(ways[k], { side: -1 }).ids, [toe[k]], `toes, ${k}`); assert.deepEqual(go(ways[k], { stance: -1, side: -1 }).ids, [heel[{ right: 'left', left: 'right' }[k] || k]], `heels, regular, ${k}`); assert.equal(go(ways[k], { slide: false }).held, 0, `no slide, ${k}`); }
+  const ways = { still: [0, 0], up: [0, -120], down: [0, 120], right: [120, 0], left: [-120, 0] }, heel = { still: 11, up: 12, down: 13, right: 14, left: 10 }, toe = { ...heel, right: 11 }; // the same on both edges and in both stances; a stalefish on the toes can't be done, he keeps the melon. Goofy: a slide to the right is on the heels
+  for (const k in ways) { assert.deepEqual(go(ways[k]).ids, [heel[k]], `heels, ${k}`); assert.deepEqual(go(ways[k], { side: -1 }).ids, [toe[k]], `toes, ${k}`); assert.deepEqual(go(ways[k], { stance: -1, side: -1 }).ids, [heel[k]], `heels, regular, ${k}`); assert.equal(go(ways[k], { slide: false }).held, 0, `no slide, ${k}`); }
 });
 
 test('a carve so hard that the wheels let go is a slide too: the second finger grabs in it, and in an ordinary carve it does not', () => {

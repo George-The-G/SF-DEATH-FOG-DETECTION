@@ -30,7 +30,7 @@ test('every ride to watch comes out of the thumb shown, on every screen', () => 
   }
 });
 test('every ride says how it is done, in the order of the strokes, and a grab shows the other thumb that asks for it', () => {
-  const WAY = { melon: 0, stale: 3, indy: 0, nose: 1, tail: 2 };
+  const WAY = { melon: 0, stale: 3, indy: 4, nose: 1, tail: 2 };
   for (const k in RIDES) {
     const d = RIDES[k], how = HOW[k]; assert.ok(how?.length, k); how.forEach(([ms, say], i) => assert.ok(say && ms >= (i ? how[i - 1][0] : 0) && ms < (d.ticks * 1000) / 60, `${k}: ${say}`)); assert.equal(!!d.grab, k in WAY, k); if (!d.grab) continue;
     for (const [W, H] of SCREENS) { const h = createStrokes(d.strokes, { W, H, top: H * 0.7 }), ways = []; for (let t = 0; t < d.ticks; t++) { const i = h.read((t * 1000) / 60), b = i.btn; if (b & 128) ways.push((b & 3) | (b & 8 ? 4 : 0)); } assert.ok(ways.length > 60 && ways.at(-1) === WAY[k], `${k} ${W}: ${ways.length} ${ways.at(-1)}`); }

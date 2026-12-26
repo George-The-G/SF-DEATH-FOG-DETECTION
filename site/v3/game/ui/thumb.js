@@ -172,10 +172,10 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   }
 
   /* only with rise: a hand for the board. Any finger but the steering one that is resting while he slides, whether it came down before or after the slide began. When the slide has been over for a while it is an ordinary touch again */
-  const wayOf = (p) => { const dx = p.x - p.ox, dy = p.y - p.oy; return Math.hypot(dx, dy) < THUMB.grabPx ? p.way || 0 : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx * (p.out || 1) > 0 ? 3 : 4; };
-  const other = (t) => { for (const p of touches.values()) if (p !== deck && p !== air && deck && !p.popped && p.gx !== null && (p.zone === 'grab' || t - p.t0 > THUMB.grabMs)) return { ox: p.zone === 'grab' ? p.ox : p.gx, oy: p.zone === 'grab' ? p.oy : p.gy, x: p.x, y: p.y, on: p.zone === 'grab', out: p.out || 1, way: p.zone === 'grab' ? p.way : wayOf({ x: p.x, y: p.y, ox: p.gx, oy: p.gy }) }; return null; }; // for the drawing
+  const wayOf = (p) => { const dx = p.x - p.ox, dy = p.y - p.oy; return Math.hypot(dx, dy) < THUMB.grabPx ? p.way || 0 : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx > 0 ? 3 : 4; }; // as GRAB_AT in sim/tricks.js
+  const other = (t) => { for (const p of touches.values()) if (p !== deck && p !== air && deck && !p.popped && p.gx !== null && (p.zone === 'grab' || t - p.t0 > THUMB.grabMs)) return { ox: p.zone === 'grab' ? p.ox : p.gx, oy: p.zone === 'grab' ? p.oy : p.gy, x: p.x, y: p.y, on: p.zone === 'grab', way: p.zone === 'grab' ? p.way : wayOf({ x: p.x, y: p.y, ox: p.gx, oy: p.gy }) }; return null; }; // for the drawing
   const sliding = () => !!deck && (!!slide || !!deck.hang || loose);
-  const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.gx; p.oy = p.gy; p.out = slide || deck.hang || (deck.x < deck.ox ? -1 : 1); p.way = wayOf(p); }; // moved before the slide, it has already chosen
+  const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.gx; p.oy = p.gy; p.way = wayOf(p); }; // moved before the slide, it has already chosen
   function hands(t) {
     if (sliding()) slidT = t; const over = t - slidT > THUMB.grabFor;
     for (const p of touches.values()) {
