@@ -26,7 +26,7 @@ export async function tidy({ setSheet, picture, chosen, oneFog }) {
   }
 
   /* one choice for how sharp the picture is, in place of the fog menu's quality and the three performance switches */
-  const quality = make('<label class="tm-row"><span>Picture quality</span><select><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="saver">Save battery</option></select></label>');
+  const quality = make('<label class="tm-row"><span>Picture quality</span><select id="tm-picture"><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="saver">Save battery</option></select></label>');
   const fogSel = oneFog ? document.querySelector('#foglab .look select') : null, choice = quality.querySelector('select');
   /* it sets the fog's quality and the switches together. Where what is in force differs between them it says Custom, so that every choice, Automatic too, is a change that sets both */
   const now = !fogSel || fogSel.value === chosen ? chosen : 'custom';
@@ -34,11 +34,14 @@ export async function tidy({ setSheet, picture, chosen, oneFog }) {
   choice.value = now;
   choice.onchange = () => { choice.querySelector('[value="custom"]')?.remove(); if (fogSel) { fogSel.value = choice.value; fogSel.dispatchEvent(new Event('change')); } picture(choice.value); };
 
+  /* what is set rather than looked at, under Settings, as while skating */
+  const set = make('<details class="tm-more"><summary class="tm-row"><span>Settings</span><small>Picture, speed test</small></summary></details>');
   /* what is looked at now and then */
-  const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data, speed test</small></summary></details>');
+  const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data</small></summary></details>');
   const bench = $('pf-bench');
-  for (const x of [$('bx-g-obs'), $('bx-g-data'), bench, bench && bench.nextElementSibling, colour.querySelector('.bx-hint')]) if (x) more.appendChild(x);
-  sheet.append(colour, map, quality, more, time);
+  for (const x of [quality, bench, bench && bench.nextElementSibling]) if (x) set.appendChild(x);
+  for (const x of [$('bx-g-obs'), $('bx-g-data'), colour.querySelector('.bx-hint')]) if (x) more.appendChild(x);
+  sheet.append(colour, map, set, more, time);
 
   /* the night, from the clock: tonight and one past night, the rest a tap further */
   const select = $('night'), nights = make('<div class="tm-nights"></div>'); let all = false;
