@@ -494,6 +494,9 @@ const mi = (m) => (m / 1609.344).toFixed(2), ft = (m) => Math.round(m * 3.28084)
 const routeStats = (R) => `${mi(R.len)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft climb` : ''); // one wording: list, header, everywhere
 const lift = (p) => new THREE.Vector3(p[0], Math.max(p[1] * EX, terrainH ? terrainH.at(p[0], p[2]) : 0) + 3, p[2]);
 const shortName = (r, zones) => r.name.replace((zones.find((z) => z.id === r.zone) || {}).name + ': ', '');
+/* the top bar with the shorter menus: the hill as people say it (as game/world/activities.js does), and one line under it */
+const hillName = (r, zones) => (r.name.startsWith('Potrero Hill') ? 'Potrero Hill' : shortName(r, zones));
+const barStats = (R, wet) => `${(R.len / 1609.344).toFixed(1)} mi \u00b7 ${ft(R.def.drop_m)} ft drop` + (R.def.climb_m >= 3 ? ` \u00b7 ${ft(R.def.climb_m)} ft up` : '') + (wet >= 0 ? ` \u00b7 wet ${Math.round(wet)} of 100` : '');
 
 function buildRoutes(rj) {
   ROUTES = rj.routes.map((def) => {
@@ -539,7 +542,7 @@ function clearRoute(goCity = true) {
   if (rib) rib.setRoute(-1);
   if (routeBuf) { routeBuf.fill(0); routeAttr.needsUpdate = true; }
   beacons.forEach((b) => { b.visible = false; }); labelEls.forEach((l) => { l.on = false; l.el.style.display = 'none'; });
-  $('rsw').style.background = 'transparent'; $('rsw').classList.add('city'); $('rlabel').textContent = 'Whole city'; $('rstat').textContent = UI2 ? 'Pick a route to fly it' : 'No route selected';
+  $('rsw').style.background = 'transparent'; $('rsw').classList.add('city'); $('rlabel').textContent = 'Whole city'; $('rstat').textContent = UI2 ? (MENUS ? 'Pick a hill' : 'Pick a route to fly it') : 'No route selected';
   $('flyhdr').disabled = true;
   [...$('rlist').querySelectorAll('.ritem')].forEach((b) => b.classList.toggle('on', !!b.dataset.city));
   flyUI(); closePicker();
@@ -562,7 +565,7 @@ function selectRoute(i, flyCam = true) {
     const p = lift(e.p); beacons[j].position.set(p.x, p.y + 350, p.z); beacons[j].visible = true;
     labelEls[j].p.copy(p).add(new THREE.Vector3(0, 30, 0)); labelEls[j].el.textContent = e.label; labelEls[j].on = true;
   });
-  $('rsw').classList.remove('city'); $('rsw').style.background = R.def.color; $('rlabel').textContent = shortName(R.def, ZONES); $('rstat').textContent = routeStats(R); $('flyhdr').disabled = false;
+  $('rsw').classList.remove('city'); $('rsw').style.background = R.def.color; $('rlabel').textContent = (MENUS ? hillName : shortName)(R.def, ZONES); $('rstat').textContent = MENUS ? barStats(R, -1) : routeStats(R); $('flyhdr').disabled = false;
   [...$('rlist').querySelectorAll('.ritem')].forEach((b) => b.classList.toggle('on', !b.dataset.city && +b.dataset.i === i));
   flyUI(); closePicker();
   if (flyCam) flyToRoute(R);
@@ -1111,9 +1114,15 @@ function setPicture(v) {
   PERF.lod = PERF.stored.lod ?? true; PERF.dynres = PERF.stored.dynres ?? PERF.weak; PERF.aa = PERF.stored.aa ?? !PERF.weak; PERF.auto = false;
   perfSave(PERF.stored); syncPerfUi(); applyPerf();
 }
+/* what the three switches have been set to, here or in the old menu, as the one choice would say it: 'custom' when it is neither */
+function pictureChosen() {
+  const { lod, dynres, aa } = PERF.stored;
+  if (lod === undefined && dynres === undefined && aa === undefined) return 'auto';
+  return lod === false && dynres === false && aa === true ? 'sharp' : lod === true && dynres === true && aa === false ? 'saver' : 'custom';
+}
 async function tidyMenus() { // beta: shorter menus, once the settings they are made of are built
   if (!MENUS || !BX) return;
-  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
+  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {
@@ -1428,12 +1437,13 @@ function ui2Chip(force) { // route chip: wet line (avg, worst, peak hour) and pr
   const now = performance.now();
   if (!force && now - chipT < 120) { if (!chipTO) chipTO = setTimeout(() => { chipTO = 0; ui2Chip(true); }, 130); return; }
   chipT = now; ensureWet();
-  const s = routeStat(R); if (s.avg < 0) { w.hidden = true; p.hidden = true; if (BX) BX.chip(null); return; }
+  const s = routeStat(R); if (MENUS) $('rstat').textContent = barStats(R, s.avg); // the one line: the wetness is in it
+  if (s.avg < 0) { w.hidden = true; p.hidden = true; if (BX) BX.chip(null); return; }
   let pk = '';
-  if (LV && LV.u8) { const f = livePeak(R); if (f >= 0) pk = ' · peaks ' + ptFmt(new Date(Date.parse(LV.idx.start_iso) + f * LV.idx.step_min * 60000).toISOString(), { weekday: 'short', hour: 'numeric', hour12: true }).replace(',', ''); }
-  w.innerHTML = `Wet <b>${Math.round(s.avg)}</b> avg, <b>${Math.round(s.mx)}</b> worst${pk}`; w.hidden = false;
+  if (LV && LV.u8 && !MENUS) { const f = livePeak(R); if (f >= 0) pk = ' · peaks ' + ptFmt(new Date(Date.parse(LV.idx.start_iso) + f * LV.idx.step_min * 60000).toISOString(), { weekday: 'short', hour: 'numeric', hour12: true }).replace(',', ''); }
+  w.innerHTML = `Wet <b>${Math.round(s.avg)}</b> avg, <b>${Math.round(s.mx)}</b> worst${pk}`; w.hidden = MENUS;
   p.style.background = profGradient(s.prof); p.hidden = false;
-  if (BX) BX.chip(R);
+  if (BX) BX.chip(MENUS ? null : R); // water depth stays in a street's details
 }
 let listT = 0, listTO = 0;
 function ui2List(force) { // route list rows: mini profile and current mean wetness
