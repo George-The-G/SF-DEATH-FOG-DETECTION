@@ -9,6 +9,9 @@ export const FIGURE = 43, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE;
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
+export const PARTY_MAX = 6, PARTY_REACH = 100;         // friends in one crew, and how near you must be to ask someone into yours (m)
+/// A crew's code. The device that starts a crew makes it up and it goes into the link; whoever knows it is in, so it cannot be guessed. (In the code a crew of friends is a `party`: `crew` is the pack of a mode.)
+export const isParty = (v) => typeof v === 'string' && /^[a-z0-9]{12,20}$/.test(v);
 const KINDS = ['skater', 'bus', 'car'], PI = Math.PI;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v === v ? v : 0);

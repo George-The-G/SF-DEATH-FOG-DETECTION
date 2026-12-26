@@ -16,6 +16,7 @@ Last verified: 2026-12-22
 | `site/v3/game/net/client.js` | `net` for modes: clock, event queue, remote players |
 | `site/v3/game/net/online.js` | joins a game to a session: `join()`, `start()`, `pump()` |
 | `site/v3/game/net/switch.js`, `server.js` | the "Online" switch under Pause, off until chosen and then remembered, and the address of the server. Without an address there is no switch. `app.js` moves the player between the city of their own and the shared one while they roam, never in a run or on a bus. Going up to the map, or a page hidden for a minute, leaves the shared city |
+| `site/v3/game/net/invite.js`, `site/v3/game/open/crew.js`, `site/v3/game/world/beside.js` | riding with friends: the link and the code kept in this tab; the crew panel under Pause, asking someone nearby, being taken to a friend; the spot uphill of them |
 | `site/v3/game/net/sync.js` | moves the city without a player; used by devices, relay and checker |
 | `site/v3/game/net/night.js` | the wetness file everyone uses |
 | `server/relay/room.mjs` | the session, without sockets or timers |
@@ -38,6 +39,8 @@ JSON text, except poses, snapshots and finished runs.
 |---|---|
 | `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
 | `name` name | `name` id, name, to everyone, the sender too (nothing if unchanged, or past 5 in a row and then one every 2 s) |
+| `party` code (null = out of it), or `yes` id | `party` code, why, who `[[id, x, z, h]...]` to everyone in that crew and the one left: who is in it and where each was last seen. why: `full` or `gone`, and nothing changed |
+| `party_ask` id | `party_ask` id, to the one who is asked |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
 | pose, 24 bytes (114 with the new skater, whose feet, hands and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
@@ -53,6 +56,7 @@ JSON text, except poses, snapshots and finished runs.
 ## What the relay trusts
 
 - A name comes from a stranger. The relay passes it through `cleanName` (`net/protocol.js`): at most 32 characters, one line, no invisible or direction-changing characters, no markup; nothing left means `Skater <id>`. Devices only ever set it as text. Names are not unique and not checked for rude words.
+- A crew of friends (`party`; in the code `crew` is the pack of a mode) is a code of 12 to 20 letters and digits that the first device makes up and sends round in a link. Whoever knows the code is in, up to six; it exists while someone is in it, and the relay stores nothing. Asking someone needs them within 100 m, stands for a minute and can be repeated after 20 s; the code reaches them only with their yes. Devices say their code again after every reconnection.
 - `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.
 - Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second. Each player can have one run in the checker at a time, and hand in one every 5 s.
 - A run counts as confirmed when replaying its inputs from the relay's own copy of the city, with the relay's own list of events, gives the same score, time and end state. Its length must match the relay's clock, so it cannot be played in slow motion.

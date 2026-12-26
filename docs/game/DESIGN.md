@@ -267,6 +267,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
 
+**Riding with friends (G), on beta.** Friends form a crew of up to six that lasts while they are online. One sends a link, and whoever opens it lands beside them on the street; or you ride up to any human and ask, and they say yes or not. Crew names are underlined and show from anywhere, with the distance. "Go to", in the crew list under Pause, puts you a little uphill of a friend, rolling down to them. No accounts, no friends list. Next: every event can be started and ridden together **(G)**.
+
 **(us)** One open session that anyone on the page can join, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 
 ## 9. Still being refined
