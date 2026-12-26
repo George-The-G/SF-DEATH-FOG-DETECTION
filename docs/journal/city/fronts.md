@@ -26,4 +26,4 @@ By name, not by rule: Salesforce Tower (white fins, glowing crown) and the Trans
 
 **Reaction and decision.** None yet.
 
-**Links.** `site/v3/city/fronts.js`, `spikes/pointcloud/fronts.py`, `spikes/pointcloud/fronts.mjs`.
+**Links.** Playground (private): https://claude.ai/artifact/8zem4HVJMtRVdqYmpAAS4Q `site/v3/city/fronts.js`, `spikes/pointcloud/fronts.py`, `spikes/pointcloud/fronts.mjs`.
