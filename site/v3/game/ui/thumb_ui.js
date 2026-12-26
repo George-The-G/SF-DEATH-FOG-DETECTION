@@ -3,6 +3,7 @@
    simulation, not from the thumb, so it lags behind, swings past and settles exactly as the skater does. */
 import { createThumb } from './thumb.js';
 import { TRICKS } from '../sim/tricks.js';
+import { createGrabs } from './grabs.js';
 
 export const LONG = 0.3, REACH_UP = 0.72; // share of the screen for steering on a longboard, and how far up a touch still counts: what steering leaves of it is for tricks. The board decides (setDeck)
 const TAUGHT = 4;                         // pushes until the feet at the sides only come back for a skater who has nearly stopped
@@ -16,7 +17,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
   el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
   root.appendChild(el);
-  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose');
+  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose'), grabs = slides ? createGrabs({ doc, root }) : null;
   let share = LONG, W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, n = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
@@ -41,7 +42,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   win.addEventListener('resize', measure);
   const put = (node, x, y) => node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
   /** On foot: a ring where the thumb came down and a ball under it, nothing else. */
-  function onFoot(d) { word.classList.remove('on'); el.classList.remove('push', 'flick', 'armed'); grip.style.display = 'none'; ring.style.display = tie.style.display = ball.style.display = d ? '' : 'none'; if (d) { ball.setAttribute('class', 'ball'); put(ring, d.ox, d.oy); put(ball, d.x, d.y); tie.setAttribute('d', `M${d.ox.toFixed(1)} ${d.oy.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}`); } }
+  function onFoot(d) { word.classList.remove('on'); el.classList.remove('push', 'flick', 'armed'); grabs.hide(); grip.style.display = 'none'; ring.style.display = tie.style.display = ball.style.display = d ? '' : 'none'; if (d) { ball.setAttribute('class', 'ball'); put(ring, d.ox, d.oy); put(ball, d.x, d.y); tie.setAttribute('d', `M${d.ox.toFixed(1)} ${d.oy.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}`); } }
   const release = () => { ids.clear(); thumb.cancel(); };
 
   return {
@@ -63,14 +64,15 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
+      grabs?.draw(v, { sliding: s.state === 2, grab: s.grab, heels: s.heels }, { W, H, top, hints: doc.body?.dataset.dfHints !== 'off' }); word.classList.toggle('grab', !!s.grab);
       el.classList.toggle('flick', v.flicking); el.classList.toggle('armed', slides && !!v.trick); // lifting the thumb now does that trick
     },
     /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
     place() { if (el.hidden || !W || thumb.foot) return null; const v = thumb.view, d = v.deck; return { W, H, top, home: [W / 2, v.home ? v.home.y : (top + H - floor) / 2 + 6], ...(v.home ? { fore: thumb.fore, bak: v.home.bak } : {}), held: d ? [d.ox, d.oy] : null, busy: ids.size > (d ? 1 : 0), reach: v.reach, rise: v.rise }; },
     /** How much of the screen steers, 0..1: the board's. */
     setDeck(v) { share = v; if (!el.hidden) measure(); },
-    show(v) { el.hidden = !v; if (v) measure(); else release(); },
+    show(v) { el.hidden = !v; if (v) measure(); else { release(); grabs?.hide(); } },
     release,
-    destroy() { win.removeEventListener('resize', measure); el.remove(); },
+    destroy() { win.removeEventListener('resize', measure); el.remove(); grabs?.destroy(); },
   };
 }

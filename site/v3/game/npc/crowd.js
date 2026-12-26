@@ -7,9 +7,14 @@ import { wrap, clamp, lerp, atan2, cos, sin } from '../core/dmath.js';
 import { rng } from '../core/rng.js';
 import { minuteAt } from '../core/clock.js';
 import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY } from '../core/const.js';
-import { NPC, todShare } from './skaters.js';
+import { NPC, todShare, SAME_KERB } from './skaters.js';
 
 export const CROWD = Object.freeze({ low: 24, med: 32, high: 40 }); // how many at the busiest hour, by quality; phones are 'low'
+/* How many come along together, the whole table: [share of the groups that arrive, fewest, most]. What is left over, one in a few hundred, is the parade. */
+export const GROUPS = Object.freeze([[0.2, 1, 1], [0.7, 2, 5], [0.094, 8, 11]]);
+export const PARADE = Object.freeze({ least: 20, most: 30, rest: 6000 }); // its own places in the crowd, so the streets stay as full; rest: steps (100 ms) from one to the next, at least
+const BIG = 0x40000000, HOLD = 150;         // the group bit that marks the parade; steps the rest of it waits to set off unseen
+export function groupSize(r) { let u = r.f(); for (const [share, a, b] of GROUPS) { if (u < share) return a + r.int(b - a + 1); u -= share; } return PARADE.least + r.int(PARADE.most - PARADE.least + 1); }
 export const LOOKS = 6e6;                    // view ids start here, a new one for every skater: clear of players, NPCs and what the street draws
 export const ON = Object.freeze({ FREE: 0, ROLL: 1, OFF: 2, WALK: 3, WAIT: 4, HANG: 5, UP: 6, BOARD: 7 }); // OFF: stepping off, UP: stepping on
 export const SKILL = Object.freeze({ NEW: 0, CRUISE: 1, SLIDE: 2, FAST: 3 });
@@ -18,7 +23,7 @@ const KEEP = 270, BEHIND = 130, FAR = 210;   // taken out beyond this (m), soone
 const AHEAD = 135, ASIDE = 70, BACK = 45, FIRST = 22; // and no nearer than this in front of the player, to the sides, behind, and when there was nothing to see yet
 const JUMP = 80;                             // the place moved this far in one step: everybody is new
 const STEEP = 0.09, FALL = 0.4, RISE = 1.2;  // the steepest street a beginner takes, the least drop worth a street, the most climb in one (m)
-const TO_STOP = 240, STEP_T = 9, QUEUE = 7;  // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one stop or waiting there
+const TO_STOP = 240, STEP_T = 9, QUEUE = 7, SHORT = 3; // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one stop or waiting there (SHORT: to one place's stops, with crowds)
 const HANGING = 0.35;                        // no new ones come to hang out when this share does
 const RESTED = 250, REST_SEEN = 65;          // steps after which somebody resting at the bottom may go, and only this far from the player (m)
 const KERB = 2.4;                            // where they walk and stand, this far onto the sidewalk: between the parked cars and the houses (m)
@@ -42,8 +47,9 @@ const F = ['x', 'y', 'z', 'h', 'slide', 'x0', 'y0', 'z0', 'h0', 'slide0', 'v', '
 const I = ['st', 'e', 'dir', 'group', 'mate', 'skill', 'timer', 'drift', 'side', 'next', 'air', 'trick', 'look', 'stop', 'act', 'slow', 'kick', 'id'];
 
 /** createCrowd({ graph, session, world, traffic, size }). step({ x, z, vx, vz, h }) every slow tick; without h there is no front, after traffic. */
-export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med }) {
-  let n = size, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
+export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med, crowds = false }) { // crowds: mixed group sizes, the parade, short huddles at stops (beta)
+  let spare = crowds ? PARADE.most : 0, n = size ? size + spare : 0, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
+  const pend = new Float64Array(8); // the parade still setting off: how many to come, the next one's place in it, edge, way, s, group, steps to wait; and steps until another may come
   const make = () => { C = {}; for (const k of F) C[k] = new Float64Array(n); for (const k of I) C[k] = new Int32Array(n); }; make();
   const P = {}, W = {}, car = {}, bus = {}, cars = [];
 
@@ -77,6 +83,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const k = l.stops.findIndex((q) => q.end === 'low'), q = l.stops[k], r = q && world.nearestRoad(q.x, q.z, 60); if (!r) return null;
     const m = Math.sqrt((r.x - q.x) * (r.x - q.x) + (r.z - q.z) * (r.z - q.z)) || 1; return { line, k, x: q.x, y: q.y, z: q.z, nx: (r.x - q.x) / m, nz: (r.z - q.z) / m }; // n: toward the street
   }).filter(Boolean);
+  const kerbs = () => stops.forEach((q, k) => { q.kerb = crowds ? stops.findIndex((o) => (o.x - q.x) * (o.x - q.x) + (o.z - q.z) * (o.z - q.z) < SAME_KERB * SAME_KERB) : k; }); kerbs(); // with crowds, runs that stop at one place share its queue
   world.bays = stops.map((q) => ({ x: q.x, z: q.z, r: BAY })); // drawing only: nobody parks at a bus stop (render/dress.js)
   const free = (i) => { C.st[i] = ON.FREE; C.v[i] = 0; };
   const d2 = (i, x, z) => (C.x[i] - x) * (C.x[i] - x) + (C.z[i] - z) * (C.z[i] - z);
@@ -89,7 +96,14 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     spot(e, dir, s, lat, P); C.x[i] = P.x; C.y[i] = P.y; C.z[i] = P.z; C.h[i] = atan2(P.tz, P.tx); C.id[i] = born++ & 0xfffff; C.v[i] = st === ON.ROLL ? C.top[i] * (0.5 + 0.4 * r.f()) : 0; settle(i);
   }
   const free1 = () => { for (let i = 0; i < n; i++) if (C.st[i] === ON.FREE) return i; return -1; };
-  const count = () => { let c = 0; for (let i = 0; i < n; i++) if (C.st[i]) c++; return c; };
+  const count = () => { let c = 0; for (let i = 0; i < n; i++) if (C.st[i] && !(C.group[i] & BIG)) c++; return c; }; // without the parade
+  const usual = () => Math.max(0, n - spare);
+  /** New at this point, would the player not see it happen? Far enough ahead, to the sides or behind. first: nothing was in sight yet. */
+  function unseen(at, x, z, first) {
+    const dx = x - at.x, dz = z - at.z, d = Math.sqrt(dx * dx + dz * dz), v = Math.sqrt(at.vx * at.vx + at.vz * at.vz), looks = at.h === at.h;
+    const on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; return d >= (first ? FIRST : on > 0.4 ? AHEAD : on > -0.6 ? ASIDE : BACK);
+  }
+  const parading = () => { if (pend[0] > 0) return true; for (let i = 0; i < n; i++) if (C.st[i] && C.group[i] & BIG) return true; return false; };
   /** Look for a street around the place and put one or a few skaters on it. first: nothing was in sight, so they may already be near. */
   function arrive(at, first, room) {
     const r = rng(session.seed, STREAM.NPC, 0x50000000 + (born++ & 0xffffff)), v = Math.sqrt(at.vx * at.vx + at.vz * at.vz), y0 = world.surface(at.x, at.z, 0, 0, P).y;
@@ -98,23 +112,36 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     for (let k = 0; k < 5; k++) {
       const a = !looks || aim > 0.75 ? r.f() * 6.283 : at.h + (aim < 0.5 ? 0 : 3.1416) + (r.f() - 0.5) * 0.5, m0 = first ? FIRST : BACK, u = r.f(), m = m0 + (first ? u * u : u) * (FAR - m0), q = world.nearestRoad(at.x + cos(a) * m, at.z + sin(a) * m, 40); if (!q) continue;
       const way = down(q.edge, 1, skill) ? 1 : down(q.edge, -1, skill) ? -1 : 0; if (!way) continue;
-      const dx = q.x - at.x, dz = q.z - at.z, d = Math.sqrt(dx * dx + dz * dz), on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; if (d > FAR || d < (first ? FIRST : on > 0.4 ? AHEAD : on > -0.6 ? ASIDE : BACK)) continue;
+      const dx = q.x - at.x, dz = q.z - at.z, d = Math.sqrt(dx * dx + dz * dz), on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; if (d > FAR || !unseen(at, q.x, q.z, first)) continue;
       let crowded = 0; for (let i = 0; i < n; i++) if (C.st[i] && d2(i, q.x, q.z) < 900) crowded++;
       const t = spot(q.edge, way, q.s, 0, P), to = -(dx * t.tx + dz * t.tz) / (d || 1), up = clamp((t.y - y0) / 12, -1, 1); // best: up the hill and coming this way, or ahead of someone on the move
       const score = r.f() + (v > 3 ? on * 1.2 : to * 0.7 + up * 0.7) - crowded; if (score > best) { best = score; e = q.edge; dir = way; s = q.s; }
     }
     if (e < 0) return;
     let idle = 0; for (let i = 0; i < n; i++) if (C.st[i] === ON.HANG) idle++;
-    const kind = idle < n * HANGING ? r.f() : 0.27 + 0.73 * r.f(), group = born++ & 0xffffff, L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + CORNER) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - CORNER); // top: by the upper corner of the street
-    spot(e, dir, top, 0, P); const away = Math.sqrt((P.x - at.x) * (P.x - at.x) + (P.z - at.z) * (P.z - at.z)), hang = kind < 0.27 && away < FAR && away > (first ? FIRST : AHEAD), many = Math.min(room, hang ? 1 + r.int(3) : kind < 0.62 ? 2 + r.int(3) : 1); if (hang) s = top;
+    let many = crowds ? groupSize(r) : 0; const parade = many >= PARADE.least && !first && pend[7] <= 0 && !parading(); if (many >= PARADE.least && !parade) many = 2 + r.int(4);
+    const kind = !crowds ? (idle < n * HANGING ? r.f() : 0.27 + 0.73 * r.f()) : idle < usual() * HANGING && many < 4 ? r.f() : 1, group = (born++ & 0xffffff) | (parade ? BIG : 0), L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + CORNER) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - CORNER); // top: by the upper corner of the street
+    spot(e, dir, top, 0, P); const away = Math.sqrt((P.x - at.x) * (P.x - at.x) + (P.z - at.z) * (P.z - at.z)), hang = kind < 0.27 && away < FAR && away > (first ? FIRST : AHEAD); if (!crowds) many = Math.min(room, hang ? 1 + r.int(3) : kind < 0.62 ? 2 + r.int(3) : 1); if (hang) s = top;
+    if (parade) { spot(e, dir, top, 0, P); if (!unseen(at, P.x, P.z, false) || (v > 3 && (P.x - at.x) * at.vx + (P.z - at.z) * at.vz < 0)) return; // nor behind somebody riding away, who would never see it
+      pend.set([many, 0, e, dir, top, group, 0, PARADE.rest]); return; } // they set off one behind another, from the top of the street
     for (let k = 0; k < many; k++) {
       const i = free1(); if (i < 0) return; const sk = k ? clamp(skill + r.int(3) - 1, skill ? 1 : 0, 3) : skill;
-      if (!hang) { const at1 = s - dir * k * MARK * (0.6 + 0.5 * r.f()); add(i, r, ON.ROLL, e, dir, clamp(at1, 0, L), lineOf(e, k), group, k, sk); C.top[i] = k ? C.top[i] * 0.4 + C.top[free0(group)] * 0.6 : C.top[i]; continue; }
+      if (!hang) { const u = MARK * (0.6 + 0.5 * r.f()), at1 = s - dir * k * (crowds ? Math.min(u, 30 / many) : u), aside = crowds && (at1 < 0 || at1 > L) ? (k % 4 < 2 ? 0.7 : -0.7) : 0; add(i, r, ON.ROLL, e, dir, clamp(at1, 0, L), lineOf(e, k) + aside, group, k, sk); C.top[i] = k ? C.top[i] * 0.4 + C.top[free0(group)] * 0.6 : C.top[i]; continue; }
       add(i, r, ON.HANG, e, dir, clamp(s + dir * (k === 2 ? 0.6 : k * 1.25), 0, L), hw + KERB - (k === 2 ? 1.1 : 0), group, k, sk);
       C.act[i] = r.f() < 0.3 && k < 2 ? 2 : 1; C.timer[i] = 80 + r.int(500) + k * 12; if (C.act[i] === 2) { spot(e, dir, C.s[i], hw + 0.35, P); C.x[i] = P.x; C.y[i] = P.y; C.z[i] = P.z; }
       C.h[i] = C.act[i] === 2 ? wrap(atan2(P.tz, P.tx) - 1.57) : wrap(C.h[i] + [0.2, 3.0, 1.6][k]); shy(i); settle(i); // sitting: feet to the street; standing: facing each other
     }
   }
+  /** The next of the parade, once the one before has made room. */
+  function follow(at) {
+    if (pend[7] > 0) pend[7]--; if (!(pend[0] > 0) || pend[6]-- > 0) return; const i = free1(); if (i < 0) return;
+    const k = pend[1], r = rng(session.seed, STREAM.NPC, 0x51000000 + (born & 0xffffff)), e = pend[2];
+    spot(e, pend[3], pend[4], 0, P); if (!unseen(at, P.x, P.z, false)) { if (pend[6] < -HOLD) pend[0] = 0; return; } // not in front of the player: they wait, then call it off
+    add(i, r, ON.ROLL, e, pend[3], pend[4], lineOf(e, k), pend[5], k, SKILL.CRUISE); C.v[i] = 3.5; C.top[i] = k ? 7.5 : 5.5; // the front one takes it easy, the rest can catch up
+    pend[0]--; pend[1]++; pend[6] = 5 + r.int(4);
+  }
+  /** Who is in front of them in their group, or -1. */
+  function ahead(i) { let best = -1; for (let j = 0; j < n; j++) if (C.st[j] === ON.ROLL && C.group[j] === C.group[i] && C.mate[j] < C.mate[i] && (best < 0 || C.mate[j] > C.mate[best])) best = j; return best; }
   const free0 = (group) => { for (let i = 0; i < n; i++) if (C.st[i] && C.group[i] === group && C.mate[i] === 0) return i; return 0; };
 
   // @sec: rolling
@@ -156,13 +183,14 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const more = lead(i, 2.6 + v[i] * 0.42, nextDown); spot(C.e[i], C.dir[i], C.s[i], lat[i], P);
     const off = wrap(atan2(P.z - C.z[i], P.x - C.x[i]) - C.h[i]), corner = Math.abs(off) > 0.38;
     // with friends: the ones behind keep up, the first one waits a little
-    let top = C.top[i]; if (C.mate[i]) { const f = free0(C.group[i]); if (C.st[f] === ON.ROLL && C.group[f] === C.group[i]) { const gap = (C.x[f] - C.x[i]) * tx + (C.z[f] - C.z[i]) * tz; top = clamp(v[f] + (gap - MARK * C.mate[i] * 0.8) * 0.25, 2.5, C.top[i] + 2.5); } }
+    let top = C.top[i]; if (C.mate[i] && !crowds) { const f = free0(C.group[i]); if (C.st[f] === ON.ROLL && C.group[f] === C.group[i]) { const gap = (C.x[f] - C.x[i]) * tx + (C.z[f] - C.z[i]) * tz; top = clamp(v[f] + (gap - MARK * C.mate[i] * 0.8) * 0.25, 2.5, C.top[i] + 2.5); } }
+    if (C.mate[i] && crowds) { const f = ahead(i); if (f >= 0) { const dx = C.x[f] - C.x[i], dz = C.z[f] - C.z[i], gap = Math.sqrt(dx * dx + dz * dz) * (dx * tx + dz * tz < -1 ? -1 : 1); top = clamp(v[f] + (gap - (C.group[i] & BIG ? 3.2 : MARK * 0.8)) * 0.4, 2, C.top[i] + 2.5); } }
     let cap = Math.min(top, held); if (corner) cap = Math.min(cap, 6.2); if (ends) cap = Math.min(cap, Math.max(0, Math.sqrt(Math.max(0, left - 2) * 4)));
 
     if (C.next[i] > 0) C.next[i]--;
     if (C.air[i]) C.air[i]--; else if (!C.drift[i] && v[i] > 4.5 && T.slide && (((v[i] > cap + 0.8 || corner) && C.skill[i] > 1) || C.next[i] === 0)) {
       const r = rng(session.seed, STREAM.NPC, 0x70000000 + ((C.id[i] * 512 + steps) & 0xfffffff));
-      if (C.skill[i] > 1 && !corner && !ends && held > 50 && v[i] < 9 && r.f() < 0.3) { C.air[i] = OLLIE_T; C.trick[i] = r.f() < 0.6 ? 0 : 1 + r.int(3); C.next[i] = 40 + r.int(90); }
+      if (C.skill[i] > 1 && !corner && !ends && held > 50 && v[i] < 9 && r.f() < 0.3 && !(C.group[i] & BIG)) { C.air[i] = OLLIE_T; C.trick[i] = r.f() < 0.6 ? 0 : 1 + r.int(3); C.next[i] = 40 + r.int(90); }
       else if (corner || v[i] > cap + 0.8 || (grade < -0.03 && r.f() < T.slide)) { C.drift[i] = corner ? 7 : 9 + r.int(14); C.side[i] = corner ? (off > 0 ? 1 : -1) : r.int(2) ? 1 : -1; C.sit[i] = T.sit ? r.int(T.sit) : 0; }
       else C.next[i] = 30 + r.int(60);
     }
@@ -190,15 +218,15 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const dx = x - C.x[i], dz = z - C.z[i], m = Math.sqrt(dx * dx + dz * dz); if (m < 0.15) { C.v[i] = 0; return true; }
     C.v[i] = Math.min(pace, C.v[i] + 0.35, m / DT); C.h[i] = wrap(C.h[i] + clamp(wrap(atan2(dz, dx) - C.h[i]), -0.5, 0.5)); C.x[i] += dx / m * C.v[i] * DT; C.z[i] += dz / m * C.v[i] * DT; shy(i); ground(i); return false;
   }
-  const going = (i, stop) => { let k = 0; for (let j = 0; j < n; j++) if (j !== i && C.stop[j] === stop && C.st[j] >= ON.WALK) k++; return k; };
+  const going = (i, stop) => { let k = 0; for (let j = 0; j < n; j++) if (j !== i && C.stop[j] >= 0 && stops[C.stop[j]].kerb === stops[stop].kerb && C.st[j] >= ON.WALK) k++; return k; };
   /** Off the board and what now: the bus if one stops near here, or a rest on the kerb. */
   function off(i) {
-    let best = -1, bd = TO_STOP * TO_STOP; stops.forEach((q, k) => { const d = d2(i, q.x, q.z); if (d < bd && q.y - C.y[i] < 8 && going(i, k) < QUEUE) { bd = d; best = k; } });
-    const same = free0(C.group[i]); if (C.mate[i] && C.group[same] === C.group[i] && C.stop[same] >= 0) best = C.stop[same]; // friends stay together
+    let best = -1, bd = TO_STOP * TO_STOP; stops.forEach((q, k) => { const d = d2(i, q.x, q.z); if (d < bd && q.y - C.y[i] < 8 && going(i, k) < (crowds ? SHORT : QUEUE)) { bd = d; best = k; } });
+    const same = free0(C.group[i]); if (C.mate[i] && C.group[same] === C.group[i] && C.stop[same] >= 0) best = !crowds || going(i, C.stop[same]) < SHORT ? C.stop[same] : -1; // friends stay together (with crowds, where there is room)
     C.stop[i] = best; C.st[i] = ON.WALK; C.timer[i] = C.slow[i] = 0; C.lat[i] = g.edgeHalfW[C.e[i]] + KERB; // to the sidewalk, and along it
-    if (best < 0) { const e = C.e[i], end = CORNER + (C.mate[i] % 4) * 1.2, s = C.dir[i] > 0 ? g.edgeLen[e] - g.nodeR[g.edgeB[e]] - end : g.nodeR[g.edgeA[e]] + end; C.s[i] = Math.abs(s - C.s[i]) < 12 ? clamp(s, 0, g.edgeLen[e]) : C.s[i]; spot(e, C.dir[i], C.s[i], g.edgeHalfW[C.e[i]] + (C.look[i] % 3 ? KERB : 0.35), P); C.tx[i] = P.x; C.tz[i] = P.z; }
+    if (best < 0) { const e = C.e[i], end = CORNER + (crowds ? (C.mate[i] * 0.85 + (C.look[i] % 5) * 0.12) % Math.max(4, g.edgeLen[e] - 2 * (CORNER + g.nodeR[g.edgeA[e]])) : (C.mate[i] % 4) * 1.2), s = C.dir[i] > 0 ? g.edgeLen[e] - g.nodeR[g.edgeB[e]] - end : g.nodeR[g.edgeA[e]] + end; C.s[i] = Math.abs(s - C.s[i]) < (crowds ? 30 : 12) ? clamp(s, 0, g.edgeLen[e]) : C.s[i]; spot(e, C.dir[i], C.s[i], g.edgeHalfW[C.e[i]] + (C.look[i] % 3 ? KERB : 0.35), P); C.tx[i] = P.x; C.tz[i] = P.z; }
     else { const q = stops[best], k = going(i, best); // behind those of the run, who queue at the kerb
-      const back = 1.6 + (k % 2) * 0.9, along = (k >> 1) * 1.1 - 1; C.tx[i] = q.x - q.nx * back + q.nz * along; C.tz[i] = q.z - q.nz * back - q.nx * along; }
+      const back = !crowds ? 1.6 + (k % 2) * 0.9 : k === 2 ? 2.6 : 1.7 + k * 0.2, along = !crowds ? (k >> 1) * 1.1 - 1 : [-0.9, 0.1, 1.9][k % 3]; C.tx[i] = q.x - q.nx * back + q.nz * along; C.tz[i] = q.z - q.nz * back - q.nx * along; }
   }
   /** On foot the way is whichever street leads nearer to the stop. */
   function nextWalk(i) {
@@ -216,9 +244,11 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
       C.stop[i] = -1; C.tx[i] = C.x[i]; C.tz[i] = C.z[i]; return; // no way on: rest here
     }
     if (!step(i, C.tx[i], C.tz[i], C.pace[i])) return;
-    C.v[i] = 0; C.timer[i] = 0; if (C.stop[i] >= 0) { const q = stops[C.stop[i]]; C.st[i] = ON.WAIT; C.tx[i] = atan2(q.nz, q.nx) + ((C.look[i] % 7) - 3) * 0.2; return; }
+    C.v[i] = 0; C.timer[i] = 0; if (C.stop[i] >= 0) { const q = stops[C.stop[i]]; C.st[i] = ON.WAIT; if (!crowds) { C.tx[i] = atan2(q.nz, q.nx) + ((C.look[i] % 7) - 3) * 0.2; return; } const street = atan2(q.nz, q.nx), p = partner(i); C.tx[i] = wrap(street + (p < 0 ? ((C.look[i] % 7) - 3) * 0.12 : clamp(wrap(atan2(C.z[p] - C.z[i], C.x[p] - C.x[i]) - street), -0.5, 0.5))); if (p >= 0) C.tx[p] = wrap(street + clamp(wrap(atan2(C.z[i] - C.z[p], C.x[i] - C.x[p]) - street), -0.5, 0.5)); return; }
     C.st[i] = ON.HANG; C.timer[i] = -1; C.act[i] = C.look[i] % 3 ? 1 : 2; spot(C.e[i], C.dir[i], C.s[i], 0, P); C.tx[i] = atan2(P.z - C.z[i], P.x - C.x[i]) + (C.act[i] === 1 ? ((C.look[i] % 5) - 2) * 0.5 : 0);
   }
+  /** Somebody waiting close enough to talk to, or -1. */
+  function partner(i) { for (let j = 0; j < n; j++) if (j !== i && C.st[j] === ON.WAIT && d2(j, C.x[i], C.z[i]) < 2.6) return j; return -1; }
   const face = (i, h) => { C.h[i] = wrap(C.h[i] + clamp(wrap(h - C.h[i]), -0.3, 0.3)); };
   /** The front door of the bus on this line that stands open at its low stop, on the side they wait, or false. */
   function door(i, out) {
@@ -261,14 +291,14 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     step(at) {
       if (!n || !(at.x === at.x)) return; const vx = at.vx || 0, vz = at.vz || 0, here = { x: at.x, z: at.z, vx, vz, h: at.h ?? NaN }, v = Math.sqrt(vx * vx + vz * vz);
       const first = !(Math.abs(at.x - px) < JUMP && Math.abs(at.z - pz) < JUMP); px = at.x; pz = at.z;
-      if (first) for (let i = 0; i < n; i++) if (d2(i, px, pz) > FAR * FAR) free(i);
+      if (first) { pend[0] = 0; for (let i = 0; i < n; i++) if (d2(i, px, pz) > FAR * FAR) free(i); }
       let resting = 0; for (let i = 0; i < n; i++) if (C.timer[i] < 0) resting++;
       for (let i = 0; i < n; i++) {
         if (!seen(i)) continue; settle(i); one(i, here); const m = d2(i, px, pz), behind = v > 3 && (C.x[i] - px) * vx + (C.z[i] - pz) * vz < 0;
-        if (m > KEEP * KEEP || (behind && m > BEHIND * BEHIND) || (C.timer[i] < (resting > n * HANGING ? -50 : -RESTED) && m > REST_SEEN * REST_SEEN)) free(i);
+        if (m > KEEP * KEEP || (behind && m > BEHIND * BEHIND) || (C.timer[i] < (resting > usual() * HANGING ? -50 : -RESTED) && m > REST_SEEN * REST_SEEN)) free(i);
       }
-      const goal = Math.round(n * (0.7 + 0.3 * todShare(minuteAt(session, steps * SLOW_EVERY)))); steps++;
-      if (first) for (let k = 0; k < n * 8 && count() < goal; k++) arrive(here, true, goal - count()); else if (steps % 4 === 0 && count() < goal) arrive(here, false, goal - count());
+      const goal = Math.round(usual() * (0.7 + 0.3 * todShare(minuteAt(session, steps * SLOW_EVERY)))); steps++; follow(here);
+      if (first) for (let k = 0; k < n * 8 && count() < goal; k++) arrive(here, true, goal - count()); else if (steps % 4 === 0 && count() < goal) arrive(here, false, goal - count()); // with crowds a group comes whole, even over the number
     },
     /// Skater i between its last two steps, shaped like a body.s, plus how they look and, on foot, `move`: 'walk' or 'wait' (docs/game/ANIMATION.md).
     view(i, alpha, out) {
@@ -282,15 +312,16 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
       const fast = on && !drift && !u && C.v[i] > 9; out.tuck = fast && C.skill[i] === SKILL.FAST ? 1 : 0; out.low = on ? (out.tuck ? 0.9 : fast ? 0.35 : T.low) : 0; out.sit = drift ? C.sit[i] : 0; out.crouch = 0;
       out.lean = on ? drift ? clamp(-C.slide[i] * 0.3, -0.3, 0.3) : clamp(C.turn[i] * C.v[i] / 9.8, -0.45, 0.45) : 0; out.pitch = 0; out.chargeLvl = 0; out.burst = 0; out.gesture = 0; out.grab = 0; out.bal = 0; out.wobble = 0;
       out.riding = st === ON.BOARD && C.act[i] === 1; out.node = -1; out.edge = on ? C.e[i] : -1; out.onRoad = on; out.npc = on ? NPC.SKATE : still ? NPC.WAIT : NPC.OUT;
-      out.move = !foot || (st === ON.UP && C.timer[i] > 0) ? undefined : still || st === ON.OFF ? 'wait' : 'walk'; out.act = st === ON.HANG ? C.act[i] : 0; out.rise = C.rise[i];
+      out.move = !foot || (st === ON.UP && C.timer[i] > 0) ? undefined : still || st === ON.OFF ? 'wait' : 'walk'; out.act = st === ON.HANG ? C.act[i] : crowds && st === ON.WAIT && partner(i) >= 0 ? 1 : 0; out.rise = C.rise[i];
       out.stance = look % 9 < 5 ? -1 : 1; out.color = TOPS[(look >> 4) % TOPS.length]; out.pants = PANTS[(look >> 8) % PANTS.length]; out.hat = HATS[(look >> 11) % HATS.length]; out.skin = SKINS[(look >> 14) % SKINS.length]; out.deck = DECKS[(look >> 17) % DECKS.length]; out.tall = 0.93 + ((look >> 20) % 15) * 0.01;
       return out;
     },
     /// Skaters within r metres, lowest first: indices for view().
     near(x, z, r, out) { out.length = 0; for (let i = 0; i < n; i++) if (seen(i) && d2(i, x, z) <= r * r) out.push(i); return out; },
-    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); return o; },
-    /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back.
-    load(o) { n = o ? o[0] : 0; make(); if (!o) return; steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; },
+    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); if (crowds) o.push(...pend); return o; },
+    /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back. One saved without crowds is
+    /// shorter, and carries on without them.
+    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; crowds = o.length > 5 + n * (F.length + I.length); spare = crowds ? PARADE.most : 0; kerbs(); steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; },
     /// For tests.
     debug: { get C() { return C; }, stops },
   };

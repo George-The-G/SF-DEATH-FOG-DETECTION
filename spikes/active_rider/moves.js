@@ -6,7 +6,9 @@ import { createPose } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
 import { newThumb, createStrokes, createHand } from '../../site/v3/game/ui/hand.js';
-import { WATCH } from './watch.js';
+import { createGrabs } from '../../site/v3/game/ui/grabs.js';
+import { createTutor } from './tutor.js';
+import { WATCH, HOW } from './watch.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
 const $ = (id) => document.getElementById(id), JUMP = 1, TRICK = 2, SLIDE = 4, PUSH = 16;
@@ -14,19 +16,20 @@ let grade = 0.04, course, rider, see, stance = 1, view = 0, slow = false, demo =
 const BODY = createPose(), P = { id: 1, color: 0xf2f4f5, body: BODY }, cam = { h: 0, y: 0, fresh: true };
 
 // @sec: moves to watch: the strokes of a thumb (watch.js), read by the game's own reader and shown as they are made
-const shown = createHand(); let script = null, watched = '';
+const shown = createHand(), grabs = createGrabs(); let script = null, watched = '';
+const tutor = createTutor({ onGo: () => start(demo.v), onShow: () => watch(watched) }); // an example plays round and round until Go
 /* no thumb move for a manual yet: numbers that keep it balanced */
 const manual = (t) => { if (t > 190) return { steer: 0, thr: t < 215 ? 110 : 0, btn: 0 }; const m = rider.m, on = m.move === MOVE.MANUAL; return { steer: 0, thr: on ? Math.round(Math.max(-127, Math.min(127, -(m.bal * 170 + m.balV * 50)))) : -60, btn: t > 30 && t < 190 ? TRICK : 0 }; };
-function watch(k) { watched = k; demo = WATCH[k]; demoT = 0; run = -1; $('place').textContent = 'Test road'; $('hill').hidden = false; setCourse(0.02); rider.place(0, 0, 0, demo.v); cam.fresh = true; $('said').style.opacity = 0; shown.hide(); script = demo.strokes ? createStrokes(demo.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7, stance }) : null; $('hint').style.opacity = 0; $('note').textContent = demo.note || ''; }
-for (const k in WATCH) { const b = document.createElement('button'); b.textContent = k; b.addEventListener('click', () => watch(k)); $('watch').append(b); }
+function watch(k) { watched = k; demo = WATCH[k]; demoT = 0; run = -1; $('place').textContent = 'Test road'; $('hill').hidden = false; setCourse(0.02); rider.place(0, 0, 0, demo.v); cam.fresh = true; $('said').style.opacity = 0; shown.hide(); script = demo.strokes ? createStrokes(demo.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7, stance }) : null; $('hint').style.opacity = 0; $('note').textContent = demo.note || ''; for (const b of $('watch').querySelectorAll('button')) b.setAttribute('aria-pressed', b.textContent === k); }
+for (const k in WATCH) { const b = document.createElement('button'); b.textContent = k; b.addEventListener('click', () => { watch(k); tutor.show(k, HOW[k]); }); $('watch').append(b); }
 
 function setCourse(g) { course = createCourse({ bumps: [], halfW: 14, grade: g }); rider = createRider(course); see = createAhead(); drawn = -1e9; }
 let town = null, run = -1, loading = false; // run: which of the city's runs, -1 the plain test road
-const start = () => { demo = script = null; shown.hide(); $('note').textContent = ''; if (run >= 0) { course = town.course(); rider = createRider(course); see = createAhead(); town.place(rider, run); } else { setCourse(grade); rider.place(0, 0, 0, 0); } cam.fresh = true; };
+const start = (v = 0) => { demo = script = null; shown.hide(); $('note').textContent = ''; if (run >= 0) { course = town.course(); rider = createRider(course); see = createAhead(); town.place(rider, run); } else { setCourse(grade); rider.place(0, 0, 0, v); } cam.fresh = true; };
 const BASE = new URL(document.documentElement.dataset.base, location.href).href;
 $('place').addEventListener('click', async () => {
   if (loading) return; const b = $('place'); try { if (!town) { loading = true; b.textContent = 'Loading streets'; town = await (await import('./town.js')).createTown({ THREE, renderer, base: BASE, onProgress: (f) => { b.textContent = `Loading ${Math.round(f * 100)}%`; } }); size(); } run = run + 1 < town.routes.length ? run + 1 : -1; } catch (e) { console.error(e); run = -1; b.textContent = 'Streets did not load'; loading = false; return; }
-  loading = false; b.textContent = run < 0 ? 'Test road' : town.routes[run].zone === 'potrero' ? 'Potrero Hill' : town.routes[run].name.split(': ').pop(); $('hill').hidden = run >= 0; start();
+  loading = false; leave(); b.textContent = run < 0 ? 'Test road' : town.routes[run].zone === 'potrero' ? 'Potrero Hill' : town.routes[run].name.split(': ').pop(); $('hill').hidden = run >= 0; start();
 });
 
 // @sec: scene
@@ -41,7 +44,7 @@ const size = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRat
 
 // @sec: input
 const thumb = newThumb(), keys = new Set(); let ks = 0;
-canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); if (demo) start(); thumb.down(e.pointerId, e.clientX, e.clientY, performance.now()); $('hint').style.opacity = 0; e.preventDefault(); });
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); if (demo) { e.preventDefault(); return; } thumb.down(e.pointerId, e.clientX, e.clientY, performance.now()); $('hint').style.opacity = 0; e.preventDefault(); });
 canvas.addEventListener('pointermove', (e) => { for (const q of e.getCoalescedEvents?.() ?? [e]) thumb.move(e.pointerId, q.clientX, q.clientY, performance.now()); });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, (e) => thumb.up(e.pointerId, performance.now()));
 addEventListener('keydown', (e) => { keys.add(e.key); if (/^Arrow| $/.test(e.key)) e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(e.key)); addEventListener('blur', () => { keys.clear(); thumb.cancel(); });
@@ -52,14 +55,15 @@ function read(t) { // keys: arrows, P push, space held and let go to pop, F with
 $('side').addEventListener('click', () => { view = (view + 1) % 3; $('side').textContent = ['Behind', 'Side', 'Front'][view]; cam.fresh = true; });
 $('slow').addEventListener('click', () => { slow = !slow; $('slow').setAttribute('aria-pressed', slow); });
 $('stance').addEventListener('click', () => { stance = -stance; $('stance').textContent = stance > 0 ? 'Goofy' : 'Regular'; if (demo) watch(watched); });
-$('hill').addEventListener('click', () => { grade = { 0: 0.04, 0.04: 0.08, 0.08: 0 }[grade]; $('hill').textContent = `Hill ${Math.round(grade * 100)}%`; start(); });
-$('again').addEventListener('click', start);
+$('hill').addEventListener('click', () => { grade = { 0: 0.04, 0.04: 0.08, 0.08: 0 }[grade]; $('hill').textContent = `Hill ${Math.round(grade * 100)}%`; leave(); start(); });
+const leave = () => { tutor.hide(); for (const b of $('watch').querySelectorAll('button')) b.setAttribute('aria-pressed', false); };
+$('again').addEventListener('click', () => { if (tutor.trying) start(WATCH[watched].v); else { leave(); start(); } });
 
 // @sec: loop
 let saidT = 0; const says = (o) => { if (o.name === 'Gripped up' || o.name === 'Drift') return; $('said').firstChild.textContent = o.name || 'Fell'; $('said').lastChild.textContent = o.name ? '' : `${o.tried}, ${o.got}`; $('said').style.opacity = 1; saidT = 110; };
 function tick(t) {
   const m = rider.m, s = rider.s; thumb.stance = rider.opt.stance = stance; thumb.feel(m.move === MOVE.AIR || m.move === MOVE.POP, s.on); let i = read(t);
-  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 60) start(); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP) : manual(demoT++);
+  if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) watch(watched); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP) : manual(demoT++);
     if (demo.bad === 1 && m.move === MOVE.AIR && m.fly === 12) { m.free = true; m.goR = 1; m.wr = 5; } if (demo.bad === 2 && demoT > 75 && m.move === MOVE.RIDE && s.on) { s.risk = m.lost = 99; s.astray = s.dir * 0.3; } }
   rider.step(i, says, run >= 0 ? town.cars(s) : null); P.next = rider.riding && !demo ? see(rider.slider, course, i, 22) : null; if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0; if (run < 0 && s.x > 1500) { s.x -= 1400; cam.fresh = true; }
 }
@@ -67,9 +71,10 @@ function draw(dt) {
   const s = rider.s, next = P.next; rider.opt.stance = stance; rider.show(P); P.next = P.feetOff ? null : next; hud(); if (run >= 0) { town.draw(P, s, dt, [0, (Math.PI / 2) * stance, Math.PI][view]); return; } P.y = ((P.y - 1000) * K) / VIEW_EX; P.air = (P.air * K) / ENTITY_SCALE; P.pitch = Math.atan((Math.tan(P.pitch) * K) / VIEW_EX); P.bank = 0;
   ground(s.x); ents.begin(); ents.skater(P); ents.end(dt); if (cam.fresh) cam.h = s.h; cam.h += Math.atan2(Math.sin(s.h - cam.h), Math.cos(s.h - cam.h)) * (1 - Math.exp(-dt * 2.6));
   const tall = innerWidth < innerHeight, a = cam.h + [0, (Math.PI / 2) * stance, Math.PI][view], c = Math.cos(a), n = Math.sin(a), D = (view === 1 ? (tall ? 6.4 : 4.4) : 5) * (demo ? 0.9 : 1), y = gy(s.x) + (view === 1 ? 1.0 : 1.9); cam.y = cam.fresh ? y : cam.y + (y - cam.y) * (1 - Math.exp(-dt * 12)); cam.fresh = false;
-  camera.position.set(s.x - c * D, Math.max(cam.y, gy(s.x - c * D) + 0.4), s.z - n * D); camera.lookAt(s.x, gy(s.x) + (tall ? 0.35 : 0.85), s.z); renderer.render(scene, camera);
+  camera.position.set(s.x - c * D, Math.max(cam.y, gy(s.x - c * D) + 0.4), s.z - n * D); camera.lookAt(s.x, gy(s.x) + (tall ? (tutor.open ? 0.95 : 0.35) : 0.85), s.z); renderer.render(scene, camera);
 }
 function hud() {
+  if (demo) tutor.at((demoT * 1000) / 60); grabs.draw((script ? script.thumb : thumb).view, { sliding: rider.s.on, grab: rider.m.grab, heels: P.heels }, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7 });
   if (script) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth });
   const s = rider.s, v = script ? script.thumb.view : thumb.view, b = $('ball'); $('deck').classList.toggle('armed', !!v.trick); if (v.trick) $('trick').textContent = v.trick[0].toUpperCase() + v.trick.slice(1); if (script) v.deck = null; b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
 }

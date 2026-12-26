@@ -1,7 +1,7 @@
 /** The rides to watch on the skating test page (spikes/active_rider/poses.js): the thumb drawn has to be the thumb that makes the move, on any screen. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RIDES } from '../../spikes/active_rider/poses.js';
+import { RIDES, HOW, alone } from '../../spikes/active_rider/poses.js';
 import { createStrokes } from '../../site/v3/game/ui/hand.js';
 import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
@@ -10,7 +10,7 @@ const SCREENS = [[390, 844], [320, 568], [844, 390], [1280, 720]], MPH = 2.237;
 function watch(k, [W, H]) {
   const d = RIDES[k], s = createSlider(createCourse({ bumps: [], halfW: 24, grade: 0.08 }), { slick: d.slick ?? 0.4 }), h = createStrokes(d.strokes, { W, H, top: H * 0.7 }), p = {}, o = { said: [], right: 0, left: 0, deep: 0, tall: 0, leanR: 0, leanL: 0, lifts: 0, end: 0 }; s.opt.weigh = 1; s.place(0, 0, 0, d.v / MPH);
   let down = false, most = 0; for (let t = 0; t < d.ticks; t++) {
-    const i = h.read((t * 1000) / 60); if (down && !h.hand.down) o.lifts++; down = h.hand.down; if (down) assert.ok(h.hand.x >= 0 && h.hand.x <= W && h.hand.y >= 0 && h.hand.y <= H, `${k} ${W}: the thumb stays on the screen`);
+    const i = alone(h.read((t * 1000) / 60)); if (down && !h.hand.down) o.lifts++; down = h.hand.down; if (down) assert.ok(h.hand.x >= 0 && h.hand.x <= W && h.hand.y >= 0 && h.hand.y <= H, `${k} ${W}: the thumb stays on the screen`);
     s.step(i, (e) => o.said.push(e.name)); s.show(p); const a = (p.slide * 180) / Math.PI; if (Math.abs(a) > most) { most = Math.abs(a); o.low = p.deep; } if (Math.abs(a) > 45) o[a > 0 ? 'right' : 'left']++; o.deep = Math.max(o.deep, p.deep); if (t > 60) o.tall = Math.min(o.tall, p.deep); o.leanR = Math.max(o.leanR, p.push); o.leanL = Math.min(o.leanL, p.push); if (t === 105) o.held = p.deep;
   }
   o.first = h.end; return o;
@@ -29,4 +29,10 @@ test('every ride to watch comes out of the thumb shown, on every screen', () => 
     if (k === 'flow') assert.ok(o.tall < -0.1, say);
   }
 });
-test('a grab has no thumb of its own yet, and its example says so', () => { for (const k in RIDES) assert.equal(!!RIDES[k].grab, !!RIDES[k].note, k); });
+test('every ride says how it is done, in the order of the strokes, and a grab shows the other thumb that asks for it', () => {
+  const WAY = { melon: 0, stale: 3, indy: 0, nose: 1, tail: 2 };
+  for (const k in RIDES) {
+    const d = RIDES[k], how = HOW[k]; assert.ok(how?.length, k); how.forEach(([ms, say], i) => assert.ok(say && ms >= (i ? how[i - 1][0] : 0) && ms < (d.ticks * 1000) / 60, `${k}: ${say}`)); assert.equal(!!d.grab, k in WAY, k); if (!d.grab) continue;
+    for (const [W, H] of SCREENS) { const h = createStrokes(d.strokes, { W, H, top: H * 0.7 }), ways = []; for (let t = 0; t < d.ticks; t++) { const i = h.read((t * 1000) / 60), b = i.btn; if (b & 128) ways.push((b & 3) | (b & 8 ? 4 : 0)); } assert.ok(ways.length > 60 && ways.at(-1) === WAY[k], `${k} ${W}: ${ways.length} ${ways.at(-1)}`); }
+  }
+});

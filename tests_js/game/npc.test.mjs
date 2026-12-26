@@ -14,7 +14,7 @@ const read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.b
 const sf = await city.loadWorld({ base, read }), world = city.createWorld(sf);
 function make(o = {}, w = world) {
   const session = makeSession({ seed: 11, density: 1, todStartMin: 960, ...o }), traffic = createTraffic({ graph: sf.graph, world: w, routes: sf.routes, session });
-  const npc = createNpc({ graph: sf.graph, world: w, traffic, routes: sf.routes, session });
+  const npc = createNpc({ graph: sf.graph, world: w, traffic, routes: sf.routes, session, crowds: !!o.crowds });
   return { traffic, npc, step() { traffic.step([]); npc.step(); } };
 }
 const counts = (npc) => { const c = Array(7).fill(0); for (const s of npc.debug.C.st) c[s]++; return c; };
@@ -80,4 +80,25 @@ test('without routes they use the way the bus comes down, and without buses ther
   const session = makeSession({ seed: 3, density: 0 }), traffic = createTraffic({ graph: sf.graph, world, routes: sf.routes, session }), npc = createNpc({ graph: sf.graph, world, traffic, session });
   for (let k = 0; k < 1200; k++) { traffic.step([]); npc.step(); } assert.ok(counts(npc)[NPC.WAIT] + counts(npc)[NPC.RIDE] > 0);
   const none = createNpc({ graph: sf.graph, world, traffic: createTraffic({ graph: sf.graph, world, session }), session }); assert.equal(none.n, 0); none.step(); assert.equal(none.near(0, 0, 100, []).length, 0);
+});
+
+test('with crowds, a stop holds one short huddle whichever runs call there, and the rest go indoors', () => {
+  const g = make({ crowds: true }), { C, runs } = g.npc.debug; let most = 0, home = 0;
+  for (let k = 0; k < 12000; k++) {
+    g.step(); if (k % 50) continue;
+    home += C.st.filter((s) => s === NPC.HOME).length;
+    for (const kerb of new Set(runs.map((r) => r.kerb))) {
+      const q = []; for (let i = 0; i < g.npc.n; i++) if (C.st[i] === NPC.WAIT && runs[C.line[i]].kerb === kerb) q.push(i);
+      most = Math.max(most, q.length); for (const a of q) for (const b of q) if (a < b) assert.ok(Math.hypot(C.x[a] - C.x[b], C.z[a] - C.z[b]) > 0.45, 'inside one another');
+    }
+  }
+  assert.ok(most >= 3 && most <= 6, `${most} waiting at one stop`); assert.ok(home > 0, 'somebody found it full');
+});
+
+test('a saved city carries on with or without crowds, as it was saved', () => {
+  for (const crowds of [true, false]) {
+    const a = make({ crowds }), b = make({ crowds: !crowds }); for (let k = 0; k < 3000; k++) a.step();
+    b.traffic.load(a.traffic.save()); b.npc.load(a.npc.save()); for (let k = 0; k < 3000; k++) { a.step(); b.step(); }
+    assert.equal(a.npc.hash(), b.npc.hash());
+  }
 });

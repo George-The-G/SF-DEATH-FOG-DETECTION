@@ -181,6 +181,7 @@ function cityHost() {
   return {
     morePoses: featOn('poses', true), // beta: the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?beta=1&feat=-poses shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poses')`
     newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back. Online play is off with him
+    crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
     greens: featOn('greens', true), // beta: all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?beta=1&feat=-greens shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-greens')`
@@ -217,7 +218,10 @@ function streetLife() { // the Skaters button: what moves in the city, shown or 
 const rail = document.createElement('div'); rail.id = 'rail';
 if (UI2) {
   document.body.appendChild(rail);
-  new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px')).observe($('dock'));
+  /* A phone's safe area can change after loading: the bar then moves up without changing size, which no observer of the bar sees. The strip below it has that height (ui/bare.css), so it is watched too. */
+  const under = document.createElement('i'); under.id = 'dockunder'; document.body.appendChild(under);
+  const dockRO = new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px'));
+  dockRO.observe($('dock')); dockRO.observe(under);
 }
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);

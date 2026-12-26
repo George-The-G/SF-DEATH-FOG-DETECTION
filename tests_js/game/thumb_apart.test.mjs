@@ -57,7 +57,7 @@ test('the foot on the side of the swipe pushes, the one behind if it is in the m
   assert.equal(foot(46), 16 | LEFT); assert.equal(foot(W - 46), 16 | RIGHT); assert.equal(foot(W / 2), 16);
   for (const stance of [1, -1]) for (const fakie of [false, true]) for (const bit of [LEFT, RIGHT, 0]) for (const v of [0, 3]) {
     const r = createRider(createCourse({ bumps: [], halfW: 400, grade: 0 })); r.opt.stance = stance; r.place(0, 0, 0, v); r.s.fakie = fakie; if (fakie) r.s.psi = Math.PI; if (!v) for (let t = 0; t < 30; t++) r.step({ steer: 0, thr: 0, btn: 0 }); const v0 = r.s.speed;
-    let mongo = 0, top = 0; for (let t = 0; t < 110; t++) { r.step({ steer: 0, thr: t < 12 ? 70 : 0, btn: t < 12 ? 16 | bit : 0 }); mongo = Math.max(mongo, r.m.mongo); top = Math.max(top, r.s.speed); assert.ok(!r.s.on, 'never a slide'); }
+    let mongo = 0, top = 0; for (let t = 0; t < 150; t++) { r.step({ steer: 0, thr: t < 12 ? 70 : 0, btn: t < 12 ? 16 | bit : 0 }); mongo = Math.max(mongo, r.m.mongo); top = Math.max(top, r.s.speed); assert.ok(!r.s.on, 'never a slide'); }
     const behind = (stance > 0) !== fakie ? LEFT : RIGHT, say = `stance ${stance}, fakie ${fakie}, ${bit}, ${v}`; assert.equal(mongo, bit && bit !== behind ? 1 : 0, say); assert.ok(top > v0 + 0.5, `${say}: ${top}`); assert.equal(r.m.foot, 0, say); assert.equal(r.m.mongo, 0, say);
   }
 });
@@ -78,4 +78,17 @@ test('slide grabs: a second finger while the first holds a slide, by the way it 
 
 test('a carve so hard that the wheels let go is a slide too: the second finger grabs in it, and in an ordinary carve it does not', () => {
   for (const sliding of [true, false]) { const c = newThumb(); c.size(W, H, TOP, 1); c.stance = 1; c.down(1, 195, HOME, 0); for (let t = 0; t < 900; t += TICK) { c.move(1, 195 + Math.min(110, t * 0.15), HOME, t); c.feel(false, sliding); c.read(t); } c.down(2, 120, 500, 900); let held = 0; for (let t = 900; t < 1300; t += TICK) { c.feel(false, sliding); if (c.read(t).btn & 128) held++; } assert.equal(held > 10, sliding, `${sliding}: ${held}`); }
+});
+
+test('the other thumb may rest there before the slide, come with it or during it; it lets go when lifted, and long after the slide it can push again', () => {
+  for (const early of [-700, -200, 0, 60, 400]) for (const y of [440, HOME]) {
+    const c = newThumb(), r = createRider(createCourse({ bumps: [], halfW: 400, grade: 0.05 })); c.size(W, H, TOP, 1); c.stance = 1; r.opt.stance = 1; r.place(0, 0, 0, 9); let on = 0, slid = 0, two = false, late = 0, pushed = 0; c.down(1, 250, HOME, 0);
+    for (let t = 0; t < 4600; t += TICK) {
+      if (t < 200) c.move(1, 250, HOME - 60 * ease(t / 200), t); else if (t >= 900 && t < 1030) c.move(1, 250 + 110 * Math.min(1, (t - 900) / 110), HOME - 60, t); else if (t > 1900 && t < 2200) c.move(1, 360 - 110 * Math.min(1, (t - 1900) / 200), HOME - 60, t);
+      if (!two && t >= 900 + early) { two = true; c.down(2, 60, y, t); } else if (two && t < 2900) c.move(2, 60 + Math.sin(t) * 2, y + Math.cos(t) * 2, t); // a thumb never lies quite still
+      if (y === 440 && t > 2900 && t < 3150) c.move(2, 60, y + 160 * (t - 2900) / 250, t);
+      c.feel(r.m.move === MOVE.AIR || r.m.move === MOVE.POP, r.s.on); const q = c.read(t); if (q.btn & 16) pushed++; r.step(q); if (r.s.on) slid++; if (r.m.grab) on++; if (r.m.grab && !r.s.on) late++;
+    }
+    assert.ok(slid > 40 && on > slid * 0.4, `${early} ${y}: held ${on} of ${slid}`); assert.ok(late <= 2, `${late} ticks after it`); if (y === 440) assert.ok(pushed > 0, `${early}: no push after it`);
+  }
 });

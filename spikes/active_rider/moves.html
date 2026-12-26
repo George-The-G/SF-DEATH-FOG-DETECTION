@@ -17,7 +17,7 @@ button{font:inherit;color:inherit;background:none;border:0;border-bottom:2px sol
 button[aria-pressed=true]{opacity:1;border-color:currentColor}
 button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 #said{position:fixed;left:16px;right:16px;top:27%;text-align:center;text-shadow:0 1px 6px #0b1a22c0;pointer-events:none;transition:opacity .4s;opacity:0}
-#said b{display:block;font-size:34px;font-weight:600;line-height:1.05}#said span{font-size:17px}
+#said b{display:block;font-size:34px;font-weight:600;line-height:1.05}#said span{font-size:17px}#tutor:not([hidden])~#said{top:auto;bottom:calc(30% + 22px)}
 #mph{position:fixed;left:16px;bottom:calc(30% + 8px);font-size:19px;text-shadow:0 1px 5px #0b1a22b0;pointer-events:none;font-variant-numeric:tabular-nums}
 #deck{position:fixed;left:0;right:0;bottom:0;height:30%;border-top:2px solid #ffffffb0;pointer-events:none;display:grid;place-items:center;text-align:center;padding:4px 20px calc(4px + env(safe-area-inset-bottom));text-shadow:0 1px 5px #0b1a22b0}
 #deck.armed{border-top-color:#fff;border-top-width:7px}#trick{position:absolute;bottom:calc(100% + 8px);right:16px;font-size:22px;font-weight:600;opacity:0}#deck.armed #trick{opacity:1}#deck span{grid-area:1/1}#note{align-self:end;font-size:17px}
