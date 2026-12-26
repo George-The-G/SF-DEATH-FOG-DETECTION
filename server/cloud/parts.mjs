@@ -12,10 +12,11 @@ import * as group from '../../site/v3/game/modes/group.js';
 import * as busCrazy from '../../site/v3/game/modes/bus_crazy.js';
 import * as busLine from '../../site/v3/game/modes/bus_line.js';
 import * as film from '../../site/v3/game/modes/film.js';
+import * as filmCrew from '../../site/v3/game/modes/film_crew.js';
 import * as car from '../../site/v3/game/modes/car.js';
 import { buildCity } from '../relay/city.mjs';
 
-export const F = { loadWorld, createWorld, createBody, createScore, createTraffic, createNpc, modes: [roam, run, freeskate, race, group, busCrazy, busLine, film, car].sort((a, b) => a.meta.order - b.meta.order) };
+export const F = { loadWorld, createWorld, createBody, createScore, createTraffic, createNpc, modes: [roam, run, freeskate, race, group, busCrazy, busLine, film, filmCrew, car].sort((a, b) => a.meta.order - b.meta.order) };
 const BASE = 'https://files/';
 
 /// The city from the Worker's own static files (files.mjs puts them there).

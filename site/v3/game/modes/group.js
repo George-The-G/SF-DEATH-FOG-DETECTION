@@ -11,13 +11,15 @@ export const meta = { id: 'group', name: 'Group run', blurb: 'Bomb the hill with
 
 /* the crew around the pocket: metres ahead of it, metres to the right. The first one leads. */
 export const SLOTS = [[7, 0], [3.5, -1.8], [3.5, 1.8], [-3.5, -1.8], [-3.5, 1.8]];
+const FREE = [SLOTS[0], SLOTS[1], SLOTS[2], SLOTS[4], SLOTS[3]]; // with friends: who is still there when they take the last places
 const RIGHT = 1.3, CRUISE = 11.5, NEAR = 11, NEED = 3; // the pocket is this far right of the middle (m), the leader's speed (m/s); how near counts as with you (m), and how many make a pack
 const LEVEL = 4 * TICK_HZ, TOP = 5, SPILL = 3;     // ticks in the pocket for each step of the multiplier, its top, and how much faster it drains
 const RATE = 60, HOME = 1500;                      // points a second for each step, and for every one of the crew home with you
 const RANKS = [[60, 'S'], [36, 'A'], [18, 'B'], [6, 'C'], [0, 'D']]; // points per metre of route
 
 export function create(ctx) {
-  const pack = createPack(ctx, { count: SLOTS.length }), { route } = ctx, lead = pack.riders[0];
+  const slots = ctx.match ? FREE.slice(0, Math.max(1, SLOTS.length + 1 - ctx.match.n)) : SLOTS, need = Math.min(NEED, slots.length); // friends take places of the crew, never the leader's
+  const pack = createPack(ctx, { count: slots.length }), { route } = ctx, lead = pack.riders[0];
   let fill = 0, near = 0, inPack = 0, together = 0, togetherPts = 0, slid = 0, side = 1, note = 0, notePts = 0, earned = 0, frac = 0;
   const level = () => 1 + Math.min(TOP - 1, Math.floor(fill / LEVEL));
   /* a drift you land pays again for everyone who was sliding with you */
@@ -32,7 +34,7 @@ export function create(ctx) {
       const s = H.p.body.s, gap = lead.s - SLOTS[0][0] - H.s, done = H.m.done; // + when the pocket is ahead of the player
       if (s.state === STATE.SLIDE) { slid++; side = s.slideDir; } else slid = 0;
       pack.step(tick, ghost, s, (r, k) => {
-        const [ds, lat] = SLOTS[k]; r.lane = lat + RIGHT;
+        const [ds, lat] = slots[k]; r.lane = lat + RIGHT;
         r.slide = slid > 4 + k * 5 && Math.abs(r.s - H.s) < 25 ? side : 0; // the slide runs back through the crew
         if (!go || route.length - r.s < 4) { r.want = 0; return; }
         if (k === 0) r.want = done ? CRUISE : gap > 8 ? CRUISE * clamp(1 - (gap - 8) / 30, 0, 1) : Math.max(CRUISE, gap < 0 ? s.speed - gap * 0.4 : 0); // hold back for you, or give chase
@@ -41,7 +43,7 @@ export function create(ctx) {
     },
     after() {
       const s = H.p.body.s; near = 0; for (const o of pack.actors) if (o.state !== STATE.BAIL && (o.x - s.x) * (o.x - s.x) + (o.z - s.z) * (o.z - s.z) < NEAR * NEAR) near++;
-      const ok = near >= NEED && s.speed > 3 && s.state !== STATE.BAIL;
+      const ok = near >= need && s.speed > 3 && s.state !== STATE.BAIL;
       if (ok) { inPack++; fill = Math.min(LEVEL * TOP - 1, fill + 1); frac += RATE * level(); if (frac >= 600) { const pts = Math.floor(frac / TICK_HZ); frac -= pts * TICK_HZ; earned += pts; H.p.score.add(pts); } }
       else if (!H.block.gesture && s.state !== STATE.BLOCKING) fill = Math.max(0, fill - SPILL); // holding a crossing for them keeps your place
       if (note > 0) note--;
@@ -49,18 +51,18 @@ export function create(ctx) {
     fill(st) {
       if (H.t < 0) return; if (H.block.gesture) { H.block.fill(st); return; }
       const gap = lead.s - SLOTS[0][0] - H.s;
-      st.goal = note > 0 ? `Pack drift +${notePts}` : near >= NEED ? `Pack ×${level()}` : gap > 0 ? `Crew ${Math.round(gap)} m ahead` : `Crew ${Math.round(-gap)} m behind`;
+      st.goal = note > 0 ? `Pack drift +${notePts}` : near >= need ? `Pack ×${level()}` : gap > 0 ? `Crew ${Math.round(gap)} m ahead` : `Crew ${Math.round(-gap)} m behind`;
     },
     finish() {
       const home = pack.riders.filter((r) => route.length - r.s < 60).length, bonus = home * HOME; H.p.score.add(bonus);
       const score = H.p.score.total, share = Math.round(100 * inPack / Math.max(1, H.endT));
-      return { title: home === SLOTS.length ? 'The whole crew made it' : 'Run finished', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]),
-        rows: [['In the pack', `${share}%`], ['Pack points', earned], ['Drifts together', together], ['Drift bonus', togetherPts], ['Let through', H.block.stats.let], ['Crew home', `${home} of ${SLOTS.length}`]] };
+      return { title: home === slots.length ? 'The whole crew made it' : 'Run finished', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]),
+        rows: [['In the pack', `${share}%`], ['Pack points', earned], ['Drifts together', together], ['Drift bonus', togetherPts], ['Let through', H.block.stats.let], ['Crew home', `${home} of ${slots.length}`]] };
     },
     save: () => [fill, near, inPack, together, togetherPts, slid, side, note, notePts, earned, frac],
     load(o) { [fill, near, inPack, together, togetherPts, slid, side, note, notePts, earned, frac] = o; },
   });
   const m = H.m, start = m.start;
-  m.start = () => { pack.grid(SLOTS.map(([ds, lat]) => [3.5 + ds, lat + RIGHT])); start(); };
+  m.start = () => { pack.grid(slots.map(([ds, lat]) => [3.5 + ds, lat + RIGHT])); start(); };
   return m;
 }

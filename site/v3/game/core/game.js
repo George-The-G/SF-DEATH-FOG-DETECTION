@@ -4,9 +4,10 @@ import { hashInt, HASH0 } from './hash.js';
 import { rng } from './rng.js';
 import { minuteAt, wetMinute } from './clock.js';
 import { cleanInput } from './inputlog.js';
+import { lineUp } from '../modes/together.js';
 
-/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd?, createPlayerBody? }: createPlayerBody makes the player's own body where it is another one than the pack's; crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null.
-export function createGame({ parts, mode, route = null }) {
+/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd?, createPlayerBody? }: createPlayerBody makes the player's own body where it is another one than the pack's; crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null. match = { k, n }: friend k of n who start together, which also moves them beside each other.
+export function createGame({ parts, mode, route = null, match = null }) {
   const { world, graph, session, net, traffic, npc, crowd = null } = parts;
   const events = [], due = [], inp = { steer: 0, thr: 0, btn: 0 };
   const emit = (type, a = 0, b = 0) => { events.push({ type, a, b, tick: g.tick }); };
@@ -36,7 +37,7 @@ export function createGame({ parts, mode, route = null }) {
     dispose() { if (off) off(); },
   };
   world.minute = wetMinute(world, session, 0);
-  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
-  g.mode.start();
+  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, match, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
+  g.mode.start(); if (match) { const b = g.mode.body, q = lineUp(world, b.s, b.kind || 'skater', match); b.place(q.x, q.z, b.s.h, 0); }
   return g;
 }
