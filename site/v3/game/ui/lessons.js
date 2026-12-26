@@ -25,16 +25,24 @@ export const LESSONS = [
   { id: 'slide180', name: '180 slide', say: 'Low to one side, sweep over and back, then low again', at: 'deck', path: [[0, 0], [-0.8, 0.95, 350], [-0.8, 0.95, 250], [0.8, -0.7, 115], [0.8, 0.9, 150]], hold: 700, min: 7, tricks: [T.SLIDE_180] },
   { id: 'slide360', name: '360 slide', say: 'Low to one side, wait, then sweep further, and stay back', at: 'deck', path: [[0, 0], [-0.9, 0.95, 350], [-0.9, 0.95, 350], [1.2, -0.8, 190]], hold: 1000, min: 8, tricks: [T.SLIDE_360] },
 ];
-/* the new skater (skater/player.js) slides another way: a thumb lifted while it is out there lets the slide go round, so a check ends in the middle. He has no air brake */
+const ROUND = [100, 130]; // px that x 1 and y 1 are at least worth in a swirl: below a low white line a circle would be too flat, so it goes over the line
+/* the new skater (skater/player.js) slides another way: a slide goes round as far as the thumb draws, and a thumb lifted out there lets go of it, so a check ends in the middle. He has no air brake */
 const NEW = {
   squat: { path: [[0, 0], [0, 0.55, 300], [1.2, 0.55, 110], [1.2, 0.55, 520], [0, 0, 250]], hold: 200, say: 'Half forward, a quick swipe, stay, then back' },
   glove: { path: [[0, 0], [0, 1.05, 300], [1.2, 1.05, 110], [1.2, 1.05, 520], [0, 0, 250]], hold: 200, say: 'Forward, a quick swipe, stay, then back' },
   stand: { path: [[0, 0], [0, -0.8, 250], [1.2, -0.8, 110], [1.2, -0.8, 600], [0, 0, 250]], hold: 200, say: 'Back, a quick swipe, stay, then home' },
-  slide180: { path: [[0, 0], [1.2, 0, 110]], hold: 600, say: 'Swipe to a side, stay, then lift your thumb' },
+  slide180: { path: swirl(120), round: ROUND, hold: 0, say: 'Quick swipe to a side, curve round like a U, and lift' },
   push: { foot: 1, say: 'Swipe down on the side of your back foot' },
-  slide360: { path: [[0, 0], [0.75, 0, 110], [0.75, 0, 400], [1.35, 0, 60]], hold: 0, say: 'Swipe to a side, stay, then flick further out as you lift' },
+  slide360: { path: swirl(390), round: ROUND, hold: 0, say: 'Start like a 180 and keep going round: a full circle' },
 };
+/** One swirl of the thumb, as [x, y, ms]: forward, a quick swipe out to a side, then round and round without a stop. turn: how many degrees past straight out it goes, ms: how long a full circle takes. */
+export function swirl(turn, { d = 1, y = 0.9, before = 300, ms = 620, x = 1, cx = 0.15, down = 0.42 } = {}) {
+  const pts = [[0, 0], [0, y, before], [d * (cx + (x - cx) * 0.6), y, 80]], cy = y - down;
+  for (let a = 36; a <= turn; a += 12) { const k = (a * Math.PI) / 180; pts.push([d * (cx + (x - cx) * Math.sin(k)), cy + down * Math.cos(k), (ms * 12) / 360]); }
+  return pts;
+}
 export const NEW_LESSONS = LESSONS.filter((q) => q.id !== 'brake').map((q) => ({ ...q, ...NEW[q.id] }));
+NEW_LESSONS.push({ id: 'check270', name: '270 check', say: 'Round like a 360, but stop before the circle closes, and stay', at: 'deck', path: swirl(265), round: ROUND, hold: 1200, min: 8, tricks: [T.CHECK_270] });
 NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 'grab', name: 'Grab the board', say: 'Rest your other thumb on the screen, then forward and a quick swipe. Still is Melon. Move it toward another name for that grab', at: 'deck', flips: true,
   path: [[0, 0], [0, 0.8, 300], [0, 0.8, 350], [1.1, 0.8, 110], [1.1, 0.8, 800], [0, 0, 250]], hold: 200, min: 6, other: { from: 150, to: 1600 } });
 /* each grab by itself, to pick from the list; the one lesson above is enough to go on. grab: its id. move: px the other thumb goes once he slides, x right and y up: the same for every rider */
@@ -46,8 +54,8 @@ const TIMES = 3;
 /** Where the thumb goes on this screen: { pts: [[x, y, t ms], ...], end } in px and ms from the start. deck = place() of thumb_ui.js. */
 export function pathOf(q, deck, stance = 1) {
   const { W, H, top, home, held, reach, rise, fore = null, bak = rise } = deck, m = q.flips && stance < 0 ? -1 : 1; let t = 0, at, kx = 1, ky = 1, pace = 1;
-  if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else if (q.at === 'other') { at = [W / 2 - m * (q.side || 1) * W * 0.24, top - 80]; } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
-  const up = q.at === 'deck' && fore ? fore(at[1]) : ky, dn = q.at === 'deck' ? bak : ky; // the new skater's thumb has more room forward than back
+  if (q.at === 'deck') { at = held || home; kx = Math.max(reach, q.round ? q.round[0] : 0); ky = rise; pace = kx / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else if (q.at === 'other') { at = [W / 2 - m * (q.side || 1) * W * 0.24, top - 80]; } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
+  const up = q.at === 'deck' && fore ? Math.max(fore(at[1]), q.round ? q.round[1] : 0) : ky, dn = q.at === 'deck' ? bak : ky; // the new skater's thumb has more room forward than back
   const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + (q.at === 'other' ? 1 : m) * x * kx, Math.min(H - 4, at[1] - y * (y > 0 ? up : dn)), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
   return { pts, end: t };
 }

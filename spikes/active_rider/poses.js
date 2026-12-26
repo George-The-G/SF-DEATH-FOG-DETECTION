@@ -1,5 +1,6 @@
 /* The rides to watch on index.html, as strokes of a thumb (site/v3/game/ui/hand.js): what the page draws is what makes the move. No DOM, so that the tests can ride them.
    v: mph at the start, ticks: how long to watch, slick: the wheels, grab: which hand goes for the board, HOW: what to do, step by step, as in watch.js. */
+import { swirl } from '../../site/v3/game/ui/lessons.js';
 const PACE = 100 / 78; // pathOf() in lessons.js gives a short stretch this much longer, for the wider reach of this thumb; taken off again here, so that the ticks below are the ticks it takes
 /** One touch: [tick, x, y] from where it lands to where it lifts. x 1 is a full lean to the right, y 1 the white line, -1 the foot of the screen. */
 export const touch = (...at) => ({ from: (at[0][0] * 1000) / 60, at: 'deck', path: at.map(([t, x, y], i) => { const ms = i ? ((t - at[i - 1][0]) * 1000) / 60 : 0; return [x, y, ms / PACE < 200 ? ms / PACE : ms]; }) });
@@ -12,13 +13,13 @@ const held = (g, d = 1, low = 0.8, to = null) => ({ v: 30, ticks: 240, slick: 0.
 const slow = { v: 30, ticks: 230, slick: 0.4 };
 /** What the slide alone is told: the hand on the board is drawn from grab, the ride knows nothing of it. */
 export const alone = (i) => { if (i.btn & 128) i.btn &= 4; return i; };
+const round = (turn, ticks, { v = 26, hold = 0 } = {}) => ({ v, ticks, strokes: [{ from: 200, at: 'deck', path: swirl(turn), hold }] });
 export const RIDES = {
   // lean out and hold: a check, down to a stop
   check: { v: 26, ticks: 210, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1.1, 0.7], [205, 1.1, 0.7])] },
-  // the same, then lift the thumb while it is out there: a 180. With a flick outward as it lifts: a 360. Wound up the other way first, quicker
-  hook: { v: 26, ticks: 170, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1, 0.7], [98, 1, 0.7])] },
-  three: { v: 28, ticks: 190, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 0.9, 0.7], [94, 0.9, 0.7], [100, 1.5, 0.7])] },
-  throw: { v: 26, ticks: 150, strokes: [touch([4, 0, 0], [18, 0, 0.95], [26, 0, 0.95], [40, -0.9, 0.95], [48, -0.9, 0.95], [56, 1, 0.4], [80, 1, 0.4])] },
+  // one gesture for every spin: a quick swipe and round like a U is a 180, on round a full circle a 360, and three quarters of one, held there, a 270. Lifting the thumb out at the side is a 180 as well
+  hook: round(120, 170), three: round(390, 200, { v: 28 }), part: round(265, 240, { v: 28, hold: 1500 }),
+  letgo: { v: 26, ticks: 170, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1, 0.7], [98, 1, 0.7])] },
   corner: { v: 29, ticks: 230, slick: 0.4, strokes: [touch([12, 0, 0], [28, 0, 0.5], [40, 0, 0.5], [47, 0.85, 0.5], [92, 0.85, 0.5], [102, 0.2, 0.5], [138, 0.82, 0.5], [212, 0.82, 0.5], [226, 0, 0.5])] },
   // leaning all the while, up and down through every height; and the tightest circle the trucks allow, slowly
   heights: { v: 17, ticks: 330, strokes: [touch([12, 0, 0], [40, 0.6, 0], [60, 0.6, -0.9], [180, 0.6, 0.95], [200, 0.6, 0.95], [320, 0.6, -0.9])] },
@@ -48,9 +49,10 @@ const stoodHow = (way) => [[at(6), 'Thumb forward, low'], [at(44), `Quick swipe 
 const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'Rest your other thumb anywhere on the screen'], [at(44), `Quick swipe ${way}, and stay`], [960, move || 'Keep it still'], [at(150), 'Lift the other thumb and ease back']];
 export const HOW = {
   check: [[at(12), 'Thumb forward a little'], [at(40), `Quick swipe ${RIGHT}`], [at(50), 'Stay out there until he has slowed down']],
-  hook: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(94), 'Lift your thumb while it is out there: he goes round']],
-  three: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(92), 'Flick further out as you lift: all the way round']],
-  throw: [[at(4), 'Thumb forward'], [at(26), 'Lean the other way first'], [at(47), 'Sweep across, coming back as you go'], [at(76), 'Lift your thumb out there']],
+  hook: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Curve round, like drawing a U, and lift: he goes round']],
+  letgo: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(94), 'Lift your thumb while it is out there: he goes round']],
+  three: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Round like a U, and keep going: a full circle is a 360']],
+  part: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Round like a U and on, but stop before the circle closes'], [at(75), 'Stay there: he holds a check at 270'], [at(158), 'Lift to let it go']],
   corner: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side'], [at(92), 'Ease in until the wheels grip'], [at(110), 'Lean out again, slowly: a carve']],
   heights: [[at(12), 'Lean a little to a side, slowly'], [at(60), 'Slide your thumb forward and he sinks'], [at(200), 'Slide it back and he stands up, still leaning']],
   tight: [[at(12), 'Roll slowly, thumb all the way to a side and hold']],

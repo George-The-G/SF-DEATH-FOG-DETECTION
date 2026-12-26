@@ -56,10 +56,10 @@ test('lessons come in order, one can be picked, and what is learned is kept', ()
   assert.equal(createProgress(null).hints, true);
 });
 test('every path drawn for the new skater does its trick with him', () => {
-  const bad = [], c = Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }); // as in ui/thumb_ui.js
+  const bad = [], c = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); // as in ui/thumb_ui.js
   for (const q of NEW_LESSONS) for (const stance of [1, -1]) for (const [W, H] of [[390, 844], [320, 568], [844, 390]]) for (const share of [0.12, 0.3, 0.4]) for (const v of [q.min + 0.5, q.min + 5]) {
     const d = place(W, H, share); c.size(W, H, d.top, d.tall); const h = c.view.home, deck = { ...d, home: [W / 2, h.y], fore: c.fore, bak: h.bak };
-    const r = ride(q, deck, stance, v, 1, { make: newBody, list: NEW_LESSONS, thumb: Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) }); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
+    const r = ride(q, deck, stance, v, 1, { make: newBody, list: NEW_LESSONS, thumb: Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }) }); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
   }
   assert.deepEqual(bad, []);
 });

@@ -63,7 +63,7 @@ export function createBody(world, kind = 'skater') {
     const q = r.s, on = q.on && r.m.move === MOVE.RIDE; d.speed = q.speed; d.node = s.node; if (!on && !d.on) { if (d.linkT > 0) d.linkT--; d.h = q.h; return; }
     if (on && !d.on) { d.low = q.low; d.stance = s.stance; d.fakie = q.fakie; startDrift(d, q.dir, true); d.on = true; d.h = q.h; }
     if (on) {
-      const a = Math.abs(q.slide); d.holdT++; d.peak = Math.max(d.peak, a * WIDE); d.turned = q.turned; d.fakie = q.fakie; d.style = s.style; d.driftTurn += wrap(q.h - d.h); if (d.node >= 0) { let paid = false; for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true; if (!paid) d.driftNode = d.node + 1; }
+      const a = Math.abs(q.slide); d.holdT++; d.peak = Math.max(d.peak, a * WIDE); d.turned = q.turned; d.late = !!q.hung; d.fakie = q.fakie; d.style = s.style; d.driftTurn += wrap(q.h - d.h); if (d.node >= 0) { let paid = false; for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true; if (!paid) d.driftNode = d.node + 1; }
       if (a > 0.2 && q.open <= Math.abs(q.turned)) d.driftPts += Math.min(a, 1) * q.speed * q.speed * 0.1;
     } else { if (r.m.move === MOVE.RIDE) d.turned = q.turned; endDrift(d, false, trick); d.on = false; }
     d.h = q.h;

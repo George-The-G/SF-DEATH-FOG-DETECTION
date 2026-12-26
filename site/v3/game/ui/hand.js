@@ -6,7 +6,7 @@ import { createThumb } from './thumb.js';
 import { pathOf, along } from './lessons.js';
 
 /** The thumb as the new skater reads it. */
-export const newThumb = () => Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 });
+export const newThumb = () => Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 });
 /** What pathOf() needs to know of a reader's screen. */
 export function deckOf(thumb, W, H) { const v = thumb.view, h = v.home; return { W, H, top: v.top, home: h ? [h.x, h.y] : [W / 2, (v.top + H) / 2 + 6], held: null, reach: v.reach, rise: v.rise, ...(h ? { fore: thumb.fore, bak: h.bak } : {}) }; }
 
@@ -18,9 +18,9 @@ export function createStrokes(strokes, { W, H, top, tall = 1, stance = 1, thumb 
   if (strokes.some((q) => q.at === 'other')) hands.push(hand.other = { x: 0, y: 0, down: false, n: 0 });
   return {
     hand, end: Math.max(0, ...list.map((q) => q.up)), thumb, want: list.map(({ from, up, pts, id }) => ({ from, up, pts, id })), // want: for coach.js
-    /** What the reader sends at ms from the start; ask once a tick, in order. */
-    read(ms, flying = false) {
-      const t = T0 + ms; thumb.feel(flying);
+    /** What the reader sends at ms from the start, with what the skater is doing; ask once a tick, in order. */
+    read(ms, flying = false, sliding = false) {
+      const t = T0 + ms; thumb.feel(flying, sliding);
       for (const q of list) {
         if (q.done || ms < q.from) continue; if (!q.down) { q.down = true; hands[q.id].n++; thumb.down(q.id + 1, q.pts[0][0], q.pts[0][1], T0 + q.from); }
         const [x, y] = along(q.pts, Math.min(ms, q.up) - q.from), h = hands[q.id]; h.x = x; h.y = y; h.down = ms < q.up; thumb.move(q.id + 1, x, y, t); if (!h.down) { thumb.up(q.id + 1, t); q.done = true; }
