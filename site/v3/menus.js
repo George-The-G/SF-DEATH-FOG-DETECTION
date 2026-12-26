@@ -4,8 +4,8 @@ const $ = (id) => document.getElementById(id);
 const make = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const two = (name, sub) => `<i class="bx-tt"><b>${name}</b><small>${sub}</small></i>`;
 
-/** setSheet(open) and picture(choice) are app.js's. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. */
-export async function tidy({ setSheet, picture, oneFog }) {
+/** setSheet(open) and picture(choice) are app.js's, chosen the choice in force for the three performance switches. oneFog: the fog menu is the short one (clouds and quality), so its two settings move here and its button goes. */
+export async function tidy({ setSheet, picture, chosen, oneFog }) {
   const sheet = $('sheet'), colour = $('bx-g-color'), map = $('bx-g-map'), time = $('bx-g-play'), gear = $('gear');
   if (!sheet || !colour || !map || !time || !gear || document.body.classList.contains('tidy')) return;
   await new Promise((done) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('ui/menus.css', import.meta.url).href; l.onload = l.onerror = done; document.head.appendChild(l); });
@@ -28,8 +28,11 @@ export async function tidy({ setSheet, picture, oneFog }) {
   /* one choice for how sharp the picture is, in place of the fog menu's quality and the three performance switches */
   const quality = make('<label class="tm-row"><span>Picture quality</span><select><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="saver">Save battery</option></select></label>');
   const fogSel = oneFog ? document.querySelector('#foglab .look select') : null, choice = quality.querySelector('select');
-  if (fogSel) choice.value = fogSel.value;
-  choice.onchange = () => { if (fogSel) { fogSel.value = choice.value; fogSel.dispatchEvent(new Event('change')); } picture(choice.value); };
+  /* it sets the fog's quality and the switches together. Where what is in force differs between them it says Custom, so that every choice, Automatic too, is a change that sets both */
+  const now = !fogSel || fogSel.value === chosen ? chosen : 'custom';
+  if (now === 'custom') choice.prepend(make('<option value="custom" disabled>Custom</option>'));
+  choice.value = now;
+  choice.onchange = () => { choice.querySelector('[value="custom"]')?.remove(); if (fogSel) { fogSel.value = choice.value; fogSel.dispatchEvent(new Event('change')); } picture(choice.value); };
 
   /* what is looked at now and then */
   const more = make('<details class="tm-more"><summary class="tm-row"><span>More</span><small>Stations, data, speed test</small></summary></details>');

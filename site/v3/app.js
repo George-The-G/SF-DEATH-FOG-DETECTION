@@ -1113,9 +1113,15 @@ function setPicture(v) {
   PERF.lod = PERF.stored.lod ?? true; PERF.dynres = PERF.stored.dynres ?? PERF.weak; PERF.aa = PERF.stored.aa ?? !PERF.weak; PERF.auto = false;
   perfSave(PERF.stored); syncPerfUi(); applyPerf();
 }
+/* what the three switches have been set to, here or in the old menu, as the one choice would say it: 'custom' when it is neither */
+function pictureChosen() {
+  const { lod, dynres, aa } = PERF.stored;
+  if (lod === undefined && dynres === undefined && aa === undefined) return 'auto';
+  return lod === false && dynres === false && aa === true ? 'sharp' : lod === true && dynres === true && aa === false ? 'saver' : 'custom';
+}
 async function tidyMenus() { // beta: shorter menus, once the settings they are made of are built
   if (!MENUS || !BX) return;
-  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
+  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {
