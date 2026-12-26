@@ -56,17 +56,18 @@ fastFrom: 9, fastTo: 20, gripLoss: 0.17, slipsAt: 0.25, coast: 2, // with opt.to
   hang: 0.1, props: 0.25,                 // on the tightest bushings: rad he leans further off the board to tilt it, which they hold up; less far off it on loose ones; and how much more off balance he can be in a carve on a deck that pushes back. Loose ones take nothing away there, or he would fall coming out of a slide
   sooner: 0.05, later: 0.03, edge: 0.1, kicks: 0.15, // the thumb a carve lets go at, less on the tightest and more on the loosest; how much less of the wheels' slip it needs there, and how much harder a throw lands: weight that does not tilt the deck goes into the wheels
   first: 0.7,                             // rad: the lean of the slide that is coming, which the weight sets off for as soon as the thumb asks
-  // falling out of a slide. His weight stands on the board like a pole on a hand: tipped, it falls further by itself, and legs and hips can push it back only so hard. Two things tip it, both by how fast the wheels go sideways (speed times the sine of the slide angle), so a small slide or a slow one forgives anything
-  bite: 0.27, bites: 1.06,                // high side: the thumb swung past the middle to the other side while the board is still across. The wheels grip under a weight that hangs back, and throw him over them. rad/s of tipping for each m/s sideways and whole thumb past the middle; how much more on the grippiest wheels
-  skid: 0.55, skidFrom: [0.6, 1], shoots: 0.7, // low side: the board thrown out further when it is across already (rad of slide from which that counts, and counts fully); how much easier the slidiest wheels go
-  pops: 0.045, popped: 0.72,              // low side too: standing up out of a deep slide takes the weight off the wheels; rad/s a tick, for each m/s sideways and all of the weight gone below this share of it
+  // falling out of a slide. His weight stands on the board like a pole on a hand: tipped, it falls further by itself, and legs and hips can push it back only so hard. Two things tip it
+  // form: the wheels grip up, or let go, by more or less than he leans against. Bent knees take that up; through straight legs it goes into the body. Sinking as it comes takes it up too
+  bucks: 3.5, buckAt: 12, slips1: 1.2, give: 0.06, stiffFrom: -0.3, stiffTo: -0.9, sinks: 0.8, // rad/s of tipping for each m/s of push that straight legs pass on; m/s at which that is so, more when faster; how much more so when it is the push that goes missing, with nothing left to stand against; share that gets through bent knees all the same; how low he is (see stand) where legs begin to be straight and are; m/s of sinking that takes up most of it
+  // energy: legs and shoulders hold only so much for quick moves. It comes back in a second or two, sooner with bent knees. With too little left the weight comes over late and a spin stops half way, side on
+  costs: 0.05, half: 0.32, slowly1: 5, wound1: 0.25, rests: [0.22, 0.5], tired: 0.3, weak: 0.45, stuck: 3.4, limp: 0.7, // of all he has: for each rad/s he throws the board round by, for half a turn; m/s below which a spin costs more, as the wheels drag; how much a wind-up gives to a spin; back in a second on straight legs and on bent ones; what is left when he begins to weaken, and how strong he still is with nothing; rad/s his turning body is carried on with over a board that stopped half a turn short; how much of a push spent legs pass on, however bent
   topple: 11, rights: 8, rightsLow: 6, tips: [60, 12], tipRoom: 0.6, tipLow: 0.35, // 1/s2 a tipped weight falls on by; rad/s2 he can right himself with, standing, and as much more in a full crouch; how firmly he does; rad past which he is off, standing, and as much more in a full crouch
   vMin: 2.2, air: 0.0038, roll: 0.12,
 };
 
 const fresh = () => ({
   x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, slideV: 0, fakie: false, btn: 0, was: 0, hand: 0, low: 0, light: 0, on: false, edge: false, dir: 1, snapV: 0, spent: false, lat: 0, turned: 0, holdT: 0, wt: 0, sh: 0, shV: 0, press: 0, path: 0,
-  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0, astray: 0, astrayV: 0, risk: 0, turn: 0, power: 1, pop: 0, rush: 0, up: 0, upV: 0, load: 1, bears: 1, bank: 0, swing: 0, hung: 0, owed: 0, side: 1.17, tip: 0, tipV: 0, over: 0, overV: 0, aim: 0, aim1: 0, aim2: 0, aim3: 0, aim4: 0,
+  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0, astray: 0, astrayV: 0, risk: 0, turn: 0, power: 1, pop: 0, rush: 0, up: 0, upV: 0, load: 1, bears: 1, bank: 0, swing: 0, hung: 0, owed: 0, side: 1.17, tip: 0, tipV: 0, over: 0, overV: 0, fuel: 1, gave: 0,
 });
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
@@ -105,7 +106,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
   function effort() {
     const B = BOARD, d = s.owed || s.r - s.path, way = d < 0 ? -1 : 1, spin = Math.abs(s.r - s.path), most = (Math.min(B.twistMost, B.watts / Math.max(0.5, spin)) * opt.body) / B.turns;
     const lag = (atan(s.lat / (G * s.bears)) - s.push) * way, f = s.open > Math.abs(s.turned) ? 1 : clamp((B.behind[1] - lag) / (B.behind[1] - B.behind[0]), -1, 1);
-    const pay = clamp(s.owed, -most * H, most * H) * Math.max(0, f); s.r += pay; s.owed -= pay; s.owed *= 1 - B.drag * H * (f > 0 ? f : 0.1); if (Math.abs(s.owed) < 1e-3) s.owed = 0;
+    const pay = clamp(s.owed, -most * H, most * H) * Math.max(0, f); s.r += pay; s.owed -= pay; if (opt.falls) s.fuel = Math.max(0, s.fuel - (Math.abs(pay) * B.costs) / opt.body); s.owed *= 1 - B.drag * H * (f > 0 ? f : 0.1); if (Math.abs(s.owed) < 1e-3) s.owed = 0;
     if (f < 0 && (s.r - s.path) * way > 0) s.r -= way * Math.min(spin, (-f * most * H) / Math.max(1, opt.body)); // more strength is for going, not for holding back harder, or he would be the slower for it
   }
   const fast = (v) => (opt.touchy ? opt.touchy * clamp((v - BOARD.fastFrom) / (BOARD.fastTo - BOARD.fastFrom), 0, 1.2) : 0);
@@ -129,30 +130,39 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     if (letGo && Math.abs(steer) < 0.3 && (s.open > Math.abs(s.turned) || (s.turned !== 0 && !s.hook))) s.open = Math.min(s.open, Math.abs(s.turned) + 1); // caught: no further than the half turn it is in, and none more if that one is done
     else if (letGo) { if (!s.hook) { s.open = Math.abs(s.turned) + (input.btn & BTN.BOOST || (s.wind > 0.5 && s.holdT < BOARD.windT && Math.abs(steer) > 0.8) ? 2 : 1); if (!s.openT) s.openT = s.holdT + 1; if (s.open > 1) s.pop = 1; } s.hook++; } else s.hook = 0; // one stroke, one half turn; two with a flick as it goes, or straight out of a wind-up unless the steer says less: a U is one
     if (s.on && slideBtn && steer * s.dir > 0.3 && s.open === 2 && s.turned === s.dir && s.slide * s.dir > BOARD.stopAt[0] && s.slide * s.dir < BOARD.stopAt[1]) { s.open = 1; s.hung = 1; s.owed = 0; s.r = s.path + (s.r - s.path) * BOARD.stopBy; } // on his way through a 360 he digs in as the board comes side on again: a 270, held like any check
-    s.hand = steer; tips(steer); const curve = steer * (0.45 + 0.55 * Math.abs(steer));
-    for (let i = 0; i < SUB; i++) sub(curve, steer, slideBtn);
+    s.hand = steer; const curve = steer * (0.45 + 0.55 * Math.abs(steer));
+    const psi0 = s.psi, dir0 = s.dir; for (let i = 0; i < SUB; i++) sub(curve, steer, slideBtn); effortLeft(s.dir === dir0 ? wrap(s.psi - psi0) : 0);
     // how far the body leans off the board, from square to the street: what holds it up against the wheels' push, less in the last moment before a stop
     { const a = Math.abs(sin(s.slide)), mu = s.on ? tyre(1.5, s.speed) * a : 0, want = atan(mu) * clamp(s.speed / Math.max(0.5, mu * G) / BOARD.tail, 0, 1), w = BOARD.lift; s.backV += ((want - s.back) * w * w - 2 * w * s.backV) / 60; s.back += s.backV / 60; }
     // where the weight has to be for the feet to hold it, + to the right of the nose: along the push of the wheels. A rider leans for the turn asked for before the wheels answer, and into the push of a slide as it comes
-    { const v = Math.max(0.3, s.speed), hang = s.on || s.swing ? 0 : BOARD.hang * hard() * s.tip * (s.fakie ? -1 : 1), ask = (s.swing ? s.r : turning(answers(curve), v)) * v, want0 = s.on ? atan(s.lat / (G * s.bears)) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1) + hang, coming = opt.body ? clamp(Math.abs(s.owed) / BOARD.kick, 0, 1) * clamp(s.speed / 5, 0, 1) : 0, want = want0 + ((s.owed < 0 ? -1 : 1) * BOARD.first - want0) * coming, w = s.on ? 9 : 11, most = opt.body ? (BOARD.throwMost + BOARD.throwLow * clamp(s.low, 0, 1)) * (1 + BOARD.strong * (opt.body - 1)) : BOARD.save + BOARD.saveLow * clamp(s.low, 0, 1);
+    { const v = Math.max(0.3, s.speed), hang = s.on || s.swing ? 0 : BOARD.hang * hard() * s.tip * (s.fakie ? -1 : 1), ask = (s.swing ? s.r : turning(answers(curve), v)) * v, want0 = s.on ? atan(s.lat / (G * s.bears)) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1) + hang, coming = opt.body ? clamp(Math.abs(s.owed) / BOARD.kick, 0, 1) * clamp(s.speed / 5, 0, 1) : 0, want = want0 + ((s.owed < 0 ? -1 : 1) * BOARD.first - want0) * coming, w = s.on ? 9 : 11, most = opt.body ? (BOARD.throwMost + BOARD.throwLow * clamp(s.low, 0, 1)) * (1 + BOARD.strong * (opt.body - 1)) * fresh1() : BOARD.save + BOARD.saveLow * clamp(s.low, 0, 1);
       s.pushV += clamp((want - s.push) * w * w - 2 * w * s.pushV, -most, most) / 60; s.push += s.pushV / 60; // legs and hips can only throw the weight about so hard, harder from a crouch: asked for more, the body comes late
       /* how far the weight is from where the wheels hold it up, + too far to the right. This is the rider's balance, and it belongs to the ride, not to the drawing: a fall would start here. risk: how much of what can be saved is used up, counting the speed he is falling at; past 1 no pose would save it. rider.js takes him off when it stays far past that. The falls of an ordinary slide are in tips() */
       const e = s.push - hang - atan(s.lat / (G * s.bears)) * clamp(s.speed / 3, 0, 1); s.astrayV = (e - s.astray) * 60; s.astray = e; const room = (BOARD.room + BOARD.roomLow * clamp(s.low, 0, 1)) * (1 + (s.on ? 0 : BOARD.props * Math.max(0, hard()))), on = e * s.astrayV > 0 ? Math.min(0.3, (s.astrayV * s.astrayV) / (2 * most)) : 0; s.risk += ((Math.abs(e) + on) / room - s.risk) * 0.3; }
-    s.turn += (shoulders(steer) - s.turn) * 0.3;
+    tips(); s.turn += (shoulders(steer) - s.turn) * 0.3;
     if (s.on) { s.holdT++; s.peak = Math.max(s.peak, Math.abs(s.r)); s.held += steer * s.dir > 0.75 ? 1 : 0; finish(slideBtn, say); }
   }
 
-  /** How far his weight is tipped, rad: + thrown over the board, the way it slides (a high side), - down on the side he leans to, the board gone from under him (a low side). Zero in a slide that is
-      eased or let go of, held, switched at ordinary speeds or spun. skater/rider.js makes the fall of it once s.over is past what he can save (spilt). */
-  function tips(steer) {
-    /* what the thumb means: the middle one of its last five ticks. The reader can jump from side to side for a tick or two as a thumb comes home, and no body follows that */
-    const last = s.aim, five = [steer, s.aim1, s.aim2, s.aim3, s.aim4].sort((x, y) => x - y); s.aim4 = s.aim3; s.aim3 = s.aim2; s.aim2 = s.aim1; s.aim1 = steer; s.aim = five[2];
-    const B = BOARD, a = s.slide * s.dir, low = clamp(s.low, 0, 1), side = s.speed * Math.max(0, sin(a));
-    if (s.on && s.holdT > 10 && s.turned === 0 && s.open === 0) { // a slide that is under way. While he starts one or spins, his weight is meant to be somewhere else
-      const now = s.aim * s.dir, was = last * s.dir, past = Math.max(0, -now) - Math.max(0, -was), out = Math.max(0, now) - Math.max(0, was), k = clamp((a - B.skidFrom[0]) / (B.skidFrom[1] - B.skidFrom[0]), 0, 1), slidey = 1 + B.shoots * (opt.slick - 0.4), light = opt.weigh && s.upV > 0 ? Math.max(0, B.popped - s.load) / B.popped : 0;
-      s.overV += side * (B.bite * (1 - B.bites * (opt.slick - 0.4)) * Math.max(0, past) - slidey * (B.skid * k * Math.max(0, out) + B.pops * light));
+  /** 0 knees bent to 1 legs straight. */
+  const stiff = () => { const k = clamp((BOARD.stiffFrom - s.low) / (BOARD.stiffFrom - BOARD.stiffTo), 0, 1); return k * k * (3 - 2 * k); };
+  /** How strong he still is, 1 until he is nearly spent. */
+  const fresh1 = () => (opt.falls ? 1 - (1 - BOARD.weak) * clamp(1 - s.fuel / BOARD.tired, 0, 1) : 1);
+  /** What his moves take out of him, and a spin he has not enough left for. Called once a tick, after the board has moved. */
+  function effortLeft(turnedBy) {
+    const B = BOARD; if (!opt.falls) return; const strong = opt.body || 1, going = s.on && s.open > Math.abs(s.turned);
+    if (going && !s.gave) { s.gave = 1; if (s.holdT < B.windT) s.fuel = Math.min(1.25, s.fuel + B.wound1 * clamp(s.wind, 0, 1)); } if (!going) s.gave = 0;
+    if (going) s.fuel -= (Math.max(0, turnedBy * s.dir) / PI) * (B.half / strong) * Math.max(1, B.slowly1 / Math.max(1, s.speed)); else if (s.fuel < 1) s.fuel = Math.min(1, s.fuel + (B.rests[1] + (B.rests[0] - B.rests[1]) * stiff()) / 60); else s.fuel = Math.max(1, s.fuel - 0.01);
+    if (s.fuel <= 0) { s.fuel = 0; const side = s.slide * s.dir; if (going && side > 0.5) { s.overV += B.stuck * clamp((1.75 - side + 0.6) / 1.2, 0.3, 1) * clamp(s.speed / 8, 0.6, 1.4) * (1 - 0.4 * clamp(s.low, 0, 1)); s.open = Math.abs(s.turned); s.r = s.path; } } // the board stays side on; he does not
+  }
+  /** How far his weight is tipped, rad: + thrown over the board, the way it slides (a high side), - down on the side he leans to, the board gone from under him (a low side).
+      It only reads the ride. skater/rider.js makes the fall of it once s.over is past what he can save (spilt). */
+  function tips() {
+    const B = BOARD, low = clamp(s.low, 0, 1), side = s.lat < 0 ? -1 : 1, lean = clamp(s.push * side, -1.2, 1.2);
+    if (s.on || s.over !== 0 || Math.abs(s.slide) > 0.1) { // what the wheels push more than he leans against, m/s2
+      const more = (Math.abs(s.lat) - (G * s.bears * sin(lean)) / cos(lean)) * clamp(s.speed / 3, 0, 1), spent = opt.falls ? B.limp * clamp(1 - s.fuel / B.tired, 0, 1) : 0, through = B.give + (1 - B.give) * Math.max(stiff(), spent) * (1 - 0.8 * clamp(-s.upV / B.sinks, 0, 1));
+      s.overV += (more / 60) * (more < 0 ? B.slips1 : 1) * B.bucks * through * clamp(s.speed / B.buckAt, 0.3, 2);
     }
-    if (s.over === 0 && s.overV === 0) return; const most = (B.rights + B.rightsLow * low) * (opt.body ? 1 + B.strong * (opt.body - 1) : 1);
+    if (s.over === 0 && s.overV === 0) return; const most = (B.rights + B.rightsLow * low) * (opt.body ? 1 + B.strong * (opt.body - 1) : 1) * fresh1();
     s.overV += (B.topple * sin(s.over) - clamp(B.tips[0] * s.over + B.tips[1] * s.overV, -most, most)) / 60; s.over = clamp(s.over + s.overV / 60, -1.3, 1.3); if (Math.abs(s.over) < 1e-4 && Math.abs(s.overV) < 1e-3) s.over = s.overV = 0;
   }
   /** How much of what he can save he is tipped by: 1 and he is off. */

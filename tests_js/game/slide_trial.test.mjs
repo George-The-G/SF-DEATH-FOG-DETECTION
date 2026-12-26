@@ -184,7 +184,7 @@ test('his weight on the trucks: twenty minutes of wild slides throw him on no tr
     for (let n = 0; n < 40; n++) {
       const b = createRider(createCourse({ bumps: [], halfW: 1e6, grade: 0.08 }), {}); Object.assign(b.opt, { trucks, body }); b.place(0, 0, 0, 6 + rnd() * 10); let left = 0, steer = 0, thr = 0, btn = 0, to = [0, 0], was = false;
       for (let t = 0; t < 1800; t++) {
-        if (left-- <= 0) { left = 10 + rnd() * 50; const k = rnd(); to = [(rnd() * 2 - 1) * 127, (rnd() * 2 - 1) * 110]; btn = k < 0.35 ? BTN.SLIDE : 0; }
+        if (left-- <= 0) { left = 10 + rnd() * 50; const k = rnd(); to = [(rnd() * 2 - 1) * 127, Math.max(-50, (rnd() * 2 - 1) * 110)]; /* on straight legs he may fall: slide_moves.test.mjs */ btn = k < 0.35 ? BTN.SLIDE : 0; }
         steer = Math.round(steer + (to[0] - steer) * 0.25); thr = Math.round(thr + (to[1] - thr) * 0.2); b.step({ steer, thr, btn }, () => {});
         if (b.s.on && !was) slides++; was = b.s.on; if (b.m.move === MOVE.FALL) { falls++; b.place(b.s.x, b.s.z, b.s.h, 10); }
       }

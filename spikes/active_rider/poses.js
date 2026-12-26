@@ -40,9 +40,12 @@ export const RIDES = {
   // a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180
   save: { ...slow, ticks: 215, strokes: [touch([4, 0, 0], [16, 0, 0.92], [24, 0, 0.92], [42, -0.8, 0.92], [49, -0.8, 0.92], [57, 1.1, 0.5], [66, 1.2, -0.35], [84, 1.05, -0.35], [135, 1.05, -0.35], [153, 0, -0.35], [170, 0, 0], [190, 0, 0])] },
 };
-/* the two falls out of a slide, both ridden standing and fast. High side: from far out, the thumb is swung right over to the other side, and the wheels bite. Low side: out of a low slide he shoots up tall, and the board goes from under him */
-RIDES.high = { v: 40, ticks: 330, slick: 0.4, fall: 1, strokes: [touch([10, 0, 0], [24, 0, 0.6], [34, 0, 0.6], [41, 1.1, 0.4], [54, 1.1, -0.35], [84, 1.1, -0.35], [89, -1.1, -0.35], [110, -1.1, -0.35])] };
-RIDES.low = { v: 42, ticks: 330, slick: 0.4, fall: -1, strokes: [touch([10, 0, 0], [28, 0, 1], [40, 0, 1], [47, 1.1, 1], [84, 1.1, 1], [90, 1.1, -0.9], [120, 1.1, -0.9])] };
+/* falls out of a slide. high: swiped into it on straight legs, the wheels grip up and he does not take it; sink: the same, but he bends his knees as it comes. low: out of a low slide he shoots up on to straight legs, and the board goes from under him.
+   spent: one 360 after another, until he has not enough left to finish one */
+const stiffly = (sink) => [touch([10, 0, 0], [24, 0, -0.95], [50, 0, -0.95], [57, 1.1, sink ? -0.3 : -0.95], [66, 1.1, sink ? 0.5 : -0.95], [150, 1.1, sink ? 0.5 : -0.95], [166, 0, 0])];
+RIDES.high = { v: 32, ticks: 330, slick: 0.4, fall: 1, strokes: stiffly(false) }; RIDES.sink = { v: 32, ticks: 230, slick: 0.4, strokes: stiffly(true) };
+RIDES.low = { v: 42, ticks: 330, slick: 0.4, fall: -1, strokes: [touch([10, 0, 0], [28, 0, 1], [40, 0, 1], [47, 1.1, 1], [84, 1.1, 1], [90, 1.1, -0.95], [150, 1.1, -0.95])] };
+RIDES.spent = { v: 38, ticks: 480, slick: 0.4, fall: 1, spent: true, strokes: [200, 1600, 3000].map((from) => ({ from, at: 'deck', path: swirl(390), hold: 0 })) };
 RIDES.ice = { ...RIDES.corner, slick: 1, ticks: 260 };
 
 const at = (tick) => Math.round((tick * 1000) / 60), RIGHT = 'to the right, his heelside', LEFT = 'to the left, his toeside';
@@ -67,6 +70,8 @@ export const HOW = {
   melon: heldHow(RIGHT), stale: heldHow(RIGHT, 'Move the other thumb right'), indy: heldHow(LEFT, 'Move the other thumb left'), nose: heldHow(LEFT, 'Move the other thumb up'), tail: heldHow(RIGHT, 'Move the other thumb down'),
   save: [[at(4), 'Thumb forward, then lean to the left'], [at(47), 'Throw it hard to the right, coming back as you go'], [at(66), 'Hold it there: he pulls the board back'], [at(135), 'Ease back to the middle']],
 };
-HOW.high = [[at(10), 'Fast, and standing up'], [at(34), `Quick swipe ${RIGHT}, and stay out there`], [at(84), 'Now swing right over to the other side at once: the wheels bite and throw him'], [at(130), 'To save it: just lift, ease back, or stay low']];
-HOW.low = [[at(10), 'Fast, thumb all the way up to the line'], [at(40), `Quick swipe ${RIGHT}, and stay low`], [at(84), 'Now pull back down at once: he shoots up, and the board goes from under him'], [at(130), 'To save it: come up slowly']];
+HOW.high = [[at(10), 'Thumb back: he stands up on straight legs'], [at(50), `Quick swipe ${RIGHT}, still standing straight`], [at(70), 'The wheels grip up, and straight legs pass it on: over he goes']];
+HOW.sink = [[at(10), 'Thumb back: straight legs again'], [at(50), `Quick swipe ${RIGHT}, going forward as you do`], [at(66), 'He sinks into it, and his knees take it up']];
+HOW.low = [[at(10), 'Fast, thumb all the way up to the line'], [at(40), `Quick swipe ${RIGHT}, and stay low`], [at(84), 'Now all the way back at once: straight legs, and the board goes from under him']];
+HOW.spent = [[200, 'A 360: swipe and draw a full circle'], [1600, 'Another at once: it takes most of what he has left'], [3000, 'And another: he cannot finish it, and the board stops side on']];
 HOW.ice = HOW.corner;
