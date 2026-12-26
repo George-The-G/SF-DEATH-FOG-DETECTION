@@ -33,7 +33,7 @@ export const TABS = [
   ] },
   { id: 'board', name: 'Board', rows: [
     { key: 'board', name: 'Board', kind: 'pick', from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
-    { key: 'trucks', name: 'Trucks', kind: 'range', from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose turns in at once. Tight is steadier' },
+    { key: 'trucks', name: 'Trucks', kind: 'range', from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
     { key: 'wheels', name: 'Wheels', kind: 'range', old: true, ends: ['Grippy', 'Slidy'] },
     { key: 'deck', name: 'Deck colour', kind: 'color', old: true },
