@@ -4,6 +4,14 @@
 .df-hud, .df-touch, .df-way, .df-ask { text-shadow: var(--ui-halo); }
 .df-menu[hidden], .df-hud[hidden], .df-touch[hidden], .df-touch [hidden], .df-hud [hidden], .df-way[hidden], .df-ask[hidden] { display: none !important; }
 
+/* ---------- names of other players, over their heads */
+.df-names { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; font: 600 var(--ui-t2)/1.2 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
+.df-name-tag { position: absolute; left: 0; top: 0; white-space: nowrap; unicode-bidi: isolate; will-change: transform; }
+.df-name-tag.far { font-size: var(--ui-t1); }
+.df-nick { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; }
+.df-nick input { flex: 1; min-width: 0; height: 48px; padding: 0 2px; font: 500 var(--ui-t3) var(--ui-font); color: var(--ui-ink); background: none; border: 0; border-bottom: 1.5px solid var(--ui-line); border-radius: 0; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.df-nick input:focus { outline: 0; border-bottom-color: var(--ui-ink); }
+
 /* ---------- menus */
 .df-menu { position: fixed; inset: 0; z-index: 30; display: flex; overflow: auto; overscroll-behavior: contain; padding: max(16px, env(safe-area-inset-top, 0px)) max(var(--ui-edge), env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(var(--ui-edge), env(safe-area-inset-left, 0px)); background: rgba(var(--ui-deep), .94); scroll-padding-bottom: 130px; }
 .df-panel { margin: auto; width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; }

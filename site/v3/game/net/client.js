@@ -50,6 +50,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
     else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
+    else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
     else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
@@ -96,6 +97,8 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     online: true,
     get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
     set kind(k) { kind = k; },
+    /// What others call us, from now on and on every later connection. '' = the relay picks.
+    rename(name) { hello.name = name; say({ t: 'name', name }); },
     start: dial,
     close() { closed = true; if (link) link.close(); },
 

@@ -16,6 +16,7 @@ export const LIMIT = Object.freeze({
   players: 60, near: 20, farEvery: 5,          // the nearest 20 come at 10 Hz, the rest every 5th pose (2 Hz)
   away: 3 * TICK_HZ, silent: 15000,            // ticks without a pose before a player is out of the street; ms without a word before the connection is dropped
   events: 15, burst: 40, asks: 1, askBurst: 5, // events a second and snapshots a second one player may cause
+  names: 0.5, nameBurst: 5,                    // changes of name a second
   runs: 0.2, runBurst: 2,                      // finished runs a second one player may hand in: the shortest hill takes over a minute
   reach: 120, crewReach: 400,                  // metres from their last pose at which a player, or their crew, can claim a junction
   clogged: 256 * 1024, dead: 4 << 20,          // bytes waiting on a connection before poses are left out, and before it is dropped
@@ -80,7 +81,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), checking: false, run: null, odd: 0 };
+    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -91,6 +92,10 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       if (!payload || !ownsWho(p.id, who) || (who !== p.id && m.type !== NET.OCCUPY && m.type !== NET.VACATE) || !p.mayEvent()) { stats.dropped++; return; }
       if (m.type === NET.VACATE) p.at.delete(who); else if (!near(p, who, payload.node)) { stats.dropped++; return; } else if (m.type === NET.OCCUPY || m.type === NET.BLOCK_ON) p.at.set(who, payload.node);
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
+    },
+    name(p, m) {
+      const name = cleanName(m.name, `Skater ${p.id}`); if (name === p.name || !p.mayName()) return;
+      log(`${p.name} is now ${name}`); p.name = name; all({ t: 'name', id: p.id, name });
     },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet

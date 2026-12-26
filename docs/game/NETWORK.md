@@ -37,6 +37,7 @@ JSON text, except poses, snapshots and finished runs.
 | From device | Relay's answer |
 |---|---|
 | `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
+| `name` name | `name` id, name, to everyone, the sender too (nothing if unchanged, or past 5 in a row and then one every 2 s) |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
 | pose, 24 bytes (114 with the new skater, whose feet, hands and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
@@ -51,6 +52,7 @@ JSON text, except poses, snapshots and finished runs.
 
 ## What the relay trusts
 
+- A name comes from a stranger. The relay passes it through `cleanName` (`net/protocol.js`): at most 32 characters, one line, no invisible or direction-changing characters, no markup; nothing left means `Skater <id>`. Devices only ever set it as text. Names are not unique and not checked for rude words.
 - `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.
 - Junction events must be within 120 m of the sender's last pose (400 m for a crew), and one player may send 15 a second. Each player can have one run in the checker at a time, and hand in one every 5 s.
 - A run counts as confirmed when replaying its inputs from the relay's own copy of the city, with the relay's own list of events, gives the same score, time and end state. Its length must match the relay's clock, so it cannot be played in slow motion.
