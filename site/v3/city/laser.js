@@ -145,7 +145,8 @@ export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
   return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
-    if (world.greens && STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join()) try { return { stand: readStand(await get(STAND, STAND_BYTES)) }; } catch (e) { console.warn('standing trees left out:', e); }
+    if (world.greens && STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join()) try { return { stand: readStand(await get(STAND, STAND_BYTES).catch(() => get(STAND, STAND_BYTES))) }; // tried twice: working it out here takes long
+    } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
 

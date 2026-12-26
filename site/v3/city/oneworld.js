@@ -9,6 +9,7 @@ import { create as createLights } from './lights.js';
 import { WATER_GLSL } from './water.js';
 import { ROOF_GLSL } from './roof.js';
 import { airHaze } from './weather.js';
+import { woodMap } from './streets.js';
 
 const CLEAREST = 52000;            // over so many metres the clearest air leaves 1/e of what is behind it (skydeck.js landHaze)
 
@@ -24,7 +25,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
   const { THREE, scene, camera } = host, lights = host.lights, ground = host.ground().at;
   const appLight = { sky: lights.hemi.color.clone(), gnd: lights.hemi.groundColor.clone(), hemi: lights.hemi.intensity, key: lights.moon.color.clone(), keyI: lights.moon.intensity, dir: lights.moon.position.clone().normalize(), amb: lights.amb.intensity };
   const sky = F.createSky({ THREE, scene, camera, renderer: host.renderer, starsUrl: new URL('stars.bin', base).href, quality, shared: host.sky() }); sky.setMix(0);
-  const city = F.createCity({ THREE, scene, world, quality, base, hosted: true, far: host.terrain, glsl: { water: WATER_GLSL, roof: ROOF_GLSL } }), lamps = createLights({ THREE, scene, graph: data.graph, measured });
+  const city = F.createCity({ THREE, scene, world, quality, base, hosted: true, far: host.terrain, onWoods: (S) => { const m = woodMap(S); if (host.streets) host.streets.setWoods(m); if (roads) roads.setWoods(m); }, glsl: { water: WATER_GLSL, roof: ROOF_GLSL } }), lamps = createLights({ THREE, scene, graph: data.graph, measured });
   const uMap = { value: 1 };
   let roads = null, P = null, gone = false, h = 1e4, air = 0, look = mapLook(1e4), chunkOn = false;
 
@@ -36,7 +37,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     P.look.uMapKey.value.copy(appLight.key).multiplyScalar(appLight.keyI); P.look.uMapKeyDir.value.copy(appLight.dir);
     P.uMap.value = P.uMapGround.value = 1;
     roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, far: host.streets, map: {
-      uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
+      uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uAbove: host.streets ? host.streets.uniforms.uAbove : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
       glsl: { head: `${P.glsl}\nuniform float uPlain;\n${host.ramp}`, mix: `
   vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet > .998 || uPlain > .5 ? vec3(.25, .28, .34) : ramp(vWet * 100.4)) * .93;\n` },
     } });

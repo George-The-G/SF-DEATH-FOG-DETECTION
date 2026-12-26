@@ -11,11 +11,11 @@
    Every tree has its own distance at which it goes, known beforehand. The squares keep theirs sorted by it, so what is needed is always the first so many: one number a square. */
 import { VIEW_EX } from './scale.js';
 
-/// lumps: up to here the finest model, plain: from here on the plain one, most: close trees at most, in the whole circle. flat: from here on the outline. hold: a tree w metres wide (see sizeOf) is drawn in full up to w * hold metres. under: how far the undergrowth goes. All in metres.
-const QUALITY = { low: { lumps: 55, plain: 240, most: 2400, flat: 450, hold: 190, under: 70 }, med: { lumps: 90, plain: 400, most: 5000, flat: 750, hold: 320, under: 110 }, high: { lumps: 130, plain: 550, most: 8000, flat: 1050, hold: 450, under: 150 } };
+/// lumps: up to here the finest model, plain: from here on the plain one, most: close trees at most, in the whole circle: more than stand anywhere within `plain` metres (a test counts them), or big plain crowns would hang over the streets beside a wood. flat: from here on the outline. hold: a tree w metres wide (see sizeOf) is drawn in full up to w * hold metres. under: how far the undergrowth goes. All in metres.
+export const QUALITY = { low: { lumps: 55, plain: 240, most: 2400, flat: 450, hold: 190, under: 70 }, med: { lumps: 90, plain: 400, most: 5000, flat: 750, hold: 320, under: 110 }, high: { lumps: 130, plain: 550, most: 8000, flat: 1050, hold: 450, under: 150 } };
 const CELL = 400, WIDE = 1600, SPLIT = 12; // m: a square, and the larger ones for the trees that are seen from far (sizeOf / sqrt(rank) over SPLIT)
 const APPEAR = 1.2;                        // s in which the finished vegetation comes up, once a visit
-const LUSH = 1.12;                         // crowns in a wood close up a little
+export const LUSH = 1.12, WIDEN = 1.15, RISE = .55; // in a wood: crowns close up a little; how the ones that stay grow in width and height with distance (see grown)
 
 export const KINDS = ['broad', 'airy', 'gum', 'cypress', 'conifer', 'column', 'palm', 'plum', 'bush'];
 const [BROAD, AIRY, GUM, CYPRESS, CONIFER, COLUMN, PALM, PLUM, BUSH] = KINDS.keys();
@@ -35,7 +35,7 @@ const LOOK = [
   { leaf: [0.190, 0.230, 0.095], bark: [.10, .09, .05], shape: [0, .3, 1, .8, .6] },
   { leaf: [0.070, 0.150, 0.066], bark: [.52, .30, .40], shape: [0, .3, 1, .8, .6] },
 ];
-const UNDER = ['fern', 'grass', 'shrub'], FERN = KINDS.length, GRASS = FERN + 1, SHRUB = FERN + 2, EACH = 12; // EACH: plants under one tree
+const UNDER = ['fern', 'grass', 'shrub'], FERN = KINDS.length, GRASS = FERN + 1, SHRUB = FERN + 2, EACH = 12, KERB = 4.5; // EACH: plants under one tree. KERB: they keep this far from a street, or they stand on the sidewalk (m)
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** 0..1 from two whole numbers. */
@@ -192,7 +192,7 @@ float thick() { return .07 + .011 * aTree.w; }
 /* at distance d: how much of the tree there is (0 to 1), and its crown radius and drawn height. In a wood the ones that stay cover for those that went */
 float grown(float d, out float R, out float H) {
   R = aMore.x / 25.; H = aTree.w * ${EXV}; float wood = step(15.5, aMore.y), full = uHold * sqrt(R * H), end = full / sqrt((aMore.w + 1.) / 256.), far = max(1., d / full); R *= 1. + ${(LUSH - 1).toFixed(2)} * wood;
-  if (wood > .5) { R *= pow(far, 1.15); H *= pow(far, .55); return (1. - smoothstep(.8 * end, end, d)) * uBorn; }
+  if (wood > .5) { R *= pow(far, ${WIDEN}); H *= pow(far, ${RISE}); return (1. - smoothstep(.8 * end, end, d)) * uBorn; }
   return (1. - smoothstep(.45 * end, end, d)) * uBorn;
 }
 vec2 turn(vec2 p) { float a = aMore.z / 256. * 6.2831853, c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
@@ -292,12 +292,12 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const firsts = (c, s) => { let a = 0, b = c.n; while (a < b) { const m = (a + b) >> 1; if (c.reach[m] > s) a = m + 1; else b = m; } return a; };
   let edge = 0, clock = 0; const last = { x: 1e9, y: 0, z: 0 }, view = new THREE.Frustum(), M4 = new THREE.Matrix4(), ball = new THREE.Sphere();
   /// What grows under one tree of a wood, worked out when somebody first comes near: { tree, more } like a square's.
-  const sf = {}, hit = {};
+  const sf = {}, hit = {}, paved = (x, z) => { for (let q = 0; q < 6; q++) { world.surface(x + KERB * Math.cos(q * 1.0472), z + KERB * Math.sin(q * 1.0472), 0, 0, sf); if (sf.onRoad) return true; } world.surface(x, z, 0, 0, sf); return sf.onRoad; };
   function under(c, j) {
     const key = c.under || (c.under = new Map()), old = key.get(j); if (old) return old; const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = [], M = [];
     for (let i = 0; i < EACH; i++) {
       const u = hash(a + i * 7919, b), v = hash(b, a + i * 104729), w = hash(a - i, b + i * 31), d = .8 + (r + 1.5) * Math.sqrt(u), x = x0 + d * Math.cos(v * 6.2832), z = z0 + d * Math.sin(v * 6.2832);
-      world.surface(x, z, 0, 0, sf); if (sf.onRoad || (world.collide && world.collide(x, z, .4, hit).hits)) continue;
+      if (paved(x, z) || (world.collide && world.collide(x, z, .4, hit).hits)) continue;
       const k = w < .45 ? FERN : w < .8 ? GRASS : SHRUB, big = .7 + .6 * hash(b + i, a); T.push(x, sf.y * VIEW_EX, z, (k === FERN ? .95 : k === GRASS ? .8 : 1.3) * big); M.push(Math.round((k === FERN ? 1.4 : k === GRASS ? .8 : 1.5) * big * 25), k, Math.floor(v * 256), 0);
     }
     const out = { tree: T, more: M }; key.set(j, out); return out;

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { createTrees, guessKind, KINDS, packStand, readStand, standing } from '../../site/v3/game/render/trees.js';
+import { createTrees, guessKind, KINDS, LUSH, packStand, QUALITY, RISE, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
 import { STAND, STAND_BYTES, STAND_FOR } from '../../site/v3/city/stand_files.js';
+import { woodMap } from '../../site/v3/city/streets.js';
 import * as own from '../../site/v3/city/laser_files.js';
 
 const THREE = process.env.THREE_PATH ? await import(pathToFileURL(process.env.THREE_PATH)) : null, skip = !THREE && 'THREE_PATH not set', EX = 1.5, HOLD = 190; // HOLD: of quality 'low'
@@ -60,4 +61,30 @@ test('a page that stays open for hours keeps its trees, and stops asking for pic
   let ms = 9.99e6; ctx.mock.method(performance, 'now', () => (ms += .01)); // the default clock, past 10,000 s
   const G = createTrees({ THREE, parent: new THREE.Group(), world: { trees: wood(800) }, quality: 'low' }), eye = { x: 1000, y: 20, z: 1000 }; for (let i = 0; i < 400; i++) { ms += 16; G.update(eye); }
   ms += 60000; assert.equal(G.update(eye), false); assert.ok(squares(G).reduce((n, c) => n + (c.visible ? c.geometry.instanceCount : 0), 0) > 100); G.dispose();
+});
+
+test('streets show through the trees in woods only', () => {
+  const S = run(standing(wood(3000))); S.x = S.x.map((x) => x / 4); S.z = S.z.map((z) => z / 4); const at = woodMap(S);
+  assert.deepEqual([...at(new Float32Array([250, 0, 250, 900, 0, 900]))], [255, 0]); S.wood.fill(0); assert.equal(woodMap(S)(new Float32Array([250, 0, 250]))[0], 0);
+});
+
+test('beside the thickest wood of the city, near trees never fall back to the plain body', () => {
+  const raw = gunzipSync(readFileSync(new URL(`../../site/v3/${STAND}`, import.meta.url))), S = readStand(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+  for (const { plain, most } of Object.values(QUALITY)) { // with too many trees around, the change to the plain body moves closer: up to 31 m on a phone, once
+    const C = plain + 12, M = new Map(), key = (a, b) => a * 100003 + b; for (let i = 0; i < S.n; i++) { const k = key(Math.floor(S.x[i] / C), Math.floor(S.z[i] / C)); let l = M.get(k); if (!l) M.set(k, l = []); l.push(i); }
+    for (let q = 0; q < S.n; q += 97) { const x = S.x[q], z = S.z[q], a = Math.floor(x / C), b = Math.floor(z / C); let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of M.get(key(a + i, b + j)) || []) if ((S.x[t] - x) ** 2 + (S.z[t] - z) ** 2 < C * C) n++; assert.ok(n <= most, `${n} trees within ${C} m of ${x}, ${z}`); }
+  }
+});
+
+test('a tree that grows to fill its wood stays a speck: never large near a street', () => {
+  const { hold } = QUALITY.low; // the shader's grown(), for the tree that stays longest and any other
+  for (const size of [1, 3, 8, 16, 24]) for (const rank of [0, 1, 20, 255]) for (let far = 1; far < 1 / Math.sqrt((rank + 1) / 256); far *= 1.1) {
+    const d = far * hold * size, w = 2 * size * LUSH * far ** WIDEN, h = size * far ** RISE; assert.ok(w / d < .02 && h / d < .02, `${w.toFixed(0)} m wide at ${d.toFixed(0)} m`); // 0.02: about 1 degree
+  }
+  assert.ok(hold * 1 >= 190, 'and nearer than this nothing grows at all');
+});
+
+test('plain trees have a trunk at every distance', { skip }, () => {
+  const clock = { t: 5 }, G = createTrees({ THREE, parent: new THREE.Group(), world: { trees: wood(3000) }, quality: 'low', now: () => clock.t }), eye = { x: 0, y: 20, z: 0 }; settle(G, eye, clock);
+  const rings = (g) => new Set(Array.from(g.attributes.position.array).filter((_, i) => i % 3 === 1)), models = new Set(); for (const c of squares(G)) if (c.visible) { models.add(c.material.name); assert.ok(rings(c.geometry).has(-1) && rings(c.geometry).has(-2)); } assert.equal(models.size, 2); G.dispose();
 });
