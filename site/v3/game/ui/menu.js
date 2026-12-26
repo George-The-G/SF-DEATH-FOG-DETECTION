@@ -78,7 +78,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   /* nickname = { get(), set(v) -> as kept, max }: what other players online see over your head */
   const nameField = (label = true) => (nickname ? `<label class="df-nick">${label ? '<span>Your name</span>' : ''}<input type="text" data-name aria-label="Your name" maxlength="${nickname.max}" value="${esc(nickname.get())}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>` : '');
-  const keepName = () => { const f = el.querySelector('[data-name]'); if (!f) return; const kept = nickname.set(f.value); f.setAttribute('value', kept); f.value = kept; }; // the attribute too: openSub puts screens back from their HTML
+  const keepName = () => { const f = el.querySelector('[data-name]'); if (!f || el.hidden) return; /* hidden: what an earlier screen left, saved when it was closed */ const kept = nickname.set(f.value); f.setAttribute('value', kept); f.value = kept; }; // the attribute too: openSub puts screens back from their HTML
   const bestOf = (route) => { try { return JSON.parse(storage.getItem(`deathfog.best.${modeId}.${route}`)); } catch { return null; } };
   const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
   /* a hill card also says what you have done there */

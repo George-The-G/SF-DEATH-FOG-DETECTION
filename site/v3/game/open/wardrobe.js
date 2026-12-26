@@ -57,7 +57,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     const now = m & ~prev; prev = m; if (now & 1) move(1); if (now & 2) move(-1); if (now & 4) side(1); if (now & 8) side(-1); if (now & 16 && doc.activeElement?.type !== 'range') doc.activeElement?.click?.(); if (now & 32) close(true);
   }
 
-  function close(told) { if (!on) return; keepName(); on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
+  function close(told) { if (!on) return; keepName(); rows.innerHTML = ''; on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
   return {
     get on() { return on; }, get studio() { return studio; }, el,
     open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; prev = 63; tag.textContent = summary(); studio = make({ THREE, renderer, me, F }); el.hidden = false; turnTo(id, true); },

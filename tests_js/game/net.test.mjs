@@ -111,6 +111,7 @@ test('others see what you set up: on joining, later on, after a change and after
   bo.choose('helmet', 'cap'); bo.choose('shoes', 'pink'); b.online.net.dress(bo.look); await L.run(1); assert.equal(sent, 1); assert.deepEqual(seen(a), { helmet: 'cap', shoes: 'pink' });
   for (let i = 0; i < 20; i++) b.online.net.dress({ hat: i % 2 ? 'red' : 'pink', arms: i / 20 }); await L.run(4); assert.deepEqual(seen(a), { hat: 'red', arms: 0.95 }, 'the last one arrives in the end');
   L.cut(); b.online.net.dress({ skin: 's5' }); await L.run(3); assert.deepEqual(seen(a), { skin: 's5' }, 'a new connection brings the latest');
+  let old = null; const conn = { waiting: () => 0, close() {}, send() {} }; old = L.room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, name: 'Old' })); assert.equal(old.look, null, 'a page that says nothing of clothes keeps the colours of its number');
 });
 test('a look is rebuilt from what the table knows, whatever is sent', () => {
   for (const o of [undefined, null, 'x', 7, [], { helmet: '<img>', top: ['tee'], arms: 'x', skin: { a: 1 }, jacket: '__proto__', extra: 'y', strength: 1, trucks: 1, stance: 'regular' }]) assert.deepEqual(cleanLook(o), {});
