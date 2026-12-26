@@ -10,7 +10,7 @@ import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY, RULES } from '../core/const.j
 
 export const NPC = { FREE: 0, OUT: 1, SKATE: 2, ARRIVE: 3, WAIT: 4, BOARD: 5, RIDE: 6, HOME: 7 }; // OUT = just out of the door, HOME = the stop is full, so in at one
 export const WHO = 1e6;            // traffic.occupy id and view id of slot 0
-const PER_LINE = 8, QUEUE = 6, SLOTS = 48; // skating per run at the busiest hour, most waiting at one stop, and pool slots per run (riders hold one too)
+const PER_LINE = 8, QUEUE = 8, SHORT = 6, SLOTS = 48; // skating per run at the busiest hour, most allowed at its stop (SHORT: waiting at one place, with crowds), and pool slots per run (riders hold one too)
 export const SAME_KERB = 30;                 // several runs' buses call at one place: low stops this near (m) share one queue
 /* where the people waiting stand, [m back along the street from the stop, m farther from the road]: three loose pairs, not a line */
 const HUDDLE = [[0, 0], [0.9, 0.35], [2.2, -0.05], [3, 0.5], [4.4, 0.1], [5.1, 0.65]];
@@ -70,7 +70,7 @@ function sample(P, d, lat, out) {
 
 // @sec: createNpc
 /** createNpc({ graph, session, world, traffic, routes }): routes = loadWorld().routes; without it they follow the bus's way down. */
-export function createNpc({ graph, session, world, traffic, routes = null }) {
+export function createNpc({ graph, session, world, traffic, routes = null, crowds = false }) { // crowds: one short queue per place, stood as a huddle (beta, not online)
   const lines = (traffic && traffic.lines) || [], seed = session.seed;
   const runs = lines.map((line) => {
     const path = makePath(graph, world, pieces(graph, line, routes && routes.find((r) => r.id === line.id))), low = line.stops.findIndex((s) => s.end === 'low'), top = line.stops.findIndex((s) => s.end === 'top'), stop = line.stops[low];
@@ -78,6 +78,7 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
     return { path, low, top, stop, at };
   });
   runs.forEach((run, l) => { run.kerb = runs.findIndex((o) => (o.stop.x - run.stop.x) * (o.stop.x - run.stop.x) + (o.stop.z - run.stop.z) * (o.stop.z - run.stop.z) < SAME_KERB * SAME_KERB); if (run.kerb < 0) run.kerb = l; });
+  const kerbOf = (l) => (crowds ? runs[l].kerb : l); // whose queue a run's riders stand in
   const n = runs.length * SLOTS;
   const C = {}; for (const k of F) C[k] = new Float64Array(n); for (const k of I) C[k] = new Int32Array(n);
   const { d, v, lat, want, x, y, z, h, slide, x0, y0, z0, h0, slide0, top, st, line, timer, drift, side, held, junc, node, burst, lvl, next, slow, place, trips } = C;
@@ -157,15 +158,15 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
     if (j && d[i] + v[i] * 1.2 + 3 >= j.in) { if (held[i] !== j.node) { leave(i); traffic.occupy(WHO + i, j.node); held[i] = j.node; } } else leave(i);
 
     pose(i, path);
-    if (d[i] >= run.at - ARRIVE_M) { const k = spotFor(i); st[i] = k < QUEUE ? NPC.ARRIVE : NPC.HOME; leave(i); node[i] = -1; place[i] = k; drift[i] = 0; }
+    if (d[i] >= run.at - ARRIVE_M) { const k = spotFor(i); st[i] = crowds && k >= SHORT ? NPC.HOME : NPC.ARRIVE; leave(i); node[i] = -1; place[i] = k; if (crowds) drift[i] = 0; }
   }
   function pose(i, path) { sample(path, d[i], lat[i], P); x[i] = P.x; y[i] = P.y; z[i] = P.z; h[i] = P.h; }
 
   // @sec: at the stop
   /** First free place in the queue along the sidewalk, which every run stopping there shares. */
   function spotFor(i) {
-    const kerb = runs[line[i]].kerb;
-    for (let k = 0; ; k++) { let taken = false; for (let j = 0; j < n; j++) if (j !== i && (st[j] === NPC.ARRIVE || st[j] === NPC.WAIT) && place[j] === k && runs[line[j]].kerb === kerb) { taken = true; break; } if (!taken) return k; }
+    const kerb = kerbOf(line[i]);
+    for (let k = 0; ; k++) { let taken = false; for (let j = 0; j < n; j++) if (j !== i && (st[j] === NPC.ARRIVE || st[j] === NPC.WAIT) && place[j] === k && kerbOf(line[j]) === kerb) { taken = true; break; } if (!taken) return k; }
   }
   /** Where place k of the huddle at this kerb is. */
   const at = {};
@@ -187,11 +188,11 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
     const k = go / m; x[i] += dx * k; y[i] += (ty - y[i]) * k; z[i] += dz * k; h[i] = atan2(dz, dx); return false;
   }
   function arrive(i) {
-    const q = runs[runs[line[i]].kerb], s = q.stop, p = spot(place[i], q), tx = p.x, tz = p.z; // one huddle of people, whichever run they came down
+    const q = runs[kerbOf(line[i])], s = q.stop, p = crowds ? spot(place[i], q) : null, back = place[i] * 0.9, tx = p ? p.x : s.x - q.dirX * back, tz = p ? p.z : s.z - q.dirZ * back; // with crowds: one huddle of people, whichever run they came down
     const m = Math.sqrt((tx - x[i]) * (tx - x[i]) + (tz - z[i]) * (tz - z[i]));
     v[i] = Math.max(2, Math.min(v[i], 2 + m * 0.6));
     slide[i] += clamp((v[i] > 4 ? side[i] * 1.2 : 0) - slide[i], -0.35, 0.35); drift[i] = v[i] > 4 ? 1 : 0; lvl[i] = 0; // a last slide to stop
-    if (toward(i, tx, s.y, tz, v[i])) { st[i] = NPC.WAIT; v[i] = 0; slide[i] = 0; drift[i] = 0; timer[i] = 0; h[i] = heading(i); }
+    if (toward(i, tx, s.y, tz, v[i])) { st[i] = NPC.WAIT; v[i] = 0; slide[i] = 0; drift[i] = 0; timer[i] = 0; h[i] = crowds ? heading(i) : wrap(s.h + 1.57); }
   }
   /** No room at the stop: off the board, over to the sidewalk and indoors, the way they came out. */
   function home(i) {
@@ -228,7 +229,7 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
   function topUp(l) {
     if (gap[l] > 0) { gap[l]--; return; }
     gap[l] = SPAWN_GAP;
-    if (count(l, NPC.OUT, NPC.SKATE) >= target(l)) return; // a full stop does not thin the run out: who finds it full goes home
+    if (count(l, NPC.OUT, NPC.SKATE) >= target(l) || (!crowds && count(l, NPC.ARRIVE, NPC.WAIT) >= QUEUE)) return; // with crowds a full stop does not thin the run out: who finds it full goes home
     for (let i = l * SLOTS; i < (l + 1) * SLOTS; i++) if (st[i] === NPC.FREE) {
       const r = rng(seed, STREAM.NPC, 0x20000000 + i * 4096 + (trips[i] & 4095)), end = runs[l].at - ARRIVE_M;
       spawn(i, r.f() * end * 0.7, false); gap[l] = SPAWN_GAP + r.int(SPAWN_GAP); return;
@@ -268,16 +269,18 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
       out.lean = drift[i] ? clamp(-slide[i] * 0.3, -0.3, 0.3) : 0; out.pitch = 0; out.chargeLvl = lvl[i]; out.burst = burst[i]; out.gesture = 0; out.trick = 0; out.grab = 0; out.bal = 0; out.wobble = 0;
       if (s === NPC.BOARD) out.speed = Math.sqrt(out.vx * out.vx + out.vz * out.vz); // drawing only, like move: 'wait' standing on foot, 'walk' (docs/game/ANIMATION.md)
       out.move = s === NPC.WAIT || (s === NPC.OUT && timer[i] > 8) ? 'wait' : s === NPC.BOARD || ((s === NPC.ARRIVE || s === NPC.HOME) && v[i] < 3.2) ? 'walk' : undefined;
-      out.act = s === NPC.WAIT && paired(i) ? 1 : 0; // drawing only: 1 talking
+      out.act = crowds && s === NPC.WAIT && paired(i) ? 1 : 0; // drawing only: 1 talking
       out.riding = s === NPC.BOARD || s === NPC.RIDE; out.node = node[i]; out.edge = rolling ? sample(runs[line[i]].path, d[i], lat[i], Q).edge : -1; out.onRoad = rolling; out.npc = s;
       return out;
     },
     /// Skaters on foot within r metres, lowest first: indices for view().
     near(cx, cz, r, out) { out.length = 0; const r2 = r * r; for (let i = 0; i < n; i++) { if (!visible(i)) continue; const dx = x[i] - cx, dz = z[i] - cz; if (dx * dx + dz * dz <= r2) out.push(i); } return out; },
-    save() { const o = [steps, n, ...gap]; for (const k of F) for (let i = 0; i < n; i++) o.push(C[k][i]); for (const k of I) for (let i = 0; i < n; i++) o.push(C[k][i]); return Float64Array.from(o); },
+    save() { const o = [steps, n, ...gap]; for (const k of F) for (let i = 0; i < n; i++) o.push(C[k][i]); for (const k of I) for (let i = 0; i < n; i++) o.push(C[k][i]); if (crowds) o.push(1); // the mark of a city with crowds; without them a save is as it always was
+      return Float64Array.from(o); },
     load(o) {
       let a = 0; steps = o[a++]; if (o[a++] !== n) throw new Error('npc snapshot is for another map');
       for (let l = 0; l < gap.length; l++) gap[l] = o[a++]; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++];
+      crowds = o.length > a; // carry on as the city that was saved
     },
     hash() { let a = hashInt(hashInt(HASH0, steps), n); a = hashArray(a, gap); for (const k of F) a = hashArray(a, C[k]); for (const k of I) a = hashArray(a, C[k]); return a; },
     /// For tests and the pack mode.

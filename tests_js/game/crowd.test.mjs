@@ -88,7 +88,7 @@ test('at the bottom they walk to the stop, wait, and get on through the front do
     traffic.step([]); crowd.step(at); const now = new Set();
     for (let i = 0; i < crowd.n; i++) {
       crowd.view(i, 1, v); if (v.hidden) continue; now.add(v.id); const st = crowd.debug.C.st[i], on = st === ON.BOARD && v.rise > 0;
-      if (st === ON.WAIT) { waited++; assert.equal(v.move, 'wait'); assert.ok(v.act === 0 || v.act === 1, 'standing or talking'); assert.ok(crowd.debug.stops.some((q) => far(q, v) < 6), 'at the stop'); }
+      if (st === ON.WAIT) { waited++; assert.equal(v.move, 'wait'); assert.equal(v.act, 0); assert.ok(crowd.debug.stops.some((q) => far(q, v) < 6), 'at the stop'); }
       if (st === ON.WALK && v.speed > 1.7) fast++;
       was.set(v.id, { on, x: v.x, z: v.z });
     }
@@ -144,15 +144,19 @@ test('seen from above, a car never wears what a skater wore', () => {
   for (const out of [1, 3, 2]) { cars.out = out; above.update({ x: 0, z: 0 }, 300, 0.1); } assert.equal(drawn.length, 6); for (const p of drawn) assert.ok(!('color' in p) && !('hat' in p));
 });
 
-test('a parade is rare, long, and never sets off in front of the player', () => {
-  const { traffic, crowd } = streets(3), { C } = crowd.debug, stops = crowd.debug.stops, had = new Set(); let most = 0, sizes = new Map();
+test('with crowds, a parade is rare, long, never sets off in front of the player, and plays back from a save', () => {
+  const make = () => { const session = makeSession({ seed: 3, density: 2, todStartMin: 990 }), traffic = createTraffic({ graph: g, world, routes: sf.routes, session }); return { traffic, crowd: createCrowd({ graph: g, session, world, traffic, size: 24, crowds: true }) }; };
+  const a = make(), { C } = a.crowd.debug, stops = a.crowd.debug.stops, had = new Set(), sizes = new Set(); let most = 0, at, saved = null;
   for (let t = 0; t < 36000; t++) {
-    const q = stops[1 + (Math.floor(t / 6000) % 3)], at = { x: q.x, z: q.z, vx: 0, vz: 0, h: 0 }; traffic.step([]); crowd.step(at); let now = 0;
-    for (let i = 0; i < crowd.n; i++) {
-      if (!C.st[i] || !(C.group[i] & 0x40000000)) continue; now++; if (had.has(C.id[i])) continue; had.add(C.id[i]); sizes.set(C.group[i], (sizes.get(C.group[i]) || 0) + 1);
-      const d = Math.hypot(C.x[i] - at.x, C.z[i] - at.z), on = (C.x[i] - at.x) / d; assert.ok(d >= (on > 0.4 ? 130 : on > -0.6 ? 65 : 40), `one appeared ${d.toFixed(0)} m away`);
+    const q = stops[1 + (Math.floor(t / 6000) % 3)]; at = { x: q.x, z: q.z, vx: 0, vz: 0, h: 0 }; a.traffic.step([]); a.crowd.step(at); let now = 0;
+    for (let i = 0; i < a.crowd.n; i++) {
+      const c = a.crowd.debug.C; if (!c.st[i] || !(c.group[i] & 0x40000000)) continue; now++; if (had.has(c.id[i])) continue; had.add(c.id[i]); sizes.add(c.group[i]);
+      const d = Math.hypot(c.x[i] - at.x, c.z[i] - at.z), on = (c.x[i] - at.x) / d; assert.ok(d >= (on > 0.4 ? 130 : on > -0.6 ? 65 : 40), `one appeared ${d.toFixed(0)} m away`);
     }
     most = Math.max(most, now);
+    if (now > 10 && !saved) saved = { traffic: a.traffic.save(), crowd: a.crowd.save(), at };
   }
   assert.ok(most > 15 && most <= PARADE.most, `${most} at once`); assert.ok(sizes.size <= 6, `${sizes.size} parades in an hour`);
+  const b = make(), c = make(); for (const p of [b, c]) { p.traffic.load(saved.traffic); p.crowd.load(saved.crowd); for (let t = 0; t < 600; t++) { p.traffic.step([]); p.crowd.step(saved.at); } }
+  assert.deepEqual(b.crowd.save(), c.crowd.save()); assert.ok(b.crowd.n === 24 + PARADE.most);
 });

@@ -264,7 +264,7 @@ A hit between a player and a car is resolved on that player's device only and ch
 
 One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
 
-- Runs whose `low` stops are within 30 m (`SAME_KERB`) share one queue of at most 6. Whoever arrives to a full one goes indoors beside the stop (`NPC.HOME`), so a long wait for a bus does not pile people up.
+- With `crowds` (beta, `&feat=-crowds` for without; never online): runs whose `low` stops are within 30 m (`SAME_KERB`) share one queue of at most 6. Whoever arrives to a full one goes indoors beside the stop (`NPC.HOME`), so a long wait for a bus does not pile people up.
 
 - `n` is the pool size and does not change. `view(i, alpha, out)` fills the fields of a `body.s` that drawing needs, plus `id` (1e6 + i), `npc` (the `NPC` phase), `riding` (boarding or aboard a bus) and `hidden` (nobody to draw: free or aboard; `x` and `z` are then 1e9).
 - `near(x, z, r, out)` gives indices for `view`, lowest first, hidden ones left out.
@@ -273,7 +273,7 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 ### Skaters on every other street (`npc/crowd.js`)
 
 - `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
-- Groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
+- With `crowds`, groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
 - **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
 - `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
 - `view(i, alpha, out)` is a `body.s` as in `npc.view`, with looks and `move`, `act`, `rise` (docs/game/ANIMATION.md, "On foot"). `near(x, z, r, out)` works as in `npc`.
