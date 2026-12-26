@@ -101,7 +101,7 @@ test('a name can be changed while online, and the relay has the last word on it'
   const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(2); const bo = () => a.game.parts.net.peers(a.game.tick, [])[0].name;
   b.online.net.rename('<i>Bobby</i>\u202e' + '!'.repeat(60)); await L.run(1); assert.equal(bo(), 'iBobby/i' + '!'.repeat(24)); assert.equal(b.online.net.names.size, 1, 'we are not counted among the others');
   b.online.net.rename(''); await L.run(1); assert.equal(bo(), `Skater ${b.online.net.player}`);
-  const got = [], off = L.room.stats.bytes; for (let i = 0; i < 20; i++) b.online.net.rename(`n${i}`); await L.run(1); got.push(bo()); assert.ok(/^n[0-4]$/.test(got[0]), `a flood is cut short, not passed on: ${got[0]}`); assert.ok(L.room.stats.bytes > off);
+  const got = [], off = L.room.stats.bytes; for (let i = 0; i < 20; i++) b.online.net.rename(`n${i}`); await L.run(1); got.push(bo()); assert.ok(/^n[0-4]$/.test(got[0]), `a flood is cut short, not passed on: ${got[0]}`); await L.run(2.5); assert.equal(bo(), 'n19', 'and the last one follows when allowed'); assert.ok(L.room.stats.bytes > off);
   L.cut(); await L.run(3); assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].name, 'n19', 'a new connection brings the latest');
 });
 

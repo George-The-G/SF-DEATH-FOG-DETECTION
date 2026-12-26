@@ -81,7 +81,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), checking: false, run: null, odd: 0 };
+    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -93,10 +93,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       if (m.type === NET.VACATE) p.at.delete(who); else if (!near(p, who, payload.node)) { stats.dropped++; return; } else if (m.type === NET.OCCUPY || m.type === NET.BLOCK_ON) p.at.set(who, payload.node);
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
     },
-    name(p, m) {
-      const name = cleanName(m.name, `Skater ${p.id}`); if (name === p.name || !p.mayName()) return;
-      log(`${p.name} is now ${name}`); p.name = name; all({ t: 'name', id: p.id, name });
-    },
+    name(p, m) { p.wants = cleanName(m.name, `Skater ${p.id}`); renamed(p); },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
       advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }
@@ -108,6 +105,11 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       let s = null; for (const o of S.snaps) if (o.tick <= m.tick) s = o; if (s) p.run = { from: m.tick, start: { tick: s.tick, due: [], traffic: s.traffic, npc: s.npc }, mode: String(m.mode), route: String(m.route) };
     },
   };
+  /// Pass on the latest name asked for. One that is too soon waits for the next round that allows it.
+  function renamed(p) {
+    if (p.wants === p.name) p.wants = null; if (p.wants === null || !p.mayName()) return;
+    log(`${p.name} is now ${p.wants}`); p.name = p.wants; p.wants = null; all({ t: 'name', id: p.id, name: p.name });
+  }
   /// A run came in: decide whether it can be checked, then let the checker replay it.
   function finished(p, b) {
     if (p.checking || !p.mayRun()) { stats.dropped++; return null; } // one at a time each, and no log line, so nobody can fill the checker or the disk
@@ -151,7 +153,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     if (!S) return; const a = now();
     if (!players.size) { if (a - S.emptyAt > L.emptyMs) { S = null; log('empty, session closed'); } else advance(); return; }
     advance(); const t = tickNow();
-    for (const p of [...players.values()]) { if (p.at.size && t - p.poseAt > L.away) clear(p); if (a - p.heardAt > L.silent) { p.conn.close(); drop(p); } }
+    for (const p of [...players.values()]) { if (p.at.size && t - p.poseAt > L.away) clear(p); if (a - p.heardAt > L.silent) { p.conn.close(); drop(p); } else if (p.wants !== null) renamed(p); }
     if (S) poses(); const ms = now() - a; if (ms > stats.slowest) stats.slowest = ms;
   }
   return {

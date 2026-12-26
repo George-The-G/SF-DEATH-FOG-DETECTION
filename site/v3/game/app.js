@@ -298,7 +298,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; swap();
     const live = phase === 'play' || phase === 'finish', rate = using ? using.pump(live) : 1; if (shared.session && shared.session !== using) shared.session.pump(false); // rate: a touch faster or slower to stay with the others
     if (phase === 'clip') { tags.begin(); tags.end(); cinema.frame(dt); return; }
-    if (wardrobe && wardrobe.on) { focus.x ||= orbit.x; focus.z ||= orbit.z; wardrobe.frame(dt); return; } // over the picture that stands still behind it
+    if (wardrobe && wardrobe.on) { tags.begin(); tags.end(); focus.x ||= orbit.x; focus.z ||= orbit.z; wardrobe.frame(dt); return; } // over the picture that stands still behind it
     if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
     draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }

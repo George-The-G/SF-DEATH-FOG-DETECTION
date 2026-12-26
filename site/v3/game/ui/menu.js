@@ -90,13 +90,13 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
-  const focusables = () => [...el.querySelectorAll('button, summary, a[href]')];
+  const focusables = () => [...el.querySelectorAll('button, summary, a[href], [data-name]')];
   const open = (name, html, focus) => {
-    screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
+    keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
     if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); }
   };
-  const hide = () => { el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
+  const hide = () => { keepName(); el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
 
   const title = (focus) => {
     const list = routesFor(); if (list.length && !list.some((r) => r.id === routeId)) routeId = list[0].id;
@@ -126,6 +126,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const openSub = (name, from, html) => {
     const before = el.innerHTML, was = screen;
     leaveSub = () => {
+      keepName();
       screen = was; el.dataset.screen = was; el.innerHTML = before;
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
     };
@@ -223,7 +224,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const step = (d) => { const f = focusables(); if (f.length) f[(f.indexOf(doc.activeElement) + d + f.length) % f.length].focus(); };
   const key = (e) => {
     if (el.hidden || e.defaultPrevented) return;
-    if (e.target?.dataset?.name !== undefined) { if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
+    if (e.target?.dataset?.name !== undefined) { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
     else if ((screen === 'settings' || screen === 'how') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
