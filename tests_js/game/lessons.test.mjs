@@ -64,11 +64,13 @@ test('every path drawn for the new skater does its trick with him', () => {
   assert.deepEqual(bad, []);
 });
 
-test('the names of the grabs stay off the score, the thumb and the edges, wherever the other thumb rests', async () => {
-  const { spot } = await import('../../site/v3/game/ui/grabs.js');
-  for (const [W, H, free] of [[390, 664, 252], [390, 844, 252], [844, 390, 156], [667, 375, 156]]) for (let x = 20; x <= W - 20; x += 5) for (let y = 90; y <= H * 0.7; y += 5) {
-    const [l, t] = spot(x, y, W, H), say = `${W}x${H} at ${x},${y}: ${l},${t}`; assert.ok(l >= 2 && l + 200 <= W - 2 && t >= free && t + 78 <= H, say); assert.ok(l >= x + 34 || l + 200 <= x - 34 || t >= y + 34 || t + 78 <= y - 34, say);
+test('the names of the grabs are one cross, always over the thumb; what they cover up there is told to make room', async () => {
+  const { spot, lit, NAMES } = await import('../../site/v3/game/ui/grabs.js'), WIDE = 186; assert.deepEqual(NAMES, { mid: 'Melon', up: 'Nose', down: 'Tail', right: 'Stale', left: 'Indy' });
+  for (const [W, H, free] of [[390, 664, 276], [390, 844, 276], [844, 390, 156], [667, 375, 156]]) for (let x = 20; x <= W - 20; x += 5) for (let y = Math.ceil(H * 0.28); y <= H * 0.95; y += 5) {
+    const { l, t, under } = spot(x, y, W, H), say = `${W}x${H} at ${x},${y}: ${l},${t} ${under}`; assert.ok(l >= 2 && l + WIDE <= W - 2 && t >= 4, say); assert.ok(t + 78 <= y - 24, `clear of the thumb, ${say}`);
+    assert.equal(!under, t >= free, say); if (under) assert.ok(under.startsWith('left') ? l + WIDE <= W / 2 : l >= W / 2, `one half stays free, ${say}`); assert.equal(under.includes('top'), t < 112, say);
   }
+  assert.deepEqual([0, 1, 2, 3, 4].map((w) => lit(w, 0, false)), ['mid', 'up', 'down', 'mid', 'left']); assert.equal(lit(3, 0, true), 'right'); assert.equal(lit(3, 0, null), 'right'); assert.equal(lit(0, 14, false), 'right', 'what he does is lit');
 });
 
 test("the single grabs can be picked, and are never asked for", () => {

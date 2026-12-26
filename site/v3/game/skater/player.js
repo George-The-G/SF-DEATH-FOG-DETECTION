@@ -40,7 +40,7 @@ export function createBody(world, kind = 'skater') {
   /* what the points and events need to remember, all of it saved. The drift fields are the ones sim/drift.js works on */
   const d = { ...driftState(), turned: 0, peak: 0, thrown: 0, style: 0, sit: 0, sitV: 0, wasted: 0, press: 0, low: 0, spinDir: 0, sh: 0, letGo: false, hung: false, late: false, spun: false, more: false, speed: 0, fakie: false, stance: 1, node: -1, h: 0,
     on: false, manT: 0, missT: 0, gesture: 0, foot: 0, toldState: STATE.STOPPED, toldBoost: false, vx: 0, vz: 0 }, KEYS = Object.keys(d);
-  const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, safeT: 0, btn: 0,
+  const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, strength: 1, safeT: 0, btn: 0, // strength: how hard and fast he can throw himself and the board, 1 the most measured in people, 0.5 to 2 (opt.body in slide.js)
     // the old skater's, which the new one has no use for
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false, body: createPose(), figure: new Float32Array(MORE) };
   let emit = () => {}; const see = createAhead();
@@ -86,7 +86,7 @@ export function createBody(world, kind = 'skater') {
   function place(x, z, h, speed = 0) { const o = r.opt; o.stance = s.stance; r.place(x, z, wrap(h), speed); if (speed <= 0.3) { r.m.foot = FOOT.REST; r.m.ft = 1; r.m.off = 1; } d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(); }
 
   function step(input, env, emitFn = () => {}) {
-    emit = emitFn; const was = r.m.move, stood = r.m.foot === FOOT.REST; r.opt.stance = s.stance; r.opt.slick = s.slick; r.m.safe = s.safeT;
+    emit = emitFn; const was = r.m.move, stood = r.m.foot === FOOT.REST; r.opt.stance = s.stance; r.opt.slick = s.slick; r.opt.body = s.strength; r.m.safe = s.safeT;
     if (s.vx !== d.vx || s.vz !== d.vz) { r.s.vx = s.vx; r.s.vz = s.vz; } // a slipstream pulled at him
     if (env && env.wetMinute != null) world.minute = env.wetMinute; if (input.btn & ~r.m.btn & BTN.HORN && !(input.btn & BTN.HOLD)) emit(EV.HORN, -1, 0); // with HOLD it is AFOOT (rider.js)
     if (s.burst > 0) { s.burst--; if (was === MOVE.RIDE && !r.s.on) { const a = burstPush(r.s.speed) * DT, c = cos(r.s.h), n = sin(r.s.h); r.s.vx += c * a; r.s.vz += n * a; } }
@@ -103,9 +103,9 @@ export function createBody(world, kind = 'skater') {
   function block(gesture) { if (gesture && r.m.foot === FOOT.REST) { d.gesture = gesture; s.state = STATE.BLOCKING; s.gesture = gesture; return true; } if (!gesture) { d.gesture = 0; if (s.state === STATE.BLOCKING) { s.state = STATE.STOPPED; s.gesture = 0; } } return false; }
 
   // @sec: saving: the ride, what is remembered here, and what others may have set
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT'], bools = KEYS.map((k) => typeof d[k] === 'boolean'), sizes = r.save().map((a) => a.length), LEN = sizes[0] + sizes[1] + KEYS.length + OWN.length;
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength'], bools = KEYS.map((k) => typeof d[k] === 'boolean'), sizes = r.save().map((a) => a.length), LEN = sizes[0] + sizes[1] + KEYS.length + OWN.length;
   function save(out = new Float64Array(LEN)) { const [a, b] = r.save(); out.set(a, 0); out.set(b, sizes[0]); let k = sizes[0] + sizes[1]; for (const f of KEYS) out[k++] = +d[f]; for (const f of OWN) out[k++] = s[f]; return out; }
-  function load(a) { if (a.length !== LEN) throw new Error('body.load: expected ' + LEN + ' numbers, got ' + a.length); r.load([a.slice(0, sizes[0]), a.slice(sizes[0], sizes[0] + sizes[1])]); let k = sizes[0] + sizes[1]; KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; }); s.stance = a[k]; r.opt.stance = s.stance; r.opt.slick = a[k + 1]; course.tell(r.s.y, r.m.lift); show(); for (const f of OWN) s[f] = a[k++]; }
+  function load(a) { if (a.length !== LEN) throw new Error('body.load: expected ' + LEN + ' numbers, got ' + a.length); r.load([a.slice(0, sizes[0]), a.slice(sizes[0], sizes[0] + sizes[1])]); let k = sizes[0] + sizes[1]; KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; }); s.stance = a[k]; r.opt.stance = s.stance; r.opt.slick = a[k + 1]; course.tell(r.s.y, r.m.lift); r.opt.body = a[k + OWN.indexOf('strength')]; show(); for (const f of OWN) s[f] = a[k++]; }
   function hash() { let h = HASH0; for (const v of save()) h = hashNum(h, v); return h; }
   return { kind, s, place, step, block, addBoost() {}, save, load, hash, rider: r };
 }

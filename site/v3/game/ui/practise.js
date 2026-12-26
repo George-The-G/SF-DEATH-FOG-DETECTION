@@ -6,7 +6,7 @@ import { pathOf, otherAt } from './lessons.js';
 /** A lesson as strokes in px, as coach.js wants them. deck: place() of thumb_ui.js. */
 export function wantOf(q, deck, stance = 1) {
   const { pts, end } = pathOf(q, { ...deck, held: null }, stance), out = [{ from: 0, up: end + (q.hold || 0), pts, id: 0 }], o = q.other;
-  if (o) { const [x, y] = otherAt(q, deck, stance), m = q.flips && stance < 0 ? -1 : 1, [dx, dy] = o.move || [0, 0], at = pts[4] ? pts[4][2] - o.from - 700 : 0, still = [x, y, 0]; out.push({ from: o.from, up: o.to, pts: dx || dy ? [still, [x, y, Math.max(at, 0)], [x + m * dx, y - dy, Math.max(at, 0) + 180]] : [still, [x, y, 1]], id: 1 }); }
+  if (o) { const [x, y] = otherAt(q, deck, stance), [dx, dy] = o.move || [0, 0], at = pts[4] ? pts[4][2] - o.from - 700 : 0, still = [x, y, 0]; out.push({ from: o.from, up: o.to, pts: dx || dy ? [still, [x, y, Math.max(at, 0)], [x + dx, y - dy, Math.max(at, 0) + 180]] : [still, [x, y, 1]], id: 1 }); }
   return out;
 }
 
