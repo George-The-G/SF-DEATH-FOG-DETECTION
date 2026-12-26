@@ -308,6 +308,14 @@ test('friends with the same link are one crew, whoever comes and goes', async ()
   b.online.net.joinParty(null); await L.run(0.5); assert.deepEqual([mates(a), mates(b)], [['Cy'], []]); assert.equal(b.online.net.party.code, null);
   a.online.leave(); L.devices.splice(L.devices.indexOf(a), 1); await L.run(1); assert.deepEqual(mates(c), []);
 });
+test('leaving, changing crews and a quick reconnection tell nobody that a friend left who did not', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'), left = []; for (const d of [a, b, c]) d.partied = (what, m) => { for (const id of m.left || []) left.push([d.name, d.online.net.names.get(id)]); };
+  await L.run(1); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); c.online.net.joinParty(OTHER); await L.run(0.5); c.online.net.askParty(b.online.net.player); await L.run(0.5); b.online.net.acceptParty(c.online.net.player); await L.run(0.5); assert.deepEqual(left, [['Ann', 'Bo']]); assert.deepEqual(mates(b), ['Cy']);
+  left.length = 0; b.online.net.joinParty(null); assert.deepEqual(mates(b), []); await L.run(0.5); assert.deepEqual(left, [['Cy', 'Bo']]);
+  /* Ann's phone calls again before the relay has noticed that the old line is dead */
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = (token) => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }, p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, token })); return { p, got, token: JSON.parse(got[0]).token, say: (o) => room.message(conn, p, JSON.stringify(o)) }; };
+  const x = sit(), y = sit(); x.say({ t: 'party', code: CODE }); y.say({ t: 'party', code: CODE }); const n = y.got.length, z = sit(x.token); assert.equal(z.p.id, x.p.id); assert.equal(z.p.party, CODE); assert.ok(!y.got.slice(n).some((m) => /"party"/.test(m)));
+});
 test('a paused friend is still where they were last seen', async () => {
   const L = lab(), a = await L.join('Ann'); await L.run(1); a.active = false; await L.run(5); const b = await L.join('Bo'); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); await L.run(0.5);
   const at = b.online.net.where(a.online.net.player), s = a.game.mode.body.s; assert.ok(at && Math.hypot(at.x - s.x, at.z - s.z) < 0.1);
@@ -322,7 +330,7 @@ test('asking someone into the crew takes their yes, and only from nearby', async
   c.game.mode.body.place(a.game.mode.body.s.x + 300, a.game.mode.body.s.z, 0, 0); await L.run(1); heard.length = 0; a.online.net.askParty(id(c)); await L.run(0.5); assert.equal(heard.length, 0, 'too far off');
 });
 test('a crew holds six, and nonsense opens none', async () => {
-  const said = [], room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => JSON.parse(got.at(-1)), p }; };
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => JSON.parse(got.at(-1)), p }; };
   const all = Array.from({ length: 7 }, sit); for (const s of all) s.say({ t: 'party', code: CODE }); assert.equal(all[5].last().who.length, 5); assert.deepEqual([all[6].last().why, all[6].last().code], ['full', null]);
   all[6].say({ t: 'party', code: OTHER }); all[6].say({ t: 'party', code: CODE }); assert.equal(all[6].last().code, OTHER, 'and stays where they were');
   for (const code of ['', 'short', 5, {}, 'ABCDEFGH0123', '<script>abcd', undefined]) all[6].say({ t: 'party', code }); assert.equal(all[6].p.party, OTHER); all[6].say({ t: 'party', yes: '__proto__' }); all[6].say({ t: 'party_ask', id: null }); assert.equal(all[6].p.party, OTHER);

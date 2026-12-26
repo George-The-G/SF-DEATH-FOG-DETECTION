@@ -48,14 +48,14 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     else if (m.t === 'welcome') {
       const fresh = !session || session.seed !== m.session.seed || session.epochMs !== m.session.epochMs;
       token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); for (const [id, name] of m.players) names.set(id, name);
-      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
+      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code || !fresh) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
       onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
     else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
     else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
     else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
     else if (m.t === 'party') {
-      const was = party.who; party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
+      const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
       onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
     } else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
@@ -102,7 +102,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   const api = {
     online: true, party,
     /// Into the crew with this code, or out of the one we are in with null. Said again after every reconnection.
-    joinParty(code) { party.code = code; say({ t: 'party', code }); },
+    joinParty(code) { if (code !== party.code) party.who.clear(); party.code = code; say({ t: 'party', code }); },
     /// Ask a player nearby into our crew; say yes to one who asked us.
     askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
     /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.

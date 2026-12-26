@@ -91,8 +91,11 @@ const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) 
 const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
 /* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. Online play is in the old city, so the page may have to open again there first */
 const FRIENDS = featOn('friends', true), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
-if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); if (BUILT.laser) location.replace(withOthers(LINK.search, true) + location.hash); else history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash); }
-const INVITED = FRIENDS && !BUILT.laser && UI2 && readCrew(() => sessionStorage).fresh;
+if (LINK) {
+  keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); const kept = readCrew(() => sessionStorage).code === LINK.code; // where nothing can be kept the code stays in the address
+  if (BUILT.laser) location.replace(withOthers(kept ? LINK.search : location.search, true) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
+}
+const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
 let covered = GOBACK || INVITED;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
@@ -191,7 +194,7 @@ function cityHost() {
     newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back
     parking: BUILT.id !== 'today' && featOn('parking', true), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?beta=1&feat=-parking shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-parking')`
     crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
-    friends: FRIENDS, // beta: riding online with friends (game/open/crew.js); ?beta=1&feat=-friends leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-friends')`
+    friends: FRIENDS && (LINK ? LINK.code : true), // beta: riding online with friends (game/open/crew.js); ?beta=1&feat=-friends leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-friends')`
     tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
@@ -241,7 +244,7 @@ if (UI2 && QP.get('street') !== '0') {
 async function goBack() {
   let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
   if (at || INVITED) $('status').textContent = INVITED ? 'Joining your friend…' : 'Back to your street…';
-  try { const c = await cityView(); if (!at && INVITED && c) at = c.first; if (at && c && covered) { await c.back(at, INVITED ? 'Joining your friend' : backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  try { const c = await cityView(); if (!at && INVITED && c) at = c.first; if (at && c && (covered || INVITED)) { await c.back(at, INVITED ? 'Joining your friend' : backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
   TRAIL.settled(); uncover();
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }

@@ -82,7 +82,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayParty: bucket(L.parties, L.partyBurst), party: null, asked: new Map(), checking: false, run: null, odd: 0 };
+    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayParty: bucket(L.parties, L.partyBurst), party: old ? old.party : null, asked: new Map(), checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -150,7 +150,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     return p;
   }
   function drop(p, say = true) {
-    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (p.party) inParty(p.party).forEach((o) => tellParty(o)); if (!players.size) S.emptyAt = now();
+    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (say && p.party) inParty(p.party).forEach((o) => tellParty(o)); if (!players.size) S.emptyAt = now();
   }
 
   // @sec: the regular round, 20 times a second
