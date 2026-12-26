@@ -103,7 +103,12 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* you always land as your own skater in the open world. goal: a place to be guided to from there */
   const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
-  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : '') });
+  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : ''), crew: () => (app && app.crew) || null, visit });
+
+  /* a short line at a spot, facing the way they do who stand there */
+  const hereRoute = (at) => makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] });
+  /// Down to a friend: a little uphill of where they are now.
+  function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); join({ modeId: 'roam', route, at: route.start }); }
 
   // @sec: taps on the map
   let down = null;
@@ -161,7 +166,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   /* the page was loaded again while the player was on the street: put them back there */
   async function back(at, words = '') {
     const wall = world.parking ? world.meet(at.x, at.z, 0.5, {}).hits > 0 : world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
-    const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] }); if (!route || state !== 'above') return false;
+    const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : hereRoute(at); if (!route || state !== 'above') return false;
     await join({ modeId: 'roam', route, goal: at.goal || '', at: route.start, cut: true }); if (state !== 'street') return false;
     if (words && app.say) app.say(words); return true;
   }
@@ -169,7 +174,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     if (state !== 'street') return; const f = app.focus;
     /* the map comes back over the place you skated to, from as high as you left it: 'Drop in here' then takes you back to that street */
     home.pos.sub(home.target); home.target.set(f.x, host.heightAt(f.x, f.z), f.z); home.pos.add(home.target);
-    backBtn.remove(); app.stop(); city.leave(); rise();
+    backBtn.remove(); app.stop(true); city.leave(); rise();
   }
   /// Back up to the map, from wherever the camera is. note: something to say once there.
   function rise(note = '') {
@@ -195,7 +200,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     frame(ts) {
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0;
       if (state === 'street') { last = ts; app.frame(ts); if (state === 'street') refine(app.focus, true); return; }
-      life.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
+      if (state === 'going') app?.approach(); life.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
     },
     update(ts, focus) {
       const above1 = state === 'above', dist = camera.position.distanceTo(above1 ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));

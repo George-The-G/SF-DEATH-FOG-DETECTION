@@ -99,6 +99,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (gap > FAR || gap < -FAR) { stale = true; ask(); return 1; }
       return 1 + Math.min(0.1, Math.max(-0.1, gap * 0.005));
     },
+    /// Nobody is on the street here, the player only looks at the map: the connection and the crew stay, the city does not run. Call about once a second.
+    /// From the first pump() after it the city is fetched again.
+    doze() { if (playing) { city.leave(game); playing = false; } game = run = null; stale = true; landed = null; net.unlisten(); net.forgetClaims(); if (net.up) net.drain(net.target(), () => {}); },
     leave() { net.close(); },
   };
   await new Promise((ok, no) => {

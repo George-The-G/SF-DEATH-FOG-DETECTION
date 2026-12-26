@@ -38,7 +38,8 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   const called = () => { for (const [id, c] of calls) if (now() - c.at > OLD || (c.free && now() - c.free > CALLED) || !who().has(id)) calls.delete(id); return calls; };
 
   /// Next to a friend: a little uphill of them, rolling down to them. When several come, they do not land in one another.
-  function goTo(id) { const at = net()?.where(id); if (!at) { hud.toast('No sign of them on the street yet'); return false; } late.delete(id); go.to(besideOf(world, at, SPOT + GAP * [...who().keys()].filter((o) => o !== id && o < net().player).length)); calls.delete(id); hud.toast(`${nameOf(id)} is just ahead`, 'good'); return true; }
+  const spot = (id) => { const at = net()?.where(id); return at ? besideOf(world, at, SPOT + GAP * [...who().keys()].filter((o) => o !== id && o < net().player).length) : null; };
+  function goTo(id) { const q = spot(id); if (!q) { hud.toast('No sign of them on the street yet'); return false; } late.delete(id); go.to(q); calls.delete(id); hud.toast(`${nameOf(id)} is just ahead`, 'good'); return true; }
   const accept = (id) => { asks.delete(id); fresh = false; net()?.acceptParty(id); };
 
   // @sec: the link
@@ -89,6 +90,9 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     },
     /// Friends and where they are, for the names on the screen: [{ id, name, p }], those with a place only.
     get mates() { const out = []; for (const id of who().keys()) { const p = net().where(id); if (p) out.push({ id, name: nameOf(id), p }); } return out; },
+    /// For the map (city/guide.js): the place to land next to a friend, or null; someone who calls and has not been answered, { id, name }, or null; and that this was seen.
+    spot(id) { const q = spot(id); if (q) { late.delete(id); calls.delete(id); } return q; },
+    get caller() { for (const [id, c] of called()) if (!c.shown && net().where(id)) return { id, name: nameOf(id) }; return null; }, heard(id) { calls.delete(id); },
     /// Call everyone to where the player is. canCall: connected, and not just done.
     regroup() { calling = now(); net()?.regroup(); }, get canCall() { return !!net()?.up && !calling && now() - calledAt > QUIET; },
     /// Someone nearby who can be asked: { id, name }, or null.
