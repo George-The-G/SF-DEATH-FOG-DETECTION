@@ -20,7 +20,7 @@ export const WATCH = {
 
 /* what to do, step by step: [ms from which it is the one, words]. Sides are for a goofy rider's heels and toes, which a slide to the right and to the left are; a regular rider's are the other way round */
 const trickHow = (last) => [[120, 'Slide your thumb forward: he crouches'], [440, 'Lift it'], [690, last]];
-const grabHow = (edge, move) => [[300, 'Thumb forward, so he is low'], [650, 'Rest your other thumb anywhere on the screen'], [1100, `Quick swipe to ${edge}, and stay there`], ...(move ? [[1350, move]] : [[1350, 'Keep the other thumb still: this is the nearest edge']]), [2250, 'Lift the other thumb, then ease back']];
+const grabHow = (edge, move) => [[300, 'Thumb forward, so he is low'], [650, 'Rest your other thumb anywhere on the screen'], [1100, `Quick swipe to ${edge}, and stay there`], ...(move ? [[1350, move]] : [[1350, 'Keep it still: he takes the nearest edge']]), [2250, 'Lift the other thumb, then ease back']];
 export const HOW = {
   Push: [[0, 'Swipe down at the side of the screen, on the side of his back foot'], [1600, 'A longer swipe is a bigger push'], [2950, 'Long and unhurried: the biggest push']],
   'Mongo push': [[0, 'Swipe down on the other side: his front foot pushes'], [1650, 'A longer swipe is a bigger push']],

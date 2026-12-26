@@ -6,7 +6,7 @@ const STYLE = `#tutor{position:fixed;left:16px;right:16px;z-index:2;display:grid
 @media(orientation:landscape){#tutor{right:auto;width:44%}}`;
 export function createTutor({ doc = document, top = '104px', onGo, onShow }) {
   const css = doc.createElement('style'), el = doc.createElement('section'), name = doc.createElement('h2'), go = doc.createElement('button'), list = doc.createElement('ol'); css.textContent = STYLE; doc.head.append(css);
-  el.id = 'tutor'; el.hidden = true; el.style.top = `calc(${top} + env(safe-area-inset-top))`; el.setAttribute('aria-label', 'How to do it'); el.append(name, go, list); doc.body.append(el); let steps = [], trying = false, on = -1;
+  el.id = 'tutor'; el.hidden = true; el.style.top = `calc(${top} + env(safe-area-inset-top))`; el.setAttribute('aria-label', 'How to do it'); el.append(name, go, list); doc.body.prepend(el); let steps = [], trying = false, on = -1;
   const mark = (k) => { if (k === on) return; on = k; [...list.children].forEach((li, i) => li.classList.toggle('now', i === k)); };
   const label = () => { go.textContent = trying ? 'Show me' : 'Go'; };
   go.addEventListener('click', () => { trying = !trying; label(); mark(-1); if (trying) onGo(); else onShow(); });

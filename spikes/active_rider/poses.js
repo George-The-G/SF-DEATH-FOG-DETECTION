@@ -45,7 +45,7 @@ RIDES.ice = { ...RIDES.corner, slick: 1, ticks: 260 };
 const at = (tick) => Math.round((tick * 1000) / 60), RIGHT = 'to the right, his heelside', LEFT = 'to the left, his toeside';
 const slideHow = (way, low, end = 'Ease back to the middle') => [[at(6), low], [at(44), `Quick swipe ${way}`], [at(62), 'Stay out there to hold it'], [at(146), end]];
 const stoodHow = (way) => [[at(6), 'Thumb forward, low'], [at(44), `Quick swipe ${way}, coming back as you go: he stands up into it`], [at(62), 'Stay out there to hold it'], [at(146), 'Ease back to the middle']];
-const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'Rest your other thumb anywhere on the screen'], [at(44), `Quick swipe ${way}, and stay`], [960, move || 'Keep the other thumb still: this is the nearest edge'], [at(150), 'Lift the other thumb and ease back']];
+const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'Rest your other thumb anywhere on the screen'], [at(44), `Quick swipe ${way}, and stay`], [960, move || 'Keep it still: he takes the nearest edge'], [at(150), 'Lift the other thumb and ease back']];
 export const HOW = {
   check: [[at(12), 'Thumb forward a little'], [at(40), `Quick swipe ${RIGHT}`], [at(50), 'Stay out there until he has slowed down']],
   hook: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(94), 'Lift your thumb while it is out there: he goes round']],

@@ -57,7 +57,7 @@ test('the foot on the side of the swipe pushes, the one behind if it is in the m
   assert.equal(foot(46), 16 | LEFT); assert.equal(foot(W - 46), 16 | RIGHT); assert.equal(foot(W / 2), 16);
   for (const stance of [1, -1]) for (const fakie of [false, true]) for (const bit of [LEFT, RIGHT, 0]) for (const v of [0, 3]) {
     const r = createRider(createCourse({ bumps: [], halfW: 400, grade: 0 })); r.opt.stance = stance; r.place(0, 0, 0, v); r.s.fakie = fakie; if (fakie) r.s.psi = Math.PI; if (!v) for (let t = 0; t < 30; t++) r.step({ steer: 0, thr: 0, btn: 0 }); const v0 = r.s.speed;
-    let mongo = 0, top = 0; for (let t = 0; t < 110; t++) { r.step({ steer: 0, thr: t < 12 ? 70 : 0, btn: t < 12 ? 16 | bit : 0 }); mongo = Math.max(mongo, r.m.mongo); top = Math.max(top, r.s.speed); assert.ok(!r.s.on, 'never a slide'); }
+    let mongo = 0, top = 0; for (let t = 0; t < 150; t++) { r.step({ steer: 0, thr: t < 12 ? 70 : 0, btn: t < 12 ? 16 | bit : 0 }); mongo = Math.max(mongo, r.m.mongo); top = Math.max(top, r.s.speed); assert.ok(!r.s.on, 'never a slide'); }
     const behind = (stance > 0) !== fakie ? LEFT : RIGHT, say = `stance ${stance}, fakie ${fakie}, ${bit}, ${v}`; assert.equal(mongo, bit && bit !== behind ? 1 : 0, say); assert.ok(top > v0 + 0.5, `${say}: ${top}`); assert.equal(r.m.foot, 0, say); assert.equal(r.m.mongo, 0, say);
   }
 });
