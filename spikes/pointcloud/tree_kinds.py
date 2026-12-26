@@ -4,12 +4,13 @@
     python spikes/pointcloud/tree_kinds.py trees.csv
 
 List: "San Francisco Street Tree Inventory", San Francisco Public Works, public domain (PDDL). Street trees only: the trees of parks and gardens
-are not in it and keep the kind that game/render/trees.js guesses. Writes site/v3/lasercity/kinds.<hash>.bin, a byte per tree in the order of the trees
-file (255 = unknown), and site/v3/city/tree_kinds.js, which says for which trees file it is. Run it again whenever that file changes."""
+are not in it and keep the kind that game/render/trees.js guesses. Writes tree_kinds.json beside this file: a byte per tree in the order of the trees file (255 = unknown).
+Run it again whenever that file changes, and then trees_stand.mjs, which makes the file the page reads."""
+import base64
 import collections
 import csv
 import gzip
-import hashlib
+import json
 import re
 import struct
 import sys
@@ -70,10 +71,7 @@ def main(listed):
         used.add(i); out[t] = KINDS.index(rows[i][2]); near.append(dist)
     print(f"{len(rows)} listed trees, {len(used)} found among {len(T)} measured ones, half of them within {np.median(near):.1f} m"); print("no kind for:", lost.most_common(12)); print({k: int((out == i).sum()) for i, k in enumerate(KINDS)})
     for dx, dy in ((40, 0), (0, 40), (-40, 25)): print(f"by chance, list moved by {dx}, {dy} m: {np.isfinite(tree.query(P + (dx, dy), distance_upper_bound=REACH)[0]).mean():.0%} have one near; in place: {np.isfinite(d[:, 0]).mean():.0%}")
-    raw = out.tobytes(); f = f"kinds.{hashlib.sha1(raw).hexdigest()[:10]}.bin"
-    for old in (SITE / "lasercity").glob("kinds.*.bin"): old.unlink()
-    (SITE / "lasercity" / f).write_bytes(gzip.compress(raw, 9, mtime=0))
-    (SITE / "city" / "tree_kinds.js").write_text(f"/* Written by spikes/pointcloud/tree_kinds.py. KINDS_FOR: the trees file it belongs to; with any other one the kinds are guessed. */\nexport const KINDS = 'lasercity/{f}', KINDS_BYTES = {len(raw)}, KINDS_FOR = '{name}';\n", newline="\n")
+    (Path(__file__).parent / "tree_kinds.json").write_text(json.dumps({"trees": name, "kinds": base64.b64encode(gzip.compress(out.tobytes(), 9, mtime=0)).decode()}) + "\n", newline="\n")
 
 
 if __name__ == "__main__":

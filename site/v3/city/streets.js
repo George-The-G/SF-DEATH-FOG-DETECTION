@@ -16,9 +16,13 @@ const wetGLSL = `
   float pix(int s, float fr){ ivec2 p = ivec2(s & 4095, int(fr + .5) * int(uRows + .5) + (s >> 12)); return (uMode > 1.5 ? texelFetch(uTs, p, 0).r : uMode > .5 ? texelFetch(uSun, p, 0).r : texelFetch(uWet, p, 0).r) * 255.; }
   vec2 at(float c){ int s = int(c + .5); float a = pix(s, uFa), b = pix(s, uFb); if (a > 254.5) a = b; if (b > 254.5) b = a; return a > 254.5 ? vec2(0.) : vec2(mix(a, b, uU), 1.); }
   vec2 street(vec3 c){ vec2 a = at(c.x), b = at(c.y); float w = a.y * (1. - c.z) + b.y * c.z; return w > 0. ? vec2((a.x * a.y * (1. - c.z) + b.x * b.y * c.z) / w, 1.) : vec2(0.); }`;
-/* toward: move a point this many metres along the view ray, in depth only */
+/* toward: move a point this many metres along the view ray, in depth only
+   above: how far a street in a wood is moved, so that from a height its colour shows through the crowns. It comes in with height and distance, so nothing switches; down on the street it is 0.
+   It is as far as it takes to pass over what stands 42 m (drawn) above the street there, a tall tree, so the flatter one looks, the farther. p: the point */
+export const ABOVE = `uniform float uAbove; attribute float aWood;
+  float above(float w, vec3 p){ float d = distance(cameraPosition, p); return aWood * uAbove * min(320., 42. * d / max(1., cameraPosition.y - p.y)) * smoothstep(150., 600., w); }`;
 const viewGLSL = `
-  uniform float uPx;
+  uniform float uPx; ${ABOVE}
   vec4 toward(vec4 p, float m){ p.z += projectionMatrix[3].z * m / max(p.w, 1.); return p; }`;
 const VERT = `
   attribute vec2 aOff; attribute vec3 aCol; attribute vec4 aInfo;   // sideways (half units), wetness columns A, B and mix, then: half width cm, tile, least pixels x 10, bits (1 district, 2 round end, 8.. order)
@@ -31,7 +35,7 @@ const VERT = `
     float w = (projectionMatrix * viewMatrix * vec4(position, 1.)).w, hw = aInfo.x * .01, wide = max(hw, uPx * w * aInfo.z * .1);
     vAcross = mod(floor(bits / 2.), 2.) > .5 ? 0. : float(gl_VertexID & 1) * 2. - 1.; vWet = street(aCol);
     gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(aOff.x, 0., aOff.y) * 2. * wide, 1.);
-    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (wide - hw) + order * (.05 + .0004 * w));
+    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (wide - hw) + order * (.05 + .0004 * w) + above(w, position));
   }`;
 const RAMPS = `
   vec3 sunramp(float v){ float t = clamp(v / 90., 0., 1.);
@@ -57,7 +61,7 @@ const LINE_VERT = `
     float wide = max(aRun.x * ${LINE.toFixed(2)}, uPx * w * (${PX_LINE.toFixed(1)} + 1. * on));
     vAcross = float(gl_VertexID & 1) * 2. - 1.; vArc = aRun.z; vBits = aRun.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(position + vec3(aOff.x, 0., aOff.y) * 2. * wide, 1.);
-    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (max(aRun.x, uPx * w * ${PX_RUN.toFixed(1)}) - aRun.x) + 24. * (.05 + .0004 * w)); // as its street, and a step above the highest order
+    gl_Position = toward(gl_Position, .3 + .003 * w + .5 * (max(aRun.x, uPx * w * ${PX_RUN.toFixed(1)}) - aRun.x) + 24. * (.05 + .0004 * w) + above(w, position)); // as its street, and a step above the highest order
   }`;
 const LINE_FRAG = `
   precision highp float;
@@ -147,6 +151,17 @@ export function streetArrays(graph, routes, EX) {
     line: { pos: new Float32Array(LP), off: new Int16Array(LO), run: new Float32Array(LR), idx: new Uint32Array(LI) }, mask };
 }
 
+/// Where the woods are: a function that gives 0 to 255 for every point of pos [x, y, z, ...], by the trees around it. S: all trees (standing() in game/render/trees.js).
+export function woodMap(S) {
+  const C = 25, key = (a, b) => a * 100003 + b, n = new Map();
+  for (let i = 0; i < S.n; i++) if (S.wood[i]) { const k = key(Math.floor(S.x[i] / C), Math.floor(S.z[i] / C)); n.set(k, (n.get(k) || 0) + 1); }
+  return (pos) => {
+    const out = new Uint8Array(pos.length / 3);
+    for (let v = 0; v < out.length; v++) { const a = Math.floor(pos[v * 3] / C), b = Math.floor(pos[v * 3 + 2] / C); let t = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) t += n.get(key(a + i, b + j)) || 0; out[v] = Math.min(255, t * 32); }
+    return out;
+  };
+}
+
 /// Draw the streets. graph and routes come from loadStreets (game/world/roads.js).
 export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp }) {
   const g = graph, A = streetArrays(g, routes, EX), nT = g.tiles.length, tileState = new Uint8Array(nT);
@@ -154,6 +169,7 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
   const blank = red(new Uint8Array([NONE]), 1, 1), tiles = red(tileState, nT, 1), tex = [blank, blank, blank], KEY = ['uWet', 'uSun', 'uTs'];
   const uniforms = { uWet: { value: blank }, uSun: { value: blank }, uTs: { value: blank }, uMode: { value: 0 }, uRows: { value: 1 }, uFa: { value: 0 }, uFb: { value: 0 }, uU: { value: 0 }, uPx: { value: 0.001 }, uTiles: { value: tiles },
     uShow: { value: new THREE.Vector2(1, 1) }, uLook: { value: 1 }, uPlain: { value: 0 }, uLines: { value: 1 }, uRun: { value: -1 }, uDash: { value: 30 }, uCols: { value: Array.from({ length: 16 }, () => new THREE.Color(0x5ef2ff)) } };
+  uniforms.uAbove = uniforms.uLines; // both are 0 on the street and 1 from 350 m up
   const opts = { uniforms, transparent: true, side: THREE.DoubleSide };
   const mat = new THREE.ShaderMaterial({ ...opts, vertexShader: VERT, fragmentShader: frag(glslRamp), depthFunc: THREE.LessDepth }), lineMat = new THREE.ShaderMaterial({ ...opts, vertexShader: LINE_VERT, fragmentShader: LINE_FRAG, depthWrite: false });
   const group = new THREE.Group(); group.name = 'streets'; scene.add(group); const geoms = [];
@@ -217,6 +233,10 @@ export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRam
     /// How much of the map's look is left, 1 from above to 0 on the street: of the streets and of the lines of the runs.
     setLook(streets, line) { uniforms.uLook.value = Math.min(1, streets * 4); uniforms.uLines.value = line; look = streets; lineLook = line; show(); },
     setVisible(v) { vis = v; show(); },
+    /// woods: a woodMap(). There the streets show through the crowns from a height. Without this call no street does.
+    setWoods(woods) {
+      const near = new THREE.BufferAttribute(woods(A.pos), 1, true); for (const q of geoms) q.setAttribute('aWood', lines && q === lines.geometry ? new THREE.BufferAttribute(woods(L.pos), 1, true) : near);
+    },
     /// The same surface for skate.js, in stretched metres.
     get worldRoad() {
       if (road) return road; const R = createRoadSurface(g);

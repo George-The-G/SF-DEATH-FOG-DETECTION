@@ -3,6 +3,7 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
+import { ABOVE } from '../../city/streets.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
 const KERB = 0.11, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28, WET_EVERY = 5; // kerb height, skirt depth, bridge side depth (m), pad outline points, minutes between wetness refreshes
@@ -57,6 +58,7 @@ function makeMaterial(THREE, uniforms, map) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = aWet; vW = position;');
+    if (map) sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${ABOVE}`).replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * above(gl_Position.w, position) / max(gl_Position.w, 1.);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
       .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
@@ -89,7 +91,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, mat = makeMaterial(THREE, uniforms, map);
-  const P = {}, tiles = [];
+  const P = {}, tiles = []; let woods = null;
+  const wooded = (m) => { if (woods) m.geometry.setAttribute('aWood', new THREE.BufferAttribute(woods(m.geometry.attributes.position.array), 1, true)); return m; };
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
@@ -212,7 +215,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     const alone = !!far && (far.mode > 0 || !world.wet) && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have, and they know the wetness first
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
-      if (want && !T.road && budget > 0) { T.road = buildRoad(T); group.add(T.road); budget--; }
+      if (want && !T.road && budget > 0) { T.road = wooded(buildRoad(T)); group.add(T.road); budget--; }
       if (walk && !T.walk && budget > 0) { T.walk = buildWalk(T); group.add(T.walk); budget--; }
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');
       if (T.road) T.road.visible = want && !alone; if (T.walk) T.walk.visible = walk && !alone;
@@ -225,6 +228,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const covers = (x, z, r) => tiles.every((T) => T.road || Math.hypot(Math.max(0, Math.abs(x - T.x) - 250), Math.max(0, Math.abs(z - T.z) - 250)) >= r);
   return {
     covers, group, material: mat, uniforms, update, wholeCity: !!far,
+    /// woods: a woodMap() of city/streets.js. There the streets show through the crowns from a height, as the far ones do.
+    setWoods(m) { woods = m; for (const T of tiles) if (T.road) wooded(T.road); },
     setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
