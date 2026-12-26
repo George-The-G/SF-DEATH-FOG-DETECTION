@@ -30,12 +30,13 @@ export const SHOVE = { full: 2.6, from: 2.4, stiff: 10, damp: 0.55, most: 1.4, b
 /** How fast it feels at this speed (m/s): 0 up to 1 mph, about 0.17 at 15 mph, 0.48 at 30, 1 at 50, and a little more beyond. */
 export const rushAt = (v) => Math.min(RUSH.most, Math.max(0, ((v || 0) - RUSH.from) / (RUSH.full - RUSH.from)) ** RUSH.bend);
 /** Adds degrees to a lens without letting the picture get wider or taller than the eye accepts: a screen on its side starts out wide already. */
+const widest = (aspect) => Math.min(RUSH.tall, (2 * Math.atan(Math.tan((RUSH.wide * Math.PI) / 360) / aspect) * 180) / Math.PI);
 export function widen(fov, add, aspect = 1) {
-  const most = Math.min(RUSH.tall, (2 * Math.atan(Math.tan((RUSH.wide * Math.PI) / 360) / aspect) * 180) / Math.PI), room = Math.max(1, most - fov);
+  const most = widest(aspect), room = Math.max(1, most - fov);
   return add <= 0 ? fov + add : fov + add / Math.cbrt(1 + (add / room) ** 3);
 }
 /* The player's own camera (Settings), each -1 to 1 with 0 as above: tilt = how far down it looks, lens = field of view, reach = how far it follows.
-   It changes the riding views (chase and pack) only, on top of what speed does to them. Drawing only. */
+   It changes the riding views (chase, pack and tail) only, on top of what speed does to them. Drawing only. */
 export const VIEW = { down: 10, up: 30, lens: 18, near: 0.4, far: 1 };
 const CLEAR = 0.7; // the camera and its sight line stay this far above ground and roofs
 
@@ -120,8 +121,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);
     const ahead = hdg + turn * blk + swing, reach = rig.look * (1 - 0.6 * blk);
-    const own = mode === 'chase' || mode === 'pack';
-    let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov + (own ? view.lens * VIEW.lens : 0), yaw = ahead + Math.PI;
+    const own = mode === 'chase' || mode === 'pack' || mode === 'tail', added = own ? Math.min(view.lens * VIEW.lens, Math.max(0, widest(camera.aspect || 1) - rig.fov) / 2) : 0; // a screen on its side starts wide: leave speed its half
+    let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov + added, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
     wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
     const v = s.speed || 0, skating = follows && (!s.kind || s.kind === 'skater'); let wider = 0;

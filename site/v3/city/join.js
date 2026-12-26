@@ -135,7 +135,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* where the game's camera will sit for a body standing at `at` */
   const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {

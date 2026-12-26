@@ -54,7 +54,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -87,7 +87,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
-  const focusables = () => [...el.querySelectorAll('button, summary, a[href]')];
+  const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range]' : 'button, summary, a[href]')];
   const open = (name, html, focus) => {
     screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
@@ -135,6 +135,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     leaveSub = () => {
       screen = was; el.dataset.screen = was; el.innerHTML = before;
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
+      refreshOnline(); // the screen is put back as it was, and the connection may have moved since
     };
     open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">Back</button></div>`);
   };
@@ -165,7 +166,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     + (steering && input?.scheme && input.scheme() === 'thumb' && input.schemes() ? slider('steer', 'Steering area', 'Short', 'Tall', steering.range[0] * 100, steering.range[1] * 100, 2, steering.get(), 'Steering area, from short with more room for tricks to tall and easy to steer') : ''));
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><div class="df-acts"><button type="button" class="df-btn primary" data-a="resume">Resume</button>' + (onRespawn ? '<button type="button" class="df-btn" data-a="respawn">Back on the street</button>' : '') +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button>${teaches() ? '<button type="button" class="df-btn" data-a="tricks">Tricks</button>' : ''}${onSkater && kindOf() === 'skater' ? '<button type="button" class="df-btn" data-a="me">Your skater</button>' : ''}${rideBtn()}${tidy ? onlineBtn() : ''}${quitLabel ? `<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>` : ''}</div>${settings({ wheels: true, settings: true })}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button>${teaches() ? '<button type="button" class="df-btn" data-a="tricks">Tricks</button>' : ''}${onSkater && kindOf() === 'skater' && canSkater() ? '<button type="button" class="df-btn" data-a="me">Your skater</button>' : ''}${rideBtn()}${tidy ? onlineBtn() : ''}${quitLabel ? `<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>` : ''}</div>${settings({ wheels: true, settings: true })}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
     const next = nextRank(r.ranks, r.score || 0);
@@ -235,7 +236,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const step = (d) => { const f = focusables(); if (f.length) f[(f.indexOf(doc.activeElement) + d + f.length) % f.length].focus(); };
   const key = (e) => {
     if (el.hidden || e.defaultPrevented) return;
-    if (e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
+    if (tidy && e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
     else if ((screen === 'settings' || screen === 'how') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
@@ -254,6 +255,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
         if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
         if (b(12) || b(14) || g.axes[1] < -0.6 || g.axes[0] < -0.6) m |= 2;
         if (b(0)) m |= 4;
+        if (b(15) || g.axes[0] > 0.6) m |= 16;
+        if (b(14) || g.axes[0] < -0.6) m |= 32;
         if (b(1) || b(9)) m |= 8;
       }
     } catch { /* no gamepad API */ }
@@ -262,8 +265,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   function poll() {
     const m = padMask(), down = m & ~prev; prev = m;
     raf = win.requestAnimationFrame(poll);
-    if (down & 1) step(1);
-    if (down & 2) step(-1);
+    const bar = tidy && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
+    if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
+    else { if (down & 1) step(1); if (down & 2) step(-1); }
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
     if (down & 8 && (screen === 'settings' || screen === 'how')) acts.back(); else if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
