@@ -456,7 +456,7 @@ export function createCity(opts) {
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, onWoods = null }) {
+function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -730,7 +730,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
 
   /// The ground of a wood is as green as a park's, so a wood seen from the air has no bare floor. S: all trees (standing() in trees.js).
   function woods(S) {
-    if (onWoods) onWoods(S); if (!landTex) return; const { data, width: w, height: h } = landTex.image, b = groundLook.uLandBox.value, full = new Float32Array(w * h), a = LAND_CELL * LAND_CELL;
+    if (!landTex) return; const { data, width: w, height: h } = landTex.image, b = groundLook.uLandBox.value, full = new Float32Array(w * h), a = LAND_CELL * LAND_CELL;
     for (let i = 0; i < S.n; i++) if (S.wood[i]) { // shared out over the four cells around it, as the shader reads them
       const x = (S.x[i] - b.x) / LAND_CELL - .5, z = (S.z[i] - b.y) / LAND_CELL - .5, c = Math.floor(x), r = Math.floor(z), u = x - c, v = z - r; if (c < 0 || r < 0 || c > w - 2 || r > h - 2) continue;
       const k = 2 * Math.PI * S.r[i] * S.r[i] / a, j = r * w + c; full[j] += k * (1 - u) * (1 - v); full[j + 1] += k * u * (1 - v); full[j + w] += k * (1 - u) * v; full[j + w + 1] += k * u * v;

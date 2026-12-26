@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadStreets, createRoadSurface } from '../../site/v3/game/world/roads.js';
 import { streetArrays, runStreets } from '../../site/v3/city/streets.js';
+import { weatherSpots, blendHour, createStreetWeather } from '../../site/v3/game/render/streetweather.js';
 
 const base = new URL('../../site/v3/', import.meta.url), EX = 1.5;
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const { graph: g, routes } = await loadStreets({ base, read }), A = streetArrays(g, routes, EX), road = createRoadSurface(g);
+const { graph: g, routes } = await loadStreets({ base, read }), W = createStreetWeather({ THREE: { DataTexture: class {} }, graph: g }), A = streetArrays(g, routes, EX, W.at), road = createRoadSurface(g);
 
 test('loadStreets reads the files once', async () => { assert.equal((await loadStreets({ base, read })).graph, g); });
 
@@ -28,8 +29,35 @@ test('every street is drawn, end to end, at the height it is ridden on', () => {
   assert.ok(n > 80000 && far / n < 0.002, `${far} of ${n} points off the ridden surface`);
 });
 
-test('the wetness of a street comes from its own columns', () => {
-  for (let i = 0; i < A.col.length; i += 3) assert.ok(A.col[i] < g.nWet && A.col[i + 1] < g.nWet && A.col[i + 2] >= 0 && A.col[i + 2] <= 1);
+test('the weather of a street comes from the columns around it, and never from far away', () => {
+  const S = weatherSpots(g); assert.equal(S.T, S.off[g.nEdges]);
+  for (let t = 0; t < S.T; t++) { let sum = 0; for (let k = S.from[t]; k < S.from[t + 1]; k++) { assert.ok(S.cols[k] < g.nWet); sum += S.part[k]; } assert.ok(sum > 62000 && sum < 65700, `spot ${t}: ${sum}`); }
+  for (let i = 0; i < A.col.length; i += 3) assert.ok(A.col[i] < S.T && A.col[i + 1] < S.T && A.col[i + 2] >= 0 && A.col[i + 2] <= 1);
+  const even = new Uint8Array(g.nWet).fill(40), out = new Uint8Array(S.T); blendHour(S, even, 0, g.nWet, out); assert.ok(out.every((v) => v === 40));
+  even.fill(255); blendHour(S, even, 0, g.nWet, out); assert.ok(out.every((v) => v === 255), 'no data stays no data');
+  blendHour(S, even.fill(7, 0, 19444), 0, 19444, out); assert.ok(out.includes(7) && out.includes(255), 'a past night covers the two districts only');
+});
+
+test('streets that meet have one colour there, and a junction has that of its streets', () => {
+  const S = weatherSpots(g), raw = new Uint8Array(g.nWet), out = new Uint8Array(S.T); let r = 1; for (let i = 0; i < raw.length; i++) raw[i] = (r = r * 48271 % 2147483647) % 101; // the worst weather there is: every column on its own
+  blendHour(S, raw, 0, g.nWet, out); const see = ([a, b, u]) => out[a] + (out[b] - out[a]) * u; let n = 0, off = 0;
+  for (let v = 0; v < g.nNodes; v++) {
+    const mid = see(W.atNode(v, 0, 0));
+    for (let k = g.nodeOff[v]; k < g.nodeOff[v + 1]; k++) {
+      const e = g.nodeEdge[k], a = g.edgeA[e] === v, end = see(W.at(e, a ? 0 : g.edgeLen[e])); n++; if (Math.abs(end - mid) > 1.01) off++;
+      const p = a ? g.polyOff[e] : g.polyOff[e + 1] - 1, q = a ? p + 1 : p - 1, l = Math.hypot(g.px[q] - g.px[p], g.pz[q] - g.pz[p]), d = Math.min(g.nodeR[v], g.edgeLen[e]);
+      if (l > 0.01) assert.ok(Math.abs(see(W.atNode(v, (g.px[q] - g.px[p]) / l * d, (g.pz[q] - g.pz[p]) / l * d)) - see(W.at(e, a ? d : g.edgeLen[e] - d))) < 25);
+    }
+  }
+  assert.ok(off / n < 0.01, `${off} of ${n} street ends differ from their junction`);
+});
+
+test('the clock moves the colours of the near and far streets alike, an hour is worked out once', { skip: !process.env.THREE_PATH && 'THREE_PATH' }, async () => {
+  const THREE = await import(process.env.THREE_PATH), X = createStreetWeather({ THREE, graph: g }), U = X.uniforms, data = new Uint8Array(g.nWet * 4); for (let f = 0; f < 4; f++) data.fill(f * 10, f * g.nWet, (f + 1) * g.nWet);
+  const seen = () => { const d = U.uWet.value.image.data, half = U.uRows.value * 4096; return d[U.uFa.value * half] * (1 - U.uU.value) + d[U.uFb.value * half] * U.uU.value; };
+  X.setFile(0, data, 4, g.nWet); for (const f of [0, 0.5, 1, 1.25, 2.5, 3, 0.75]) { X.setFrame(f); assert.ok(Math.abs(seen() - f * 10) < 1e-6, `${f}: ${seen()}`); }
+  const v = U.uWet.value.version; X.setFrame(0.8); X.setFrame(0.9); assert.equal(U.uWet.value.version, v, 'nothing is sent to the card within an hour');
+  X.setFile(1, data.map((q) => q * 2), 4, g.nWet); X.setMode(1); assert.equal(U.uAlt.value.image.data[U.uFb.value * U.uRows.value * 4096], 20); X.dispose();
 });
 
 test('a street with several runs has one line strip that carries them all', () => {
