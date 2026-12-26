@@ -17,7 +17,7 @@
    show() adds for the drawing: free (where the feet, the weight and the hands are, for pose.js) and deckAt (where the board is, for render/entities.js). */
 import { PI, TAU, sin, cos, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { persistence, nearestCar, KNEES } from '../sim/body.js';
-import { pickFlip, TRICKS, T } from '../sim/tricks.js';
+import { pickFlip, TRICKS, GRAB_AT } from '../sim/tricks.js';
 import { STATE, BTN } from '../core/const.js';
 import { createSlider, BOARD } from './slide.js';
 
@@ -27,8 +27,7 @@ const G = 9.81, DT = 1 / 60, DECK = 0.115, FEET = 0.26, SIZE = 1.0625; // SIZE: 
 export const MOVE = { RIDE: 0, POP: 1, AIR: 2, MANUAL: 3, FALL: 4, UP: 5, WALK: 6, PIVOT: 7 };
 export const FOOT = { ON: 0, REACH: 1, DOWN: 2, BEHIND: 3, BACK: 4, REST: 5, SWAP: 6 };
 /** With GRAB on the ground: which foot pushes. Neither, and it is the one behind. The front one is pushing mongo. */
-/** With HOLD in a slide, what the other three bits mean: 0 the nearest edge, 1 the nose, 2 the tail, 3 the edge on the side he leans to, 4 the other edge. By how he slides, on his heels or on his toes: ids of sim/tricks.js. */
-const GRAB_AT = { heel: [T.MELON, T.NOSE, T.TAIL, T.STALE, T.INDY], toe: [T.INDY, T.NOSE, T.TAIL, T.INDY, T.MELON] }, LOW = 96;
+const LOW = 96; // how far forward the thumb counts at least while a hand is on the board: low enough to reach it
 export const LEFT = BTN.BOOST, RIGHT = BTN.SLIDE;
 /** Held together they mean: off the board, or back on it. No thumb, key or pad sends both for anything else. */
 export const AFOOT = BTN.HOLD | BTN.HORN;
@@ -259,11 +258,13 @@ export function createRider(course, opt0 = {}) {
     const u = course.look(s.x, s.z, s.h); if (!u.onRoad && u.y < 0.2 && m.move !== MOVE.AIR) respawn(); // the bay
   }
 
+  /** Sliding on his heels, not on his toes? */
+  const onHeels = () => (Math.abs(s.push) > 0.03 ? s.push : s.dir * (s.fakie ? -1 : 1)) * opt.stance > 0;
   const held = { steer: 0, thr: 0, btn: 0 };
   /** A hand on the board: only while the wheels slide, and he gets low enough to reach it. */
   function grabbing(input) {
     if (!(input.btn & BTN.HOLD) || !s.on || m.move !== MOVE.RIDE) { m.grab = m.grabT = 0; if (!(input.btn & BTN.HOLD)) return input; }
-    else { const way = (input.btn & 3) | (input.btn & BTN.BOOST ? 4 : 0), heel = (Math.abs(s.push) > 0.03 ? s.push : s.dir * (s.fakie ? -1 : 1)) * opt.stance > 0; if (way !== m.way || !m.grab) { m.way = way; m.grab = (heel ? GRAB_AT.heel : GRAB_AT.toe)[Math.min(4, way)]; } m.grabT++; }
+    else { const way = (input.btn & 3) | (input.btn & BTN.BOOST ? 4 : 0), heel = onHeels(); if (way !== m.way || !m.grab) { m.way = way; m.grab = (heel ? GRAB_AT.heel : GRAB_AT.toe)[Math.min(4, way)]; } m.grabT++; }
     held.steer = input.steer; held.thr = m.grab ? Math.max(input.thr, LOW) : input.thr; held.btn = input.btn & BTN.SLIDE; return held;
   }
   const none = { steer: 0, thr: 0, btn: 0 };
@@ -296,7 +297,7 @@ export function createRider(course, opt0 = {}) {
   const stride = (ph, v, out) => { const on = Math.min(0.45, 0.8 / Math.max(0.1, v) / Math.max(0.36, 0.62 - 0.035 * v)), S = Math.min(0.4, v * on * Math.max(0.36, 0.62 - 0.035 * v) / 2); const p = ph - Math.floor(ph); if (p < on) { out[0] = S - (2 * S * p) / on; out[1] = 0; out[2] = 0.5 * soft(p / on * 2 - 1); } else { const k = (p - on) / (1 - on); out[0] = mix(-S, S, soft(k)); out[1] = (0.06 + 0.035 * Math.min(v, 6)) * sin(PI * k); out[2] = mix(0.5, 0, k) + 0.7 * sin(PI * k) * Math.min(1, v / 4); } return out; };
   const g0 = [0, 0, 0], g1 = [0, 0, 0];
   function show(out) {
-    sl.show(out); out.stance = opt.stance; out.grab = m.grab; const F = free.feet, H = free.hands, rad = PI / 180, lead = s.fakie ? -1 : 1, st = opt.stance; out.free = free; out.deckAt = deckAt; out.trick = 0; free.hip = null; free.trunk = 0; free.down = 0; free.hold = 1; free.off = 0; free.at[0] = free.at[1] = 0; H[0][2] = H[1][2] = 0; for (const f of F) f[5] = 0;
+    sl.show(out); out.stance = opt.stance; out.grab = m.grab; out.heels = onHeels(); const F = free.feet, H = free.hands, rad = PI / 180, lead = s.fakie ? -1 : 1, st = opt.stance; out.free = free; out.deckAt = deckAt; out.trick = 0; free.hip = null; free.trunk = 0; free.down = 0; free.hold = 1; free.off = 0; free.at[0] = free.at[1] = 0; H[0][2] = H[1][2] = 0; for (const f of F) f[5] = 0;
     deckAt.fill(0); deckAt[5] = 0.1; out.next = null; out.move = m.move === MOVE.WALK && !m.mount ? 'walk' : undefined; out.afoot = m.move === MOVE.WALK; out.feetOff = m.foot !== FOOT.ON || m.move >= MOVE.POP;
     if (m.move === MOVE.RIDE && (m.foot || m.off > 0)) {
       // all the weight goes over the front foot, which turns to point ahead. The other pushes, reaches out behind and comes back

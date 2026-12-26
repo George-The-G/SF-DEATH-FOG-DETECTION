@@ -133,7 +133,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     if (p.kicked) { if (push && push.p === p && p.y > push.y) shove(p, t); if (p.trail[p.trail.length - 2][2] - p.y > 3) { p.kicked = false; p.ky = p.y; p.kx = p.x; p.kt = t; } return; }
     if (p.y < p.ky + 3 && !p.kicked) { p.ky = Math.min(p.y, p.ky); p.kx = p.x; p.kt = t; }
     const dy = p.y - p.ky; if (dy < THUMB.kickPx || dy < Math.abs(p.x - p.kx) * 1.2 || quickest(p, t, 2, THUMB.upMs) < THUMB.kick) return;
-    p.kicked = p.pushed = true; push = { p, y: p.ky, t: p.kt, foot: footAt(p.kx) }; shove(p, t); // the sim swaps feet by itself
+    p.kicked = p.pushed = true; p.gx = null; push = { p, y: p.ky, t: p.kt, foot: footAt(p.kx) }; shove(p, t); // the sim swaps feet by itself
   }
   /* how hard the push is, 0..1: how far the swipe has gone so far, and how long it took */
   function shove(p, t) {
@@ -172,15 +172,17 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   }
 
   /* only with rise: a hand for the board. Any finger but the steering one that is resting while he slides, whether it came down before or after the slide began. When the slide has been over for a while it is an ordinary touch again */
-  const other = () => { for (const p of touches.values()) if (p !== deck && p !== air && (p.zone === 'grab' || (deck && !p.popped))) return { ox: p.ox, oy: p.oy, x: p.x, y: p.y, on: p.zone === 'grab' }; return null; }; // for the drawing
+  const wayOf = (p) => { const dx = p.x - p.ox, dy = p.y - p.oy; return Math.hypot(dx, dy) < THUMB.grabPx ? p.way || 0 : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx * (p.out || 1) > 0 ? 3 : 4; };
+  const other = (t) => { for (const p of touches.values()) if (p !== deck && p !== air && deck && !p.popped && p.gx !== null && (p.zone === 'grab' || t - p.t0 > THUMB.grabMs)) return { ox: p.zone === 'grab' ? p.ox : p.gx, oy: p.zone === 'grab' ? p.oy : p.gy, x: p.x, y: p.y, on: p.zone === 'grab', out: p.out || 1, way: p.zone === 'grab' ? p.way : wayOf({ x: p.x, y: p.y, ox: p.gx, oy: p.gy }) }; return null; }; // for the drawing
   const sliding = () => !!deck && (!!slide || !!deck.hang || loose);
-  const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.x; p.oy = p.y; p.out = slide || deck.hang || (deck.x < deck.ox ? -1 : 1); };
+  const reach = (p) => { p.zone = 'grab'; p.way = 0; p.ox = p.gx; p.oy = p.gy; p.out = slide || deck.hang || (deck.x < deck.ox ? -1 : 1); p.way = wayOf(p); }; // moved before the slide, it has already chosen
   function hands(t) {
     if (sliding()) slidT = t; const over = t - slidT > THUMB.grabFor;
     for (const p of touches.values()) {
       if (p === deck || p === air) continue;
-      if (p.zone === 'grab') { if (over) { p.zone = 'zone'; p.kicked = p.pushed = false; p.kx = p.x; p.ky = p.y; p.kt = t; p.trail = [[t, p.x, p.y]]; } continue; }
-      if (slidT !== t || t - p.t0 < THUMB.grabMs) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
+      if (p.zone === 'grab') { if (over) { p.zone = 'zone'; p.kicked = p.pushed = false; p.kx = p.gx = p.x; p.ky = p.gy = p.y; p.kt = t; p.trail = [[t, p.x, p.y]]; } continue; }
+      if (p.gx === null && Math.abs(p.y - past(p, t, THUMB.grabMs)[2]) < 4) { p.gx = p.x; p.gy = p.y; } // rests after a push
+      if (slidT !== t || t - p.t0 < THUMB.grabMs || p.gx === null) continue; const o = past(p, t, THUMB.grabMs); if (Math.hypot(p.x - o[1], p.y - o[2]) < THUMB.grabPx / 2) { reach(p); p.t0 = t - THUMB.grabMs - 1; }
     }
   }
   function breakLoose(p, t, v, way) { // the slide lets go of the tuck
@@ -198,7 +200,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     feel(inAir, sliding = false) { loose = sliding; flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kt = n[0]; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
     down(id, x, y, t) {
       if (foot) { if (!deck) deck = { ox: x, oy: y, x, y, id }; return; }
-      const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false }; touches.set(id, p);
+      const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false, gx: x, gy: y }; touches.set(id, p); // gx, gy: where a hand for the board came down
       if (rises && sliding()) { reach(p); slidT = t; return; } // loose: a hard carve slides too, without a swipe
       if (flying) { p.zone = 'air'; p.again = true; air = p; return; }
       if (api.letGo && t - freeAt < THUMB.keepMs) { queue.push({ steer: 0, thr: 0, btn: B.TRICK }); freeAt = -1e9; }
@@ -209,7 +211,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       const p = touches.get(id); if (!p) return;
       p.x = x; p.y = y; p.moved = Math.max(p.moved, Math.hypot(x - p.trail[0][1], y - p.trail[0][2]), Math.hypot(x - p.ox, 0));
       p.trail.push([t, x, y]); while (p.trail.length > 2 && t - p.trail[1][0] > 200) p.trail.shift();
-      if (p.zone === 'grab') { const dx = x - p.ox, dy = y - p.oy; if (Math.hypot(dx, dy) >= THUMB.grabPx) p.way = Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx * p.out > 0 ? 3 : 4; return; }
+      if (p.zone === 'grab') { p.way = wayOf(p); return; }
       if (p.zone === 'zone' || (right && p.zone === 'deck')) { const v = flying ? 0 : flicked(p, t) || flat(p, t); if (v) { pop(p, t, v); return; } }
       if (p.zone === 'zone' && !flying) { kicked(p, t); if (p.y >= top + 24 && quickest(p, t, 2, 60) < 0.25) settle(p, p.y); else rested(p, t); }
       if (p === air && p.popped) { p.hi = Math.min(p.hi, y); if (t - popAt < THUMB.spinMs) p.hx = x; }
@@ -327,7 +329,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
       return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(down * 127), btn: hook };
     },
     /** For drawing: the thumb on the deck and what it is doing. trick (only with rise): what lifting the thumb now would do, or what it just did. */
-    get view() { return { top, hand: other(), home: api.travel ? home() : null, free: api.travel && deck ? { fore: foreRoom(deck), bak: deck.bak } : null, reach: R, rise: RISE, deck: deck && { ox: deck.ox, oy: deck.oy, x: deck.x, y: deck.y }, sliding: !!slide || !!(deck && deck.hang), grip: slide && deck ? deck.ox + slide * THUMB.stay * R : null, tucked: tuck && !!deck, back: deck ? backRoom(deck) : RISE, flicking: !!air, trick: armed || (now - toldAt < THUMB.toldMs ? told : '') }; },
+    get view() { return { top, hand: rises ? other(now) : null, home: api.travel ? home() : null, free: api.travel && deck ? { fore: foreRoom(deck), bak: deck.bak } : null, reach: R, rise: RISE, deck: deck && { ox: deck.ox, oy: deck.oy, x: deck.x, y: deck.y }, sliding: !!slide || !!(deck && deck.hang), grip: slide && deck ? deck.ox + slide * THUMB.stay * R : null, tucked: tuck && !!deck, back: deck ? backRoom(deck) : RISE, flicking: !!air, trick: armed || (now - toldAt < THUMB.toldMs ? told : '') }; },
   };
   return api;
 }

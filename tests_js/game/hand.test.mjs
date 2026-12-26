@@ -5,7 +5,9 @@ import { TRICKS } from '../../site/v3/game/sim/tricks.js';
 import { createStrokes } from '../../site/v3/game/ui/hand.js';
 import { createRider, MOVE } from '../../site/v3/game/skater/rider.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { WATCH } from '../../spikes/active_rider/watch.js';
+import { WATCH, HOW } from '../../spikes/active_rider/watch.js';
+
+test('every example says how it is done, step by step in the order of the strokes', () => { for (const k in WATCH) { const how = HOW[k]; assert.ok(how?.length, k); how.forEach(([ms, say], i) => assert.ok(say && ms >= (i ? how[i - 1][0] : 0) && ms < (WATCH[k].ticks * 1000) / 60, `${k}: ${say}`)); } });
 
 const NAME = { 'Shove-it': 'Pop shove-it', 'Run it out': 'Ollie', 'Knee slide': 'Ollie' }; // without the staged fall these two land
 const SCREENS = [[390, 844], [320, 568], [844, 390], [1280, 720]];
@@ -18,6 +20,6 @@ test('every move to watch comes out of the strokes shown, both stances, on every
       if (down) assert.ok(h.hand.x >= 0 && h.hand.x <= W && h.hand.y >= 0 && h.hand.y <= H, `${say}: the thumb stays on the screen`); r.step(i, (o) => said.push(o.name)); if (r.s.on) slid++; mongo = Math.max(mongo, r.m.mongo); if (r.m.grab) grabbed.add(TRICKS[r.m.grab].name);
     }
     const mine = d.strokes.filter((q) => q.at !== 'other').length; assert.equal(lifts, mine, say); assert.equal(h.hand.n, mine, say); assert.ok(h.end < (d.ticks * 1000) / 60, `${say}: over before the example is`);
-    if (/ush/.test(k)) { assert.equal(kicks, 3, say); assert.equal(mongo, k === 'Push' ? 0 : 1, say); assert.ok(r.s.speed > 3, `${say}: ${r.s.speed}`); } else if (h.hand.other) { assert.ok(grabbed.has(k.replace(' g', 'g')) && grabbed.size === 1, `${say}: ${[...grabbed]}`); assert.equal(h.hand.other.n, 1, say); } else if (k === 'Sit down') assert.ok(slid > 45, `${say}: ${slid}`); else assert.equal(said[0], NAME[k] || k, say);
+    if (/ush/.test(k)) { assert.equal(kicks, 3, say); assert.equal(mongo, k === 'Push' ? 0 : 1, say); assert.ok(r.s.speed > 3, `${say}: ${r.s.speed}`); } else if (h.hand.other) { assert.ok([...grabbed].at(-1) === k.replace(' g', 'g'), `${say}: ${[...grabbed]}`); assert.equal(h.hand.other.n, 1, say); } else if (k === 'Sit down') assert.ok(slid > 45, `${say}: ${slid}`); else assert.equal(said[0], NAME[k] || k, say);
   }
 });

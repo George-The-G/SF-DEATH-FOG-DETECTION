@@ -43,7 +43,7 @@ const TIMES = 3;
 /** Where the thumb goes on this screen: { pts: [[x, y, t ms], ...], end } in px and ms from the start. deck = place() of thumb_ui.js. */
 export function pathOf(q, deck, stance = 1) {
   const { W, H, top, home, held, reach, rise, fore = null, bak = rise } = deck, m = q.flips && stance < 0 ? -1 : 1; let t = 0, at, kx = 1, ky = 1, pace = 1;
-  if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else if (q.at === 'other') { at = [W / 2 - m * W * 0.24, top - 80]; } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
+  if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else if (q.at === 'other') { at = [W / 2 - m * (q.side || 1) * W * 0.24, top - 80]; } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
   const up = q.at === 'deck' && fore ? fore(at[1]) : ky, dn = q.at === 'deck' ? bak : ky; // the new skater's thumb has more room forward than back
   const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + m * x * kx, Math.min(H - 4, at[1] - y * (y > 0 ? up : dn)), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
   return { pts, end: t };

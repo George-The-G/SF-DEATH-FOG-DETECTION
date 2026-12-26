@@ -8,7 +8,8 @@ import { SETUPS } from '../../site/v3/game/skater/setups.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { createBed, SAME } from './bed.js';
-import { RIDES } from './poses.js';
+import { RIDES, HOW as STEPS, alone } from './poses.js';
+import { createTutor } from './tutor.js';
 import { createStrokes, createHand } from '../../site/v3/game/ui/hand.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createEntities } from '../../site/v3/game/render/entities.js';
@@ -120,7 +121,10 @@ const names = () => { $('who').querySelector('[data-v=old]').textContent = mode 
 /* a better rider settles sooner: the hands are back behind the back in a quarter of a second instead of a second and a half */
 $('look').addEventListener('click', (e) => { const v = e.target.dataset.v; if (!v) return; looking = v === 'on'; press($('look').querySelectorAll('button'), (b) => b.dataset.v === v); });
 let skill = 0.6; const setSkill = (v) => { skill = v; BODY.style.nerve = 1.5 * Math.pow(0.17, v); $('skillv').textContent = v < 0.34 ? 'new' : v < 0.75 ? 'good' : 'expert'; }; $('skill').addEventListener('input', () => setSkill($('skill').value / 100));
-for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const d = RIDES[e.target.dataset.v]; if (!d) return; panel(false); demo = d; demoT = 0; script = createStrokes(d.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * (1 - deck()) }); shown.hide(); setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; });
+/* an example plays round and round, with how to do it, until Go or another one */
+let picked = null; const tutor = createTutor({ top: '100px', onGo: () => { demo = null; start(now.s.x); cam.fresh = true; }, onShow: () => play(picked) });
+for (const g of ['demo', 'stood']) $(g).addEventListener('click', (e) => { const k = e.target.dataset.v, d = RIDES[k]; if (!d) return; panel(false); play(d); tutor.show(e.target.textContent, STEPS[k]); });
+function play(d) { picked = demo = d; demoT = 0; script = createStrokes(d.strokes, { W: innerWidth, H: innerHeight, top: innerHeight * (1 - deck()) }); shown.hide(); setSpeed(d.v); if (d.slick != null) setSlick(d.slick); start(0); cam.fresh = true; $('said').style.opacity = 0; }
 const setSlick = (v) => { slick = v; TESTS.slides.now.opt.slick = v; TESTS.slides.old.s.slick = v; $('slick').value = v * 100; $('slickv').textContent = v < 0.2 ? 'grippy' : v < 0.6 ? 'mid' : 'slidey'; };
 let tight = 0.3; const setTight = (v) => { tight = v; TESTS.slides.now.opt.trucks = v; $('tight').value = Math.round(v * 100); $('tightv').textContent = v < 0.2 ? 'loose' : v < 0.65 ? 'mid' : 'tight'; };
 let lively = 0.5; const setLively = (v) => { lively = v; TESTS.slides.now.opt.rebound = v; $('lively').value = Math.round(v * 100); $('livelyv').textContent = v < 0.35 ? 'dead' : v < 0.65 ? 'mid' : 'lively'; };
@@ -146,9 +150,9 @@ function tick(t) {
   if (testing) { // the test bed: one skater, nothing helps the speed along, every tick is written down
     if (!bed.on) return; trial.feel(false); const i = bed.tick(t, () => read(t, trial)); if (i) { A.next = looking ? see(now, course, i, 8 + 24 * skill) : null; mark(trails[0], now.s, 0); } return;
   }
-  if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 70) { demo = null; start(now.s.x); } return; } // stay on the end of it for a moment
+  if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) play(demo); return; } // stay on the end of it for a moment
   if (course.spot && course.find((oldOnly() ? old : now).s.x, (oldOnly() ? old : now).s.z).s > course.length - 40) { start(0); cam.fresh = true; }
-  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else log(i, lead);
+  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); alone(i); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else log(i, lead);
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   A.next = twin.next = looking && mode !== 'bumps' && !oldOnly() ? see(now, course, i, 8 + 24 * skill) : null; // a better rider sees further: 0.13 to 0.53 s
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
@@ -171,7 +175,7 @@ function drawPoses(dt) {
 }
 const shown = createHand(); let told = '';
 /* an example shows the thumb that makes it, in place of the words about the controls */
-function drawThumb() { if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); $('hint').style.visibility = demo ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
+function drawThumb() { if (demo) tutor.at((demoT * 1000) / 60); else if (!tutor.trying) tutor.hide(); if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); $('hint').style.visibility = demo ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
 function draw(dt) {
   drawThumb();
   if (mode === 'poses') { drawPoses(dt); ball(); return; }
