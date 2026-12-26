@@ -93,7 +93,14 @@ Run both test suites before committing or merging to `v3-dev`:
 
 ---
 
-## 5. Task Lifecycle, Worktree & Deploy Discipline (`.agents/skills/`)
+## 5. Beta and Live
+
+- **Beta** is for trying everything at once: `python tools/release.py beta "what is new"` from your branch. No review or approval needed.
+- **Live** is `v3-dev`: full checks and George's own go, each time. Both: [`docs/runbooks/RELEASE.md`](docs/runbooks/RELEASE.md).
+
+---
+
+## 6. Task Lifecycle, Worktree & Deploy Discipline (`.agents/skills/`)
 
 - **Skills (model-agnostic):** Follow the `taskflow` skill (from `MyTaskFlow`), [`.agents/skills/deathfog-agent-brief/SKILL.md`](.agents/skills/deathfog-agent-brief/SKILL.md), and [`.agents/skills/deathfog-ship/SKILL.md`](.agents/skills/deathfog-ship/SKILL.md). Do not add vendor-specific skill folders (like `.claude/skills/`).
 - **Active trunk:** `v3-dev` (configured in `.taskflow.toml`). Scope major features into DAG tasks via `mytaskflow new ...` (starts at `scope` gate), inspect conflict-free parallel waves with `mytaskflow dag`, advance human-approved gates with `mytaskflow approve <id>` (`scope -> plan -> approved`), and start each approved task in its own worktree (`_worktrees/wt_<id>-<slug>`) with `mytaskflow start <id>`.

@@ -2,7 +2,7 @@
 
 Purpose: Document how GitHub Actions builds and deploys both the public site and the beta v3 viewer across branches.
 Status: current
-Last verified: 2026-11-18
+Last verified: 2026-12-26
 
 ---
 
@@ -36,7 +36,8 @@ Scheduled GitHub Actions workflows always execute the workflow file on the defau
 ## 2. Public vs. Beta (`?beta=1`)
 
 - **Public (`/v3/`)**: Runs `live_ci/refresh.sh build` with `--promoted` (controlled by repo variable `DEATHFOG_LIVE_PROMOTE`, default `true`), writing to `site/v3/live/`.
-- **Beta (`/v3/?beta=1`)**: Built alongside public using `microclimate.live.config.BETA` switches (`fog3d`, `fog_base`, `fog_travel`, `top_fusion`, `fog_lid`, `fog_base_2d`, `tile_from_3d`, `goes5`, `wind_east`), writing to `site/v3/live_beta/`.
+- **Beta page ([own address](../../edge/beta/README.md))**: the side branch `claude/project-thread-3tee9c`, published by `.github/workflows/beta.yml` to Cloudflare after every merge. `/v3/?beta=1` forwards to it.
+- **Beta weather**: Built alongside public using `microclimate.live.config.BETA` switches (`fog3d`, `fog_base`, `fog_travel`, `top_fusion`, `fog_lid`, `fog_base_2d`, `tile_from_3d`, `goes5`, `wind_east`), writing to `site/v3/live_beta/`.
 
 ---
 
@@ -52,7 +53,7 @@ In GitHub **Settings > Secrets and variables > Actions > Variables**:
 
 The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/project-thread-3tee9c` and goes live when that branch is merged into `v3-dev`. How to publish, check and undo: [`../runbooks/RELEASE.md`](../runbooks/RELEASE.md).
 
-- `.github/workflows/release.yml` lives on `v3-dev`, not `main`. It tests pull requests, and after a merge into `v3-dev` it starts `collect` and checks the live page. It never merges anything.
+- `.github/workflows/release.yml` lives on `v3-dev`, not `main`. It tests pull requests into `v3-dev`, and after a merge into `v3-dev` it starts `collect` and checks the live page. It never merges anything.
 - `live_ci/stamp_version.py` gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases, and writes `version.json`, which the (i) pop-up shows.
 - `main`, `data` and `live-archive` are not touched by a release or an undo, and the weather data keeps updating.
 - GitHub Pages sends `max-age=600`, so a phone can show the old page for up to 10 minutes after a deploy.
