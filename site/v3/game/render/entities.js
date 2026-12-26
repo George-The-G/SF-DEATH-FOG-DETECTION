@@ -19,6 +19,7 @@ import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
 import { J, JOINTS, BONE, TILT_LIFT, createRig, stepRig, stanceOf } from './rig.js';
 import { createWalk, stepWalk, resetWalk } from './walk.js';
+import { createOnFoot, onFootFree } from './onfoot.js';
 import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
 import { STATE } from '../core/const.js';
@@ -287,8 +288,9 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // on foot: the steps first, because the body follows its feet
     const asked = p.move === 'wait' && ACTS[p.act] ? ACTS[p.act] : p.move; let act = asked; const show = playing.get(id); if (show && asked) { act = show.name; if ((show.t += dt) > MOVES[show.name].time) playing.delete(id); }
     if (asked || (rig.walk && rig.walk.active)) {
-      const w = rig.walk || (rig.walk = createWalk()), b = rig.j, n0 = typeof p.id === 'number' ? p.id : 0; for (const f in onFoot) onFoot[f] = undefined; Object.assign(onFoot, p); onFoot.move = act; /* one object for all, so nothing of the skater before may stay in it */ q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0));
-      stepWalk(w, onFoot, dt, { road: footing(p), scale: K, stance: stanceOf(p), fresh: jumped, stride: 0.95 + 0.1 * ((n0 * 7) % 10) / 9, start: (i) => { const a0 = (i ? J.ANKT : J.ANKN) * 3, t0 = (i ? J.TOET : J.TOEN) * 3; byBoard[0] = b[a0]; byBoard[1] = b[a0 + 2]; byBoard[2] = Math.max(0, b[a0 + 1] - 0.075); byBoard[3] = Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0]); return byBoard; } });
+      const w = rig.walk || (rig.walk = createWalk()), b = rig.j, n0 = typeof p.id === 'number' ? p.id : 0; for (const f in onFoot) onFoot[f] = undefined; Object.assign(onFoot, p); onFoot.move = act; const own = !!p.body, lead1 = own && p.fakie ? -1 : 1; if (own && w.lead && w.lead !== lead1) { w.foot.reverse(); w.phase = (w.phase + 0.5) % 1; } w.lead = lead1; /* one object for all, so nothing of the skater before may stay in it */ q.setFromEuler(e.set(0, -(p.yaw ?? p.h), 0));
+      stepWalk(w, onFoot, dt, { road: footing(p), scale: K, stance: stanceOf(p) * lead1, fresh: jumped, stride: 0.95 + 0.1 * ((n0 * 7) % 10) / 9, start: (i0) => { const i = lead1 < 0 ? 1 - i0 : i0, a0 = (i ? J.ANKT : J.ANKN) * 3, t0 = (i ? J.TOET : J.TOEN) * 3; byBoard[0] = b[a0]; byBoard[1] = b[a0 + 2]; byBoard[2] = Math.max(0, b[a0 + 1] - 0.075); byBoard[3] = Math.atan2(b[t0 + 2] - b[a0 + 2], b[t0] - b[a0]); return byBoard; } });
+      if (own) { rig.hold = 'arm'; onFoot.free = onFootFree(mem.foot || (mem.foot = createOnFoot()), p, w, K, HOLDS.arm, dt); }
       stepRig(rig, onFoot, name, dt, drawn);
     } else stepRig(rig, p, name, dt, drawn);
 
@@ -296,7 +298,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = p.pants ?? PANTS[n % PANTS.length];
     const wk = rig.walk && rig.walk.active ? rig.walk : null, ow = wk ? rig.onFoot : 0, gy = drawY(p.y, 0), yy = wk ? drawY(p.y, p.air || 0) * (1 - ow) + wk.y * ow : drawY(p.y, p.air || 0);
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
-    let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) facing += Math.atan2(Math.sin(wk.h - facing), Math.cos(wk.h - facing)) * ow;
+    let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
     q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(K));
@@ -318,7 +320,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
       a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
     }
-    if (wk) { carry(wk, world, facing, HOLDS[rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
+    if (wk) { carry(wk, world, p.body ? wk.h : facing, HOLDS[p.body ? 'arm' : rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
     if (bailing && !mem.fall && !jumped) {
       const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
       mem.fall = startFall(mem.joints, simV, K, n, stanceOf(p));

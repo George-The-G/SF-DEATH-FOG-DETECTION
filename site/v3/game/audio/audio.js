@@ -89,7 +89,7 @@ export function createAudio({ win = window } = {}) {
        the mode's HUD status (goal, combo, pot) for the count-in beeps and the beat; and traffic for passing cars */
     update(s = {}, status = null, traffic = null) {
       if (!ready()) return;
-      const v = Math.abs(s.speed || 0), state = s.state | 0, airborne = state === AIR, down = !airborne && state !== BAIL;
+      const v = Math.abs(s.speed || 0), state = s.state | 0, airborne = state === AIR, down = !airborne && state !== BAIL && !s.move; // s.move: on foot (skater/rider.js), where no wheels turn
       const roll = down ? clamp01(v / 18) : 0, wet = clamp01((s.wet || 0) / 100);
       to(loops.wind.g.gain, 0.5 * clamp01(v / 22) ** 2); to(loops.wind.f.frequency, 250 + v * 55);
       to(loops.wheels.g.gain, roll * (s.onRoad === false || s.onRoad === 0 ? 0.9 : 0.6)); to(loops.wheels.f.frequency, 110 + v * 22);
