@@ -76,7 +76,10 @@ test('events are rebuilt field by field, and names are cleaned', () => {
   assert.deepEqual(P.cleanEvent('PASS', { node: 3, at: 9, player: 7, x: 1 }, 10), { node: 3, at: 9 });
   assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, edge: 2, x: 1.5, z: -4, q: 1 }, 10), { node: 3, edge: 2, x: 1.5, z: -4 }); assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, x: 1, z: null }, 10), { node: 3 }); // where the blocker stands
   for (const [t, p] of [['toString', { node: 1 }], ['OCCUPY', { node: 10 }], ['OCCUPY', { node: 1.5 }], ['OCCUPY', null], ['PASS', { node: 1 }]]) assert.equal(P.cleanEvent(t, p, 10), null);
-  assert.equal(P.cleanName('  <b>Al\u202e\n&"x" '), 'bAlx'); assert.equal(P.cleanName('', 'Z'), 'Z'); assert.equal(P.cleanName('x'.repeat(99)).length, P.MAX_NAME);
+  assert.equal(P.cleanName('  <b>Al\u202e\n&"x" '), 'bAlx'); assert.equal(P.cleanName('', 'Z'), 'Z'); assert.equal(P.cleanName('x'.repeat(99)).length, P.MAX_NAME); assert.equal(P.MAX_NAME, 32);
+  assert.equal(P.cleanName('  Mia \t of   the Mission '), 'Mia of the Mission'); assert.equal(Array.from(P.cleanName('\u{1F6F9}'.repeat(40))).length, 32); assert.equal(P.cleanName('Jos\u00e9 \u5c0f\u660e'), 'Jos\u00e9 \u5c0f\u660e');
+  for (const blank of ['   ', '\u3164\u3164', '\u2800', '\u200d\ufeff', '<>', '\u0301\u0301', '\ud800']) assert.equal(P.cleanName(blank, 'Z'), 'Z', JSON.stringify(blank));
+  assert.ok(P.cleanName('a' + '\u0352'.repeat(30)).length <= 3); assert.ok(!/[<>&"]/.test(P.cleanName('<img src=x onerror="a&b">')));
   assert.ok(P.ownsWho(3, 3) && P.ownsWho(3, 2e6 + 48) && P.ownsWho(3, 2e6 + 63)); assert.ok(!P.ownsWho(3, 2e6 + 64) && !P.ownsWho(3, 4) && !P.ownsWho(3, 1e6));
   assert.equal(relayUrl('1', { protocol: 'http:', host: 'pi:8787' }), 'ws://pi:8787/relay'); assert.equal(relayUrl('ws://a/relay', {}), 'ws://a/relay');
 });
@@ -92,6 +95,14 @@ test('two players see each other on the same hill, in the same traffic', async (
   await L.run(12); assert.ok(seen > 600, `${seen}`); assert.ok(worst < 0.4, `drawn ${worst} m off Bo's line`); assert.ok(jump < 0.45, `moved ${jump} m in a frame`); assert.ok(b.game.mode.body.s.speed > 3);
   assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].name, 'Bo'); assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].id, PEER_ID + b.online.net.player);
   await same(L, [a, b]); assert.ok(Math.abs(a.game.tick - b.game.tick) <= 3); assert.equal(L.room.stats.resyncs, 0);
+});
+
+test('a name can be changed while online, and the relay has the last word on it', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(2); const bo = () => a.game.parts.net.peers(a.game.tick, [])[0].name;
+  b.online.net.rename('<i>Bobby</i>\u202e' + '!'.repeat(60)); await L.run(1); assert.equal(bo(), 'iBobby/i' + '!'.repeat(24)); assert.equal(b.online.net.names.size, 1, 'we are not counted among the others');
+  b.online.net.rename(''); await L.run(1); assert.equal(bo(), `Skater ${b.online.net.player}`);
+  const got = [], off = L.room.stats.bytes; for (let i = 0; i < 20; i++) b.online.net.rename(`n${i}`); await L.run(1); got.push(bo()); assert.ok(/^n[0-4]$/.test(got[0]), `a flood is cut short, not passed on: ${got[0]}`); await L.run(2.5); assert.equal(bo(), 'n19', 'and the last one follows when allowed'); assert.ok(L.room.stats.bytes > off);
+  L.cut(); await L.run(3); assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].name, 'n19', 'a new connection brings the latest');
 });
 
 const G = city.data.graph, NODE = 4 * 9 + 4, X = G.nodeX[NODE], Z = G.nodeZ[NODE], PUSH = { steer: 0, thr: 127, btn: 0 }, people = (d) => d.online.parts.traffic.junctions.people();

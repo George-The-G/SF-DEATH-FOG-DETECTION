@@ -7,7 +7,7 @@ export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first 
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 43, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
-export const MAX_NAME = 16, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
+export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
 const KINDS = ['skater', 'bus', 'car'], PI = Math.PI;
 
@@ -17,8 +17,13 @@ const i24 = (d, o, v) => { v = Math.round(clamp(v, -8388607, 8388607)); d.setInt
 const g24 = (d, o) => d.getInt16(o, true) * 256 + d.getUint8(o + 2);
 const wrap16 = (a) => Math.round(clamp(turn(a || 0) / PI, -1, 1) * 32767);
 
-/// Name as shown to others: printable, short, never markup.
-export function cleanName(v, fallback = 'Skater') { const s = String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069<>&"]/g, '').trim(); return Array.from(s).slice(0, MAX_NAME).join('') || fallback; }
+// Never part of a name: control and format characters (among them the ones that reverse the writing), unassigned and lone halves, blanks that look like nothing, and markup.
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800<>&"]/gu;
+/// Name as shown to others: printable, one line, at most MAX_NAME characters, never markup. The relay runs it on whatever arrives.
+export function cleanName(v, fallback = 'Skater') {
+  const s = String(v ?? '').slice(0, 8 * MAX_NAME).normalize('NFC').replace(UNSEEN, '').replace(/\s+/g, ' ').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim(); // no towers of accents over the line above
+  const out = Array.from(s).slice(0, MAX_NAME).join('').trim(); return /[\p{L}\p{N}\p{P}\p{S}]/u.test(out) ? out : fallback;
+}
 
 // @sec: poses
 /// Write one body state (body.s) at byte o of a DataView.
