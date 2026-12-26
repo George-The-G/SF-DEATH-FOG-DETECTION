@@ -1,5 +1,5 @@
 /* The skater page: who you are, what you ride and how you skate, beside yourself riding it. What there is to choose is the table in gear.js; the picture is studio.js.
-     page = createWardrobe({ THREE, renderer, me, F, doc, root, summary, onClose }); page.open(back); every frame while page.on: page.frame(dt); back() is called after Done
+     page = createWardrobe({ THREE, renderer, me, F, doc, root, summary, nickname, onClose }); page.open(back); every frame while page.on: page.frame(dt); back() is called after Done
    Look: docs/DESIGN_LANGUAGE.md, "Skater page"; CSS: .df-ward in ui/game.css. */
 import { TABS } from './gear.js';
 import { JACKETS, DECKS, STANCES } from './me.js';
@@ -7,7 +7,7 @@ import { createStudio } from './studio.js';
 
 const WON = { jacket: JACKETS, deck: DECKS }, css = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
-export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', onClose = () => {}, make = createStudio }) {
+export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, make = createStudio }) {
   const win = doc.defaultView, el = doc.createElement('section'); el.className = 'df-ward'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your skater');
   el.innerHTML = `<div class="df-ward-view"><h2>Your skater</h2><p></p></div><div class="df-ward-side"><div class="df-ward-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" id="df-ward-${t.id}" data-tab="${t.id}" aria-controls="df-ward-rows">${t.name}</button>`).join('')}</div><div class="df-ward-rows" id="df-ward-rows" role="tabpanel"></div><div class="df-ward-foot"><button type="button" class="df-btn primary" data-done>Done</button></div></div>`;
   root.appendChild(el); const [view, rows, tag] = ['.df-ward-view', '.df-ward-rows', 'p'].map((q) => el.querySelector(q));
@@ -21,15 +21,21 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   const range = (r) => `<div class="df-wheels"><small>${r.ends[0]}</small><input type="range" data-key="${r.key}" min="0" max="100" step="5" value="${Math.round(get(r.key) * 100)}" aria-label="${r.name}, from ${r.ends[0].toLowerCase()} to ${r.ends[1].toLowerCase()}"><small>${r.ends[1]}</small></div>`;
   const nameOf = (r) => { if (r.kind !== 'color') return ''; const q = (WON[r.key] || r.list).find((c) => c[0] === get(r.key)); return q && r.key !== 'skin' ? q[1] : ''; };
   const one = (r) => `${r.head ? `<h4>${r.head}</h4>` : ''}<div class="df-ward-row ${r.kind}" data-row="${r.key}"><h3>${r.name}<small>${nameOf(r)}</small></h3>${r.kind === 'range' ? range(r) : r.kind === 'color' ? colours(r) : pick(r, r.list || STANCES.map(([id, name]) => [id, name]))}${r.say ? `<p>${r.say(gear())}</p>` : ''}</div>`;
+  /* nickname = { get(), set(v) -> as kept, max }: what the others online see over your head, or null where nobody else can be met */
+  const called = () => (nickname ? `<label class="df-nick"><span>Your name</span><input type="text" data-name maxlength="${nickname.max}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>` : '');
+  const keepName = () => { const f = el.querySelector('[data-name]'); if (f) f.value = nickname.set(f.value); };
   function draw(focus) {
+    keepName();
     const t = TABS.find((q) => q.id === tab), top = rows.scrollTop; for (const b of el.querySelectorAll('[data-tab]')) { const sel = b.dataset.tab === tab; b.setAttribute('aria-selected', String(sel)); b.tabIndex = sel ? 0 : -1; }
-    rows.setAttribute('aria-labelledby', `df-ward-${tab}`); rows.innerHTML = t.rows.filter(shown).map(one).join(''); rows.scrollTop = top; if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
+    rows.setAttribute('aria-labelledby', `df-ward-${tab}`); rows.innerHTML = (t === TABS[0] ? called() : '') + t.rows.filter(shown).map(one).join(''); const f = el.querySelector('[data-name]'); if (f) f.value = nickname.get(); rows.scrollTop = top; if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
   }
   function turnTo(id, focus) { tab = id; rows.scrollTop = 0; draw(focus && `[data-tab="${id}"]`); studio?.show(id); }
   function choose(key, v) { if (me.choose(key, v)) draw(`[data-key="${key}"][data-v="${v}"]`); }
 
   el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('done' in b.dataset) close(true); });
   el.addEventListener('input', (e) => { const k = e.target.dataset.key; if (k) me.choose(k, e.target.value / 100); }); // not drawn again: the handle stays under the finger
+
+  el.addEventListener('change', (e) => { if (e.target.dataset.name !== undefined) keepName(); });
 
   // @sec: turning him round, keys and gamepad
   let finger = null;
@@ -40,7 +46,8 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   const move = (d) => { const f = stops(), i = f.indexOf(doc.activeElement); f[(i + d + f.length) % f.length].focus(); };
   const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; me.choose(a.dataset.key, a.value / 100); } else move(d); };
   const onKey = (e) => {
-    if (!on) return; if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); close(true); return; } const sideways = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
+    if (!on) return; if (e.target?.dataset?.name !== undefined && e.code !== 'Tab') { e.stopPropagation(); if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
+    if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); close(true); return; } const sideways = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
     if (sideways && e.target.type !== 'range') { e.preventDefault(); side(sideways); } else if (e.code === 'Tab') { const f = stops(), last = e.shiftKey ? f[0] : f[f.length - 1]; if (doc.activeElement === last || !el.contains(doc.activeElement)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); } } // nothing behind the page can be reached
     e.stopPropagation(); // the game behind it hears nothing
   };
@@ -50,7 +57,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     const now = m & ~prev; prev = m; if (now & 1) move(1); if (now & 2) move(-1); if (now & 4) side(1); if (now & 8) side(-1); if (now & 16 && doc.activeElement?.type !== 'range') doc.activeElement?.click?.(); if (now & 32) close(true);
   }
 
-  function close(told) { if (!on) return; on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
+  function close(told) { if (!on) return; keepName(); on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
   return {
     get on() { return on; }, get studio() { return studio; }, el,
     open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; prev = 63; tag.textContent = summary(); studio = make({ THREE, renderer, me, F }); el.hidden = false; turnTo(id, true); },

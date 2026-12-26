@@ -38,8 +38,9 @@ JSON text, except poses, snapshots and finished runs.
 
 | From device | Relay's answer |
 |---|---|
-| `hello` version, worldId, weatherId, name, token | `welcome` id, session, tick, players; or `refuse` |
+| `hello` version, worldId, weatherId, name, look, token | `welcome` id, session, tick, players; or `refuse` |
 | `name` name | `name` id, name, to everyone, the sender too (nothing if unchanged, or past 5 in a row and then one every 2 s) |
+| `look` look | `look` id, look, to everyone else, under the same limits as a name. `welcome` lists the players as `[id, name, look]`, and `join` brings theirs |
 | `party` code (null = out of it), or `yes` id | `party` code, why, who `[[id, x, z, h]...]` to everyone in that crew and the one left: who is in it and where each was last seen. why: `full` or `gone`, and nothing changed |
 | `party_ask` id | `party_ask` id, to the one who is asked |
 | `match` mode, route | to the whole crew at every change: `match` n, mode, route, by, at (tick), state, why, team, who `[[id, name, state, score, timeMs, checked]...]`. state: `wait` (at = when it closes), `on` (at = the start; who is in order of place), `over`. `match_no` when the crew is in the middle of another, `match_none` when there is none (any more) for this player |
@@ -60,6 +61,7 @@ JSON text, except poses, snapshots and finished runs.
 ## What the relay trusts
 
 - A name comes from a stranger. The relay passes it through `cleanName` (`net/protocol.js`): at most 32 characters, one line, no invisible or direction-changing characters, no markup; nothing left means `Skater <id>`. Devices only ever set it as text. Names are not unique and not checked for rude words.
+- A look (what the skater page set: clothes, colours, the board and the way of moving) is an object of words and numbers from the table in `game/open/gear.js`, and holds only what differs from the start. The relay rebuilds it with `cleanLook`, so nothing the table doesn't know gets through. It is sent on joining and when it has changed, never with a pose. Not covered: whether somebody has the stars a colour costs. Strength, trucks, bushings and wheels are not sent: online everybody rides the same.
 - A crew of friends (`party`; in the code `crew` is the pack of a mode) is a code of 12 to 20 letters and digits that the first device makes up and sends round in a link. Whoever knows the code is in, up to six; it exists while someone is in it, and the relay stores nothing. Asking someone needs them within 100 m, stands for a minute and can be repeated after 20 s; the code reaches them only with their yes. Devices say their code again after every reconnection.
 - An event with friends: the relay decides who is in and when it starts, one event at a time for each crew. A device says how its own player did; the entry is marked checked once the run has been played again and agrees. A run with friends is replayed with the player's place on the start line, which the relay knows itself. No run depends on where a friend was: points for riding close, sliding together or being in the picture are counted by the relay from everyone's poses. Whoever is away for 10 s, or sends no pose for a minute, no longer holds the others up; two minutes after the first one is done, those who are done may begin something new. Not covered: a changed client can claim any score or time, which then is not marked checked but still counts among friends. The hosted relay has no walls, so there the film car sees through houses.
 - `from` is the connection, never the message. A player speaks for themselves and for their own crew, `payload.player` = 2e6 + 16 x id + 0..15.

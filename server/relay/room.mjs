@@ -9,6 +9,7 @@ import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
 import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, isParty, PARTY_MAX, PARTY_REACH, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
+import { cleanLook } from '../../site/v3/game/open/gear.js';
 import { makeParts } from './city.mjs';
 import { createMatches } from './match.mjs';
 
@@ -17,7 +18,7 @@ export const LIMIT = Object.freeze({
   players: 60, near: 20, farEvery: 5,          // the nearest 20 come at 10 Hz, the rest every 5th pose (2 Hz)
   away: 3 * TICK_HZ, silent: 15000,            // ticks without a pose before a player is out of the street; ms without a word before the connection is dropped
   events: 15, burst: 40, asks: 1, askBurst: 5, // events a second and snapshots a second one player may cause
-  names: 0.5, nameBurst: 5,                    // changes of name a second
+  names: 0.5, nameBurst: 5,                    // changes of name a second, and as many of clothes
   parties: 1, partyBurst: 10, invite: 60000, again: 20000, // crew messages a second; ms an invitation stands, and before the same person can be asked again
   matches: 1, matchBurst: 10,                  // messages about events with friends a second
   runs: 0.2, runBurst: 2,                      // finished runs a second one player may hand in: the shortest hill takes over a minute
@@ -85,8 +86,8 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), checking: false, run: null, odd: 0 };
-    tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
+    const look = cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), checking: false, run: null, odd: 0 };
+    tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name, o.look]) }); players.set(id, p); all({ t: 'join', id, name, look }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
   const on = {
@@ -98,6 +99,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
     },
     name(p, m) { p.wants = cleanName(m.name, `Skater ${p.id}`); renamed(p); },
+    look(p, m) { p.wear = cleanLook(m.look); dressed(p); },
     /// Into a crew by its code (from a link), by someone's invitation (yes: their id), or out of it (code: null). A crew exists as long as someone is in it, and anyone with the code opens it again.
     party(p, m) { if (!p.mayParty()) return; const was = p.party; intoParty(p, m); if (was && was !== p.party) matches.left(p, was); matches.hello(p); },
     /// An event with the crew (match.mjs): offer one, join it, start without waiting for the rest, leave it, and how one did.
@@ -133,6 +135,11 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   function renamed(p) {
     if (p.wants === p.name) p.wants = null; if (p.wants === null || !p.mayName()) return;
     log(`${p.name} is now ${p.wants}`); p.name = p.wants; p.wants = null; all({ t: 'name', id: p.id, name: p.name });
+  }
+  /// The same for what they wear and ride.
+  function dressed(p) {
+    if (p.wear && JSON.stringify(p.wear) === JSON.stringify(p.look)) p.wear = null; if (!p.wear || !p.mayDress()) return;
+    p.look = p.wear; p.wear = null; all({ t: 'look', id: p.id, look: p.look }, p);
   }
   /// A run came in: decide whether it can be checked, then let the checker replay it.
   function finished(p, b) {
@@ -177,7 +184,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     if (!S) return; const a = now();
     if (!players.size) { if (a - S.emptyAt > L.emptyMs) { S = null; log('empty, session closed'); } else advance(); return; }
     advance(); const t = tickNow();
-    for (const p of [...players.values()]) { if (p.at.size && t - p.poseAt > L.away) clear(p); if (a - p.heardAt > L.silent) { p.conn.close(); drop(p); } else if (p.wants !== null) renamed(p); }
+    for (const p of [...players.values()]) { if (p.at.size && t - p.poseAt > L.away) clear(p); if (a - p.heardAt > L.silent) { p.conn.close(); drop(p); } else { if (p.wants !== null) renamed(p); if (p.wear) dressed(p); } }
     if (S) { matches.tick(); poses(); } const ms = now() - a; if (ms > stats.slowest) stats.slowest = ms;
   }
   return {

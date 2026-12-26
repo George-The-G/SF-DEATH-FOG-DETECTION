@@ -70,9 +70,14 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const storyLink = '<a class="df-btn ghost df-story" href="story/" target="_blank" rel="noopener">How the fog is made</a>';
   /* online = { label() -> 'off', 'joining', 'on, 3 here' .., on(), toggle() } */
   const onlineBtn = () => (online ? `<button type="button" class="df-btn" data-a="online" aria-pressed="${online.on()}">Online: ${online.label()}</button>` : '');
-  const refreshOnline = () => { const b = online && el.querySelector('[data-a="online"]'); if (b) { b.textContent = `Online: ${online.label()}`; b.setAttribute('aria-pressed', String(online.on())); } };
+  /* beside it while you are online: the name the others see, and the way to change it */
+  const nameBtn = () => (nickname && online?.on() ? `<button type="button" class="df-btn df-named" data-a="name">${nickname.get() ? `Name: ${esc(nickname.get())}` : 'Set your name'}</button>` : '');
+  const refreshOnline = () => {
+    const b = online && el.querySelector('[data-a="online"]'); if (!b) return; b.textContent = `Online: ${online.label()}`; b.setAttribute('aria-pressed', String(online.on()));
+    if (!b.closest('.df-acts')) return; const n = el.querySelector('[data-a="name"]'), had = n && n === doc.activeElement; n?.remove(); b.insertAdjacentHTML('afterend', nameBtn()); if (had) (el.querySelector('[data-a="name"]') || b).focus({ preventScroll: true });
+  };
   /* nickname = { get(), set(v) -> as kept, max }: what other players online see over your head */
-  const nameField = () => (nickname ? `<label class="df-nick"><span>Your name</span><input type="text" data-name maxlength="${nickname.max}" value="${esc(nickname.get())}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>` : '');
+  const nameField = (label = true) => (nickname ? `<label class="df-nick">${label ? '<span>Your name</span>' : ''}<input type="text" data-name aria-label="Your name" maxlength="${nickname.max}" value="${esc(nickname.get())}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>` : '');
   const keepName = () => { const f = el.querySelector('[data-name]'); if (!f) return; const kept = nickname.set(f.value); f.setAttribute('value', kept); f.value = kept; }; // the attribute too: openSub puts screens back from their HTML
   const bestOf = (route) => { try { return JSON.parse(storage.getItem(`deathfog.best.${modeId}.${route}`)); } catch { return null; } };
   const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
@@ -114,11 +119,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     custom = p;
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
       (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`).join('') +
-      (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
+      (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
-  const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}</div>${nameField()}`;
+  const switches = (hints = true, net = true) => `<div class="df-row">${soundBtn()}${musicBtn()}${hints ? hintsBtn() : ''}${touchBtn()}${net ? onlineBtn() : ''}</div>${onSkater ? '' : nameField()}`; // the skater page has the name
   /* graphics = { get() -> 'auto' | 'sharp' | 'saver' | 'custom' or null, set(v) }: the map's own choice. fps = { on(), set(v) } */
   const PICTURE = { auto: 'Automatic', sharp: 'Sharpest', saver: 'Save battery', custom: 'Custom' };
   const performanceRow = () => {
@@ -133,7 +138,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
   let leaveSub = null;
   /* a screen of its own, from the pause or title screen; Back puts up the one it was opened from, as it was */
-  const openSub = (name, from, html) => {
+  const openSub = (name, from, html, focus) => {
     const before = el.innerHTML, was = screen;
     leaveSub = () => {
       keepName();
@@ -141,7 +146,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       el.querySelector(`[data-a="${from}"]`)?.focus({ preventScroll: true });
       refreshOnline(); // the screen is put back as it was, and the connection may have moved since
     };
-    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">Back</button></div>`);
+    open(name, `${html}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">${name === 'name' ? 'Done' : 'Back'}</button></div>`, focus);
+  };
+  /* the name on a screen of its own. done(): what comes after, when it was not opened from the pause screen */
+  const openName = (done = null) => { openSub('name', 'name', `<h2 class="df-head">Your name</h2>${nameField(false)}<p class="df-tag">Other players see it over your head.</p>`, '[data-name]'); if (!done) return; leaveSub = () => { keepName(); done(); };
+    const t = Date.now(); el.addEventListener('mousedown', (e) => { if (Date.now() - t < 600 && e.target.dataset?.name === undefined) e.preventDefault(); }, { once: true }); // the tap that led here ends in a mouse press on this screen, which would take the focus, and the keyboard, away again
   };
   /* Hints have a line to themselves */
   const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}`); // paused, Online is on the pause screen itself
@@ -170,7 +179,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     + (steering && input?.scheme && input.scheme() === 'thumb' && input.schemes() ? slider('steer', 'Steering area', 'Short', 'Tall', steering.range[0] * 100, steering.range[1] * 100, 2, steering.get(), 'Steering area, from short with more room for tricks to tall and easy to steer') : ''));
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><div class="df-acts"><button type="button" class="df-btn primary" data-a="resume">Resume</button>' + (onRespawn ? '<button type="button" class="df-btn" data-a="respawn">Back on the street</button>' : '') +
-    `<button type="button" class="df-btn" data-a="restart">Restart</button>${teaches() ? '<button type="button" class="df-btn" data-a="tricks">Tricks</button>' : ''}${onSkater && kindOf() === 'skater' && canSkater() ? '<button type="button" class="df-btn" data-a="me">Your skater</button>' : ''}${rideBtn()}${tidy ? onlineBtn() : ''}${quitLabel ? `<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>` : ''}</div>${settings({ wheels: true, settings: true })}`);
+    `<button type="button" class="df-btn" data-a="restart">Restart</button>${teaches() ? '<button type="button" class="df-btn" data-a="tricks">Tricks</button>' : ''}${onSkater && kindOf() === 'skater' && canSkater() ? '<button type="button" class="df-btn" data-a="me">Your skater</button>' : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? `<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>` : ''}</div>${settings({ wheels: true, settings: true })}`);
   const finish = (r = {}) => {
     const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r);
     const next = nextRank(r.ranks, r.score || 0);
@@ -228,6 +237,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
     if (b.dataset.a === 'cam-reset') { camera.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) i.value = 0; return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
+    if (b.dataset.a === 'name') { openName(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
     if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }
@@ -242,11 +252,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const step = (d) => { const f = focusables(); if (f.length) f[(f.indexOf(doc.activeElement) + d + f.length) % f.length].focus(); };
   const key = (e) => {
     if (el.hidden || e.defaultPrevented) return;
-    if (e.target?.dataset?.name !== undefined) { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
+    if (e.target?.dataset?.name !== undefined) { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); keepName(); e.target.blur(); if (screen === 'name') acts.back(); } return; } // every other key is typing
     if (tidy && e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
-    else if ((screen === 'settings' || screen === 'how') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
+    else if ((screen === 'settings' || screen === 'how' || screen === 'name') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
     else if (screen === 'pause' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.resume(); }
     else if (screen === 'panel' && custom?.onBack && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); custom.onBack(); }
   };
@@ -276,13 +286,15 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
     else { if (down & 1) step(1); if (down & 2) step(-1); }
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && (screen === 'settings' || screen === 'how')) acts.back(); else if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
+    if (down & 8 && (screen === 'settings' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
 
   return {
     showTitle: () => title(), showPause: pauseScreen, showFinish: finish, showPanel: panel, hide,
     /// The lessons; back() puts up what was there before. teaches(): is there anything to show?
     showTricks: tricks, teaches,
+    /// Ask for the player's name; done() comes after.
+    showName: openName,
     /// The result of an activity in the open world, over the game while it goes on. again() plays it once more; label is what that is called.
     showPassing: passing, endPassing,
     /// Something happened that the player may want to act on: a clip is ready.

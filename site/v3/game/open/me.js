@@ -2,13 +2,10 @@
    Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
-import { gearOf, allowed, wearOf, rideOf, styleOf, BOARDS } from './gear.js';
+import { JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, BOARDS } from './gear.js';
+export { JACKETS, DECKS };
 
 const KEY = 'deathfog.me', RANK_STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
-/* [id, name, colour, stars needed] */
-export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
-export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
-
 /* which foot goes in front: the number is what the simulation calls it */
 export const STANCES = [['goofy', 'Goofy', 1, 'Right foot forward'], ['regular', 'Regular', -1, 'Left foot forward']];
 
@@ -71,6 +68,8 @@ export function createMe({ storage = null, levels = [], modes = [] }) {
     dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= wearOf(me.gear)); },
     /// The same, to be kept with a clip.
     get outfit() { return { ...(wears ||= wearOf(me.gear)), style: api.style }; },
+    /// How they look, for the others online (lookOf in gear.js).
+    get look() { return lookOf({ ...me.gear, ...me.look }); },
     /// How they move, for createPose. The same object until something changes.
     get style() { return moves ||= styleOf(me.gear); },
     /// What the ride has to know, as fields of body.s.

@@ -15,9 +15,9 @@ export const PEER_ID = 3e6;                           // drawing id of player 0
 /// blend(a, b, f, out): a body of the new skater between two poses (skater/player.js); without it he is drawn as today's.
 /// open(handlers) starts a connection and returns { send(data), close() }. handlers: open(), message(string | Uint8Array), close().
 export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {}, blend = null }) {
-  const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
+  const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), looks = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
   const party = { code: null, who: new Map() }; // the crew of friends we are in, and where each of them was last known: id -> { x, z, h } or null
-  let link = null, said = hello.name, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
+  let link = null, said = hello.name, shown = JSON.stringify(hello.look), up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
   let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
   const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
 
@@ -28,7 +28,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, tries < PATIENT ? Math.min(10000, 500 * 2 ** tries++) : 60000); };
     mine = link = { send() {}, close() {} };
     const real = open({
-      open() { if (link !== mine) return; mine.sentAt = now(); said = hello.name; real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
+      open() { if (link !== mine) return; mine.sentAt = now(); said = hello.name; shown = JSON.stringify(hello.look); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
       message(m) { if (link === mine) { if (typeof m === 'string') text(JSON.parse(m)); else binary(m); } },
       close: gone,
     });
@@ -41,19 +41,22 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     let b = samples[0]; for (const s of samples) if (s.rtt < b.rtt) b = s; clock = b;
   }
 
+  const showLook = () => { shown = JSON.stringify(hello.look); say({ t: 'look', look: hello.look }); };
+
   // @sec: messages
   function text(m) {
     if (m.t === 'ev') event(m);
     else if (m.t === 'pong') heard(m.tick, m.at, now());
     else if (m.t === 'welcome') {
       const fresh = !session || session.seed !== m.session.seed || session.epochMs !== m.session.epochMs;
-      token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); for (const [id, name] of m.players) names.set(id, name);
-      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code || !fresh) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
+      token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); looks.clear(); for (const [id, name, look] of m.players) { names.set(id, name); looks.set(id, look); }
+      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code || !fresh) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); if (JSON.stringify(hello.look) !== shown) showLook(); // renamed or dressed while this connection was on its way
       onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
-    else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
+    else if (m.t === 'join') { names.set(m.id, m.name); looks.set(m.id, m.look); onStatus('join', m); }
     else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
-    else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
+    else if (m.t === 'look') { if (names.has(m.id)) looks.set(m.id, m.look); }
+    else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); looks.delete(m.id); peers.delete(m.id); }
     else if (m.t === 'party') {
       const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
       onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
@@ -91,7 +94,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       if (dx * dx + dz * dz > far * far) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
       else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); if (blend && a.figure && b.figure) { mix('low', f); mix('light', f); out.figure = blend(a, b, f, out); } }
     } else { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
-    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; return out;
+    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; out.look = looks.get(o.id) || null; return out;
   }
 
   /// Is anyone close enough to see how we move?
@@ -108,10 +111,12 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
     /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.
     where(id) { const L = peers.get(id)?.list; return (L && L[L.length - 1]) || party.who.get(id) || null; },
-    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
+    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names, looks,
     set kind(k) { kind = k; },
     /// What others call us, from now on and on every later connection. '' = the relay picks.
     rename(name) { hello.name = name; say({ t: 'name', name }); },
+    /// What others see us wear and ride (lookOf in open/gear.js), from now on and on every later connection. Nothing is sent when it is what they see already.
+    dress(look) { hello.look = look; if (up && JSON.stringify(look) !== shown) showLook(); },
     start: dial,
     close() { closed = true; if (link) link.close(); },
 

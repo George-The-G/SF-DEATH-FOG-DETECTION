@@ -21,6 +21,8 @@ import { NIGHT } from '../../site/v3/game/net/night.js';
 import { cityHash } from '../../site/v3/game/net/sync.js';
 import { seatOf } from '../../site/v3/game/modes/together.js';
 import { rng } from '../../site/v3/game/core/rng.js';
+import { createMe } from '../../site/v3/game/open/me.js';
+import { cleanLook, wornOf, FRESH } from '../../site/v3/game/open/gear.js';
 import { blend, dress } from '../../site/v3/game/skater/player.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { NET, STATE, TICK_HZ, EV } from '../../site/v3/game/core/const.js';
@@ -98,6 +100,22 @@ test('two players see each other on the same hill, in the same traffic', async (
   await same(L, [a, b]); assert.ok(Math.abs(a.game.tick - b.game.tick) <= 3); assert.equal(L.room.stats.resyncs, 0);
 });
 
+test('others see what you set up: on joining, later on, after a change and after a reconnection', async () => {
+  const kept = (gear, look) => createMe({ storage: { getItem: (k) => (k === 'deathfog.me' ? JSON.stringify({ v: 1, gear, look }) : null), setItem() {} } }), ann = kept({ top: 'tee', pants: 'red', board: 'race', arms: 0.9 }, { jacket: 'teal', deck: 'red' }), bo = kept({}, {});
+  const L = lab(), a = await L.join('Ann', { more: { look: ann.look } }), b = await L.join('Bo', { more: { look: bo.look } }); await L.run(2); const seen = (d) => d.game.parts.net.peers(d.game.tick, [])[0].look;
+  assert.deepEqual(seen(b), { top: 'tee', pants: 'red', board: 'race', arms: 0.9, jacket: 'teal', deck: 'red' }, 'Bo came later'); assert.deepEqual(seen(a), {}, 'nothing chosen is said as nothing');
+  const w = wornOf(seen(b)), own = ann.dressUp({}); for (const k of ['color', 'deck', 'pants', 'hat', 'skin', 'kit']) assert.deepEqual(w[k], own[k], k); assert.deepEqual(w.style, ann.style); assert.equal(wornOf(seen(b)), w);
+  assert.equal(wornOf(seen(a)).color, 0xff7a2f, 'orange top and blue trousers, whatever their number'); assert.equal(wornOf(seen(a)).pants, 0x2f5fb8);
+  let sent = 0; const say = L.room.message; L.room.message = (c, p, m) => { if (typeof m === 'string' && m.includes('"t":"look"')) sent++; return say(c, p, m); };
+  b.online.net.dress(bo.look); await L.run(1); assert.equal(sent, 0, 'nothing is sent when nothing changed');
+  bo.choose('helmet', 'cap'); bo.choose('shoes', 'pink'); b.online.net.dress(bo.look); await L.run(1); assert.equal(sent, 1); assert.deepEqual(seen(a), { helmet: 'cap', shoes: 'pink' });
+  for (let i = 0; i < 20; i++) b.online.net.dress({ hat: i % 2 ? 'red' : 'pink', arms: i / 20 }); await L.run(4); assert.deepEqual(seen(a), { hat: 'red', arms: 0.95 }, 'the last one arrives in the end');
+  L.cut(); b.online.net.dress({ skin: 's5' }); await L.run(3); assert.deepEqual(seen(a), { skin: 's5' }, 'a new connection brings the latest');
+});
+test('a look is rebuilt from what the table knows, whatever is sent', () => {
+  for (const o of [undefined, null, 'x', 7, [], { helmet: '<img>', top: ['tee'], arms: 'x', skin: { a: 1 }, jacket: '__proto__', extra: 'y', strength: 1, trucks: 1, stance: 'regular' }]) assert.deepEqual(cleanLook(o), {});
+  assert.deepEqual(cleanLook({ arms: 9, height: -4, width: NaN, helmet: 'cap' }), { arms: 1, height: 0, helmet: 'cap' }); assert.deepEqual(cleanLook({ ...FRESH }), {}); assert.ok(wornOf({}).kit);
+});
 test('a name can be changed while online, and the relay has the last word on it', async () => {
   const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(2); const bo = () => a.game.parts.net.peers(a.game.tick, [])[0].name;
   b.online.net.rename('<i>Bobby</i>\u202e' + '!'.repeat(60)); await L.run(1); assert.equal(bo(), 'iBobby/i' + '!'.repeat(24)); assert.equal(b.online.net.names.size, 1, 'we are not counted among the others');

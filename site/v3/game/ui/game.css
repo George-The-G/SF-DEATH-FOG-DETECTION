@@ -14,6 +14,7 @@
 .df-name-tag small { display: block; margin-top: 5px; font-size: var(--ui-t1); font-weight: 500; }
 .df-nick { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; }
 .df-nick input { flex: 1; min-width: 0; height: 48px; padding: 0 2px; font: 500 var(--ui-t3) var(--ui-font); color: var(--ui-ink); background: none; border: 0; border-bottom: 1.5px solid var(--ui-line); border-radius: 0; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+.df-named { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .df-nick input:focus { outline: 0; border-bottom-color: var(--ui-ink); }
 
 /* ---------- menus */
@@ -199,7 +200,7 @@ body:has(.df-touch:not(.thumb):not([hidden])) .df-ask.film { bottom: calc(max(26
 body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
 
 /* how the last activity went, while you ride on. It takes the place of the guide until it goes */
-.df-done .df-again { width: auto; padding: 0 2px; font-size: var(--ui-t3); font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+.df-done .df-again { width: auto; white-space: nowrap; padding: 0 2px; font-size: var(--ui-t3); font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
 body:has(.df-done:not([hidden])) :is(.df-way:not(.df-done), .df-nohints) { visibility: hidden; }
 
 /* a menu covers the run display and the touch controls */
