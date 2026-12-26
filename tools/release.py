@@ -203,9 +203,9 @@ def beta_files(out: Path, tree: Path = ROOT) -> str:
 
 def beta_run(sha: str, wait_min: float) -> dict:
     """The finished beta run of a merge, or of a newer merge that replaced it."""
-    end, url = time.time() + wait_min * 60, f"{API}/actions/workflows/beta.yml/runs?branch={SIDE_BRANCH}&event=push&per_page=10"
+    end, url = time.time() + wait_min * 60, f"{API}/actions/runs?branch={SIDE_BRANCH}&event=push&per_page=30"
     while time.time() < end:
-        runs = (gh(url) or {}).get("workflow_runs") or []          # newest first
+        runs = [r for r in (gh(url) or {}).get("workflow_runs") or [] if r["name"] == "beta"]      # newest first
         at = next((i for i, r in enumerate(runs) if r["head_sha"] == sha), None)
         for r in runs[: at + 1][::-1] if at is not None else []:
             job = next((j for j in gh(f"{API}/actions/runs/{r['id']}/jobs")["jobs"] if j["name"] == "beta"), {})
