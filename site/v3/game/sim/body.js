@@ -5,6 +5,8 @@ import { DT, STATE, EV, RULES } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 
 export const G = 9.81;
+/** Real speeds (world.real, the Physics switch in Settings): what a skater loses instead of the usual. roll: rolling resistance, m/s2; tuck: air drag per metre in a full tuck. Upright the air is the same. */
+export const REAL = Object.freeze({ roll: 0.045, tuck: 0.00075 });
 /** Second argument of the 'bail' event. */
 export const BAIL = { LANDING: 1, WOBBLE: 2, WALL: 3, CAR: 4 };
 
