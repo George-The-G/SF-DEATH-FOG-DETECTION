@@ -3,24 +3,25 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
-import { ABOVE } from '../../city/streets.js';
+import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
-const KERB = 0.11, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28, WET_EVERY = 5; // kerb height, skirt depth, bridge side depth (m), pad outline points, minutes between wetness refreshes
+const KERB = 0.11, SKIRT = 2.2, DECK = 1.3, PAD_SEG = 28; // kerb height, skirt depth, bridge side depth (m), pad outline points
 
 // @sec: shading
 const VS_HEAD = `
-  attribute vec4 aA; attribute vec4 aB; attribute vec2 aPad; attribute float aWet;
-  varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying float vWet; varying vec3 vW;`;
+  attribute vec4 aA; attribute vec4 aB; attribute vec2 aPad; attribute vec4 aSpot;
+  varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;${weatherGLSL}`;
 const FS_HEAD = `
-  varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying float vWet; varying vec3 vW;
+  varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;
   uniform float uPaint; uniform vec3 uSheen;
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
   float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }`;
 /* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class, arm codes (A + 4 * B); vPad = pad radius at each end */
 const FS_PAINT = `
-  float grain = vn(vW.xz * 6.) * .5 + vn(vW.xz * 1.1) * .5, patchy = vn(vW.xz * .13);
+  float px = max(fwidth(vW.x), fwidth(vW.z)), g1 = 1. - smoothstep(.05, .12, px), g2 = 1. - smoothstep(.25, .7, px), g3 = 1. - smoothstep(.12, .35, px); // detail smaller than a pixel would sparkle: it fades to its mean, and is not worked out
+  float grain = (g1 > 0. ? mix(.5, vn(vW.xz * 6.), g1) : .5) * .5 + (g2 > 0. ? mix(.5, vn(vW.xz * 1.1), g2) : .5) * .5, patchy = vn(vW.xz * .13);
   vec3 col = vec3(.215, .225, .25) * (.86 + .2 * grain + .16 * patchy);
   float lat = vA.x, s = vA.y, hw = vA.z, len = vA.w, dA = s - vPad.x, dB = len - vPad.y - s, d = min(dA, dB);
   float wx = max(fwidth(lat), .012), wy = max(fwidth(s), .012);
@@ -31,20 +32,20 @@ const FS_PAINT = `
     if (B > 0. && cls > .5) yellow = max(band(lat - c, -.20, -.08, wx), band(lat - c, .08, .20, wx)) * past;
     float k = floor((lat - c) / LW + .5), e = lat - c - k * LW;
     float inner = step(.5, abs(k)) * step(k, F - .5) * step(-B + .5, k);
-    white = inner * band(e, -.06, .06, wx) * band(mod(s, 12.), 0., 3., wy) * past;
+    white = inner * band(e, -.06, .06, wx) * mix(.25, band(mod(s, 12.), 0., 3., wy), 1. - smoothstep(1.5, 4., wy)) * past;
     if (cls < .5 && hw > 4.6) white = max(white, .35 * band(abs(lat), hw - 2.25, hw - 2.15, wx) * past);          // parking edge
     float side = dA < dB ? (c - lat) : (lat - c), comes = dA < dB ? step(.5, B) : step(.5, F);                       // lanes that arrive at this end
     if (B < .5) side = 1.;
     if (ctl > .5) white = max(white, run * comes * smoothstep(0., .1, side) * band(d, 4.1, 4.5, wy) * step(abs(lat), hw - .3));
-    if (ctl > 1.5) white = max(white, run * band(d, .4, 3.4, wy) * band(mod(lat + 60., 1.2), 0., .6, wx) * step(abs(lat), hw - .3));
+    if (ctl > 1.5) white = max(white, run * band(d, .4, 3.4, wy) * mix(.5, band(mod(lat + 60., 1.2), 0., .6, wx), 1. - smoothstep(.15, .45, wx)) * step(abs(lat), hw - .3));
     else if (ctl > .5 && cls > .5) white = max(white, run * max(band(d, .4, .65, wy), band(d, 3.1, 3.35, wy)) * step(abs(lat), hw - .3));
-    float wear = (.62 + .38 * smoothstep(.25, .7, vn(vW.xz * 2.3))) * uPaint;
+    float wear = (.62 + .38 * (g3 > 0. ? mix(.5, smoothstep(.25, .7, vn(vW.xz * 2.3)), g3) : .5)) * uPaint;
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
-  if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat));                                                   // gutter
+  if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
   if (hw < -1.5) col = vec3(.22, .225, .235) * (.9 + .2 * grain);                                                      // skirts and bridge sides
-  else if (hw < 0.) { float j = max(band(mod(vA.y, 1.5), 0., .04, wy), band(mod(lat, 1.5), 0., .04, wx)); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
-  float wet = vWet > .998 ? 0. : vWet; col *= 1. - .42 * wet;
+  else if (hw < 0.) { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
+  float wet = vWet.y < .5 ? 0. : vWet.x * .01; col *= 1. - .42 * wet;
   diffuseColor.rgb = col;`;
 const FS_WET = `
   { vec3 V = normalize(vViewPosition); float fr = pow(1. - clamp(dot(normal, V), 0., 1.), 4.);
@@ -57,8 +58,8 @@ function makeMaterial(THREE, uniforms, map) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = aWet; vW = position;');
-    if (map) sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${ABOVE}`).replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * above(gl_Position.w, position) / max(gl_Position.w, 1.);');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = street(aSpot.xyz, false); vW = position;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, 1.);'); // where streets lie over each other, the same one always wins
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
       .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
@@ -68,18 +69,18 @@ function makeMaterial(THREE, uniforms, map) {
 }
 
 // @sec: geometry
-/// Growing vertex and index lists for one mesh. wetAt remembers which street and distance colours each vertex.
-function builder() {
-  const pos = [], nor = [], a = [], b = [], pad = [], we = [], ws = [], idx = [];
+/// Growing vertex and index lists for one mesh. at: where a vertex looks its weather up (streetweather.js), rank: which street wins where two lie over each other.
+function builder(at) {
+  const pos = [], nor = [], a = [], b = [], pad = [], spot = [], idx = [];
   return {
-    pos, idx, we, ws,
-    vert(x, y, z, gx, gz, A, B, P, e, s) { const l = Math.hypot(1, gx, gz); pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l); a.push(A[0], A[1], A[2], A[3]); b.push(B[0], B[1], B[2], B[3]); pad.push(P[0], P[1]); we.push(e); ws.push(s); return we.length - 1; },
+    pos, idx,
+    vert(x, y, z, gx, gz, A, B, P, e, s, c = at(e, s), rank = e & 3) { const l = Math.hypot(1, gx, gz); pos.push(x, y, z); nor.push(-gx / l, 1 / l, -gz / l); a.push(A[0], A[1], A[2], A[3]); b.push(B[0], B[1], B[2], B[3]); pad.push(P[0], P[1]); spot.push(c[0], c[1], c[2], rank); return spot.length / 4 - 1; },
     mesh(THREE, mat) {
-      const g = new THREE.BufferGeometry(), n = we.length, set = (k, v, w) => g.setAttribute(k, new THREE.BufferAttribute(v, w));
+      const g = new THREE.BufferGeometry(), n = spot.length / 4, set = (k, v, w) => g.setAttribute(k, new THREE.BufferAttribute(v, w));
       set('position', new Float32Array(pos), 3); set('normal', new Float32Array(nor), 3); set('aA', new Float32Array(a), 4); set('aB', new Uint8Array(b), 4); set('aPad', new Float32Array(pad), 2);
-      g.setAttribute('aWet', new THREE.BufferAttribute(new Uint8Array(n), 1, true));
+      set('aSpot', new Float32Array(spot), 4);
       g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.userData = { we: Uint16Array.from(we), ws: Float32Array.from(ws), wetAt: -1e9 }; return m;
+      const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; return m;
     },
   };
 }
@@ -90,9 +91,8 @@ const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0];
 export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null, far = null }) {
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
-  const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, mat = makeMaterial(THREE, uniforms, map);
-  const P = {}, tiles = []; let woods = null;
-  const wooded = (m) => { if (woods) m.geometry.setAttribute('aWood', new THREE.BufferAttribute(woods(m.geometry.attributes.position.array), 1, true)); return m; };
+  const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map); let file = null;
+  const P = {}, tiles = [];
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
   // each junction belongs to the tile of its first street
@@ -107,7 +107,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   function rim(n, c, s) { let lo = 0, hi = g.nodeR[n]; if (pads.inside(n, c * hi * 0.999, s * hi * 0.999) >= 0) return hi; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (pads.inside(n, c * m, s * m) >= 0) lo = m; else hi = m; } return lo; }
 
   function buildRoad(T) {
-    const M = builder();
+    const M = builder(weather.at);
     for (let e = T.first; e < T.first + T.count; e++) {
       const p0 = g.polyOff[e], p1 = g.polyOff[e + 1], hw = g.edgeHalfW[e], a = g.edgeA[e], b = g.edgeB[e], len = g.edgeLen[e];
       const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1;
@@ -122,16 +122,16 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       }
     }
     for (const n of T.nodes) {
-      const x = g.nodeX[n], y = g.nodeY[n], z = g.nodeZ[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], s = g.edgeA[e] === n ? 0 : g.edgeLen[e];
-      const c = M.vert(x, y * VIEW_EX, z, gx, gz, ZERO4, ZERO4, ZERO2, e, s);
-      for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, ZERO4, ZERO2, e, s); }
+      const x = g.nodeX[n], y = g.nodeY[n], z = g.nodeZ[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], s = g.edgeA[e] === n ? 0 : g.edgeLen[e], spot = (dx, dz) => weather.atNode(n, dx, dz);
+      const c = M.vert(x, y * VIEW_EX, z, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(0, 0), 4);
+      for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(dx, dz), 4); }
       for (let i = 0; i < PAD_SEG; i++) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i);
     }
     return M.mesh(THREE, mat);
   }
 
   function buildWalk(T) {
-    const M = builder(), A = [0, 0, -1, 0], S = [0, 0, -2, 0], W = SIDEWALK_M;
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], W = SIDEWALK_M;
     /// One stretch of kerb face, sidewalk and skirt between two cross-sections of [inner x z y, outer x z y].
     const strip = (c0, c1, e, s0, s1, flipSide) => {
       const v = [];
@@ -198,11 +198,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     return M.mesh(THREE, mat);
   }
 
-  // @sec: wetness and tiles
-  function wetten(m, minute) {
-    const u = m.userData, file = world.wet ? world.wet.data.buffer : null; if (file === u.file && Math.abs(minute - u.wetAt) < WET_EVERY) return false;
-    u.wetAt = minute; u.file = file; const w = m.geometry.attributes.aWet; for (let i = 0; i < u.we.length; i++) w.array[i] = Math.min(255, world.wetAt(u.we[i], u.ws[i], minute, 101) * 2.54); // 255: no data w.needsUpdate = true; return true;
-  }
+  // @sec: tiles
   let started = false;
   const drop = (T, k) => { const m = T[k]; if (m) { group.remove(m); m.geometry.dispose(); T[k] = null; } };
   const lastAt = { x: 1e9, z: 1e9 };
@@ -210,17 +206,17 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
     lastAt.x = focus.x; lastAt.z = focus.z;
-    let budget = started ? 1 : 1e9, wets = started ? 2 : 1e9;
+    if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
+    let budget = started ? 1 : 1e9;
     const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
-    const alone = !!far && (far.mode > 0 || !world.wet) && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have, and they know the wetness first
+    const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
-      if (want && !T.road && budget > 0) { T.road = wooded(buildRoad(T)); group.add(T.road); budget--; }
+      if (want && !T.road && budget > 0) { T.road = buildRoad(T); group.add(T.road); budget--; }
       if (walk && !T.walk && budget > 0) { T.walk = buildWalk(T); group.add(T.walk); budget--; }
       if (d > Q.road * 1.3 + 300) drop(T, 'road'); if (d > Q.walk * 1.4 + 300) drop(T, 'walk');
       if (T.road) T.road.visible = want && !alone; if (T.walk) T.walk.visible = walk && !alone;
       if (far) far.setTile(T.i, !!T.road && T.road.visible);
-      for (const m of [T.road, T.walk]) if (m && m.visible && wets > 0 && wetten(m, minute)) wets--;
     }
     started = true;
   }
@@ -228,11 +224,9 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   const covers = (x, z, r) => tiles.every((T) => T.road || Math.hypot(Math.max(0, Math.abs(x - T.x) - 250), Math.max(0, Math.abs(z - T.z) - 250)) >= r);
   return {
     covers, group, material: mat, uniforms, update, wholeCity: !!far,
-    /// woods: a woodMap() of city/streets.js. There the streets show through the crowns from a height, as the far ones do.
-    setWoods(m) { woods = m; for (const T of tiles) if (T.road) wooded(T.road); },
     setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
-    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); },
+    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); if (!far) weather.dispose(); },
   };
 }

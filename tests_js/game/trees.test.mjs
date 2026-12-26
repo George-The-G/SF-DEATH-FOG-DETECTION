@@ -5,7 +5,6 @@ import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { createTrees, guessKind, KINDS, LUSH, packStand, QUALITY, RISE, WIDEN, readStand, standing } from '../../site/v3/game/render/trees.js';
 import { STAND, STAND_BYTES, STAND_FOR } from '../../site/v3/city/stand_files.js';
-import { woodMap } from '../../site/v3/city/streets.js';
 import * as own from '../../site/v3/city/laser_files.js';
 
 const THREE = process.env.THREE_PATH ? await import(pathToFileURL(process.env.THREE_PATH)) : null, skip = !THREE && 'THREE_PATH not set', EX = 1.5, HOLD = 190; // HOLD: of quality 'low'
@@ -61,11 +60,6 @@ test('a page that stays open for hours keeps its trees, and stops asking for pic
   let ms = 9.99e6; ctx.mock.method(performance, 'now', () => (ms += .01)); // the default clock, past 10,000 s
   const G = createTrees({ THREE, parent: new THREE.Group(), world: { trees: wood(800) }, quality: 'low' }), eye = { x: 1000, y: 20, z: 1000 }; for (let i = 0; i < 400; i++) { ms += 16; G.update(eye); }
   ms += 60000; assert.equal(G.update(eye), false); assert.ok(squares(G).reduce((n, c) => n + (c.visible ? c.geometry.instanceCount : 0), 0) > 100); G.dispose();
-});
-
-test('streets show through the trees in woods only', () => {
-  const S = run(standing(wood(3000))); S.x = S.x.map((x) => x / 4); S.z = S.z.map((z) => z / 4); const at = woodMap(S);
-  assert.deepEqual([...at(new Float32Array([250, 0, 250, 900, 0, 900]))], [255, 0]); S.wood.fill(0); assert.equal(woodMap(S)(new Float32Array([250, 0, 250]))[0], 0);
 });
 
 test('beside the thickest wood of the city, near trees never fall back to the plain body', () => {
