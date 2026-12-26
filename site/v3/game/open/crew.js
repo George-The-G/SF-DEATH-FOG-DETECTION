@@ -8,7 +8,8 @@ import { PEER_ID } from '../net/client.js';
 
 const NEAR = 22, SETTLE = 1, AGAIN = 45;      // someone this near (m), for this long (s), can be asked; the same person again after (s)
 const CLOSE = 60, AT_ONCE = 20;               // whoever came by a link is taken to their friend by themselves in their first seconds; later, or if they already ride, "Go to" is offered, unless the friend is CLOSE (m)
-const CALLED = 60e3, QUIET = 15e3;            // ms a call to regroup can be answered, and before one can call again, longer than the relay asks for
+const CALLED = 60e3, OLD = 600e3;             // ms a call to regroup can be answered once the player is free to come, and at most since it was made
+const QUIET = 15e3, SENT = 3e3;               // ms before one can call again, longer than the relay asks for, and until a call the relay has not confirmed counts as not made
 const STANDS = 55e3;                          // ms an invitation can be accepted, a little less than the relay allows
 const SPOT = 15, GAP = 4;                      // metres up the street from a friend, and more for each other friend who may be coming too
 export const farWords = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
@@ -25,8 +26,8 @@ export function findMate(v, p, was = '') {
 /// last(): what the last event with the crew came to. event(): one a friend has offered and that is about to begin (open/match.js), or null. link: the code of the link this page was opened with, when the browser would not keep it.
 export function createCrew({ win = window, menu, hud, world, go, last = () => '', event = () => null, link = null, storage = () => win.sessionStorage, now = Date.now }) {
   /* fresh: a friend's link brought the player here, and they have not been taken to them yet */
-  let { code, fresh } = link ? { code: link, fresh: true } : readCrew(storage), clock = 0, until = 0, near = null, nearFor = 0, me = { x: 0, z: 0 }, told = false, dialled = false, city = null, open = null, calledAt = -1e9;
-  const asked = new Map(), known = new Set(), late = new Set(), asks = new Map(), calls = new Map(); // calls: who called us together, id -> { at, shown }; known: friends already announced; late: those still to be offered; asks: who wants us in their crew, id -> { name, at, shown }
+  let { code, fresh } = link ? { code: link, fresh: true } : readCrew(storage), clock = 0, until = 0, near = null, nearFor = 0, me = { x: 0, z: 0 }, told = false, dialled = false, city = null, open = null, calledAt = -1e9, calling = 0;
+  const asked = new Map(), known = new Set(), late = new Set(), asks = new Map(), calls = new Map(); // calls: who called us together, id -> { at, free: since when the player could have come (0 not yet), shown }; known: friends already announced; late: those still to be offered; asks: who wants us in their crew, id -> { name, at, shown }
   const net = () => go.net(), who = () => net()?.party.who || new Map(), nameOf = (id) => net()?.names.get(id) || 'Your friend';
   const keep = (c) => { code = c; keepCrew(storage, c); };
   /* another session of the relay counts its players from 1 again */
@@ -34,7 +35,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   const distance = (id) => { const p = net()?.where(id); return p ? Math.hypot(p.x - me.x, p.z - me.z) : null; };
   const standing = () => { for (const [id, a] of asks) if (now() - a.at > STANDS || who().has(id) || !net()?.names.has(id)) asks.delete(id); return asks; };
 
-  const calling = () => { for (const [id, c] of calls) if (now() - c.at > CALLED || !who().has(id)) calls.delete(id); return calls; };
+  const called = () => { for (const [id, c] of calls) if (now() - c.at > OLD || (c.free && now() - c.free > CALLED) || !who().has(id)) calls.delete(id); return calls; };
 
   /// Next to a friend: a little uphill of them, rolling down to them. When several come, they do not land in one another.
   function goTo(id) { const at = net()?.where(id); if (!at) { hud.toast('No sign of them on the street yet'); return false; } late.delete(id); go.to(besideOf(world, at, SPOT + GAP * [...who().keys()].filter((o) => o !== id && o < net().player).length)); calls.delete(id); hud.toast(`${nameOf(id)} is just ahead`, 'good'); return true; }
@@ -51,7 +52,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   /// The crew, from Pause. back() puts up what was there before.
   function show(back, note = '') {
     open = { back, note }; const list = [...who().keys()], full = list.length >= PARTY_MAX - 1, off = code && !net();
-    const cards = list.map((id) => { const d = distance(id); return { id, name: nameOf(id), blurb: d === null ? 'Not on the street yet' : `${farWords(d)} away`, note: d === null ? '' : 'Go to', ...(calling().has(id) ? { blurb: `Wants you to come, ${farWords(d ?? 0)} away` } : {}) }; }), wants = [...standing()].map(([id, a]) => ({ id, name: a.name, blurb: 'Wants to ride with you', note: 'Join' }));
+    const cards = list.map((id) => { const d = distance(id); return { id, name: nameOf(id), blurb: d === null ? 'Not on the street yet' : `${farWords(d)} away`, note: d === null ? '' : 'Go to', ...(called().has(id) ? { blurb: `Wants you to come, ${farWords(d ?? 0)} away` } : {}) }; }), wants = [...standing()].map(([id, a]) => ({ id, name: a.name, blurb: 'Wants to ride with you', note: 'Join' }));
     const words = off ? 'You are not online. Go online to ride with your crew.' : list.length ? 'Pick a friend to go to them.' : code ? 'Nobody else is here yet. A friend who opens your link lands next to you.' : 'Send a friend a link. They land next to you, on the same street.';
     const ev = event();
     menu.showPanel({ head: 'Your crew', tag: note || [last(), words].filter(Boolean).join(' '), sections: [...(ev ? [{ kind: 'event', cards: [{ id: 'event', name: ev.name, blurb: ev.words, note: ev.note }] }] : []), ...(wants.length ? [{ kind: 'ask', cards: wants }] : []), ...(list.length ? [{ kind: 'mate', cards }] : [])],
@@ -75,7 +76,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     connected() { near = null; renew(); if (code) net().joinParty(code); if (fresh && !until) until = clock + AT_ONCE; redraw(); },
     /// News of the crew from the relay.
     news(what, m) {
-      renew(); if (what === 'regroup') { calls.set(m.id, { at: now(), shown: false }); return; }
+      renew(); if (what === 'regroup') { if (m.id !== net().player) { calls.set(m.id, { at: now(), free: 0, shown: false }); redraw(); } else { calling = 0; calledAt = now(); hud.toast(who().size > 1 ? 'Called your crew' : `Called ${nameOf([...who().keys()][0])}`, 'good'); } return; }
       if (what === 'party_ask') { asks.set(m.id, { name: m.name || 'A skater', at: now(), shown: false }); redraw(); return; }
       const mine = net().party.code;
       if (m.why === 'full') { hud.toast(`That crew is full. ${PARTY_MAX} can ride together.`, 'bad'); fresh = false; } else if (m.why === 'gone') hud.toast('That invitation is over');
@@ -88,8 +89,8 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     },
     /// Friends and where they are, for the names on the screen: [{ id, name, p }], those with a place only.
     get mates() { const out = []; for (const id of who().keys()) { const p = net().where(id); if (p) out.push({ id, name: nameOf(id), p }); } return out; },
-    /// Call everyone to where the player is. canCall: not just done.
-    regroup() { calledAt = now(); net()?.regroup(); hud.toast(who().size > 1 ? 'Called your crew' : `Called ${nameOf([...who().keys()][0])}`, 'good'); }, get canCall() { return now() - calledAt > QUIET; },
+    /// Call everyone to where the player is. canCall: connected, and not just done.
+    regroup() { calling = now(); net()?.regroup(); }, get canCall() { return !!net()?.up && !calling && now() - calledAt > QUIET; },
     /// Someone nearby who can be asked: { id, name }, or null.
     get near() { return near; },
     ask() {
@@ -98,13 +99,13 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
     },
     /// Once a frame while playing. s = the player's body, peers = the players as they are drawn.
     frame(s, peers, dt) {
-      clock += dt; me = s; open = null; if (fresh && !net() && !dialled) { dialled = true; go.online(); }
+      clock += dt; me = s; open = null; if (calling && now() - calling > SENT) { calling = 0; hud.toast('Your call did not go out. Try again', 'bad'); } if (fresh && !net() && !dialled) { dialled = true; go.online(); }
       const there = [...who().keys()].find((id) => id < net().player && net().where(id)); // whoever was here first: two who open the same link at once must not swap places
       if (fresh && until && clock < until) { if (there !== undefined && go.ready()) { fresh = false; keepCrew(storage, code); goTo(there); } } // whoever can't be moved just now waits
       else if (!menu.passing) {
-        const a = [...standing()].find(([, q]) => !q.shown), id = [...late].find((i) => who().has(i) && net().where(i)), c = go.ready() ? [...calling()].find(([i, q]) => !q.shown && net().where(i)) : null; // who is in a run or on the bus hears of a call afterwards
+        const a = [...standing()].find(([, q]) => !q.shown), id = [...late].find((i) => who().has(i) && net().where(i)), c = go.ready() ? [...called()].find(([i, q]) => (q.free ||= now()) && !q.shown && net().where(i)) : null; // who is in a run or on the bus hears of a call afterwards
         if (a) { a[1].shown = true; menu.showNotice(a[1].name, 'wants to ride with you', 'Join', () => accept(a[0])); }
-        else if (c) { c[1].shown = true; const i = c[0]; if (distance(i) > CLOSE) menu.showNotice(`${nameOf(i)} calls you`, `${farWords(distance(i))} away`, 'Join', () => goTo(i)); else calls.delete(i); }
+        else if (c) { c[1].shown = true; const i = c[0]; if (distance(i) > CLOSE) menu.showNotice(`${nameOf(i)} calls you`, `${farWords(distance(i))} away`, 'Join', () => goTo(i), 12000, () => { c[1].shown = false; }); else calls.delete(i); }
         else if (id !== undefined) { late.delete(id); const d = distance(id); if (fresh) { fresh = false; keepCrew(storage, code); } if (d > CLOSE) menu.showNotice(nameOf(id), `is in your crew, ${farWords(d)} away`, 'Go to', () => goTo(id)); }
       }
       let best = null, bd = NEAR; if (who().size < PARTY_MAX - 1) for (const p of peers) { const id = p.id - PEER_ID, d = Math.hypot(p.x - s.x, p.z - s.z); if (d < bd && p.kind === 'skater' && p.name && !who().has(id) && !(clock - asked.get(id) < AGAIN)) { bd = d; best = { id, name: p.name }; } }

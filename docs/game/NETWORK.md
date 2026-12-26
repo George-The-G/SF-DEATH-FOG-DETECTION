@@ -43,7 +43,7 @@ JSON text, except poses, snapshots and finished runs.
 | `look` look | `look` id, look, to everyone else, under the same limits as a name. `welcome` lists the players as `[id, name, look]`, and `join` brings theirs |
 | `party` code (null = out of it), or `yes` id | `party` code, why, who `[[id, x, z, h]...]` to everyone in that crew and the one left: who is in it and where each was last seen. why: `full` or `gone`, and nothing changed |
 | `party_ask` id | `party_ask` id, to the one who is asked |
-| `regroup` | `regroup` id (who calls), to the rest of their crew; once every 10 s |
+| `regroup` | `regroup` id (who calls), to their whole crew, the caller too, who knows by it that the call went out; once every 10 s |
 | `match` mode, route | to the whole crew at every change: `match` n, mode, route, by, at (tick), state, why, team, who `[[id, name, state, score, timeMs, checked]...]`. state: `wait` (at = when it closes), `on` (at = the start; who is in order of place), `over`. `match_no` when the crew is in the middle of another, `match_none` when there is none (any more) for this player |
 | `match_in`, `match_go`, `match_out` n; `match_done` n, score, timeMs | the same `match` again |
 | | `match_now` n, team, now, twice a second while the relay counts points for doing it together |

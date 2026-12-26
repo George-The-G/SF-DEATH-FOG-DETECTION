@@ -13,8 +13,7 @@
 .df-name-tag.mate b { text-decoration: underline 2px #5ef2ff; text-underline-offset: 4px; } /* a friend in your crew: the colour of the place you are guided to */
 .df-name-tag small { display: block; margin-top: 5px; font-size: var(--ui-t1); font-weight: 500; }
 .df-mates { z-index: 14; }
-.df-mates button { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-shadow: inherit; touch-action: none; }
-.df-mates .go, .df-regroup { pointer-events: auto; cursor: pointer; }
+.df-mates button { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-shadow: inherit; } /* taps: ui/mates.js */
 .df-mates i { display: none; }
 .df-mates .edge { position: static; display: flex; align-items: center; gap: 8px; max-width: min(36vw, 190px); min-height: 44px; margin: 0; padding: 4px 0; text-align: left; will-change: auto; }
 .df-mates .edge[hidden], .df-regroup[hidden] { display: none; }

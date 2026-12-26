@@ -199,15 +199,16 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
 
   /* in the open world a run ends in a line of text at the top, and you ride on under it. It goes away by itself */
   const done = doc.createElement('div'); done.className = 'df-way df-done'; done.hidden = true; done.setAttribute('role', 'status'); root.appendChild(done);
-  let doneTimer = 0, onAgain = null, onWatch = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = onWatch = null; };
-  /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself */
-  const notice = (title, words, label, go, stay = 12000) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; endPassing(); onAgain = go; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
+  let doneTimer = 0, onAgain = null, onWatch = null, onLost = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = onWatch = onLost = null; };
+  const replace = () => { const lost = onLost; endPassing(); lost?.(); };
+  /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself. lost(): other news took its place before it was answered */
+  const notice = (title, words, label, go, stay = 12000, lost = null) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; replace(); onAgain = go; onLost = lost; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
   const keepBest = (r) => { const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r); return best; };
   const passing = (r, again, label, watch = null) => {
     const best = keepBest(r), next = nextRank(r.ranks, r.score || 0);
     const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
     done.innerHTML = `<span><b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small></span>${watch ? '<button type="button" class="df-again watch">Watch clip</button>' : ''}<button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
-    endPassing(); onAgain = again; onWatch = watch; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
+    replace(); onAgain = again; onWatch = watch; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
   };
   done.addEventListener('pointerup', (e) => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); audio?.unlock(); audio?.play('ui'); const go = b.classList.contains('watch') ? onWatch : b.className ? onAgain : null; endPassing(); go?.(); }); // not 'click': the other thumb may be on the stick
 

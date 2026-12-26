@@ -111,8 +111,8 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       const t = now(), was = o.asked.get(p.id); if (was && t - was.at < L.again) return; for (const [id, a] of o.asked) if (t - a.at > L.invite) o.asked.delete(id);
       o.asked.set(p.id, { code: p.party, at: t }); tell(o, { t: 'party_ask', id: p.id });
     },
-    /// Call the crew together. They hear who calls; coming is up to them.
-    regroup(p) { const t = now(); if (!p.party || !p.pose || t - p.calledAt < L.call || !p.mayParty()) return; p.calledAt = t; for (const o of inParty(p.party)) if (o !== p) tell(o, { t: 'regroup', id: p.id }); },
+    /// Call the crew together. They hear who calls, and the caller that it went out; coming is up to them.
+    regroup(p) { const t = now(); if (!p.party || !p.pose || t - p.calledAt < L.call || !p.mayParty()) return; p.calledAt = t; for (const o of inParty(p.party)) tell(o, { t: 'regroup', id: p.id }); },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
       advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }
