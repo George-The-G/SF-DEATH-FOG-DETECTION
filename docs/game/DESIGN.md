@@ -260,7 +260,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
 - Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
 - New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
-- Waiting for his verdict: the strength limit (effort or lag?), slide grabs, the pivot, and walking.
+- Waiting for his verdict: slide grabs, the pivot, and walking.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
