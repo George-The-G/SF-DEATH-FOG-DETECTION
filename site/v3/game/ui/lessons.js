@@ -115,7 +115,7 @@ export function createLessons({ doc = document, root = doc.body, storage = null,
     did(q) { if (!q) return; if (shown === q) { hit = win.performance.now() + HIT; el.classList.add('hit'); } const l = p.did(q.id); if (l) onLearned(l); },
     /** Once a drawn frame. open: in the open world, where a lesson nobody asked for may show too. */
     frame(s, { open = true } = {}) {
-      const deck = where(), now = win.performance.now(); if (!deck || s.kind && s.kind !== 'skater') { hide(); return; }
+      const deck = where(), now = win.performance.now(); if (!deck || s.afoot || s.kind && s.kind !== 'skater') { hide(); return; }
       this.did(p.watch(s));
       if (now < hit) return; el.classList.remove('hit');
       let q = p.now; const picked = p.picked; if (!p.hints || !q || (!open && !picked) || s.state === 1 || s.state === 2 || s.state === 4) { hide(); return; }

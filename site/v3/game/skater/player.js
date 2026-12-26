@@ -42,7 +42,7 @@ export function createBody(world, kind = 'skater') {
     on: false, manT: 0, missT: 0, gesture: 0, foot: 0, toldState: STATE.STOPPED, toldBoost: false, vx: 0, vz: 0 }, KEYS = Object.keys(d);
   const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, safeT: 0, btn: 0,
     // the old skater's, which the new one has no use for
-    charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, body: createPose(), figure: new Float32Array(MORE) };
+    charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false, body: createPose(), figure: new Float32Array(MORE) };
   let emit = () => {}; const see = createAhead();
   const trick = (id, pts) => { if (pts > 0) emit(EV.TRICK, id, pts); };
 
@@ -88,7 +88,7 @@ export function createBody(world, kind = 'skater') {
   function step(input, env, emitFn = () => {}) {
     emit = emitFn; const was = r.m.move, stood = r.m.foot === FOOT.REST; r.opt.stance = s.stance; r.opt.slick = s.slick; r.m.safe = s.safeT;
     if (s.vx !== d.vx || s.vz !== d.vz) { r.s.vx = s.vx; r.s.vz = s.vz; } // a slipstream pulled at him
-    if (env && env.wetMinute != null) world.minute = env.wetMinute; if (input.btn & ~r.m.btn & BTN.HORN) emit(EV.HORN, -1, 0);
+    if (env && env.wetMinute != null) world.minute = env.wetMinute; if (input.btn & ~r.m.btn & BTN.HORN && !(input.btn & BTN.HOLD)) emit(EV.HORN, -1, 0); // with HOLD it is AFOOT (rider.js)
     if (s.burst > 0) { s.burst--; if (was === MOVE.RIDE && !r.s.on) { const a = burstPush(r.s.speed) * DT, c = cos(r.s.h), n = sin(r.s.h); r.s.vx += c * a; r.s.vz += n * a; } }
     input1.steer = input.steer; input1.thr = input.thr; input1.btn = input.btn; if (d.gesture && (Math.abs(input.steer) > 2 || input.btn & BTN.GRAB)) d.gesture = 0;
     const cars = env && env.cars, manual = r.m.move === MOVE.MANUAL ? r.m.t : 0, grab = r.m.grab, grabT = r.m.grabT; r.step(input1, null, cars, hear);
