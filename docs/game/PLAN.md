@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-26 02:30 UTC, at 3ea14c3
+Last verified: 2026-12-26 05:40 UTC, at 2a002d1
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -55,14 +55,19 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Benchmark flight in settings, "How it works" page, playgrounds with a journal | live | headless browser |
 | New skater replaces the old one: balance and weight instead of key poses | beta (PR 194) | tests; George on beta |
 | Slide grabs; any height held in a lean, slow turns as wide as the trucks allow | beta (PRs 199, 202) | tests; George likes the second |
-| Nose-up pivot; walking and running | beta (PRs 204, 205) | tests; not judged by George |
-| 295,000 trees at every height, real street kinds | beta (PRs 195, 200) | headless browser; George on the first part |
+| Nose-up pivot; walking and running, with turns at a run | beta (PRs 204, 205, 208) | tests; George on the first walk |
+| Balancing arms, grabs with names, the held big push | beta (PRs 209, 211) | tests; not judged by George |
+| Trick practice: Reset, a thumb hint that stays, your own swipes | beta (PR 218) | tests; not on a phone |
+| Natural crowds, short queues at bus stops, a rare parade | beta (PR 210) | tests |
+| Shorter menus | beta (PR 217) | browser at iPhone size |
+| Smooth street weather; map buttons clear of the bottom bar | live (PRs 215, 212) | headless browser |
+| 295,000 trees at every height, real street kinds | beta (PRs 195, 200, 214) | headless browser; George on the first part |
 | Real power lines and Muni wires | beta (PR 196) | headless browser |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-Everything above not marked beta is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136). The last one that changed the normal page is PR 187 (2026-12-25 09:37 UTC). [Beta](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/?beta=1) is at PR 206, version 5c4b3d3957.
+Everything above not marked beta is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136). The last one that changed the normal page is PR 216 (2026-12-26 04:56 UTC). [Beta](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/?beta=1) is at PR 220 (05:32 UTC), version 6649df1a9d.
 
-Checked for this update: of 677 tests (game and viewer), 638 pass, none fail and 39 are skipped in a cloud container.
+Checked for this update: of 696 tests (game and viewer), 656 pass, none fail and 40 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -79,6 +84,8 @@ Checked for this update: of 677 tests (game and viewer), 638 pass, none fail and
 George rides beta and the test pages, and what he says drives this list. He agreed the order on 2026-12-25.
 
 **Strength limit.** The skater can throw his weight and twist only as fast as a person could. Built on the skating test page only; it waits for George to try it.
+
+**Parked cars.** Fewer, solid, and ploughed aside by a fast bus on the boost. Reviewed (PRs 213, 221) and being released to beta.
 
 **Wires on beta** break into dashes in front of the clouds, and trees get a pale edge. Open.
 
@@ -106,7 +113,8 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | What | For |
 |---|---|
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| His verdict on the strength limit, slide grabs, pivot and walking | The new skater |
+| His verdict on slide grabs, pivot, running and trick practice | The new skater |
+| Whether the shorter menus are good enough for everyone | The normal page |
 | A benchmark on beta from his iPhone | Whether the new trees are fast enough |
 | Approval of each release that changes the normal page | Merging into `v3-dev` publishes both pages |
 | Whether there should be activities beyond the six runs | What to build next in the world |
