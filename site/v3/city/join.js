@@ -14,6 +14,7 @@ import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
+import { createParking, PARKED_ID } from '../game/world/parking.js';
 import { keepWanted } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
@@ -33,7 +34,7 @@ export async function createCityView(host, { show = true } = {}) {
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data), laid = []; await pause();
+  const world = F.createWorld(data), laid = []; if (host.parking) { createParking(world); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
   if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
@@ -157,7 +158,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   }
   /* the page was loaded again while the player was on the street: put them back there */
   async function back(at, words = '') {
-    const wall = world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
+    const wall = world.parking ? world.meet(at.x, at.z, 0.5, {}).hits > 0 : world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
     const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] }); if (!route || state !== 'above') return false;
     await join({ modeId: 'roam', route, goal: at.goal || '', at: route.start, cut: true }); if (state !== 'street') return false;
     if (words && app.say) app.say(words); return true;

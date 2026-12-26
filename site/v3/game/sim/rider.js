@@ -389,14 +389,16 @@ export function createBody(world, kind = 'skater') {
     s.downT++;
     if (s.air > 0) return;
     if (s.downT >= TUNE.bailTicks || (s.downT >= TUNE.bailSkip && (pressed & BTN.JUMP))) {
-      world.collide(s.x, s.z, TUNE.r, hit); if (hit.wedged) { respawn(); return; } // only out of a wall is anybody moved; everywhere else they get up where they lie
+      meet(); if (hit.wedged) { respawn(); return; } // only out of a wall is anybody moved; everywhere else they get up where they lie
       const f = cos(s.h) * u.tx + sin(s.h) * u.tz < 0 ? -1 : 1;
       resetMotion(); s.safeT = TUNE.safeTicks; if (s.onRoad) s.h = atan2(u.tz * f, u.tx * f); s.vx = s.vz = 0; s.state = STATE.STOPPED;
     }
   }
 
+  /** Houses, and parked cars where they are solid (world/parking.js). */
+  function meet() { if (world.meet) world.meet(s.x, s.z, TUNE.r, hit, s.y, s.air); else world.collide(s.x, s.z, TUNE.r, hit); }
   function walls(ox, oz) {
-    world.collide(s.x, s.z, TUNE.r, hit);
+    meet();
     if (hit.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = 0; return; }
     if (!hit.hits) return;
     s.x = hit.x; s.z = hit.z;
