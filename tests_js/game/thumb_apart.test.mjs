@@ -92,3 +92,8 @@ test('the other thumb may rest there before the slide, come with it or during it
     assert.ok(slid > 40 && on > slid * 0.4, `${early} ${y}: held ${on} of ${slid}`); assert.ok(late <= 2, `${late} ticks after it`); if (y === 440) assert.ok(pushed > 0, `${early}: no push after it`);
   }
 });
+
+test('a long swipe is a big push, quick or slow, and a short one a small push', () => {
+  const push = (px, ms) => { const c = newThumb(); c.size(W, H, TOP, 1); let f = 0; c.down(1, 344, 300, 0); for (let t = TICK; t < 900; t += TICK) { if (t - TICK < ms) c.move(1, 344, 300 + px * Math.min(1, t / ms), t); else c.up(1, t); const i = c.read(t); if (i.btn & 16) f = Math.max(f, i.thr); } return f; };
+  for (const ms of [90, 150, 250, 400]) { assert.ok(push(200, ms) >= 74, `long, ${ms} ms: ${push(200, ms)}`); if (ms < 200) assert.ok(push(70, ms) < 30 && push(70, ms) > 0, `short, ${ms} ms: ${push(70, ms)}`); }
+});

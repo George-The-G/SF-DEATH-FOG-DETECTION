@@ -10,16 +10,16 @@ const SCREENS = [[390, 844], [320, 568], [844, 390], [1280, 720]], MPH = 2.237;
 function watch(k, [W, H]) {
   const d = RIDES[k], s = createSlider(createCourse({ bumps: [], halfW: 24, grade: 0.08 }), { slick: d.slick ?? 0.4 }), h = createStrokes(d.strokes, { W, H, top: H * 0.7 }), p = {}, o = { said: [], right: 0, left: 0, deep: 0, tall: 0, leanR: 0, leanL: 0, lifts: 0, end: 0 }; s.opt.weigh = 1; s.place(0, 0, 0, d.v / MPH);
   let down = false, most = 0; for (let t = 0; t < d.ticks; t++) {
-    const i = alone(h.read((t * 1000) / 60)); if (down && !h.hand.down) o.lifts++; down = h.hand.down; if (down) assert.ok(h.hand.x >= 0 && h.hand.x <= W && h.hand.y >= 0 && h.hand.y <= H, `${k} ${W}: the thumb stays on the screen`);
+    const i = alone(h.read((t * 1000) / 60, false, s.s.on)); if (down && !h.hand.down) o.lifts++; down = h.hand.down; if (down) assert.ok(h.hand.x >= 0 && h.hand.x <= W && h.hand.y >= 0 && h.hand.y <= H, `${k} ${W}: the thumb stays on the screen`);
     s.step(i, (e) => o.said.push(e.name)); s.show(p); const a = (p.slide * 180) / Math.PI; if (Math.abs(a) > most) { most = Math.abs(a); o.low = p.deep; } if (Math.abs(a) > 45) o[a > 0 ? 'right' : 'left']++; o.deep = Math.max(o.deep, p.deep); if (t > 60) o.tall = Math.min(o.tall, p.deep); o.leanR = Math.max(o.leanR, p.push); o.leanL = Math.min(o.leanL, p.push); if (t === 105) o.held = p.deep;
   }
   o.first = h.end; return o;
 }
-const SPIN = { hook: /180/, long: /180/, three: /360/, throw: /360/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, stale: 1, nose: -1 }, MID = { squat: 1, melon: 1, indy: -1, tail: 1 };
+const SPIN = { hook: /180/, long: /180/, three: /360/, part: /270/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, stale: 1, nose: -1 }, MID = { squat: 1, melon: 1, indy: -1, tail: 1 };
 test('every ride to watch comes out of the thumb shown, on every screen', () => {
   for (const k in RIDES) for (const S of SCREENS) {
     const o = watch(k, S), say = `${k} on ${S}: ${JSON.stringify(o)}`; assert.ok(o.first < (RIDES[k].ticks * 1000) / 60 && o.lifts === 1, say);
-    if (SPIN[k]) assert.match(o.said.join(), SPIN[k], say); else assert.doesNotMatch(o.said.join(), /180|360/, say);
+    if (SPIN[k]) assert.match(o.said.join(), SPIN[k], say); else assert.doesNotMatch(o.said.join(), /180|270|360/, say);
     if (UP[k]) assert.ok(o[UP[k] > 0 ? 'right' : 'left'] > 40 && o.held < 0 && o.deep > 0.75, say); // out of a crouch, standing in the slide
     if (LOW[k]) assert.ok(o[LOW[k] > 0 ? 'right' : 'left'] > 40 && o.held > 0.88, say);
     if (MID[k]) assert.ok(o[MID[k] > 0 ? 'right' : 'left'] > 40 && o.held > 0.45 && o.held < 0.88, say);

@@ -8,7 +8,7 @@ import { createCourse } from '../../spikes/active_rider/course.js';
 
 /** path: [[ms, x, y], ...] on a 390 x 844 screen, straight lines between. Returns what the board did, 13 m/s to begin with. */
 export function ride(path, { trial = true, grade = 0.08, ms = 3500 } = {}) {
-  const th = createThumb(trial ? { hook: true, rise: true } : {}), b = createSlider(createCourse({ bumps: [], halfW: 400, grade })), out = { half: 0, thr: [], hooks: 0, kicks: 0, said: [], sit: 9, top: 0 };
+  const th = createThumb(trial ? { rise: true } : {}), b = createSlider(createCourse({ bumps: [], halfW: 400, grade })), out = { half: 0, thr: [], hooks: 0, kicks: 0, said: [], sit: 9, top: 0 };
   th.size(390, 844, 844 * 0.7, 1); b.place(0, 0, 0, 13); let k = 0, last = null; th.down(1, path[0][1], path[0][2], 0);
   const at = (t) => { while (k < path.length - 2 && t > path[k + 1][0]) k++; const [t0, x0, y0] = path[k], [t1, x1, y1] = path[k + 1], u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * u]; };
   for (let t = 8; t < ms; t += 8) { const p = at(t); if (!last || p[0] !== last[0] || p[1] !== last[1]) th.move(1, ...p, t); last = p; if (Math.floor(t / 16.667) === Math.floor((t - 8) / 16.667)) continue; const i = th.read(t); if (i.btn & 2) out.hooks++; if (i.btn & 8) out.kicks++; b.step(i, (m) => out.said.push(m.name)); if (b.s.on && t < path[path.length - 1][0] + 400) out.sit = Math.min(out.sit, Math.max(0, b.s.low)); out.half = Math.max(out.half, Math.abs(b.s.turned)); out.top = Math.max(out.top, b.s.top); }
@@ -17,8 +17,7 @@ export function ride(path, { trial = true, grade = 0.08, ms = 3500 } = {}) {
 const OUT = [[200, 190, 700], [330, 285, 700]], START = [0, 190, 700];
 
 test('a swipe held out to the side stays a check, however long', () => { for (const grade of [0.02, 0.08, 0.2]) { const r = ride([START, ...OUT, [3400, 285, 700]], { grade }); assert.equal(r.half, 0); assert.equal(r.hooks, 0); assert.ok(r.top > 0.95 && r.top < 1.25); } });
-test('a slow lean held out stays a check too, and a hook finishes it', () => { const lean = [START, [200, 190, 700], [900, 285, 700], [1500, 285, 700]]; assert.equal(ride([...lean, [3400, 285, 700]]).half, 0); assert.equal(ride([...lean, [1630, 285, 730], [1740, 252, 732], [3400, 252, 732]]).half, 1); });
-test('a U after the swipe, down and back in, makes one 180, soon or after a while', () => { for (const wait of [320, 600, 900]) { const t = 330 + wait, r = ride([START, ...OUT, [t + 1, 285, 700], [t + 120, 285, 730], [t + 230, 250, 732], [3400, 250, 732]]); assert.equal(r.half, 1, `hook after ${wait} ms`); } });
+test('a slow lean held out stays a check too', () => { const lean = [START, [200, 190, 700], [900, 285, 700], [1500, 285, 700]]; assert.equal(ride([...lean, [3400, 285, 700]]).half, 0); });
 test('sliding the thumb back slowly only stands the skater up', () => { const r = ride([START, ...OUT, [600, 285, 700], [1200, 285, 735], [3400, 285, 735]]); assert.equal(r.half, 0); assert.ok(r.sit < 0.2); });
 test('a wound-up sweep without a hook is a hard check', () => { const r = ride([START, [150, 110, 660], [400, 110, 660], [520, 285, 665], [3400, 285, 665]]); assert.equal(r.half, 0); assert.ok(r.top > 1.05 && r.top < 1.35); });
 test('from a full crouch, coming part of the way back while sweeping stands up, and does not spin', () => {
@@ -61,17 +60,17 @@ test('straight down at any speed only stands up; straight back in only comes hom
 });
 
 const letGoRide = (path, { v = 12, board = null } = {}) => { // path: [ms, x, y] points of one thumb, lifted at the last
-  const th = createThumb({ hook: true, rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); th.letGo = true; b.opt.board = board; th.size(390, 844, 591, 1); b.place(0, 0, 0, v); th.down(1, path[0][1], path[0][2], 0); let half = 0; const end = path.at(-1)[0];
+  const th = createThumb({ rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })); th.letGo = true; b.opt.board = board; th.size(390, 844, 591, 1); b.place(0, 0, 0, v); th.down(1, path[0][1], path[0][2], 0); let half = 0; const end = path.at(-1)[0];
   for (let t = 8; t < end + 1800; t += 8) {
     if (t <= end) { const k = path.findIndex((q) => q[0] >= t), [a, x0, y0] = path[k - 1], [c, x1, y1] = path[k], u = (t - a) / (c - a); if (x0 !== x1 || y0 !== y1) th.move(1, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, t); } else if (t - 8 <= end) th.up(1, t);
     if (Math.floor(t / 16.667) !== Math.floor((t - 8) / 16.667)) { b.step(th.read(t)); if (b.s.on) half = Math.max(half, Math.abs(b.s.turned)); }
   }
   return half;
 };
-test('letting go: out to the side is a 180, with a flick a 360, back home or in a plain carve nothing', () => {
+test('lifting the thumb: only the second half of a U sends him round. Out at the side, still or flicked further, back home or in a plain carve it just ends the slide', () => {
   for (const d of [1, -1]) {
     const x = 195 + 85 * d, out = [[0, 195, 690], [200, 195, 690], [320, x, 690], [900, x, 690]];
-    assert.equal(letGoRide(out), 1); assert.equal(letGoRide([...out, [955, x + 55 * d, 690]]), 2); assert.equal(letGoRide([...out, [1200, 200, 690]]), 0);
+    assert.equal(letGoRide(out), 0); assert.equal(letGoRide(out.slice(0, 3)), 0); assert.equal(letGoRide([...out, [955, x + 55 * d, 690]]), 0); for (const up of [-1, 1]) assert.equal(letGoRide([...out, [1050, x, 690 + 85 * up]]), 1); assert.equal(letGoRide([...out, [1200, 200, 690]]), 0);
     assert.equal(letGoRide([[0, 195, 690], [200, 195, 690], [600, 195 + 50 * d, 690], [1400, 195 + 50 * d, 690]]), 0);
   }
 });
@@ -84,7 +83,7 @@ test('no board skips back against a held lean, whatever the trucks, and a held c
 });
 
 test('with travel the white line is the top: a full tuck is there wherever the thumb landed, standing tall is at the foot, and how far the deck moves itself is a setting', () => {
-  const thumb = (top, free) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = 1; th.free = free; th.size(390, 844, top, 1); return th; };
+  const thumb = (top, free) => { const th = createThumb({ rise: true }); th.letGo = true; th.travel = 1; th.free = free; th.size(390, 844, top, 1); return th; };
   for (const top of [500, 591, 660]) for (const free of [0, 0.4, 1]) for (const y0 of [top + 5, 700, 770, 838]) {
     const th = thumb(top, free), say = `line ${top} free ${free} from ${y0}`; let t = 0, was = null, tuck = null, half = null, low = 1e3; th.down(1, 195, y0, 0);
     const go = (y) => { t += 30; th.move(1, 195, y, t); return th.read(t).thr; };
@@ -96,10 +95,10 @@ test('with travel the white line is the top: a full tuck is there wherever the t
   { const th = thumb(591, 1); th.down(1, 90, 700, 0); assert.equal(th.read(20).steer, 0); } { const th = thumb(591, 0); th.down(1, 90, 700, 0); assert.ok(th.read(20).steer < -90); }
 });
 test('with travel, slow is fine and quick is the same swipe as before; a crouch into a stand-up slide never spins', () => {
-  const run = (path, travel, up = 0) => { const th = createThumb({ hook: true, rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })), o = { half: 0, slid: 0, steer: 0 }; th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); b.place(0, 0, 0, 12); let k = 0, done = false; th.down(1, path[0][1], path[0][2], 0);
+  const run = (path, travel, up = 0) => { const th = createThumb({ rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })), o = { half: 0, slid: 0, steer: 0 }; th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); b.place(0, 0, 0, 12); let k = 0, done = false; th.down(1, path[0][1], path[0][2], 0);
     for (let t = 8; t < 4200; t += 8) { while (k < path.length - 2 && t > path[k + 1][0]) k++; const [t0, x0, y0] = path[k], [t1, x1, y1] = path[k + 1], u = Math.min(1, (t - t0) / (t1 - t0)); if (!done && up && t > up) { th.up(1, t); done = true; } if (!done && (u < 1)) th.move(1, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, t); if (Math.floor(t / 16.667) === Math.floor((t - 8) / 16.667)) continue; const i = th.read(t); b.step(i); o.steer = Math.max(o.steer, Math.abs(i.steer)); if (b.s.on) { o.slid++; o.half = Math.max(o.half, Math.abs(b.s.turned)); } } return o; };
   const lean = [[0, 195, 690], [200, 195, 690], [900, 255, 690], [3000, 255, 690]]; assert.ok(run(lean, 1).steer < run(lean, 0).steer - 12, 'a slow lean is not finer');
-  for (const d of [1, -1]) { const swipe = [[0, 195, 690], [200, 195, 690], [330, 195 + d * 95, 690], [900, 195 + d * 95, 690]]; assert.equal(run(swipe, 1, 900).half, 1); assert.equal(run([...swipe.slice(0, 3), [3000, 195 + d * 95, 690]], 1).half, 0);
+  for (const d of [1, -1]) { const swipe = [[0, 195, 690], [200, 195, 690], [330, 195 + d * 95, 690], [900, 195 + d * 95, 690]]; assert.equal(run(swipe, 1, 900).half, 0); assert.equal(run([...swipe, [1050, 195 + d * 95, 780], [1100, 195 + d * 95, 780]], 1, 1060).half, 1); assert.equal(run([...swipe.slice(0, 3), [3000, 195 + d * 95, 690]], 1).half, 0);
     for (const ms of [120, 250, 500]) { const r = run([[0, 195, 710], [300, 195, 620], [800, 195, 620], [800 + ms, 195 + d * 100, 700], [4000, 195 + d * 100, 705]], 1); assert.equal(r.half, 0, `${d} ${ms}`); assert.ok(r.slid > 20); } }
 });
 
@@ -127,7 +126,7 @@ test('weight on the wheels comes from the body speeding up and slowing down, not
 });
 
 test('steady: a stroke up or down leaves the lean alone, a slanted one steers, and a height is the same height in a lean', () => {
-  const ride = (steady, tilt) => { const th = createThumb({ hook: true, rise: true }); th.letGo = true; th.travel = 1; th.free = 0; th.steady = steady; th.size(390, 844, 591, 1); let t = 0, x = 195, y = 740; th.down(1, x, y, 0); const go = (x1, y1, ms) => { const x0 = x, y0 = y; for (let i = 8; i <= ms; i += 8) { x = x0 + ((x1 - x0) * i) / ms; y = y0 + ((y1 - y0) * i) / ms; th.move(1, x, y, t += 8); } return th.read(t); };
+  const ride = (steady, tilt) => { const th = createThumb({ rise: true }); th.letGo = true; th.travel = 1; th.free = 0; th.steady = steady; th.size(390, 844, 591, 1); let t = 0, x = 195, y = 740; th.down(1, x, y, 0); const go = (x1, y1, ms) => { const x0 = x, y0 = y; for (let i = 8; i <= ms; i += 8) { x = x0 + ((x1 - x0) * i) / ms; y = y0 + ((y1 - y0) * i) / ms; th.move(1, x, y, t += 8); } return th.read(t); };
     go(245, 740, 500); const a = go(245, 740, 200), b = go(245 + 130 * tilt, 610, 450); go(245, 740, 450); go(195, 740, 400); go(195, 740, 200); const c = go(195, 610, 450); return { a, b, c }; };
   const old = ride(false, 0.2), now = ride(true, 0.2), slant = ride(true, 1); assert.ok(old.b.steer - old.a.steer > 25, 'a slightly slanted stroke used to steer'); assert.ok(Math.abs(now.b.steer - now.a.steer) <= 2, `${now.a.steer} ${now.b.steer}`); assert.ok(slant.b.steer > slant.a.steer + 40, 'meant');
   assert.ok(Math.abs(now.b.thr - now.c.thr) <= 3, `leaning ${now.b.thr}, upright ${now.c.thr}`);

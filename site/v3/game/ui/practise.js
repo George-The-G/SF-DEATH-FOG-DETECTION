@@ -15,7 +15,7 @@ export function createPractise({ doc = document, root = doc.body, storage = null
   const coach = createCoach({ doc, root, choice: createChoice(storage) }), el = doc.createElement('div'), win = doc.defaultView; el.className = 'df-practise'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Practising');
   el.innerHTML = '<b></b><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
   const name = el.firstChild, mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
-  const reset = () => { coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, stop = () => { q = null; el.hidden = true; coach.hide(); };
+  const reset = () => { coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
   el.addEventListener('click', (e) => { const k = e.target.dataset?.p; if (!q || !k) return; if (k === 'reset') reset(); else if (k === 'done') stop(); else { coach.choice.flip(k); mark(); } });
   return {
     get on() { return !!q; }, stop,
@@ -27,11 +27,11 @@ export function createPractise({ doc = document, root = doc.body, storage = null
     event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) coach.worked(); },
     /** Once a drawn frame while playing. s: the player as drawn. */
     frame(s) {
-      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can();
+      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can(); full(!!q.other && coach.choice.hint);
       const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top)].join(); if (!coach.on || !coach.tries.down) coach.set(wantOf(q, deck, way), { k, top: deck.top }); coach.draw(win.performance.now(), { W: deck.W });
     },
     /** Paused, or riding something else: out of sight, and still on when it goes on. */
-    hide() { el.hidden = true; coach.hide(); },
-    destroy() { coach.destroy(); el.remove(); },
+    hide() { el.hidden = true; coach.hide(); full(false); },
+    destroy() { full(false); coach.destroy(); el.remove(); },
   };
 }
