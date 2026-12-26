@@ -22,5 +22,10 @@ body.tidy #sheet .dens span { display: block; width: auto; min-width: 40px; min-
 body.tidy #sheet .dens span::before { content: none; }
 body.tidy #sheet .dens.off { opacity: .4; }
 
+/* the top bar: the fly button only with a hill picked, and it says what it does */
+body.tidy:not(.ui2-route):not(.flying) #flyhdr { display: none; }
+body.tidy:not(.flying) #flyhdr { flex-direction: column; justify-content: center; gap: 2px; }
+body.tidy:not(.flying) #flyhdr::after { content: "Fly"; font: 600 var(--ui-t1)/1 var(--ui-font); }
+
 body.tidy .clock { cursor: pointer; }
 body.tidy #clock-sub::after { content: " ▾"; }

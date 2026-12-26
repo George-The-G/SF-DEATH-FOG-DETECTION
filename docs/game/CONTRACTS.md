@@ -174,6 +174,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
 | `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
+| `strength`, `trucks`, `rebound`, `ride` | the new skater's only (`skater/player.js`), chosen on the skater page and saved with the body: strength 0.5 to 2, 1 the most measured in people; trucks 0 loose to 1 tight; bushings 0 dead to 1 lively; the board, 0 cruiser, 1 freeride, 2 race. Online everyone gets 1, 0.3, 0.5 and 0 |
 | `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
 | `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
 | `sit` 0..2 | the body in a slide, smoothly: 0 standing, 1 squatting over the board, 2 leaned in with a hand on the street. Only means something in `SLIDE` |
@@ -337,7 +338,7 @@ Simulation side (no DOM, no three.js):
 ```js
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
-createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure
+createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure. dress(p, style) moves like that skater: fields of STYLE in render/pose.js, from open/gear.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
