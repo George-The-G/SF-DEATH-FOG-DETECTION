@@ -43,17 +43,23 @@ export const BOARD = {
 fastFrom: 9, fastTo: 20, gripLoss: 0.17, slipsAt: 0.25, coast: 2, // with opt.touchy, what speed (m/s) does by itself: how much of the grip is gone at the higher one, how much less thumb a carve needs to let go there, and the most times easier a sliding board may turn (see loosened)
   tall: 0.42, spring: 9, legs: 11, fall: 8.8, bed: 0.07, // with opt.weigh, the body as a weight on legs: m the hips travel from a tuck to standing; how firmly it goes where the thumb says (1/s); m/s2 legs can push it up at, and it can drop at (it falls, nothing pulls it, so the wheels never quite leave the road); s the wheels take to feel it
   pivot: 34, hinge: 0.29, scrub: 0.4,     // on the back wheels alone: how quickly the legs and shoulders get the board swinging, and stop it (rad/s2); m from its middle to that axle; m/s2 the turning wheels cost
+  // with opt.body, what a person can do. No stamina: only how hard and how fast. Estimates, but for the twist and the power, which are the most that was measured in standing jumps with a turn
+  twistMost: 78, watts: 242, turns: 1.3,  // Nm of twist between shoulders and board, W behind it, and kg m2 of the rider and board it has to turn
+  throwMost: 14, throwLow: 6,             // as save and saveLow, for the weight thrown across: a little more than the 1 g wheels can push him with, as the board also slips across under him
+  behind: [0.6, 1.0],                     // rad his weight may be behind the push of a new slide before he pushes the board round less, and at which he holds it back
+  follow: 1,                              // the same for carves: how far (rad) the lean asked of the deck may be ahead of the weight
+  first: 0.7,                             // rad: the lean of the slide that is coming, which the weight sets off for as soon as the thumb asks
   vMin: 2.2, air: 0.0038, roll: 0.12,
 };
 
 const fresh = () => ({
   x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, slideV: 0, fakie: false, btn: 0, was: 0, hand: 0, low: 0, light: 0, on: false, edge: false, dir: 1, snapV: 0, spent: false, lat: 0, turned: 0, holdT: 0, wt: 0, sh: 0, shV: 0, press: 0, path: 0,
-  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0, astray: 0, astrayV: 0, risk: 0, turn: 0, power: 1, pop: 0, rush: 0, up: 0, upV: 0, load: 1, bears: 1, bank: 0, swing: 0, side: 1.17, tip: 0, tipV: 0,
+  top: 0, v0: 0, h0: 0, peak: 0, held: 0, coil: 0, coilT: 0, open: 0, openT: 0, wind: 0, hook: 0, back: 0, backV: 0, push: 0, pushV: 0, astray: 0, astrayV: 0, risk: 0, turn: 0, power: 1, pop: 0, rush: 0, up: 0, upV: 0, load: 1, bears: 1, bank: 0, swing: 0, owed: 0, side: 1.17, tip: 0, tipV: 0,
 });
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
 export function createSlider(course, { slick = 0.4 } = {}) {
-  const s = fresh(), KEYS = Object.keys(s), opt = { slick, board: null, trucks: 0.3, rebound: 0.5, touchy: 0, weigh: 0 }; // trucks: 0 loose to 1 tight, how hard the bushings are; rebound: 0 dead to 1 lively, how much they want back to straight, whatever their hardness
+  const s = fresh(), KEYS = Object.keys(s), opt = { slick, board: null, trucks: 0.3, rebound: 0.5, touchy: 0, weigh: 0, body: 0 }; // trucks: 0 loose to 1 tight, how hard the bushings are; rebound: 0 dead to 1 lively, how much they want back to straight, whatever their hardness
   // board: one of SETUPS, or null for the plain one, which has no trucks of its own
   let geo = null, geoOf = null; const trucks = () => { if (geoOf !== opt.board) { geoOf = opt.board; geo = geoOf ? { ...geometry(geoOf), base: geoOf.base, quick: BOARD.base / geoOf.base } : null; } return geo; };
   const place = (x, z, h, v) => { Object.assign(s, fresh()); s.x = x; s.z = z; s.h = s.psi = h; s.vx = cos(h) * v; s.vz = sin(h) * v; s.speed = v; s.y = course.y(x, z); };
@@ -75,6 +81,15 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     const B = BOARD, w = B.spring, a = clamp((-asked * B.tall - s.up) * w * w - 1.5 * w * s.upV, -B.fall, B.legs); // up: height of the hips above the riding stance, m
     s.upV += a / 60; s.up += s.upV / 60; s.low = -s.up / B.tall; s.load += (1 + a / G - s.load) * (1 - exp(-1 / 60 / B.bed)); s.light = clamp((1 - s.load) * 1.6, 0, 1);
   }
+  /** The rider throws the board round by dr rad/s: at once, or with opt.body as fast as a person can (see effort). */
+  const shove = (dr) => { if (opt.body) s.owed = clamp(s.owed + dr, -BOARD.max, BOARD.max); else s.r += dr; };
+  /** What is still owed of a throw, paid out no faster than muscles can turn him and the board. From one slide to the other the weight has to come across first: the board comes home at once, and is held back there until his weight can follow. */
+  function effort() {
+    const B = BOARD, d = s.owed || s.r - s.path, way = d < 0 ? -1 : 1, spin = Math.abs(s.r - s.path), most = Math.min(B.twistMost, B.watts / Math.max(0.5, spin)) / B.turns;
+    const lag = (atan(s.lat / (G * s.bears)) - s.push) * way, f = s.open > Math.abs(s.turned) ? 1 : clamp((B.behind[1] - lag) / (B.behind[1] - B.behind[0]), -1, 1);
+    const pay = clamp(s.owed, -most * H, most * H) * Math.max(0, f); s.r += pay; s.owed -= pay; s.owed *= 1 - B.drag * H * (f > 0 ? f : 0.1); if (Math.abs(s.owed) < 1e-3) s.owed = 0;
+    if (f < 0 && (s.r - s.path) * way > 0) s.r -= way * Math.min(spin, -f * most * H);
+  }
   const fast = (v) => (opt.touchy ? opt.touchy * clamp((v - BOARD.fastFrom) / (BOARD.fastTo - BOARD.fastFrom), 0, 1.2) : 0);
   /** What resists the turning of a sliding board is the wheels being dragged round, and that gets weaker in step with speed, and with the grip that is left. So the same push turns it faster, and once turning it runs on for longer. How many times easier than at fastFrom. */
   const loosened = (v) => (opt.touchy && v > BOARD.fastFrom ? 1 + opt.touchy * (Math.min(BOARD.coast, (v * tyre(1.5, BOARD.fastFrom)) / (BOARD.fastFrom * tyre(1.5, v))) - 1) : 1);
@@ -88,10 +103,10 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     let slideBtn = (input.btn & BTN.SLIDE) !== 0; if (!slideBtn && Math.abs(steer) < 0.6) s.spent = false;
     if (s.on && s.edge && slideBtn && steer * s.dir < -0.15 && s.turned === 0 && s.open === 0) { s.on = s.edge = s.spent = false; s.coil = s.dir; } // the wind-up had let go a little: this is the throw
     if (s.on && s.edge) { if (slideBtn) s.edge = false; else slideBtn = steer * s.dir > 0.5; } // a carve that broke loose is held by leaning on it, with no swipe
-    if (!s.on && !slideBtn && !s.spent && Math.abs(steer) > 0.9 - BOARD.slipsAt * fast(s.speed) - (opt.weigh ? 0.7 * clamp(1 - s.load, 0, 0.6) : 0) && Math.abs(s.slide) > BOARD.slips * 0.8 && s.slide * steer > 0 && s.speed > 5) { begin(steer < 0 ? -1 : 1); const q = clamp((s.rush - 2) / 3, 0, 1); s.r -= s.dir * BOARD.kick * (trucks()?.quick ?? 1) * (1 - 0.5 * q); s.power = BOARD.slowly + (1 - BOARD.slowly) * q; s.edge = slideBtn = true; }
+    if (!s.on && !slideBtn && !s.spent && Math.abs(steer) > 0.9 - BOARD.slipsAt * fast(s.speed) - (opt.weigh ? 0.7 * clamp(1 - s.load, 0, 0.6) : 0) && Math.abs(s.slide) > BOARD.slips * 0.8 && s.slide * steer > 0 && s.speed > 5) { begin(steer < 0 ? -1 : 1); const q = clamp((s.rush - 2) / 3, 0, 1); shove(-s.dir * BOARD.kick * (trucks()?.quick ?? 1) * (1 - 0.5 * q)); s.power = BOARD.slowly + (1 - BOARD.slowly) * q; s.edge = slideBtn = true; }
     if (!s.on) s.coil = Math.abs(steer) > Math.abs(s.coil) || steer * s.coil < 0 && Math.abs(steer) > 0.3 && s.coilT++ > 12 ? (s.coilT = 0, steer) : s.coil * 0.985;
     if (!s.on && slideBtn && !s.spent && Math.abs(steer) > 0.15 && s.speed > BOARD.vMin) begin(steer < 0 ? -1 : 1);
-    if (s.on && !(input.btn & BTN.TRICK) && s.open <= Math.abs(s.turned)) { const swept = steer - s.hand; s.r = clamp(s.r + swept * (BOARD.sweep + BOARD.wound * Math.max(s.light, 0.25) * clamp(-s.coil * s.dir, 0, 1)) * (Math.abs(swept) > 0.05 ? 1 : 0), -BOARD.max, BOARD.max); } // a slow lean is not a throw
+    if (s.on && !(input.btn & BTN.TRICK) && s.open <= Math.abs(s.turned)) { const swept = steer - s.hand; shove(swept * (BOARD.sweep + BOARD.wound * Math.max(s.light, 0.25) * clamp(-s.coil * s.dir, 0, 1)) * (Math.abs(swept) > 0.05 ? 1 : 0)); s.r = clamp(s.r, -BOARD.max, BOARD.max); } // a slow lean is not a throw
     const letGo = s.on && input.btn & BTN.TRICK && (s.hook || !s.edge || Math.abs(s.slide) > BOARD.hookAt * Math.min(1, (1 - s.power) * 2.5));
     if (letGo && Math.abs(steer) < 0.3 && s.open > Math.abs(s.turned)) s.open = Math.min(s.open, Math.abs(s.turned) + 1); // caught: no further than the half turn it is in
     else if (letGo) { if (!s.hook) { s.open = Math.abs(s.turned) + (input.btn & BTN.BOOST || (s.wind > 0.5 && s.holdT < BOARD.windT) ? 2 : 1); if (!s.openT) s.openT = s.holdT + 1; if (s.open > 1) s.pop = 1; } s.hook++; } else s.hook = 0; // one stroke, one half turn; two with a flick as it goes, or straight out of a wind-up
@@ -100,7 +115,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     // how far the body leans off the board, from square to the street: what holds it up against the wheels' push, less in the last moment before a stop
     { const a = Math.abs(sin(s.slide)), mu = s.on ? tyre(1.5, s.speed) * a : 0, want = atan(mu) * clamp(s.speed / Math.max(0.5, mu * G) / BOARD.tail, 0, 1), w = BOARD.lift; s.backV += ((want - s.back) * w * w - 2 * w * s.backV) / 60; s.back += s.backV / 60; }
     // where the weight has to be for the feet to hold it, + to the right of the nose: along the push of the wheels. A rider leans for the turn asked for before the wheels answer, and into the push of a slide as it comes
-    { const v = Math.max(0.3, s.speed), ask = (s.swing ? s.r : turning(curve, v)) * v, want = s.on ? atan(s.lat / (G * s.bears)) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1), w = s.on ? 9 : 11, most = BOARD.save + BOARD.saveLow * clamp(s.low, 0, 1);
+    { const v = Math.max(0.3, s.speed), ask = (s.swing ? s.r : turning(curve, v)) * v, want0 = s.on ? atan(s.lat / (G * s.bears)) * clamp(s.speed / Math.max(0.5, Math.abs(s.lat)) / BOARD.tail, 0, 1) : atan(ask / G) * (s.fakie ? -1 : 1), coming = opt.body ? clamp(Math.abs(s.owed) / BOARD.kick, 0, 1) * clamp(s.speed / 5, 0, 1) : 0, want = want0 + ((s.owed < 0 ? -1 : 1) * BOARD.first - want0) * coming, w = s.on ? 9 : 11, most = opt.body ? BOARD.throwMost + BOARD.throwLow * clamp(s.low, 0, 1) : BOARD.save + BOARD.saveLow * clamp(s.low, 0, 1);
       s.pushV += clamp((want - s.push) * w * w - 2 * w * s.pushV, -most, most) / 60; s.push += s.pushV / 60; // legs and hips can only throw the weight about so hard, harder from a crouch: asked for more, the body comes late
       /* how far the weight is from where the wheels hold it up, + too far to the right. This is the rider's balance, and it belongs to the ride, not to the drawing: a fall would start here. risk: how much of what can be saved is used up, counting the speed he is falling at; past 1 no pose would save it. Nothing acts on it yet */
       const e = s.push - atan(s.lat / (G * s.bears)) * clamp(s.speed / 3, 0, 1); s.astrayV = (e - s.astray) * 60; s.astray = e; const room = BOARD.room + BOARD.roomLow * clamp(s.low, 0, 1), on = e * s.astrayV > 0 ? Math.min(0.3, (s.astrayV * s.astrayV) / (2 * most)) : 0; s.risk += ((Math.abs(e) + on) / room - s.risk) * 0.3; }
@@ -118,7 +133,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
 
   function begin(dir) {
     s.on = true; s.edge = false; s.power = 1; s.pop = 0.2; s.open = 0; s.openT = 0; s.hook = 0; s.dir = dir; s.side = BOARD.side - BOARD.carved * clamp((s.lat / (G * s.bears)) * dir / 0.8, 0, 1); s.wind = -s.coil * dir; s.turned = 0; s.holdT = 0; s.v0 = s.speed; s.h0 = s.h; s.peak = 0; s.held = 0; s.top = 0;
-    s.r += dir * (trucks()?.quick ?? 1) * (BOARD.kick + Math.max(0, -s.coil * dir) * 2 * s.light); // the shoulders were wound the other way
+    shove(dir * (trucks()?.quick ?? 1) * (BOARD.kick + Math.max(0, -s.coil * dir) * 2 * s.light)); // the shoulders were wound the other way
   }
 
   /** Nose up, the board swings about its back wheels, at s.swing rad/s (skater/rider.js says when). They still roll, and only where they point, so he goes where the board goes. */
@@ -132,6 +147,8 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     // bushings: the deck leans over like a weight on a spring in thick rubber. Loose, it dives in at once; tight, it comes slowly and pushes back, so the same thumb turns less. Never past where it is asked to go: no wobble here
     // rebound is only the way back: lively rubber stands the deck up sooner, and in a slide the thumb has to work harder against it
     const lively = clamp(opt.rebound, 0, 1) * 2 - 1;
+    if (opt.body && !s.on && curve) { // from one carve into the other: the feet do not tip the deck further over than the weight can follow
+      const d = curve < 0 ? -1 : 1, x = clamp(s.push * d * (s.fakie ? -1 : 1) + BOARD.follow, 0, 1.35), v = Math.max(0.3, s.speed); curve = d * Math.min(Math.abs(curve), ((sin(x) / cos(x)) * G) / v / Math.max(1e-6, turning(1, v))); }
     { const T = clamp(opt.trucks, 0, 1), back = curve * s.tip < 0 || Math.abs(curve) < Math.abs(s.tip) ? 1 + 0.6 * lively : 1, w = (BOARD.quickest * (1 - T) * (1 - T) + BOARD.slowest * T * (2 - T)) * back, much = 1.06 - 0.2 * T * (1 - 0.5 * Math.abs(curve)); s.tipV += ((curve * much - s.tip) * w * w - 2 * w * s.tipV) * H; s.tip += s.tipV * H; curve = clamp(s.tip, -1, 1); }
     const g = trucks(), nose = g ? (s.fakie ? g.r : g.f) : 0, tail = g ? (s.fakie ? g.f : g.r) : 0, quick = g ? g.quick : 1, sharp = g ? 0.6 + 0.8 * (nose / (nose + tail)) : 1; // a shorter board comes round more easily; one that steers from the front answers sooner, from the back later
     const B = BOARD, v = Math.max(0.3, s.speed), ends = s.fakie ? PI : 0, off = wrap(s.psi - s.h - ends), a = Math.abs(off); // off: the slide angle, 0 rolling
@@ -143,6 +160,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     const free = going ? s.path + s.dir * s.snapV : s.turned !== 0 ? -clamp(off * 7, -5, 5) : held && s.on ? s.path + s.dir * push * (push > 0 ? s.power : 1) * quick * (0.75 + 0.6 * opt.slick) : -clamp(off * 7, -5, 5), keep = (B.drag / quick / easier) * weight * (1.2 - 0.5 * opt.slick);
     s.r += ((1 - loose) * ((goal - s.r) * B.carve * sharp - off * B.home * (1 - 0.9 * Math.min(1, Math.abs(curve) * 1.3))) + loose * (free - s.r) * keep) * H;
     if (s.on && !going && s.turned === 0 && e0 > s.side - 0.12) { const over = e0 - s.side + 0.12, out = (s.r - s.path) * s.dir; s.r -= s.dir * (over * B.wall + Math.max(0, out) * 28) * H; if (e0 > 1.55 && out > 0) s.r = s.path; } // the hips stop it side on
+    if (opt.body && (s.on || s.owed)) effort();
     s.psi = wrap(s.psi + s.r * H);
     // the push of each truck, square to the board
     const c = cos(s.psi), n = sin(s.psi), along = s.vx * c + s.vz * n, across = -s.vx * n + s.vz * c, spin = (s.r * (g ? g.base : B.base)) / 2, lead = s.fakie ? 1 - B.front : B.front, turnIn = goal * (1 - loose) * B.base / 2 / Math.max(1, Math.abs(along)) * Math.abs(along);

@@ -146,3 +146,14 @@ test('rolling, no board turns in a tighter circle than its trucks allow, and the
   assert.ok(radius(null, 1, 3, 108).least > radius(null, 0, 3, 108).least * 1.5, 'tight trucks turn wider');
   assert.ok(radius(null, 0.3, 10, 100).least > 8, 'fast, it is the grip that decides');
 });
+
+test('a person’s strength: single slides and steering come out as before, no throw is quicker than muscles, and a slide straight into the opposite one waits for the weight', () => {
+  const road = createCourse({ bumps: [], halfW: 1e6, grade: 0.06 }), up = (t, from, n) => Math.min(1, Math.max(0, (t - from) / n));
+  const go = (body, v, f, ticks) => { const b = createSlider(road), o = { rows: [], quickest: 0, past: 0 }; let was = 0, run = 0; b.opt.weigh = 1; b.opt.body = body; b.place(0, 0, 0, v); for (let t = 0; t < ticks; t++) { const [steer, thr, btn] = f(t); b.step({ steer: Math.round(steer), thr, btn }, null); const s = b.s; o.rows.push({ a: s.slide, push: s.push, lat: s.lat }); o.quickest = Math.max(o.quickest, Math.abs(s.r - was) * 60); was = s.r; run = s.risk > 2 ? run + 1 : 0; o.past = Math.max(o.past, run); } o.b = b; return o; };
+  const top = (o, d = 1) => Math.max(...o.rows.map((q) => q.a * d));
+  for (const v of [8, 12, 17]) for (const d of [1, -1]) for (const thr of [0, 60]) { const f = (t) => [d * up(t, 10, 8) * 100, thr, t > 11 ? 4 : 0], a = go(0, v, f, 110), b = go(1, v, f, 110), say = `${v} ${d} ${thr}`; assert.ok(Math.abs(top(a, d) - top(b, d)) < 0.06, `${say}: ${top(a, d)} ${top(b, d)}`); assert.ok(b.quickest < 80 && a.quickest > 110, `${say}: ${b.quickest}`); assert.equal(b.past, 0, say); }
+  for (const v of [5, 10, 18]) { const f = (t) => [t < 60 ? up(t, 5, 10) * 85 : 85 - 170 * up(t, 60, 12), 20, 0], a = go(0, v, f, 130), b = go(1, v, f, 130); a.rows.forEach((q, i) => assert.ok(Math.abs(q.lat - b.rows[i].lat) < 1.6, `${v} m/s, tick ${i}: ${q.lat} ${b.rows[i].lat}`)); }
+  const over = (t) => [t < 50 ? -up(t, 10, 7) * 110 : -110 + 220 * up(t, 50, 12), 0, t > 12 && t < 50 || t > 68 ? 4 : 0], late = (o) => o.rows.findIndex((q, i) => i > 50 && q.a > 0.6);
+  { const a = go(0, 14, over, 160), b = go(1, 14, over, 160); assert.ok(late(a) > 0 && late(b) > late(a) + 3 && late(b) < late(a) + 30, `${late(a)} ${late(b)}`); for (let t = 50; t < 70; t++) assert.ok(Math.abs(a.rows[t].a - b.rows[t].a) < 0.06, 'he starts at once: the board comes home as soon as without a limit'); assert.equal(b.past, 0); }
+  { const a = go(1, 14, over, 64).b, c = createSlider(road); c.opt.weigh = c.opt.body = 1; c.load(a.save()); for (let t = 64; t < 120; t++) for (const q of [a, c]) { const [steer, thr, btn] = over(t); q.step({ steer: Math.round(steer), thr, btn }, null); } assert.equal(a.hash(), c.hash()); }
+});
