@@ -15,7 +15,7 @@
 import { PI, cos, sin, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { DT, STATE, BTN, EV } from '../core/const.js';
 import {
-  G, BAIL, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar,
+  G, REAL, BAIL, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar,
 } from './body.js';
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, edgeDrift, recoverDrift, burstPush, endDrift } from './drift.js';
 import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo, stick, throwBoard } from './swing.js';
@@ -364,7 +364,7 @@ export function createBody(world, kind = 'skater') {
     if (s.burst > 0 && (!sliding || s.edging)) { s.burst--; s.boosting = true; a += burstPush(along); }
     if (s.meter) { a += TUNE.boostAcc; s.boost = Math.max(0, s.boost - TUNE.boostUse * DT); } else s.boost = Math.min(1, s.boost + TUNE.boostRegen * DT);
     s.airbrake = approach(s.airbrake, sliding || manual ? 0 : clamp((-thr - TUNE.teeFrom) / (TUNE.teeFull - TUNE.teeFrom), 0, 1), sliding ? TUNE.teeDrop : TUNE.teeRate); // a slide is slowed by its wheels alone
-    let resist = TUNE.roll + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + (TUNE.dragTuck - TUNE.drag) * s.tuck + (TUNE.dragTee - TUNE.drag) * s.airbrake) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));
+    let resist = (world.real ? REAL.roll : TUNE.roll) + (s.onRoad ? 0 : TUNE.offRoll) + (TUNE.drag + ((world.real ? REAL.tuck : TUNE.dragTuck) - TUNE.drag) * s.tuck + (TUNE.dragTee - TUNE.drag) * s.airbrake) * along * along + (sliding ? 0 : 0.1 * grip * Math.abs(s.carve) * Math.min(1, sp / 8));
     if (thr < -TUNE.tall && !manual && !sliding) resist += (-thr - TUNE.tall) / (1 - TUNE.tall) * (TUNE.brake + (TUNE.brakeWet - TUNE.brake) * wet) * (1 - (1 - TUNE.brakeLeft) * clamp((along - TUNE.brakeSlow) / (TUNE.brakeFast - TUNE.brakeSlow), 0, 1));
     resist += scrub;
     along += a * DT;

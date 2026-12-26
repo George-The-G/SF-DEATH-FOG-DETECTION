@@ -14,7 +14,7 @@
    the hill: the flatter, the further out the thumb has to be to keep the wheels sliding, or they grip up.
      swept        a throw, once, on top. Light wheels (rising out of a crouch) take more of it and hold it back less. Nothing speeds a spin up afterwards */
 import { PI, atan, atan2, sin, cos, exp, clamp, wrap } from '../core/dmath.js';
-import { persistence } from '../sim/body.js';
+import { persistence, REAL } from '../sim/body.js';
 import { geometry } from './setups.js';
 import { STATE, BTN } from '../core/const.js';
 
@@ -66,7 +66,7 @@ const fresh = () => ({
 
 /** createSlider(course, { slick }): slick 0 grippy to 1 slidy, 0.4 ordinary, as the Wheels slider in the game. */
 export function createSlider(course, { slick = 0.4 } = {}) {
-  const s = fresh(), KEYS = Object.keys(s), opt = { slick, board: null, trucks: 0.3, rebound: 0.5, touchy: 0, weigh: 0, body: 0, press: 0 }; // trucks: 0 loose to 1 tight, how hard the bushings are; rebound: 0 dead to 1 lively, how much they want back to straight, whatever their hardness; body: his strength, 1 the most measured in people, sensible from 0.5 to 2; 0 no limit at all; press: 1 when his weight tilts the deck, 0 when the thumb does
+  const s = fresh(), KEYS = Object.keys(s), opt = { slick, board: null, trucks: 0.3, rebound: 0.5, touchy: 0, weigh: 0, body: 0, press: 0, real: 0 }; // real: 1 for real speeds (REAL in sim/body.js); trucks: 0 loose to 1 tight, how hard the bushings are; rebound: 0 dead to 1 lively, how much they want back to straight, whatever their hardness; body: his strength, 1 the most measured in people, sensible from 0.5 to 2; 0 no limit at all; press: 1 when his weight tilts the deck, 0 when the thumb does
   // board: one of SETUPS, or null for the plain one, which has no trucks of its own
   let geo = null, geoOf = null; const trucks = () => { if (geoOf !== opt.board) { geoOf = opt.board; geo = geoOf ? { ...geometry(geoOf), base: geoOf.base, quick: BOARD.base / geoOf.base } : null; } return geo; };
   const place = (x, z, h, v) => { Object.assign(s, fresh()); s.x = x; s.z = z; s.h = s.psi = h; s.vx = cos(h) * v; s.vz = sin(h) * v; s.speed = v; s.y = course.y(x, z); };
@@ -194,7 +194,7 @@ export function createSlider(course, { slick = 0.4 } = {}) {
     const B = BOARD;
     let px = 0, pz = 0; if (course.at) { // a road that also tilts to the side. What presses the board to the ground is gravity and the ground curving up under the way it goes, square to the surface; the same pull along the surface is taken by the wheels like any other push, as far as they grip
       const q = course.at(s.x, s.z, s.vx, s.vz), l2 = 1 + q.gx * q.gx + q.gz * q.gz, up = Math.max(0, (G + q.lift) / l2); s.bears = Math.max(0.05, up * Math.sqrt(l2) / G); s.bank = atan(-q.gx * sin(s.h) + q.gz * cos(s.h)); px = -q.gx * up; pz = -q.gz * up; }
-    const hill = course.at ? 0 : -G * course.slope(s.x, s), sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz) || 1, slow = B.roll + B.air * sp * sp, k = Math.max(0, 1 - slow * H / sp); s.vx = s.vx * k + hill * H * c * c + px * H; s.vz = s.vz * k + hill * H * c * n + pz * H; // the hill pulls along the wheels; across them they hold
+    const hill = course.at ? 0 : -G * course.slope(s.x, s), sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz) || 1, slow = opt.real ? REAL.roll + (B.air + (REAL.tuck - B.air) * (s.on ? 0 : clamp((s.low - 0.6) / 0.35, 0, 1))) * sp * sp : B.roll + B.air * sp * sp, k = Math.max(0, 1 - slow * H / sp); s.vx = s.vx * k + hill * H * c * c + px * H; s.vz = s.vz * k + hill * H * c * n + pz * H; // the hill pulls along the wheels; across them they hold
     s.x += s.vx * H; s.z += s.vz * H; if (course.keep) course.keep(s); s.y = course.y(s.x, s.z); s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz); if (s.speed > 0.4) s.h = atan2(s.vz, s.vx);
     let e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); if (Math.abs(e) > 1.75) { const side = e < 0 ? -1 : 1; e -= side * PI; s.fakie = !s.fakie; s.turned += side; }
     s.slide = e; s.slideV = s.r; s.top = Math.max(s.top, Math.abs(e) + Math.abs(s.turned) * PI);
