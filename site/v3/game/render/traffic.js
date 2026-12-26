@@ -12,7 +12,8 @@ export const LEVELS = {
 };
 const CAP = LEVELS.high.points;
 
-export function createTrafficView({ THREE, scene, traffic, entities, quality = 'med' }) {
+/// wrecks: world.parking, for cars that were knocked off their lane (world/parking.js), or null.
+export function createTrafficView({ THREE, scene, traffic, entities, quality = 'med', wrecks = null }) {
   let level = LEVELS[quality] || LEVELS.med;
   const geo = new THREE.BufferGeometry();
   const at = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3), col = new THREE.BufferAttribute(new Float32Array(CAP * 3), 3);
@@ -38,12 +39,15 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
     else { const hot = o.braking || o.held; k[j] = hot ? 1 : 0.7; k[j + 1] = hot ? 0.16 : 0.07; k[j + 2] = hot ? 0.1 : 0.05; }
   }
 
+  const wreck = {};
+  function between(c, a) { let t = c.h - c.h0; t -= Math.PI * 2 * Math.round(t / (Math.PI * 2)); return Object.assign(wreck, { id: c.id, kind: c.kind, x: c.x0 + (c.x - c.x0) * a, y: c.y0 + (c.y - c.y0) * a, z: c.z0 + (c.z - c.z0) * a, h: c.h0 + t * a, speed: 0, braking: false, held: false, air: c.up0 + (c.up - c.up0) * a, lean: c.tip0 + (c.tip - c.tip0) * a }); }
+
   return {
     setQuality(q) { if (LEVELS[q]) { level = LEVELS[q]; mat.size = level.size; } },
     stats: () => ({ models: nModels, points: nPoints }),
     /// While something else is shown than this traffic, a clip.
     hide() { points.visible = false; },
-    update(focus, alpha) {
+    update(focus, alpha, dt = 0, tickAlpha = 1) {
       fx = focus.x; fz = focus.z; nPoints = 0; close.length = 0; beyond.length = 0;
       const near2 = level.near * level.near, far2 = level.far * level.far;
       for (let i = 0; i < traffic.n; i++) {
@@ -65,6 +69,7 @@ export function createTrafficView({ THREE, scene, traffic, entities, quality = '
       // far lights last, so that when the lights run out it is a distant car that goes without
       for (let j = 0; j < beyond.length && nPoints < level.points; j++) { traffic.view(beyond[j], alpha, out); light(out); }
       for (let i = 0; i < nModels; i++) entities.vehicle(close[i]);
+      if (wrecks) for (const c of wrecks.loose) if (c.key < 0 && (c.x - fx) * (c.x - fx) + (c.z - fz) * (c.z - fz) < far2) entities.vehicle(between(c, tickAlpha));
       geo.setDrawRange(0, nPoints);
       for (const a of [at, col]) { a.clearUpdateRanges(); a.addUpdateRange(0, nPoints * 3); a.needsUpdate = nPoints > 0; }
       points.visible = nPoints > 0;
