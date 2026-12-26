@@ -111,7 +111,7 @@ function treeGeometry(THREE, thick = 0.24) {
 }
 
 // @sec: factory
-export function createDressing({ THREE, parent, world, quality = 'med' }) {
+export function createDressing({ THREE, parent, above = null, woods = null, world, quality = 'med' }) { // above: where the trees go that are seen from any height. woods: told once where all trees stand
   const g = world.graph;
   let Q = QUALITY[quality] || QUALITY.med, level = quality;
   // where each street is, to find the near ones quickly
@@ -146,9 +146,12 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
   let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, greens = null, net = null, faint = 1;
-  function update(focus) { // focus.eye: the camera, focus.high: its height over the ground, for trees.js. Returns true while there is more to come
-    if (world.greens && world.trees && !greens) { greens = createTrees({ THREE, parent, world, quality: level }); trees.name = 'dress-trees-old'; }
-    const more = !!greens && greens.update(focus.eye || { x: focus.x, y: 0, z: focus.z }, focus.high); dress(focus); return more;
+  function update(focus) { // Returns true while there is more to come
+    const more = plants(focus.eye, focus.camera); dress(focus); return more;
+  }
+  function plants(eye, camera) { // the trees of trees.js: also from high up, where nothing else here is drawn
+    if (!world.greens || !eye) return false; if (world.trees && !greens) { greens = createTrees({ THREE, parent: above || parent, world, woods, quality: level }); trees.name = 'dress-trees-old'; }
+    return !!greens && greens.update(eye, camera);
   }
   function dress(focus) {
     sway.uSway.value = performance.now() / 1000 % 10000;
@@ -179,7 +182,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
       if (!hung || (!hung.network && !d.hung)) for (const v of d.wires) { if (w >= MAX_WIRE) break; wirePos.array.set(v, w++ * 6); }
       for (const v of d.stripes) { if (stripes >= MAX_STRIPES) break; zebraPos.array.set(v, stripes++ * 12); }
     }
-    if (measured && !greens) for (const [x, y, z, h, r] of measured.near(focus.x, focus.z, Q.reach)) {
+    if (measured && !world.greens) for (const [x, y, z, h, r] of measured.near(focus.x, focus.z, Q.reach)) {
       if (t >= MAX_MEASURED) break;
       o.position.set(x, y * VIEW_EX, z); o.rotation.set(0, x * 7 + z, 0); o.scale.set(r / TREE_R, h * VIEW_EX / TREE_H, r / TREE_R); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix); // as tall as the houses are drawn
     }
@@ -194,7 +197,7 @@ export function createDressing({ THREE, parent, world, quality = 'med' }) {
     cars.instanceMatrix.needsUpdate = trees.instanceMatrix.needsUpdate = cars.instanceColor.needsUpdate = wirePos.needsUpdate = zebraPos.needsUpdate = true;
   }
   return {
-    update,
+    update, plants,
     /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets. wind: { wx, wz } in m/s, for the trees.
     setWires(k, wind) { if (wind) { sway.uWind.value.set(wind.wx, wind.wz); if (greens) greens.wind(wind); } wireMat.opacity = k; wires.visible = k > 0.01; faint = k; if (net) net.show(k > 0.01); },
     setQuality(name) { Q = QUALITY[name] || Q; level = name; lastX = Infinity; if (greens) greens.setQuality(name); },
