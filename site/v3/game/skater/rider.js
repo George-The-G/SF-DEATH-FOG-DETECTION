@@ -33,7 +33,7 @@ export const LEFT = BTN.BOOST, RIGHT = BTN.SLIDE;
 export const AFOOT = BTN.HOLD | BTN.HORN;
 export const RIDER = {
   leg: [5, 13], tired: 9, reach: [0.3, 0.52], long: 0.55, land: 0.2, wide: 0.2, // m/s2 a soft and a hard shove give; m/s at which a leg can no longer push; m behind the middle of the board the foot leaves the road, soft and hard; most s it stays; where it lands, ahead and to the side
-  swing: 0.15, behind: [0.1, 0.34], home: 0.24,        // s to bring the foot down, to follow through soft and hard, and to put it back on the board
+  swing: 0.15, behind: [0.1, 0.34], drawn: [0.36, 0.68], beat: 0.4, home: 0.24,        // s to bring the foot down, to follow through soft and hard; how hard a push starts to be drawn out and is all the way, one long line from the head to the foot behind, over the standing leg (warrior three), and s that is held; s to put the foot back on the board
   stand: [FEET - 0.05, 0.07 - FEET], swap: 0.26, cross: 0.32, // where the foot he stands on is, pushing with the back foot and with the front one; s to change feet from standing still, and to bring the front one home
   legs: [30, 40], dip: 0.1, sink: 5, top: 3.7, strike: 13, nose: [0.42, 0.68], // m/s2 the legs throw the body up with, flicked softly and hard; m he sinks first if he stands, and how fast (m/s); most m/s; rad/s the tail strike turns the board, and how far (rad)
   tuck: 0.27, clear: 0.2, most: 0.4,                   // m the feet come up under the body in an ollie; how far above a turning board they wait; as far as knees go
@@ -74,7 +74,9 @@ export function createRider(course, opt0 = {}) {
   /** Does this button ask for the front foot? The left one is in front of a goofy rider only when he rolls backwards. */
   const front = (btn) => (btn & (LEFT | RIGHT) ? ((btn & LEFT ? 1 : 0) === ((opt.stance > 0) !== s.fakie ? 1 : 0) ? 0 : 1) : 0);
   const lift = (hard, mongo) => { m.kf = hard; if (m.foot === FOOT.REST && mongo) { stage(FOOT.SWAP); return; } if (m.foot === FOOT.ON) { m.mongo = mongo; m.fx = mongo ? FEET : -FEET; } stage(FOOT.REACH); };
-  function push(asked, hard, held, mongo) {
+  /** 0..1: how much of a big push this is. */
+  const drawnOut = () => soft((m.kf - RIDER.drawn[0]) / (RIDER.drawn[1] - RIDER.drawn[0]));
+  function push(asked, hard, held, mongo, hurry = false) { // hurry: the thumb wants something else already
     const R = RIDER, dt = DT, v = s.speed, same = mongo === m.mongo || m.foot === FOOT.ON || m.foot === FOOT.REST;
     if (asked) { if (same && (m.foot === FOOT.ON || (m.foot >= FOOT.BEHIND && m.foot !== FOOT.SWAP))) { if (v < 7.6) lift(hard, mongo); } else { m.next = hard; m.nextM = mongo; } } // the other foot has to wait until this one is home
     if (held && m.foot !== FOOT.ON && (m.foot < FOOT.BEHIND || m.foot === FOOT.SWAP) && !m.next) m.kf = Math.max(m.kf, hard); else if (held && m.next && mongo === m.nextM) m.next = Math.max(m.next, hard); // the swipe is still going
@@ -87,8 +89,8 @@ export function createRider(course, opt0 = {}) {
       const a = mix(R.leg[0], R.leg[1], f) * clamp(1 - v / R.tired, 0, 1) * Math.min(1, T / 0.05), c = cos(s.psi + (s.fakie ? PI : 0)), n = sin(s.psi + (s.fakie ? PI : 0)); s.vx += c * a * dt; s.vz += n * a * dt;
       if (m.fx < at - mix(R.reach[0], R.reach[1], f) || T > R.long) stage(FOOT.BEHIND);
     } else if (m.foot === FOOT.BEHIND) {
-      const n = mix(R.behind[0], R.behind[1], f), k = clamp(T / n, 0, 1), q = 1 - (1 - k) * (1 - k); m.fx = mix(m.x0, at - 0.42 - 0.34 * f, q); m.fu = mix(m.u0, 0.02 + 0.3 * f * f, q); m.fz = mix(m.z0, 0.13 * z, q); m.tilt = 1.0 + 0.2 * q;
-      if (m.next && m.nextM === g) { m.kf = m.next; m.next = 0; stage(FOOT.REACH); } else if (k >= 1) stage(FOOT.BACK);
+      const w = drawnOut(), n = mix(R.behind[0], R.behind[1], f), k = clamp(T / n, 0, 1), q = 1 - (1 - k) * (1 - k); m.fx = mix(m.x0, at - mix(0.42 + 0.34 * f, 0.95, w), q); m.fu = mix(m.u0, mix(0.02 + 0.3 * f * f, 0.47, w), mix(q, soft(clamp(T / 0.36, 0, 1)), w)); m.fz = mix(m.z0, (0.13 - 0.05 * w) * z, q); m.tilt = 1.0 + (0.2 + 0.45 * w) * q;
+      if (m.next && m.nextM === g) { m.kf = m.next; m.next = 0; stage(FOOT.REACH); } else if (T >= n + (hurry ? 0 : R.beat * w)) stage(FOOT.BACK);
     } else if (m.foot === FOOT.BACK) { // the front foot has the other one to go round
       const k = clamp(T / (g ? R.cross : R.home), 0, 1), q = soft(k), side = g ? soft((k - 0.55) / 0.45) : q; m.fx = mix(m.x0, g ? FEET : -FEET, q); m.fu = mix(m.u0, 0, q) + (g ? 0.12 : 0.09) * sin(PI * k); m.fz = mix(m.z0, 0, side) - (g ? 0.1 * sin(PI * k) * (1 - side) : 0); m.tilt = mix(m.tilt, 0, 0.2);
       if (k >= 1) { stage(FOOT.ON); m.mongo = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = 0; if (m.next) { const h = m.next; m.next = 0; if (v < 7.6) lift(h, m.nextM); } }
@@ -277,7 +279,7 @@ export function createRider(course, opt0 = {}) {
     if (m.move === MOVE.FALL) { falling(); return; } if (m.move === MOVE.UP) { rising(); return; }
     const kicking = (input.btn & BTN.GRAB) !== 0; m.held = input.btn & BTN.JUMP ? m.held + 1 : m.held;
     if (let1 & BTN.JUMP && !s.on && s.speed > 0.2) { const snap = clamp(Math.max((thr - 0.45) / 0.55, m.held / 30), 0, 1); m.held = 0; m.move = MOVE.RIDE; start(snap); if (pressed & BTN.TRICK) flick(input.steer, input.thr); glide(steer); return; } if (!(input.btn & BTN.JUMP)) m.held = 0;
-    if (!s.on && Math.abs(s.slide) < 0.3 && m.move === MOVE.RIDE) push(pressed & BTN.GRAB, clamp(kicking ? thr / 0.79 : 0.6, 0.05, 1), kicking, kicking ? front(input.btn) : 0); else if (m.foot) { home(); m.off = 0; }
+    if (!s.on && Math.abs(s.slide) < 0.3 && m.move === MOVE.RIDE) push(pressed & BTN.GRAB, clamp(kicking ? thr / 0.79 : 0.6, 0.05, 1), kicking, kicking ? front(input.btn) : 0, !kicking && (Math.abs(steer) > 0.35 || (input.btn & (BTN.SLIDE | BTN.JUMP)) !== 0)); else if (m.foot) { home(); m.off = 0; }
     if (m.foot === FOOT.REST) { s.speed = 0; const e = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - clamp(e, -0.04, 0.04) + steer * 0.03); s.h = wrap(s.h + steer * 0.03); s.slide = e; s.r = 0; s.on = false; s.up *= 0.9; s.upV = 0; s.low = -s.up / 0.42; for (const k of ['push', 'back', 'lat', 'astray', 'risk', 'turn', 'near']) if (k in s) s[k] *= 0.85; return; }
     if (m.move === MOVE.RIDE && !s.on && m.foot === FOOT.ON && pressed & BTN.TRICK && s.speed > 1.5 && Math.abs(s.slide) < 0.2 && thr < -0.2) { m.move = MOVE.MANUAL; m.t = 0; m.bal = -0.15; m.balV = 0; }
     const asks = !kicking && pivots(steer, thr, input.btn, 0); if (m.restP > 0) m.restP--; if (!asks) m.asked = 0; // asked for while slow: a carve that was held like this all along and has slowed down stays a carve
@@ -301,9 +303,9 @@ export function createRider(course, opt0 = {}) {
     deckAt.fill(0); deckAt[5] = 0.1; out.next = null; out.move = m.move === MOVE.WALK && !m.mount ? 'walk' : undefined; out.afoot = m.move === MOVE.WALK; out.feetOff = m.foot !== FOOT.ON || m.move >= MOVE.POP;
     if (m.move === MOVE.RIDE && (m.foot || m.off > 0)) {
       // all the weight goes over the front foot, which turns to point ahead. The other pushes, reaches out behind and comes back
-      const g = m.mongo, T = g ? RIDER.cross : RIDER.home, w = soft(m.off) * (m.foot === FOOT.BACK ? 1 - soft(m.ft / T) : m.foot === FOOT.ON ? 0 : 1), swap = m.foot === FOOT.SWAP ? soft(m.ft / RIDER.swap) : 0, rest = m.foot === FOOT.REST ? 1 : m.foot === FOOT.SWAP ? 1 - swap : 0, back = clamp(((g ? RIDER.stand[1] - RIDER.stand[0] : 0) - m.fx - 0.2) / 0.5, 0, 1) * (1 - rest) * (m.foot === FOOT.SWAP ? 0 : 1), f = m.kf * (1 - rest), stand = RIDER.stand[g];
+      const g = m.mongo, T = g ? RIDER.cross : RIDER.home, w = soft(m.off) * (m.foot === FOOT.BACK ? 1 - soft(m.ft / T) : m.foot === FOOT.ON ? 0 : 1), swap = m.foot === FOOT.SWAP ? soft(m.ft / RIDER.swap) : 0, rest = m.foot === FOOT.REST ? 1 : m.foot === FOOT.SWAP ? 1 - swap : 0, back = clamp(((g ? RIDER.stand[1] - RIDER.stand[0] : 0) - m.fx - 0.2) / 0.5, 0, 1) * (1 - rest) * (m.foot === FOOT.SWAP ? 0 : 1), f = m.kf * (1 - rest), stand = RIDER.stand[g], line = drawnOut() * back * (m.foot === FOOT.BEHIND ? soft((m.ft + 0.05) / 0.12) : 1);
       put(F[g], stand, 0, 0, 16 * rad, 0, w); put(F[1 - g], m.fx, m.fu, m.fz, (m.foot === FOOT.SWAP ? mix(40, 16, swap) : rest ? 40 : 12) * rad, m.tilt, m.foot === FOOT.ON ? 0 : 1); if (m.foot === FOOT.BACK) F[1 - g][3] = mix(12, g ? 45 : 75, soft(m.ft / T)) * rad;
-      const on = m.foot === FOOT.DOWN ? 0.3 : 0.55 * rest; free.off = w; free.at[0] = mix(mix(stand, RIDER.stand[1], swap), m.fx, on) + (m.foot === FOOT.DOWN ? 0.1 : 0); free.at[1] = mix(0, m.fz, on); free.trunk = mix(16 + 16 * f + 34 * f * back, 2, rest) * rad; free.hip = mix(0.85 - 0.05 * f - (m.foot === FOOT.DOWN ? 0.05 + 0.04 * f : 0) + 0.04 * back, 0.93, rest); out.state = m.foot === FOOT.REST ? STATE.STOPPED : STATE.RIDE; if (rest) { out.lean = 0; }
+      const on = m.foot === FOOT.DOWN ? 0.3 : 0.55 * rest; free.off = w; free.at[0] = mix(mix(stand, RIDER.stand[1], swap), m.fx, on) + (m.foot === FOOT.DOWN ? 0.1 : 0); free.at[1] = mix(0, m.fz, on); free.trunk = mix(16 + 16 * f + 34 * f * back + (74 - 16 - 16 * f - 34 * f * back) * line, 2, rest) * rad; free.hip = mix(0.85 - 0.05 * f - (m.foot === FOOT.DOWN ? 0.05 + 0.04 * f : 0) + 0.04 * back + 0.1 * line, 0.93, rest); out.state = m.foot === FOOT.REST ? STATE.STOPPED : STATE.RIDE; if (rest) { out.lean = 0; }
     } else if (m.move === MOVE.WALK) { // the steps are the drawing's (render/onfoot.js). Here is only what he steps out of and into: one foot on the road, if he stood
       const w = m.mount ? (m.pace < 0.25 ? soft(m.mount / RIDER.hop) : 0) : m.rest * (1 - soft(m.t / RIDER.off)), x = RIDER.stand[0]; put(F[0], x, 0, 0, 16 * rad, 0, w); put(F[1], -0.12, -DECK, 0.24, 40 * rad, 0, w); free.off = w; free.at[0] = mix(x, -0.12, 0.55); free.at[1] = 0.13; free.trunk = 2 * rad; free.hip = 0.93;
       out.state = STATE.RIDE; out.slide = 0; out.lean = 0; out.push = 0; out.off = 0; out.deep = 0; out.near = 0; out.light = 0; out.tilt = 0;
