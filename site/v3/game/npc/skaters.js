@@ -12,6 +12,8 @@ export const NPC = { FREE: 0, OUT: 1, SKATE: 2, ARRIVE: 3, WAIT: 4, BOARD: 5, RI
 export const WHO = 1e6;            // traffic.occupy id and view id of slot 0
 const PER_LINE = 8, QUEUE = 6, SLOTS = 48; // skating per run at the busiest hour, most waiting at one stop, and pool slots per run (riders hold one too)
 export const SAME_KERB = 30;                 // several runs' buses call at one place: low stops this near (m) share one queue
+/* where the people waiting stand, [m back along the street from the stop, m farther from the road]: three loose pairs, not a line */
+const HUDDLE = [[0, 0], [0.9, 0.35], [2.2, -0.05], [3, 0.5], [4.4, 0.1], [5.1, 0.65]];
 const STEP = 2, SMOOTH = 3;        // metres between points of a run's line, and points averaged each side to round its corners
 const SPAWN_GAP = 40, ARRIVE_M = 14, OUT_STEPS = 15, BOARD_STEPS = 12, GIVE_UP = 6000, AWAY = 1e9;
 /* share of the busiest hour by game time: [minute, share] */
@@ -165,6 +167,19 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
     const kerb = runs[line[i]].kerb;
     for (let k = 0; ; k++) { let taken = false; for (let j = 0; j < n; j++) if (j !== i && (st[j] === NPC.ARRIVE || st[j] === NPC.WAIT) && place[j] === k && runs[line[j]].kerb === kerb) { taken = true; break; } if (!taken) return k; }
   }
+  /** Where place k of the huddle at this kerb is. */
+  const at = {};
+  function spot(k, q) {
+    const s = q.stop, street = s.h - 1.5708, [back, deep] = HUDDLE[k % HUDDLE.length]; at.street = street;
+    at.x = s.x - q.dirX * back - cos(street) * deep; at.z = s.z - q.dirZ * back - sin(street) * deep; return at;
+  }
+  /** They face the road, turned toward whoever they came to stand beside. */
+  function heading(i) {
+    const q = runs[runs[line[i]].kerb], k = place[i], a = spot(k, q), x1 = a.x, z1 = a.z, street = a.street, b = spot(k ^ 1, q);
+    return wrap(street + clamp(wrap(atan2(b.z - z1, b.x - x1) - street), -0.5, 0.5) + ((i * 7) % 5 - 2) * 0.08);
+  }
+  /** Is the other half of their pair there to talk to? */
+  function paired(i) { for (let j = 0; j < n; j++) if (st[j] === NPC.WAIT && place[j] === (place[i] ^ 1) && runs[line[j]].kerb === runs[line[i]].kerb) return true; return false; }
   /** Roll or walk toward a point. True once there. */
   function toward(i, tx, ty, tz, speed) {
     const dx = tx - x[i], dz = tz - z[i], m = Math.sqrt(dx * dx + dz * dz), go = speed * DT;
@@ -172,11 +187,11 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
     const k = go / m; x[i] += dx * k; y[i] += (ty - y[i]) * k; z[i] += dz * k; h[i] = atan2(dz, dx); return false;
   }
   function arrive(i) {
-    const q = runs[runs[line[i]].kerb], s = q.stop, back = place[i] * 0.9, tx = s.x - q.dirX * back, tz = s.z - q.dirZ * back; // one line of people, whichever run they came down
+    const q = runs[runs[line[i]].kerb], s = q.stop, p = spot(place[i], q), tx = p.x, tz = p.z; // one huddle of people, whichever run they came down
     const m = Math.sqrt((tx - x[i]) * (tx - x[i]) + (tz - z[i]) * (tz - z[i]));
     v[i] = Math.max(2, Math.min(v[i], 2 + m * 0.6));
     slide[i] += clamp((v[i] > 4 ? side[i] * 1.2 : 0) - slide[i], -0.35, 0.35); drift[i] = v[i] > 4 ? 1 : 0; lvl[i] = 0; // a last slide to stop
-    if (toward(i, tx, s.y, tz, v[i])) { st[i] = NPC.WAIT; v[i] = 0; slide[i] = 0; drift[i] = 0; timer[i] = 0; h[i] = wrap(s.h - 1.57); } // facing the street
+    if (toward(i, tx, s.y, tz, v[i])) { st[i] = NPC.WAIT; v[i] = 0; slide[i] = 0; drift[i] = 0; timer[i] = 0; h[i] = heading(i); }
   }
   /** No room at the stop: off the board, over to the sidewalk and indoors, the way they came out. */
   function home(i) {
@@ -253,6 +268,7 @@ export function createNpc({ graph, session, world, traffic, routes = null }) {
       out.lean = drift[i] ? clamp(-slide[i] * 0.3, -0.3, 0.3) : 0; out.pitch = 0; out.chargeLvl = lvl[i]; out.burst = burst[i]; out.gesture = 0; out.trick = 0; out.grab = 0; out.bal = 0; out.wobble = 0;
       if (s === NPC.BOARD) out.speed = Math.sqrt(out.vx * out.vx + out.vz * out.vz); // drawing only, like move: 'wait' standing on foot, 'walk' (docs/game/ANIMATION.md)
       out.move = s === NPC.WAIT || (s === NPC.OUT && timer[i] > 8) ? 'wait' : s === NPC.BOARD || ((s === NPC.ARRIVE || s === NPC.HOME) && v[i] < 3.2) ? 'walk' : undefined;
+      out.act = s === NPC.WAIT && paired(i) ? 1 : 0; // drawing only: 1 talking
       out.riding = s === NPC.BOARD || s === NPC.RIDE; out.node = node[i]; out.edge = rolling ? sample(runs[line[i]].path, d[i], lat[i], Q).edge : -1; out.onRoad = rolling; out.npc = s;
       return out;
     },
