@@ -276,6 +276,10 @@ test('two new skaters and one of today’s ride together and see each other’s 
   await L.run(14); assert.ok(seen > 600, `${seen}`); assert.ok(off < 0.4, `${off} m off his line`); assert.ok(states.has(STATE.AIR) && states.has(STATE.SLIDE), [...states].join());
   assert.equal(c.game.parts.net.peers(c.game.tick, []).length, 2); await same(L, [a, b, c]);
 });
+test('a new skater who takes a bus is a bus to the others, with nothing of his body left', async () => {
+  const L = lab(), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true }); await L.run(2); const him = () => a.game.parts.net.peers(a.game.tick, []).find((p) => p.name === 'Bo'); assert.ok(him().figure);
+  const net = b.online.net; net.kind = 'bus'; await L.run(2); const p = him(); assert.equal(p.kind, 'bus'); assert.ok(!p.figure); net.kind = 'skater'; await L.run(2); assert.ok(him().figure);
+});
 test('a run on the new skater is replayed with him and confirmed, in either stance, and with today’s skater it is not', async () => {
   const L = lab({ checker, jitter: 25 }), a = await L.join('Ann', { newSkater: true }); await L.run(3);
   for (const stance of [1, -1]) {

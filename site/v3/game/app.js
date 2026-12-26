@@ -319,7 +319,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const { npc, net, crowd: others } = game.parts; for (let i = 0; i < npc.n; i++) { const o = actorPose[i] || (actorPose[i] = {}); npc.view(i, a10, o); if ((o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 90000) entities.skater(o); }
       if (others) crowdView.draw(others, s, a10, dt);
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
-      net.peers(game.tick, peers); for (const p of peers) { if (p.figure && F.dress) F.dress(p); drawOne(p); }
+      net.peers(game.tick, peers); for (const p of peers) { if (p.figure && p.kind === 'skater' && F.dress) F.dress(p); drawOne(p); }
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;

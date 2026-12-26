@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: server
+  group: server-${{ github.ref_name }} # each branch has its own Workers; in one group, a second merge to beta would cancel a release that waits
   cancel-in-progress: false         # never stop halfway through publishing
 
 jobs:

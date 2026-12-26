@@ -77,9 +77,10 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   function sample(o, at) {
     const L = o.list; let i = L.length - 1; while (i > 0 && L[i].tick > at) i--;
     const a = L[i], b = L[i + 1], out = Object.assign(o.out, a), mix = (k, f) => { out[k] = a[k] + (b[k] - a[k]) * f; }, swing = (k, f) => { const d = b[k] - a[k]; out[k] = a[k] + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * f; };
+    out.figure = a.figure || null; // a new skater who takes a bus has none any more
     if (b) {
       const f = Math.min(1, Math.max(0, (at - a.tick) / (b.tick - a.tick))), dx = b.x - a.x, dz = b.z - a.z, far = 3 + 1.5 * Math.max(a.speed, b.speed) * (b.tick - a.tick) / TICK_HZ;
-      if (dx * dx + dz * dz > far * far) { if (f > 0.5) Object.assign(out, b); } // a respawn, not motion
+      if (dx * dx + dz * dz > far * far) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
       else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); if (blend && a.figure && b.figure) { mix('low', f); mix('light', f); out.figure = blend(a, b, f, out); } }
     } else { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
     out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; return out;
