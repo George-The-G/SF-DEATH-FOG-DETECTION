@@ -235,7 +235,7 @@ export function createRider(course, opt0 = {}) {
     turnBy(cos(s.h) * nx + sin(s.h) * nz < 0 ? clamp(wrap(atan2(tz, tx) - s.h), -0.12, 0.12) : 0);
   }
   function walls(ox, oz) {
-    const q = course.walls(s.x, s.z, RIDER.wide0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
+    const q = course.walls(s.x, s.z, RIDER.wide0, m.move === MOVE.AIR ? m.A : 0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
     const into = -(s.vx * q.nx + s.vz * q.nz); s.y = course.y(s.x, s.z); if (m.move === MOVE.WALK) { if (into > 0) m.pace *= 1 - 0.3 * Math.min(1, into / Math.max(0.1, s.speed)); return; } if (into <= 0 || q.wedged) return; // on foot he goes along a wall, slower the more he walks into it
     const c = cos(s.h), n = sin(s.h); let tx = -q.nz, tz = q.nx; if (tx * c + tz * n < 0) { tx = -tx; tz = -tz; }
     if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { lean(q.nx, q.nz, into, tx, tz); return; }

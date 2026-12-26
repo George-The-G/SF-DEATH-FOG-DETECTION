@@ -73,6 +73,7 @@ Two devices with the same session and the same ordered events produce the same t
 const world = createWorld({ graph, terrain, walls, wet })
 world.surface(x, z, hx, hz, out, yHint) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
 world.collide(x, z, r, out, y)   // out: { x, z, nx, nz, hits, wedged }; y is optional: buildings starting 3 m above it are passed under
+world.meet(x, z, r, out, y, up)  // collide() with the parked cars too; only where world.parking stands (below). Riders and vehicles use it, placing things does not
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
 world.setWet({ data, frames, cols, stepMin }) // wetness file, day0.u8 layout; world.minute = minute used for out.wet, set it each tick
@@ -83,6 +84,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 ```
 
 - `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
+- **Parked cars** (`world/parking.js`, beta: `parking` in `site/v3/app.js`): `createParking(world)` makes them solid and sets `world.parking` and `world.meet`; `session.worldId` then ends in `-cars`. Places come from the street's number and are the same everywhere. A car that was hit is loose: it is stepped by `core/game.js`, saved with a ride (`parked` in the state) and part of the game's hash; it goes back to its place once nobody is near. A bus at 9 m/s or more on the boost goes through parked cars and traffic (`plow` in `VEHICLES`, `traffic.take(id)`), slower it is stopped and only shoves. Traffic waits behind wrecks. Without `world.parking` nothing of this runs.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
