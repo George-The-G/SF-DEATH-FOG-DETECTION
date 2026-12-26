@@ -3,6 +3,7 @@
      studio = createStudio({ THREE, renderer, me, F }); studio.show(id of a tab in gear.js); every frame studio.frame(dt, free); studio.turn(dx, dy) by a finger
    free = { x, y, w, h }: the part of the window nothing lies over, in CSS pixels. */
 import { BTN } from '../core/const.js';
+import { createEntities } from '../render/entities.js'; // its own: inside the city, F.createEntities gives the ones that stand in the street
 import { makeRoom } from './room.js';
 
 const TICK = 1 / 60, S = BTN.SLIDE;
@@ -13,12 +14,12 @@ const LOOPS = {
   skater: { v: 11, steps: [[50, 0, -10, 0], [115, 75, 40, 0], [180, -75, 40, 0], [215, 30, 60, 0], [285, -127, 20, S], [335, 0, 0, 0], [365, -30, 60, 0], [430, 127, 90, S], [485, 0, -20, 0], [530, 127, 30, S], [600, -127, 30, S], [660, 0, 0, 0]] },
 };
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, and the first turn round him (rad, 0 = ahead of him) and up */
-const VIEWS = { look: { tall: 1.95, at: 0.86, yaw: 0.65, up: 0.12 }, board: { tall: 1.0, at: 0.24, yaw: 1.05, up: 0.42 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2 } };
+const VIEWS = { look: { tall: 2.2, at: 0.94, yaw: 0.65, up: 0.12 }, board: { tall: 1.0, at: 0.24, yaw: 1.05, up: 0.42 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2 } };
 const FOV = 30;
 
 export function createStudio({ THREE, renderer, me, F }) {
   const { scene, ground, dispose } = makeRoom(THREE), camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60), at = new THREE.Vector3();
-  const ents = F.createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true });
+  const ents = createEntities({ THREE, scene, groundAt: () => 0, maxSkaters: 3, maxFar: 1, maxVehicles: 1, morePoses: true });
   /* flat, and it goes on for ever; along x there is a street to line up with */
   const world = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: hx < 0 ? -1 : 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
   let body = null, t = 0, owed = 0, loop = LOOPS.look, view = VIEWS.look, yaw = view.yaw, up = view.up, facing = 0, tall = view.tall, mid = view.at, calm = 0; const pose = {}, input = { steer: 0, thr: 0, btn: 0 }, env = { tick: 0, wetMinute: 0, cars: null }, still = new THREE.Vector2();

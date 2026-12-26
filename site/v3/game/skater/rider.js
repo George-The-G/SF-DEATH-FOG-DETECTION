@@ -61,7 +61,7 @@ const fresh = () => ({
 const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit', 'hit a wall', 'hit by a car', 'came down too hard'];
 
 export function createRider(course, opt0 = {}) {
-  const sl = createSlider(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
+  const sl = createSlider(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.body = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
   let split = 0, note = () => {}; // note(what, a, b): what happened to him, for player.js: 'jump' (m/s up from the road, 1 thrown by a crest), 'land' (m/s, 1 clean), 'fall' (which of WHY), 'wall' (m/s), 'car' (m/s, id), 'back' on the street
   const place = (x, z, h, v) => { sl.place(x, z, h, v); Object.assign(m, fresh()); if (course.street) { course.tell(undefined, 0); s.y = course.y(x, z); course.tell(s.y, 0); m.gvy = m.vy = rising0(); m.pitch = atan(uphill()); m.safe = v > 0 ? 0 : RIDER.safe; } };
   /** How steeply the road goes up the way he goes, and how fast that takes him up. */
@@ -237,7 +237,7 @@ export function createRider(course, opt0 = {}) {
     turnBy(cos(s.h) * nx + sin(s.h) * nz < 0 ? clamp(wrap(atan2(tz, tx) - s.h), -0.12, 0.12) : 0);
   }
   function walls(ox, oz) {
-    const q = course.walls(s.x, s.z, RIDER.wide0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
+    const q = course.walls(s.x, s.z, RIDER.wide0, m.move === MOVE.AIR ? m.A : 0); if (!q.hits && !q.wedged) return; if (q.wedged) { s.x = ox; s.z = oz; s.vx = s.vz = s.speed = 0; } else { s.x = q.x; s.z = q.z; }
     const into = -(s.vx * q.nx + s.vz * q.nz); s.y = course.y(s.x, s.z); if (m.move === MOVE.WALK) { if (into > 0) m.pace *= 1 - 0.3 * Math.min(1, into / Math.max(0.1, s.speed)); return; } if (into <= 0 || q.wedged) return; // on foot he goes along a wall, slower the more he walks into it
     const c = cos(s.h), n = sin(s.h); let tx = -q.nz, tz = q.nx; if (tx * c + tz * n < 0) { tx = -tx; tz = -tz; }
     if (s.speed < RIDER.slow && m.move !== MOVE.AIR) { lean(q.nx, q.nz, into, tx, tz); return; }

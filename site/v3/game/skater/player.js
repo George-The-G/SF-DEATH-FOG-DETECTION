@@ -13,7 +13,7 @@ import { createVehicle } from '../sim/vehicle.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { createStreet } from './street.js';
 import { SETUPS } from './setups.js';
-import { createPose } from '../render/pose.js';
+import { createPose, STYLE } from '../render/pose.js';
 import { createAhead } from './ahead.js';
 import { SKATER_SCALE, ENTITY_SCALE } from '../render/scale.js';
 const down = (move) => move === MOVE.FALL || move === MOVE.UP;
@@ -29,10 +29,10 @@ function pack(p, o) {
   for (let i = 0; i < FREE; i++) o[i] = p[SOLO[i]] || 0; const f = p.free; let k = FREE; o[k++] = f.off; o[k++] = f.down; o[k++] = f.hold; o[k++] = f.at[0]; o[k++] = f.at[1]; o[k++] = f.trunk; o[k++] = f.hip === null ? 0 : 1; o[k++] = f.hip || 0;
   for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0; o[HELD] = p.grab || 0;
 }
-/** style: how this skater moves, see STYLE in render/pose.js; another object is another way of moving. Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
+/** style: how this skater moves, see STYLE in render/pose.js; when it is another object he goes over to it from where he is. Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p, style = null) {
   const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody || p.ownStyle !== style) { p.ownBody = createPose(style || {}); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */
@@ -42,7 +42,7 @@ export function createBody(world, kind = 'skater') {
   /* what the points and events need to remember, all of it saved. The drift fields are the ones sim/drift.js works on */
   const d = { ...driftState(), turned: 0, peak: 0, thrown: 0, style: 0, sit: 0, sitV: 0, wasted: 0, press: 0, low: 0, spinDir: 0, sh: 0, letGo: false, hung: false, late: false, spun: false, more: false, speed: 0, fakie: false, stance: 1, node: -1, h: 0,
     on: false, manT: 0, missT: 0, gesture: 0, foot: 0, toldState: STATE.STOPPED, toldBoost: false, vx: 0, vz: 0 }, KEYS = Object.keys(d);
-  const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, safeT: 0, btn: 0,
+  const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0, vAir: 0, lean: 0, pitch: 0, onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0, get boost() { return null; }, set boost(v) {}, burst: 0, stance: 1, slick: 0.4, strength: 1, safeT: 0, btn: 0, // strength: how hard and fast he can throw himself and the board, 1 the most measured in people, 0.5 to 2 (opt.body in slide.js)
     trucks: 0.3, rebound: 0.5, ride: 0, // how his board is set up (opt in slide.js), and which it is, of RIDES
     // the old skater's, which the new one has no use for
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0, bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false, body: createPose(), figure: new Float32Array(MORE) };
@@ -89,7 +89,7 @@ export function createBody(world, kind = 'skater') {
   function place(x, z, h, speed = 0) { const o = r.opt; o.stance = s.stance; r.place(x, z, wrap(h), speed); if (speed <= 0.3) { r.m.foot = FOOT.REST; r.m.ft = 1; r.m.off = 1; } d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(); }
 
   /** What others may choose about him, handed to the ride. */
-  const tune = () => { const o = r.opt; o.slick = s.slick; o.trucks = s.trucks; o.rebound = s.rebound; o.board = RIDES[s.ride] || null; };
+  const tune = () => { const o = r.opt; o.slick = s.slick; o.body = s.strength; o.trucks = s.trucks; o.rebound = s.rebound; o.board = RIDES[s.ride] || null; };
 
   function step(input, env, emitFn = () => {}) {
     emit = emitFn; const was = r.m.move, stood = r.m.foot === FOOT.REST; r.opt.stance = s.stance; tune(); r.m.safe = s.safeT;
@@ -109,7 +109,7 @@ export function createBody(world, kind = 'skater') {
   function block(gesture) { if (gesture && r.m.foot === FOOT.REST) { d.gesture = gesture; s.state = STATE.BLOCKING; s.gesture = gesture; return true; } if (!gesture) { d.gesture = 0; if (s.state === STATE.BLOCKING) { s.state = STATE.STOPPED; s.gesture = 0; } } return false; }
 
   // @sec: saving: the ride, what is remembered here, and what others may have set
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'trucks', 'rebound', 'ride'], bools = KEYS.map((k) => typeof d[k] === 'boolean'), sizes = r.save().map((a) => a.length), LEN = sizes[0] + sizes[1] + KEYS.length + OWN.length;
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'trucks', 'rebound', 'ride'], bools = KEYS.map((k) => typeof d[k] === 'boolean'), sizes = r.save().map((a) => a.length), LEN = sizes[0] + sizes[1] + KEYS.length + OWN.length;
   function save(out = new Float64Array(LEN)) { const [a, b] = r.save(); out.set(a, 0); out.set(b, sizes[0]); let k = sizes[0] + sizes[1]; for (const f of KEYS) out[k++] = +d[f]; for (const f of OWN) out[k++] = s[f]; return out; }
   function load(a) { if (a.length !== LEN) throw new Error('body.load: expected ' + LEN + ' numbers, got ' + a.length); r.load([a.slice(0, sizes[0]), a.slice(sizes[0], sizes[0] + sizes[1])]); let k = sizes[0] + sizes[1]; KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; }); const own = () => OWN.forEach((f, i) => { s[f] = a[k + i]; }); own(); r.opt.stance = s.stance; tune(); course.tell(r.s.y, r.m.lift); show(); own(); }
   function hash() { let h = HASH0; for (const v of save()) h = hashNum(h, v); return h; }

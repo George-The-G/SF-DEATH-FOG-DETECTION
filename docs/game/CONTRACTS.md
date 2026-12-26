@@ -73,6 +73,7 @@ Two devices with the same session and the same ordered events produce the same t
 const world = createWorld({ graph, terrain, walls, wet })
 world.surface(x, z, hx, hz, out, yHint) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
 world.collide(x, z, r, out, y)   // out: { x, z, nx, nz, hits, wedged }; y is optional: buildings starting 3 m above it are passed under
+world.meet(x, z, r, out, y, up)  // collide() with the parked cars too; only where world.parking stands (below). Riders and vehicles use it, placing things does not
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
 world.setWet({ data, frames, cols, stepMin }) // wetness file, day0.u8 layout; world.minute = minute used for out.wet, set it each tick
@@ -83,6 +84,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 ```
 
 - `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
+- **Parked cars** (`world/parking.js`, beta: `parking` in `site/v3/app.js`): `createParking(world)` makes them solid and sets `world.parking` and `world.meet`; `session.worldId` then ends in `-cars`. Places come from the street's number and are the same everywhere. A car that was hit is loose: it is stepped by `core/game.js`, saved with a ride (`parked` in the state) and part of the game's hash; it goes back to its place once nobody is near. A bus at 9 m/s or more on the boost goes through parked cars and traffic (`plow` in `VEHICLES`, `traffic.take(id)`), slower it is stopped and only shoves. Traffic waits behind wrecks. Without `world.parking` nothing of this runs.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
@@ -172,6 +174,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
 | `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
+| `strength`, `trucks`, `rebound`, `ride` | the new skater's only (`skater/player.js`), chosen on the skater page and saved with the body: strength 0.5 to 2, 1 the most measured in people; trucks 0 loose to 1 tight; bushings 0 dead to 1 lively; the board, 0 cruiser, 1 freeride, 2 race. Online everyone gets 1, 0.3, 0.5 and 0 |
 | `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
 | `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
 | `sit` 0..2 | the body in a slide, smoothly: 0 standing, 1 squatting over the board, 2 leaned in with a hand on the street. Only means something in `SLIDE` |
@@ -335,7 +338,7 @@ Simulation side (no DOM, no three.js):
 ```js
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
-createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure
+createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure. dress(p, style) moves like that skater: fields of STYLE in render/pose.js, from open/gear.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }

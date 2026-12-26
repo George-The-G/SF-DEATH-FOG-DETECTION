@@ -1,4 +1,4 @@
-/* What the skater page offers (ui/wardrobe.js): clothes and helmet, the board and how it is set up, and the skater. One table, TABS, says everything: what a row is called, what can be
+/* What the skater page offers (wardrobe.js): clothes and helmet, the board and how it is set up, and the skater. One table, TABS, says everything: what a row is called, what can be
    chosen, what it starts as, and so what a kept choice may be. No DOM. Where the choices go:
      wearOf   the drawing: colours and `kit`, read by render/entities.js
      rideOf   the ride: plain numbers on body.s (skater/player.js), saved and replayed with it
@@ -15,7 +15,7 @@ const HAIR = [['black', 'Black', 0x17130f], ['brown', 'Brown', 0x4a2f1c], ['ging
 /** Boards by number, as in s.ride of skater/player.js. trucks: where the Trucks slider goes when one is picked. */
 export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both ends'], ['kick', 'Freeride', SETUPS.kick.trucks, 'Shorter, comes round more easily'], ['race', 'Race', SETUPS.race.trucks, 'Shortest, steers from the front']];
 
-/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. say: a line under it */
+/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. say: a line under it. head: a heading above it */
 export const TABS = [
   { id: 'look', name: 'Look', rows: [
     { key: 'helmet', name: 'Helmet', kind: 'pick', from: 'half', list: [['half', 'Open'], ['full', 'Full face'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['none', 'None']] },
@@ -42,9 +42,15 @@ export const TABS = [
   ] },
   { id: 'skater', name: 'Skater', rows: [
     { key: 'stance', name: 'Stance', kind: 'pick', old: true },
-    { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard the board and the body can be thrown about' },
-    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How soon the body settles, and sees a slide coming' },
-    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'] },
+    { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
+    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
+    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
+    { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
+    { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
+    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'] },
+    { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'] },
+    { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'] },
+    { key: 'back', name: 'Back foot', kind: 'range', from: 0.5, ends: ['Angled', 'Across'] },
   ] },
 ];
 const ROWS = TABS.flatMap((t) => t.rows), NEW = ROWS.filter((r) => !r.old), row = (key) => ROWS.find((r) => r.key === key);
@@ -62,7 +68,8 @@ export function wearOf(g) {
   return { pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
-/** For the ride: numbers on body.s. */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: g.strength });
-/** For the way he moves. A better skater steadies sooner and is already on the way to the pose he is about to need. */
-export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, ahead: Math.min(1, g.skill / 0.55), loose: g.arms });
+/** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength });
+const mix = (a, b, v) => a + (b - a) * v;
+/** For the way he moves. Past these ends joints bend further than they do in the fastest slides of the figure everybody has (tests_js/game/gear.test.mjs). */
+export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: mix(0.8, 0.91, g.height), slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });

@@ -317,6 +317,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-tabs button[aria-selected="true"] { color: var(--ui-ink); border-color: var(--ui-ink); }
 .df-ward-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px max(var(--ui-edge), env(safe-area-inset-right, 0px)) 14px max(var(--ui-edge), env(safe-area-inset-left, 0px)); }
 .df-ward-row { padding: 8px 0 4px; }
+.df-ward-rows h4 { margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--ui-line); font-size: var(--ui-t4); font-weight: 600; }
 .df-ward-row h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: var(--ui-t3); font-weight: 600; }
 .df-ward-row h3 small, .df-ward-row p { font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
 .df-ward-row p { margin: 0 0 4px; line-height: 1.25; }
