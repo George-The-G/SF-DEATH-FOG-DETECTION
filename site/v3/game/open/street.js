@@ -88,7 +88,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     const up = nextBus(); if (up) { begin(up); return; }
     const q = here; if (!q.length) { if (m && m.film && (m.film.state === FILM.ON ? m.film.stop() : m.film.ask())) { go.changed(); offer(''); } return; } if (q.length === 1) begin(q[0]); else choose(q);
   }
-  const onKey = (e) => { if (e.code === 'KeyE' && !e.repeat && !ask.hidden) { e.preventDefault(); press(); } };
+  const onKey = (e) => { if (e.code === 'KeyE' && e.target?.tagName !== 'INPUT' && !e.repeat && !ask.hidden) { e.preventDefault(); press(); } };
   win.addEventListener('keydown', onKey);
   ask.addEventListener('pointerup', (e) => { e.preventDefault(); press(); }); // not 'click': a second finger sends none while the first is on the stick
   ask.addEventListener('touchend', (e) => e.preventDefault());

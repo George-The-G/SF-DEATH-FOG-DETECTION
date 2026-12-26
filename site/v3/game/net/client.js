@@ -16,7 +16,7 @@ export const PEER_ID = 3e6;                           // drawing id of player 0
 /// open(handlers) starts a connection and returns { send(data), close() }. handlers: open(), message(string | Uint8Array), close().
 export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {}, blend = null }) {
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
-  let link = null, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
+  let link = null, said = hello.name, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
   let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
   const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
 
@@ -27,7 +27,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, tries < PATIENT ? Math.min(10000, 500 * 2 ** tries++) : 60000); };
     mine = link = { send() {}, close() {} };
     const real = open({
-      open() { if (link !== mine) return; mine.sentAt = now(); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
+      open() { if (link !== mine) return; mine.sentAt = now(); said = hello.name; real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
       message(m) { if (link === mine) { if (typeof m === 'string') text(JSON.parse(m)); else binary(m); } },
       close: gone,
     });
@@ -47,9 +47,11 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     else if (m.t === 'welcome') {
       const fresh = !session || session.seed !== m.session.seed || session.epochMs !== m.session.epochMs;
       token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); for (const [id, name] of m.players) names.set(id, name);
-      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); onStatus(fresh ? 'joined' : 'back');
+      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
+      onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
     else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
+    else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
     else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
@@ -96,6 +98,8 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     online: true,
     get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
     set kind(k) { kind = k; },
+    /// What others call us, from now on and on every later connection. '' = the relay picks.
+    rename(name) { hello.name = name; say({ t: 'name', name }); },
     start: dial,
     close() { closed = true; if (link) link.close(); },
 
