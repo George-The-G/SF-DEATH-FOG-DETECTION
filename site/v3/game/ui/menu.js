@@ -25,6 +25,14 @@ const STICK_CONTROLS = [
   ['Steer', 'Left stick. Up crouches, down stands tall and brakes'], ['Push', 'The Push button, one shove a tap'], ['Slide', 'Flick the right stick to a side and hold it there. The left stick forward gets low in it, back stands up'], ['Check, 180', 'Lean the left stick one way and pull the right one down to crouch, then throw both to the other side'],
   ['Ollie', 'Pull the right stick down, then flick it up'], ['Turn in the air', 'Keep hold after the flick and move to a side'], ['Kickflip', 'Flick up and to the right, and let go. To the left is a heelflip. Regular: the other way round'], ['Pop shove-it', 'Flick up, then snap flat to the right as you let go. To the left is a 360 flip'],
 ];
+/* two sticks with the new skater: the same strokes as one thumb draws, on the right stick */
+const NEW_STICKS = [
+  ['Steer', 'Left stick. Up is low, all the way up is a tuck, down stands tall'], ['Push', 'The Push button. A tap is a small push, hold it a little for a big one, and keep holding to go on pushing'],
+  ['Slide', 'Flick the right stick to a side and hold it there. Ease it back to the middle to end the slide'], ['Hand down, squat, stand-up', 'In a slide the left stick says how low: up puts a hand on the street, down stands up'],
+  ['180', 'Right stick to a side, curve round like drawing a U, and lift'], ['360', 'Start the same way and keep going round, a full circle'], ['270 check', 'Stop the circle at three quarters and stay there: he holds the slide until you lift'],
+  ['Grab the board', 'Hold the Grab button in a slide. Move your thumb up for the nose, down for the tail, to a side for the other edges'], ['Pivot', 'Rolling slowly, left stick hard to a side and a little down. The nose comes up and the board swings round on its back wheels'],
+  ['Ollie', 'Flick the right stick up. Pull it down first to go higher'], ['Turn in the air', 'Keep hold after the flick and move to a side, or lean the left stick hard'], ...STICK_CONTROLS.slice(-2), ['Walk', 'The Walk button, once you are slow enough. Then the left stick points where to go'],
+];
 /* How to play, short (tidy): what one needs to ride. The tricks are taught one at a time on the Tricks page */
 const BASICS = [
   ['Push', 'Swipe down at the side of the screen, by the foot'], ['Steer', 'Thumb along the bottom, left and right'], ['Tuck', 'Thumb all the way forward'],
@@ -32,7 +40,7 @@ const BASICS = [
   ['Grab', 'Rest your other thumb on the screen, then slide. Still is Melon, up Nose, down Tail, left Indy, right Stalefish'],
   ['Walk', 'The Walk button, once you are slow enough'], ['Stuck', 'Pause, then Back on the street'],
 ];
-const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }; // by scheme; the stick and buttons are in the table with keys and gamepad
+const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }, NEW_TOUCH = { thumb: newThumb, sticks: NEW_STICKS }; // by scheme; the stick and buttons are in the table with keys and gamepad
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -84,7 +92,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* a flip and its swipe: a dot where the thumb goes down, an arrow where it lets go */
   const flipRow = (q) => { const i = stance() < 0 ? 1 : 0; return [q.name, `<span class="df-swipe"><svg viewBox="0 0 24 24" aria-hidden="true"><g${i ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="${q.path}" marker-start="url(#df-dot)" marker-end="url(#df-tip)"/></g></svg>Above the line, swipe ${q.say[i]}, and let go</span>`]; };
   const MARKS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="df-dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3" markerHeight="3"><circle cx="3" cy="3" r="3" fill="currentColor"/></marker><marker id="df-tip" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="currentColor" stroke="none"/></marker></defs></svg>';
-  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
+  const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? NEW_TOUCH : TOUCH_CONTROLS)[input.scheme()].flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
   const focusables = () => [...el.querySelectorAll('button, summary, a[href]')];

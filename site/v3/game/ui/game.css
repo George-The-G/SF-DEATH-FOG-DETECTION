@@ -161,6 +161,8 @@ body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(var(--df-deck, 30
 .df-flickzone { position: absolute; right: 0; bottom: 0; width: 50%; height: 62%; pointer-events: auto; touch-action: none; }
 .df-flickzone .df-stick { left: auto; right: max(22px, env(safe-area-inset-right, 0px)); }
 .df-b-push { right: max(46px, env(safe-area-inset-right, 0px)); bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 136px); width: 72px; height: 72px; font-size: var(--ui-t3); }
+.df-b-hand { left: max(46px, env(safe-area-inset-left, 0px)); bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 136px); width: 72px; height: 72px; font-size: var(--ui-t3); } /* the new skater: a hand on the board, in a slide */
+.df-flick.walk { display: none; } /* on foot only the left stick is of use */
 
 /* ---------- open world: the button for what is in reach */
 .df-ask { position: fixed; z-index: 14; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); max-width: 46vw; min-height: 48px; padding: 6px 2px; border: 0; border-bottom: 2.5px solid var(--ui-ink); background: none; font-size: 22px; line-height: 1.15; font-weight: 600; pointer-events: auto; touch-action: none; cursor: pointer; }

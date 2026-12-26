@@ -18,6 +18,17 @@ export function aimOnFoot(i, h, view) {
   return { steer: Math.round(Math.max(-1, Math.min(1, turn * AIM.gain)) * MAX) || 0, thr: far < AIM.step ? 0 : Math.round(far * MAX), btn: i.btn };
 }
 const KEY_CARVE = 108; // the hardest carve that still grips
+const AIR_LEAN = 0.5; // two sticks, the new skater: less than this share of a full lean on the left stick does not turn him in the air, so an ollie out of a gentle carve stays straight (carry in thumb.js)
+/** Two sticks with the new skater (skater/player.js). i: the left stick, t: the right one and its buttons (flick_ui.js), both { steer, thr, btn }. The left one rides; what the right one does is all its own, but how low he slides is the left one's. */
+export function createSticks() {
+  let own = false; // the right stick began something on the last tick that this one finishes
+  return (i, t, { afoot = false, inAir = false } = {}) => {
+    if (afoot) { own = false; return i; }
+    const last = own, btn = i.btn | t.btn; own = !!(t.btn & (BTN.JUMP | BTN.TRICK)) && !(t.btn & BTN.HOLD); if (own || last) return { ...t, btn };
+    if (t.btn & BTN.SLIDE) return { steer: t.steer, thr: i.thr, btn }; if (t.btn & BTN.GRAB) return { steer: i.steer, thr: t.thr, btn };
+    return { steer: inAir ? strongest(Math.abs(i.steer) > AIR_LEAN * MAX ? i.steer : 0, t.steer) : i.steer, thr: strongest(i.thr, t.thr), btn };
+  };
+}
 const PAD_DEAD = 0.15, SCHEME = 'deathfog.controls';
 export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls; a car or bus has its own one thumb (drive_ui.js), else the stick and buttons
 
@@ -104,9 +115,10 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
   const pushes = (i) => { if (afoot || i.thr < MAX || i.btn & (BTN.SLIDE | BTN.JUMP | BTN.GRAB) || (pace > 6 && beat % 60 === 0)) { beat = 0; return i; } if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i; };
+  const sticks = createSticks(); let inAir = false;
   let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
-  const offered = slides ? { thumb: SCHEMES.thumb } : SCHEMES; if (!offered[scheme]) scheme = 'thumb'; // the other layouts are made for today's slides
+  const offered = slides ? { thumb: SCHEMES.thumb, sticks: SCHEMES.sticks } : SCHEMES; if (!offered[scheme]) scheme = 'thumb'; // the buttons are made for today's slides
   const mine = () => (kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
   const using = () => (on && touch ? { thumb, sticks: flick, drive }[mine()] || null : null); // the gesture reader in use
   const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); drive.setKind(kind); drive.show(on && k === 'drive'); };
@@ -117,7 +129,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     if (touch) return;
     touch = createTouch({ doc, root, state, onPause: pause, onFeet: slides ? () => step() : null, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
     thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
-    flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
+    flick = createFlickUi({ doc, root: touch.el, state, win, onTouch, slides });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
     showTouch();
   };
@@ -141,13 +153,14 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
     const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
     if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
+    if (slides && g === flick) return sticks(i, t, { afoot, inAir });
     return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
   };
   return {
     read() { const i = read(); return afoot && on ? aimOnFoot(i, way, view) : i; },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. eye: which way the camera looks, rad. */
     frame(s, eye = s.h) {
-      pace = s.speed || 0; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!slides || !touch) return;
+      pace = s.speed || 0; inAir = s.state === 1; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!slides || !touch) return; touch.onFoot(afoot);
       touch.feet(walks && kind === 'skater' && s.state !== 4 && (afoot || (s.state === 0 || s.state === 5 || s.state === 6) && (pace < (touch.walking ? 6.5 : 5.8))) ? (afoot ? 'board' : 'walk') : ''); // no faster than he can run
     },
     /** May the new skater get off his board here? */
