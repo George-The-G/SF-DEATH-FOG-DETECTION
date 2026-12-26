@@ -1,7 +1,8 @@
 /* Every path a lesson draws is ridden here exactly as drawn, and has to do the trick it teaches. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LESSONS, NEW_LESSONS, pathOf, along, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { wantOf } from '../../site/v3/game/ui/practise.js';
+import { LESSONS, NEW_LESSONS, pathOf, otherAt, along, createProgress } from '../../site/v3/game/ui/lessons.js';
 import { createThumb, THUMB } from '../../site/v3/game/ui/thumb.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createBody as newBody } from '../../site/v3/game/skater/player.js';
@@ -16,10 +17,11 @@ export function place(W, H, share, held = null) { // as in ui/thumb_ui.js
 /* the lessons this path did, and whether the skater fell */
 export function ride(q, deck, stance, speed, slow = 1, { make = createBody, thumb = createThumb(), list = LESSONS } = {}) {
   const b = make(plane), c = thumb, p = createProgress(null, list), did = new Set(); let fell = false; b.s.stance = stance; b.place(0, 0, 0, speed); b.s.stance = stance; c.stance = stance; c.size(deck.W, deck.H, deck.top, deck.tall);
-  const { pts, end } = pathOf(q, deck, stance), over = end * slow, hold = q.hold || 0; let down = true, t = 1000; c.down(1, pts[0][0], pts[0][1], t);
+  if (q.extra) p.pick(q.id); const { pts, end } = pathOf(q, deck, stance), over = end * slow, hold = q.hold || 0; let down = true, t = 1000; c.down(1, pts[0][0], pts[0][1], t);
+  const o = q.other, [ox, oy] = o ? otherAt(q, deck, stance) : [], hand = o ? wantOf(q, deck, stance)[1] : null; let two = 0; // the other thumb goes the way practise.js draws it
   for (let ms = 0; ms < over + hold + 2500; ms += 1000 / 60) {
-    t = 1000 + ms; if (down) { const [x, y] = along(pts, ms / slow); if (ms < over + 17) c.move(1, x, y, t); if (ms >= over + hold) { c.up(1, t); down = false; } }
-    c.feel(b.s.state === 1); b.step(c.read(t), { tick: 0 }, (type, a) => { if (type === 'bail') fell = true; const l = p.event(type, a); if (l) did.add(l.id); }); const l = p.watch(b.s); if (l) did.add(l.id);
+    t = 1000 + ms; if (o && !two && ms >= o.from) { two = 1; c.down(2, ox, oy, t); } if (o && two === 1) c.move(2, ...along(hand.pts, ms - o.from), t); if (o && two === 1 && ms >= o.to) { two = 2; c.up(2, t); } if (down) { const [x, y] = along(pts, ms / slow); if (ms < over + 17) c.move(1, x, y, t); if (ms >= over + hold) { c.up(1, t); down = false; } }
+    c.feel(b.s.state === 1, b.s.state === 2); b.step(c.read(t), { tick: 0 }, (type, a) => { if (type === 'bail') fell = true; const l = p.event(type, a); if (l) did.add(l.id); }); const l = p.watch(b.s); if (l) did.add(l.id);
   }
   return { did: [...did], fell };
 }
@@ -60,4 +62,15 @@ test('every path drawn for the new skater does its trick with him', () => {
     const r = ride(q, deck, stance, v, 1, { make: newBody, list: NEW_LESSONS, thumb: Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) }); if (!r.did.includes(q.id) || r.fell) bad.push(`${q.id} ${stance} ${W}x${H} ${share} ${v}: ${r.fell ? 'fell ' : ''}${r.did}`);
   }
   assert.deepEqual(bad, []);
+});
+
+test('the names of the grabs stay off the score, the thumb and the edges, wherever the other thumb rests', async () => {
+  const { spot } = await import('../../site/v3/game/ui/grabs.js');
+  for (const [W, H, free] of [[390, 664, 252], [390, 844, 252], [844, 390, 156], [667, 375, 156]]) for (let x = 20; x <= W - 20; x += 5) for (let y = 90; y <= H * 0.7; y += 5) {
+    const [l, t] = spot(x, y, W, H), say = `${W}x${H} at ${x},${y}: ${l},${t}`; assert.ok(l >= 2 && l + 200 <= W - 2 && t >= free && t + 78 <= H, say); assert.ok(l >= x + 34 || l + 200 <= x - 34 || t >= y + 34 || t + 78 <= y - 34, say);
+  }
+});
+
+test("the single grabs can be picked, and are never asked for", () => {
+  const p = createProgress(null, NEW_LESSONS), extra = NEW_LESSONS.filter((q) => q.extra); assert.deepEqual(extra.map((q) => q.id), ['melon', 'tail', 'stale', 'nose', 'indy']); for (const q of NEW_LESSONS) if (!q.extra) for (let i = 0; i < 4; i++) p.did(q.id); assert.equal(p.now, null, 'the single grabs are never asked for');
 });

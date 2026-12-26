@@ -43,7 +43,8 @@ He found it hard to know whether he was flicking or going into a deep tuck or a 
 
 He asked for walking and running, with a button of its own near the top of the screen, and turning in place.
 
-- `MOVE.WALK` in `rider.js`, section "on foot": the thumb is a plain stick there. A little is a walk (1.5 m/s), far is a run (5.2 m/s), to a side turns, also standing still, back steps backwards. The speeds and turning rates are in `RIDER`, estimates.
+- `MOVE.WALK` in `rider.js`, section "on foot". The thumb is a stick that points where to go, as the camera sees it: which way is his direction, how far is only his speed, a walk (1.5 m/s) or a run (5.2 m/s). Pushed a little he turns where he stands. George, 2026-12-26: he had to slow down, turn and start running again, because speed and turning shared the thumb's way.
+- `aimOnFoot` in `ui/input.js` does that, for the arrow keys and a gamepad too, so a recorded ride still holds plain steer and speed. The camera comes round behind him more slowly on foot (`render/camera.js`); quicker, and a thumb to the side would have him run in tight circles. For a sharp corner he slows a little by himself (`plant`) and leans into it (`bend`). The speeds and turning rates are in `RIDER`, estimates.
 - The steps come from `render/walk.js`, which the other skaters in the city already use. `render/onfoot.js` hands the feet to `pose.js`, so the rest of the body follows the same rules as on the board. He carries the board under his arm.
 - Off and on is `HOLD` and `HORN` together (`AFOOT`), so rides and clips record it like any input. The button (`.df-feet`), F, or the right stick pressed in. Off the board up to 6.5 m/s, the button shows below 5.8. Stepping on at a run keeps the speed.
 - Only in the open city, not in runs with a clock. No jumping on foot and no sound of steps yet.

@@ -22,6 +22,8 @@ Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
 On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second, 56 to 57 from above in overcast, fog and night.
 
+How the streets show the weather: [street weather](city/2026-12-26-street-weather.md).
+
 Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md).
 
 ## Buildings and landmarks

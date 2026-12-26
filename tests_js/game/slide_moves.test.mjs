@@ -80,3 +80,8 @@ test('a manual ends: left alone he tips off it, kept in balance it ends when he 
   }
   const { r, said } = ride({ v: 3, ticks: 40, f: start }); r.m.bal = 1.1; r.step({ steer: 0, thr: 0, btn: 0 }, (o) => said.push(o)); assert.equal(r.m.move, MOVE.RIDE, 'the nose down on the road ends it too'); assert.ok(r.m.th > 0.05); for (let t = 0; t < 40; t++) r.step({ steer: 0, thr: 0, btn: 0 }); assert.ok(r.s.speed > 1.5 && r.m.th < 0.01 && r.m.b < 0.01, `level again: ${r.m.th} ${r.m.b}`);
 });
+
+test('a big push is drawn out: the leg held behind him and the chest low over the front foot; a small one is not, and a thumb that wants something else ends it', () => {
+  const line = (thr, then = null) => { let high = 0, held = 0, low = 9; ride({ v: 3, ticks: 150, draw: true, f: (t) => (then && t > 45 ? then : kick(thr, 5, 30)(t)), each: (t, r, m) => { const toe = m.j[J.TOET * 3 + 1], back = -m.j[J.TOET * 3]; if (toe > 0.35 && back > 0.6) { held++; low = Math.min(low, m.j[J.HEAD * 3 + 1] - m.j[J.TOET * 3 + 1]); } high = Math.max(high, toe); } }); return { high, held, low }; };
+  const big = line(79), small = line(30), cut = line(79, { steer: 100, thr: 0, btn: 0 }); assert.ok(big.held > 25 && big.low < 0.75, JSON.stringify(big)); assert.equal(small.held, 0, JSON.stringify(small)); assert.ok(cut.held < big.held - 10, `${cut.held} ${big.held}`);
+});

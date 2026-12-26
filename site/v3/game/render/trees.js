@@ -6,7 +6,7 @@
    2. Farther: those 20-faced lumps, dissolving into the plain body below them.
    3. Plain: one body of revolution with the kind's outline. Farther still a flat outline of it that faces the camera, 5 triangles.
    4. When a tree is only a few pixels wide, fewer and fewer are drawn. In a wood the ones left grow so that together they cover the same area: from any height a wood stays as full
-      as it is. A street tree just gets too small to see, so it never hides the colours of the streets.
+      as it is, but never out to a street (ROOM): a tree beside one covers the same bit of it at every zoom. A street tree just gets too small to see, so it never hides the colours of the streets.
    Under the trees of a wood grow ferns, grass and low bushes, near the camera only: they come up from nothing over the last third of the way.
    Every tree has its own distance at which it goes, known beforehand. The squares keep theirs sorted by it, so what is needed is always the first so many: one number a square. */
 import { VIEW_EX } from './scale.js';
@@ -16,6 +16,10 @@ export const QUALITY = { low: { lumps: 55, plain: 240, most: 2400, flat: 450, ho
 const CELL = 400, WIDE = 1600, SPLIT = 12; // m: a square, and the larger ones for the trees that are seen from far (sizeOf / sqrt(rank) over SPLIT)
 const APPEAR = 1.2;                        // s in which the finished vegetation comes up, once a visit
 export const LUSH = 1.12, WIDEN = 1.15, RISE = .55; // in a wood: crowns close up a little; how the ones that stay grow in width and height with distance (see grown)
+
+/// How far (m) it is at least from a tree of a wood to the edge of the next street, by class. It grows no wider than that, and in height no more than half of it. Three bits, worked out once: they go beside the kind.
+export const ROOM = [0, 4, 9, 16, 26, 40, 65, 100];
+const roomOf = (d) => { let k = 0; while (k < ROOM.length - 1 && d >= ROOM[k + 1]) k++; return k; };
 
 export const KINDS = ['broad', 'airy', 'gum', 'cypress', 'conifer', 'column', 'palm', 'plum', 'bush'];
 const [BROAD, AIRY, GUM, CYPRESS, CONIFER, COLUMN, PALM, PLUM, BUSH] = KINDS.keys();
@@ -64,13 +68,13 @@ const sizeOf = (h, r) => Math.sqrt(r * h * VIEW_EX);
 
 // @sec: where they stand
 const MAGIC = 0x3254544c, ROW = 9, X0 = 2000, Z0 = -17000, SPAN = 16384; // "LTT2"; bytes a tree; the square that quarters of a metre in 16 bits can tell apart (m)
-/** Look at every measured tree: does it stand, and what is it? measured: plantTrees() of city/laser.js. A generator, so that a page can do it in slices; its result is { n, x, z, y (true metres), h, r, kind, wood }. */
+/** Look at every measured tree: does it stand, and what is it? measured: plantTrees() of city/laser.js. A generator, so that a page can do it in slices; its result is { n, x, z, y (true metres), h, r, kind, wood, room (class, see ROOM) }. */
 export function* standing(measured) {
-  const N = measured.list.x.length, F = () => new Float32Array(N), S = { n: 0, x: F(), z: F(), y: F(), h: F(), r: F(), kind: new Uint8Array(N), wood: new Uint8Array(N) };
+  const N = measured.list.x.length, F = () => new Float32Array(N), S = { n: 0, x: F(), z: F(), y: F(), h: F(), r: F(), kind: new Uint8Array(N), wood: new Uint8Array(N), room: new Uint8Array(N) };
   for (let i = 0; i < N; i++) {
     if (i % 32 === 31) yield; const at = measured.spot(i); if (!at) continue;
     const [x, y, z, h, r] = at, crowd = measured.crowd(i), named = measured.kind(i), kind = named ?? guessKind(x, z, h, r, crowd), k = S.n++;
-    S.x[k] = x; S.y[k] = y; S.z[k] = z; S.h[k] = h; S.kind[k] = kind === BUSH && h > 4 ? BROAD : kind; S.r[k] = kind === COLUMN ? Math.min(r, h * .16) : r; S.wood[k] = named === undefined && crowd > 25 ? 1 : 0; // a tall bush is a small tree
+    S.x[k] = x; S.y[k] = y; S.z[k] = z; S.h[k] = h; S.kind[k] = kind === BUSH && h > 4 ? BROAD : kind; S.r[k] = kind === COLUMN ? Math.min(r, h * .16) : r; S.wood[k] = named === undefined && crowd > 25 ? 1 : 0; S.room[k] = S.wood[k] ? roomOf(measured.street ? measured.street(x, z) : Infinity) : 0; // a tall bush is a small tree
   }
   return S;
 }
@@ -82,15 +86,15 @@ export function packStand(S) {
   ids.forEach((i, k) => {
     if (S.x[i] < X0 || S.z[i] < Z0 || S.x[i] > X0 + SPAN - 1 || S.z[i] > Z0 + SPAN - 1) throw new Error(`standing trees: one is outside of the square, at ${S.x[i]}, ${S.z[i]}`);
     const x = Math.round((S.x[i] - X0) * 4), z = Math.round((S.z[i] - Z0) * 4), y = Math.round(S.y[i] * 10), dx = x - px, dz = z - pz, dy = y - py; px = x; pz = z; py = y; // differences, wrapping round at 65,536
-    put(0, k, dx); put(1, k, dx >> 8); put(2, k, dz); put(3, k, dz >> 8); put(4, k, dy); put(5, k, dy >> 8); put(6, k, Math.round(S.h[i] * 4)); put(7, k, Math.round(S.r[i] * 25)); put(8, k, S.kind[i] | S.wood[i] << 7);
+    put(0, k, dx); put(1, k, dx >> 8); put(2, k, dz); put(3, k, dz >> 8); put(4, k, dy); put(5, k, dy >> 8); put(6, k, Math.round(S.h[i] * 4)); put(7, k, Math.round(S.r[i] * 25)); put(8, k, S.kind[i] | S.room[i] << 4 | S.wood[i] << 7);
   }); return out;
 }
 export function readStand(buffer) {
   const u8 = new Uint8Array(buffer), dv = new DataView(buffer), n = u8.length > 8 ? dv.getUint32(4, true) : 0; if (!n || dv.getUint32(0, true) !== MAGIC || u8.length !== 8 + n * ROW) throw new Error('standing trees: not the right file');
-  const F = () => new Float32Array(n), S = { n, x: F(), z: F(), y: F(), h: F(), r: F(), kind: new Uint8Array(n), wood: new Uint8Array(n) }, at = (c, k) => u8[8 + c * n + k]; let x = 0, y = 0, z = 0;
+  const F = () => new Float32Array(n), S = { n, x: F(), z: F(), y: F(), h: F(), r: F(), kind: new Uint8Array(n), wood: new Uint8Array(n), room: new Uint8Array(n) }, at = (c, k) => u8[8 + c * n + k]; let x = 0, y = 0, z = 0;
   for (let k = 0; k < n; k++) {
-    x = x + (at(0, k) | at(1, k) << 8) & 65535; z = z + (at(2, k) | at(3, k) << 8) & 65535; y = y + (at(4, k) | at(5, k) << 8) & 65535; const b = at(8, k); if ((b & 127) >= KINDS.length) throw new Error('standing trees: no such kind');
-    S.x[k] = X0 + x / 4; S.z[k] = Z0 + z / 4; S.y[k] = (y > 32767 ? y - 65536 : y) / 10; S.h[k] = at(6, k) / 4; S.r[k] = at(7, k) / 25; S.kind[k] = b & 127; S.wood[k] = b >> 7;
+    x = x + (at(0, k) | at(1, k) << 8) & 65535; z = z + (at(2, k) | at(3, k) << 8) & 65535; y = y + (at(4, k) | at(5, k) << 8) & 65535; const b = at(8, k); if ((b & 15) >= KINDS.length) throw new Error('standing trees: no such kind');
+    S.x[k] = X0 + x / 4; S.z[k] = Z0 + z / 4; S.y[k] = (y > 32767 ? y - 65536 : y) / 10; S.h[k] = at(6, k) / 4; S.r[k] = at(7, k) / 25; S.kind[k] = b & 15; S.room[k] = b >> 4 & 7; S.wood[k] = b >> 7;
   }
   return S;
 }
@@ -184,15 +188,15 @@ function meshOf(THREE, P, I) { const g = new THREE.BufferGeometry(); g.setAttrib
 const EXV = VIEW_EX.toFixed(1);
 const HEAD = `
 attribute vec4 aTree;   // where it stands (drawn space), and its height (m)
-attribute vec4 aMore;   // crown radius (1/25 m), kind + 16 in a wood, a number of its own, its rank (0 to 255: the low ones stay longest)
+attribute vec4 aMore;   // crown radius (1/25 m), kind + 16 in a wood + 32 x its class of ROOM, a number of its own, its rank (0 to 255: the low ones stay longest)
 uniform vec4 uShape[${LOOK.length}]; uniform vec3 uLeaf[${LOOK.length}]; uniform vec3 uBark[${LOOK.length}]; uniform float uFoot[${LOOK.length}];
-uniform float uHold, uLumps, uPlain, uUnder, uBorn, uWave; uniform vec2 uWind;
+uniform float uRoom[8]; uniform float uHold, uLumps, uPlain, uUnder, uBorn, uWave; uniform vec2 uWind;
 varying vec3 vTint; varying float vShow; varying vec4 vLeaf; // vLeaf: where on the tree, and how much of the leaf pattern shows
 float thick() { return .07 + .011 * aTree.w; }
 /* at distance d: how much of the tree there is (0 to 1), and its crown radius and drawn height. In a wood the ones that stay cover for those that went */
 float grown(float d, out float R, out float H) {
-  R = aMore.x / 25.; H = aTree.w * ${EXV}; float wood = step(15.5, aMore.y), full = uHold * sqrt(R * H), end = full / sqrt((aMore.w + 1.) / 256.), far = max(1., d / full); R *= 1. + ${(LUSH - 1).toFixed(2)} * wood;
-  if (wood > .5) { R *= pow(far, ${WIDEN}); H *= pow(far, ${RISE}); return (1. - smoothstep(.8 * end, end, d)) * uBorn; }
+  R = aMore.x / 25.; H = aTree.w * ${EXV}; float wood = step(15.5, mod(aMore.y, 32.)), full = uHold * sqrt(R * H), end = full / sqrt((aMore.w + 1.) / 256.), far = max(1., d / full); R *= 1. + ${(LUSH - 1).toFixed(2)} * wood;
+  if (wood > .5) { float room = uRoom[int(aMore.y / 32. + .01)]; R = min(R * pow(far, ${WIDEN}), max(R, room)); H = min(H * pow(far, ${RISE}), max(H, .5 * room)); return (1. - smoothstep(.8 * end, end, d)) * uBorn; }
   return (1. - smoothstep(.45 * end, end, d)) * uBorn;
 }
 vec2 turn(vec2 p) { float a = aMore.z / 256. * 6.2831853, c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
@@ -259,7 +263,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const group = new THREE.Group(); group.name = 'dress-trees'; group.userData.stats = () => api.stats(); parent.add(group); // the city playground finds it by name (play/pair.js)
   const U = {
     uShape: { value: LOOK.map(({ shape: s }) => new THREE.Vector4(s[1], s[2], s[3], s[4])) }, uFoot: { value: LOOK.map((k) => k.shape[0]) }, uLeaf: { value: LOOK.map((k) => new THREE.Vector3(...k.leaf)) }, uBark: { value: LOOK.map((k) => new THREE.Vector3(...k.bark)) },
-    uHold: { value: Q.hold }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
+    uRoom: { value: ROOM.map((m, k) => (k === ROOM.length - 1 ? 1e6 : m)) }, uHold: { value: Q.hold }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
   };
   const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true }), lump: material(THREE, 'trees-lumps', U, lumps(false), { dither: true }), plain: material(THREE, 'trees-plain', U, PLAIN), flat: material(THREE, 'trees-flat', U, FLAT), low: material(THREE, 'trees-under', U, LOW) };
   const plain = plainModel(THREE), flat = flatModel(THREE);
@@ -276,7 +280,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     const n = ids.length, reach = new Float32Array(n), tree = new Float32Array(n * 4), more = new Uint8Array(n * 4); let lo = 1e9, hi = -1e9;
     const rank = (i) => Math.floor(hash(Math.round(S.x[i] * 4), Math.round(S.z[i] * 4)) * 256), goes = (i) => sizeOf(S.h[i], Math.round(S.r[i] * 25) / 25) / Math.sqrt((rank(i) + 1) / 256);
     const list = ids.map((i) => [goes(i), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-    list.forEach(([g, i], k) => { reach[k] = g; tree.set([S.x[i], S.y[i] * VIEW_EX, S.z[i], S.h[i]], k * 4); more.set([Math.round(S.r[i] * 25), S.kind[i] + 16 * S.wood[i], Math.floor(hash(Math.round(S.z[i] * 4), Math.round(S.x[i] * 4)) * 256), rank(i)], k * 4); lo = Math.min(lo, S.y[i]); hi = Math.max(hi, S.y[i] + S.h[i]); });
+    list.forEach(([g, i], k) => { reach[k] = g; tree.set([S.x[i], S.y[i] * VIEW_EX, S.z[i], S.h[i]], k * 4); more.set([Math.round(S.r[i] * 25), S.kind[i] + 16 * S.wood[i] + 32 * S.room[i], Math.floor(hash(Math.round(S.z[i] * 4), Math.round(S.x[i] * 4)) * 256), rank(i)], k * 4); lo = Math.min(lo, S.y[i]); hi = Math.max(hi, S.y[i] + S.h[i]); });
     const T = new THREE.InstancedBufferAttribute(tree, 4), M = new THREE.InstancedBufferAttribute(more, 4), ball = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2 * VIEW_EX, z0 + size / 2), Math.hypot(size * .7072 + 25, (hi - lo) / 2 * VIEW_EX + 40));
     const geo = (model) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(model.index); g.setAttribute('position', model.attributes.position); g.setAttribute('normal', model.attributes.normal); put(g, T, M); g.instanceCount = 0; g.boundingSphere = ball; return g; };
     const c = { x0, z0, size, lo: lo * VIEW_EX, hi: hi * VIEW_EX, n, reach, tree, more, solid: geo(plain), card: geo(flat) }; c.mesh = new THREE.Mesh(c.card, mats.flat); c.mesh.matrixAutoUpdate = false; c.mesh.name = 'trees'; c.mesh.visible = false; group.add(c.mesh); return c;
@@ -305,7 +309,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   function gather(e) { // the trees that may be drawn as lumps until the camera has moved on a little
     const R = Q.plain + 12, found = []; for (const c of cells) if (away(c, e) < R) for (let k = 0, A = c.tree; k < c.n; k++) { const j = k * 4, d = Math.hypot(A[j] - e.x, A[j + 1] - e.y, A[j + 2] - e.z); if (d < R) found.push([d, c, j]); }
     if (found.length > Q.most) { found.sort((a, b) => a[0] - b[0]); edge = Math.max(60, found[Q.most][0] - 12); found.length = Q.most; } else edge = Q.plain; // too many: the change to the plain ones moves closer
-    near = found; floor = []; if (world.surface) for (const [d, c, j] of found) if (d < Q.under + 20 && c.more[j + 1] > 15) { const u = under(c, j); if (u.tree.length) floor.push(u); }
+    near = found; floor = []; if (world.surface) for (const [d, c, j] of found) if (d < Q.under + 20 && c.more[j + 1] & 16) { const u = under(c, j); if (u.tree.length) floor.push(u); }
   }
   function fill(e, camera) {
     if (camera) { camera.updateMatrixWorld(); view.setFromProjectionMatrix(M4.multiplyMatrices(camera.projectionMatrix, M4.copy(camera.matrixWorld).invert())); }

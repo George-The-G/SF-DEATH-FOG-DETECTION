@@ -30,6 +30,7 @@ function featOn(slug, defaultInBeta = false) {
   return defaultInBeta;
 }
 window.__featOn = featOn;
+const MENUS = featOn('menus', true); // beta: shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?beta=1&feat=-menus keeps the old ones. For everyone, once George says so: `!FEAT_TOKENS.includes('-menus')`
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
 /* The data layers UI (beta_ui.js) is on for everyone whose public live output says it was built with the promoted settings (status.json "promoted", written by `build --promoted`).
@@ -182,6 +183,8 @@ function cityHost() {
     morePoses: featOn('poses', true), // beta: the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?beta=1&feat=-poses shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poses')`
     newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back. Online play is off with him
     parking: featOn('parking', true), // beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?beta=1&feat=-parking shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-parking')`, and Online then needs the same cars on the relay
+    crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
+    tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
     greens: featOn('greens', true), // beta: all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?beta=1&feat=-greens shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-greens')`
@@ -218,7 +221,10 @@ function streetLife() { // the Skaters button: what moves in the city, shown or 
 const rail = document.createElement('div'); rail.id = 'rail';
 if (UI2) {
   document.body.appendChild(rail);
-  new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px')).observe($('dock'));
+  /* A phone's safe area can change after loading: the bar then moves up without changing size, which no observer of the bar sees. The strip below it has that height (ui/bare.css), so it is watched too. */
+  const under = document.createElement('i'); under.id = 'dockunder'; document.body.appendChild(under);
+  const dockRO = new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px'));
+  dockRO.observe($('dock')); dockRO.observe(under);
 }
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
@@ -719,7 +725,7 @@ function wideView() { // the land and clouds around the city: on beta always, on
 }
 if (BETA) wideView();
 if (LAB) window.__fogLab = { fog, renderer, scene, camera, get macro() { return MACRO; } }; // benchmark handle (tools/fogbench.cjs)
-if (LAB) import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens'), short: SOFT })).catch((e) => console.warn('fog menu unavailable', e));
+const FOG_MENU = LAB ? import('./foglab.js').then((m) => m.mountFogLab({ fog, densEl: document.getElementById('fogdens'), short: SOFT })).catch((e) => console.warn('fog menu unavailable', e)) : Promise.resolve();
 if (FOGV) { // volumetric fog looks right at a lower density: slider 5 to 60 percent, starting at 33 (the sheets keep 30 to 200 at 100)
   const fd = document.getElementById('fogdens'); if (SOFT) { if (fd) { fd.min = 5; fd.max = 100; fd.value = 100; } fog.setDensity(1); } else { if (fd) { fd.min = 5; fd.max = 60; fd.value = 33; } fog.setDensity(0.33); }
 }
@@ -1046,7 +1052,7 @@ function dynResTick(ts) {
     const dt = ts - lastRenderT; if (dt > 4 && dt < 250) slow.push(dt);
     if (slow.length >= 90) {
       slow.sort((a, b) => a - b);
-      if (slow[45] > 30) { PERF.dynres = true; PERF.auto = true; syncPerfUi(); toast('Frames are slow while moving: lower resolution while moving is now on (Settings > Performance)'); }
+      if (slow[45] > 30) { PERF.dynres = true; PERF.auto = true; syncPerfUi(); toast('Frames are slow while moving: lower resolution while moving is now on' + (MENUS ? '' : ' (Settings > Performance)')); }
       autoDone = true; slow = [];
     }
   }
@@ -1097,6 +1103,17 @@ function buildPerfUI() {
     PERF[k] = e.target.checked; PERF.stored[k] = e.target.checked; if (k === 'dynres') PERF.auto = false; perfSave(PERF.stored); applyPerf(); perfNote();
   });
   syncPerfUi(); applyPerf();
+}
+/* The one "Picture quality" choice of the shorter menus, in place of the three switches: auto forgets what was chosen, so the rules for the device apply again. */
+function setPicture(v) {
+  if (!PERFON) return;
+  PERF.stored = v === 'sharp' ? { lod: false, dynres: false, aa: true } : v === 'saver' ? { lod: true, dynres: true, aa: false } : {};
+  PERF.lod = PERF.stored.lod ?? true; PERF.dynres = PERF.stored.dynres ?? PERF.weak; PERF.aa = PERF.stored.aa ?? !PERF.weak; PERF.auto = false;
+  perfSave(PERF.stored); syncPerfUi(); applyPerf();
+}
+async function tidyMenus() { // beta: shorter menus, once the settings they are made of are built
+  if (!MENUS || !BX) return;
+  try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
 }
 /* every kind of input and every download can change what is on screen: draw a few frames after each (render-on-demand) */
 if (PERFON) {
@@ -1288,7 +1305,7 @@ async function bootLive() {
   LV.anchor = clamp(Math.round((asof - t0) / 3600000), 0, nF - 1); // frame of the data time; used when there is no observed_until_frame
   tNow = clamp(LV.anchor, 0, f0 - 1);
   liveBar(idx, st);
-  await initBeta(); buildPerfUI();
+  await initBeta(); buildPerfUI(); await tidyMenus();
   applyRange();
   if (NEWPB && !BENCH) { LV.rtPending = true; LV.rtT0 = t0; liveRealTime(); } // beta opens at the real current time and plays at real time (x1) ...
   applyTime(true); ui2Track();
@@ -1517,7 +1534,7 @@ async function initBeta() {
     tNow = Math.min(60, idx.nights[firstFog].n_frames - 1);
     initSheet();
     await selectNight(firstFog);
-    await initBeta(); buildPerfUI(); // past night with the beta channel flag: tag and regrouped settings only (no beta data for a replay)
+    await initBeta(); buildPerfUI(); await tidyMenus(); // past night with the beta channel flag: tag and regrouped settings only (no beta data for a replay)
     if (QP.get('liveerr')) toast('Live data is unavailable right now. Showing a past night.');
     applyUrlRoute(); lifeReady();
     window.__ready = true;

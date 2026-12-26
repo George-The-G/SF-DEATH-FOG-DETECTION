@@ -1,7 +1,7 @@
 /* The thumb of an example: shown where it touches, how it moves and when it lifts. Two parts, so that any page can use them:
      createStrokes(strokes, opt)  a thumb that plays by itself. What it draws goes through the game's own reader (thumb.js), and what that sends drives the example, so the picture and the ride can't differ.
      createHand({ doc, root })    draws it: a ring where it touched down, a fading trail, a filled dot while it touches, an open ring that widens where it lifts. Needs no style sheet.
-   A stroke is written as a lesson is (lessons.js): { from: ms, at: 'deck' | 'above' | 'side' | 'other' (a second finger), path: [[x, y, ms], ...], hold: ms }. On the deck x 1 is a full lean across, y 1 all the way forward and -1 all the way back; elsewhere px, up is +. */
+   A stroke is written as a lesson is (lessons.js): { from: ms, at: 'deck' | 'above' | 'side' | 'other' (a second finger, away from a slide to side: 1 right, -1 left), path: [[x, y, ms], ...], hold: ms }. On the deck x 1 is a full lean across, y 1 all the way forward and -1 all the way back; elsewhere px, up is +. */
 import { createThumb } from './thumb.js';
 import { pathOf, along } from './lessons.js';
 
@@ -17,7 +17,7 @@ export function createStrokes(strokes, { W, H, top, tall = 1, stance = 1, thumb 
   const hand = { x: 0, y: 0, down: false, n: 0, other: null }, hands = [hand]; // n: how many times it has touched. other: the same for a second finger, strokes at 'other'
   if (strokes.some((q) => q.at === 'other')) hands.push(hand.other = { x: 0, y: 0, down: false, n: 0 });
   return {
-    hand, end: Math.max(0, ...list.map((q) => q.up)), thumb,
+    hand, end: Math.max(0, ...list.map((q) => q.up)), thumb, want: list.map(({ from, up, pts, id }) => ({ from, up, pts, id })), // want: for coach.js
     /** What the reader sends at ms from the start; ask once a tick, in order. */
     read(ms, flying = false) {
       const t = T0 + ms; thumb.feel(flying);

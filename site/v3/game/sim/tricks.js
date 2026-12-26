@@ -1,6 +1,8 @@
 /* Trick table and trick picking. No DOM, no three.js, deterministic (docs/game/CONTRACTS.md section 3).
    Renderers read rollTurns / yawTurns / pitchTurns to spin the board while s.trick is a flip: turns done = s.flip (0..1) * turns. */
 
+import { BTN } from '../core/const.js';
+
 /** Trick ids are stable: they go into events, replays and the score's save data. Only add, never renumber. */
 export const T = {
   NONE: 0, KICKFLIP: 1, HEELFLIP: 2, SHUVIT: 3, TREFLIP: 4, IMPOSSIBLE: 5,
@@ -85,3 +87,9 @@ export function speedPoints(pts, speed) {
 }
 /** Checks, spins and pendulums are worth the speed they are thrown at, squared: next to nothing at walking pace, full at 11 m/s. */
 export const slidePoints = (pts, speed) => Math.round(pts * Math.min(2, Math.max(0.05, speed * speed / 120)));
+/** The new skater's grabs in a slide, by where the other thumb is moved to: 0 nowhere, the nearest edge; 1 up, 2 down, 3 the way the slide went, 4 the other way. On his heels and on his toes. */
+export const GRAB_AT = { heel: [T.MELON, T.NOSE, T.TAIL, T.STALE, T.INDY], toe: [T.INDY, T.NOSE, T.TAIL, T.INDY, T.MELON] };
+/** Which of them the buttons of thumb.js ask for, 0 none: HOLD is the hand, the two lowest bits and BOOST the way. */
+export const grabOf = (btn, heels) => (btn & BTN.HOLD ? (heels ? GRAB_AT.heel : GRAB_AT.toe)[Math.min(4, (btn & 3) | (btn & BTN.BOOST ? 4 : 0))] : 0);
+/** Is a slider (skater/slide.js) on his heels? stance: 1 goofy, -1 regular. */
+export const onHeels = (s, stance = 1) => (Math.abs(s.push) > 0.03 ? s.push : s.dir * (s.fakie ? -1 : 1)) * stance > 0;
