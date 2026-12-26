@@ -45,7 +45,31 @@ test('a fall is saved: run out when slow, knees or seat when fast, and then up o
 test('ordinary slides, 180s and quick changes of side never throw him off', () => {
   const hill = createCourse({ bumps: [], halfW: 400, grade: 0.08 }), ramp = (t, a, n, x, y) => x + (y - x) * Math.min(1, Math.max(0, (t - a) / n));
   const thumbs = { held: (t) => [ramp(t, 40, 14, 0, 127), t > 46 ? 4 : 0], half: (t) => [t < 100 ? ramp(t, 40, 25, 0, 127) : 0, t > 46 && t < 100 ? (t === 99 ? 6 : 4) : 0], full: (t) => [t < 100 ? ramp(t, 40, 25, 0, 127) : 0, t > 46 && t < 100 ? (t === 99 ? 14 : 4) : 0], back: (t) => [t < 80 ? ramp(t, 40, 4, 0, 127) : ramp(t, 80, 3, 127, -127), t > 42 ? 4 : 0] };
-  for (const k in thumbs) for (const v of [8, 14, 20]) for (const thr of [-30, 60]) ride({ v, ticks: 200, course: hill, f: (t) => { const [steer, btn] = thumbs[k](t); return { steer: Math.round(steer), thr, btn }; }, each: (t, r) => assert.ok(r.m.move < MOVE.FALL, `${k} at ${v}, tick ${t}: fell`) });
+  for (const k in thumbs) for (const v of [8, 14, 20]) for (const thr of [-30, 60]) if (k !== 'back' || v < 20 || thr > 0) /* standing up at 45 mph, that one is a high side: below */ ride({ v, ticks: 200, course: hill, f: (t) => { const [steer, btn] = thumbs[k](t); return { steer: Math.round(steer), thr, btn }; }, each: (t, r) => assert.ok(r.m.move < MOVE.FALL, `${k} at ${v}, tick ${t}: fell`) });
+});
+
+/* Falls out of a slide. mph, how low, and what the thumb does from tick 70 of a slide that is held out */
+const HILL = createCourse({ bumps: [], halfW: 1e5, grade: 0.08 }), up = (t, from, n) => Math.min(1, Math.max(0, (t - from) / n));
+const slid = (mph, f, more = {}) => { let most = 0, fell = 0; const q = ride({ v: mph / 2.237, ticks: 200, course: HILL, ...more, f: (t) => { const [steer, thr, btn = 4] = f(t); return { steer: Math.round((more.d || 1) * steer), thr: Math.round(thr), btn: t > 22 ? btn : 0 }; }, each: (t, r, ...a) => { most = Math.max(most, r.slider.spilt()); if (r.m.move === MOVE.FALL && !fell) fell = r.m.why; more.each?.(t, r, ...a); } }); return { ...q, most, fell }; };
+const over = (n, thr) => (t) => [t < 70 ? up(t, 20, 8) * 127 : 127 - 254 * up(t, 70, n), thr], rise = (n) => (t) => [up(t, 20, 8) * 127, 120 - 180 * up(t, 60, n)], lift = (n, thr) => (t) => [t < 70 ? up(t, 20, 8) * 127 : 127 * (1 - up(t, 70, n)), thr, t < 70 + n ? 4 : 0];
+
+test('high side: standing and fast, the thumb wrenched over to the other side throws him over the board; lifting it never does', () => {
+  for (const d of [1, -1]) for (const stance of [1, -1]) { const q = slid(40, over(3, -30), { d, stance }); assert.equal(q.fell, 8, `${d} ${stance}`); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); }
+  for (const mph of [15, 24, 30]) assert.equal(slid(mph, over(3, -30)).fell, 0, `${mph} mph`);
+  assert.equal(slid(40, over(15, -30)).fell, 0, 'taking his time over it'); assert.equal(slid(40, over(3, 120)).fell, 0, 'low'); assert.ok(slid(34, over(3, -30), { }).most > slid(28, over(3, -30)).most, 'the faster, the nearer to it');
+  for (const mph of [20, 30, 40, 50]) for (const n of [1, 8, 30]) for (const thr of [-30, 60, 120]) assert.equal(slid(mph, lift(n, thr)).most, 0, `${mph} mph, ${n} ticks, ${thr}`);
+});
+
+test('low side: shooting up tall out of a deep slide, fast, or throwing the board out again when it is across; coming up slowly is fine', () => {
+  for (const d of [1, -1]) for (const stance of [1, -1]) { const q = slid(44, rise(4), { d, stance }); assert.equal(q.fell, 9, `${d} ${stance}`); assert.equal(q.said.at(-1).fell, 'Low side'); assert.equal(q.r.m.how, d * stance > 0 ? 2 : 1, 'on his heels he sits down, on his toes it is knees and gloves'); assert.ok(q.r.m.bx > 1.5, 'the board shoots ahead'); }
+  for (const mph of [15, 24, 30]) assert.equal(slid(mph, rise(4)).fell, 0, `${mph} mph`); assert.equal(slid(44, rise(40)).fell, 0, 'slowly');
+  const again = (n) => (t) => [t < 70 ? up(t, 20, 8) * 127 : t < 80 ? 127 - 100 * up(t, 70, 8) : 27 + 100 * up(t, 82, n), -30]; assert.equal(slid(44, again(1)).fell, 9); assert.equal(slid(44, again(30)).fell, 0); assert.equal(slid(24, again(1)).fell, 0);
+});
+
+test('falls from slides: he warns with his arms first, gets up and rides on, saves and loads, and can be told not to fall', () => {
+  for (const [f, mph] of [[over(3, -30), 40], [rise(4), 44]]) { let warned = 0, was = null; const q = slid(mph, f, { ticks: 640, draw: true, each: (t, r, m, p) => { if (r.m.move === MOVE.RIDE && p.risk > 1.2) warned++; assert.ok(m.j.every(Number.isFinite)); if (was) for (let i = 0; i < 51; i += 3) assert.ok(Math.hypot(m.j[i] - was[i], m.j[i + 1] - was[i + 1], m.j[i + 2] - was[i + 2]) < 0.2, `${t}: joint ${i / 3} jumps`); was = Float32Array.from(m.j); } }); assert.ok(warned >= 5, `${warned} ticks of warning`); assert.equal(q.r.m.move, MOVE.RIDE); assert.equal(q.r.s.over, 0); }
+  const a = createRider(HILL), b = createRider(HILL), go = (r, t) => { const [steer, thr] = over(3, -30)(t); r.step({ steer: Math.round(steer), thr, btn: t > 22 ? 4 : 0 }, () => {}); }; a.place(0, 0, 0, 40 / 2.237); for (let t = 0; t < 78; t++) go(a, t); assert.ok(a.s.over !== 0); b.load(a.save()); for (let t = 78; t < 160; t++) { go(a, t); go(b, t); } assert.equal(a.hash(), b.hash()); assert.equal(a.m.move, MOVE.FALL);
+  const c = createRider(HILL); c.opt.falls = 0; c.place(0, 0, 0, 40 / 2.237); for (let t = 0; t < 160; t++) { go(c, t); assert.equal(c.m.move, MOVE.RIDE); }
 });
 
 test('no joint past its limit and nothing jumps, in every move, both stances', () => {

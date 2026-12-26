@@ -11,6 +11,7 @@
              put down. How quickly is what legs and shoulders can do, and the grip of two wheels
      launch  on the game's streets (street.js) a road that drops away faster than he can fall leaves him in the air, with the board held under his feet
      meet    houses turn him along the wall, cars push him; hit hard he comes off, and what he does then is a fall like any other
+     sides   out of a slide he can be thrown over the board (high side) or lose it from under him (low side); tips() in slide.js says when
      fall    no ragdoll: the body goes on and does what it can. Slow enough it steps off and runs it out; faster it goes down on its knee pads and gloves, or sits down into the hill
    walk    off the board and back on it, no faster than he can run: he walks, runs, and turns where he stands, with the board in his hand
    What it is called is read from what the board and the body did, not from what was asked.
@@ -43,6 +44,7 @@ export const RIDER = {
   runs: 6.5, run: 4.2, knees: 4, seat: 4.6, up: 0.95, on: 0.35, // m/s he can still run at; m/s2 lost running, on knee pads, sitting; s to get up, and to step back on
   lost: 2.1, lostFor: 8,                              // risk (see slide.js) at which he is past saving, and for how many ticks
   wide0: 0.35, slow: 1.2, wall: 5, car: 4, drop: 9.5, safe: 150,   // m he takes up; m/s into a wall, from a car and on to the road that take him off the board; ticks in which cars pass through him after he got up
+  thrown: [0.7, 0.09, 2.4], tumble: 0.6, hang: -1.3, gone: 2.6, // a high side: m/s up he is thrown with, and more for each m/s he had, at most; s the board takes to roll over once; m it stays behind him. A low side: m it shoots ahead
   rough: 1.6, press: [-8.8, 15], give: 0.5, follow: 1.3, // m/s2 lost off the road; the least and the most a bend in the road can add to his weight (m/s2), and how much of it the knees take up; how firmly he lines up with the street when the thumb asks for nothing (1/s)
   pivot: 2.7, ask: [0.7, 0.45], back: [-0.35, -0.15], whip: 4.4, holds: 7, lift: 0.3, rest: 12, // m/s below which he can pivot (faster, the trucks turn as tight as two wheels can hold); thumb to the side, and back, that begins one and that keeps it going; rad/s the board can be swung at, and m/s2 two wheels hold him to the side with; rad the nose comes up; ticks it stays down after half a turn
   axle: 0.27, tip: 0.3,                                // m from the middle to the back wheels; rad the board is tipped in a manual when it is in balance
@@ -58,7 +60,8 @@ const fresh = () => ({
   feet: false, pace: 0, tw: 0, mount: 0, rest: 0, // on foot: whether the button is down; m/s ahead, minus backwards; how fast he turns (rad/s); s since he began to step on, 0 when he has not; 1 when he stood with a foot on the road before
   vy: 0, gvy: 0, hop: 0, lift: 0, pitch: 0, bank: 0, popped: true, slid: false, safe: 0, carT: 0, did: 0, half: 0, // on streets: how fast he and the road under him go up (m/s), how far he is off it before that counts as air, how hard the road pushes up; the drawn tilt; whether he jumped or was thrown, and still sliding; ticks cars leave him alone; the last landing: which flip (its id, -1 for one without a name) and how many half turns
 });
-const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit', 'hit a wall', 'hit by a car', 'came down too hard'];
+const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit', 'hit a wall', 'hit by a car', 'came down too hard', 'the wheels bit and threw him over', 'the board slid out from under him'];
+const HIGH = 8, LOWSIDE = 9;
 
 export function createRider(course, opt0 = {}) {
   const sl = createSlider(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.body = 1; opt.press = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
@@ -188,15 +191,16 @@ export function createRider(course, opt0 = {}) {
   function fall(why) {
     s.swing = 0;
     note('fall', why, 0); const v = s.speed; if (m.move !== MOVE.AIR) m.A = 0; m.slid = false; m.hop = 0; if (why !== 2 && why !== 3) m.u0 = 0; m.why = why; m.v0 = v; m.move = MOVE.FALL; m.t = 0; m.down = 0; m.lost = 0; m.get = 0; m.stride = 0;
-    m.how = v < RIDER.runs ? 0 : s.on && s.dir * opt.stance > 0 && s.astray * s.dir > -0.1 ? 2 : 1; // 0 runs it out; 1 knees and gloves; 2 sliding on the heels and falling into the hill, he sits down
-    m.side = s.dir || 1; const h = s.h; m.bx = 0.05; m.bz = 0; m.bh = wrap(s.psi - h); m.bv = 0; m.foot = 0; m.off = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = m.kf = m.next = m.mongo = 0; s.on = s.edge = false; s.r = 0; s.lat = 0; s.push = s.pushV = 0; s.pop = 0; if (say) say({ name: null, tried: WHY[why], got: ['ran it out', 'knees and gloves', 'sat down into it'][m.how] });
+    const high = why === HIGH, slip = why === LOWSIDE; if (high) { m.A = 0.02; m.vA = Math.min(RIDER.thrown[2], RIDER.thrown[0] + RIDER.thrown[1] * v); }
+    m.how = v < RIDER.runs ? 0 : high ? 1 : slip ? (onHeels() ? 2 : 1) : s.on && s.dir * opt.stance > 0 && s.astray * s.dir > -0.1 ? 2 : 1; // 0 runs it out; 1 knees and gloves; 2 sliding on the heels and falling into the hill, he sits down
+    m.side = s.dir || 1; const h = s.h; m.bx = 0.05; m.bz = 0; m.bh = wrap(s.psi - h); m.bv = high ? -5 : 0; m.foot = 0; m.off = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = m.kf = m.next = m.mongo = 0; s.on = s.edge = false; s.r = 0; s.lat = 0; s.push = s.pushV = 0; s.over = s.overV = 0; s.pop = 0; if (say) say({ name: null, fell: high ? 'High side' : slip ? 'Low side' : '', tried: WHY[why], got: ['ran it out', 'knees and gloves', 'sat down into it'][m.how] });
   }
   function falling() {
     const R = RIDER; m.t += DT; const v = s.speed, a = [R.run, R.knees, R.seat][m.how], hill = -G * uphill(), slow = m.A > 0 ? v : Math.max(0, v - Math.max(0.5, m.how ? a : a + hill) * DT), y0 = s.y; m.down = m.how ? Math.min(1, m.down + DT / 0.3) : 0;
     s.vx = cos(s.h) * slow; s.vz = sin(s.h) * slow; s.speed = slow; s.x += s.vx * DT; s.z += s.vz * DT; s.y = course.y(s.x, s.z); if (m.A > 0) { m.vA -= G * DT; m.A = Math.max(0, m.A + m.vA * DT - (s.y - y0)); } if (course.halfW) s.z = clamp(s.z, -course.halfW, course.halfW); const nose = wrap(s.psi - s.h - (s.fakie ? PI : 0)); s.psi = wrap(s.psi - nose * 0.12); s.slide = 0; s.up *= 0.85; s.upV = 0; s.low = -s.up / 0.42; s.astray *= 0.9; s.back *= 0.9; s.risk *= 0.9; s.turn *= 0.9;
     m.stride += DT / Math.max(0.36, 0.62 - 0.035 * slow); // steps
     // the board rolls on ahead without him, then waits: it is slowed so that he ends up beside it. How far ahead, and to the side
-    const stop = (slow * slow) / (2 * a), ahead = m.how ? 1.7 : 0.75; m.bv += ((Math.min(1, m.t / 0.5) * ahead - m.bx) * 9 - m.bv * 6) * DT; m.bx += m.bv * DT; m.bz += (0.3 * m.side * soft(m.t / 0.4) - m.bz) * 0.08; m.bh += (0 - wrap(m.bh)) * 0.04; m.b *= 0.8; if (stop < 0) m.bx = 0;
+    const stop = (slow * slow) / (2 * a), ahead = m.why === HIGH ? RIDER.hang * (m.how ? 1 : 0.5) : m.why === LOWSIDE && m.how ? RIDER.gone : m.how ? 1.7 : 0.75; m.bv += ((Math.min(1, m.t / 0.5) * ahead - m.bx) * 9 - m.bv * 6) * DT; m.bx += m.bv * DT; m.bz += (0.3 * m.side * soft(m.t / 0.4) - m.bz) * 0.08; m.bh += (0 - wrap(m.bh)) * 0.04; m.b *= 0.8; if (stop < 0) m.bx = 0;
     if (slow < 0.35 && m.A <= 0) { m.move = MOVE.UP; m.t = 0; s.vx = s.vz = 0; s.speed = 0; }
   }
   function rising() { // off the knees or the seat, on to his feet, and back on the board
@@ -291,7 +295,7 @@ export function createRider(course, opt0 = {}) {
     const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
     if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } if (m.move === MOVE.PIVOT) return; m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
-    m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
+    m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4); else if (opt.falls && s.speed > 3 && sl.spilt() >= 1) fall(s.over > 0 ? HIGH : LOWSIDE);
   }
   const glide = (steer) => { input1.steer = clamp(steer * 40, -40, 40); input1.thr = 0; input1.btn = 0; const up = s.up, upV = s.upV, low = s.low; sl.step(input1, null); s.up = up; s.upV = upV; s.low = low; };
 
@@ -329,8 +333,9 @@ export function createRider(course, opt0 = {}) {
       free.off = k; free.down = D; const lean1 = m.how ? 0 : mix(0.3, -0.1, soft(m.t / 0.6)) * Math.min(1, v / 3); free.at[0] = mix(lean1, m.how === 1 ? -0.12 : 0.02, D) + on * 0.04; free.at[1] = 0.1 * on; free.hold = 1 - 0.95 * D; free.hip = mix(mix(0.93, 0.82, Math.min(1, v / 4)) * (1 - on) + 0.93 * on, m.how === 1 ? 0.46 : 0.17, D); free.trunk = mix(m.how ? 20 : 12 * Math.min(1, v / 4), m.how === 1 ? 48 : -26, D) * rad;
       const hands = D * (up ? 1 - soft((m.get - 0.35) / 0.3) : 1); if (m.how === 1) { H[0][0] = 0.42; H[0][1] = -0.24; H[1][0] = 0.42; H[1][1] = 0.24; H[0][2] = H[1][2] = hands; } else if (m.how === 2) { const q = H[1]; q[0] = -0.34; q[1] = 0.3; q[2] = hands; }
       deckAt[0] = 0; deckAt[2] = m.bh * (1 - on); deckAt[4] = m.bx * lead / SIZE; deckAt[6] = m.bz / SIZE; deckAt[5] = 0.1 + m.b;
+      if (m.why === HIGH && !up && m.t < RIDER.tumble) { const k = m.t / RIDER.tumble; deckAt[3] = TAU * soft(k) * m.side; deckAt[5] += 0.14 * sin(PI * k); } // the board rolls over once behind him
     }
-    if (course.street) { out.pitch = m.pitch; out.bank = m.bank; if (m.move === MOVE.FALL && m.A > 0) { out.air = m.A; deckAt[5] -= m.A; } }
+    if (course.street) { out.pitch = m.pitch; out.bank = m.bank; } if (m.move === MOVE.FALL && m.A > 0) { out.air = m.A; deckAt[5] -= m.A; }
     return out;
   }
   return { s, m, opt, slider: sl, place, step, show, get riding() { return m.move === MOVE.RIDE && m.foot === FOOT.ON; }, save: () => [sl.save(), keep.save()], load: (a) => { sl.load(a[0]); keep.load(a[1]); }, hash: () => `${sl.hash()}${keep.hash()}` };

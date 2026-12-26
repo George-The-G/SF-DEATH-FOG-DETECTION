@@ -5,6 +5,7 @@ import { RIDES, HOW, alone } from '../../spikes/active_rider/poses.js';
 import { createStrokes } from '../../site/v3/game/ui/hand.js';
 import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
+import { createRider } from '../../site/v3/game/skater/rider.js';
 
 const SCREENS = [[390, 844], [320, 568], [844, 390], [1280, 720]], MPH = 2.237;
 function watch(k, [W, H]) {
@@ -19,6 +20,7 @@ const SPIN = { hook: /180/, long: /180/, three: /360/, part: /270/ }, UP = { hee
 test('every ride to watch comes out of the thumb shown, on every screen', () => {
   for (const k in RIDES) for (const S of SCREENS) {
     const o = watch(k, S), say = `${k} on ${S}: ${JSON.stringify(o)}`; assert.ok(o.first < (RIDES[k].ticks * 1000) / 60 && o.lifts === 1, say);
+    if (RIDES[k].fall) continue; // falls, which the slide alone does not: below
     if (SPIN[k]) assert.match(o.said.join(), SPIN[k], say); else assert.doesNotMatch(o.said.join(), /180|270|360/, say);
     if (UP[k]) assert.ok(o[UP[k] > 0 ? 'right' : 'left'] > 40 && o.held < 0 && o.deep > 0.75, say); // out of a crouch, standing in the slide
     if (LOW[k]) assert.ok(o[LOW[k] > 0 ? 'right' : 'left'] > 40 && o.held > 0.88, say);
@@ -28,6 +30,11 @@ test('every ride to watch comes out of the thumb shown, on every screen', () => 
     if (k === 'tuck' || k === 'puck' || k === 'flow') assert.ok(!o.right && !o.left && o.deep > 0.95 && o.leanR > 0.2 && o.leanL < -0.2, say);
     if (k === 'flow') assert.ok(o.tall < -0.1, say);
   }
+});
+test('the examples of the two falls are those falls, and no other example comes near one', () => {
+  for (const k in RIDES) for (const [W, H] of SCREENS) { const d = RIDES[k], r = createRider(createCourse({ bumps: [], halfW: 24, grade: 0.08 }), { slick: d.slick ?? 0.4 }), h = createStrokes(d.strokes, { W, H, top: H * 0.7 }); let most = 0, fell = ''; r.place(0, 0, 0, d.v / MPH);
+    for (let t = 0; t < d.ticks; t++) { const i = alone(h.read((t * 1000) / 60, false, r.s.on)); r.step({ steer: i.steer, thr: i.thr, btn: i.btn & 14 }, (e) => { if (!e.name) fell = e.fell; }); most = Math.max(most, r.slider.spilt()); }
+    if (d.fall) assert.equal(fell, d.fall > 0 ? 'High side' : 'Low side', `${k} ${W}`); else assert.ok(!fell && most < 0.3, `${k} ${W}: ${fell} ${most}`); }
 });
 test('every ride says how it is done, in the order of the strokes, and a grab shows the other thumb that asks for it', () => {
   const WAY = { melon: 0, stale: 3, indy: 4, nose: 1, tail: 2 };
