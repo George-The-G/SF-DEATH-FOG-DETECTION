@@ -32,12 +32,13 @@ export function createPair(host) {
   function beside() { // trees and wires near the camera are made for one city at a time (game/render/dress.js), so the right side gets its own
     const v = settle.done, at = street(); if (!v || !at || !v.world.road) return;
     const world = Object.create(v.world); world.trees = b.trees; world.overhead = b.over;
-    const group = new THREE.Group(); at.add(group); second = { group, ...createDressing({ THREE, parent: group, world, quality: R.quality }) }; for (const m of group.children) if (!MINE.includes(m.name)) m.visible = false;
+    const group = new THREE.Group(); at.parent.add(group); // beside it: the trees are also seen from high up, where the streets are hidden
+    second = { group, ...createDressing({ THREE, parent: group, world, quality: R.quality }) }; for (const m of group.children) if (!MINE.includes(m.name)) m.visible = false;
   }
   function frame() { // before every picture of two cities: they load their near buildings as the camera moves
-    b.mesh.visible = a.mesh.visible; R.lod(b.mesh); each(a, 'A'); each(b, 'B'); const at = street(); if (!second || !at || !at.visible) return;
-    const f = host.riding ? host.camera.position : host.controls.target; second.update({ x: f.x, z: f.z, eye: host.camera.position, camera: host.camera });
-    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = partOf(at, n); if (mine && other) { mine.material = other.material; mine.visible = other.visible; } } // the same wind and strength
+    b.mesh.visible = a.mesh.visible; R.lod(b.mesh); each(a, 'A'); each(b, 'B'); const at = street(); if (!second || !at) return;
+    const f = host.riding ? host.camera.position : host.controls.target; const more = at.visible ? second.update({ x: f.x, z: f.z, eye: host.camera.position, camera: host.camera }) : second.plants(host.camera.position, host.camera); if (more) host.invalidate(2); // its trees are still being built
+    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = partOf(at, n); if (mine && other) { mine.material = other.material; mine.visible = other.visible && (at.visible || n === TREES); } } // the same wind and strength
     dressed(at, 'A'); dressed(second.group, 'B');
   }
   const draw = host.fog.renderFrame; let counted = null;
