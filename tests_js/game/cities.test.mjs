@@ -35,7 +35,7 @@ globalThis.window = { __ready: true };
 const soon = () => new Promise((r) => setTimeout(r, 20));
 
 test('other buildings are swapped in while the app runs, made once, and at most two cities are kept', async () => {
-  const { host, city, log } = app(), G = await world(host, city); assert.deepEqual(G.list.map((x) => x.id), ['laser', 'idea', 'streets', 'today']); assert.match(G.list[1].where, /2 of 532/);
+  const { host, city, log } = app(), G = await world(host, city); assert.deepEqual(G.list.map((x) => x.id), ['laser', 'fronts', 'idea', 'streets', 'today']); assert.match(G.list[2].where, /2 of 532/);
   await G.show('A'); await G.use('idea', 'B'); assert.deepEqual(log, ['show first']); // the side that is not in the picture waits
   await G.show('B'); await G.show('A'); await G.show('B'); assert.deepEqual(log.splice(0), ['show first', 'make idea', 'show idea', 'show first', 'show idea']);
   await G.use('laser', 'B'); assert.deepEqual(log, ['show first', 'drop idea']);
@@ -62,4 +62,18 @@ test('two cities side by side: only on the same ground and not on a phone, and d
 test('a city that cannot be loaded leaves its side as it was, and can be tried again', async () => {
   const { host, city } = app(), G = await world(host, city), make = city.make; await G.show('both', .5); city.make = async () => { throw new Error('404'); };
   await assert.rejects(G.use('idea', 'B')); assert.equal(G.id('B'), 'laser'); await soon(); city.make = make; await G.use('idea', 'B'); assert.equal(G.id('B'), 'idea');
+});
+
+test('building fronts: two bytes a building, and only for the buildings they were made for', async () => {
+  const { parseFronts, STYLES } = await import('../../site/v3/city/fronts.js'), { FRONTS, FRONTS_BYTES, FRONTS_FOR } = await import('../../site/v3/city/fronts_file.js'), { FILE, BYTES } = await import('../../site/v3/city/laser_files.js'), { parse } = await import('../../site/v3/city/laser.js');
+  const { gunzipSync } = await import('node:zlib'), { readFileSync } = await import('node:fs'), get = (f, n) => { const b = gunzipSync(readFileSync(new URL('../../site/v3/' + f, import.meta.url))); assert.equal(b.length, n); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  assert.equal(FRONTS_FOR, FILE); const { squares } = parse(get(FILE, BYTES)), fronts = parseFronts(get(FRONTS, FRONTS_BYTES), squares), seen = new Set();
+  fronts.forEach((f, i) => { assert.equal(f.length, squares[i].foot.length * 4); for (let k = 0; k < f.length; k += 4) { seen.add(f[k] % 32); assert.ok(f[k] >> 5 < 3 && f[k + 2] < 4); } });
+  assert.deepEqual([...seen].sort((a, b) => a - b), STYLES.map((_, i) => i)); assert.throws(() => parseFronts(new ArrayBuffer(8), squares));
+});
+
+test('building fronts: the wall shader still has the place they go to', async () => {
+  const { dressFronts } = await import('../../site/v3/city/fronts.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../../site/v3/game/render/city.js', import.meta.url), 'utf8');
+  const m = dressFronts({ vertexShader: 'void main(){\n}', fragmentShader: src.slice(src.indexOf('const BLD_FS'), src.indexOf('const GND_VS')) });
+  assert.ok(m.fragmentShader.includes('roofTone(') && !m.fragmentShader.includes('float floorH = 3.1') && m.vertexShader.includes('aFront'));
 });

@@ -284,7 +284,7 @@ const BLD_FS = `#include <common>
     vec3 col = own * light * (vRoof > .5 ? mix(.55, .85, uMap) : 1.);
     vec3 glow = vec3(0.);
     float face = 1.;
-    if (vRoof < .5) {
+    if (vRoof < .5) { /*WALL*/ // city/fronts.js puts its styles in the place of this part
       float floorH = 3.1, winW = 2.2 + 1.4 * fract(seed * 7.31);
       vec2 g = vec2(vUv.x / winW, vUv.y / floorH), id = floor(g), f = fract(g);
       vec2 aa = clamp(fwidth(g), .001, 1.);
@@ -315,6 +315,7 @@ const BLD_FS = `#include <common>
       glow += vec3(.16, .085, .03) * uNight * (1. - smoothstep(0., 7., vUv.y));
       col *= 1. - .35 * (1. - smoothstep(0., 2.5, vUv.y));                     // contact shade
       col *= 1. + .5 * step(vTop - .35, vUv.y);                                // parapet edge
+      /*WALL END*/
     }
     col += glow;
     #ifdef HOSTED

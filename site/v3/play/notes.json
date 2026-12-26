@@ -106,6 +106,19 @@
    "decision": "Replaced by the laser city with tapered shapes. Kept in the playground as a comparison.",
    "file": "docs/journal/city/boxes.md"
   },
+  "fronts": {
+   "name": "Building fronts",
+   "where": "Only in the playground",
+   "status": "open",
+   "how": "The laser city, with a front for every building. The city's own records (year built, use, wall material) pick one of 22 styles by rule, and the wall shader draws that style, fitted to the width and height of the wall. No pictures are loaded.",
+   "good": "Glass towers, brick apartments, Victorians, garages and shops can be told apart; the front faces the street; 125 KB for the whole city.",
+   "bad": "The styles are typical of the year and use, not copies of the real front. Bays are painted on, not built.",
+   "score": "125 KB, no extra triangles. Without a graphics card, drawing the buildings of one downtown view took 245 ms instead of 173. Not tried on a real phone.",
+   "looks": "None recorded.",
+   "decision": "Waiting for George's look.",
+   "date": "2026-12-26",
+   "file": "docs/journal/city/fronts.md"
+  },
   "laser": {
    "name": "Laser city",
    "where": "On the live site and beta since 2026-12-25, with \"More shapes\" and \"Joined freeways\"",
