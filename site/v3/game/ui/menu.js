@@ -139,7 +139,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const CAMERA = [['tilt', 'Camera angle', 'Low', 'High', 'Camera angle, from low behind the skater to high above'], ['lens', 'Field of view', 'Narrow', 'Wide', 'Field of view, from narrow to wide'], ['reach', 'Distance', 'Near', 'Far', 'How far behind the camera follows']];
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
-  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>${physicsRow()}` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
   let leaveSub = null;
   /* a screen of its own, from the pause or title screen; Back puts up the one it was opened from, as it was */
   const openSub = (name, from, html, focus) => {

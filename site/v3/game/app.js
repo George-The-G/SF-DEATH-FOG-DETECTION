@@ -222,8 +222,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
 
   /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
   const showLook = () => shared.session?.net.dress(street.me.look); // what the others see you wear
-  let rodeReal = false; // real speeds were on at some time in this game
-  const speeds = () => { if (!game) return; const real = !!setup.realSpeed && !game.parts.net.online && street.me.real; if (real) rodeReal = true; if (!!world.real !== real) { world.real = real; rides.changed(); } }; // one physics for everyone who skates here; online it is the original, which the server knows
+  let rodeReal = false; // real speeds were on at some time in this game, on a board: buses and cars drive as before
+  const speeds = () => { if (!game) return; const real = !!setup.realSpeed && !game.parts.net.online && street.me.real; if (real && (game.mode.body.kind || 'skater') === 'skater') rodeReal = true; if (!!world.real !== real) { world.real = real; rides.changed(); } }; // one physics for everyone who skates here; online it is the original, which the server knows
   const stand = () => { speeds(); const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
     const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0 } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
   /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
