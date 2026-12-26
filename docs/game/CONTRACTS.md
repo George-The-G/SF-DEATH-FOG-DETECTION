@@ -316,7 +316,7 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 ```
 
 - The relay stamps `seq` and `tick = now + 30` (500 ms, `RELAY_DELAY`). Everyone applies the event at that tick.
-- Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
+- Pose packet: 24 bytes, and 114 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
 - `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.

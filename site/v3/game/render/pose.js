@@ -74,7 +74,7 @@ const ARMTURN = 2 * (MASS.upper * BONE.upper * 0.5 + MASS.fore * (BONE.upper + B
 
 /** createPose(style): body(mem, p, dt, slide) for a skater's `body` field (see rig.js). */
 export function createPose(style = {}) {
-  const S = { ...STYLE, ...style }, x = new Float64Array(N), v = new Float64Array(N), goal = new Float64Array(N), res = new Float64Array(M), res1 = new Float64Array(M), Jm = new Float64Array(M * N), A = new Float64Array(N * N), b = new Float64Array(N), trial = new Float64Array(N);
+  const S = { ...STYLE, ...style }, x = new Float64Array(N), v = new Float64Array(N), goal = new Float64Array(N), res = new Float64Array(M), res1 = new Float64Array(M), Jm = new Float64Array(M * N), A = new Float64Array(N * N), A0 = new Float64Array(N * N), b = new Float64Array(N), b0 = new Float64Array(N), row = new Uint8Array(M), trial = new Float64Array(N);
   const j = new Float64Array(51), com = [0, 0, 0], want = { roll: 0, hip: S.ride, tilt: 0, deep: 0, legs: 0, bow: 0, flat: 0, lean: 0, busy: 0, look: 0, toe: 0, heel: 0, turn: 0, slid: 0, open: 0, pop: 0, ready: 0, shove: 0, sure: 0, knee: 0.5, sit: 0, squat: 0, road: [0, 0], hand: 0, grab: [0, 0], hold: [[0, 0, 0], [0, 0, 0]], rail: [0, 0], tail: 0, slim: 0, arm: [[0, 0, 0], [0, 0, 0]], walk: 0, sway: 0, tip: 0, pole: 0, tall: 0 }, NOFREE = { off: 0, down: 0, hold: 1, at: [0, 0], feet: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] }, facts = { real: [[0, 0, 0, 0], [0, 0, 0, 0]], yaw: [0, 0], far: [0, 0], go: [[0, 0, 0], [0, 0, 0]], arm: [[0, 0, 0], [0, 0, 0]] }, feet = [S.front * R, S.back * R], keep = new Float64Array(N), roadV = [0, 0], grabV = [0, 0], grip = [[S.glove[0], S.glove[1]], [S.glove[2], S.glove[3]]], spot = new Float64Array(9), socket = [0, 0, 0], raw = new Float64Array(12), eased = new Float64Array(12); let count = 0, stuck = 0, fresh = true, was = false, load = 0, loadV = 0, shoveV = 0, tilt0 = 0, stance = 0;
   let free = NOFREE; /* p.free: feet that have left the board, see rider.js */ let ghost = null, seen = 0; const ghostMem = { j: new Float32Array(51) }, hold = new Float64Array(N); // the same rider a moment from now, and the pose he holds there
   const set = (i, a, u, t) => { j[i * 3] = a; j[i * 3 + 1] = u; j[i * 3 + 2] = t; };
@@ -167,8 +167,11 @@ export function createPose(style = {}) {
     let n = judge(goal, res); for (let it = 0; it < steps; it++) {
       let cost = 0; for (let i = 0; i < n; i++) cost += res[i] * res[i];
       for (let k = 0; k < N; k++) { const keep = goal[k]; goal[k] += STEP[k]; judge(goal, res1); goal[k] = keep; for (let i = 0; i < n; i++) Jm[k * M + i] = (res1[i] - res[i]) / STEP[k]; }
+      // most of the list are limits he is nowhere near, which no number moves: only the rows that do something are multiplied, and only once however often it is damped
+      let rows = 0; for (let i = 0; i < n; i++) for (let k = 0; k < N; k++) if (Jm[k * M + i] !== 0) { row[rows++] = i; break; }
+      for (let a = 0; a < N; a++) { const p = a * M; for (let c = a; c < N; c++) { const q = c * M; let t = 0; for (let e = 0; e < rows; e++) { const i = row[e]; t += Jm[p + i] * Jm[q + i]; } A0[a * N + c] = A0[c * N + a] = t; } let t = 0; for (let e = 0; e < rows; e++) t += Jm[p + row[e]] * res[row[e]]; b0[a] = -t; }
       for (let damp = 0.02, tries = 0; tries < 4; tries++, damp *= 8) {
-        for (let a = 0; a < N; a++) { for (let c = a; c < N; c++) { let t = 0; for (let i = 0; i < n; i++) t += Jm[a * M + i] * Jm[c * M + i]; A[a * N + c] = A[c * N + a] = t; } let t = 0; for (let i = 0; i < n; i++) t += Jm[a * M + i] * res[i]; b[a] = -t; A[a * N + a] *= 1 + damp; A[a * N + a] += damp; }
+        A.set(A0); b.set(b0); for (let a = 0; a < N; a++) { A[a * N + a] *= 1 + damp; A[a * N + a] += damp; }
         for (let a = 0; a < N; a++) for (let c = a + 1; c < N; c++) { const f = A[c * N + a] / A[a * N + a]; if (f) { for (let i = a; i < N; i++) A[c * N + i] -= f * A[a * N + i]; b[c] -= f * b[a]; } }
         for (let a = N - 1; a >= 0; a--) { let t = b[a]; for (let i = a + 1; i < N; i++) t -= A[a * N + i] * b[i]; b[a] = t / A[a * N + a]; }
         for (let k = 0; k < N; k++) trial[k] = goal[k] + clamp(b[k], -0.35, 0.35);

@@ -96,9 +96,8 @@ George rides beta and the test pages, and what he says drives this list. He agre
 
 ## 3. Next, in order
 
-1. **Falls from slides,** to the high side and the low side.
-2. **Ready for everyone:** online play and two sticks with the new skater, smooth on George's phone.
-3. **One release to the normal page,** with patch notes, only on George's yes.
+1. **Ready for everyone:** online play with the new skater, smooth on George's phone. Parked: falls from slides, and two sticks with him.
+2. **One release to the normal page,** with patch notes, only on George's yes.
 
 After that: online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting, and room for more than 20 online.
 
