@@ -22,7 +22,7 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
 /** Connect and get ready to play. Rejects if the relay cannot be reached or runs another map, and the game then stays single player.
     F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data) with its wetness set.
     onToast(text) is for the HUD; onReset() means the relay began a new session, so start the mode again. */
-export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, onParty = () => {}, timeoutMs = 8000, crowd = 0 }) {
+export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, onParty = () => {}, onMatch = () => {}, timeoutMs = 8000, crowd = 0 }) {
   let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1;
   const canInflate = typeof DecompressionStream === 'function';
   const net = createClient({ open, now, later, blend: F.blend, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
@@ -33,6 +33,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'join') { if (net.names.size < CROWD) onToast(`${m.name} joined`); }
     else if (what === 'leave') { if (m.name && net.names.size < CROWD) onToast(`${m.name} left`); }
     else if (what === 'run') onResult(m);
+    else if (what === 'match' || what === 'match_now' || what === 'match_no' || what === 'match_none') onMatch(what, m);
     else if (what === 'party' || what === 'party_ask') onParty(what, m);
   } });
 
@@ -60,14 +61,14 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   }
 
   // @sec: runs, for the relay to replay
-  function watch(g, mode, route) {
+  function watch(g, mode, route, match) {
     const step = g.step, log = createInputLog(), inp = { steer: 0, thr: 0, btn: 0 }, r = run = { broken: stale, sent: false }, from = g.tick;
-    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '' });
+    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(match ? { match: match.id } : {}) });
     g.step = (input) => {
       const b = g.mode.body && g.mode.body.s; if (log.ticks === 0) r.stance = b ? b.stance : undefined; else if (b && !r.sent && b.stance !== r.stance) r.broken = true; // the relay replays a whole run in the stance it began in
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
-        r.sent = true; const o = g.mode.result; if (o.failed) return;
+        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return;
         net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.createPlayerBody ? 1 : 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
       }
     };
@@ -76,11 +77,11 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   const api = {
     net,
     get session() { return sessionOf; }, get parts() { return parts; }, get stale() { return stale; }, get tick() { return playing ? game.tick : city.tick; },
-    /// A new game in the running session. Replaces the one before.
-    start({ mode, route }) {
+    /// A new game in the running session. Replaces the one before. match = { id, k, n }: an event with friends, by the relay's number, and our place in it.
+    start({ mode, route, match = null }) {
       if (playing) { city.leave(game); playing = false; } net.unlisten(); net.forgetClaims(); net.kind = mode.meta.kind || 'skater';
       if (!stale && net.target() - city.tick <= FAR) city.run(net.target());
-      const g = createGame({ parts, mode, route }); city.enter(g); game = g; playing = true; watch(g, mode, route); return g;
+      const g = createGame({ parts, mode, route, match: match && { k: match.k, n: match.n } }); city.enter(g); game = g; playing = true; watch(g, mode, route, match); return g;
     },
     /// Call once a frame before stepping. active = the game is being stepped. Returns how fast to run time (about 1) to stay with the others.
     pump(active) {

@@ -11,8 +11,8 @@ const CLOSE = 60, AT_ONCE = 20;               // whoever came by a link is taken
 const STANDS = 55e3;                          // ms an invitation can be accepted, a little less than the relay allows
 export const farWords = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
 
-/// link: the code of the link this page was opened with, when the browser would not keep it.
-export function createCrew({ win = window, menu, hud, world, go, link = null, storage = () => win.sessionStorage, now = Date.now }) {
+/// last(): what the last event with the crew came to. event(): one a friend has offered and that is about to begin (open/match.js), or null. link: the code of the link this page was opened with, when the browser would not keep it.
+export function createCrew({ win = window, menu, hud, world, go, last = () => '', event = () => null, link = null, storage = () => win.sessionStorage, now = Date.now }) {
   /* fresh: a friend's link brought the player here, and they have not been taken to them yet */
   let { code, fresh } = link ? { code: link, fresh: true } : readCrew(storage), clock = 0, until = 0, near = null, nearFor = 0, me = { x: 0, z: 0 }, told = false, dialled = false, city = null, open = null;
   const asked = new Map(), known = new Set(), late = new Set(), asks = new Map(); // known: friends already announced; late: those still to be offered; asks: who wants us in their crew, id -> { name, at, shown }
@@ -40,9 +40,10 @@ export function createCrew({ win = window, menu, hud, world, go, link = null, st
     open = { back, note }; const list = [...who().keys()], full = list.length >= PARTY_MAX - 1, off = code && !net();
     const cards = list.map((id) => { const d = distance(id); return { id, name: nameOf(id), blurb: d === null ? 'Not on the street yet' : `${farWords(d)} away`, note: d === null ? '' : 'Go to' }; }), wants = [...standing()].map(([id, a]) => ({ id, name: a.name, blurb: 'Wants to ride with you', note: 'Join' }));
     const words = off ? 'You are not online. Go online to ride with your crew.' : list.length ? 'Pick a friend to go to them.' : code ? 'Nobody else is here yet. A friend who opens your link lands next to you.' : 'Send a friend a link. They land next to you, on the same street.';
-    menu.showPanel({ head: 'Your crew', tag: note || words, sections: [...(wants.length ? [{ kind: 'ask', cards: wants }] : []), ...(list.length ? [{ kind: 'mate', cards }] : [])],
+    const ev = event();
+    menu.showPanel({ head: 'Your crew', tag: note || [last(), words].filter(Boolean).join(' '), sections: [...(ev ? [{ kind: 'event', cards: [{ id: 'event', name: ev.name, blurb: ev.words, note: ev.note }] }] : []), ...(wants.length ? [{ kind: 'ask', cards: wants }] : []), ...(list.length ? [{ kind: 'mate', cards }] : [])],
       buttons: [...(off ? [{ id: 'online', label: 'Go online', primary: true }] : []), ...(full ? [] : [{ id: 'link', label: 'Invite a friend', primary: !off }]), ...(code ? [{ id: 'leave', label: 'Leave the crew' }] : []), { id: 'back', label: 'Back' }],
-      onBack: () => { open = null; back(); }, onPick: (kind, id) => { if (kind === 'ask') accept(+id); else if (net()?.where(+id)) { open = null; menu.hide(); goTo(+id); } },
+      onBack: () => { open = null; back(); }, onPick: (kind, id) => { if (kind === 'event') { ev.act(); open = null; back(); } else if (kind === 'ask') accept(+id); else if (net()?.where(+id)) { open = null; menu.hide(); goTo(+id); } },
       onButton(id) {
         if (id === 'back') { open = null; back(); } else if (id === 'online') go.online(); else if (id === 'leave') { keep(null); fresh = false; known.clear(); late.clear(); net()?.joinParty(null); show(back, 'You left the crew.'); }
         else share().then((said) => { if (!said || !open) return; show(back, said); if (!net()) go.online(); });
@@ -54,7 +55,7 @@ export function createCrew({ win = window, menu, hud, world, go, link = null, st
   return {
     get size() { return who().size; }, get code() { return code; }, show, goTo, share,
     /// What the button under Pause says.
-    get label() { const a = standing().values().next().value; return a ? `Join ${a.name}` : who().size ? `Your crew: ${who().size + 1}` : 'Ride with friends'; },
+    get label() { const ev = event(); if (ev && ev.note === 'Join') return `Join: ${ev.name}`; const a = standing().values().next().value; return a ? `Join ${a.name}` : who().size ? `Your crew: ${who().size + 1}` : 'Ride with friends'; },
     /// Is this drawn player (its drawing id) in the crew?
     has: (drawn) => who().has(drawn - PEER_ID),
     /// The connection is there: say which crew we belong to.

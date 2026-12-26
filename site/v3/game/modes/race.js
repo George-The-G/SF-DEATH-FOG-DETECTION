@@ -21,7 +21,7 @@ const WAIT = 22, SLOWEST = 4.5;                 // the last two never get much f
 export const ordinal = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 export function create(ctx) {
-  const pack = createPack(ctx, { count: RIVALS }), { route } = ctx; let place = RIVALS + 1, passes = 0;
+  const rivals = ctx.match ? 0 : RIVALS, pack = createPack(ctx, { count: rivals }), { route } = ctx; let place = rivals + 1, passes = 0; // against friends there is nobody else, and who won is not this device's to say (together.js)
   const emit = (type, a, b) => { if (type === EV.TRICK) H.p.body.addBoost(b / 2500); ctx.emit(type, a, b); };
   const H = createHill({ ...ctx, emit }, pack, {
     pack(tick, ghost, go) {
@@ -34,8 +34,9 @@ export function create(ctx) {
       for (const r of pack.riders) if (!r.end && route.length - r.s < 14) r.end = H.t; // same line as the player's
     },
     after() { const now = 1 + pack.riders.filter((r) => r.end || r.s > placed()).length; if (now < place) passes += place - now; place = now; },
-    fill(st) { if (H.t < 0) return; st.goal = `${ordinal(place)} of ${RIVALS + 1}${H.draft.ready ? ' · slingshot ready' : H.draft.amount > 0.3 ? ' · in the tow' : ''}`; },
+    fill(st) { if (H.t < 0 || !rivals) return; st.goal = `${ordinal(place)} of ${RIVALS + 1}${H.draft.ready ? ' · slingshot ready' : H.draft.amount > 0.3 ? ' · in the tow' : ''}`; },
     finish() {
+      if (!rivals) return { title: 'You are down', timeMs: ms(H.endT), score: H.p.score.total, bestCombo: H.p.stats.best, rows: [['Drifts', H.p.stats.drifts], ['Style points', H.p.score.total]] };
       const c = H.p.score, style = c.total, prize = PRIZE[place - 1], ends = pack.riders.filter((r) => r.end).map((r) => r.end), best = pack.riders.reduce((a, r) => (r.end && (!a || r.end < a.end) ? r : a), null);
       const chase = pack.riders.filter((r) => !r.end).reduce((a, r) => (!a || r.s > a.s ? r : a), null);
       const gap = place > 1 && best ? [`Behind ${best.name}`, `${((H.endT - Math.min(...ends)) / TICK_HZ).toFixed(1)} s`] : [`${place > 1 ? 'Behind' : 'Ahead of'} ${chase.name}`, `${Math.round(Math.abs(placed() - chase.s))} m`]; // behind someone still riding: only after a shortcut
@@ -47,6 +48,6 @@ export function create(ctx) {
   /* where the clock puts the player among the others: the time for street left out, at the speed of a rival who is not in a hurry */
   function placed() { return H.made + H.cut - H.late / TICK_HZ * STROLL; }
   const m = H.m, start = m.start;
-  m.start = () => { pack.grid(PACE.map((_, k) => [2.5 + 2 * (RIVALS - 1 - k), k % 2 ? 1.3 : -1.3])); start(); };
+  m.start = () => { if (rivals) pack.grid(PACE.map((_, k) => [2.5 + 2 * (RIVALS - 1 - k), k % 2 ? 1.3 : -1.3])); start(); };
   return m;
 }

@@ -19,6 +19,7 @@ import { createClient, PEER_ID } from '../../site/v3/game/net/client.js';
 import * as P from '../../site/v3/game/net/protocol.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 import { cityHash } from '../../site/v3/game/net/sync.js';
+import { seatOf } from '../../site/v3/game/modes/together.js';
 import { rng } from '../../site/v3/game/core/rng.js';
 import { blend, dress } from '../../site/v3/game/skater/player.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
@@ -330,8 +331,58 @@ test('asking someone into the crew takes their yes, and only from nearby', async
   c.game.mode.body.place(a.game.mode.body.s.x + 300, a.game.mode.body.s.z, 0, 0); await L.run(1); heard.length = 0; a.online.net.askParty(id(c)); await L.run(0.5); assert.equal(heard.length, 0, 'too far off');
 });
 test('a crew holds six, and nonsense opens none', async () => {
-  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => JSON.parse(got.at(-1)), p }; };
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => got.map((m) => JSON.parse(m)).filter((m) => m.t === 'party').at(-1), p }; };
   const all = Array.from({ length: 7 }, sit); for (const s of all) s.say({ t: 'party', code: CODE }); assert.equal(all[5].last().who.length, 5); assert.deepEqual([all[6].last().why, all[6].last().code], ['full', null]);
   all[6].say({ t: 'party', code: OTHER }); all[6].say({ t: 'party', code: CODE }); assert.equal(all[6].last().code, OTHER, 'and stays where they were');
   for (const code of ['', 'short', 5, {}, 'ABCDEFGH0123', '<script>abcd', undefined]) all[6].say({ t: 'party', code }); assert.equal(all[6].p.party, OTHER); all[6].say({ t: 'party', yes: '__proto__' }); all[6].say({ t: 'party_ask', id: null }); assert.equal(all[6].p.party, OTHER);
+});
+
+/// Two or more friends in one crew. news: what each heard about events, the latest first.
+async function crewOf(L, names, more) {
+  const ds = []; for (const n of names) { const news = [], d = await L.join(n, { more: { onMatch: (k, m) => (k === 'match_now' ? (d.now = m) : news.unshift(m)) }, ...more }); d.news = news; d.online.net.joinParty('abcdefgh0123'); ds.push(d); }
+  await L.run(1); for (const d of ds) d.say = (o) => d.online.net.say(o); return ds;
+}
+/// Everyone goes at the tick the relay named, as open/match.js does.
+async function setOff(L, ds) {
+  const m = ds[0].news[0]; assert.equal(m.state, 'on'); const go = new Map(); for (const d of ds) { const k = m.who.findIndex((q) => q[0] === d.online.net.player), f = d.frame, id = seatOf(m.mode, k); d.frame = () => { if (!go.has(d) && d.online.net.target() >= m.at) { go.set(d, d.online.net.target()); d.mode = d.online.net && city.F.modes.find((x) => x.meta.id === id); d.game.dispose(); d.game = d.online.start({ mode: d.mode, route, match: { id: m.n, k, n: m.who.length } }); } f(); }; }
+  const at = L.devices.map((d) => d); at.length = 0; for (const [i, d] of ds.entries()) L.devices[L.devices.indexOf(d)] = ds[i]; await L.run(2); assert.equal(go.size, ds.length); return { m, go };
+}
+const finish = (d, m) => { const r = d.game.mode.result; d.say({ t: 'match_done', n: m.n, score: r.score, timeMs: r.timeMs }); };
+test('a race with a friend: offered, joined, begun on the same tick side by side, and both times checked', async () => {
+  const L = lab({ checker, jitter: 25 }), [a, b, c] = await crewOf(L, ['Ann', 'Bo', 'Cy']); await L.run(3); a.say({ t: 'match', mode: 'race', route: route.id }); await L.run(1);
+  const w = b.news[0]; assert.equal(w.state, 'wait'); assert.equal(w.by, a.online.net.player); assert.deepEqual(w.who.map((q) => q[1]), ['Ann']); b.say({ t: 'match_in', n: w.n }); await L.run(0.5); assert.equal(c.news[0].who.length, 2); assert.equal(c.news[0].state, 'wait');
+  a.say({ t: 'match_go', n: w.n }); await L.run(0.3); a.drive = rider(); b.drive = rider(); const { m, go } = await setOff(L, [a, b]); assert.ok(Math.abs(go.get(a) - go.get(b)) <= 3); assert.equal(a.game.mode.actors.length, 0, 'no computer rivals');
+  const s = a.game.mode.body.s, o = b.game.mode.body.s, off = Math.hypot(s.x - o.x, s.z - o.z); assert.ok(off > 0.9 && off < 1.4, `${off} m apart`);
+  c.say({ t: 'match', mode: 'run', route: route.id }); await L.run(0.5); assert.equal(c.news[0].t, 'match_no', 'one event at a time');
+  for (let i = 0; i < 240 && !(a.game.mode.done && b.game.mode.done); i++) { await L.run(1); for (const d of [a, b]) if (d.game.mode.done && !d.told) { d.told = true; finish(d, m); } } await L.run(3);
+  const e = a.news[0]; assert.equal(e.state, 'over'); assert.deepEqual(e.who.map((q) => q[2]), ['done', 'done']); assert.deepEqual(e.who.map((q) => q[5]), [1, 1], JSON.stringify([a.results, b.results])); assert.equal(e.who[0][4], a.game.mode.result.timeMs);
+  const j = checker.jobs.at(-1); assert.equal(j.match.n, 2); assert.equal(checkRun(town, { ...j, match: undefined }).ok, false, 'alone it is another race');
+});
+test('every event in the city can be offered, and one nobody joins goes ahead alone', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); const ids = ['ride', ...city.F.modes.map((m) => m.meta).filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id)]; assert.ok(ids.length >= 8);
+  for (const mode of ids) { a.say({ t: 'match', mode, route: route.id }); await L.run(1.5); const w = b.news[0]; assert.equal(w.mode, mode); assert.equal(w.state, 'wait'); a.say({ t: 'match_go', n: w.n }); await L.run(1.5); assert.equal(a.news[0].why, 'alone'); }
+  a.news.length = 0; for (const bad of [{ mode: 'roam' }, { mode: 'film_crew' }, { mode: 'run', route: 'x' }, { mode: {} }, { mode: '__proto__' }]) { a.say({ t: 'match', route: route.id, ...bad }); await L.run(1.5); } assert.equal(a.news.length, 0);
+  a.say({ t: 'match', mode: 'run', route: route.id }); await L.run(1); b.say({ t: 'match', mode: 'run', route: route.id }); await L.run(0.3); assert.equal(b.news[0].state, 'on', 'the same offer twice is a yes, and with everyone in there is nothing to wait for');
+  b.say({ t: 'match_done', n: b.news[0].n, score: -1, timeMs: 5 }); b.say({ t: 'match_done', n: 1, score: 1, timeMs: 5 }); await L.run(2); assert.equal(b.news[0].who[1][2], 'ride');
+});
+test('a friend who drops out does not hold up the rest, one whose line drops for a moment is still in', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); a.say({ t: 'match', mode: 'car', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); const { m } = await setOff(L, [a, b]);
+  L.cut(); await L.run(4); assert.equal(a.news[0].state, 'on'); assert.equal(b.online.net.up, true); assert.deepEqual(a.news[0].who.map((q) => q[2]), ['ride', 'ride']);
+  a.say({ t: 'match_done', n: m.n, score: 70, timeMs: 90000 }); await L.run(1); assert.equal(b.news[0].who[0][2], 'done'); b.online.leave(); L.devices.splice(L.devices.indexOf(b), 1); await L.run(14); assert.equal(a.news[0].state, 'over'); assert.equal(a.news[0].who[1][2], 'out');
+});
+test('a film: one drives, a friend rides, the relay counts the picture, and then they swap', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(2); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); b.drive = rider(); a.drive = rider(); const { m } = await setOff(L, [a, b]);
+  assert.equal(a.game.mode.body.kind, 'car'); assert.equal(b.mode.meta.id, 'run'); a.drive = (g) => { const s = g.mode.body.s, o = b.game.mode.body.s; const d = Math.hypot(o.x - s.x, o.z - s.z), e = Math.atan2(Math.sin(Math.atan2(o.z - s.z, o.x - s.x) - s.h), Math.cos(Math.atan2(o.z - s.z, o.x - s.x) - s.h)); return { steer: Math.max(-127, Math.min(127, Math.round(e * 160))), thr: d > 9 ? 90 : -60, btn: 0 }; };
+  await L.run(20); assert.ok(a.now.team > 3000, `${a.now?.team}`); assert.equal(a.now.team, b.now.team); b.say({ t: 'match_out', n: m.n }); await L.run(1); assert.equal(a.news[0].state, 'over'); assert.ok(a.news[0].team >= a.now.team);
+  b.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); a.say({ t: 'match_in', n: a.news[0].n }); await L.run(0.5); assert.equal(a.news[0].state, 'on'); assert.equal(a.news[0].who[0][1], 'Bo', 'Bo drives now');
+});
+test('a group run with friends: they take places in the crew, riding close pays everyone, and the runs are still confirmed', async () => {
+  const L = lab({ checker }), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(3); a.say({ t: 'match', mode: 'group', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); a.drive = rider(); b.drive = rider(); const { m } = await setOff(L, [a, b]); assert.equal(a.game.mode.actors.length, 4);
+  for (let i = 0; i < 240 && !(a.game.mode.done && b.game.mode.done); i++) { await L.run(1); for (const d of [a, b]) if (d.game.mode.done && !d.told) { d.told = true; finish(d, m); } } await L.run(3);
+  const e = a.news[0]; assert.equal(e.state, 'over'); assert.ok(e.team > 500, `${e.team}`); assert.deepEqual(e.who.map((q) => q[5]), [1, 1], JSON.stringify([a.results, b.results]));
+});
+test('leaving the crew, a slow friend and taking turns at the wheel', async () => {
+  const L = lab(), [a, b, c] = await crewOf(L, ['Ann', 'Bo', 'Cy']); a.say({ t: 'match', mode: 'car', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.5); b.online.net.joinParty(null); await L.run(0.5); assert.equal(b.news[0].t, 'match_none'); assert.equal(a.news[0].who.length, 1); b.online.net.joinParty('abcdefgh0123'); await L.run(1); assert.equal(b.news[0].state, 'wait');
+  b.say({ t: 'match_in', n: b.news[0].n }); c.say({ t: 'match_in', n: b.news[0].n }); await L.run(3); const n = a.news[0].n; a.say({ t: 'match_done', n, score: 1, timeMs: 1000 }); await L.run(1); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].t, 'match_no'); await L.run(122); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].mode, 'film'); assert.equal(a.news[0].state, 'wait');
+  const wheel = []; for (let i = 0; i < 4; i++) { for (const d of [b, c]) d.say({ t: 'match_in', n: a.news[0].n }); await L.run(3); assert.equal(a.news[0].state, 'on'); wheel.push(a.news[0].who[0][1]); for (const d of [b, c, a]) d.say({ t: 'match_out', n: a.news[0].n }); await L.run(3); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); } assert.deepEqual(wheel, ['Ann', 'Bo', 'Cy', 'Ann']);
 });

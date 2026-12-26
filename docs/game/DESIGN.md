@@ -267,7 +267,16 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
 
-**Riding with friends (G), on beta.** Friends form a crew of up to six that lasts while they are online. One sends a link, and whoever opens it lands beside them on the street; or you ride up to any human and ask, and they say yes or not. Crew names are underlined and show from anywhere, with the distance. "Go to", in the crew list under Pause, puts you a little uphill of a friend, rolling down to them. No accounts, no friends list. Next: every event can be started and ridden together **(G)**.
+**Riding with friends (G), on beta.** Friends form a crew of up to six that lasts while they are online. One sends a link, and whoever opens it lands beside them on the street; or you ride up to any human and ask, and they say yes or not. Crew names are underlined and show from anywhere, with the distance. "Go to", in the crew list under Pause, puts you a little uphill of a friend, rolling down to them. No accounts, no friends list. 
+
+**Every event works with friends (G), on beta.** With a friend online, any event you come to asks "With your crew" or "Alone". Friends get one line, "Race, Potrero Hill, Ann starts in 20 s", and "Join" brings them to the start from anywhere. It begins when all are in, when the one who offered taps "Start now", or after 20 s, on the same moment for everyone, side by side. When all are done, everyone sees the same result, with "Go again". Friends pass through each other for now. The bus up is taken together the same way. What an event needs beyond that is a line in `modes/together.js`; one that is not named there works by itself, everyone for their own score, best score wins:
+
+| Event | With friends |
+|---|---|
+| Hill run, bumper car, bus line, crazy bus | the same as alone, side by side; best score wins |
+| Race | friends only, no computer rivals; the fastest time wins |
+| Group run | friends take places in the crew, the leader stays; riding close and sliding at the same time earn points for everyone, on top of all scores added up |
+| Film car | one drives, the others ride down as the stars; one score together; "Swap and film again" gives the next one the wheel |
 
 **(us)** One open session that anyone on the page can join, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 

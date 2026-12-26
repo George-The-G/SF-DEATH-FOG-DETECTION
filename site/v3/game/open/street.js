@@ -1,7 +1,7 @@
 /* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
+   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
 import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
@@ -84,6 +84,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const nextBus = () => (goal && way && way.line >= 0 && here.some((a) => a.kind === 'ride') ? busTo(way.line) : null);
   function press() {
     if (ask.hidden) return; audio?.unlock(); audio?.play?.('ui'); const m = go.mode();
+    if (go.match?.label) { go.match.press(); return; }
     if (m && m.ride) { m.skip(); go.changed(); offer(''); return; }
     const up = nextBus(); if (up) { begin(up); return; }
     const q = here; if (!q.length) { if (friendly(m)) { go.crew.ask(); offer(''); return; } if (m && m.film && (m.film.state === FILM.ON ? m.film.stop() : m.film.ask())) { go.changed(); offer(''); } return; } if (q.length === 1) begin(q[0]); else choose(q);
@@ -105,8 +106,14 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     offer(''); go.hold();
     menu.showPanel({ head: titleOf(q), sections, buttons: [{ id: 'back', label: 'Keep skating' }], onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   }
-  function begin(a) {
-    if (!a) return; save();
+  /* with friends online every event asks first: together, or alone. One question for all of them, so that new ones need nothing */
+  function together(a) {
+    offer(''); go.hold(); const on = () => { menu.hide(); go.resume(); };
+    menu.showPanel({ head: a.kind === 'ride' ? titleOf([a]) : a.name, tag: `${shortName(a.route.name)}. Your friends come to you, wherever they are.`, sections: [], buttons: [{ id: 'crew', label: 'With your crew', primary: true }, { id: 'alone', label: 'Alone' }, { id: 'back', label: 'Keep skating' }],
+      onBack: on, onButton: (id) => { on(); if (id === 'crew') go.match.offer(a.modeId || 'ride', a.route.id); else if (id === 'alone') begin(a, true); } });
+  }
+  function begin(a, alone = false) {
+    if (!a) return; save(); if (!alone && go.match?.ready) { together(a); return; }
     if (a.kind === 'ride') { const m = go.mode(); if (m && m.board(a.line)) go.changed(); return; }
     go.play(a);
   }
@@ -173,7 +180,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if ((sinceSave += dt) > SAVE_EVERY) save();
       if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
       else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
-      filming(mode); guide(s, mode, dt); pollPad();
+      filming(mode); if (go.match?.label) offer(go.match.label); guide(s, mode, dt); pollPad();
     },
     destroy() { win.removeEventListener('keydown', onKey); ask.remove(); chip.remove(); view.dispose(); },
   };
