@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
-import { pickCity } from './city/cities.js'; // the ways to build the city
+import { pickCity, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
+import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
+import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
 import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
 
@@ -86,9 +88,17 @@ const glslRamp = (() => {
 const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
 const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
-let covered = GOBACK;
+const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
+/* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. Online play is in the old city, so the page may have to open again there first */
+const FRIENDS = featOn('friends', true), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
+if (LINK) {
+  keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); const kept = readCrew(() => sessionStorage).code === LINK.code; // where nothing can be kept the code stays in the address
+  if (BUILT.laser) location.replace(withOthers(kept ? LINK.search : location.search, true) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
+}
+const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
+let covered = GOBACK || INVITED;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
-if (GOBACK) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
+if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
 function setStatus(msg, err) {
   $('status').textContent = msg;
   overlay.classList.toggle('err', !!err);
@@ -184,6 +194,7 @@ function cityHost() {
     newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back
     parking: BUILT.id !== 'today' && featOn('parking', true), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?beta=1&feat=-parking shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-parking')`
     crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
+    friends: FRIENDS && (LINK ? LINK.code : true), // beta: riding online with friends (game/open/crew.js); ?beta=1&feat=-friends leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-friends')`
     tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
@@ -232,9 +243,9 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
-  const at = GOBACK && TRAIL.back, how = TRAIL.exit;
-  if (at) $('status').textContent = 'Back to your street…';
-  try { const c = await cityView(); if (at && c && covered) { await c.back(at, backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
+  if (at || INVITED) $('status').textContent = INVITED ? 'Joining your friend…' : 'Back to your street…';
+  try { const c = await cityView(); if (!at && INVITED && c) at = c.first; if (at && c && (covered || INVITED)) { await c.back(at, INVITED ? 'Joining your friend' : backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
   TRAIL.settled(); uncover();
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
@@ -275,7 +286,6 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 /* ------------------------------------------------------------------ meshes */
 let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
-const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
 let LAND = null; // Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
 const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
 

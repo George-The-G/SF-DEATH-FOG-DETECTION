@@ -22,7 +22,7 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
 /** Connect and get ready to play. Rejects if the relay cannot be reached or runs another map, and the game then stays single player.
     F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data) with its wetness set.
     onToast(text) is for the HUD; onReset() means the relay began a new session, so start the mode again. */
-export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, timeoutMs = 8000, crowd = 0 }) {
+export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, onParty = () => {}, timeoutMs = 8000, crowd = 0 }) {
   let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1;
   const canInflate = typeof DecompressionStream === 'function';
   const net = createClient({ open, now, later, blend: F.blend, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
@@ -33,6 +33,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'join') { if (net.names.size < CROWD) onToast(`${m.name} joined`); }
     else if (what === 'leave') { if (m.name && net.names.size < CROWD) onToast(`${m.name} left`); }
     else if (what === 'run') onResult(m);
+    else if (what === 'party' || what === 'party_ask') onParty(what, m);
   } });
 
   function build() {

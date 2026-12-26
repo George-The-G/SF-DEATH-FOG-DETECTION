@@ -16,6 +16,7 @@ export const PEER_ID = 3e6;                           // drawing id of player 0
 /// open(handlers) starts a connection and returns { send(data), close() }. handlers: open(), message(string | Uint8Array), close().
 export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {}, blend = null }) {
   const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
+  const party = { code: null, who: new Map() }; // the crew of friends we are in, and where each of them was last known: id -> { x, z, h } or null
   let link = null, said = hello.name, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
   let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
   const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
@@ -47,12 +48,16 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     else if (m.t === 'welcome') {
       const fresh = !session || session.seed !== m.session.seed || session.epochMs !== m.session.epochMs;
       token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); for (const [id, name] of m.players) names.set(id, name);
-      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
+      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code || !fresh) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); // renamed while this connection was on its way
       onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
     else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
     else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
     else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
+    else if (m.t === 'party') {
+      const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
+      onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
+    } else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
   }
@@ -95,7 +100,13 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   }
 
   const api = {
-    online: true,
+    online: true, party,
+    /// Into the crew with this code, or out of the one we are in with null. Said again after every reconnection.
+    joinParty(code) { if (code !== party.code) party.who.clear(); party.code = code; say({ t: 'party', code }); },
+    /// Ask a player nearby into our crew; say yes to one who asked us.
+    askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
+    /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.
+    where(id) { const L = peers.get(id)?.list; return (L && L[L.length - 1]) || party.who.get(id) || null; },
     get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
     set kind(k) { kind = k; },
     /// What others call us, from now on and on every later connection. '' = the relay picks.

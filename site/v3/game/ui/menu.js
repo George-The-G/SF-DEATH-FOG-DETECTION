@@ -286,6 +286,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     showPassing: passing, endPassing,
     /// Something happened that the player may want to act on: a clip is ready.
     showNotice: notice,
+    /// Is such a line, or a result, still up?
+    get passing() { return !done.hidden; },
     /// Someone came or went, or the connection did.
     refreshOnline,
     /// What is being played, for the best scores, when it was not picked on the title screen.

@@ -48,7 +48,7 @@ function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit
     },
     async join(name, { mode = free, drive = () => IDLE, more = {}, newSkater = false } = {}) {
       const own = await loadCity({ town: true, newSkater }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
-      const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
+      const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onParty: (...m) => d.partied?.(...m), onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
       let o = null, err = null; p.then((x) => { o = x; }, (e) => { err = e; }); for (let i = 0; i < 700 && !o && !err; i++) { await L.run(1 / 60); await new Promise((ok) => setTimeout(ok, 1)); } if (err) throw err; d.online = o;
       d.begin = (m) => { d.mode = m; if (d.game) d.game.dispose(); d.game = o.start({ mode: m, route }); };
       d.frame = () => { const rate = o.pump(d.active); if (!d.active) return; d.acc += rate; while (d.acc >= 1) { d.acc--; d.game.step(d.drive(d.game)); for (const e of d.game.takeEvents()) d.log.push(e); d.max++; } };
@@ -297,4 +297,41 @@ test('a run on the new skater is replayed with him and confirmed, in either stan
     a.results.length = 0; a.begin(run); a.game.mode.body.s.stance = stance; a.drive = newRider(); for (let i = 0; i < 300 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down');
     assert.equal(a.results[0].checked, true, a.results[0].why); const j = checker.jobs.at(-1); assert.equal(j.skater, 1); assert.equal(j.stance, stance); assert.equal(checkRun(town, { ...j, skater: 0 }).ok, false); assert.equal(checkRun(town, { ...j, stance: -stance }).ok, false);
   }
+});
+
+// @sec: friends
+const CODE = 'abcdefgh0123', OTHER = 'zyxwvuts9876', mates = (d) => [...d.online.net.party.who.keys()].sort((a, b) => a - b).map((id) => d.online.net.names.get(id));
+test('friends with the same link are one crew, whoever comes and goes', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(1); a.online.net.joinParty(CODE); await L.run(0.5); assert.equal(a.online.net.party.code, CODE); assert.deepEqual(mates(a), []);
+  b.online.net.joinParty(CODE); await L.run(0.5); assert.deepEqual([mates(a), mates(b), mates(c)], [['Bo'], ['Ann'], []]); const at = a.online.net.where(b.online.net.player); assert.ok(Math.hypot(at.x - b.game.mode.body.s.x, at.z - b.game.mode.body.s.z) < 3);
+  L.cut(); await L.run(3); c.online.net.joinParty(CODE); await L.run(0.5); assert.deepEqual(mates(a), ['Bo', 'Cy']); L.cut(); await L.run(3); assert.deepEqual([mates(a), mates(c)], [['Bo', 'Cy'], ['Ann', 'Bo']], 'a lost line brings Cy back into it');
+  b.online.net.joinParty(null); await L.run(0.5); assert.deepEqual([mates(a), mates(b)], [['Cy'], []]); assert.equal(b.online.net.party.code, null);
+  a.online.leave(); L.devices.splice(L.devices.indexOf(a), 1); await L.run(1); assert.deepEqual(mates(c), []);
+});
+test('leaving, changing crews and a quick reconnection tell nobody that a friend left who did not', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'), left = []; for (const d of [a, b, c]) d.partied = (what, m) => { for (const id of m.left || []) left.push([d.name, d.online.net.names.get(id)]); };
+  await L.run(1); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); c.online.net.joinParty(OTHER); await L.run(0.5); c.online.net.askParty(b.online.net.player); await L.run(0.5); b.online.net.acceptParty(c.online.net.player); await L.run(0.5); assert.deepEqual(left, [['Ann', 'Bo']]); assert.deepEqual(mates(b), ['Cy']);
+  left.length = 0; b.online.net.joinParty(null); assert.deepEqual(mates(b), []); await L.run(0.5); assert.deepEqual(left, [['Cy', 'Bo']]);
+  /* Ann's phone calls again before the relay has noticed that the old line is dead */
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = (token) => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }, p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, token })); return { p, got, token: JSON.parse(got[0]).token, say: (o) => room.message(conn, p, JSON.stringify(o)) }; };
+  const x = sit(), y = sit(); x.say({ t: 'party', code: CODE }); y.say({ t: 'party', code: CODE }); const n = y.got.length, z = sit(x.token); assert.equal(z.p.id, x.p.id); assert.equal(z.p.party, CODE); assert.ok(!y.got.slice(n).some((m) => /"party"/.test(m)));
+});
+test('a paused friend is still where they were last seen', async () => {
+  const L = lab(), a = await L.join('Ann'); await L.run(1); a.active = false; await L.run(5); const b = await L.join('Bo'); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); await L.run(0.5);
+  const at = b.online.net.where(a.online.net.player), s = a.game.mode.body.s; assert.ok(at && Math.hypot(at.x - s.x, at.z - s.z) < 0.1);
+});
+test('asking someone into the crew takes their yes, and only from nearby', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(1); const heard = []; const id = (d) => d.online.net.player;
+  for (const d of [a, b, c]) d.partied = (what, m) => heard.push([d.name, what, m.name ?? m.why]);
+  a.online.net.askParty(id(b)); await L.run(0.5); assert.equal(heard.length, 0, 'without a crew there is nothing to ask into'); a.online.net.joinParty(CODE); a.online.net.askParty(id(b)); a.online.net.askParty(id(b)); await L.run(0.5);
+  assert.deepEqual(heard.filter((h) => h[1] === 'party_ask'), [['Bo', 'party_ask', 'Ann']], 'asked once'); assert.deepEqual(mates(a), []);
+  c.online.net.acceptParty(id(a)); await L.run(0.5); assert.deepEqual(mates(a), [], 'nobody asked Cy'); assert.ok(heard.some((h) => h[0] === 'Cy' && h[2] === 'gone'));
+  b.online.net.acceptParty(id(a)); await L.run(0.5); assert.deepEqual([mates(a), mates(b)], [['Bo'], ['Ann']]); assert.equal(b.online.net.party.code, CODE);
+  c.game.mode.body.place(a.game.mode.body.s.x + 300, a.game.mode.body.s.z, 0, 0); await L.run(1); heard.length = 0; a.online.net.askParty(id(c)); await L.run(0.5); assert.equal(heard.length, 0, 'too far off');
+});
+test('a crew holds six, and nonsense opens none', async () => {
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => JSON.parse(got.at(-1)), p }; };
+  const all = Array.from({ length: 7 }, sit); for (const s of all) s.say({ t: 'party', code: CODE }); assert.equal(all[5].last().who.length, 5); assert.deepEqual([all[6].last().why, all[6].last().code], ['full', null]);
+  all[6].say({ t: 'party', code: OTHER }); all[6].say({ t: 'party', code: CODE }); assert.equal(all[6].last().code, OTHER, 'and stays where they were');
+  for (const code of ['', 'short', 5, {}, 'ABCDEFGH0123', '<script>abcd', undefined]) all[6].say({ t: 'party', code }); assert.equal(all[6].p.party, OTHER); all[6].say({ t: 'party', yes: '__proto__' }); all[6].say({ t: 'party_ask', id: null }); assert.equal(all[6].p.party, OTHER);
 });

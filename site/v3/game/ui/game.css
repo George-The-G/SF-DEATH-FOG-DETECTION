@@ -8,6 +8,10 @@
 .df-names { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; font: 600 var(--ui-t2)/1.2 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
 .df-name-tag { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: min(60vw, 220px); overflow: hidden; text-overflow: ellipsis; padding: 6px 8px; margin: -6px -8px; unicode-bidi: isolate; will-change: transform; }
 .df-name-tag.far { font-size: var(--ui-t1); }
+.df-name-tag b { font: inherit; }
+.df-name-tag.mate { z-index: 1; text-align: center; }
+.df-name-tag.mate b { text-decoration: underline 2px #5ef2ff; text-underline-offset: 4px; } /* a friend in your crew: the colour of the place you are guided to */
+.df-name-tag small { display: block; margin-top: 5px; font-size: var(--ui-t1); font-weight: 500; }
 .df-nick { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; }
 .df-nick input { flex: 1; min-width: 0; height: 48px; padding: 0 2px; font: 500 var(--ui-t3) var(--ui-font); color: var(--ui-ink); background: none; border: 0; border-bottom: 1.5px solid var(--ui-line); border-radius: 0; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 .df-nick input:focus { outline: 0; border-bottom-color: var(--ui-ink); }

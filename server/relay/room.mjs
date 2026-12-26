@@ -8,7 +8,7 @@ import { TICK_HZ, SLOW_EVERY, NET } from '../../site/v3/game/core/const.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
-import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
+import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, isParty, PARTY_MAX, PARTY_REACH, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
 import { makeParts } from './city.mjs';
 
 const OTHER = 'Online play was just updated. Reload the page in a few minutes to join again.', ODD = 3; // ODD: this many different cities in a row, 10 s apart, are no accident but a page with other rules
@@ -17,6 +17,7 @@ export const LIMIT = Object.freeze({
   away: 3 * TICK_HZ, silent: 15000,            // ticks without a pose before a player is out of the street; ms without a word before the connection is dropped
   events: 15, burst: 40, asks: 1, askBurst: 5, // events a second and snapshots a second one player may cause
   names: 0.5, nameBurst: 5,                    // changes of name a second
+  parties: 1, partyBurst: 10, invite: 60000, again: 20000, // crew messages a second; ms an invitation stands, and before the same person can be asked again
   runs: 0.2, runBurst: 2,                      // finished runs a second one player may hand in: the shortest hill takes over a minute
   reach: 120, crewReach: 400,                  // metres from their last pose at which a player, or their crew, can claim a junction
   clogged: 256 * 1024, dead: 4 << 20,          // bytes waiting on a connection before poses are left out, and before it is dropped
@@ -81,7 +82,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, checking: false, run: null, odd: 0 };
+    const p = { id, name, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayParty: bucket(L.parties, L.partyBurst), party: old ? old.party : null, asked: new Map(), checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name]) }); players.set(id, p); all({ t: 'join', id, name }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -94,6 +95,19 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
     },
     name(p, m) { p.wants = cleanName(m.name, `Skater ${p.id}`); renamed(p); },
+    /// Into a crew by its code (from a link), by someone's invitation (yes: their id), or out of it (code: null). A crew exists as long as someone is in it, and anyone with the code opens it again.
+    party(p, m) {
+      if (!p.mayParty()) return; let code = null;
+      if (m.yes !== undefined) { const a = p.asked.get(m.yes), o = players.get(m.yes); p.asked.delete(m.yes); if (!a || !o || o.party !== a.code || now() - a.at > L.invite) return tellParty(p, 'gone'); code = a.code; } else if (m.code !== null) { if (!isParty(m.code)) return; code = m.code; }
+      const old = p.party; if (code === old) return tellParty(p); if (code && inParty(code).length >= PARTY_MAX) return tellParty(p, 'full');
+      p.party = code; if (old) inParty(old).forEach((o) => tellParty(o)); if (code) inParty(code).forEach((o) => tellParty(o)); else tellParty(p);
+    },
+    /// Ask someone nearby into your crew. They only hear who asks; the code stays here until they say yes.
+    party_ask(p, m) {
+      const o = players.get(m.id); if (!p.party || !o || o === p || o.party === p.party || !p.mayParty() || !p.pose || !o.pose || (p.pose.x - o.pose.x) ** 2 + (p.pose.z - o.pose.z) ** 2 > PARTY_REACH * PARTY_REACH) return;
+      const t = now(), was = o.asked.get(p.id); if (was && t - was.at < L.again) return; for (const [id, a] of o.asked) if (t - a.at > L.invite) o.asked.delete(id);
+      o.asked.set(p.id, { code: p.party, at: t }); tell(o, { t: 'party_ask', id: p.id });
+    },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
       advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }
@@ -105,6 +119,9 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       let s = null; for (const o of S.snaps) if (o.tick <= m.tick) s = o; if (s) p.run = { from: m.tick, start: { tick: s.tick, due: [], traffic: s.traffic, npc: s.npc }, mode: String(m.mode), route: String(m.route) };
     },
   };
+  const inParty = (code) => [...players.values()].filter((o) => o.party === code), cm = (v) => Math.round(v * 100) / 100;
+  /// Who is in p's crew, and where each was last seen: a friend may have paused, and then sends nothing.
+  function tellParty(p, why) { tell(p, { t: 'party', code: p.party, why, who: p.party ? inParty(p.party).filter((o) => o !== p).map((o) => (o.pose ? [o.id, cm(o.pose.x), cm(o.pose.z), cm(o.pose.h)] : [o.id])) : [] }); }
   /// Pass on the latest name asked for. One that is too soon waits for the next round that allows it.
   function renamed(p) {
     if (p.wants === p.name) p.wants = null; if (p.wants === null || !p.mayName()) return;
@@ -133,7 +150,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     return p;
   }
   function drop(p, say = true) {
-    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (!players.size) S.emptyAt = now();
+    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (say && p.party) inParty(p.party).forEach((o) => tellParty(o)); if (!players.size) S.emptyAt = now();
   }
 
   // @sec: the regular round, 20 times a second

@@ -64,6 +64,8 @@ export async function createCityView(host, { show = true } = {}) {
     /// Once a frame from above, before the app draws.
     update(ts, focus = controls.target) { if (life) life.update(ts, focus); else { early.x = focus.x; early.z = focus.z; one.update(early, 0, weather.update(focus.x, focus.z)); } },
     dropIn() { if (life) life.dropIn(); }, leave() { if (life) life.leave(); }, join: (o) => life && life.join(o),
+    /// Where someone lands who has no street of their own yet: the top of the first run.
+    get first() { return life ? life.levels[0]?.route.start || null : null; },
     /// Straight back to a street after the page was loaded again, with no way down: see city/trail.js. Resolves to true when the player stands there.
     back: (at, words) => (life ? life.back(at, words) : Promise.resolve(false)), get where() { return life ? life.where : null; },
   };
@@ -122,7 +124,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, crowds: !!host.crowds, tidy: !!host.tidyMenus }, others,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
