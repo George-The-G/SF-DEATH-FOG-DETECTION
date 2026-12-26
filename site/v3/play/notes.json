@@ -157,6 +157,19 @@
    "looks": "None recorded.",
    "decision": "Replaced on the live site by the laser city on 2026-12-25 (George, \"let's push beta to live\"). Stays for online play, whose server has no laser city yet, and as the fallback when the laser files do not load.",
    "file": "docs/journal/city/today.md"
+  },
+  "widths": {
+   "name": "Real street widths",
+   "where": "Only in the playground, on Potrero Hill and around it",
+   "date": "2026-12-26",
+   "status": "open",
+   "how": "Every 4 m a line is drawn across a street to the city's own curb lines on both sides. The middle value of a block is its width, and the street is moved to the middle between its curbs. The rest of the city still has the widths guessed from the type of street.",
+   "good": "Streets are as wide as the city's plans say: 15.2 m on Vermont, De Haro or Missouri Street and 12.8 m on 18th or 20th, where all of them were 11.0 m. Poles and trees stand behind the real curb.",
+   "bad": "Cars park behind the curb, as before, not in the street. One width for each block, so curb bulges at corners are missing. The curb file is from 2016 and lacks Mission Bay's new streets, which keep the guessed width. A median in the middle of a street mapped as one line is paved over.",
+   "score": "Potrero Hill, 957 streets: 719 measured, 63 taken from the next block, 175 as before. 54 % of the measured ones were more than 2 m off. 20 % more street to skate on. The middle of every street is free.",
+   "looks": "None recorded.",
+   "decision": "George, 2026-12-26: widths next, Potrero Hill first, in the playground.",
+   "file": "docs/journal/city/widths.md"
   }
  },
  "animation": {

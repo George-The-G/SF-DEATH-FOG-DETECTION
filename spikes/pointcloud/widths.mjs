@@ -1,0 +1,56 @@
+/* Spike: the laser city with the streets' real widths (curbs.py), as a variant for the playground, from the files in git alone: no laser data needed.
+     DEATHFOG_DATA=<folder with raw/ and grids/> node spikes/pointcloud/widths.mjs <name> [x0,z0,x1,z1]      without a box: the whole city
+   1. saves what the city has today: its street and ground files, the walls beside the streets, and the height of its streets and sidewalks every 2 m
+   2. widths.py builds the streets again with the new widths on those heights; outside the box every street stays as it is, to the byte
+   3. finds the parts of buildings that stand across a street, says how free the streets are before and after, and writes the variant (variant.mjs)
+   4. moves the poles that would stand on a street, and sets the trees down again (trees_stand.mjs) */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { loadLaserGround, parse, wallsOf } from '../../site/v3/city/laser.js';
+import * as own from '../../site/v3/city/laser_files.js';
+import { FILE as POLES } from '../../site/v3/city/poles_file.js';
+import { createWorld, loadWorld } from '../../site/v3/game/world/index.js';
+import { createWalls, groundWalls } from '../../site/v3/game/world/walls.js';
+import { press } from './variant.mjs';
+
+const [name, box] = process.argv.slice(2), dd = process.env.DEATHFOG_DATA, site = new URL('../../site/v3/', import.meta.url), cut = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+if (!name || !dd) { console.error('usage: DEATHFOG_DATA=<folder> node spikes/pointcloud/widths.mjs <name> [x0,z0,x1,z1]'); process.exit(2); }
+const open = (p) => gunzipSync(readFileSync(new URL(p, site))), raw = async (p) => cut(readFileSync(new URL(p, site))), work = join(dd, 'widths', name), was = join(work, 'was'), now = join(work, 'now'); mkdirSync(was, { recursive: true }); mkdirSync(now, { recursive: true });
+const land = await loadLaserGround(raw), names = [...land.keys()], file = open(own.FILE), city = parse(cut(file)), worldOf = async (files, passages) => { const d = await loadWorld({ base: files === land ? 'was|' : 'now|' /* it keeps the streets of a base */, read: async (u) => { const p = u.split('|')[1]; return files.get(p) || raw(p); } }); d.walls = wallsOf(city.squares); d.graph = Object.assign(Object.create(Object.getPrototypeOf(d.graph)), d.graph, { passages }); return createWorld(d); };
+const old = await worldOf(land, city.passages);
+
+{ // what widths.py needs of today's city
+  for (const n of names) writeFileSync(join(was, n.split('/').pop()), Buffer.from(land.get(n)));
+  const W = wallsOf(city.squares), through = new Set(city.passages), F = []; for (let i = 0; i < W.nb; i++) if (!through.has(i)) F.push(W.x[i], W.z[i], W.co[i], W.si[i], W.hw[i], W.hd[i]); writeFileSync(join(was, 'walls.raw'), Buffer.from(new Float32Array(F).buffer));
+  const g = old.graph, b = box ? box.split(',').map(Number) : [Math.min(...g.nodeX), Math.min(...g.nodeZ), Math.max(...g.nodeX), Math.max(...g.nodeZ)], C = 2, x0 = b[0] - 250, z0 = b[1] - 250, nx = Math.ceil((b[2] + 250 - x0) / C), nz = Math.ceil((b[3] + 250 - z0) / C), H = new Float32Array(5 + nx * nz), sf = {};
+  H.set([x0, z0, C, nx, nz]); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { old.surface(x0 + i * C, z0 + j * C, 0, 0, sf); H[5 + j * nx + i] = sf.y; } writeFileSync(join(was, 'heights.raw'), Buffer.from(H.buffer));
+}
+execFileSync('python3', [fileURLToPath(new URL('widths.py', import.meta.url)), work, ...(box ? [box] : [])], { stdio: 'inherit' });
+
+/* the new files in one, as to_game.mjs does it */
+const made = new Map(names.map((n) => [n, cut(readFileSync(join(now, n.split('/').pop())))])), head = {}; let o = 0; for (const n of names) { head[n] = [o, made.get(n).byteLength]; o += made.get(n).byteLength; }
+const h = Buffer.from(JSON.stringify(head)), size = Buffer.alloc(8); size.writeUInt32LE(0x3142474c, 0); size.writeUInt32LE(h.length, 4); const ground = Buffer.concat([size, h, ...names.map((n) => Buffer.from(made.get(n)))]);
+
+const TUNNEL = 2, points = (g, f) => { for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & TUNNEL) continue; for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) { const dx = g.px[p + 1] - g.px[p], dz = g.pz[p + 1] - g.pz[p], l = Math.hypot(dx, dz), m = Math.max(1, Math.round(l / 2)); for (let k = 0; k < m; k++) f(g.px[p] + dx * k / m, g.pz[p] + dz * k / m, -dz / (l || 1), dx / (l || 1), Math.max(0, g.edgeHalfW[e] - 1), e, g.py[p] + (g.py[p + 1] - g.py[p]) * k / m); } } };
+const free = (world) => { const hit = createWalls(groundWalls(wallsOf(city.squares), (x, z) => world.terrain.at(x, z) || 0), world.graph.passages), q = {}, bad = new Set(); let mid = 0, side = 0, n = 0; points(world.graph, (x, z, nx, nz, w, e, y) => { n++; hit.collide(x, z, .35, q, y); if (q.hits) { mid++; bad.add(e); } for (const s of [-1, 1]) { hit.collide(x + s * nx * w, z + s * nz * w, .35, q, y); if (q.hits) { side++; } } }); return { points: n, middleBlocked: mid, streets: bad.size, sideBlockedPct: +(50 * side / n).toFixed(2) }; };
+/* parts of buildings on the middle of a street let people through, as in to_game.mjs */
+const bare = await worldOf(made, new Uint32Array(0)), W = wallsOf(city.squares), CELL = 32, grid = new Map(), on = new Set();
+for (let i = 0; i < W.nb; i++) { const r = Math.hypot(W.hw[i], W.hd[i]) + 2; for (let a = Math.floor((W.x[i] - r) / CELL); a <= Math.floor((W.x[i] + r) / CELL); a++) for (let b = Math.floor((W.z[i] - r) / CELL); b <= Math.floor((W.z[i] + r) / CELL); b++) { const k = a * 100003 + b; let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(i); } }
+points(bare.graph, (x, z) => { for (const i of grid.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) || []) { const dx = x - W.x[i], dz = z - W.z[i]; if (Math.max(0, Math.abs(dx * W.co[i] - dz * W.si[i]) - W.hw[i]) ** 2 + Math.max(0, Math.abs(dx * W.si[i] + dz * W.co[i]) - W.hd[i]) ** 2 < 1.69) on.add(i); } });
+const passages = [...on].sort((a, b) => a - b), fresh = await worldOf(made, passages); console.log('parts to pass through', city.passages.length, '->', passages.length); console.log('before', JSON.stringify(free(old))); console.log('after ', JSON.stringify(free(fresh)));
+const n = file.readUInt32LE(4), list = Buffer.alloc(12 + n * 16 + passages.length * 4); file.copy(list, 0, 0, 12 + n * 16); list.writeUInt32LE(passages.length, 8); passages.forEach((v, i) => list.writeUInt32LE(v, 12 + n * 16 + i * 4));
+/* Poles that would now stand on a street step aside, as in poles/pack.mjs; the wires between them follow. */
+const poles = new Int32Array(cut(Buffer.from(open(POLES)))), nP = poles[1], xs = poles.subarray(5, 5 + nP), zs = poles.subarray(5 + nP, 5 + 2 * nP), sf = {}, hit = {}, road = (x, z) => { fresh.surface(x, z, 0, 0, sf); return sf.onRoad; }, X = [], Z = []; let moved = 0, stuck = 0;
+for (let i = 0, x = 0, z = 0; i < nP; i++) {
+  x += xs[i]; z += zs[i]; let u = x, v = z; old.surface(x / 10, z / 10, 0, 0, sf);
+  if (!sf.onRoad && road(x / 10, z / 10)) { let ok = false; for (let d = 3; d <= 45 && !ok; d += 3) for (let k = 0; k < 16 && !ok; k++) { u = Math.round(x + d * Math.cos(k * Math.PI / 8)); v = Math.round(z + d * Math.sin(k * Math.PI / 8)); ok = !road(u / 10, v / 10) && !fresh.collide(u / 10, v / 10, .15, hit).hits; } if (ok) moved++; else { stuck++; u = x; v = z; } }
+  X.push(u); Z.push(v);
+}
+X.forEach((v, i) => { xs[i] = v - (i ? X[i - 1] : 0); }); Z.forEach((v, i) => { zs[i] = v - (i ? Z[i - 1] : 0); });
+const pb = Buffer.from(poles.buffer), pf = `lasercity/try/poles.${createHash('sha1').update(pb).digest('hex').slice(0, 10)}.bin`; mkdirSync(new URL('lasercity/try/', site), { recursive: true }); writeFileSync(new URL(pf, site), gzipSync(pb, { level: 9 })); console.log('poles that stepped aside', moved, '| found no place', stuck);
+press({ city: Buffer.concat([list, file.subarray(12 + n * 16 + city.passages.length * 4)]), trees: open(own.TREES), roads: open(own.ROADS), wires: open(own.WIRES), ground }, name, { ...JSON.parse(readFileSync(new URL('lasercity/about.json', site))), POLES: pf, POLES_BYTES: pb.length });
+execFileSync(process.execPath, [fileURLToPath(new URL('trees_stand.mjs', import.meta.url)), name], { stdio: 'inherit' });

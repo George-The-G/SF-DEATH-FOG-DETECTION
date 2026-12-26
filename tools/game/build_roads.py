@@ -27,6 +27,7 @@ sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
 from microclimate.live.ribbons import read_rib  # noqa: E402
 from microclimate.live.roadnet import X0, Y0, make_dem_sampler  # noqa: E402
 from microclimate.paths import data_dir  # noqa: E402
+from curbs import real_widths  # noqa: E402
 from roadgraph import F_NOCAR, build_topology  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, miters, part_levels, shape_roads  # noqa: E402
 
@@ -420,7 +421,10 @@ def main():
     """Build everything and print what changed."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=ROOT / "site" / "v3" / "game" / "data")
-    out = ap.parse_args().out
+    ap.add_argument("--curbs", action="store_true", help="real widths from raw/sf_curbs.json.gz (tools/game/curbs.py) instead of the street's class")
+    ap.add_argument("--box", type=lambda s: [float(v) for v in s.split(",")], help="with --curbs: only streets inside x0,z0,x1,z1 (scene metres)")
+    a = ap.parse_args()
+    out = a.out
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     dd, sd = data_dir(), ROOT / "site" / "v3" / "data"
@@ -438,6 +442,8 @@ def main():
 
     polys, height = load_buildings(sd / "buildings.bin")
     edges, pos, sig, st1 = build_topology(dd / "raw" / "osm_city.json", land)
+    if a.curbs:
+        st1 = {**st1, "curbs": real_widths(edges, pos, dd / "raw" / "sf_curbs.json.gz", polys, a.box)}
     cut = fit_widths(edges, polys)
     part_levels(edges, dem)
     nodes, arms, st2, _ = shape_roads(edges, pos, dem)

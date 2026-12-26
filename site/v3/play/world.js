@@ -8,7 +8,7 @@ import { createPair } from './pair.js';
 
 const RAD = Math.PI / 180, PLACES = [ // name, scene x and z, distance, from which side (degrees from south, counted to the east), how steep
   ['Downtown', 12726, -11596, 1300, 200, .42], ['Alamo Square', 9859, -9636, 260, 250, .42], ['City Hall', 11037, -9987, 420, 60, .42], ['Coit Tower', 12209, -12558, 260, 160, .42],
-  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
+  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Potrero Hill', 12640, -7900, 520, 200, .7], ['Potrero, a crossing', 12700, -7830, 170, 200, .75], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
 ];
 const pct = (v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : '–'), num = (v) => Math.round(v).toLocaleString('en-US');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };

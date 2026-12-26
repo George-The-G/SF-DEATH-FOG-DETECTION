@@ -24,7 +24,7 @@ On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second,
 
 How the streets show the weather: [street weather](city/2026-12-26-street-weather.md).
 
-Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md).
+Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md), [widths (Real street widths)](city/widths.md).
 
 ## Buildings and landmarks
 | Method | State (numbers: RESEARCH.md #) |
@@ -51,6 +51,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Real poles in rows, connected by rules on the full laser survey; Muni wires from their hangers | for beta since 2026-12-25 ([poles and wires](city/poles.md)): no made-up wires, 10,036 utility poles |
 | All 295,000 trees at every height, detail by size on the screen, woods keep their density when thinned out; nine kinds, street trees from the city's list, undergrowth | beta, 2026-12-26 ([trees](city/2026-12-25-trees.md)) |
 | Join touching ribbons into one road surface | not tried |
+| Real widths from the city's curb lines | in the playground since 2026-12-26, Potrero Hill only: 54 % of its measured streets were over 2 m off ([real street widths](city/widths.md)) |
 | Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |
 
