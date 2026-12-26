@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { createSlider } from '../../site/v3/game/skater/slide.js';
 import { SETUPS } from '../../site/v3/game/skater/setups.js';
+import { createRider, MOVE } from '../../site/v3/game/skater/rider.js';
+import { BTN } from '../../site/v3/game/core/const.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
 
 /** path: [[ms, x, y], ...] on a 390 x 844 screen, straight lines between. Returns what the board did, 13 m/s to begin with. */
@@ -75,8 +77,8 @@ test('lifting the thumb: only the second half of a U sends him round. Out at the
   }
 });
 test('no board skips back against a held lean, whatever the trucks, and a held check stays short of square', () => {
-  for (const board of [null, SETUPS.kick, SETUPS.race]) for (const [trucks, rebound] of [[0, 1], [0.4, 0.5], [0.4, 0], [1, 1]]) for (const v of [7, 12, 17]) for (const steer of [70, 100, 118, 127]) {
-    const b = createSlider(createCourse({ bumps: [], halfW: 900, grade: 0.08 })); b.opt.board = board; b.opt.trucks = trucks; b.opt.rebound = rebound; b.place(0, 0, 0, v); let back = 0, most = 0;
+  for (const board of [null, SETUPS.kick, SETUPS.race]) for (const [trucks, rebound] of [[0, 1], [0.4, 0.5], [0.4, 0], [1, 1]]) for (const v of [7, 12, 17]) for (const steer of [70, 100, 118, 127]) for (const press of [0, 1]) {
+    const b = createSlider(createCourse({ bumps: [], halfW: 900, grade: 0.08 })); b.opt.board = board; b.opt.trucks = trucks; b.opt.rebound = rebound; b.opt.press = b.opt.weigh = b.opt.body = press; b.place(0, 0, 0, v); let back = 0, most = 0;
     for (let t = 0; t < 110; t++) { b.step({ steer: Math.round(Math.min(1, t / 12) * steer), thr: 0, btn: 0 }); if (b.s.speed > 4) back = Math.min(back, b.s.r); most = Math.max(most, Math.abs(b.s.slide)); }
     assert.ok(back > -0.5, `${board?.name} ${trucks} ${v} ${steer} ${back}`); assert.ok(most < 1.25, `${most}`);
   }
@@ -134,12 +136,12 @@ test('steady: a stroke up or down leaves the lean alone, a slanted one steers, a
 
 /* George, 2026-12-26: turns tighter than the board can roll */
 test('rolling, no board turns in a tighter circle than its trucks allow, and the deck leans over as far as the turn needs', () => {
-  const radius = (board, trucks, v, steer) => {
-    const b = createSlider({ halfW: 1e4, y: () => 0, slope: () => 0 }), p = {}; b.opt.weigh = 1; b.opt.board = board; b.opt.trucks = trucks; b.place(0, 0, 0, v); let least = 1e9, tilt = 0;
+  const radius = (board, trucks, v, steer, press = 0) => {
+    const b = createSlider({ halfW: 1e4, y: () => 0, slope: () => 0 }), p = {}; b.opt.weigh = 1; b.opt.press = press; b.opt.board = board; b.opt.trucks = trucks; b.place(0, 0, 0, v); let least = 1e9, tilt = 0;
     for (let t = 0; t < 90; t++) { const { h, x, z } = b.s; b.step({ steer, thr: 0, btn: 0 }, null); const k = v / b.s.speed; b.s.vx *= k; b.s.vz *= k; b.show(p); const d = Math.abs(Math.atan2(Math.sin(b.s.h - h), Math.cos(b.s.h - h))); if (t > 30) { least = Math.min(least, Math.hypot(b.s.x - x, b.s.z - z) / d); tilt = p.tilt; } } return { least, tilt };
   };
-  for (const [board, base, turn] of [[null, 0.7, 2], [SETUPS.kick, SETUPS.kick.base, 1.93], [SETUPS.race, SETUPS.race.base, 1.79]]) for (const trucks of [0, 0.4, 1]) for (const v of [1, 2, 3, 4]) for (const steer of [108, -108]) {
-    const { least, tilt } = radius(board, trucks, v, steer), needs = Math.asin(base / (least * turn)), say = `trucks ${trucks}, ${v} m/s: ${least.toFixed(2)} m, tilt ${tilt.toFixed(2)}, needs ${needs.toFixed(2)}`;
+  for (const [board, base, turn] of [[null, 0.7, 2], [SETUPS.kick, SETUPS.kick.base, 1.93], [SETUPS.race, SETUPS.race.base, 1.79]]) for (const trucks of [0, 0.4, 1]) for (const v of [1, 2, 3, 4]) for (const steer of [108, -108]) for (const press of [0, 1]) {
+    const { least, tilt } = radius(board, trucks, v, steer, press), needs = Math.asin(base / (least * turn)), say = `trucks ${trucks}, ${v} m/s: ${least.toFixed(2)} m, tilt ${tilt.toFixed(2)}, needs ${needs.toFixed(2)}`;
     assert.ok(needs < (23 * Math.PI) / 180, say); assert.ok(tilt * steer > 0 && Math.abs(Math.abs(tilt) - needs) < 0.07, say);
   }
   assert.ok(radius(null, 1, 3, 108).least > radius(null, 0, 3, 108).least * 1.5, 'tight trucks turn wider');
@@ -156,4 +158,37 @@ test('a person’s strength: single slides and steering come out as before, no t
   { const a = go(0, 14, over, 160), b = go(1, 14, over, 160); assert.ok(late(a) > 0 && late(b) > late(a) + 3 && late(b) < late(a) + 30, `${late(a)} ${late(b)}`); for (let t = 50; t < 70; t++) assert.ok(Math.abs(a.rows[t].a - b.rows[t].a) < 0.06, 'he starts at once: the board comes home as soon as without a limit'); assert.equal(b.past, 0); }
   for (const v of [10, 12, 14]) { const slow = [0.5, 0.75, 1, 1.5, 2].map((k) => late(go(k, v, over, 160))); slow.forEach((t, i) => assert.ok(t > 0 && (!i || t <= slow[i - 1] + 2), `stronger is never slower: ${v} m/s, ${slow}`)); assert.ok(slow[0] > slow[4] + 1, `${v} m/s: ${slow}`); for (const k of [0.5, 2]) assert.ok(go(k, v, over, 160).past < 8, 'strong or weak, it does not throw him'); }
   { const a = go(1, 14, over, 64).b, c = createSlider(road); c.opt.weigh = c.opt.body = 1; c.load(a.save()); for (let t = 64; t < 120; t++) for (const q of [a, c]) { const [steer, thr, btn] = over(t); q.step({ steer: Math.round(steer), thr, btn }, null); } assert.equal(a.hash(), c.hash()); }
+});
+
+/* George, 2026-12-25: tight and loose trucks change how he balances in a turn; tight ones slide a little easier, and still turn. Good riders squat on loose boards */
+test('his weight on the trucks: the stock board rides as before, tight wants more lean or a squat, loose answers more, and a squat in a turn opens it and then tightens it', () => {
+  const ride = (trucks, press, ticks, f, v = 11.2) => { const b = createSlider(createCourse({ bumps: [], halfW: 1e5, grade: 0.02 })); Object.assign(b.opt, { trucks, press, weigh: 1, body: 1 }); b.place(0, 0, 0, v); const rows = []; for (let t = 0; t < ticks; t++) { const [steer, thr] = f(t); b.step({ steer: Math.round(steer * 127), thr: Math.round(thr * 127), btn: 0 }, null); rows.push({ r: b.s.r, k: Math.abs(b.s.lat) / b.s.speed ** 2, push: b.s.push, risk: b.s.risk, h: b.s.h, on: b.s.on }); } rows.b = b; return rows; };
+  const held = (lean, low) => (t) => [lean * Math.min(1, t / 15), low], curve = (trucks, lean, low, press = 1) => { const q = ride(trucks, press, 110, held(lean, low)); assert.ok(!q.some((x) => x.on), `${trucks} ${lean} ${low} grips`); return q.at(-1).k; };
+  for (const lean of [0.4, -0.6, 0.8]) for (const low of [0, 0.8]) { const a = curve(0.3, lean, low, 0), b = curve(0.3, lean, low); assert.ok(Math.abs(a / b - 1) < 0.02, `stock, ${lean} ${low}: ${a} ${b}`); }
+  for (const lean of [0.4, -0.6, 0.8]) {
+    const [loose, stock, tight, looseLow, stockLow, tightLow] = [[0, 0], [0.3, 0], [1, 0], [0, 0.8], [0.3, 0.8], [1, 0.8]].map(([T, low]) => curve(T, lean, low));
+    assert.ok(loose > stock * 1.08 && tight < stock * 0.9, `${lean}: ${loose} ${stock} ${tight}`); assert.ok(looseLow - tightLow < (loose - tight) * 0.7, 'low, the boards are nearer to each other'); assert.ok(Math.abs(stockLow / stock - 1) < 0.05, 'a squat alone steers nothing');
+  }
+  const letsGo = (trucks, low) => { const q = ride(trucks, 1, 500, (t) => [Math.max(0, t - 30) / 400, low]); return (q.findIndex((x) => x.on) - 30) / 400; };
+  assert.ok(letsGo(1, 0) < letsGo(0.3, 0) - 0.015 && letsGo(0.3, 0) < letsGo(0, 0) - 0.015, `${letsGo(1, 0)} ${letsGo(0.3, 0)} ${letsGo(0, 0)}`); assert.ok(letsGo(1, 0) > 0.8, 'only a little');
+  const dive = (trucks, press) => ride(trucks, press, 200, (t) => [0.55, t >= 90 && t < 140 ? 0.7 : 0], 8);
+  for (const trucks of [0, 0.3, 1]) { const q = dive(trucks, 1), r = q.map((x) => x.r), before = r[88]; assert.ok(Math.min(...r.slice(90, 112)) < before * 0.9, `${trucks}: opens`); assert.ok(Math.max(...r.slice(108, 140)) > before * 1.1, `${trucks}: tightens`); assert.ok(!q.some((x) => x.on), 'and does not let go'); assert.ok(r.every((x, i) => i < 30 || x > 0), 'never turns the other way'); }
+  assert.ok(Math.abs(dive(0.3, 1).at(-1).h - dive(0.3, 0).at(-1).h) < 0.05, 'where the turn ends up is the same');
+  for (const side of [1, -1]) { const q = ride(1, 1, 110, held(side * 0.7, 0)).at(-1), s = ride(0.3, 1, 110, held(side * 0.7, 0)).at(-1); assert.ok((q.push * side) - Math.atan(q.k * 11 * 11 / 9.81) > (s.push * side) - Math.atan(s.k * 11 * 11 / 9.81) + 0.03, 'on tight trucks he hangs further off the board than the turn holds up'); }
+  { const f = (t) => [Math.sin(t / 25) * 0.9, Math.sin(t / 40) * 0.7], q = ride(0.9, 1, 120, f), c = createSlider(createCourse({ bumps: [], halfW: 1e5, grade: 0.02 })); Object.assign(c.opt, q.b.opt); c.load(q.b.save()); for (let t = 120; t < 240; t++) { const [a, b] = f(t); for (const s of [q.b, c]) s.step({ steer: Math.round(a * 127), thr: Math.round(b * 127), btn: 0 }, null); } assert.equal(q.b.hash(), c.hash()); }
+});
+
+test('his weight on the trucks: twenty minutes of wild slides throw him on no trucks, weak or strong', () => {
+  for (const trucks of [0, 0.3, 1]) for (const body of [0.5, 1]) {
+    let seed = 5, falls = 0, slides = 0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let n = 0; n < 40; n++) {
+      const b = createRider(createCourse({ bumps: [], halfW: 1e6, grade: 0.08 }), {}); Object.assign(b.opt, { trucks, body }); b.place(0, 0, 0, 6 + rnd() * 10); let left = 0, steer = 0, thr = 0, btn = 0, to = [0, 0], was = false;
+      for (let t = 0; t < 1800; t++) {
+        if (left-- <= 0) { left = 10 + rnd() * 50; const k = rnd(); to = [(rnd() * 2 - 1) * 127, (rnd() * 2 - 1) * 110]; btn = k < 0.35 ? BTN.SLIDE : 0; }
+        steer = Math.round(steer + (to[0] - steer) * 0.25); thr = Math.round(thr + (to[1] - thr) * 0.2); b.step({ steer, thr, btn }, () => {});
+        if (b.s.on && !was) slides++; was = b.s.on; if (b.m.move === MOVE.FALL) { falls++; b.place(b.s.x, b.s.z, b.s.h, 10); }
+      }
+    }
+    assert.ok(slides > 150, `${slides} slides`); assert.equal(falls, 0, `trucks ${trucks}, strength ${body}: ${falls} falls in ${slides} slides`);
+  }
 });
