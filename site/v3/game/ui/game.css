@@ -157,6 +157,8 @@ body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(var(--df-deck, 30
 .df-ask:active { opacity: .7; }
 .df-ask kbd { display: inline-block; margin-right: 10px; padding: 1px 9px; border: var(--ui-rule); border-radius: var(--ui-round); font: inherit; }
 .df-ask.film { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); transform: none; font-size: var(--ui-t4); font-weight: 500; border-bottom-width: 1.5px; } /* filming a skater nearby: a quieter offer, at the side so it never covers a skater */
+body:has(.df-touch.thumb:not([hidden]) .df-thumb.feet, .df-thumb.feet:not([hidden])) .df-ask.film { left: calc(max(var(--ui-edge), env(safe-area-inset-left, 0px)) + 76px); } /* the new skater can push on the left too: clear of that swipe, beside it or, upright, above it and him */
+@media (orientation: portrait) { body:has(.df-touch.thumb:not([hidden]) .df-thumb.feet, .df-thumb.feet:not([hidden])) .df-ask.film { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); bottom: 59vh; } }
 body:has(.df-touch:not(.thumb):not([hidden])) .df-ask.film { bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 132px); } /* stick controls: above the steering stick, not on it */
 @media (max-height: 360px) { body:has(.df-touch:not(.thumb):not([hidden])) .df-ask.film { left: calc(max(22px, env(safe-area-inset-left, 0px)) + 136px); bottom: max(26px, env(safe-area-inset-bottom, 0px)); } } /* too short for both above the stick without covering the drift reading: beside it */
 /* the next corner of a run: beside the score, or under it on an upright phone, so nothing else moves when it comes and goes */
