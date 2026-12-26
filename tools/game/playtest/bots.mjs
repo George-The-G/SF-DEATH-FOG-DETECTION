@@ -137,3 +137,14 @@ export function createRider(name, path, seed = 1, gates = null, cars = null, sid
     },
   };
 }
+
+/** The same rider on the new skater (site/v3/game/skater/), who pushes with GRAB and not by leaning forward, as pushes() in ui/input.js does it for keys. pops: a flick up and a flip every few seconds, for tests that want him in the air. */
+export function onNewSkater(rider, { pops = false } = {}) {
+  let beat = 0, n = 0;
+  return { get progress() { return rider.progress; }, get done() { return rider.done; }, next(s) {
+    const i = { ...rider.next(s) }, k = pops ? n++ % 420 : 0;
+    if (k > 380 && s.speed > 5 && !(i.btn & BTN.SLIDE)) return k < 400 ? { ...i, thr: 100, btn: BTN.JUMP } : { steer: 0, thr: k === 410 ? 0 : 110, btn: k === 410 ? BTN.TRICK : 0 };
+    if (i.thr < 127 || i.btn & (BTN.SLIDE | BTN.RESPAWN) || (s.speed > 6 && beat % 60 === 0)) { beat = 0; return i; }
+    if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i;
+  } };
+}

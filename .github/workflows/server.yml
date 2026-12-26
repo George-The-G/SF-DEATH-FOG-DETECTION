@@ -2,7 +2,7 @@ name: server
 
 # The online server on Cloudflare, published together with the page. Rules: server/cloud/README.md
 # Runs from the branch it is on, only on the two branches that need George's approval to change, and never for a pull request.
-# server/cloud/publish.json names the one branch that may publish. On the other one, or when it is empty, the run only reads the account and shows what it would do.
+# v3-dev publishes the live page's server, the side branch beta's (SERVERS in server/cloud/publish.mjs). A branch that server/cloud/publish.json does not name only reads the account and shows what it would do.
 on:
   push:
     branches: [v3-dev, "claude/project-thread-3tee9c"]
@@ -14,7 +14,9 @@ on:
       - "site/v3/game/modes/**"
       - "site/v3/game/net/**"
       - "site/v3/game/npc/**"
+      - "site/v3/game/render/**"        # the new skater's body is posed as he rides (skater/player.js)
       - "site/v3/game/sim/**"
+      - "site/v3/game/skater/**"
       - "site/v3/game/traffic/**"
       - "site/v3/game/world/**"
       - "site/v3/data/**"
@@ -56,8 +58,8 @@ jobs:
         run: node server/cloud/publish.mjs
         env:                        # only this step sees the token
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      # Published from the side branch, it is a test: 20 scripted players for four minutes, without the token.
+      # Beta's server then gets a short test without the token: six scripted players on the new skater. Both servers share one free allowance a day, so it stays small.
       - if: github.ref_name != 'v3-dev' && steps.publish.outputs.at
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT"
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix server/relay && node server/cloud/load.mjs --at "$AT" --n 6 --sec 170 --skater new
         env:
           AT: ${{ steps.publish.outputs.at }}

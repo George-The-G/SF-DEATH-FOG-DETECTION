@@ -7,5 +7,5 @@ export const SITE = new URL('../../site/v3/', import.meta.url);
 const DRAWING = ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio']; // stand-ins: nothing here draws
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 
-/// The city of city.mjs, from disk. town = the small made-up map, for tests.
-export async function loadCity({ town = false } = {}) { return buildCity({ F: await loadParts({ stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town }); }
+/// The city of city.mjs, from disk. town = the small made-up map, for tests. newSkater: for a player who rides as him; the relay and the checker need no telling.
+export async function loadCity({ town = false, newSkater = false } = {}) { return buildCity({ F: await loadParts({ newSkater, stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town }); }

@@ -32,7 +32,7 @@ export async function loadParts({ real = [], stub = [], newSkater = false } = {}
     for (const f of p.need) F[f] = m[f];
     if (name === 'world') F.stubRoutes = from.world === 'stub' ? m.gridRoutes : null;
   }));
-  if (newSkater) try { const m = await import('./skater/player.js'); F.createPlayerBody = m.createBody; F.dress = m.dress; } catch (e) { console.warn('game: the new skater did not load:', e.message); }
+  if (newSkater) try { const m = await import('./skater/player.js'); F.createPlayerBody = m.createBody; F.dress = m.dress; F.blend = m.blend; } catch (e) { console.warn('game: the new skater did not load:', e.message); }
   F.from = from; F.modes = await Promise.all(MODES.map((m) => import(m)));
   F.modes.sort((a, b) => a.meta.order - b.meta.order);
   return F;

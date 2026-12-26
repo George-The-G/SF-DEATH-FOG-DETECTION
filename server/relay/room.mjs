@@ -8,7 +8,7 @@ import { TICK_HZ, SLOW_EVERY, NET } from '../../site/v3/game/core/const.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
-import { RELAY_DELAY, PROTO, FRAME, POSE_BYTES, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
+import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
 import { makeParts } from './city.mjs';
 
 const OTHER = 'Online play was just updated. Reload the page in a few minutes to join again.', ODD = 3; // ODD: this many different cities in a row, 10 s apart, are no accident but a page with other rules
@@ -114,14 +114,14 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const runs = readInputs(body); let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });
     if (end > tickNow() + RELAY_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
-    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, stance: h.stance, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
+    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, stance: h.stance, skater: h.skater, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
   }
   /// One message. Returns the player it belongs to, or null after a refusal. Throws on nonsense, and the caller then drops the connection.
   function message(conn, p, m) {
     if (!p) { const o = JSON.parse(m); if (o.t !== 'hello') throw new Error('expected hello'); return hello(conn, o); }
     if (players.get(p.id) !== p) return p; p.heardAt = now();
-    if (typeof m === 'string') { const o = JSON.parse(m); if (Object.hasOwn(on, o.t)) on[o.t](p, o); } else if (m.length === POSE_BYTES) {
-      const t = tickNow(); p.raw = m.slice(); p.pose = unpackPose(new DataView(p.raw.buffer, p.raw.byteOffset, POSE_BYTES), 0, t, p.pose || {}); p.poseAt = t; p.poses++; p.fresh = true; stats.poses++;
+    if (typeof m === 'string') { const o = JSON.parse(m); if (Object.hasOwn(on, o.t)) on[o.t](p, o); } else if (isPose(m.length)) {
+      const t = tickNow(); p.raw = m.slice(); p.pose = unpackPose(new DataView(p.raw.buffer, p.raw.byteOffset, p.raw.length), 0, t, p.pose || {}); p.poseAt = t; p.poses++; p.fresh = true; stats.poses++;
     } else if (m[0] === FRAME.RUN) finished(p, m); else throw new Error('unknown message');
     return p;
   }

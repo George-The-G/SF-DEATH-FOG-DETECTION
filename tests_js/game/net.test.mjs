@@ -20,6 +20,8 @@ import * as P from '../../site/v3/game/net/protocol.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 import { cityHash } from '../../site/v3/game/net/sync.js';
 import { rng } from '../../site/v3/game/core/rng.js';
+import { blend, dress } from '../../site/v3/game/skater/player.js';
+import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { NET, STATE, TICK_HZ, EV } from '../../site/v3/game/core/const.js';
 
 const city = await loadCity({ town: true }), town = await loadCity({ town: true }), run = city.F.modes.find((m) => m.meta.id === 'run'), free = city.F.modes.find((m) => m.meta.id === 'freeskate'), route = [...city.routes.values()][0];
@@ -44,8 +46,8 @@ function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit
         if (k % 3 === 0) room.tick(); for (const d of devices) d.frame(); if (devices.some((d) => d.online.stale)) await new Promise((ok) => setTimeout(ok, 1)); else if (k % 4 === 0) await breathe(); // unpacking a snapshot takes real time
       }
     },
-    async join(name, { mode = free, drive = () => IDLE, more = {} } = {}) {
-      const own = await loadCity({ town: true }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
+    async join(name, { mode = free, drive = () => IDLE, more = {}, newSkater = false } = {}) {
+      const own = await loadCity({ town: true, newSkater }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
       const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
       let o = null, err = null; p.then((x) => { o = x; }, (e) => { err = e; }); for (let i = 0; i < 700 && !o && !err; i++) { await L.run(1 / 60); await new Promise((ok) => setTimeout(ok, 1)); } if (err) throw err; d.online = o;
       d.begin = (m) => { d.mode = m; if (d.game) d.game.dispose(); d.game = o.start({ mode: m, route }); };
@@ -246,4 +248,36 @@ test('the Online switch is off at first, is remembered, and keeps one session at
   a.rest(); assert.equal(made[0].left, 1); assert.equal(a.session, null); a.open(); a.toggle(); await settle(); assert.equal(made[1].left, 1, 'an answer that came too late is let go'); assert.equal(a.session, null); assert.equal(make().wanted, false);
   a.toggle(); bad = true; await settle(); assert.equal(a.label(), 'no answer'); assert.equal(make().wanted, true); bad = false; a.toggle(); await settle(); assert.equal(a.state, 'on', 'pressing it again after a failure tries again');
   const n = made.length; a.old(); assert.equal(a.label(), 'reload the page'); assert.equal(made[n - 1].left, 1); a.rest(); a.open(); a.toggle(); a.toggle(); await settle(); assert.equal(made.length, n, 'only a reload helps now'); assert.equal(a.session, null); assert.equal(make().wanted, true);
+});
+
+// @sec: the new skater
+const newRider = (pops = true) => { const r = onNewSkater(createRider('drifter', createPath(Array.from(route.px, (x, i) => ({ x, z: route.pz[i] }))), 3), { pops }); return (g) => r.next(g.mode.body.s); };
+test('the whole body of the new skater survives the trip, next to a pose of today’s', async () => {
+  const L = lab(), a = await L.join('Ann', { drive: newRider(), newSkater: true }); await L.run(9); const s = a.game.mode.body.s, d = new DataView(new ArrayBuffer(P.BODY_BYTES)), e = new DataView(new ArrayBuffer(P.POSE_BYTES));
+  assert.equal(s.figure.length, P.FIGURE, 'the figure has grown: raise FIGURE and PROTO'); s.stance = -1; P.packBody(d, 0, 600, s, 'skater'); P.packPose(e, 0, 600, s, 'bus'); const got = [];
+  P.readPoses(P.packPoses([{ id: 300, raw: new Uint8Array(d.buffer) }, { id: 2, raw: new Uint8Array(e.buffer) }]), 600, (id, p) => got.push([id, p])); assert.deepEqual(got.map((g) => g[0]), [300, 2]); const [[, p], [, q]] = got;
+  for (let i = 0; i < P.FIGURE; i++) assert.ok(Math.abs(p.figure[i] - s.figure[i]) < 4e-4, `${i}: ${p.figure[i]} for ${s.figure[i]}`); assert.equal(p.stance, -1); assert.equal(p.fakie, !!s.fakie); assert.ok(Math.abs(p.slide - s.slide) < 1e-3 && Math.abs(p.low - s.low) < 0.01); assert.equal(q.figure, undefined); assert.equal(q.kind, 'bus');
+  for (const n of [0, 23, 25, P.BODY_BYTES - 1]) assert.equal(P.isPose(n), false); let n = 0; P.readPoses(new Uint8Array([1, 0, 0, 200, 1, 2]), 5, () => n++); assert.equal(n, 0, 'cut short');
+});
+test('between two poses a board turns the short way round, also over a landing, and hips known to one only are his', () => {
+  const at = (more, f = {}) => ({ state: STATE.AIR, fakie: false, ...more, figure: Object.assign(new Float32Array(P.FIGURE), f) }), BOARD = 34, HIP = 15; let out = { yaw: 0, h: 0 };
+  let o = blend(at({}, { [BOARD + 3]: 3.5 }), at({}, { [BOARD + 3]: 6 }), 0.5, out); assert.ok(Math.abs(o[BOARD + 3] - 4.75) < 1e-5);
+  o = blend(at({}, { [BOARD + 3]: 6.2, [BOARD + 2]: 3.1 }), at({ state: STATE.RIDE }), 0.5, out); assert.ok(o[BOARD + 3] > 6.2 && o[BOARD + 2] > 3.1, 'not all the way back');
+  o = blend(at({}, { [HIP - 1]: 1, [HIP]: 0.85 }), at({}), 0.9, out); assert.ok(Math.abs(o[HIP] - 0.85) < 1e-6);
+  out = { yaw: 1.3, h: 0 }; blend(at({}), at({ fakie: true }), 0.3, out); assert.equal(out.fakie, false); out.yaw = 1.9; blend(at({}), at({ fakie: true }), 0.6, out); assert.equal(out.fakie, true); assert.ok(Math.abs(out.slide - (1.9 - Math.PI)) < 1e-9);
+});
+test('two new skaters and one of today’s ride together and see each other’s whole body where it was', async () => {
+  const L = lab({ ms: 45, jitter: 30 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: newRider() }), c = await L.join('Cy', { drive: rider() }); await L.run(2);
+  const trail = new Map(), f = b.frame; let seen = 0, off = 0, states = new Set(); b.frame = () => { f(); const s = b.game.mode.body.s; trail.set(b.game.tick, { x: s.x, z: s.z, foot: s.figure[16], state: s.state }); states.add(s.state);
+    const list = a.game.parts.net.peers(a.game.tick, []), o = list.find((p) => p.name === 'Bo'); assert.ok(!list.find((p) => p.name === 'Cy')?.figure); if (!o || !o.figure || trail.size < 60) return; seen++; dress(o); assert.ok(o.body && o.deckAt && Number.isFinite(o.air));
+    let best = 1e9; for (const t of trail.values()) best = Math.min(best, Math.hypot(t.x - o.x, t.z - o.z)); off = Math.max(off, best); };
+  await L.run(14); assert.ok(seen > 600, `${seen}`); assert.ok(off < 0.4, `${off} m off his line`); assert.ok(states.has(STATE.AIR) && states.has(STATE.SLIDE), [...states].join());
+  assert.equal(c.game.parts.net.peers(c.game.tick, []).length, 2); await same(L, [a, b, c]);
+});
+test('a run on the new skater is replayed with him and confirmed, in either stance, and with today’s skater it is not', async () => {
+  const L = lab({ checker, jitter: 25 }), a = await L.join('Ann', { newSkater: true }); await L.run(3);
+  for (const stance of [1, -1]) {
+    a.results.length = 0; a.begin(run); a.game.mode.body.s.stance = stance; a.drive = newRider(); for (let i = 0; i < 300 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down');
+    assert.equal(a.results[0].checked, true, a.results[0].why); const j = checker.jobs.at(-1); assert.equal(j.skater, 1); assert.equal(j.stance, stance); assert.equal(checkRun(town, { ...j, skater: 0 }).ok, false); assert.equal(checkRun(town, { ...j, stance: -stance }).ok, false);
+  }
 });

@@ -4,6 +4,7 @@ import { createGame } from '../../site/v3/game/core/game.js';
 import { createInputLog } from '../../site/v3/game/core/inputlog.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock } from '../../site/v3/game/net/sync.js';
+import { createBody as createNewBody } from '../../site/v3/game/skater/player.js';
 import { makeParts } from './city.mjs';
 
 /// A net that plays back a list of events. What the replayed player sends is dropped: it is already in the list.
@@ -12,13 +13,13 @@ function playback(player, events) {
   return { player, online: true, send() {}, onOrdered(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
     step(t) { q.drain(t, (e) => { for (const f of fns) f(e); }); }, drain: (t, fn) => q.drain(t, fn), pose() {}, peers(t, out) { out.length = 0; return out; }, save: () => null, load() {} };
 }
-/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, stance, runs, claim: { score, timeMs, hash } }.
+/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, stance, skater, runs, claim: { score, timeMs, hash } }. skater: 1 = ridden with the new skater, anything else today's.
     Returns { ok, why, score, timeMs }. cache = an object kept between calls. */
 export function checkRun(town, job, cache = {}) {
   const mode = town.F.modes.find((m) => m.meta.id === job.mode), route = town.routes.get(job.route) || null;
   if (!mode || (mode.meta.needsRoute && !route)) return { ok: false, why: 'unknown mode or hill' };
   if (cache.id !== job.session.seed + ':' + job.session.epochMs) { cache.parts = makeParts(town, job.session, null); cache.id = job.session.seed + ':' + job.session.epochMs; }
-  const net = playback(job.player, job.events), parts = { ...cache.parts, net }, log = createInputLog(job.runs), city = createCityClock(parts, net.drain);
+  const net = playback(job.player, job.events), parts = { ...cache.parts, net, ...(job.skater === 1 ? { createPlayerBody: createNewBody } : {}) }, log = createInputLog(job.runs), city = createCityClock(parts, net.drain);
   const stance = job.stance ?? 1; if (stance !== 1 && stance !== -1) return { ok: false, why: 'unknown stance' };
   city.load(job.start); city.run(job.from);
   const g = createGame({ parts, mode, route }), body = g.mode.body && g.mode.body.s; if (body && body.stance) body.stance = stance; city.enter(g); let n = 0;
