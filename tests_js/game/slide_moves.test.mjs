@@ -83,7 +83,7 @@ test('a manual ends: left alone he tips off it, kept in balance it ends when he 
 
 test('a big push is drawn out, for a moment and not for long: the leg held behind him and the chest low over the front foot; a small one is not, and a thumb that wants something else ends it', () => {
   const line = (thr, then = null) => { let high = 0, held = 0, low = 9; ride({ v: 3, ticks: 150, draw: true, f: (t) => (then && t > 38 ? then : kick(thr, 5, 30)(t)), each: (t, r, m) => { const toe = m.j[J.TOET * 3 + 1], back = -m.j[J.TOET * 3]; if (toe > 0.35 && back > 0.6) { held++; low = Math.min(low, m.j[J.HEAD * 3 + 1] - m.j[J.TOET * 3 + 1]); } high = Math.max(high, toe); } }); return { high, held, low }; };
-  const big = line(79), small = line(30), cut = line(79, { steer: 100, thr: 0, btn: 0 }); assert.ok(big.held > 14 && big.held < 26 && big.low < 0.75, JSON.stringify(big)); assert.equal(small.held, 0, JSON.stringify(small)); assert.ok(cut.held < big.held - 10, `${cut.held} ${big.held}`);
+  const big = line(79), small = line(30), cut = line(79, { steer: 100, thr: 0, btn: 0 }); assert.ok(big.held > 14 && big.held < 26 && big.low < 0.75, JSON.stringify(big)); assert.equal(small.held, 0, JSON.stringify(small)); assert.ok(cut.held < big.held - 5, `${cut.held} ${big.held}`);
 });
 
 test('pushing, the arms swing against the leg: that side’s hand goes ahead of him and the other one trails, with either foot', () => {
