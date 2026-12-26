@@ -8,11 +8,11 @@ const FEET = {
   board: ['Skate', '<path d="M2.5 9.5C4 11.5 5 12 7 12H17C19 12 20 11.5 21.5 9.5"/><circle cx="7.5" cy="15.6" r="1.7"/><circle cx="16.5" cy="15.6" r="1.7"/>'],
 };
 
-export function createTouch({ doc, root, state, onPause, onFeet = null }) {
+export function createTouch({ doc, root, state, onPause, onFeet = null, respawn = true }) {
   const el = doc.createElement('div'); el.className = 'df-touch'; el.hidden = true;
   el.innerHTML = '<div class="df-stickzone" aria-label="Stick: up to push, down to brake, left and right to steer"><div class="df-stick"><i></i></div></div>' +
     '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}"${id === 'horn' ? ' hidden' : ''}>${label}</button>`).join('') + '</div>' +
-    '<div class="df-corner">' + (onFeet ? '<button type="button" class="df-small df-feet" data-b="feet" hidden></button>' : '') + '<button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' +
+    '<div class="df-corner">' + (onFeet ? '<button type="button" class="df-small df-feet" data-b="feet" hidden></button>' : '') + (respawn ? '<button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' : '') +
     '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>';
   root.appendChild(el);
   const zone = el.querySelector('.df-stickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild;
