@@ -306,7 +306,7 @@ async function loadMeshes() {
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
-    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, hideWith: QP.get('hide') ? { heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : -99), hide: QP.get('hide') !== 'turn', turn: QP.get('hide') !== 'only', cell: +QP.get('cell') || 62.5 } : null }); window.__city = buildingsMesh; } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
     drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
@@ -1053,6 +1053,7 @@ function updateBuildingLod(force, city = buildingsMesh) {
     if (want !== t.isFar || force || cut !== !!t.isCut) { t.isFar = want; t.isCut = cut; for (const m of t.near) m.visible = !want && !cut; for (const m of t.far) m.visible = want && !cut; ch = true; }
     if (want) nFar++;
   }
+  if (city.userData.look && city.userData.look(camera)) invalidate(2);
   LODS.dFar = dF; LODS.nFar = nFar; LODS.nTiles = tiles.length;
   if (ch) { invalidate(); perfNote(); }
 }

@@ -159,7 +159,7 @@ export async function run(host) {
 
   while (!window.__ready || !window.__liveFull) await new Promise((r) => setTimeout(r, 100));
   const city = await host.view(); if (!city) throw new Error('the city did not load'); await city.laid; const loaded = Math.round(real());
-  const route = host.route(ROUTE), path = createPath({ ...route, ground: host.heightAt, roof: (x, z) => city.world.roofAt(x, z) * host.EX }), aim = {}; path(0, aim); host.aim = aim;
+  const route = host.route(q.get('run') || ROUTE), path = createPath({ ...route, ground: host.heightAt, roof: (x, z) => city.world.roofAt(x, z) * host.EX }), aim = {}; path(0, aim); host.aim = aim;
   const quality = { ...host.settings(), fogTier: fog.tier, fog: fog.info().split('\n')[0] }, timer = gpuTimer(gl), legs = [];
   scene = Math.max(600000, Math.ceil(real() + 1000)); performance.now = () => scene; // later than any time the page has seen, or things that ease along would run backwards; and the same on every visit, for the waves
   info.autoReset = false; host.setPlaying(true);
@@ -170,8 +170,10 @@ export async function run(host) {
     scene += 1000; // clouds and light that waited for their turn now all get it at once, however long the loading took
   };
   const step = (row) => { // the next picture of the scene
-    scene += STEP; host.invalidate(2); info.reset(); const p0 = fog.passes || 0, t0 = real(); draw(scene); row.cpu = r1(real() - t0); row.calls = info.render.calls; row.triangles = info.render.triangles; row.clouds = (fog.passes || 0) - p0; return row;
+    scene += STEP; host.invalidate(2); info.reset(); const p0 = fog.passes || 0, t0 = real(); draw(scene); row.cpu = r1(real() - t0); row.calls = info.render.calls; row.triangles = info.render.triangles; row.clouds = (fog.passes || 0) - p0; if (window.__city?.userData.hider) (window.__hide ||= []).push({ ...window.__city.userData.hider.stats, part: row.part }); return row;
   };
+  if (q.get('spike') === 'phone') { const m = await import('./hidetest.js'); await m.default({ host, say, real, aim, gl, renderer, picture, browser, quality, draw: () => { scene += STEP; host.invalidate(2); info.reset(); draw(scene); return { calls: info.render.calls, tri: info.render.triangles }; } }); return new Promise(() => {}); }
+  if (q.get('spike')) { const m = await import('./spike.js'); window.__spike = await m.default({ host, q, draw: () => { host.invalidate(2); info.reset(); draw(scene); return { calls: info.render.calls, tri: info.render.triangles }; }, step: () => { scene += STEP; }, picture, path, aim, real, gl, renderer }); return { legs: [], costs: [], made: '', device: {}, flight: {} }; }
   try {
     for (const leg of LEGS) await ready(leg, leg === LEGS[0] && N > 200 ? 40 : 12); // fetched and drawn once before anything is timed
     for (const [n, leg] of LEGS.entries()) {

@@ -10,6 +10,7 @@
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
 import { readStand } from '../game/render/trees.js';
+import { createHider } from './hide.js'; // SPIKE
 import { buildRoads, parseRoads } from './laser_roads.js';
 
 const S = 0.5, FINE = 750;             // m: a recipe's grid; squares nearer to the camera than this get all their parts
@@ -204,7 +205,8 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
-function build(squares, { THREE, far: lod = true, farTint = .92 }) {
+function build(squares, { THREE, far: lod = true, farTint = .92, hideWith = null }) {
+  const hider = hideWith && createHider({ squares, COLS, EX: 1.5, topOf: (P, k) => P[k + 7] === ROUND || (P[k + 7] >= SOLID && solidOf(P[k + 7]).power < 5) ? 0 : P[k + 5] + Math.min(0, P[k + 7] >= SOLID ? 0 : P[k + 6]) , ...hideWith });
   const G = shapes(THREE), group = new THREE.Group(), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(0x56647f), hi = new THREE.Color(0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0b1224 }), slope = wall, solid = wall.clone(); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
@@ -214,7 +216,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   function mesh(list, geometry, home, pitched, caps = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
     const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
     list.forEach((p, i) => { M.compose(pos.set(p[0], p[1], p[2]), Q.setFromAxisAngle(UP, p[3]), size.set(p[4], p[5], p[6])); m.setMatrixAt(i, M); m.setColorAt(i, tint(p[8], p[7])); at[i * 2] = home[p[7] * 2]; at[i * 2 + 1] = home[p[7] * 2 + 1]; });
-    g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.userData.solid = !!caps; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; return m;
+    g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.userData.solid = !!caps; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; if (hider) hider.add(m, list, pitched ? 1.5 : 1); return m;
   }
   function meshes(P, { home, foot }) {
     const caps = { solid: [], solid_straight: [], round_solid: [], round_straight: [], round_small: [], round_plain: [] }, L = { ...Object.fromEntries(Object.keys(caps).map((k) => [k, []])), box: [], gable: [], shed: [], round: [], 0: [], 1: [], 2: [], 3: [], 4: [] }, tall = new Map(), H = Math.PI / 2;
@@ -238,6 +240,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   }
   const swap = (t, to) => { for (const m of t.near) m.visible = false; t.near = to; for (const m of to) m.visible = !t.isFar && !t.isCut; };
   /// Give the squares around the camera all their parts, at most one new square a call; take them away again behind it. true = the picture changed.
+  group.userData.hider = hider; group.userData.look = (cam) => !!hider && hider.look(cam, tiles);
   group.userData.refine = (c) => {
     let next = null, best = FINE, changed = false;
     for (const t of tiles) {

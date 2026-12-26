@@ -27,10 +27,10 @@ async function run(out, query = 'beta=1') {
     await pg.route((u) => u.hostname !== 'localhost', (r) => { const m = /three@[\d.]+\/(.*)/.exec(r.request().url()), f = m && path.join(three, m[1].split('?')[0]); return f && fs.existsSync(f) ? r.fulfill({ contentType: 'text/javascript', path: f }) : m ? r.continue() : r.abort(); });
     await pg.goto(`http://localhost:${srv.address().port}/?bench=1&pictures=${few}${shots ? '&keep=8' : ''}&${query}`);
     let last = ''; for (;;) {
-      const s = await pg.evaluate(() => [window.__bench ? 'done' : document.querySelector('.bench.card')?.innerText || '', document.querySelector('.bench.now span')?.textContent || '']); if (s[1] !== last) { last = s[1]; console.error(last); }
+      const s = await pg.evaluate(() => [window.__bench || window.__spike || window.__phone ? 'done' : document.querySelector('.bench.card')?.innerText || '', document.querySelector('.bench.now span')?.textContent || '']); if (s[1] !== last) { last = s[1]; console.error(last); }
       if (s[0] === 'done') break; if (s[0]) throw new Error(s[0]); await new Promise((r) => setTimeout(r, 1500));
     }
-    fs.writeFileSync(out, JSON.stringify(await pg.evaluate(() => window.__bench))); if (shots) { fs.mkdirSync(shots, { recursive: true }); for (const [k, d] of await pg.evaluate(() => window.__benchKept)) fs.writeFileSync(path.join(shots, k + '.jpg'), Buffer.from(d.split(',')[1], 'base64')); await pg.screenshot({ path: path.join(shots, 'result.png') }); }
+    fs.writeFileSync(out, JSON.stringify(await pg.evaluate(() => window.__bench))); fs.writeFileSync(out + '.hide', JSON.stringify(await pg.evaluate(() => window.__phone || window.__spike || window.__hide || []))); if (shots) { fs.mkdirSync(shots, { recursive: true }); for (const [k, d] of await pg.evaluate(() => window.__benchKept)) fs.writeFileSync(path.join(shots, k + '.jpg'), Buffer.from(d.split(',')[1], 'base64')); await pg.screenshot({ path: path.join(shots, 'result.png') }); }
   } finally { await b.close(); srv.close(); }
   process.exit(bad);
 }
