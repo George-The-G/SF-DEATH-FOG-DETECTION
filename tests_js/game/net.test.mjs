@@ -267,7 +267,9 @@ test('between two poses a board turns the short way round, also over a landing, 
   out = { yaw: 1.3, h: 0 }; blend(at({}), at({ fakie: true }), 0.3, out); assert.equal(out.fakie, false); out.yaw = 1.9; blend(at({}), at({ fakie: true }), 0.6, out); assert.equal(out.fakie, true); assert.ok(Math.abs(out.slide - (1.9 - Math.PI)) < 1e-9);
 });
 test('two new skaters and one of today’s ride together and see each other’s whole body where it was', async () => {
-  const L = lab({ ms: 45, jitter: 30 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: newRider() }), c = await L.join('Cy', { drive: rider() }); await L.run(2);
+  const ride = newRider(); let n = 0; const sliding = (g) => { const i = ride(g), k = ++n % 300; return k > 180 && k < 225 ? { steer: 120, thr: 40, btn: 4 } : i; }; // and a slide now and then
+  const L = lab({ ms: 45, jitter: 30 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: sliding }), c = await L.join('Cy', { drive: rider() }), p0 = { ...route.at(8) }, p1 = { ...route.at(12) };
+  b.game.mode.body.place(p0.x, p0.z, Math.atan2(p1.z - p0.z, p1.x - p0.x), 10); await L.run(2);
   const trail = new Map(), f = b.frame; let seen = 0, off = 0, states = new Set(); b.frame = () => { f(); const s = b.game.mode.body.s; trail.set(b.game.tick, { x: s.x, z: s.z, foot: s.figure[16], state: s.state }); states.add(s.state);
     const list = a.game.parts.net.peers(a.game.tick, []), o = list.find((p) => p.name === 'Bo'); assert.ok(!list.find((p) => p.name === 'Cy')?.figure); if (!o || !o.figure || trail.size < 60) return; seen++; dress(o); assert.ok(o.body && o.deckAt && Number.isFinite(o.air));
     let best = 1e9; for (const t of trail.values()) best = Math.min(best, Math.hypot(t.x - o.x, t.z - o.z)); off = Math.max(off, best); };
