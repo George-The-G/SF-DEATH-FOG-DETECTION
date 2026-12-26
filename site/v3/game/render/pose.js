@@ -185,6 +185,7 @@ export function createPose(style = {}) {
      arm: how far the front one is ahead and the back one behind, rad; twist: the shoulders, the same way; legs: what they turn him with */
   const counter = { arm: 0, rate: 0, w: 0, fold: 0, twist: 0, legs: 0 }, LEG = [[J.KNEEN, MASS.thigh * 0.5 + MASS.shin * 0.5], [J.ANKN, MASS.shin * 0.5]], was1 = new Float64Array(8); let known = false;
   function feelLegs(p, dt, still) {
+    if (!(dt > 0)) return; // a paused game is drawn without time going by: no speed can be told from that, and 0 / 0 would stay in him for good
     const go = free.off > 0 && !free.down && !free.arms && p.feetOff && !(p.air > 0); let turn = 0, n = 0;
     for (let s = 0; s < 2; s++) for (const [at, m] of LEG) { const i = (at + s) * 3, X = j[i] - com[0], T = j[i + 2] - com[2]; if (known && !still) turn += m * (T * (X - was1[n]) - X * (T - was1[n + 1])) / dt; was1[n++] = X; was1[n++] = T; } known = go;
     counter.legs += (clamp(go ? turn : 0, -0.12, 0.12) - counter.legs) * (1 - Math.exp(-dt * 30));
