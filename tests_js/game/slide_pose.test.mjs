@@ -44,7 +44,7 @@ test('the shoulders start a slide, lock, and turn back to stop it; on the heels 
     const say = `stance ${stance} edge ${edge}`, twist = (o) => o.twist * edge, start = mean(l, 38, 45, twist), going = mean(l, 62, 72, twist), held = mean(l, 115, 140, twist);
     assert.ok(going < start - 0.15, `${say}: shoulders do not lead`); assert.ok(held > going + 0.3, `${say}: shoulders do not come back to stop it`);
     const road = l.slice(110, 145).map((o) => o.road); assert.ok(Math.max(...road) - Math.min(...road) < 0.2, `${say}: shoulders not locked to the road by ${Math.max(...road) - Math.min(...road)}`);
-    if (edge > 0) { const swing = Math.max(...l.slice(62, 95).map((o) => o.arm)), set = Math.min(...l.slice(50, 66).map((o) => o.arm)); assert.ok(swing > set + 0.15 && mean(l, 115, 140, (o) => o.arm) < 0.06, `${say}: back arm ${set} ${swing}`); } // how far it swings; where it starts from is up to the wind
+    if (edge > 0) { const swing = Math.max(...l.slice(62, 95).map((o) => o.arm)), set = Math.min(...l.slice(50, 66).map((o) => o.arm)); assert.ok(swing > set + 0.15 && mean(l, 115, 140, (o) => o.arm) < swing - 0.2, `${say}: back arm ${set} ${swing}`); } // how far it swings; where it starts from is up to the wind, and how far back it goes to balance
   }
 });
 
@@ -208,5 +208,14 @@ test('the body follows the thumb all the way from standing to a tuck, upright, l
     go(x + out, y, 30); for (let i = 0; i < N; i++) { const d = -45 + 22 * (way > 0 ? i : N - 1 - i); go(x, y0 - d, 24); for (let k = 0; k < 50; k++) tick(); const h = at(m, J.HIPS); legs.push(Math.hypot(h[1] - DECK - 0.075, h[2])); }
     if (way < 0) legs.reverse(); const all = legs[0] - legs[N - 1], say = `${out} px out, ${way > 0 ? 'down' : 'up'}: ${legs.map((l) => l.toFixed(2))}`; assert.ok(all > 0.33, say);
     let still = 0; for (let i = 1; i < N; i++) { const d = (legs[i - 1] - legs[i]) / all; assert.ok(d > -0.03 && d < 0.32, say); if (d < 0.03) still++; } assert.ok(still <= 1, say); // of ten equal steps of the thumb hardly one may go unseen, and none may do a third of the way by itself
+  }
+});
+
+test('arms balance like a tightrope walker’s pole: both out in a stand-up slide, the free one in a grab, and they swing against a balance that is going', () => {
+  const go = (way, deep, grab, astray, stance = 1) => { const body = createPose(), m = { j: new Float32Array(51) }, a = way * stance; for (let t = 0; t < 160; t++) { const k = Math.min(1, t / 40), off = t > 145 ? astray * stance : 0; body(m, { stance, speed: 11, deep: deep * k, low: deep * k * 0.95, push: a * 0.6 * k, state: 2, slide: Math.sign(a) * k, grab: t > 50 ? grab : 0, astray: off, risk: Math.abs(off) * 2 }, DT, Math.sign(a) * k); } const out = (h) => { const d = [0, 1, 2].map((i) => m.j[h * 3 + i] - m.j[J.CHEST * 3 + i]); return { far: Math.hypot(...d), side: Math.hypot(d[0], d[2]), up: m.j[h * 3 + 1], d }; }; return { j: m.j, hands: [out(J.HANDN), out(J.HANDT)] }; };
+  for (const stance of [1, -1]) for (const way of [1, -1]) {
+    const tall = go(way, 0, 0, 0, stance); for (const h of tall.hands) assert.ok(h.side > 0.45 && h.up > 0.6, `standing, stance ${stance} way ${way}: ${JSON.stringify(tall.hands)}`);
+    for (const id in GRABS) { if (id === '14' && way < 0) continue; for (const deep of [0, 1]) { const g = GRABS[id], q = go(way, deep, +id, 0, stance), free = q.hands[1 - g.hand], on = at({ j: q.j }, g.hand ? J.HANDT : J.HANDN), say = `${g.name}, stance ${stance} way ${way} deep ${deep}`; assert.ok(free.far > 0.42 && free.up > 0.3, `${say}: free hand ${JSON.stringify(free)}`); if (deep) assert.ok(Math.hypot(on[0] - g.at[0], on[1] - DECK - g.at[1], on[2] + stance * g.at[2]) < 0.06, say); else assert.ok(on[1] < 0.6, `${say}: reaching, ${on}`); } }
+    for (const [deep, grab, side] of [[0, 0, 0], [0, 0, 1], [1, 11, 1]]) { const a = go(way, deep, grab, 0.25, stance).hands[side], b = go(way, deep, grab, -0.25, stance).hands[side]; assert.ok(Math.hypot(...a.d.map((q, i) => q - b.d[i])) > 0.15, `swings with the balance, stance ${stance} way ${way} deep ${deep} hand ${side}: ${a.d} ${b.d}`); }
   }
 });
