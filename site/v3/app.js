@@ -217,7 +217,10 @@ function streetLife() { // the Skaters button: what moves in the city, shown or 
 const rail = document.createElement('div'); rail.id = 'rail';
 if (UI2) {
   document.body.appendChild(rail);
-  new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px')).observe($('dock'));
+  /* A phone's safe area can change after loading: the bar then moves up without changing size, which no observer of the bar sees. The strip below it has that height (ui/bare.css), so it is watched too. */
+  const under = document.createElement('i'); under.id = 'dockunder'; document.body.appendChild(under);
+  const dockRO = new ResizeObserver(() => document.documentElement.style.setProperty('--cl-dock', Math.max(0, innerHeight - $('dock').getBoundingClientRect().top) + 'px'));
+  dockRO.observe($('dock')); dockRO.observe(under);
 }
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
