@@ -39,3 +39,11 @@ He found it hard to know whether he was flicking or going into a deep tuck or a 
 - A held turn in the air goes to as many half turns as there is time for.
 - The foot on the side of the swipe pushes (`LEFT`, `RIGHT` in `rider.js`); in the middle, or from the keyboard, the one behind.
 
+## On foot (George, 2026-12-26)
+
+He asked for walking and running, with a button of its own near the top of the screen, and turning in place.
+
+- `MOVE.WALK` in `rider.js`, section "on foot": the thumb is a plain stick there. A little is a walk (1.5 m/s), far is a run (5.2 m/s), to a side turns, also standing still, back steps backwards. The speeds and turning rates are in `RIDER`, estimates.
+- The steps come from `render/walk.js`, which the other skaters in the city already use. `render/onfoot.js` hands the feet to `pose.js`, so the rest of the body follows the same rules as on the board. He carries the board under his arm.
+- Off and on is `HOLD` and `HORN` together (`AFOOT`), so rides and clips record it like any input. The button (`.df-feet`), F, or the right stick pressed in. Off the board up to 6.5 m/s, the button shows below 5.8. Stepping on at a run keeps the speed.
+- Only in the open city, not in runs with a clock. No jumping on foot and no sound of steps yet.

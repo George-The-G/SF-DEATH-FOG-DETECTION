@@ -130,10 +130,10 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 
 ```js
 input = { steer: -127..127, thr: -127..127, btn: bitmask }   // thr < 0 brakes
-BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 }
+BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 }
 ```
 
-One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
+`HOLD` is read by the new skater only (beta), and `HOLD` with `HORN` steps him off the board or back on it (`skater/rider.js`). One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
 
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
