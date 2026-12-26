@@ -24,8 +24,10 @@ import { clock as clipTime } from './ui/clip.js';
 import { SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { createLoopback } from './net/loopback.js';
 import { join, relayUrl } from './net/online.js';
+import { PEER_ID } from './net/client.js';
 import { cleanName, MAX_NAME } from './net/protocol.js';
 import { createNameTags } from './ui/nametags.js';
+import { createMates } from './ui/mates.js';
 import { createCitySession } from './net/city.js';
 import { createSwitch } from './net/switch.js';
 import { SERVER } from './net/server.js';
@@ -146,6 +148,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     : data.solo && SERVER && others ? { label: () => 'off', on: () => false, toggle: () => { hud.toast('Online play is still in the old city. Opening it.'); others(true); } } : null, wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, stance: () => street.me.stance, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   /* friends online (open/crew.js). Where this page's city has no online play, going online opens it in the one that has */
   const crewUp = setup.friends && ONLINE ? createCrew({ win, menu, hud, world, last: () => matchUp?.last || '', event: () => matchUp?.open || null, link: typeof setup.friends === 'string' ? setup.friends : null, go: { paused: () => phase === 'pause', net: () => shared.session?.net || null, base: () => location.href, online: () => { if (!server) others(true); else if (!shared.wanted || shared.state === 'failed') shared.toggle(); else shared.open(); }, ready: () => phase === 'play' && roaming() && !game.mode.ride && !practise?.on, to: (q) => moveTo(q) } }) : null;
+  const mateView = crewUp ? own(createMates({ doc, root, camera, canvas: renderer.domElement, groundAt, onGo: (id) => crewUp.goTo(id), onCall: () => crewUp.regroup() }), 'destroy') : null;
   /* any event together with them (open/match.js) */
   const matchUp = crewUp ? createMatch({ menu, hud, world, routes, title: (id) => modes.find((m) => m.id === id)?.name || 'Event', go: { net: () => shared.session?.net || null, names: (id) => shared.session?.net.names.get(id) || 'Your friend', free: () => (phase === 'play' || phase === 'pause') && !(wardrobe && wardrobe.on) && !!shared.session, mode: () => game && game.mode,
     start: (c) => { practise?.stop(); start({ ...c, street: true }); }, ride: (r) => { if (!roaming() || game.mode.ride) start({ modeId: 'roam', route: spotRoute(r.end.x, r.end.z, 0) }); else if (phase === 'pause') resume(); if (game.mode.board(game.parts.traffic.lines.findIndex((l) => l.id === r.id))) rides.changed(); } } }) : null;
@@ -298,7 +301,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
   function stop() { if (phase === 'idle') return; matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
-  function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
+  function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
   on(doc, 'visibilitychange', () => { clearTimeout(away); if (doc.hidden) { if (roaming()) street.save(); pause(); away = setTimeout(() => shared.rest(), AWAY_MS); } else if (phase !== 'idle') shared.open(); });
   undo.push(() => clearTimeout(away));
@@ -320,8 +323,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (phase === 'idle') return;
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; matchUp?.tick(); swap(); fpsMeter?.frame(now);
     const live = phase === 'play' || phase === 'finish', rate = using ? using.pump(live) : 1; if (shared.session && shared.session !== using) shared.session.pump(false); // rate: a touch faster or slower to stay with the others
-    if (phase === 'clip') { tags.begin(); tags.end(); cinema.frame(dt); return; }
-    if (wardrobe && wardrobe.on) { tags.begin(); tags.end(); focus.x ||= orbit.x; focus.z ||= orbit.z; wardrobe.frame(dt); return; } // over the picture that stands still behind it
+    if (phase === 'clip') { tags.begin(); tags.end(); mateView?.clear(); cinema.frame(dt); return; }
+    if (wardrobe && wardrobe.on) { tags.begin(); tags.end(); mateView?.clear(); focus.x ||= orbit.x; focus.z ||= orbit.z; wardrobe.frame(dt); return; } // over the picture that stands still behind it
     if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
     draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }
@@ -369,7 +372,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
-    tags.begin(); if (game) for (const p of peers) tags.add(p, !!crewUp?.has(p.id)); tags.end(); // once the camera has drawn, so that the names sit on this frame
+    tags.begin(); if (game) for (const p of peers) if (!crewUp?.has(p.id)) tags.add(p); tags.end(); // once the camera has drawn, so that the names sit on this frame
+    if (mateView && game) { const free = phase === 'play' && roaming() && !game.mode.ride && !practise?.on; mateView.update(crewUp.mates.map((q) => { const p = peers.find((o) => o.id === PEER_ID + q.id); return p ? { ...q, p } : q; }), s, free, crewUp.canCall); }
   }
   function surroundings(dt, t, wet, minute = game ? minuteAt(game.parts.session, game.tick) : 1290) {
     if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));

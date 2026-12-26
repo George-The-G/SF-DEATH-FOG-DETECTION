@@ -12,6 +12,20 @@
 .df-name-tag.mate { z-index: 1; text-align: center; }
 .df-name-tag.mate b { text-decoration: underline 2px #5ef2ff; text-underline-offset: 4px; } /* a friend in your crew: the colour of the place you are guided to */
 .df-name-tag small { display: block; margin-top: 5px; font-size: var(--ui-t1); font-weight: 500; }
+.df-mates { z-index: 14; }
+.df-mates button { appearance: none; border: 0; background: none; font: inherit; color: inherit; text-shadow: inherit; } /* taps: ui/mates.js */
+.df-mates i { display: none; }
+.df-mates .edge { position: static; display: flex; align-items: center; gap: 8px; max-width: min(36vw, 190px); min-height: 44px; margin: 0; padding: 4px 0; text-align: left; will-change: auto; }
+.df-mates .edge[hidden], .df-regroup[hidden] { display: none; }
+.df-mates .edge i { display: block; flex: none; font-style: normal; color: #5ef2ff; }
+.df-mates .edge span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.df-mates .edge b { white-space: nowrap; }
+.df-mates-left, .df-mates-right { position: absolute; display: flex; flex-direction: column; align-items: flex-start; }
+.df-mates-left { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 150px); }
+.df-mates-right { right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 206px); align-items: flex-end; }
+.df-mates-right .edge { flex-direction: row-reverse; text-align: right; }
+@media (max-height: 460px) { .df-mates-left { left: calc(max(var(--ui-edge), env(safe-area-inset-left, 0px)) + 78px); top: 100px; } .df-mates-right { top: 116px; } } /* beside the thumb's line, below Walk and Map */
+.df-regroup { order: -1; min-height: 44px; padding: 0; font-size: var(--ui-t3); text-decoration: underline 1.5px; text-underline-offset: 6px; }
 .df-nick { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: var(--ui-t3); font-weight: 600; }
 .df-nick input { flex: 1; min-width: 0; height: 48px; padding: 0 2px; font: 500 var(--ui-t3) var(--ui-font); color: var(--ui-ink); background: none; border: 0; border-bottom: 1.5px solid var(--ui-line); border-radius: 0; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 .df-named { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -319,7 +333,7 @@ body[data-df-names~="left"] :is(.df-practise, .df-ask.film), body[data-df-names~
 .df-practise [data-p="hint"][aria-pressed="true"] { text-decoration-color: currentColor; }
 .df-practise [data-p="swipes"][aria-pressed="true"] { text-decoration-color: #ffb42e; }
 @media (orientation: landscape) { .df-practise { grid-auto-flow: column; align-items: center; column-gap: 18px; top: calc(env(safe-area-inset-top, 0px) + 58px); } .df-practise b { max-width: none; } }
-body:has(:is(.df-menu, .df-clip):not([hidden])) .df-practise { visibility: hidden; }
+body:has(:is(.df-menu, .df-clip, .df-ward):not([hidden])) .df-mates, body:has(:is(.df-menu, .df-clip):not([hidden])) .df-practise { visibility: hidden; }
 body:has(.df-practise:not([hidden])) .df-ask.film { display: none; } /* it sits where Done is */
 body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[data-id="push"]) .df-thumb :is(.foot, .side) { display: none; }
 

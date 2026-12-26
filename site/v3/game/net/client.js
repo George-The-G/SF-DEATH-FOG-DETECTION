@@ -60,7 +60,8 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     else if (m.t === 'party') {
       const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
       onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
-    } else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
+    } else if (m.t === 'regroup') onStatus('regroup', { id: m.id });
+    else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
     else if (m.t === 'match' || m.t === 'match_now' || m.t === 'match_no' || m.t === 'match_none') onStatus(m.t, m);
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
@@ -109,6 +110,8 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     joinParty(code) { if (code !== party.code) party.who.clear(); party.code = code; say({ t: 'party', code }); },
     /// Ask a player nearby into our crew; say yes to one who asked us.
     askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
+    /// Call the crew to where we are.
+    regroup() { say({ t: 'regroup' }); },
     /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.
     where(id) { const L = peers.get(id)?.list; return (L && L[L.length - 1]) || party.who.get(id) || null; },
     get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names, looks,
