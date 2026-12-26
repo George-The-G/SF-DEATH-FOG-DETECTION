@@ -77,7 +77,7 @@ function draw(dt) {
   camera.position.set(s.x - c * D, Math.max(cam.y, gy(s.x - c * D) + 0.4), s.z - n * D); camera.lookAt(s.x, gy(s.x) + (tall ? (tutor.open ? 0.95 : 0.35) : 0.85), s.z); renderer.render(scene, camera);
 }
 function hud() {
-  if (demo) tutor.at((demoT * 1000) / 60); grabs.draw((script ? script.thumb : thumb).view, { sliding: rider.s.on, grab: rider.m.grab, heels: P.heels }, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7 });
+  if (demo) tutor.at((demoT * 1000) / 60); grabs.draw((script ? script.thumb : thumb).view, { sliding: rider.s.on, grab: rider.m.grab, heels: P.heels }, { W: innerWidth, H: innerHeight, top: innerHeight * 0.7, full: !!script || tutor.trying });
   coach.draw(performance.now(), { W: innerWidth }); if (script) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth });
   const s = rider.s, v = script ? script.thumb.view : thumb.view, b = $('ball'); $('deck').classList.toggle('armed', !!v.trick); if (v.trick) $('trick').textContent = v.trick[0].toUpperCase() + v.trick.slice(1); if (script) v.deck = null; b.style.opacity = v.deck ? 1 : 0; if (v.deck) b.style.transform = `translate(${v.deck.x}px,${v.deck.y}px)`; $('mph').textContent = `${Math.round(s.speed * 2.237)} mph`;
 }

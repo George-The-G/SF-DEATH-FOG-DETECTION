@@ -73,6 +73,12 @@ test('the names of the grabs are one cross, always over the thumb; what they cov
   assert.deepEqual([0, 1, 2, 3, 4].map((w) => lit(w, 0, false)), ['mid', 'up', 'down', 'mid', 'left']); assert.equal(lit(3, 0, true), 'right'); assert.equal(lit(3, 0, null), 'right'); assert.equal(lit(0, 14, false), 'right', 'what he does is lit');
 });
 
+test('the names of the grabs keep quiet: none before the slide, faint in it, gone once a grab is held; in full for one who learns', async () => {
+  const { amount } = await import('../../site/v3/game/ui/grabs.js');
+  assert.equal(amount({ sliding: false }), 'ring'); assert.equal(amount({ sliding: true }), 'faint'); assert.equal(amount({ sliding: true, held: 300 }), 'faint'); assert.equal(amount({ sliding: true, held: 900 }), 'ring');
+  assert.equal(amount({ sliding: true, hints: false }), 'ring'); for (const sliding of [true, false]) assert.equal(amount({ sliding, held: 900, full: true, hints: false }), 'full');
+});
+
 test("the single grabs can be picked, and are never asked for", () => {
   const p = createProgress(null, NEW_LESSONS), extra = NEW_LESSONS.filter((q) => q.extra); assert.deepEqual(extra.map((q) => q.id), ['melon', 'tail', 'stale', 'nose', 'indy']); for (const q of NEW_LESSONS) if (!q.extra) for (let i = 0; i < 4; i++) p.did(q.id); assert.equal(p.now, null, 'the single grabs are never asked for');
 });

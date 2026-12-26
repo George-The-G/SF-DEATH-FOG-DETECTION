@@ -181,7 +181,7 @@ function drawPoses(dt) {
 }
 const shown = createHand(); let told = '';
 /* an example shows the thumb that makes it, in place of the words about the controls */
-function drawThumb() { if (demo) tutor.at((demoT * 1000) / 60); else if (!tutor.trying) tutor.hide(); if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); const s = now.s; grabs.draw((demo ? script.thumb : trial).view, { sliding: !!s.on, grab: demo ? demo.grab?.(demoT) || 0 : hand, heels: onHeels(s) }, { W: innerWidth, H: innerHeight, top: above() }); coach.draw(performance.now(), { W: innerWidth }); $('hint').style.visibility = tutor.open ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
+function drawThumb() { if (demo) tutor.at((demoT * 1000) / 60); else if (!tutor.trying) tutor.hide(); if (demo) shown.draw(script.hand, (demoT * 1000) / 60, { W: innerWidth }); else shown.hide(); const s = now.s; grabs.draw((demo ? script.thumb : trial).view, { sliding: !!s.on, grab: demo ? demo.grab?.(demoT) || 0 : hand, heels: onHeels(s) }, { W: innerWidth, H: innerHeight, top: above(), full: !!demo || tutor.trying }); coach.draw(performance.now(), { W: innerWidth }); $('hint').style.visibility = tutor.open ? 'hidden' : ''; const say = demo?.note || ''; if (told !== say) $('note').innerHTML = told = say; }
 function draw(dt) {
   drawThumb();
   if (mode === 'poses') { drawPoses(dt); ball(); return; }
