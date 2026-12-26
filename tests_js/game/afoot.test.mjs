@@ -1,6 +1,7 @@
 /** The new skater off his board (site/v3/game/skater/rider.js "on foot", render/onfoot.js): walking, running, turning where he stands, getting back on, and the controls for it. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createCourse } from '../../spikes/active_rider/course.js';
 import { createRider, MOVE, FOOT, AFOOT, RIDER } from '../../site/v3/game/skater/rider.js';
 import { createBody } from '../../site/v3/game/skater/player.js';
@@ -19,7 +20,7 @@ function go(plan, { v = 0, stance = 1, fakie = false, each = null, course = flat
 
 test('the button takes him off the board and back on, once a press; a little thumb walks, all of it runs', () => {
   const off = [1, at(0, 0, AFOOT)]; let { r, p } = go([[60, at(0, 0)], off, [60, at(0, 0)]], {}); assert.equal(r.m.move, MOVE.WALK); assert.equal(p.move, 'walk'); assert.equal(r.s.speed, 0);
-  r = go([off, [200, at(0, 60)]]).r; assert.ok(r.s.speed > 0.8 && r.s.speed <= RIDER.walk, `${r.s.speed}`); r = go([off, [200, at(0, 127)]]).r; assert.ok(Math.abs(r.s.speed - RIDER.jog) < 0.05); r = go([off, [200, at(0, -127)]]).r; assert.ok(r.s.x < -1 && r.s.speed <= RIDER.back + 0.01);
+  r = go([off, [200, at(0, 60)]]).r; assert.ok(r.s.speed > 0.8 && r.s.speed <= RIDER.walk, `${r.s.speed}`); r = go([off, [200, at(0, 127)]]).r; assert.ok(Math.abs(r.s.speed - RIDER.jog) < 0.05); r = go([off, [200, at(0, -127)]]).r; assert.ok(r.s.x < -1 && r.s.speed <= RIDER.backwards + 0.01);
   r = go([[40, at(0, 0, AFOOT)]]).r; assert.equal(r.m.move, MOVE.WALK, 'held down is one press'); ({ r, p } = go([off, [60, at(0, 0)], off, [60, at(0, 0)]])); assert.equal(r.m.move, MOVE.RIDE); assert.equal(r.m.foot, FOOT.REST); assert.equal(p.move, undefined);
 });
 
@@ -64,4 +65,20 @@ test('on foot the thumb is a plain stick wherever it comes down, and nothing it 
   assert.equal(SENT, AFOOT); const u = Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }); u.size(390, 844, 590); u.foot = true;
   u.down(1, 100, 400, 0); assert.deepEqual(u.read(16), at(0, 0)); u.move(1, 100, 400 - THUMB.walkPx, 32); assert.deepEqual(u.read(33), at(0, 127)); u.move(1, 100 + THUMB.walkPx, 400, 48); const i = u.read(49); assert.ok(i.steer > 60 && i.btn === 0); u.move(1, 300, 700, 60); u.up(1, 64); for (let t = 65; t < 400; t += 16) assert.deepEqual(u.read(t), at(0, 0));
   u.foot = false; u.down(2, 195, 700, 1000); u.move(2, 195, 640, 1100); assert.ok(u.read(1110).thr > 0);
+});
+
+test('off the board in the middle of a pivot: the board stops swinging, he walks, and back on it he rolls straight', () => {
+  const off = [1, at(0, 0, AFOOT)];
+  for (const way of [1, -1]) for (const fakie of [false, true]) {
+    const to = [40, at(way * 127, -80)], o = { v: 2, fakie }, m = { j: new Float32Array(51) }, pose = createPose(), before = go([[10, at(0, 0)], to], o).r; assert.equal(before.m.move, MOVE.PIVOT); assert.ok(before.s.swing && before.m.th > 0.2);
+    const { r } = go([[10, at(0, 0)], to, off], o); assert.equal(r.m.move, MOVE.WALK); for (const [k, v] of [['swing', r.s.swing], ['turn', r.s.r], ['nose', r.m.th], ['pivot', r.m.pivot]]) assert.equal(v, 0, k);
+    const h = go([[10, at(0, 0)], to, off, [60, at(0, 127)], off, [40, at(0, 0)]], o).r, on = go([[10, at(0, 0)], to, off, [60, at(0, 127)], off, [120, at(0, 0)]], o).r;
+    assert.equal(on.m.move, MOVE.RIDE); assert.equal(on.s.swing, 0); assert.ok(on.s.speed > 2); assert.ok(Math.abs(wrap(on.s.h - h.s.h)) < 0.02, `${on.s.h - h.s.h}`);
+    let was = null, jump = 0; go([[10, at(0, 0)], to, off, [60, at(0, 0)]], { ...o, each: (t, q, p) => { pose(m, p, 1 / 60, 0); const y = [J.HEAD, J.HANDN, J.HANDT].map((i) => m.j[i * 3 + 1]); if (was && t > 48) for (let i = 0; i < 3; i++) jump = Math.max(jump, Math.abs(y[i] - was[i])); was = y; } }); assert.ok(jump < 0.09, `jumped ${jump}`);
+  }
+});
+
+test('no number of the skater is named twice: the second would quietly replace the first', () => {
+  const text = readFileSync(new URL('../../site/v3/game/skater/rider.js', import.meta.url), 'utf8'), own = text.slice(text.indexOf('export const RIDER = {'), text.indexOf('\n};', text.indexOf('export const RIDER = {'))).replace(/\/\/.*/g, '');
+  const names = [...own.matchAll(/(\w+): /g)].map((q) => q[1]); assert.ok(names.length > 40); assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
 });
