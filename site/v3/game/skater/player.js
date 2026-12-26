@@ -19,7 +19,7 @@ import { SKATER_SCALE, ENTITY_SCALE } from '../render/scale.js';
 const down = (move) => move === MOVE.FALL || move === MOVE.UP;
 
 const RIDES = [null, SETUPS.kick, SETUPS.race]; // by s.ride; open/gear.js names them
-const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WALL, BAIL.CAR, BAIL.LANDING, BAIL.HIGH, BAIL.LOW, BAIL.SPENT]; // by WHY in rider.js
+const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WALL, BAIL.CAR, BAIL.LANDING, BAIL.HIGH, BAIL.LOW, BAIL.SPENT, BAIL.FEET]; // by WHY in rider.js
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
 
 // @sec: what the drawing needs beyond the game's own fields, as plain numbers, for clips

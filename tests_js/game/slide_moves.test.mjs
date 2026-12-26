@@ -51,17 +51,29 @@ test('ordinary slides, 180s and quick changes of side never throw him off', () =
 /* Falls out of a slide. mph, how low, and what the thumb does from tick 70 of a slide that is held out */
 const HILL = createCourse({ bumps: [], halfW: 1e5, grade: 0.08 }), up = (t, from, n) => Math.min(1, Math.max(0, (t - from) / n));
 const slid = (mph, f, more = {}) => { let most = 0, fell = 0; const q = ride({ v: mph / 2.237, ticks: 200, course: HILL, ...more, f: (t) => { const [steer, thr, btn = 4] = f(t); return { steer: Math.round((more.d || 1) * steer), thr: Math.round(thr), btn: t > 22 ? btn : 0 }; }, each: (t, r, ...a) => { most = Math.max(most, r.slider.spilt()); if (r.m.move === MOVE.FALL && !fell) fell = r.m.why; more.each?.(t, r, ...a); } }); return { ...q, most, fell }; };
-const hold = (thr) => (t) => [up(t, 20, 8) * 127, typeof thr === 'function' ? thr(t) : thr], STRAIGHT = -120;
+const hold = (thr) => (t) => [up(t, 20, 8) * 127, typeof thr === 'function' ? thr(t) : thr], TALL = -100;
+/* from a lean to one side straight into a slide to the other, thrown at tick 50 */
+const over = (thr) => (t) => [t < 50 ? up(t, 20, 18) * -100 : t < 58 ? -100 + (t - 50) * 28 : 127, thr, t > 50 ? 4 : 0];
+const both = (f) => { for (const d of [1, -1]) for (const stance of [1, -1]) f({ d, stance }); };
 
-test('bad form: on straight legs the wheels grip up and throw him over; bent knees take it, and so does sinking as it comes', () => {
-  for (const d of [1, -1]) for (const stance of [1, -1]) { const q = slid(32, hold(STRAIGHT), { d, stance }); assert.equal(q.fell, 8, `${d} ${stance}`); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); }
-  for (const mph of [16, 24, 32, 45]) for (const thr of [-30, 0, 60, 120]) assert.ok(slid(mph, hold(thr)).most < 0.15, `${mph} ${thr}`);
-  assert.equal(slid(32, hold((t) => (t < 20 ? STRAIGHT : Math.min(50, STRAIGHT + (t - 20) * 12)))).fell, 0, 'sinking into it'); let was = 0; for (const mph of [16, 20, 24]) { const q = slid(mph, hold(STRAIGHT)); assert.ok(q.most > was && !q.fell, `${mph}: the faster, the nearer to it`); was = q.most; }
+test('balance: standing tall a quick slide throws him over the board; with his knees bent he holds it, and the lower the easier', () => {
+  both((o) => { const q = slid(24, hold(TALL), o); assert.equal(q.fell, 8, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); });
+  for (const f of [hold, over]) for (const mph of [18, 24, 28, 34, 42]) { let was = 1; for (const thr of [0, 60, 110]) { const q = slid(mph, f(thr)); assert.ok(!q.fell && q.most < was, `${mph} ${thr}: ${q.most}`); was = q.most; } assert.ok(was < 0.25, `${mph}: ${was}`); }
 });
 
-test('bad form: shooting up on to straight legs out of a deep fast slide loses the board from under him', () => {
-  const rise = (to) => hold((t) => (t < 60 ? 120 : to)); for (const d of [1, -1]) for (const stance of [1, -1]) { const q = slid(46, rise(STRAIGHT), { d, stance }); assert.equal(q.fell, 9, `${d} ${stance}`); assert.equal(q.r.m.how, d * stance > 0 ? 2 : 1, 'on his heels he sits down, on his toes it is knees and gloves'); assert.ok(q.r.m.bx > 1.5, 'the board shoots ahead'); }
-  assert.equal(slid(46, rise(-40)).fell, 0, 'up, but with his knees bent'); assert.equal(slid(24, rise(STRAIGHT)).fell, 0, 'slower');
+test('balance: shooting up tall out of a crouch in a slide he leans on a push that is gone, and the board slides from under him', () => {
+  const rise = (to) => hold((t) => (t < 36 ? 120 : t < 42 ? 120 + ((to - 120) * (t - 36)) / 6 : to));
+  both((o) => { const q = slid(34, rise(TALL), o); assert.equal(q.fell, 9, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'Low side'); assert.equal(q.r.m.how, o.d * o.stance > 0 ? 2 : 1, 'on his heels he sits down, on his toes it is knees and gloves'); assert.ok(q.r.m.bx > 1.4, 'the board shoots ahead'); }); assert.equal(slid(34, rise(0)).fell, 0, 'up, but with his knees bent');
+});
+
+test('his shoes: more push than they can hold and they slide across the board, then off it; if it stops in time he shuffles back', () => {
+  both((o) => { let far = 0, last = 0; const q = slid(38, over(-50), { ...o, each: (t, r) => { const k = r.slider.skidded(); if (r.m.move !== MOVE.RIDE) return; assert.ok(Math.abs(k - last) < 0.25, `${t}: ${last} ${k}`); far += k > 0.1 ? 1 : 0; last = k; } }); assert.equal(q.fell, 11, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'Feet slid off'); assert.ok(far > 4, `${far} ticks to see it coming`); });
+  const r = createRider(HILL); r.place(0, 0, 0, 12); let most = 0; for (let t = 0; t < 400; t++) { r.step({ steer: Math.round(up(t, 20, 8) * (1 - up(t, 60, 20)) * 127), thr: -20, btn: t > 22 && t < 80 ? 4 : 0 }, () => {}); assert.equal(r.m.move, MOVE.RIDE); most = Math.max(most, r.slider.skidded()); } assert.ok(most > 0.2 && r.slider.skidded() < 0.05, `${most} ${r.slider.skidded()}`);
+});
+
+test('the higher he stands and the bigger the move, the nearer to a fall; how easily he falls can be set', () => {
+  const spin = (kind, thr) => (t) => [t < 40 ? up(t, 20, 8) * 127 : 0, thr, t > 22 && t < 40 ? 4 : t === 40 ? kind : 0], used = (f, easy = 1) => { const r = createRider(HILL); r.opt.falls = easy; r.place(0, 0, 0, 12.5); let k = 0; for (let t = 0; t < 160 && r.m.move === MOVE.RIDE; t++) { const [steer, thr, btn] = f(t); r.step({ steer: Math.round(steer), thr, btn }, () => {}); k = Math.max(k, r.slider.spilt(), r.slider.skidded()); } return k; };
+  const full = [110, 60, 0, -50].map((thr) => used(spin(14, thr))); for (let i = 1; i < 4; i++) assert.ok(full[i] > full[i - 1], `${full}`); assert.ok(full[0] < 0.2 && full[3] > 0.6, `${full}`); assert.ok(used(spin(6, 0)) < full[2] + 0.05, 'a 180'); const easy = [0.7, 1, 1.3].map((k) => used(hold(0), k)); assert.ok(easy[0] < easy[1] && easy[1] < easy[2], `${easy}`);
 });
 
 /* spins one after another, every gap ticks */
@@ -72,9 +84,9 @@ test('energy: one spin, or spins with a breath between, always come round; one a
 });
 
 test('falls from slides: he gets up and rides on, saves and loads, and can be told not to fall', () => {
-  for (const [f, mph] of [[hold((t) => (t < 200 ? STRAIGHT : 0)), 32], [hold((t) => (t < 60 ? 120 : t < 200 ? STRAIGHT : 0)), 46]]) { let was = null; const q = slid(mph, f, { ticks: 700, draw: true, each: (t, r, m) => { assert.ok(m.j.every(Number.isFinite)); if (was) for (let i = 0; i < 51; i += 3) assert.ok(Math.hypot(m.j[i] - was[i], m.j[i + 1] - was[i + 1], m.j[i + 2] - was[i + 2]) < 0.2, `${t}: joint ${i / 3} jumps`); was = Float32Array.from(m.j); } }); assert.ok(q.fell); assert.equal(q.r.m.move, MOVE.RIDE); assert.equal(q.r.s.over, 0); }
-  const a = createRider(HILL), b = createRider(HILL), go = (r, t) => { const [steer, thr] = hold(STRAIGHT)(t); r.step({ steer: Math.round(steer), thr, btn: t > 22 ? 4 : 0 }, () => {}); }; a.place(0, 0, 0, 32 / 2.237); for (let t = 0; t < 34; t++) go(a, t); assert.ok(a.s.over !== 0 && a.s.fuel < 1); b.load(a.save()); for (let t = 34; t < 160; t++) { go(a, t); go(b, t); } assert.equal(a.hash(), b.hash()); assert.equal(a.m.move, MOVE.FALL);
-  const c = createRider(HILL); c.opt.falls = 0; c.place(0, 0, 0, 32 / 2.237); for (let t = 0; t < 160; t++) { go(c, t); assert.equal(c.m.move, MOVE.RIDE); } assert.equal(c.s.fuel, 1);
+  for (const [f, mph] of [[hold(TALL), 24], [hold((t) => (t < 36 ? 120 : TALL)), 34], [over(-50), 38]].map(([g, m]) => [(t) => (t < 200 ? g(t) : [0, 0, 0]), m])) { let was = null; const q = slid(mph, f, { ticks: 700, draw: true, each: (t, r, m) => { assert.ok(m.j.every(Number.isFinite)); if (was) for (let i = 0; i < 51; i += 3) assert.ok(Math.hypot(m.j[i] - was[i], m.j[i + 1] - was[i + 1], m.j[i + 2] - was[i + 2]) < 0.2, `${t}: joint ${i / 3} jumps`); was = Float32Array.from(m.j); } }); assert.ok(q.fell); assert.equal(q.r.m.move, MOVE.RIDE); assert.equal(q.r.s.over, 0); }
+  const a = createRider(HILL), b = createRider(HILL), go = (r, t) => { const [steer, thr, btn] = [...hold(TALL)(t), t > 22 ? 4 : 0]; r.step({ steer: Math.round(steer), thr, btn }, () => {}); }; a.place(0, 0, 0, 24 / 2.237); for (let t = 0; t < 40; t++) go(a, t); assert.ok(a.s.jolt !== 0 && a.s.fuel < 1); b.load(a.save()); for (let t = 40; t < 160; t++) { go(a, t); go(b, t); } assert.equal(a.hash(), b.hash()); assert.equal(a.m.move, MOVE.FALL);
+  const c = createRider(HILL); c.opt.falls = 0; c.place(0, 0, 0, 24 / 2.237); for (let t = 0; t < 160; t++) { go(c, t); assert.equal(c.m.move, MOVE.RIDE); } assert.equal(c.s.fuel, 1);
 });
 
 test('no joint past its limit and nothing jumps, in every move, both stances', () => {

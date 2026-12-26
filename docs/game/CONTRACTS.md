@@ -208,7 +208,7 @@ A push is a stroke of `kick` 0..1, 20 ticks for the softest (`kickF` 0), about 3
 
 Rolling, `tuck` follows `low`: 0 up to 0.6, all of it at 0.95. The foot brake starts past `thr` -0.55 and the air brake past -0.6.
 
-Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car, 5 high side, 6 low side, 7 out of energy), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
+Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car, 5 high side, 6 low side, 7 out of energy, 8 his feet slid off the board), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
 Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo (checks and slide spins count as one trick for this), and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
 

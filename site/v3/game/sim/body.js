@@ -6,7 +6,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 
 export const G = 9.81;
 /** Second argument of the 'bail' event. */
-export const BAIL = { LANDING: 1, WOBBLE: 2, WALL: 3, CAR: 4, HIGH: 5, LOW: 6, SPENT: 7 };
+export const BAIL = { LANDING: 1, WOBBLE: 2, WALL: 3, CAR: 4, HIGH: 5, LOW: 6, SPENT: 7, FEET: 8 };
 
 /** Move v toward target by at most step. */
 export const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));

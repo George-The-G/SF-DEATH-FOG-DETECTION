@@ -89,7 +89,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       const pts = (v) => Math.round(v).toLocaleString('en-US');
       if (!popped && type === 'trick' && (doc.body.dataset.dfKind || 'skater') === 'skater' && a < 30) { popped = true; try { win.localStorage.setItem(POPPED, '1'); } catch { /* blocked */ } }
       if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
-      else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car', 5: 'High side', 6: 'Low side', 7: 'Out of energy' }[b] || 'Bail', 'bad');
+      else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car', 5: 'High side', 6: 'Low side', 7: 'Out of energy', 8: 'Feet slid off' }[b] || 'Bail', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`Lost ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`Block +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
