@@ -35,11 +35,11 @@ const NEW = {
   slide360: { path: [[0, 0], [0.75, 0, 110], [0.75, 0, 400], [1.35, 0, 60]], hold: 0, say: 'Swipe to a side, stay, then flick further out as you lift' },
 };
 export const NEW_LESSONS = LESSONS.filter((q) => q.id !== 'brake').map((q) => ({ ...q, ...NEW[q.id] }));
-NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 'grab', name: 'Grab the board', say: 'Rest your other thumb on the screen and keep it there. Then forward and a quick swipe. Up from there is the nose, down the tail', at: 'deck', flips: true,
+NEW_LESSONS.splice(NEW_LESSONS.findIndex((q) => q.id === 'stand') + 1, 0, { id: 'grab', name: 'Grab the board', say: 'Rest your other thumb on the screen, then forward and a quick swipe. Still is Melon. Move it toward another name for that grab', at: 'deck', flips: true,
   path: [[0, 0], [0, 0.8, 300], [0, 0.8, 350], [1.1, 0.8, 110], [1.1, 0.8, 800], [0, 0, 250]], hold: 200, min: 6, other: { from: 150, to: 1600 } });
-/* each grab by itself, to pick from the list; the one lesson above is enough to go on. grab: its id. move: px the other thumb goes once he slides, x the way the slide goes and y up */
+/* each grab by itself, to pick from the list; the one lesson above is enough to go on. grab: its id. move: px the other thumb goes once he slides, x right and y up: the same for every rider */
 const GRAB = NEW_LESSONS.find((q) => q.id === 'grab'), grabs = (id, name, grab, say, move, toes = false) => ({ ...GRAB, id, name, grab, extra: true, say: `Other thumb down, then forward and a quick swipe ${toes ? 'to his toes' : 'to his heels'}. ${say}`, path: toes ? GRAB.path.map(([x, ...r]) => [-x, ...r]) : GRAB.path, side: toes ? -1 : 1, other: { ...GRAB.other, move } });
-NEW_LESSONS.push(grabs('melon', 'Melon', T.MELON, 'Keep the other thumb still'), grabs('tail', 'Tail grab', T.TAIL, 'Then slide the other thumb down', [0, -60]), grabs('stale', 'Stalefish', T.STALE, 'Then move the other thumb the way you slide', [50, 0]), grabs('nose', 'Nose grab', T.NOSE, 'Then slide the other thumb up', [0, 60], true), grabs('indy', 'Indy', T.INDY, 'Keep the other thumb still', undefined, true));
+NEW_LESSONS.push(grabs('melon', 'Melon', T.MELON, 'Keep the other thumb still'), grabs('tail', 'Tail grab', T.TAIL, 'Then slide the other thumb down', [0, -60]), grabs('stale', 'Stalefish', T.STALE, 'Then slide the other thumb right', [50, 0]), grabs('nose', 'Nose grab', T.NOSE, 'Then slide the other thumb up', [0, 60], true), grabs('indy', 'Indy', T.INDY, 'Then slide the other thumb left', [-50, 0], true));
 NEW_LESSONS.push({ ...NEW_LESSONS[0], id: 'mongo', name: 'Mongo push', say: 'Swipe down on the other side: the front foot pushes', foot: -1 });
 const TIMES = 3;
 
@@ -48,7 +48,7 @@ export function pathOf(q, deck, stance = 1) {
   const { W, H, top, home, held, reach, rise, fore = null, bak = rise } = deck, m = q.flips && stance < 0 ? -1 : 1; let t = 0, at, kx = 1, ky = 1, pace = 1;
   if (q.at === 'deck') { at = held || home; kx = reach; ky = rise; pace = reach / 78; } else if (q.at === 'above') { at = [W / 2, top - 52]; ky = pace = Math.min(1, (at[1] - H * 0.29) / 130); } else if (q.at === 'other') { at = [W / 2 - m * (q.side || 1) * W * 0.24, top - 80]; } else { at = [q.foot && q.foot * stance > 0 ? SIDE : W - SIDE, Math.max(H * 0.3, Math.min(H * 0.45, top - 202))]; ky = pace = Math.min(1, (top - 12 - at[1]) / 190); } // a small reach is as quick
   const up = q.at === 'deck' && fore ? fore(at[1]) : ky, dn = q.at === 'deck' ? bak : ky; // the new skater's thumb has more room forward than back
-  const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + m * x * kx, Math.min(H - 4, at[1] - y * (y > 0 ? up : dn)), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
+  const pts = q.path.map(([x, y, ms = 0], i, all) => [at[0] + (q.at === 'other' ? 1 : m) * x * kx, Math.min(H - 4, at[1] - y * (y > 0 ? up : dn)), (t += (q.at === 'deck' ? ms < 200 : i && y !== all[i - 1][1]) ? ms * pace : ms)]);
   return { pts, end: t };
 }
 /** Where the other thumb rests: clear of the one that steers, on the side he does not slide to. */

@@ -17,7 +17,7 @@
    show() adds for the drawing: free (where the feet, the weight and the hands are, for pose.js) and deckAt (where the board is, for render/entities.js). */
 import { PI, TAU, sin, cos, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { persistence, nearestCar, KNEES } from '../sim/body.js';
-import { pickFlip, TRICKS, grabOf, onHeels as heelside } from '../sim/tricks.js';
+import { pickFlip, TRICKS, grabOf, canGrab, onHeels as heelside } from '../sim/tricks.js';
 import { STATE, BTN } from '../core/const.js';
 import { createSlider, BOARD } from './slide.js';
 
@@ -267,7 +267,7 @@ export function createRider(course, opt0 = {}) {
   /** A hand on the board: only while the wheels slide, and he gets low enough to reach it. */
   function grabbing(input) {
     if (!(input.btn & BTN.HOLD) || !s.on || m.move !== MOVE.RIDE) { m.grab = m.grabT = 0; if (!(input.btn & BTN.HOLD)) return input; }
-    else { const way = (input.btn & 3) | (input.btn & BTN.BOOST ? 4 : 0), heel = onHeels(); if (way !== m.way || !m.grab) { m.way = way; m.grab = grabOf(input.btn, heel); } m.grabT++; }
+    else { const way = (input.btn & 3) | (input.btn & BTN.BOOST ? 4 : 0), heel = onHeels(); if (way !== m.way || !m.grab || !canGrab(m.grab, heel)) { m.way = way; m.grab = grabOf(input.btn, heel); } m.grabT++; }
     held.steer = input.steer; held.thr = m.grab ? Math.max(input.thr, LOW) : input.thr; held.btn = input.btn & BTN.SLIDE; return held;
   }
   const none = { steer: 0, thr: 0, btn: 0 };

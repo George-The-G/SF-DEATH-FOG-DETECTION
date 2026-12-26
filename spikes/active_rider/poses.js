@@ -36,7 +36,7 @@ export const RIDES = {
   puck: { ...slow, slick: 0.1, ticks: 300, strokes: [touch([13, 0, 0], [45, 0, 1], [60, 0, 1], [95, 0.8, 1], [150, 0.8, 1], [200, -0.8, 1], [290, -0.8, 1])] },
   squat: { ...slow, strokes: [squat(1, 0.75, 146)] }, gheel: { ...slow, ticks: 240, strokes: [squat(1, 1)] }, gtoe: { ...slow, ticks: 240, strokes: [squat(-1, 1)] },
   // squat slides with a hand on the board, numbered as GRABS in render/pose.js. Melon, stalefish and tail on the heels; Indy and nose on the toes, where the hand is on the side he leans to or reaches the road beside it
-  melon: held(11), stale: held(14, 1, 0.96, [45, 0]), indy: held(10, -1), nose: held(12, -1, 0.96, [0, 60]), tail: held(13, 1, 0.8, [0, -60]),
+  melon: held(11), stale: held(14, 1, 0.96, [45, 0]), indy: held(10, -1, 0.8, [-45, 0]), nose: held(12, -1, 0.96, [0, 60]), tail: held(13, 1, 0.8, [0, -60]),
   // a heelside check thrown too hard: it swings past where it was wanted and is pulled back, not let round into a 180
   save: { ...slow, ticks: 215, strokes: [touch([4, 0, 0], [16, 0, 0.92], [24, 0, 0.92], [42, -0.8, 0.92], [49, -0.8, 0.92], [57, 1.1, 0.5], [66, 1.2, -0.35], [84, 1.05, -0.35], [135, 1.05, -0.35], [153, 0, -0.35], [170, 0, 0], [190, 0, 0])] },
 };
@@ -45,7 +45,7 @@ RIDES.ice = { ...RIDES.corner, slick: 1, ticks: 260 };
 const at = (tick) => Math.round((tick * 1000) / 60), RIGHT = 'to the right, his heelside', LEFT = 'to the left, his toeside';
 const slideHow = (way, low, end = 'Ease back to the middle') => [[at(6), low], [at(44), `Quick swipe ${way}`], [at(62), 'Stay out there to hold it'], [at(146), end]];
 const stoodHow = (way) => [[at(6), 'Thumb forward, low'], [at(44), `Quick swipe ${way}, coming back as you go: he stands up into it`], [at(62), 'Stay out there to hold it'], [at(146), 'Ease back to the middle']];
-const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'Rest your other thumb anywhere on the screen'], [at(44), `Quick swipe ${way}, and stay`], [960, move || 'Keep it still: he takes the nearest edge'], [at(150), 'Lift the other thumb and ease back']];
+const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'Rest your other thumb anywhere on the screen'], [at(44), `Quick swipe ${way}, and stay`], [960, move || 'Keep it still'], [at(150), 'Lift the other thumb and ease back']];
 export const HOW = {
   check: [[at(12), 'Thumb forward a little'], [at(40), `Quick swipe ${RIGHT}`], [at(50), 'Stay out there until he has slowed down']],
   hook: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(94), 'Lift your thumb while it is out there: he goes round']],
@@ -61,7 +61,7 @@ export const HOW = {
   flow: [[at(4), 'Thumb up to the line'], [at(36), 'Lean out while you are up there'], [at(70), 'Come back as you lean over to the other side: he rises'], [at(160), 'And forward again: he sinks']],
   puck: [[at(13), 'Thumb all the way up to the line'], [at(60), 'Lean far out, slowly: the glove goes down'], [at(150), 'Over to the other side']],
   squat: slideHow(RIGHT, 'Thumb forward, not all the way'), gheel: slideHow(RIGHT, 'Thumb all the way up to the line'), gtoe: slideHow(LEFT, 'Thumb all the way up to the line'),
-  melon: heldHow(RIGHT), stale: heldHow(RIGHT, 'Move the other thumb the way you slide'), indy: heldHow(LEFT), nose: heldHow(LEFT, 'Move the other thumb up'), tail: heldHow(RIGHT, 'Move the other thumb down'),
+  melon: heldHow(RIGHT), stale: heldHow(RIGHT, 'Move the other thumb right'), indy: heldHow(LEFT, 'Move the other thumb left'), nose: heldHow(LEFT, 'Move the other thumb up'), tail: heldHow(RIGHT, 'Move the other thumb down'),
   save: [[at(4), 'Thumb forward, then lean to the left'], [at(47), 'Throw it hard to the right, coming back as you go'], [at(66), 'Hold it there: he pulls the board back'], [at(135), 'Ease back to the middle']],
 };
 HOW.ice = HOW.corner;

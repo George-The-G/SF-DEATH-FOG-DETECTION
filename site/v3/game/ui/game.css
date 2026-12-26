@@ -289,6 +289,11 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 .df-lesson .up { stroke: var(--ui-ink); stroke-width: 3; opacity: 0; }
 .df-lesson b { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: var(--ui-t4); font-weight: 600; color: var(--ui-ink); text-shadow: var(--ui-halo); }
 /* practising one trick (practise.js): a column on the left under the speed, clear of what a slide earns */
+/* the names of the grabs (ui/grabs.js) stay over the thumb wherever it rests: what lies behind them makes room for as long as it is down */
+.df-drift, .df-mid, .df-speed, .df-corner { transition: opacity .12s; }
+body[data-df-names~="left"] :is(.df-practise, .df-ask.film), body[data-df-names~="on"] .df-thumb.push :is(.foot, .side), body[data-df-names~="top"][data-df-names~="left"] .df-speed, body[data-df-names~="top"][data-df-names~="right"] .df-corner { opacity: .12; }
+@media (orientation: portrait) { body[data-df-names~="top"] .df-mid { opacity: .12; } body[data-df-names~="left"] :is(.df-drift, .df-toast) { translate: 25vw; } body[data-df-names~="right"] :is(.df-drift, .df-toast) { translate: -25vw; } }
+@media (max-height: 460px) { body[data-df-names~="left"] .df-drift { left: auto; right: max(14px, env(safe-area-inset-right, 0px)); text-align: right; } body[data-df-names] .df-toast { visibility: hidden; } }
 .df-practise { position: fixed; z-index: 14; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 78px); display: grid; justify-items: start; font: 600 17px/1 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
 .df-practise[hidden], .df-practise [hidden] { display: none; }
 .df-practise b { font-size: 20px; font-weight: 600; max-width: 110px; }
