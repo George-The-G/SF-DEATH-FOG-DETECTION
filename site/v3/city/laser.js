@@ -101,6 +101,7 @@ export function plantTrees(T, world) {
   }
   const home = (i) => key(Math.floor(T.x[i] / C), Math.floor(T.z[i] / C)), cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
   return { /** For game/render/trees.js: the trees as measured; where tree i stands, as from near(), or null; its kind, undefined when nobody knows; and how many trees its hectare has. */ list: T, spot, kind: (i) => (T.kinds && T.kinds[i] < 255 ? T.kinds[i] : undefined), crowd: (i) => cells.get(home(i)).length,
+    /** From a place to the edge of the next street, m; Infinity: none within 120 m. */ street: (x, z) => { const s = world.nearestRoad ? world.nearestRoad(x, z, 120) : null; return s ? Math.max(0, Math.hypot(s.x - x, s.z - z) - world.graph.edgeHalfW[s.edge]) : Infinity; },
     /** All trees less than `reach` metres away, nearest first. */ near(x, z, reach) {
     const out = []; for (let a = Math.floor((x - reach) / C); a <= Math.floor((x + reach) / C); a++) for (let b = Math.floor((z - reach) / C); b <= Math.floor((z + reach) / C); b++) for (const t of cell(key(a, b))) { const d = (t[0] - x) ** 2 + (t[2] - z) ** 2; if (d < reach * reach) out.push([d, t]); }
     return out.sort((p, q) => p[0] - q[0]).map((p) => p[1]);
