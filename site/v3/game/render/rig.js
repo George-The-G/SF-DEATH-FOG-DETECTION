@@ -256,6 +256,7 @@ function aim(mem, p, name, drawn) {
   const wt = riding && name !== 'push' ? weightOf(p) * ease(1.5, 4, p.speed || 0) : 0, ahead = wt * (1 - sn), put = ahead * (1 - 0.6 * ease(0.1, 0.6, mem.tuck)); // ahead: weight already moved that the board has not answered yet
   const k = (0.03 + 0.05 * clamp((p.speed || 0) / 14, 0, 1)) * (p.wt != null ? 0.6 + 0.6 * Math.abs(wt) : 1), ux = -Math.cos(wide) * sn, ut = side * sn, hand = Math.min(1, acc[HN + GROUND] + acc[HT + GROUND]);
   mem.offX = ux * k * 0.5 * lead; mem.offT = ut * k * (1 + 1.5 * hand) + put * 0.11; if (hand > 0.05) acc[GX] += ux * 0.12;
+  if (p.off) { const o = Math.tan(clamp(p.off, 0, 0.7)) * 0.7; mem.offX += ux * o * lead; mem.offT += ut * o; } // a body that leans back against the wheels' push (skater/slide.js, beta)
   // hips go into the carve first and the chest stays above the board
   acc[HIP + 2] += carve * 0.10 + put * 0.13; acc[CHEST + 2] -= carve * 0.16 + put * 0.10;
   // the torso goes into the turn on either edge (with the key frames only, createRig(true): the page's `morePoses` is the one switch for all of it). On the toes the poses do that; on the heels they sit the chest forward over the toes, out of the turn, so it is brought back
@@ -416,6 +417,7 @@ export function stepRig(mem, p, name, dt, drawn = p.slide || 0) {
   if (pushing || name === 'manual') for (const i of [FN, FT]) if (goal[i + ON] > 0.99 && q[i + ON] > 0.9) { q[i] = q[i] + (goal[i] - q[i]) * Math.min(1, dt * 14); }
   if (foot > 0) for (let i = 0; i < 2; i++) { const s = footOf(mem, i, mem.scale || 1, -stanceOf(p)), b = i ? FT : FN; for (let k = 0; k < 5; k++) q[b + k] += (s[k] - q[b + k]) * foot; q[b + ON] *= 1 - foot; if (foot === 1) for (let k = 0; k < 7; k++) v[b + k] = 0; } // straight from the steps: a foot on the ground does not lag
   solve(mem, p, name, drawn);
+  if (p.body) p.body(mem, p, dt, drawn); // a body worked out some other way (pose.js, beta)
   return mem;
 }
 
@@ -479,6 +481,7 @@ function solve(mem, p, name, drawn) {
 
   // hips
   const hy = q[HYAW] + mem.twist * 0.32; let hx = q[HIP] - mem.surge * 0.4 * lead, hu = Math.max(0.24, q[HIP + 1] - (live ? mem.dip : 0)), hz = q[HIP + 2] * zs;
+  if (p.hips && live) { hu = Math.max(0.24, p.hips.up); hx += p.hips.along * lead; } // a body whose height comes from the physics (spikes/active_rider). Nothing in the game sends this
   if (p.wobble) hz += Math.sin(mem.clock * 15 + (p.id | 0)) * 0.09 * p.wobble;
   const sx = Math.sin(hy) * BONE.hip, sz = -Math.cos(hy) * zs * BONE.hip; // the nose-side hip, from the middle
   let bx = q[CHEST] - mem.surge * 0.7 * lead, bu = q[CHEST + 1], bz = q[CHEST + 2] * zs; const bl = BONE.spine / (Math.sqrt(bx * bx + bu * bu + bz * bz) || 1); bx *= bl; bz *= bl;

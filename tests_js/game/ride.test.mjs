@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRideLog, replayRide, physicsId } from '../../site/v3/game/core/ride.js';
 import { cleanInput } from '../../site/v3/game/core/inputlog.js';
 import { gameFor } from '../../tools/game/playtest/ride.mjs';
+import { createBody as newBody } from '../../site/v3/game/skater/player.js';
 import { DRIFT } from '../../site/v3/game/sim/drift.js';
 
 const session = { v: 1, seed: 77, epochMs: 1760000000000, weatherId: 'none', todStartMin: 1290, todRate: 1, density: 1, worldId: '' };
@@ -19,6 +20,12 @@ test('a saved ride plays again exactly, on a hill and in the open city', async (
     const again = replayRide((await gameFor(r)).game, r); assert.deepEqual(again, { ok: true, ticks: 1500, apart: -1 }, about.modeId);
     r.runs[1] = -r.runs[1] || 50; r.runs[r.runs.length - 3] = 99; r.checks[r.checks.length - 1] ^= 1; assert.equal(replayRide((await gameFor(r)).game, r).ok, false, 'a changed file is noticed');
   }
+});
+
+test('a ride of the new skater is told from the other one’s by its physics, and plays again exactly', async () => {
+  const about = { modeId: 'run', route: { id: 'potrero' }, city: false }, id = physicsId(newBody), { F, game } = await gameFor({ session, ...about }, undefined, id), log = createRideLog(); assert.equal(typeof F.createPlayerBody, 'function'); assert.ok(game.mode.body.s.figure);
+  log.begin(game, about); ride(game, log, 1500); const r = JSON.parse(JSON.stringify(log.file({ made: 'now' }))).rides[0]; assert.deepEqual(replayRide((await gameFor(r, undefined, id)).game, r), { ok: true, ticks: 1500, apart: -1 });
+  assert.equal((await gameFor(r)).game.mode.body.s.figure, undefined);
 });
 
 test('only the last minutes are kept, and the ride before this one', async () => {

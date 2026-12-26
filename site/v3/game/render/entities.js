@@ -47,7 +47,7 @@ export function poseName(p, prevSpeed) {
     case STATE.AIR: return 'air';
     case STATE.SLIDE: return 'slide';
     case STATE.MANUAL: return 'manual';
-    case STATE.BAIL: return 'bail';
+    case STATE.BAIL: return p.deckAt ? 'stopped' : 'bail'; // a body that knows where its board is gets itself out of a fall
     case STATE.BLOCKING: return 'block';
     case STATE.STOPPED: return gestureOf(p) ? 'block' : 'stopped';
     default:
@@ -280,6 +280,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const k = 1 - Math.exp(-dtLast * (bailing ? 7 : 11)), s = mem.board;
     if (s[1] > Math.PI || s[1] < -Math.PI) s[1] = 0; if (Math.abs(s[2]) > Math.PI) s[2] = 0; // left over from a flip
     for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
+    if (p.deckAt) s.set(p.deckAt); // a body that knows where its board is (skater/rider.js, beta)
     mem.rig.pitch = p.trick ? 0 : s[1];
     const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
     const K = SKATER_SCALE * (p.tall || 1), rig = mem.rig; rig.scale = K; rig.coarse = plain;
@@ -297,12 +298,12 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) facing += Math.atan2(Math.sin(wk.h - facing), Math.cos(wk.h - facing)) * ow;
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
-    q.setFromEuler(e.set(0, -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
+    q.setFromEuler(e.set((p.bank || 0) * (1 - ow), -p.h, drawnPitch(p.pitch || 0) * (1 - ow), 'YZX')).multiply(yawQ.setFromAxisAngle(up, -turnedBy));
     root.compose(pos.set(p.x, yy, p.z), q, scl.setScalar(K));
     // the wheels stay on the road and only the trucks give; the rider leans from the feet up, a little after the board (mem.rig.lean is a spring; without morePoses it first tips the other way for a moment), about the direction of travel
     const sl = Math.min(1, Math.abs(p.slide || 0) / 0.5) * (name === 'air' ? 0 : 1), most = 0.36 - 0.16 * sl, lean = bailing ? 0 : (1 - ow) * most * Math.tanh((mem.rig.lean + (mem.rig.rich ? 0 : (mem.rig.lean - (p.lean || 0)) * 0.5)) / most);
     dir.set(Math.cos(turnedBy), 0, -Math.sin(turnedBy));
-    body.makeRotationAxis(dir, lean).multiply(leanM.makeRotationY(-s[0]));
+    body.makeRotationAxis(dir, p.body ? 0 : lean).multiply(leanM.makeRotationY(-s[0]));
 
     // board: the feet are placed on it, so it takes no part in the hang
     local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));

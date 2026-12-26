@@ -9,8 +9,8 @@ const FOOT = '<path d="M1 -23C9 -23 11 -14 10 -6C9 0 7 3 7 7H-5C-5 3 -8 0 -9 -7C
 const SIDE = 46;                           // px from the side of the screen to the push hints
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null }) {
-  const thumb = createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
+export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null, slides = false }) { // slides: how the thumb is read for the new skater (skater/player.js)
+  const thumb = slides ? Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) : createThumb(), el = doc.createElement('div'); el.className = 'df-thumb'; el.hidden = true;
   if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
   el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
@@ -47,21 +47,21 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
       thumb.feel(s.state === 1); thumb.stance = s.stance || 1;
-      const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
-      const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * v.back : up * v.rise), top + 4, H - 16);
+      const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : v.home ? v.home.y : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
+      const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * (v.free ? v.free.bak : v.back) : up * (v.free ? v.free.fore : v.rise)), top + 4, H - 16);
       const near = s.state === 0 ? clamp(((s.load || 0) - 0.8) * 5, 0, 1) : 0, shake = near * 2.5 * Math.sin((n++) * 2.2); // the ball trembles as the wheels near what they can hold
       put(ball, x + shake, y); ball.setAttribute('class', v.sliding || s.edging || s.slide > 0.3 || s.slide < -0.3 ? 'ball loose' : near > 0.3 ? 'ball edge' : 'ball');
-      const tucked = v.tucked || s.tuck > 0.5, pose = s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : (s.low || 0) > 0.45 ? 'Crouch' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.8 && s.speed > 0.5 ? 'Brake' : '';
+      const tucked = v.tucked || s.tuck > 0.5, pose = slides && v.trick ? v.trick[0].toUpperCase() + v.trick.slice(1) : s.state === 1 ? '' : s.state === 2 && !s.edging ? (s.dab > 0 ? 'Saved it' : ['Stand-up', 'Squat', 'Hand down'][s.style]) : v.sliding ? '' : tucked ? 'Tuck' : (s.low || 0) > 0.45 ? 'Crouch' : s.airbrake > 0.4 && s.speed > 6 ? 'Air brake' : s.low < -0.8 && s.speed > 0.5 ? 'Brake' : '';
       if (tucked && !v.sliding && s.state !== 1) ball.setAttribute('class', 'ball tuck');
       if (pose) { word.textContent = pose; word.style.transform = `translate(${x.toFixed(1)}px, ${(top - 34).toFixed(1)}px) translateX(-50%)`; } word.classList.toggle('on', !!pose);
       el.classList.toggle('push', (s.speed || 0) < (taught ? 1.2 : 5) && s.state !== 1);
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
-      el.classList.toggle('flick', v.flicking);
+      el.classList.toggle('flick', v.flicking); el.classList.toggle('armed', slides && !!v.trick); // lifting the thumb now does that trick
     },
     /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
-    place() { if (el.hidden || !W) return null; const v = thumb.view, d = v.deck; return { W, H, top, home: [W / 2, (top + H - floor) / 2 + 6], held: d ? [d.ox, d.oy] : null, busy: ids.size > (d ? 1 : 0), reach: v.reach, rise: v.rise }; },
+    place() { if (el.hidden || !W) return null; const v = thumb.view, d = v.deck; return { W, H, top, home: [W / 2, v.home ? v.home.y : (top + H - floor) / 2 + 6], ...(v.home ? { fore: thumb.fore, bak: v.home.bak } : {}), held: d ? [d.ox, d.oy] : null, busy: ids.size > (d ? 1 : 0), reach: v.reach, rise: v.rise }; },
     /** How much of the screen steers, 0..1: the board's. */
     setDeck(v) { share = v; if (!el.hidden) measure(); },
     show(v) { el.hidden = !v; if (v) measure(); else release(); },

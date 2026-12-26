@@ -51,9 +51,9 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   };
   const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
   const scale = (node, v) => { node.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
-  const toast = (text, kind = '') => {
+  const toast = (text, kind = '', ms = 1600) => {
     n.toast.textContent = text; n.toast.className = `df-toast ${kind}`; void n.toast.offsetWidth; n.toast.classList.add('on');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => n.toast.classList.remove('on'), 1600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => n.toast.classList.remove('on'), ms);
   };
 
   const api = {

@@ -88,6 +88,8 @@ export function tameLimbs(j, stance, free = false) {
     for (let i = 0; i < 3; i++) { const d = free ? (j[limb[1] * 3 + i] - was[3 + i] + j[limb[2] * 3 + i] - was[6 + i]) / 3 : 0; for (let n = 0; n < 3; n++) j[limb[n] * 3 + i] -= d; if (g) j[(limb[2] + 2) * 3 + i] += j[limb[2] * 3 + i] - was[6 + i]; }
   }
 }
+/** How a thigh sits in its socket, degrees past the limits: [crossing in front of the other, rolled in, rolled out]; below 0 is room left. For a body that is searching for a pose (pose.js). */
+export function thigh(o, j, s, stance) { frame(j, LEGS[s], stance, s === 0); const [bend, r] = measure(j, LEGS[s], -1), into = r * turnIn(stance, s), loose = slackOf(bend); o[0] = -Math.asin(clamp(dot(u, O), -1, 1)) * D - LIMIT.legAcross; o[1] = into - LIMIT.legIn - loose; o[2] = -into - LIMIT.legOut - loose; return o; }
 /** Is the knee of this leg (0 nose side, 1 tail side) turned further than the hip allows? 1 in, -1 out, 0 no. */
 export function kneeStrained(j, s, stance) { frame(j, LEGS[s], stance, s === 0); const [bend, r] = measure(j, LEGS[s], -1), into = r * turnIn(stance, s), loose = slackOf(bend); return into > LIMIT.legIn + loose ? 1 : -into > LIMIT.legOut + loose ? -1 : 0; }
 /** Bring shoulders that are turned too far against the hips back round the spine. Returns true when it had to. */

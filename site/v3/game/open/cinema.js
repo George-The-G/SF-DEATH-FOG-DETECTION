@@ -9,7 +9,7 @@ import { drawY } from '../render/scale.js';
 
 const TICK = 60, WARM = 24, SEEK = 20; // pictures drawn before the first one that counts, while the streets there are built; a bigger step along the clip than SEEK rows is a cut
 
-export function createCinema({ cams = false, THREE, camera, entities, groundAt, canvas, doc, root, paint, sharp = () => {}, store, saveFile, win = doc.defaultView, make = createVideo }) {
+export function createCinema({ cams = false, THREE, camera, entities, groundAt, canvas, doc, root, paint, sharp = () => {}, store, saveFile, dress = null, win = doc.defaultView, make = createVideo }) {
   let clip = null, film = null, row = 0, playing = false, back = null, job = null, file = null, was = 0, made = 0; const focus = { x: 0, y: 0, z: 0 }, filming = {};
   const lens = createLens({ THREE, camera, entities, groundAt });
   const view = createClipView({ doc, root, cams, on: {
@@ -70,7 +70,7 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
   }
   return {
     get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
-    open(c, done) { close(false); clip = c; film = createFilm(c); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? '' : 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
+    open(c, done) { close(false); clip = c; film = createFilm(c, dress); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? '' : 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
     close: () => close(false),
     frame(dt) {
       if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false); return; }
