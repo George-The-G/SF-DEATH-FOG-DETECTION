@@ -44,7 +44,7 @@ export const THUMB = {
   flatPx: 56, flatV: 0.7, flatUp: 45, dropPx: 34, // px sideways and px/ms that make a flat flick, and how far above the line it has to be; px back down before letting go for an impossible
   spinPx: 46, spinDead: 0.25, spinMs: 110,   // px of travel for a full turn of the body in the air, and how long after the pop the swipe itself still doesn't count
   backV: 1, backOut: 0.7, reMs: 450, reOut: 0.5, // px/ms and share of reach that throw a held slide back the other way; for this long after the wheels gripped, easing this far out again slides without a swipe
-  walkPx: 72, walkDead: [0.14, 0.1], // on foot: px from where the thumb came down to a full run and to the quickest turn, and the share of it round the middle that does nothing, to the side and forward
+  walkPx: 72, walkDead: 0.12, // on foot: px from where the thumb came down to a full run, and the share of it round the middle that does nothing
   hangPx: 20,                   // px back toward the middle that catch a board going round
   againMs: 380, keepMs: 1200,    // touch again this soon after lifting out of a slide to keep the board turning, for at most this long
   hookPx: 13, hookOut: 0.5, hookSet: 200, hookDown: 320, hookBack: 240, hookIn: 700, hookFor: 60, // only with createThumb({ hook }), a U that finishes a slide into a 180: px down and then px back in; the share of reach and the ms the thumb must have been out there before; ms each half may take, and are looked back on; ms the ask outlasts the movement
@@ -276,7 +276,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     },
     cancel() { touches.clear(); queue.length = 0; push = null; deck = air = null; slide = twirl = thrown = held = 0; tuck = false; tucked = calm = hookAt = -1e9; },
     stance: 1, // 1 goofy, -1 regular
-    /** On foot (skater/rider.js) the thumb is a plain stick from wherever it comes down: forward walks and then runs, back steps back, to a side turns, also where he stands. No swipe means anything. */
+    /** On foot (skater/rider.js) the thumb is a plain stick from wherever it comes down: which way it points and how far. aimOnFoot in input.js makes him go there. No swipe means anything. */
     get foot() { return foot; }, set foot(v) { if (!!v !== foot) { api.cancel(); foot = !!v; } },
     /** With travel: how far forward there is from a thumb whose middle is at y. */
     fore: (y) => Math.max(THUMB.fwdMin, y - top - THUMB.line),
@@ -295,7 +295,7 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
     },
     /** The first thumb alone. */
     steer(t) {
-      if (foot) { if (!deck) return { steer: 0, thr: 0, btn: 0 }; const part = (v, d) => { const a = Math.min(1, Math.abs(v) / THUMB.walkPx); return a <= d ? 0 : Math.round(sgn(v) * ((a - d) / (1 - d)) * 127); }; return { steer: part(deck.x - deck.ox, THUMB.walkDead[0]), thr: part(deck.oy - deck.y, THUMB.walkDead[1]), btn: 0 }; }
+      if (foot) { if (!deck) return { steer: 0, thr: 0, btn: 0 }; const x = deck.x - deck.ox, y = deck.oy - deck.y, d = Math.hypot(x, y) / THUMB.walkPx, k = d <= THUMB.walkDead ? 0 : (Math.min(1, d) - THUMB.walkDead) / (1 - THUMB.walkDead) / d / THUMB.walkPx * 127; return { steer: Math.round(x * k) || 0, thr: Math.round(y * k) || 0, btn: 0 }; }
       if (rises) {
         now = t; for (const p of touches.values()) if (p.zone === 'zone' && !flying) rested(p, t);
         armed = !!deck && !flying && !deck.hang && (!slide || t - slidAt < THUMB.offLate) && leaving(deck, t) > 0 ? wouldBe(deck, t) : '';

@@ -99,7 +99,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
 
   function place(s, dt, others) {
     const rig = RIGS[mode], size = mode === 'tail' ? null : SIZE[s.kind], want = travel(s);
-    hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
+    if (snap || !s.afoot || mode !== 'chase') hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
+    else { const off = wrap(want - hdg), a = Math.abs(off); hdg += Math.sign(off) * Math.min(a, (a > 2 ? Math.max(0.5, Math.sin(a)) : Math.sin(Math.min(a, 1.57))) * (2.2 - 0.9 * Math.min(1, (s.speed || 0) / 3)) * dt); } // on foot the thumb points where to go as seen from here (aimOnFoot in ui/input.js), so the view comes round behind him unhurried
     tgt.set(s.x, drawY(s.y, s.air || 0) + rig.lookUp, s.z);
     /* blocking: turn towards the car, far enough to bring it into the picture, with the skater still in the middle */
     const blocking = s.state === STATE.BLOCKING && s.aim != null && (mode === 'chase' || mode === 'pack');
@@ -163,6 +164,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
 
   return {
     get mode() { return mode; },
+    /** Which way the picture looks, rad, as a heading. */
+    get eye() { const e = camera.matrixWorld.elements; return Math.atan2(-e[10], -e[8]); },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
     reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; rush = 0; surge = 0; wasBurst = false; if (s) hdg = travel(s); },
