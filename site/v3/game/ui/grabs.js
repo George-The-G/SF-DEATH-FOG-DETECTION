@@ -16,7 +16,7 @@ export const place = (way, out) => (way < 3 ? WAYS[way] : (way === 3) === (out >
 /** Where the names go, 200 by 78, for a thumb at x, y: over it, which would cover them. A thumb too high for that under the score and what a slide earns has them beside it, on the side with room, or
     under it in the middle of an upright phone. */
 export function spot(x, y, W, H) {
-  const free = H > W ? 236 : 156, film = x - 100 < 98 && H > W ? 276 : free; // px from the top that the score needs, and the film button on the left under it
+  const free = H > W ? 252 : 156, film = x - 100 < 98 && H > W ? 276 : free; // px from the top that the score needs, and the film button on the left under it
   if (y - 136 >= film) return [clamp(x - 100, 2, W - 202), y - 136];
   const top = Math.max(free, y - 39), right = x + 44, left = x - 244, fits = [right + 200 <= W - 2, left >= 2]; if (fits[0] || fits[1]) return [fits[0] && (x < W / 2 || !fits[1]) ? right : left, top];
   return [clamp(x - 100, 2, W - 202), Math.max(free, y + 44)];
