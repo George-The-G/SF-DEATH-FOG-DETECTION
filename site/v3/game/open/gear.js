@@ -3,6 +3,7 @@
      wearOf   the drawing: colours and `kit`, read by render/entities.js
      rideOf   the ride: plain numbers on body.s (skater/player.js), saved and replayed with it
      styleOf  the way he moves: fields of STYLE in render/pose.js. Drawing only
+   lookOf   what the others online are told of it, and cleanLook what the relay lets through (docs/game/NETWORK.md); wornOf makes the drawing of it on their side
    jacket, deck, stance and wheels were there before the page and are kept where they were, in `look` (me.js); two of them are won with stars.
    Everything starts as the skater was drawn and rode before there was a page. */
 import { SETUPS } from '../skater/setups.js';
@@ -15,6 +16,10 @@ const HAIR = [['black', 'Black', 0x17130f], ['brown', 'Brown', 0x4a2f1c], ['ging
 /** Boards by number, as in s.ride of skater/player.js. trucks: where the Trucks slider goes when one is picked. */
 export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both ends'], ['kick', 'Freeride', SETUPS.kick.trucks, 'Shorter, comes round more easily'], ['race', 'Race', SETUPS.race.trucks, 'Shortest, steers from the front']];
 
+/* the top and the deck: [id, name, colour, stars needed] */
+export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
+export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
+
 /* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. say: a line under it. head: a heading above it */
 export const TABS = [
   { id: 'look', name: 'Look', rows: [
@@ -23,7 +28,7 @@ export const TABS = [
     { key: 'hair', name: 'Hair', kind: 'color', from: 'brown', list: HAIR, when: (g) => g.helmet === 'none' },
     { key: 'glasses', name: 'Glasses', kind: 'pick', from: 'none', list: [['none', 'None'], ['shades', 'Shades']], when: (g) => g.helmet !== 'full' },
     { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['suit', 'Race leathers']] },
-    { key: 'jacket', name: 'Top colour', kind: 'color', old: true },
+    { key: 'jacket', name: 'Top colour', kind: 'color', from: 'orange', old: true, list: JACKETS },
     { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
     { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
     { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
@@ -36,7 +41,7 @@ export const TABS = [
     { key: 'trucks', name: 'Trucks', kind: 'range', from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
     { key: 'wheels', name: 'Wheels', kind: 'range', old: true, ends: ['Grippy', 'Slidy'] },
-    { key: 'deck', name: 'Deck colour', kind: 'color', old: true },
+    { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS },
     { key: 'wheelColor', name: 'Wheel colour', kind: 'color', from: 'white', list: PAINT },
     { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
   ] },
@@ -73,3 +78,20 @@ export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOAR
 const mix = (a, b, v) => a + (b - a) * v;
 /** For the way he moves. Past these ends joints bend further than they do in the fastest slides of the figure everybody has (tests_js/game/gear.test.mjs). */
 export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: mix(0.8, 0.91, g.height), slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });
+
+// @sec: seen by others online
+/* everything that can be seen on somebody else. Left out: what only the ride feels, which is the same for everybody online, and the stance, which every pose says already */
+const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength'].includes(r.key));
+/** A look as it travels: only what differs from what everybody starts with, each a word or a number this table knows. Whatever else is in o is left out, so the relay runs it on what strangers send. Stars are not checked: they are kept on the device. */
+export function cleanLook(o) {
+  const out = {}; if (o && typeof o === 'object') for (const r of SEEN) { const v = r.kind === 'range' ? Math.round(allowed(r.key, o[r.key]) * 100) / 100 : allowed(r.key, o[r.key]); if (v !== r.from) out[r.key] = v; }
+  return out;
+}
+/** g: every choice by its key, those in `look` too. */
+export const lookOf = cleanLook;
+const worn = new WeakMap();
+/** For the drawing of somebody else: { color, deck, pants, hat, skin, kit, style }. The same object for the same look, for it is asked for every frame. */
+export function wornOf(look) {
+  let w = worn.get(look); if (!w) { const g = gearOf(look); worn.set(look, w = { color: hex('jacket', allowed('jacket', look.jacket)), deck: hex('deck', allowed('deck', look.deck)), ...wearOf(g), style: styleOf(g) }); }
+  return w;
+}
