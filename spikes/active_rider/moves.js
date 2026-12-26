@@ -8,6 +8,7 @@ import { createEntities } from '../../site/v3/game/render/entities.js';
 import { newThumb, createStrokes, createHand } from '../../site/v3/game/ui/hand.js';
 import { createGrabs } from '../../site/v3/game/ui/grabs.js';
 import { createCoach, createChoice } from '../../site/v3/game/ui/coach.js';
+import { TRICKS } from '../../site/v3/game/sim/tricks.js';
 import { createTutor } from './tutor.js';
 import { WATCH, HOW } from './watch.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
@@ -62,12 +63,12 @@ const leave = () => { tutor.hide(); for (const b of $('watch').querySelectorAll(
 $('again').addEventListener('click', () => { if (tutor.trying) { coach.clear(); start(WATCH[watched].v); } else { leave(); start(); } });
 
 // @sec: loop
-let saidT = 0; const says = (o) => { if (o.name === 'Gripped up' || o.name === 'Drift') return; $('said').firstChild.textContent = o.name || 'Fell'; $('said').lastChild.textContent = o.name ? '' : `${o.tried}, ${o.got}`; $('said').style.opacity = 1; saidT = 110; };
+let saidT = 0; const same = (a, b) => a.replace(/\W/g, '').toLowerCase() === b.replace(/\W/g, '').toLowerCase(), says = (o) => { if (o.name && tutor.trying && same(o.name, watched)) coach.worked(); if (o.name === 'Gripped up' || o.name === 'Drift') return; $('said').firstChild.textContent = o.name || 'Fell'; $('said').lastChild.textContent = o.name ? '' : `${o.tried}, ${o.got}`; $('said').style.opacity = 1; saidT = 110; };
 function tick(t) {
   const m = rider.m, s = rider.s; thumb.stance = rider.opt.stance = stance; thumb.feel(m.move === MOVE.AIR || m.move === MOVE.POP, s.on); let i = read(t);
   if (demo) { if (demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) watch(watched); return; } i = script ? script.read((demoT++ * 1000) / 60, m.move === MOVE.AIR || m.move === MOVE.POP) : manual(demoT++);
     if (demo.bad === 1 && m.move === MOVE.AIR && m.fly === 12) { m.free = true; m.goR = 1; m.wr = 5; } if (demo.bad === 2 && demoT > 75 && m.move === MOVE.RIDE && s.on) { s.risk = m.lost = 99; s.astray = s.dir * 0.3; } }
-  rider.step(i, says, run >= 0 ? town.cars(s) : null); P.next = rider.riding && !demo ? see(rider.slider, course, i, 22) : null; if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0; if (run < 0 && s.x > 1500) { s.x -= 1400; cam.fresh = true; }
+  rider.step(i, says, run >= 0 ? town.cars(s) : null); if (tutor.trying && rider.m.grab && same(TRICKS[rider.m.grab].name, watched)) coach.worked(); P.next = rider.riding && !demo ? see(rider.slider, course, i, 22) : null; if (saidT > 0 && --saidT === 0) $('said').style.opacity = 0; if (run < 0 && s.x > 1500) { s.x -= 1400; cam.fresh = true; }
 }
 function draw(dt) {
   const s = rider.s, next = P.next; rider.opt.stance = stance; rider.show(P); P.next = P.feetOff ? null : next; hud(); if (run >= 0) { town.draw(P, s, dt, [0, (Math.PI / 2) * stance, Math.PI][view]); return; } P.y = ((P.y - 1000) * K) / VIEW_EX; P.air = (P.air * K) / ENTITY_SCALE; P.pitch = Math.atan((Math.tan(P.pitch) * K) / VIEW_EX); P.bank = 0;

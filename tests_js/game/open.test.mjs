@@ -35,7 +35,7 @@ test('every run has its activities, and everything played starts at the top', ()
 
 test('the bus takes you from the bottom to the start of its run', () => {
   const c = city(); let poses = 0; c.net.pose = () => { poses++; }; const r = routes.find((q) => q.id === 'potrero'), g = c.start({ mode: roam, route: roam.spotRoute(r.end.x, r.end.z, 0) }), l = c.parts.traffic.lines.findIndex((q) => q.id === r.id);
-  run(g, 60, push); assert.equal(g.mode.board(l), true); assert.equal(g.mode.board(l), false);
+  run(g, 60, push); const b0 = g.mode.body.s, at = [b0.x, b0.z, b0.h]; run(g, 30, push); assert.equal(g.mode.put(...at, 6), true); assert.deepEqual([b0.x, b0.z, b0.h], at); assert.ok(Math.abs(b0.speed - 6) < 0.1); assert.equal(g.mode.board(l), true); assert.equal(g.mode.put(...at), false, "not while he waits for the bus or rides it"); assert.equal(g.mode.board(l), false);
   poses = 0; let n = 0, aboard = 0; while (g.mode.ride && n < 60 * 600) { g.step(push); n++; if (g.mode.ride === roam.ABOARD) aboard++; }
   assert.equal(g.mode.ride, roam.FOOT, `arrived after ${n / 60} s`); assert.ok(aboard > 60); assert.equal(poses, 0, 'other players do not see a passenger'); const s = g.mode.body.s;
   assert.ok(Math.hypot(s.x - r.start.x, s.z - r.start.z) < 1); assert.ok(g.takeEvents().some((e) => e.type === EV.ARRIVE && e.a === l));

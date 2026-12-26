@@ -36,6 +36,7 @@ import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
 import { createLeadHud, leadWords } from './ui/lead.js';
 import { createLessons, LESSONS, NEW_LESSONS } from './ui/lessons.js';
+import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
@@ -112,10 +113,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, onPause: () => pause(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root }), 'destroy');
-  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good') }), 'destroy');
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, newSkater: alone, lessons, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), clips: { count: () => clips.length, show: (back) => showClips(back) }, online: alone ? (SERVER ? { label: () => (asked ? 'off on beta while the new skater is tried out. It works on the normal page' : 'off on beta'), on: () => false, toggle: () => { asked = true; } } : null) : server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
+  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
+  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v) }), 'destroy') : null;
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, newSkater: alone, lessons, onPractise: practise ? (q) => { spot = null; practise.begin(q); } : null, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), clips: { count: () => clips.length, show: (back) => showClips(back) }, online: alone ? (SERVER ? { label: () => (asked ? 'off on beta while the new skater is tried out. It works on the normal page' : 'off on beta'), on: () => false, toggle: () => { asked = true; } } : null) : server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
     : data.solo && SERVER && others ? { label: () => 'off', on: () => false, toggle: () => { hud.toast('Online play is still in the old city. Opening it.'); others(true); } } : null, wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, stance: () => street.me.stance, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
@@ -220,10 +222,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const againText = (id, route) => (HILL_MODES.includes(id) ? `Take the ${busNumber(route)} back up` : 'Again');
   const nearestRun = (q) => routes.reduce((a, r) => { const d = (r.start.x - q.x) ** 2 + (r.start.z - q.z) ** 2; return d < a.d ? { d, r } : a; }, { d: Infinity, r: routes[0] }).r;
   const runFog = (route) => { if (fx.setRun) fx.setRun({ route, groundAt }); };
+  const onStreet = (s) => { const r = world.nearestRoad(s.x, s.z, 300); if (!r) return { x: s.x, z: s.z, h: s.h }; const { x, z } = r, down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; return { x, z, h: Math.atan2(r.tz * down, r.tx * down) }; };
+  /* practising a trick (ui/practise.js) begins at the same spot every time, down the street. In the open world only: a run or a race keeps its clock */
+  let spot = null; const backTo = (v) => { if (!roaming()) return false; const { x, z, h } = (spot ||= onStreet(game.mode.body.s)); if (!game.mode.put(x, z, h, v)) return false; rides.changed(); keepAll(); cam.reset(game.mode.body.s); return true; };
   /* out of an activity: your own skater again, where it ended, on the street and facing downhill */
   function toStreet(on = false) {
-    const s = game.mode.body.s, r = world.nearestRoad(s.x, s.z, 300); let { x, z, h } = s;
-    if (r) { x = r.x; z = r.z; const down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; h = Math.atan2(r.tz * down, r.tx * down); }
+    const { x, z, h } = onStreet(game.mode.body.s);
     start({ modeId: 'roam', route: spotRoute(x, z, h), on: on ? {} : null });
   }
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
@@ -283,7 +287,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
   function pump() {
     const s = game.mode.body.s;
-    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); if ((game.mode.body.kind || 'skater') === 'skater') lessons.event(e.type, e.a); audio.event(e.type, e.a, e.b); street.event(e.type, e.a, e.b, roaming());
+    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); if ((game.mode.body.kind || 'skater') === 'skater') { lessons.event(e.type, e.a); practise?.event(e.type, e.a); } audio.event(e.type, e.a, e.b); street.event(e.type, e.a, e.b, roaming());
       if (e.type === 'arrive') { runFog(nearestRun(s)); keepAll(); cam.reset(s); }
       if (fx.event) fx.event(e.type, e.a, e.b, s); if (setup.events && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
     if (game.mode.done && phase === 'play' && choice.street) { rideOn(); return; }
@@ -308,7 +312,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); lessons.frame(s, { open: roaming() }); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else lessons.hide();
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
   }

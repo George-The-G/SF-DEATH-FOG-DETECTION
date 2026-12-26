@@ -162,7 +162,7 @@ function tick(t) {
   }
   if (demo && demoT >= demo.ticks) { if (demoT++ > demo.ticks + 45) play(demo); return; } // stay on the end of it for a moment
   if (course.spot && course.find((oldOnly() ? old : now).s.x, (oldOnly() ? old : now).s.z).s > course.length - 40) { start(0); cam.fresh = true; }
-  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); alone(i); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else { log(i, lead); i = reach(i); }
+  const lead = oldOnly() ? old.s : now.s; for (const h of [trial, plain]) h.feel(lead.air > 0 || lead.air === true); let i = read(t, trial), j = read(t, plain); if (demo) { i = script.read((demoT++ * 1000) / 60); alone(i); j = { ...i, btn: i.btn & ~(HOOK | KICK) }; } else { log(i, lead); i = reach(i); if (hand && tutor.trying && picked?.grab?.(100) === hand) coach.worked(); }
   now.step(i, says); old.step(sliding() ? j : { ...j, btn: j.btn & ~SL }, {}, () => {}); // no slides over the bumps
   A.next = twin.next = looking && mode !== 'bumps' && !oldOnly() ? see(now, course, i, 8 + 24 * skill) : null; // a better rider sees further: 0.13 to 0.53 s
   const o = old.s, k = (speed - o.speed) * 0.004, m = now.s; // both are nudged toward the chosen speed while they roll
