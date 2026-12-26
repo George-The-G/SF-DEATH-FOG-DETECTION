@@ -248,11 +248,12 @@ if (OVERWORLD && UI2) {
   const go = () => { location.href = 'overworld.html?beta=1&from=sf'; };
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
-  let pushed = 0, last = 0, gap = 0; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+  let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
   canvas.addEventListener('wheel', (e) => { const t = performance.now(); if (e.deltaY <= 0 || !far()) { pushed = 0; return; } if (t - last > 700) pushed = 0; last = t; pushed += Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1)); if (pushed > 600) { pushed = 0; go(); } }, { passive: true });
   canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, [e.clientX, e.clientY]); gap = touches.size === 2 && far() ? span() : 0; });
-  canvas.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size !== 2) return; if (!far()) gap = 0; else if (!gap) gap = span(); else if (span() < gap * .55) { gap = 0; go(); } });
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { touches.delete(e.pointerId); gap = 0; });
+  canvas.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size !== 2) return; if (!far()) gap = 0; else if (!gap) gap = span(); else if (span() < gap * .55) through = true; });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { touches.delete(e.pointerId); gap = 0; if (touches.size) return; const now = through && type === 'pointerup'; through = false; if (now) setTimeout(go, 0); }); // only once both fingers are up: a page left in the middle of a pinch still waits for them when one comes back to it
+  addEventListener('pageshow', () => { touches.clear(); gap = pushed = 0; through = false; });
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {

@@ -61,10 +61,11 @@ export async function handle(request, env, deps = {}) {
   }
 
   if (url.pathname === '/api/build' && request.method === 'POST') {
+    if (cors['Access-Control-Allow-Origin'] === 'null') return new Response(JSON.stringify({ ok: false, error: 'unknown origin' }), { status: 403, headers: H });
     let body;
     try { body = await request.json(); } catch { return new Response(JSON.stringify({ ok: false, error: 'invalid JSON' }), { status: 400, headers: H }); }
     const id = String(body.id || '').trim();
-    const name = String(body.name || id).trim().slice(0, 80);
+    const name = String(body.name || id).replace(/[^\p{L}\p{N} .,'()&-]/gu, ' ').trim().slice(0, 80);
     if (!TRACK_ID_RE.test(id)) return new Response(JSON.stringify({ ok: false, error: 'invalid track id' }), { status: 400, headers: H });
     const err = validateWaypoints(body.waypoints);
     if (err) return new Response(JSON.stringify({ ok: false, error: err }), { status: 400, headers: H });

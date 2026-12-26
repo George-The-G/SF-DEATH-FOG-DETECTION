@@ -33,7 +33,7 @@ export async function levelGround(app, q, isTouch) {
   const see = (name, id, f, g, lift, look) => { const a = at(f), b = at(g); return { id, name, p: [a[0], a[1] + lift, a[2]], t: [b[0], b[1] + look, b[2]] }; };
   const out = [mid[0] - top[0], mid[2] - top[2]], far = Math.hypot(...out) || 1, away = (d) => [top[0] + out[0] / far * d, top[2] + out[1] / far * d];
   const views = [
-    see('On the road, looking down it', 'road', 0, .012, 6, 5), see('On the road, looking up', 'street', .3, .32, 4, 160), see('Halfway down', 'half', .5, .6, 25, 40),
+    see('On the road, looking down it', 'road', 0, .012, 6, 5), see('On the road, looking up', 'street', .3, .32, 4, 160), see('Halfway down', 'half', .5, .515, 4, 2), see('Three quarters down', 'low', .75, .765, 12, 0),
     { id: 'over', name: 'Above the summit', p: [top[0] - out[0] / far * 900, top[1] + 500, top[2] - out[1] / far * 900], t: [away(4000)[0], top[1] - 500, away(4000)[1]] },
     { id: 'high', name: 'High up', p: [mid[0], mid[1] + 6000, mid[2] + 3000], t: [mid[0], mid[1], mid[2]] },
     { id: 'wide', name: 'Everything around', p: [mid[0] + 9000, 6500, mid[2] + 9000], t: [mid[0], 600, mid[2]] },

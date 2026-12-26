@@ -45,3 +45,9 @@ test('riding elsewhere leaves the player\'s place in San Francisco alone', () =>
   const away = createMe({ storage, away: true }); assert.equal(away.at, null); away.stand(4000, -3000, 2); away.add({ metres: 50 }); away.save();
   const back = createMe({ storage }); assert.deepEqual(back.at, { x: 10, z: 20, h: 1 }); assert.equal(back.data.metres, 50);
 });
+
+test('the city map look: every uniform its shader text names is handed to the streets too', async () => {
+  const city = await readFile(new URL('game/render/city.js', BASE), 'utf8'), one = await readFile(new URL('city/oneworld.js', BASE), 'utf8');
+  const text = city.split('const MAP_GLSL = `')[1].split('`')[0], given = one.split('uniforms: {').find((t) => t.includes('uMapSky:')).split('\n')[0];
+  for (const [, names] of text.matchAll(/uniform \w+ ([^;]+);/g)) for (const n of names.split(',')) assert.match(given, new RegExp(`\\b${n.trim()}\\b`), n);
+});

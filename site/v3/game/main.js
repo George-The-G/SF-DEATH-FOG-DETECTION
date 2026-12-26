@@ -4,7 +4,7 @@ import { createGameApp } from './app.js';
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
 const say = (t) => { $('loadmsg').textContent = t; };
-function fail(e) { console.error(e); $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); }
+function fail(e) { console.error(e); $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
 
 async function boot() {
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
@@ -34,6 +34,7 @@ async function boot() {
       log: () => app.game && { session: app.game.parts.session, mode: app.choice.modeId, route: app.choice.routeId, runs: Array.from(app.log.rec.runs), hash: app.game.hash() },
     };
   }
+  if (onExit) addEventListener('pageshow', (e) => { if (e.persisted && app.phase === 'idle') location.reload(); }); // forward to a level that was left
   window.__ready = true; requestAnimationFrame(loop);
   if (Q.get('play') === 'clouds' && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch)).catch((e) => console.warn('playground unavailable', e));
 }

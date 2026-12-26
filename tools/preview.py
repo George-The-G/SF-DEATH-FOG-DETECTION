@@ -16,6 +16,7 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 V3_DIR = ROOT / "site" / "v3"
@@ -66,6 +67,11 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if not self.enable_api or path not in ("/api/build-track", "/api/update-track", "/api/delete-track"):
             self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+        # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
+        host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
+        if host not in ("localhost", "127.0.0.1", "::1") or "application/json" not in (self.headers.get("Content-Type") or ""):
+            self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:
             import re

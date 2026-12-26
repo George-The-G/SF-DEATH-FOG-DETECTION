@@ -145,6 +145,7 @@ test('track-builder Worker validates, deduplicates R2 tracks, and dispatches wor
   // Span > 45 km rejected
   const r3 = await workerHandle(new Request('https://w.invalid/api/build', {
     method: 'POST',
+    headers: { Origin: 'https://george-the-g.github.io' },
     body: JSON.stringify({ id: 'too-far', name: 'Too Far', waypoints: ['37.0,-122.0', '39.0,-122.0'] }),
   }), env, { fetch });
   assert.equal(r3.status, 400);

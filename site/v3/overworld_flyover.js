@@ -48,7 +48,7 @@ function decimateTerrainGeometry(terrain, albedo, { maxSide = 96, yEx = 1.0, wat
 
       if (albedo) {
         uv[k * 2] = (x - albedo.x0) / Math.max(1, albedo.width_m);
-        uv[k * 2 + 1] = (z - albedo.z0) / Math.max(1, albedo.depth_m);
+        uv[k * 2 + 1] = 1 - (z - albedo.z0) / Math.max(1, albedo.depth_m); // the picture's top row is the north edge
       } else {
         uv[k * 2] = (x - terrain.x0) / wM;
         uv[k * 2 + 1] = 1 - (z - terrain.z0) / dM;

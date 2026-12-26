@@ -435,7 +435,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function surroundings(dt, t, wet, minute = game ? minuteAt(game.parts.session, game.tick) : defaultTod) {
     if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));
     if (trackDir) { focus.eye = camera.position; focus.camera = camera; }
-    if (flown) flown(camera);
+    if (flown) { flown(camera); focus.x = camera.position.x; focus.z = camera.position.z; } // the fine ground is where the camera is
     if (laserGroup && laserGroup.userData.refine) laserGroup.userData.refine(camera.position);
     const ms = outside.epochMs ? outside.epochMs() : trackDir ? levelTime() : Date.UTC(2026, 9, 1, 7) + minute * 60000; sky.setTime(ms);
     if (clouds && sky.setCloud) sky.setCloud(clouds.air(ms)?.low || 0); sky.update(); city.update(focus, t); roads.update(focus, game ? world.minute : 0); fx.update(focus, dt, wet);

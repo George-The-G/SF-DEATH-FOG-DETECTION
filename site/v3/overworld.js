@@ -102,12 +102,12 @@ function getTile(layer, z, x, y) {
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
   if (cached) return cached;
-  if (tileCache.size > 320) tileCache.clear();
+  for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
   Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
     entry.img = layer === 'dark' ? darkTile(all) : all[0];
     entry.ok = !!entry.img;
-    if (entry.ok) queueDraw();
+    if (entry.ok) queueDraw(); else setTimeout(() => { if (tileCache.get(key) === entry) { tileCache.delete(key); queueDraw(); } }, 15000); // asked for again, for when the signal was gone
   });
   tileCache.set(key, entry);
   return entry;
@@ -986,7 +986,7 @@ function arrive() {
   const step = (t) => { if (!mine) return; const u = clamp((t - t0 - 350) / 1300, 0, 1), k = u * u * (3 - 2 * u); for (const q of ['lat', 'lon', 'zoom']) state[q] = at[q] + (to[q] - at[q]) * k; queueDraw(); if (u < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
-const asked = decodeURIComponent(location.hash.slice(1));
+const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
 loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { frameMap: true }); else arrive(); });
 window.__overworld = { state, setTab, previewDrop, selectTrack, openEditorForTrack, worldToScreen };
 window.__ready = true;
