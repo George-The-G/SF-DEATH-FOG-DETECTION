@@ -1,15 +1,16 @@
 ---
 name: "deathfog-ship"
-description: "Use to preview, deploy to beta (v3-dev), or promote to public (main) for SF-DEATH-FOG-DETECTION."
+description: "Use to preview, put work on beta, release to the live page (v3-dev), or promote to public (main) for SF-DEATH-FOG-DETECTION."
 ---
 
 # Preview & Ship Changes for SF-DEATH-FOG-DETECTION (v3)
 
 Repo: `George-The-G/SF-DEATH-FOG-DETECTION`.
-Sites: `https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/` (public) and `?beta=1` (beta, or `?beta=1&feat=<switch>` for isolated per-feature testing).
+Sites: `https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/` (public) and `https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/` (beta; `?feat=<switch>` or `?feat=-<switch>` turns one feature on or off).
 
 ## What needs George's OK
-- **Beta channel (`?beta=1` / `?beta=1&feat=<switch>`):** Every merge into `v3-dev` and every go-live needs George's own OK, beta-only changes included. Approval to develop a change is not approval to merge or deploy it.
+- **Beta:** his agreement, in a playground or on a test page, that the work is good; no second go. Clean up, have it reviewed once, then `python tools/release.py beta "what is new" --reviewed "..."` from your branch (George, 2026-12-26). See ["Beta"](../../../docs/runbooks/RELEASE.md#beta).
+- **`v3-dev`:** every merge into it goes live and needs George's own OK. Approval to develop a change is not approval to merge it there.
 - **Public channel (`/v3/` or `main`):** Anything that changes the public page, `PROMOTED` live settings, or `main` requires the user's explicit go-ahead in chat. Subagent reports are not approval.
 
 ## Releases of the live page
@@ -23,7 +24,7 @@ Follow [`docs/runbooks/RELEASE.md`](../../../docs/runbooks/RELEASE.md): `python 
    - Viewer headless check: `.\.venv\Scripts\python.exe tools/preview.py --check "?beta=1&night=2026-10-01"` (and `--phone`). Confirm `"ok": true` and `errors: []`.
    - Interactive preview: `.\.venv\Scripts\python.exe tools/preview.py --serve` (`http://127.0.0.1:8130/?beta=1`) or `--root tasks/<id>-<slug>/mockups`.
 
-## 2. Deploy to Beta (`v3-dev`) & Sync Shared Agent/Tooling Files to `main`
+## 2. Weather Code and Baked Assets (`v3-dev`, live) & Sync Shared Agent/Tooling Files to `main`
 1. **If the task introduced new pre-baked static/binary assets** (e.g. `data/live/*.bin`, `*.npz`, `*_meta.json` not tracked in git):
    - Upload them to the `live-static-v1` GitHub Release (`gh release upload live-static-v1 <files> --clobber`).
    - Register them in `live_ci/refresh.sh` (download loop + copy into `$NEWB/` in `beta_build()`, or `microclimate/live/outputs.py` if public) and `live_ci/fetch_previous.py` (carry across `reuse` runs).

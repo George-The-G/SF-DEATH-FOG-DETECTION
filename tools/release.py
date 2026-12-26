@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Release the live page: see what is live, test, publish, check it, undo it. The procedure for people and agents: docs/runbooks/RELEASE.md.
+"""Put work on beta with one command, and release the live page: see what is live, test, publish, check it, undo it. The procedure: docs/runbooks/RELEASE.md.
+
+    python tools/release.py beta "what is new" --reviewed "..."      your branch goes on beta: merge it into the side branch, wait until beta has it
 
     python tools/release.py status                                    what is live, what is waiting
     python tools/release.py check                                     every test, then a play-through of a deploy copy of this checkout
@@ -36,6 +38,7 @@ import stamp_version  # noqa: E402
 REPO = "George-The-G/SF-DEATH-FOG-DETECTION"
 API = f"repos/{REPO}"
 LIVE = "https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/"
+BETA = "https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/"
 LIVE_BRANCH, SIDE_BRANCH = "v3-dev", "claude/project-thread-3tee9c"
 SHIPPED = ("site/v3", "live_ci", "microclimate")       # what the collect workflow copies from v3-dev
 NODE_TOOLS = ("three@0.160.0", "playwright-core@1.63.0")
@@ -177,6 +180,71 @@ def check(tree: Path = ROOT) -> str:
     return version
 
 
+# @sec: beta
+BETA_HEAD = """<meta name="robots" content="noindex"><script>{ const q = new URLSearchParams(location.search); if (!q.has('beta')) { q.set('beta', '1'); history.replaceState(history.state, '', '?' + q + location.hash); } }</script>"""
+
+
+def beta_files(out: Path, tree: Path = ROOT) -> str:
+    """Beta's page for its own address: the deploy copy of `tree`, which opens as beta without ?beta=1. Put in `out` only if it opens and plays. Returns its version."""
+    os.environ["DEATHFOG_COMMIT"] = git("log", "-1", "--format=%H %cI", cwd=tree)      # goes into version.json, which publish.mjs waits for
+    with deploy_copy(tree=tree) as (site, version, _):
+        page = site / "v3" / "index.html"
+        text = page.read_text(encoding="utf-8")
+        if text.count("<head>") != 1:
+            raise Stop("site/v3/index.html has no <head> to mark as beta.")
+        page.write_text(text.replace("<head>", "<head>\n" + BETA_HEAD), encoding="utf-8", newline="\n")
+        bad = play(node_tools(), str(site), version, ROOT / "artifacts" / "release" / "beta")
+        if bad:
+            raise Stop("The page does not open, so beta stays as it was.\n- " + "\n- ".join(bad))
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(site, out)
+    return version
+
+
+def beta_run(sha: str, wait_min: float) -> dict:
+    """The finished beta run of a merge, or of a newer merge that replaced it."""
+    end, url = time.time() + wait_min * 60, f"{API}/actions/workflows/beta.yml/runs?branch={SIDE_BRANCH}&event=push&per_page=10"
+    while time.time() < end:
+        runs = (gh(url) or {}).get("workflow_runs") or []          # newest first
+        at = next((i for i, r in enumerate(runs) if r["head_sha"] == sha), None)
+        for r in runs[: at + 1][::-1] if at is not None else []:
+            job = next((j for j in gh(f"{API}/actions/runs/{r['id']}/jobs")["jobs"] if j["name"] == "beta"), {})
+            if job.get("conclusion") not in (None, "cancelled"):
+                return job
+        time.sleep(15)
+    raise Stop(f"Beta has not finished after {wait_min:g} minutes: https://github.com/{REPO}/actions/workflows/beta.yml")
+
+
+def cmd_beta(a) -> None:
+    """Merge the current branch into the side branch and wait until beta has it."""
+    branch = git("branch", "--show-current")
+    if branch in ("", "main", LIVE_BRANCH, SIDE_BRANCH):
+        raise Stop("Run this from the branch that holds your work.")
+    if not a.reviewed.strip():
+        raise Stop("--reviewed needs what the review found and what was fixed.")
+    if git("status", "--porcelain", "--untracked-files=no"):
+        raise Stop("Commit your work first.")
+    fetch(SIDE_BRANCH)
+    if run("git", "merge", "-q", "--no-edit", f"origin/{SIDE_BRANCH}", ok=True).returncode:
+        files = git("diff", "--name-only", "--diff-filter=U")
+        run("git", "merge", "--abort", ok=True)
+        raise Stop(f"Your branch and beta changed the same lines. Run `git merge origin/{SIDE_BRANCH}`, settle these files, commit, and run this again:\n{files}")
+    if not git("diff", "--name-only", f"origin/{SIDE_BRANCH}", "HEAD"):
+        raise Stop("Beta already has all of this branch.")
+    git("push", "-q", "-u", "origin", branch)
+    head, owner = git("rev-parse", "HEAD"), REPO.split("/")[0]
+    open_ = gh(f"{API}/pulls?state=open&base={SIDE_BRANCH}&head={owner}:{branch}")
+    body = Path(a.body).read_text(encoding="utf-8") if a.body else a.what
+    pr = open_[0] if open_ else gh(f"{API}/pulls", "-f", f"title={a.what}", "-f", f"body={body}", "-f", f"base={SIDE_BRANCH}", "-f", f"head={branch}")
+    gh(f"{API}/issues/{pr['number']}/comments", "-f", f"body=Review: {a.reviewed.strip()}\n\nMerged at {head[:7]} with `tools/release.py beta`.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_")
+    sha = gh(f"{API}/pulls/{pr['number']}/merge", "-X", "PUT", "-f", "merge_method=merge", "-f", f"sha={head}")["sha"]
+    print(f"Merged #{pr['number']}. Beta follows in a few minutes.", flush=True)
+    job = beta_run(sha, a.wait)
+    if job["conclusion"] != "success":
+        raise Stop(f"Beta stays as it was, because the new page did not pass: {job['html_url']}\nFix it on your branch and run this again.")
+    print(f"On beta: {BETA}")
+
+
 # @sec: live page
 def verify(wait_min: float = 0, ref: str = f"origin/{LIVE_BRANCH}") -> None:
     """The live page runs the version of `ref`, every file of it is there, the weather is fresh, and it plays."""
@@ -239,6 +307,12 @@ def cmd_check(_a) -> None:
     if os.environ.get("GITHUB_HEAD_REF") == SIDE_BRANCH and os.environ.get("GITHUB_BASE_REF") == LIVE_BRANCH:
         stop_if_undone()                                # on GitHub, for a release pull request that George merges by button
     check()
+
+
+def cmd_test(_a) -> None:
+    bad = tests(ROOT, node_tools())
+    if bad:
+        raise Stop("\n- ".join(bad))
 
 
 def cmd_prepare(_a) -> None:
@@ -311,6 +385,16 @@ def cmd_undo(a) -> None:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("beta", help="put the current branch on beta")
+    b.add_argument("what", help="what is new, in one line: the title of the pull request")
+    b.add_argument("--reviewed", required=True, help="what the review found and what was fixed; it is written on the pull request")
+    b.add_argument("--body", metavar="FILE", help="text of the pull request (default: the same line)")
+    b.add_argument("--wait", type=float, default=15, metavar="MIN", help="how long to wait for beta")
+    b.set_defaults(fn=cmd_beta)
+    f = sub.add_parser("beta-files", help="what beta.yml publishes")
+    f.add_argument("--out", type=Path, required=True)
+    f.set_defaults(fn=lambda a: print(f"Beta would be version {beta_files(a.out)}."))
+    sub.add_parser("test", help="every test, without the browser").set_defaults(fn=cmd_test)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("prepare").set_defaults(fn=cmd_prepare)

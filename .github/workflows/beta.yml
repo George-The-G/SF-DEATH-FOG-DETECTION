@@ -1,0 +1,59 @@
+name: beta
+
+# A merge into the side branch is on beta a few minutes later. Beta has an address of its own (edge/beta/README.md), so nothing here can reach the live page.
+# - beta: opens the page once in a browser, then publishes it. If it does not open, beta stays as it was.
+# - tests: every test, next to it. It never holds beta up; a release to the live page needs them green (release.yml).
+on:
+  push:
+    branches: ["claude/project-thread-3tee9c"]
+
+permissions:
+  contents: read
+
+jobs:
+  beta:
+    if: github.repository == 'George-The-G/SF-DEATH-FOG-DETECTION'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: cloudflare         # holds the token, and lets only v3-dev and the side branch have it
+    concurrency:
+      group: beta
+      cancel-in-progress: true      # a newer merge holds this one's work too
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server/cloud
+      - run: python tools/release.py beta-files --out edge/beta/.files
+      - run: node edge/beta/publish.mjs
+        env:                        # only this step sees the token
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pictures
+          path: artifacts/release/beta
+          if-no-files-found: ignore
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: beta-tests
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python tools/release.py test
