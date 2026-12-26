@@ -244,7 +244,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
     feel(inAir, sliding = false) { loose = sliding; flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kt = n[0]; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
     down(id, x, y, t) {
       if (foot) { if (!deck) deck = { ox: x, oy: y, x, y, id }; return; }
-      const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false, gx: x, gy: y }; touches.set(id, p); // gx, gy: where a hand for the board came down
+      const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false, gx: x, gy: y, path: null, loose: [-1e9, -1e9], mid: clamp(x, W * 0.35, W * 0.65) }; touches.set(id, p); // gx, gy: where a hand for the board came down
       if (rises && sliding()) { reach(p); slidT = t; return; } // loose: a hard carve slides too, without a swipe
       if (flying) { p.zone = 'air'; p.again = true; air = p; return; }
       if (api.letGo && t - freeAt < THUMB.keepMs) { queue.push({ steer: 0, thr: 0, btn: B.TRICK }); freeAt = -1e9; }

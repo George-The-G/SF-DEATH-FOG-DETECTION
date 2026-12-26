@@ -56,3 +56,15 @@ test('a 270 is held for as long as the thumb stays, and lifting it lets go of it
     for (let T = 0; T < 4200; T += TICK) { while (k < pts.length && pts[k][0] <= T) { const [a, x, y] = pts[k]; if (k) th.move(1, x, y, a); else th.down(1, x, y, a); k++; } if (k === pts.length && T > end && T - TICK <= end) th.up(1, T); th.feel(false, b.s.on); b.step(th.read(T)); ang.push([T - t, Math.abs(b.s.slide) * 57.3, b.s.on, b.s.turned]); } return ang; };
   const long = run(2000).filter(([t]) => t > 900 && t < 1900); assert.ok(long.every(([, a, on, n]) => on && a > 35 && Math.abs(n) === 1), JSON.stringify(long[0])); assert.ok(run(700).filter(([t]) => t > 2200).every(([, a]) => a < 20));
 });
+test('touching the screen again after a 180 only catches the board, whenever that is: no second half turn', () => {
+  for (const v of [6, 9, 13]) for (let wait = 50; wait < 1200; wait += 50) {
+    const th = newThumb(), b = createSlider(road), ev = [[0, 0, 195, 710], [250, 1, 195, 650]]; th.size(390, 844, 590, 1); b.place(0, 0, 0, v); let k = 0, top = 0;
+    for (let i = 1; i <= 12; i++) ev.push([250 + i * 8, 1, 195 + i * 7, 650 + i]); for (let i = 1; i <= 20; i++) ev.push([346 + i * 9, 1, 279 + Math.sin(i / 6) * 10, 662 + i * 6]); ev.push([530, 2], [530 + wait, 0, 195, 700]);
+    for (let T = 0; T < 4000; T += TICK) { while (k < ev.length && ev[k][0] <= T) { const [t, what, x, y] = ev[k++]; if (what === 0) th.down(1, x, y, t); else if (what === 1) th.move(1, x, y, t); else th.up(1, t); } th.feel(false, b.s.on); b.step(th.read(T)); top = Math.max(top, Math.abs(b.s.turned)); }
+    assert.equal(top, 1, `${v} m/s, touched again after ${wait} ms`);
+  }
+});
+test('a second thumb resting on the deck may take over from the first, before any slide', () => {
+  const th = newThumb(); th.size(390, 844, 590, 1); th.down(1, 120, 720, 0); th.down(2, 270, 700, 100); th.move(2, 271, 701, 400); th.up(1, 500); let i; // it threw here once, and the game stood still
+  for (let t = 516; t < 900; t += 16) { th.move(2, 270 + (t - 516) / 4, 700, t); th.feel(false, false); i = th.read(t); } assert.ok(Number.isFinite(i.steer) && !(i.btn & 2));
+});
