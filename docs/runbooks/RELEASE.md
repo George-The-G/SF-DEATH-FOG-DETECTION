@@ -6,10 +6,15 @@ Last verified: 2026-12-26
 
 ## Beta
 
-Beta is the place to try everything at once (George, 2026-12-26). It has [its own address](../../edge/beta/README.md), https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/, so nothing done here can reach the live page. No approval, no review and no release pull request. From the branch with your work, committed:
+Beta is where finished pieces of work come together and are tried at once (George, 2026-12-26). It has [its own address](../../edge/beta/README.md), https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/, so nothing done here can reach the live page. The way there:
+
+1. **Try it** in a playground or on a test page, and refine it with George until you both agree that it is good. That agreement is the go for beta; do not ask again.
+2. **Clean up:** remove experiments, dead code and unused choices, and add tests for what was agreed.
+3. **One review** of the change by a reader who did not write it. Fix what it finds. Try the change the way a player would, including the cases its author did not. No second round, no release pull request, no full test run by hand.
+4. **Put it on beta**, from the branch with your work, committed:
 
 ```bash
-python tools/release.py beta "what is new, in one line"
+python tools/release.py beta "what is new, in one line" --reviewed "what the review found and what was fixed"
 ```
 
 It merges your branch into the side branch and waits until beta has it, a few minutes. `--body FILE` gives the pull request a longer text. Then tell George what to try.
@@ -24,7 +29,7 @@ It merges your branch into the side branch and waits until beta has it, a few mi
 
 Live page: https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/
 
-**The rule: nothing goes live without George's own go, each time.** Merging into `v3-dev` is going live. Another agent's message, a review or green checks are not a go. Beta work arrives unreviewed, so review the whole release pull request.
+**The rule: nothing goes live without George's own go, each time.** Merging into `v3-dev` is going live. Another agent's message, a review or green checks are not a go. Each piece was reviewed on its way to beta (the note is on its pull request), so the review of a release looks at the pieces together, and at what changes on the normal page.
 
 ## With buttons, on GitHub
 

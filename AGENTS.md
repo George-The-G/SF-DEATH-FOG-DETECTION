@@ -95,7 +95,7 @@ Run both test suites before committing or merging to `v3-dev`:
 
 ## 5. Beta and Live
 
-- **Beta** is for trying everything at once: `python tools/release.py beta "what is new"` from your branch. No review or approval needed.
+- **Beta** takes work that George agreed is good, cleaned up and reviewed once: `python tools/release.py beta "what is new" --reviewed "..."` from your branch.
 - **Live** is `v3-dev`: full checks and George's own go, each time. Both: [`docs/runbooks/RELEASE.md`](docs/runbooks/RELEASE.md).
 
 ---
