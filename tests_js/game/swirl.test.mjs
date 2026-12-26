@@ -43,6 +43,14 @@ test('standing up in a slide, coming home and throwing it to the other side neve
   };
   for (const k in kinds) { const spun = 1 - share(() => ride(kinds[k](), { lift: false }), 'none'); assert.ok(spun <= (/^stand/.test(k) ? 0.02 : 0), `${k}: ${spun}`); }
 });
+test('a J and a lift, or out and snapped straight back, does not spin him', () => { // shapes George made, which did at first
+  const j = (d, x, y, up) => [[X + R(-10, 10), R(730, 780)], [X + R(-5, 15), up, R(250, 450)], [X + R(-10, 5), up + R(0, 6), R(100, 300)], [X - d * R(-5, 12), y - R(25, 45), R(150, 280)], [X + d * 25, y - R(5, 15), R(40, 70)], [x, y, R(90, 170)]];
+  const kinds = {
+    J: () => { const d = side(); return j(d, X + d * R(75, 150), R(750, 795), R(610, 640)); },
+    'out and back': () => { const d = side(), x = X + d * R(70, 110), y = R(750, 790); return [...j(d, x, y, R(610, 640)), [x, y + 1, R(0, 60) + 1], [x - d * R(45, 90), y + R(-5, 25), R(90, 260)]]; },
+  };
+  for (const k in kinds) { const spun = 1 - share(() => ride(kinds[k]()), 'none'); assert.ok(spun <= 0.02, `${k}: ${spun}`); }
+});
 test('a 270 is held for as long as the thumb stays, and lifting it lets go of it', () => {
   const c = arc(220, 690, 90, 65, 45, 215, 480), run = (stay) => { const th = newThumb(), b = createSlider(road), ang = []; th.size(440, 840, 588, 1); b.place(0, 0, 0, 14); const pts = [[0, 220, 700], [200, 220, 644]]; let t = 300; for (let i = 1; i < 12; i++) pts.push([200 + i * 8.5, 220 + i * 5.6, 644]); for (const [x, y, ms] of c) pts.push([t += ms, x, y]); const end = t + stay; let k = 0;
     for (let T = 0; T < 4200; T += TICK) { while (k < pts.length && pts[k][0] <= T) { const [a, x, y] = pts[k]; if (k) th.move(1, x, y, a); else th.down(1, x, y, a); k++; } if (k === pts.length && T > end && T - TICK <= end) th.up(1, T); th.feel(false, b.s.on); b.step(th.read(T)); ang.push([T - t, Math.abs(b.s.slide) * 57.3, b.s.on, b.s.turned]); } return ang; };
