@@ -361,3 +361,9 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward .df-btn.primary { background: var(--ui-ink); color: rgb(var(--ui-deep)); }
 @media (min-width: 700px), (orientation: landscape) { .df-ward { flex-direction: row; } .df-ward-side { width: min(400px, 48%); height: auto; padding-top: env(safe-area-inset-top, 0px); } .df-ward-view { padding-right: 0; } .df-ward :is(.df-ward-tabs, .df-ward-rows, .df-ward-foot) { padding-left: 18px; } }
 body:has(.df-ward:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
+
+/* frame rate (ui/rate.js), and the menu thinned while a camera slider moves */
+.df-fps { position: fixed; z-index: 12; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); color: var(--ui-ink); font: 600 var(--ui-t2)/1 var(--ui-font); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: none; }
+.df-cam .df-btn { justify-self: stretch; width: 100%; }
+.df-menu.df-peek { background: transparent; text-shadow: var(--ui-halo); }
+.df-menu.df-peek .df-panel > :not(.df-cam) { opacity: .15; }

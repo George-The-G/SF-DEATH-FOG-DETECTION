@@ -196,11 +196,12 @@ function cityHost() {
     crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
     friends: FRIENDS && (LINK ? LINK.code : true), // beta: riding online with friends (game/open/crew.js); ?beta=1&feat=-friends leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-friends')`
     tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
+    graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
     greens: featOn('greens', true), // beta: all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?beta=1&feat=-greens shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-greens')`
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
-    heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
+    heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => streetRatio(), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,
     wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: wetRib.length / night.n_frames, stepMin: night.step_min } : null),
     fogSheet: (f) => {
@@ -1123,6 +1124,12 @@ function setPicture(v) {
   PERF.stored = v === 'sharp' ? { lod: false, dynres: false, aa: true } : v === 'saver' ? { lod: true, dynres: true, aa: false } : {};
   PERF.lod = PERF.stored.lod ?? true; PERF.dynres = PERF.stored.dynres ?? PERF.weak; PERF.aa = PERF.stored.aa ?? !PERF.weak; PERF.auto = false;
   perfSave(PERF.stored); syncPerfUi(); applyPerf();
+}
+/* Pixels for one of the page on the street. Picture quality moves it on beta: most of what a phone can give up down there */
+function streetRatio() {
+  const q = MENUS ? pictureChosen() : 'auto';
+  if (q === 'saver') return Math.min(devicePixelRatio, 1);
+  return isTouch ? Math.min(devicePixelRatio, q === 'sharp' ? 1.75 : 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio));
 }
 /* what the three switches have been set to, here or in the old menu, as the one choice would say it: 'custom' when it is neither */
 function pictureChosen() {

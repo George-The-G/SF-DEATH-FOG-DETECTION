@@ -125,7 +125,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
       F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends }, others,
-      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, sharp: (k) => { life.sharp = k; host.invalidate(4); },
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   /* online play is in the old city for now: the page opens again in it, or back in its own, on the same street (trail.js) */
@@ -137,7 +137,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* where the game's camera will sit for a body standing at `at` */
   const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {

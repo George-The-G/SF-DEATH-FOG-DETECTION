@@ -19,6 +19,8 @@ export const WHEELS = 0.4;
    steer and slow to pop; a short one a street deck, twitchier, with more room for tricks. */
 export const BOARD = { steer: 0.3 }, STEER = [0.12, 0.4];
 
+/* the riding camera, set in Settings: each -1 to 1, 0 = the game's own view (render/camera.js, VIEW) */
+export const VIEW_KEYS = ['tilt', 'lens', 'reach'];
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 
@@ -26,7 +28,7 @@ const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 export function createMe({ storage = null, levels = [], modes = [] }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
-  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const me = { v: 1, view: Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(o.view?.[k])))])), look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
   let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
   const api = {
     get data() { return me; },
@@ -47,6 +49,10 @@ export function createMe({ storage = null, levels = [], modes = [] }) {
     setStance(id) { me.look.stance = known(STANCES, id); api.save(); },
     get wheels() { return me.look.wheels; },
     setWheels(v) { me.look.wheels = Math.min(1, count(v)); api.save(); },
+    /// The riding camera, { tilt, lens, reach }.
+    get view() { return me.view; },
+    setView(k, v) { if (VIEW_KEYS.includes(k)) { me.view[k] = Math.min(1, Math.max(-1, num(v))); api.save(); } },
+    resetView() { for (const k of VIEW_KEYS) me.view[k] = 0; api.save(); },
     /// The board being ridden, { steer }.
     get board() { return me.board; },
     setBoard(b) { if (b.steer !== undefined) me.board.steer = Math.min(STEER[1], Math.max(STEER[0], num(b.steer, BOARD.steer))); api.save(); },
