@@ -26,3 +26,6 @@ test('names on the street are set above each other, also across due west', () =>
   assert.equal(l[0].e, 0); assert.equal(l[3].e, 0);
   const e = l.slice(0, 3).map((q) => q.e).sort((a, b) => a - b); assert.ok(e[1] - e[0] > 0.034 && e[2] - e[1] > 0.034, String(e));
 });
+test('pins at the top edge make room downwards, where they can be seen', () => {
+  const p = [0, 1, 2].map(() => ({ x: 100, y: 91, solo: true })); gather(p, 90); assert.deepEqual(p.map((q) => q.y), [91, 125, 159]);
+});

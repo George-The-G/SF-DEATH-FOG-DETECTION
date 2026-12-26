@@ -306,7 +306,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function soar() { ground(); aloft = performance.now(); shared.session?.doze(); beat = setInterval(() => { const t = performance.now(); if (t - aloft > ALOFT_MS) { ground(); shared.rest(); } else if (t - coming > 2000) shared.session?.doze(); }, 1000); }
   undo.push(ground);
   /* stay: the player goes up to the map */
-  function stop(stay = false) { if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
+  function stop(stay = false) { if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
   function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
@@ -380,7 +380,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
     tags.begin(); if (game) for (const p of peers) if (!crewUp?.has(p.id)) tags.add(p); tags.end(); // once the camera has drawn, so that the names sit on this frame
-    if (mateView && game) { const free = phase === 'play' && roaming() && !game.mode.ride && !practise?.on; mateView.update(crewUp.mates.map((q) => { const p = peers.find((o) => o.id === PEER_ID + q.id); return p ? { ...q, p } : q; }), s, free, crewUp.canCall); }
+    if (mateView && game) { const free = phase === 'play' && roaming() && !game.mode.ride && !practise?.on; mateView.update(crewUp.mates.map((q) => { const p = peers.find((o) => o.id === PEER_ID + q.id); return p && !q.map ? { ...q, p } : q; }), s, free, crewUp.canCall); }
   }
   function surroundings(dt, t, wet, minute = game ? minuteAt(game.parts.session, game.tick) : 1290) {
     if (outside.fogAt && fx.setFog) fx.setFog(outside.fogAt(focus.x, focus.z));
@@ -394,7 +394,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     /// Say something to the player, in passing.
     say: (text) => hud.toast(text),
     /// Friends, for the map: mates, caller, spot(id), heard(id) of open/crew.js, or null. approach(): once a frame on the way down, so that the others' city is there on landing.
-    get crew() { return crewUp; }, approach() { if (aloft) { coming = performance.now(); shared.session?.pump(false); } },
+    get crew() { return crewUp; }, /** An event a friend has offered and that is about to begin, as open/match.js has it, or null */ get offer() { const o = matchUp?.open; return o && o.note === 'Join' ? o : null; }, approach() { if (aloft) { coming = performance.now(); shared.session?.pump(false); } },
     start, title, pause, resume, stop, dispose, frame, draw, resize,
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.

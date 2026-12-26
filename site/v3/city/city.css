@@ -25,6 +25,7 @@ body:has(#rpop:not([hidden])) :is(.cl-pins, .cl-bar, #rail) { visibility: hidden
 .cl-you { font-size: var(--ui-t4); }
 .cl-mate b { display: inline-block; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-weight: 600; } /* a friend online; the arrow when they are off the picture */
 .cl-mate em { display: none; margin-left: 5px; font-size: .75em; font-style: normal; color: var(--c); }
+.cl-mate.away { opacity: .6; } /* looking at the map as well */
 .cl-mate.off em { display: inline-block; }
 .cl-place.to { border-bottom-width: 4px; font-size: var(--ui-t4); }
 .cl-street { position: fixed; inset: 0; z-index: 30; pointer-events: none; }

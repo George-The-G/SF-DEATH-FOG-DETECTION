@@ -297,7 +297,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// Ask for the player's name; done() comes after.
     showName: openName,
     /// The result of an activity in the open world, over the game while it goes on. again() plays it once more; label is what that is called.
-    showPassing: passing, endPassing,
+    showPassing: passing, endPassing, /** The same when the player leaves the street: news not yet answered may be told again */ dropPassing: replace,
     /// Something happened that the player may want to act on: a clip is ready.
     showNotice: notice,
     /// Keep a result as the best on this hill without showing it.

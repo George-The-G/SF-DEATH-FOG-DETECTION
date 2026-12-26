@@ -18,6 +18,7 @@
 .df-mates .edge { position: static; display: flex; align-items: center; gap: 8px; max-width: min(36vw, 190px); min-height: 44px; margin: 0; padding: 4px 0; text-align: left; will-change: auto; }
 .df-mates .edge[hidden], .df-regroup[hidden] { display: none; }
 .df-mates .edge i { display: block; flex: none; font-style: normal; color: #5ef2ff; }
+.df-mates .edge.away i { display: none; } /* a friend who looks at the map stands nowhere */
 .df-mates .edge span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .df-mates .edge b { white-space: nowrap; }
 .df-mates-left, .df-mates-right { position: absolute; display: flex; flex-direction: column; align-items: flex-start; }

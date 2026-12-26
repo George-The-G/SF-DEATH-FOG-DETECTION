@@ -55,8 +55,8 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
     get ready() { return !!(net() && net().up && net().party.who.size); },
     /// Which event of the relay's we are playing in, or 0. What the last one came to, in words.
     get playing() { return on ? on.id : 0; }, get last() { return last; }, offer,
-    /// One about to begin, for the crew list under Pause: { name, words, note, act() }: join it, or take it back. Or null.
-    get open() { if (!lobby()) return null; const id = M.n, in1 = !!mine(); return { name: what(M), words: `${M.by === me() ? 'Your idea' : nameOf(M.by)}, ${where(M)}, in ${left()} s`, note: in1 ? 'Call it off' : 'Join', act: () => (in1 ? say({ t: 'match_out', n: id }) : joinIt(id)) }; },
+    /// One about to begin, for the crew list under Pause and for the map: { name, words, note, act() }: join it, or take it back. Or null.
+    get open() { if (!lobby()) return null; const id = M.n, in1 = !!mine(); return { id, name: what(M), words: `${M.by === me() ? 'Your idea' : nameOf(M.by)}, ${where(M)}, in ${left()} s`, note: in1 ? 'Call it off' : 'Join', act: () => (in1 ? say({ t: 'match_out', n: id }) : joinIt(id)) }; },
     /// For the button in the street while friends are joining: its words, or ''.
     get label() { if (!waiting()) return ''; return M.by === me() ? `Start now · ${M.who.length} in · ${left()} s` : `Not now · starts in ${left()} s`; },
     press() { if (waiting()) say({ t: M.by === me() ? 'match_go' : 'match_out', n: M.n }); },

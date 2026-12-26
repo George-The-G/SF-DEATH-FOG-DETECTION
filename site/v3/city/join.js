@@ -103,12 +103,12 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* you always land as your own skater in the open world. goal: a place to be guided to from there */
   const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
-  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : ''), crew: () => (app && app.crew) || null, visit });
+  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : ''), crew: () => (app && app.crew) || null, visit, offer: () => (app && app.offer) || null });
 
   /* a short line at a spot, facing the way they do who stand there */
   const hereRoute = (at) => makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] });
   /// Down to a friend: a little uphill of where they are now.
-  function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); join({ modeId: 'roam', route, at: route.start }); }
+  async function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); await join({ modeId: 'roam', route, at: route.start }); if (state === 'street') app.crew.goTo(id); } // they rode on meanwhile
 
   // @sec: taps on the map
   let down = null;
@@ -209,7 +209,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
         above.update(focus, dist, dt, state === 'going' ? [focus.body] : crew);
       }
       refine(focus); if (above1 && on()) guide.update(dist);
-      if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); }
+      if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); if (above1) guide.call(); }
       if (!controls.enabled) armed = false; // something else has the camera (a followed bus, the fly-along): being near the street is not zooming in
       if (above1 && !host.flying()) { if (dist > REARM && controls.enabled) armed = true; else if (armed && dist < DROP) dropIn(); }
     },
