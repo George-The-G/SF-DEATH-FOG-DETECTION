@@ -74,7 +74,7 @@ export function createCrew({ win = window, menu, hud, world, go, link = null, st
     /// Someone nearby who can be asked: { id, name }, or null.
     get near() { return near; },
     ask() {
-      if (!near) return; const { id, name } = near, n = net(); near = null; nearFor = 0; if (!n) return; asked.set(id, clock);
+      if (!near) return; const { id, name } = near, n = net(); near = null; nearFor = 0; if (!n) return; if (standing().has(id)) { accept(id); return; } asked.set(id, clock); // they asked first: that is a yes
       if (!code) { keep(newCrew()); n.joinParty(code); } n.askParty(id); hud.toast(`Asked ${name}`, 'good');
     },
     /// Once a frame while playing. s = the player's body, peers = the players as they are drawn.

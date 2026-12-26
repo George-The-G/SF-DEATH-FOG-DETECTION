@@ -21,7 +21,7 @@ export function createNameTags({ doc = document, root = doc.body, camera, canvas
       if (at.applyMatrix4(camera.matrixWorldInverse).z > -0.1) return; at.applyMatrix4(camera.projectionMatrix); if ( Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) return;
       let t = tags.get(p.id);
       if (!t) { t = { node: doc.createElement('span'), name: '', far: '', seen: 0 }; t.node.className = 'df-name-tag'; t.node.dir = 'auto'; el.appendChild(t.node); tags.set(p.id, t); }
-      const far = mate && d > NEAR ? farWords(d) : ''; if (t.name !== p.name || t.far !== far) { t.node.textContent = t.name = p.name; if (t.far = far) { const s = doc.createElement('small'); s.textContent = far; t.node.append(s); } }
+      const far = mate && d > NEAR ? farWords(d) : ''; if (t.name !== p.name || t.far !== far) { const b = doc.createElement('b'); b.textContent = t.name = p.name; t.node.replaceChildren(b); if (t.far = far) { const s = doc.createElement('small'); s.textContent = far; t.node.append(s); } }
       t.seen = frame; t.node.classList.toggle('mate', mate); t.node.classList.toggle('far', d > NEAR && !mate); t.node.style.opacity = d > FADE && !mate ? ((FAR - d) / (FAR - FADE)).toFixed(2) : '';
       t.node.style.transform = `translate(${((at.x + 1) * w / 2).toFixed(1)}px, ${((1 - at.y) * h / 2).toFixed(1)}px) translate(-50%, -100%)`;
     },

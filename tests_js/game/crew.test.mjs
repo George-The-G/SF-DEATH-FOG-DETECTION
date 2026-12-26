@@ -58,6 +58,9 @@ test('someone who rides beside you for a moment can be asked, and not again righ
   T.crew.ask(); assert.equal(T.log[0][0], 'join'); assert.ok(isParty(T.log[0][1])); assert.deepEqual(T.log[1], ['ask', 7]); T.go(5, p); assert.equal(T.crew.near, null); T.go(60, p); T.go(2, p); assert.ok(T.crew.near);
   T.came(7, 'Cy'); T.stands(7, 5); T.go(2, p); T.go(2, p); assert.equal(T.crew.near, null, 'already in the crew'); assert.ok(T.crew.has(PEER_ID + 7)); assert.equal(T.n('notice'), 0, 'they are right here');
 });
+test('asking someone who has just asked you is a yes', () => {
+  const T = table(), p = [{ id: PEER_ID + 9, name: 'Di', kind: 'skater', x: 5, z: 0 }]; T.net.names.set(9, 'Di'); T.crew.news('party_ask', { id: 9, name: 'Di' }); T.go(2, p); T.crew.ask(); assert.deepEqual(T.log.at(-1), ['yes', 9]); assert.equal(T.crew.code, null);
+});
 test('an invitation waits for a pause or another notice to end, stands in the panel, and runs out', () => {
   const T = table(); T.net.names.set(9, 'Di').set(8, 'Ed'); T.menu.passing = true; T.crew.news('party_ask', { id: 9, name: 'Di' }); T.crew.news('party_ask', { id: 8, name: 'Ed' }); T.go(); assert.equal(T.n('notice'), 0); assert.equal(T.crew.label, 'Join Di');
   T.crew.show(() => {}); assert.deepEqual(T.menu.panel.sections[0].cards.map((c) => c.name), ['Di', 'Ed']); T.menu.passing = false; T.go(); assert.deepEqual(T.log.at(-1).slice(0, 2), ['notice', 'Di']); T.menu.go(); assert.deepEqual(T.log.at(-1), ['yes', 9]);
