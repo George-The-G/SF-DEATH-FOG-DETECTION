@@ -1,7 +1,7 @@
 /* Every path a lesson draws is ridden here exactly as drawn, and has to do the trick it teaches. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LESSONS, NEW_LESSONS, pathOf, along, createProgress } from '../../site/v3/game/ui/lessons.js';
+import { LESSONS, NEW_LESSONS, pathOf, otherAt, along, createProgress } from '../../site/v3/game/ui/lessons.js';
 import { createThumb, THUMB } from '../../site/v3/game/ui/thumb.js';
 import { createBody } from '../../site/v3/game/sim/rider.js';
 import { createBody as newBody } from '../../site/v3/game/skater/player.js';
@@ -17,9 +17,10 @@ export function place(W, H, share, held = null) { // as in ui/thumb_ui.js
 export function ride(q, deck, stance, speed, slow = 1, { make = createBody, thumb = createThumb(), list = LESSONS } = {}) {
   const b = make(plane), c = thumb, p = createProgress(null, list), did = new Set(); let fell = false; b.s.stance = stance; b.place(0, 0, 0, speed); b.s.stance = stance; c.stance = stance; c.size(deck.W, deck.H, deck.top, deck.tall);
   const { pts, end } = pathOf(q, deck, stance), over = end * slow, hold = q.hold || 0; let down = true, t = 1000; c.down(1, pts[0][0], pts[0][1], t);
+  const o = q.other, [ox, oy] = o ? otherAt(q, deck, stance) : []; let two = 0;
   for (let ms = 0; ms < over + hold + 2500; ms += 1000 / 60) {
-    t = 1000 + ms; if (down) { const [x, y] = along(pts, ms / slow); if (ms < over + 17) c.move(1, x, y, t); if (ms >= over + hold) { c.up(1, t); down = false; } }
-    c.feel(b.s.state === 1); b.step(c.read(t), { tick: 0 }, (type, a) => { if (type === 'bail') fell = true; const l = p.event(type, a); if (l) did.add(l.id); }); const l = p.watch(b.s); if (l) did.add(l.id);
+    t = 1000 + ms; if (o && !two && ms >= o.from) { two = 1; c.down(2, ox, oy, t); } if (o && two === 1 && ms >= o.to) { two = 2; c.up(2, t); } if (down) { const [x, y] = along(pts, ms / slow); if (ms < over + 17) c.move(1, x, y, t); if (ms >= over + hold) { c.up(1, t); down = false; } }
+    c.feel(b.s.state === 1, b.s.state === 2); b.step(c.read(t), { tick: 0 }, (type, a) => { if (type === 'bail') fell = true; const l = p.event(type, a); if (l) did.add(l.id); }); const l = p.watch(b.s); if (l) did.add(l.id);
   }
   return { did: [...did], fell };
 }

@@ -14,10 +14,11 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   const thumb = slides ? Object.assign(createThumb({ hook: true, rise: true }), { letGo: true, steady: true, travel: 1 }) : createThumb(), el = doc.createElement('div'); el.className = slides ? 'df-thumb feet' : 'df-thumb'; el.hidden = true;
   if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
-  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
+  el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><g class="hand"><circle class="under" r="30"/><circle class="line" r="30"/><path class="line" d="M0 0"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="grabs">Grab: other thumb</span><span class="side l">Push</span><span class="side r">Push</span>';
   root.appendChild(el);
-  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose');
-  let share = LONG, W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, n = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
+  const q = (s) => el.querySelector(s), arc = q('.arc'), tie = q('.tie'), grip = q('.grip'), ring = q('.ring'), ball = q('.ball'), word = q('.pose'), hand = q('.hand'), way = hand.lastChild, ask = q('.grabs');
+  let share = LONG, W = 0, H = 0, top = 0, floor = 0, cx = 0, cy = 0, pushes = 0, grabs = 0, grabbed = 0, n = 0, taught = false; // cx, cy: the ball's middle, which goes home when no thumb is down
+  hand.style.display = 'none';
   const measure = () => {
     W = el.clientWidth; H = el.clientHeight; if (!W) return;
     floor = parseFloat(win.getComputedStyle(el).paddingBottom) || 0; top = H - Math.max(H * share, 84) - floor * 0.5; thumb.size(W, H, top, share / LONG); doc.documentElement.style.setProperty('--df-deck', `${Math.round(H - top)}px`); el.style.setProperty('--df-above', `${100 * (1 - REACH_UP)}%`);
@@ -41,7 +42,13 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
   win.addEventListener('resize', measure);
   const put = (node, x, y) => node.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
   /** On foot: a ring where the thumb came down and a ball under it, nothing else. */
-  function onFoot(d) { word.classList.remove('on'); el.classList.remove('push', 'flick', 'armed'); grip.style.display = 'none'; ring.style.display = tie.style.display = ball.style.display = d ? '' : 'none'; if (d) { ball.setAttribute('class', 'ball'); put(ring, d.ox, d.oy); put(ball, d.x, d.y); tie.setAttribute('d', `M${d.ox.toFixed(1)} ${d.oy.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}`); } }
+  function onFoot(d) { word.classList.remove('on'); el.classList.remove('push', 'flick', 'armed'); hand.style.display = 'none'; ask.classList.remove('on'); grip.style.display = 'none'; ring.style.display = tie.style.display = ball.style.display = d ? '' : 'none'; if (d) { ball.setAttribute('class', 'ball'); put(ring, d.ox, d.oy); put(ball, d.x, d.y); tie.setAttribute('d', `M${d.ox.toFixed(1)} ${d.oy.toFixed(1)}L${d.x.toFixed(1)} ${d.y.toFixed(1)}`); } }
+  /** The new skater's grabs: a ring under the other thumb, bold once it holds the board; in a slide without one, where it could go, until he has done a few. */
+  function handHint(s, v, d) {
+    const o = v.hand, sliding = s.state === 2 && !!d, hint = !o && sliding && grabs < TAUGHT && doc.body?.dataset.dfHints !== 'off', x = o ? o.ox : d && d.x > W / 2 ? W * 0.2 : W * 0.8, y = o ? o.oy : top - 60;
+    if (s.grab && !grabbed) grabs++; grabbed = s.grab || 0; hand.style.display = o || hint ? '' : 'none'; ask.classList.toggle('on', hint); if (!o && !hint) return;
+    put(hand, x, y); hand.classList.toggle('on', !!s.grab); way.setAttribute('d', o ? `M0 0L${(o.x - o.ox).toFixed(1)} ${(o.y - o.oy).toFixed(1)}` : 'M0 0'); if (hint) ask.style.transform = `translate(${x.toFixed(1)}px, ${(y - 46).toFixed(1)}px) translate(-50%, -50%)`;
+  }
   const release = () => { ids.clear(); thumb.cancel(); };
 
   return {
@@ -63,6 +70,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
+      if (slides) handHint(s, v, d);
       el.classList.toggle('flick', v.flicking); el.classList.toggle('armed', slides && !!v.trick); // lifting the thumb now does that trick
     },
     /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
