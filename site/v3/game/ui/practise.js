@@ -1,0 +1,37 @@
+/* Practising one trick in the game, for the new skater: the motion it wants stays on the screen, slide or no slide, your own swipes are drawn over it (coach.js), and Reset puts you back where you began, rolling.
+   Goes on until Done, however often the trick has worked. The lessons nobody asked for are lessons.js, and still count what is done here. */
+import { createCoach, createChoice } from './coach.js';
+import { pathOf, otherAt } from './lessons.js';
+
+/** A lesson as strokes in px, as coach.js wants them. deck: place() of thumb_ui.js. */
+export function wantOf(q, deck, stance = 1) {
+  const { pts, end } = pathOf(q, { ...deck, held: null }, stance), out = [{ from: 0, up: end + (q.hold || 0), pts, id: 0 }], o = q.other;
+  if (o) { const [x, y] = otherAt(q, deck, stance), [dx, dy] = o.move || [0, 0], at = pts[4] ? pts[4][2] - o.from - 700 : 0, still = [x, y, 0]; out.push({ from: o.from, up: o.to, pts: dx || dy ? [still, [x, y, Math.max(at, 0)], [x + dx, y - dy, Math.max(at, 0) + 180]] : [still, [x, y, 1]], id: 1 }); }
+  return out;
+}
+
+/** where(): place() of the one-thumb controls or null. onBegin(speed): put the skater at the start again, rolling at least that fast, m/s. can(): may that be done here? Reset shows only while it may. */
+export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => {}, can = () => true }) {
+  const coach = createCoach({ doc, root, choice: createChoice(storage) }), el = doc.createElement('div'), win = doc.defaultView; el.className = 'df-practise'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Practising');
+  el.innerHTML = '<b></b><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
+  const name = el.firstChild, mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
+  const reset = () => { coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, full = (v) => { const d = doc.body?.dataset; if (!d) return; if (v) d.dfGrab = 'learn'; else delete d.dfGrab; }, stop = () => { q = null; el.hidden = true; coach.hide(); full(false); }; // full: the names of the grabs (grabs.js) in full, while he learns one and wants the hint
+  el.addEventListener('click', (e) => { const k = e.target.dataset?.p; if (!q || !k) return; if (k === 'reset') reset(); else if (k === 'done') stop(); else { coach.choice.flip(k); mark(); } });
+  return {
+    get on() { return !!q; }, stop,
+    begin(lesson) { q = lesson; name.textContent = q.name; coach.hide(); reset(); },
+    touch(kind, id, x, y, t) { if (q && !el.hidden) coach.touch(kind, id, x, y, t); },
+    /** A lesson was done: the one that is practised? */
+    did(lesson) { if (lesson === q) coach.worked(); },
+    /** A local event of the skater: a grab earns its points as it ends. */
+    event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) coach.worked(); },
+    /** Once a drawn frame while playing. s: the player as drawn. */
+    frame(s) {
+      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can(); full(!!q.other && coach.choice.hint);
+      const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top)].join(); if (!coach.on || !coach.tries.down) coach.set(wantOf(q, deck, way), { k, top: deck.top }); coach.draw(win.performance.now(), { W: deck.W });
+    },
+    /** Paused, or riding something else: out of sight, and still on when it goes on. */
+    hide() { el.hidden = true; coach.hide(); full(false); },
+    destroy() { full(false); coach.destroy(); el.remove(); },
+  };
+}

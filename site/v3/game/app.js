@@ -12,6 +12,7 @@ import { makeSession } from './core/session.js';
 import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
+import { createParking, PARKED_ID } from './world/parking.js';
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
 import { createFileSaver } from './ui/savefile.js';
@@ -35,8 +36,10 @@ import { createCrowdView } from './render/crowd.js';
 import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
 import { createLeadHud, leadWords } from './ui/lead.js';
-import { createLessons } from './ui/lessons.js';
+import { createLessons, LESSONS, NEW_LESSONS } from './ui/lessons.js';
+import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE } from './render/scale.js';
+import { createWardrobe } from './open/wardrobe.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const AWAY_MS = 60000; // a page hidden this long leaves the online city, and joins again when it is back
@@ -53,7 +56,7 @@ const optional = (p) => p.catch((e) => { console.warn('game:', e.message); retur
 ///   sky: { epochMs(), fogAt(x, z) -> 0..1 }: time of the sky and fog from outside. onExit(): "Main menu" leaves the game instead of showing its title
 ///   sharp(ratio): draw this many pixels for one of the page while a video is made, 0 = as usual again; only for a renderer that was passed in
 ///   others(on) -> bool: the page can open again in the city that has online play (true), or in its own (false); for a page whose own city has none (data.solo)
-///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam } (what game.html takes from its address). poses: every key frame of the skaters (render/frames.js). clipCam: the Camera button on the clip screen. classic: the title is the list of modes, for tests
+///   setup: { real, stub, district, cam, seed, density, tod, online, name, events, classic, poses, clipCam, newSkater, crowds, parking } (what game.html takes from its address). crowds: see npc/crowd.js. poses: every key frame of the skaters (render/frames.js). clipCam: the Camera button on the clip screen. classic: the title is the list of modes, for tests
 export async function createGameApp(options) {
   const undo = []; // frees everything made here, newest first
   const dispose = () => { while (undo.length) undo.pop()(); };
@@ -67,7 +70,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const getData = async (path, as) => { const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r[as](); };
 
   // @sec: loading
-  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub });
+  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater });
   say('Loading the streets');
   const ownWorld = !world, realCity = F.from.city === 'real';
   let night; [data, meta, buildings, night] = await Promise.all([
@@ -75,7 +78,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     meta || optional(getData('data/meta.json', 'json')), buildings || (realCity && !hostScene ? optional(getData('data/buildings.bin', 'arrayBuffer')) : null),
     !ownWorld || F.stubRoutes ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
-  if (ownWorld) world = F.createWorld(data);
+  if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world); data.worldId += PARKED_ID; data.solo = true; } }
   const routes = (F.stubRoutes || data.routes).map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
   const weatherId = weatherIdOf(night);
@@ -101,7 +104,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
 
-  const server = data.solo ? null : setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
+  let asked = false; const alone = !!F.createPlayerBody, NO_ONLINE = 'Online is off on beta while the new skater is tried out. It works on the normal page.', server = data.solo || alone ? null : setup.online ? relayUrl(setup.online, location) : SERVER; // online play: net/switch.js
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish, clip (watching what was filmed)
   const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
@@ -112,19 +115,29 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, onPause: () => pause(), onTouch: rides.touch }), 'destroy');
-  const hud = own(F.createHud({ doc, root }), 'destroy');
-  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good') }), 'destroy');
-  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, lessons, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), clips: { count: () => clips.length, show: (back) => showClips(back) }, online: server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
+  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
+  /* beta: the first time one skates, the hints can be turned off right there, under the speed */
+  let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
+  const offerHints = () => {
+    hud.hints = lessons.hints; // the drift coach keeps quiet with them
+    if (!firstRide) return;
+    const show = lessons.hints && !practise?.on && !game.mode.ride && (game.mode.body.kind || 'skater') === 'skater'; input.offerHints?.(show);
+    if (show && !offered) { offered = true; try { store.setItem('deathfog.hintsOffered', '1'); } catch { /* storage blocked: offered again next time */ } }
+  };
+  const practise = F.createPlayerBody ? own(createPractise({ doc, root, storage: store, where: () => input.place?.() || null, onBegin: (v) => backTo(v), can: () => roaming() && !game.mode.ride }), 'destroy') : null;
+  const menu = own(F.createMenu({ doc, root, modes, routes: routeInfo, audio, input, newSkater: alone, tidy: !!setup.tidy, onRespawn: setup.tidy ? () => input.respawn?.() : null, lessons, onPractise: practise ? (q) => { spot = null; practise.begin(q); } : null, onStart: (c) => { audio.unlock(); start(c); }, onResume: () => resume(), onSaveRide: () => saveRide(), clips: { count: () => clips.length, show: (back) => showClips(back) }, online: alone ? (SERVER ? { label: () => (asked ? 'off on beta while the new skater is tried out. It works on the normal page' : 'off on beta'), on: () => false, toggle: () => { asked = true; } } : null) : server ? { label: () => shared.label(), on: () => shared.wanted && shared.state !== 'failed', toggle: () => { if (others && shared.wanted && others(false)) return; shared.toggle(); } }
     : data.solo && SERVER && others ? { label: () => 'off', on: () => false, toggle: () => { hud.toast('Online play is still in the old city. Opening it.'); others(true); } } : null, wheels: { get: () => (game && game.parts.net.online ? null : street.me.wheels), set: (v) => { street.me.setWheels(v); stand(); } }, steering: { get: () => street.me.board.steer, set: (v) => { street.me.setBoard({ steer: v }); input.setDeck(v); rides.changed({ steer: v }); }, range: STEER }, stance: () => street.me.stance, onRestart: () => start(choice), onQuit: () => { if (choice && choice.street) toStreet(); else leave(); return false; } }), 'destroy');
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), changed: () => rides.changed(), saveRide: () => saveRide(), clips: { count: () => clips.length, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? 'Map' : 'Main menu', map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: alone ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(), respawn: setup.tidy ? () => input.respawn?.() : null, clips: { count: () => clips.length, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
+  const wardrobe = alone ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, onClose: () => stand() }), 'destroy') : null; // the skater page, for the new skater only
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
-  const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; };
+  const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
   const between = (s, a, prev, pose) => {
     Object.assign(pose, s); const dx = s.x - prev.x, dz = s.z - prev.z; if (dx * dx + dz * dz > 25) return pose; // respawned: do not sweep across the map
@@ -134,6 +147,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       let d = s[k] - prev[k]; if (k === 'h' || k === 'yaw') d -= Math.PI * 2 * Math.round(d / (Math.PI * 2));
       if (Math.abs(d) < 0.6) pose[k] = prev[k] + d * a; // a bigger step is a restart, not motion
     }
+    if (s.figure && prev.figure) { const f = pose.mixed ||= new Float32Array(s.figure.length); for (let k = 0; k < f.length; k++) { const d = s.figure[k] - prev.figure[k]; f[k] = d < 0.6 && d > -0.6 ? prev.figure[k] + d * a : s.figure[k]; } pose.figure = f; }
     return pose;
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
@@ -145,13 +159,13 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   // @sec: clips. Both ways of filming (modes/follow.js on a board, modes/film.js in the car) are kept as they happen, and watched and shared from here
   const reel = createReel(), store1 = createClipStore({ idb: (() => { try { return win.indexedDB; } catch { return null; } })() }), aimed = {}; let clips = [], fresh = null;
   const listClips = () => store1.list().then((l) => { clips = l; }); listClips();
-  const aboutTake = () => { const s = game.mode.body.s, r = world.nearestRoad(s.x, s.z, 40), kind = game.mode.body.kind || 'skater'; return { kind, color: kind === 'skater' ? street.me.color : s.color, deck: street.me.deck, place: (r && data.graph.streets && data.graph.streets[data.graph.edgeStreet[r.edge]]) || 'San Francisco' }; };
+  const aboutTake = () => { const s = game.mode.body.s, r = world.nearestRoad(s.x, s.z, 40), kind = game.mode.body.kind || 'skater'; return { kind, color: kind === 'skater' ? street.me.color : s.color, deck: street.me.deck, ...(alone && kind === 'skater' ? { outfit: street.me.outfit } : {}), place: (r && data.graph.streets && data.graph.streets[data.graph.edgeStreet[r.edge]]) || 'San Francisco' }; };
   const clipWords = (c) => `${clipTime(c.n)} on ${c.place}`;
   function filmed(clip, quiet = false) {
     if (!clip) return; clip.id = clip.made = Date.now(); fresh = clip; clips = [clip, ...clips]; setTimeout(() => store1.add(clip).then(listClips), 0); // not in the middle of a tick
     if (!quiet && roaming()) menu.showNotice('Clip ready', clipWords(clip), 'Watch', () => watch(clip.id, () => pauseMenu()));
   }
-  const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, saveFile: createFileSaver({ win, doc, what: 'Video' }),
+  const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, saveFile: createFileSaver({ win, doc, what: 'Video' }),
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
   let opening = false; // a second tap while a clip loads does nothing
@@ -164,11 +178,11 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* online play: the other skaters are in a city of the relay's, so coming and going online moves you to another running city, on the spot and in mid-ride.
      using = the running city of the game now on, null when it made its own */
   let using = host; const ROUTE = (id) => (routes.find((r) => r.id === id) || {}).name || '';
-  const shared = own(createSwitch({ storage: () => (data.solo ? null : win.localStorage), always: !!setup.online && !data.solo,
+  const shared = own(createSwitch({ storage: () => (server ? win.localStorage : null), always: !!setup.online && !!server,
     dial: () => join({ url: server, F, data, world, weatherId, name: setup.name || '', crowd: crowdSize, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
       onOld: () => shared.old(), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } }), 'rest');
-  if (setup.online && !data.solo && !host) { say('Joining the others'); await shared.open(); }
+  if (setup.online && server && !host) { say('Joining the others'); await shared.open(); }
   const cityNow = () => shared.session || host;
   function carryOn() { const b = game.mode.body; start({ modeId: 'roam', route: spotRoute(b.s.x, b.s.z, b.s.h), on: { body: b.save(), kind: 'skater' } }); game.mode.body.s.safeT = 3; } // cars pass through at first: they are other cars now
   /* only between games, never in the middle of a run or on the bus */
@@ -176,32 +190,33 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
 
   /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
   const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
-    const slick = game.parts.net.online ? WHEELS : me.wheels; if (s.stance !== me.stance || s.slick !== slick) { s.stance = me.stance; s.slick = slick; rides.changed(); } }; // with others everyone rides the same wheels, or their results could not be checked
+    const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0 } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
   /* the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const saveRide = () => {
-    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });
+    const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createPlayerBody || F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });
     return f.rides.length || notes ? saveFile(`death-fog-ride-${f.made.slice(0, 19).replace(/[:T]/g, '-')}.json`, JSON.stringify(f)) : Promise.resolve('Nothing ridden yet');
   };
   /* c.on = { body, kind }: the game before this one ended here, so ride on from it without a cut */
+  let told = false; // that there is no online play, to someone who came by an online link
   function start(c = {}) {
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
     end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street };
     if (using) game = using.start({ mode: m, route });
     else if (open || c.street) { // one city that carries on from game to game
-      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd: crowdSize }); }
+      if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd: crowdSize, crowds: !!setup.crowds }); }
       game = city1.start({ mode: m, route });
     } else {
       city1 = null;
       const seed = (c.seed ?? setup.seed ?? Math.random() * 4294967296) >>> 0;
       const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: setup.tod ?? 1290 });
       const parts = { world, graph: data.graph, session, net: createLoopback() };
-      parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes });
-      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize });
-      parts.createBody = F.createBody; parts.createScore = F.createScore;
+      parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes, crowds: !!setup.crowds });
+      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize, crowds: !!setup.crowds });
+      parts.createBody = F.createBody; parts.createPlayerBody = F.createPlayerBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }
-    stand();
+    stand(); if (alone && setup.online && !told) { told = true; hud.toast(NO_ONLINE, '', 5000); }
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
     if (open && c.goal !== undefined) street.aim(c.goal);
@@ -209,7 +224,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     menu.setAgain(againText(m.meta.id, route)); if (!c.on) { menu.endPassing(); pals.length = 0; }
     runFog(open ? nearestRun(route.start) : route);
     if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
-    log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality });
+    log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality, wrecks: world.parking || null });
     lead.set((open || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
     seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
@@ -218,10 +233,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const againText = (id, route) => (HILL_MODES.includes(id) ? `Take the ${busNumber(route)} back up` : 'Again');
   const nearestRun = (q) => routes.reduce((a, r) => { const d = (r.start.x - q.x) ** 2 + (r.start.z - q.z) ** 2; return d < a.d ? { d, r } : a; }, { d: Infinity, r: routes[0] }).r;
   const runFog = (route) => { if (fx.setRun) fx.setRun({ route, groundAt }); };
+  const onStreet = (s) => { const r = world.nearestRoad(s.x, s.z, 300); if (!r) return { x: s.x, z: s.z, h: s.h }; const { x, z } = r, down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; return { x, z, h: Math.atan2(r.tz * down, r.tx * down) }; };
+  /* practising a trick (ui/practise.js) begins at the same spot every time, down the street. In the open world only: a run or a race keeps its clock */
+  let spot = null; const backTo = (v) => { if (!roaming()) return false; const { x, z, h } = (spot ||= onStreet(game.mode.body.s)); if (!game.mode.put(x, z, h, v)) return false; rides.changed(); keepAll(); cam.reset(game.mode.body.s); return true; };
   /* out of an activity: your own skater again, where it ended, on the street and facing downhill */
   function toStreet(on = false) {
-    const s = game.mode.body.s, r = world.nearestRoad(s.x, s.z, 300); let { x, z, h } = s;
-    if (r) { x = r.x; z = r.z; const down = groundAt(x + r.tx * 6, z + r.tz * 6) <= groundAt(x - r.tx * 6, z - r.tz * 6) ? 1 : -1; h = Math.atan2(r.tz * down, r.tx * down); }
+    const { x, z, h } = onStreet(game.mode.body.s);
     start({ modeId: 'roam', route: spotRoute(x, z, h), on: on ? {} : null });
   }
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
@@ -250,7 +267,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
-  function stop() { if (phase === 'idle') return; cinema.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); shared.rest(); using = host; last = 0; clear(); }
+  function stop() { if (phase === 'idle') return; cinema.close(); if (wardrobe) wardrobe.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
   function clear() { entities.begin(); entities.end(0); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
@@ -275,13 +292,14 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; swap();
     const live = phase === 'play' || phase === 'finish', rate = using ? using.pump(live) : 1; if (shared.session && shared.session !== using) shared.session.pump(false); // rate: a touch faster or slower to stay with the others
     if (phase === 'clip') { cinema.frame(dt); return; }
+    if (wardrobe && wardrobe.on) { focus.x ||= orbit.x; focus.z ||= orbit.z; wardrobe.frame(dt); return; } // over the picture that stands still behind it
     if (live) { alpha = ticker.advance(dt * 1000 * rate); pump(); }
     draw(phase === 'pause' ? 0 : dt, now / 1000); // paused: the picture holds still
   }
   /* hand local events to HUD, sound and effects, and open the finish panel a second after the run ends */
   function pump() {
     const s = game.mode.body.s;
-    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); if ((game.mode.body.kind || 'skater') === 'skater') lessons.event(e.type, e.a); audio.event(e.type, e.a, e.b); street.event(e.type, e.a, e.b, roaming());
+    for (const e of game.takeEvents()) { hud.event(e.type, e.a, e.b); if ((game.mode.body.kind || 'skater') === 'skater') { lessons.event(e.type, e.a); practise?.event(e.type, e.a); } audio.event(e.type, e.a, e.b); street.event(e.type, e.a, e.b, roaming());
       if (e.type === 'arrive') { runFog(nearestRun(s)); keepAll(); cam.reset(s); }
       if (fx.event) fx.event(e.type, e.a, e.b, s); if (setup.events && seen.length < 20000) seen.push([e.tick, e.type, e.a, e.b]); }
     if (game.mode.done && phase === 'play' && choice.street) { rideOn(); return; }
@@ -292,10 +310,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (phase === 'idle' || phase === 'clip') return;
     entities.begin(); let s = orbit, wet = 0, minute = 1290;
     if (game) {
-      const g = game.mode; s = between(g.body.s, alpha, prev, pose); s.kind = g.body.kind || s.kind; minute = minuteAt(game.parts.session, game.tick);
+      const g = game.mode; s = between(g.body.s, alpha, prev, pose); s.kind = g.body.kind || s.kind; if (s.figure && F.dress) F.dress(s, street.me.style); minute = minuteAt(game.parts.session, game.tick);
       const a10 = Math.min(1, (((game.tick + SLOW_EVERY - 1) % SLOW_EVERY) + alpha) / SLOW_EVERY); // tick was already advanced; traffic last moved on the tick before this one or up to 5 earlier
       focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y, s.air);
-      const riding = !!g.ride; if (riding) s.kind = 'bus'; else if (s.kind === 'skater') { s.color = street.me.color; s.deck = street.me.deck; } // aboard a bus the traffic view draws, not a skater
+      const riding = !!g.ride; if (riding) s.kind = 'bus'; else if (s.kind === 'skater') { if (alone) street.me.dressUp(s); else { s.color = street.me.color; s.deck = street.me.deck; } } // aboard a bus the traffic view draws, not a skater
       const f = g.film || g; s.filming = !riding && f.filming && f.subject(aimed, a10) ? aimed : null; // the camera in the hand or on the hood points at them
       if (!riding && !(s.safeT > 0 && s.speed > 0.5 && g.status.timeMs !== 0 && (t * 6 | 0) % 2)) drawOne(s); // blinks while cars pass through after a fall
       drawPals(dt, s); mates.length = 0; g.actors.forEach((p, i) => { const c = crew[i], o = c ? between(p, alpha, c.prev, c.pose) : p; drawOne(o); if (m2(o, s) < CREW * CREW) mates.push(o); });
@@ -304,9 +322,9 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       mark.visible = cam.mode === 'pack'; mark.position.set(s.x, focus.y + 2.3 * ENTITY_SCALE, s.z); mark.scale.setScalar(ENTITY_SCALE);
       net.peers(game.tick, peers); for (const p of peers) drawOne(p);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
-      tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
+      focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { if (input.frame) input.frame(s); lessons.frame(s, { open: roaming() }); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else lessons.hide();
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
   }

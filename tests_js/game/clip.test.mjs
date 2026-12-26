@@ -44,7 +44,7 @@ test('the film car jumping to another skater is a cut', () => {
 test('a long shoot keeps its last two minutes', () => { const { clip } = take(130 * 60), film = createFilm(clip); assert.ok(clip.n >= 110 * 60 && clip.n <= 120 * 60, `${clip.n}`); assert.ok(clip.slow[0].t <= clip.tick[0] + 6); near(film.at(clip.n - 1).me.x, 780, 0.05, 'the end is the end'); assert.equal(clip.b - clip.a + 1, 1200); });
 test('a long take opens on its best stretch', () => { const worth = new Uint8Array(5000); worth.fill(WORTH[3], 3000, 4000); const [a, b] = bestOf({ n: 5000, worth }, 1000); assert.deepEqual([a, b], [3000, 3999]); });
 test('everything the drawing reads of a body is kept', () => {
-  const known = new Set([...SELF, 'kind', 'pose', 'filming', 'lerp', 'fromBufferAttribute']); // pose: only made by hand; the last two are vectors called p
+  const known = new Set([...SELF, 'kind', 'pose', 'off', 'hips', 'body', 'bank', 'deckAt', 'tilt', 'kit', 'filming', 'lerp', 'fromBufferAttribute']); // pose: only made by hand; off, hips, body, bank, deckAt, tilt: the new skater's (skater/player.js), which a clip keeps as `figure`; kit: the player's own (open/gear.js), which it keeps as `outfit`; the last two are vectors called p
   for (const f of ['rig', 'entities', 'ragdoll', 'walk']) for (const [, k] of readFileSync(new URL(`../../site/v3/game/render/${f}.js`, import.meta.url), 'utf8').matchAll(/\bp\.([a-zA-Z][a-zA-Z0-9]*)/g)) assert.ok(known.has(k), `render/${f}.js reads ${k}: add it to core/clip.js`);
   for (const l of [SELF, OTHERS, CAR]) assert.deepEqual([l[0], l[1], l[3]], ['id', 'x', 'z']);
 });
@@ -97,4 +97,8 @@ test('the MP4 is one that other programs read, with pictures in any order', { sk
     const got = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_streams', '-of', 'json', join(dir, 'b.mp4')])).streams[0]; assert.deepEqual([got.codec_name, got.width, got.height, got.nb_read_frames, got.r_frame_rate], ['h264', 128, 224, '60', '30/1']); near(+got.duration, 2, 0.01, 'seconds'); near(+got.start_time, 0, 0.01, 'starts at once');
     const sum = (f) => execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, f), '-f', 'md5', '-']).toString(); assert.equal(sum('b.mp4'), sum('a.mp4'), 'the same pictures at the same times');
   }
+});
+test('an outfit is worn in the film, and its way of moving stays apart from the kind of slide', () => {
+  const { clip } = take(400), style = { front: 40 }; let told = null; clip.outfit = { pants: 7, kit: { helmet: 'full' }, style }; const plain = createFilm({ ...clip, outfit: undefined }).at(100).me.style;
+  clip.figure ||= new Float32Array(clip.n * 2); const me = createFilm(clip, (p, moves) => { told = moves; return p; }).at(100).me; assert.equal(me.pants, 7); assert.equal(me.kit.helmet, 'full'); assert.equal(me.style, plain); assert.equal(told, style);
 });

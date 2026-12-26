@@ -22,6 +22,8 @@ Playground (private): https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6
 
 On George's iPhone (2026-12-24) the laser city runs at 59 to 60 frames a second, 56 to 57 from above in overcast, fog and night.
 
+How the streets show the weather: [street weather](city/2026-12-26-street-weather.md).
+
 Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](city/boxes.md), [shapes (More shapes)](city/shapes.md), [roads (Joined freeways)](city/roads.md).
 
 ## Buildings and landmarks
@@ -46,6 +48,8 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Decks as ribbons along map lines | on beta: 96 % of deck points within 0.35 m (7) |
 | Trim whatever stands in a deck; edge walls only where a deck ends | on beta (13, 14); ramp splits still rough |
 | Wires and poles from the points | on beta; no yardstick, faint wires missed (20) |
+| Real poles in rows, connected by rules on the full laser survey; Muni wires from their hangers | for beta since 2026-12-25 ([poles and wires](city/poles.md)): no made-up wires, 10,036 utility poles |
+| All 295,000 trees at every height, detail by size on the screen, woods keep their density when thinned out; nine kinds, street trees from the city's list, undergrowth | beta, 2026-12-26 ([trees](city/2026-12-25-trees.md)) |
 | Join touching ribbons into one road surface | not tried |
 | Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |

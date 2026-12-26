@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as city from '../../site/v3/game/world/index.js';
 import * as roam from '../../site/v3/game/modes/roam.js';
 import * as run from '../../site/v3/game/modes/run.js';
-import { createCrowd, together, ON, LOOKS } from '../../site/v3/game/npc/crowd.js';
+import { createCrowd, together, ON, LOOKS, PARADE } from '../../site/v3/game/npc/crowd.js';
 import { dressEdge } from '../../site/v3/game/render/dress.js';
 import { createAbove } from '../../site/v3/city/above.js';
 import { createCrowdView, LEAST } from '../../site/v3/game/render/crowd.js';
@@ -142,4 +142,21 @@ test('seen from above, a car never wears what a skater wore', () => {
   const cars = { n: 3, out: 1, view(i, a, o) { o.x = i; o.y = o.z = 0; o.kind = 0; o.parked = i >= this.out; } }, crowd = { n: 3, view(i, a, o) { o.x = 9 + i; o.y = o.z = 0; o.color = 0xb8432f; o.hat = 1; } }, drawn = [];
   const above = createAbove({ THREE, scene: { add() {} }, entities: { begin() {}, end() {}, skater() {}, vehicle: (p) => drawn.push(p) }, city: { alpha: 1, parts: { traffic: cars, npc: { n: 0 }, crowd } }, heightAt: () => 0, covered: { covered: true, air: 0 }, pixelRatio: () => 1 });
   for (const out of [1, 3, 2]) { cars.out = out; above.update({ x: 0, z: 0 }, 300, 0.1); } assert.equal(drawn.length, 6); for (const p of drawn) assert.ok(!('color' in p) && !('hat' in p));
+});
+
+test('with crowds, a parade is rare, long, never sets off in front of the player, and plays back from a save', () => {
+  const make = () => { const session = makeSession({ seed: 3, density: 2, todStartMin: 990 }), traffic = createTraffic({ graph: g, world, routes: sf.routes, session }); return { traffic, crowd: createCrowd({ graph: g, session, world, traffic, size: 24, crowds: true }) }; };
+  const a = make(), { C } = a.crowd.debug, stops = a.crowd.debug.stops, had = new Set(), sizes = new Set(); let most = 0, at, saved = null;
+  for (let t = 0; t < 36000; t++) {
+    const q = stops[1 + (Math.floor(t / 6000) % 3)]; at = { x: q.x, z: q.z, vx: 0, vz: 0, h: 0 }; a.traffic.step([]); a.crowd.step(at); let now = 0;
+    for (let i = 0; i < a.crowd.n; i++) {
+      const c = a.crowd.debug.C; if (!c.st[i] || !(c.group[i] & 0x40000000)) continue; now++; if (had.has(c.id[i])) continue; had.add(c.id[i]); sizes.add(c.group[i]);
+      const d = Math.hypot(c.x[i] - at.x, c.z[i] - at.z), on = (c.x[i] - at.x) / d; assert.ok(d >= (on > 0.4 ? 130 : on > -0.6 ? 65 : 40), `one appeared ${d.toFixed(0)} m away`);
+    }
+    most = Math.max(most, now);
+    if (now > 10 && !saved) saved = { traffic: a.traffic.save(), crowd: a.crowd.save(), at };
+  }
+  assert.ok(most > 15 && most <= PARADE.most, `${most} at once`); assert.ok(sizes.size <= 6, `${sizes.size} parades in an hour`);
+  const b = make(), c = make(); for (const p of [b, c]) { p.traffic.load(saved.traffic); p.crowd.load(saved.crowd); for (let t = 0; t < 600; t++) { p.traffic.step([]); p.crowd.step(saved.at); } }
+  assert.deepEqual(b.crowd.save(), c.crowd.save()); assert.ok(b.crowd.n === 24 + PARADE.most);
 });

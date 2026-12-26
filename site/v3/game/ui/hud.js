@@ -7,7 +7,7 @@ const GOOD = 100, LEARNED = 'deathfog.drifted', POPPED = 'deathfog.popped';
 /** True when this event is a skater's first real drift. A drift in a bus or the film car teaches nothing. */
 export const passesLesson = (kind, type, id, points) => (kind || 'skater') === 'skater' && type === 'trick' && DRIFT_IDS.has(id) && points >= GOOD;
 
-export function createHud({ doc = document, root = doc.body } = {}) {
+export function createHud({ doc = document, root = doc.body, tidy = false } = {}) { // tidy: no score until there is one
   const el = doc.createElement('div'); el.className = 'df-hud'; el.hidden = true;
   el.innerHTML = '<div class="df-progress"><i></i></div>' +
     '<div class="df-speed"><b>0</b><span>mph</span><div class="df-time"></div><div class="df-boost"><i></i></div></div>' +
@@ -51,9 +51,9 @@ export function createHud({ doc = document, root = doc.body } = {}) {
   };
   const set = (node, text) => { if (cache.get(node) !== text) { cache.set(node, text); node.textContent = text; } };
   const scale = (node, v) => { node.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`; };
-  const toast = (text, kind = '') => {
+  const toast = (text, kind = '', ms = 1600) => {
     n.toast.textContent = text; n.toast.className = `df-toast ${kind}`; void n.toast.offsetWidth; n.toast.classList.add('on');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => n.toast.classList.remove('on'), 1600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => n.toast.classList.remove('on'), ms);
   };
 
   const api = {
@@ -68,7 +68,7 @@ export function createHud({ doc = document, root = doc.body } = {}) {
       const wobble = s.wobble > 0.4;
       n.wrong.hidden = !wobble && !s.wrongWay;
       if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
-      set(n.score, s.score == null ? '' : Math.round(s.score).toLocaleString('en-US'));
+      set(n.score, s.score == null || (tidy && !Math.round(s.score)) ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
       set(n.goal, s.goal || ''); set(n.cue, s.cue === 'Use your boost' && oneThumb() ? 'Push over the top' : s.cue || ''); // one thumb has no boost button

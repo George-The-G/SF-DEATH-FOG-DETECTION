@@ -5,10 +5,18 @@ import { createThumbUi } from './thumb_ui.js';
 import { createFlickUi } from './flick_ui.js';
 import { createDriveUi } from './drive_ui.js';
 
-export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 };
-export const MAX = 127;
+export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 };
+export const MAX = 127, AFOOT = BTN.HOLD | BTN.HORN; // AFOOT: off the board, or back on it (skater/rider.js)
 /** Digital steering moves this far per tick toward full lock, so a key tap is a small correction. */
 export const KEY_STEER_STEP = 16;
+/** On foot (skater/rider.js) a stick, or the arrow keys, point where to go as the camera sees it: he turns that way and keeps running, and how far it is pushed is only how fast. Pushed a little, he turns where he stands.
+    i: the stick as { steer, thr }; h: his heading, view: the camera's, rad. */
+const AIM = { gain: 1.3, still: 0.06, step: 0.32, ahead: 0.1 }; // share of the quickest turn for each rad he is off; share of the stick's way that does nothing, and up to where he only turns; rad to a side that still is straight ahead
+export function aimOnFoot(i, h, view) {
+  const far = Math.min(1, Math.hypot(i.steer, i.thr) / MAX); if (far < AIM.still) return { steer: 0, thr: 0, btn: i.btn };
+  const to = Math.atan2(i.steer, i.thr), off = view + (Math.abs(to) < AIM.ahead ? 0 : to) - h, turn = Math.atan2(Math.sin(off), Math.cos(off));
+  return { steer: Math.round(Math.max(-1, Math.min(1, turn * AIM.gain)) * MAX) || 0, thr: far < AIM.step ? 0 : Math.round(far * MAX), btn: i.btn };
+}
 const KEY_CARVE = 108; // the hardest carve that still grips
 const PAD_DEAD = 0.15, SCHEME = 'deathfog.controls';
 export const SCHEMES = { thumb: 'one thumb', sticks: 'two sticks', buttons: 'stick and buttons' }; // touch controls; a car or bus has its own one thumb (drive_ui.js), else the stick and buttons
@@ -19,6 +27,7 @@ export const KEYS = {
   Space: BTN.SLIDE, KeyX: BTN.SLIDE, KeyJ: BTN.JUMP, KeyK: BTN.TRICK, KeyL: BTN.GRAB, ShiftLeft: BTN.BOOST, ShiftRight: BTN.BOOST,
   KeyR: BTN.RESPAWN, KeyH: BTN.HORN,
 };
+export const FEET_KEY = 'KeyF', FEET_PAD = 11; // only for the new skater: the right stick pressed
 export const PAUSE_KEYS = ['Escape', 'KeyP'];
 /** Standard-mapping gamepad button index to bit. 6 and 7 are the analog triggers, 9 pauses. */
 export const PAD_BUTTONS = { 0: BTN.SLIDE, 1: BTN.JUMP, 2: BTN.TRICK, 3: BTN.GRAB, 4: BTN.BOOST, 5: BTN.SLIDE, 8: BTN.RESPAWN, 10: BTN.HORN };
@@ -47,6 +56,8 @@ export function createInputState() {
     },
     /** Touch stick, each -1..1, up positive. */
     stick(x, y) { stickX = clampAxis(x); stickY = clampAxis(y); },
+    /** A press from a menu: reported on the next read. */
+    press(bit) { latch |= bit; },
     /** A touch button held by one pointer; several pointers may hold the same bit. */
     button(bit, pointerId, down) {
       if (down) { touchBtn.set(pointerId, bit); latch |= bit; } else touchBtn.delete(pointerId);
@@ -88,19 +99,24 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null } = {}) {
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false, tidy = false, onHints = null } = {}) { // slides: for the new skater (skater/player.js), who pushes with GRAB alone and slides at any height
   const state = createInputState();
+  let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
+  /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
+  const pushes = (i) => { if (afoot || i.thr < MAX || i.btn & (BTN.SLIDE | BTN.JUMP | BTN.GRAB) || (pace > 6 && beat % 60 === 0)) { beat = 0; return i; } if (beat++ % 60 < 18) { i.btn |= BTN.GRAB; i.thr = 76; } else i.thr = 0; return i; };
   let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
-  if (!SCHEMES[scheme]) scheme = 'thumb';
+  const offered = slides ? { thumb: SCHEMES.thumb } : SCHEMES; if (!offered[scheme]) scheme = 'thumb'; // the other layouts are made for today's slides
   const mine = () => (kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
   const using = () => (on && touch ? { thumb, sticks: flick, drive }[mine()] || null : null); // the gesture reader in use
   const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); drive.setKind(kind); drive.show(on && k === 'drive'); };
+  let walks = false; // may he get off the board here
+  const step = () => { state.button(AFOOT, 'feet', true); state.button(0, 'feet', false); }; // once
   const pause = () => { if (on) onPause(); };
   const ensureTouch = () => {
     if (touch) return;
-    touch = createTouch({ doc, root, state, onPause: pause });
-    thumb = createThumbUi({ doc, root: touch.el, win, onTouch });
+    touch = createTouch({ doc, root, state, onPause: pause, onFeet: slides ? () => step() : null, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
+    thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
     showTouch();
@@ -108,6 +124,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const kd = (e) => {
     if (!on || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (PAUSE_KEYS.includes(e.code)) { e.preventDefault(); if (!e.repeat) pause(); return; }
+    if (slides && kind === 'skater' && walks && e.code === FEET_KEY) { e.preventDefault(); if (!e.repeat) step(); return; }
     if (state.key(e.code, true)) e.preventDefault();
   };
   const ku = (e) => { state.key(e.code, false); };
@@ -118,23 +135,30 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   win.addEventListener('pointerdown', firstTouch); doc.addEventListener('visibilitychange', hidden);
   if (isTouch) ensureTouch();
 
+  const read = () => {
+    if (!on) return { steer: 0, thr: 0, btn: 0 };
+    const pad = firstPad(win); if (state.gamepad(pad)) pause(); if (walks) { const b = pressed(pad?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; }
+    const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
+    const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
+    if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
+    return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
+  };
   return {
-    read() {
-      if (!on) return { steer: 0, thr: 0, btn: 0 };
-      if (state.gamepad(firstPad(win))) pause();
-      const i = state.read(), g = using(); if (!g) return i;
-      const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
-      return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
+    read() { const i = read(); return afoot && on ? aimOnFoot(i, way, view) : i; },
+    /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. eye: which way the camera looks, rad. */
+    frame(s, eye = s.h) {
+      pace = s.speed || 0; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!slides || !touch) return;
+      touch.feet(walks && kind === 'skater' && s.state !== 4 && (afoot || (s.state === 0 || s.state === 5 || s.state === 6) && (pace < (touch.walking ? 6.5 : 5.8))) ? (afoot ? 'board' : 'walk') : ''); // no faster than he can run
     },
-    /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. */
-    frame(s) { using()?.frame(s); },
+    /** May the new skater get off his board here? */
+    walks(v) { walks = !!v && slides; },
     /** Where the one thumb goes (place() in thumb_ui.js), null while other controls are in use. */
     place: () => (thumb && using() === thumb ? thumb.place() : null),
     /** How much of the screen steers with one thumb, 0..1. */
     setDeck(v) { deck = v; thumb?.setDeck(v); drive?.setDeck(v); },
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
-    schemes: () => (touch ? SCHEMES : null), scheme: () => scheme,
-    setScheme(v) { if (!SCHEMES[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
+    schemes: () => (touch ? offered : null), scheme: () => scheme,
+    setScheme(v) { if (!offered[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
     /* k = the mode's kind, 'skater' when left out; it picks the touch buttons */
     show(v, k = 'skater') {
       if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only
@@ -145,6 +169,10 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       blur(); showTouch();
     },
     reset: blur,
+    /** Back on the street, chosen in a menu. Call it once the game runs again. */
+    respawn() { state.press(BTN.RESPAWN); },
+    /** Show or hide the button that turns the hints off. */
+    offerHints(v) { touch?.offerHints(!!v); },
     destroy() {
       win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur);
       win.removeEventListener('pointerdown', firstTouch); doc.removeEventListener('visibilitychange', hidden);

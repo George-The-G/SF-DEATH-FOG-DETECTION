@@ -6,16 +6,21 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { replayRide, physicsId } from '../../../site/v3/game/core/ride.js';
 
+/* the player's own body only where it is the one that rode */
+const skaterOf = (F, physics) => { if (F.createPlayerBody && physicsId(F.createPlayerBody) !== physics) { delete F.createPlayerBody; delete F.dress; } return F; };
+
 /// The game a ride was saved from, ready to load it: same session, mode and route. gameDir holds the code to run it with.
-export async function gameFor(ride, gameDir = 'site/v3/game') {
+/// physics: the ride's, to tell which of the two skaters rode it.
+export async function gameFor(ride, gameDir = 'site/v3/game', physics = null) {
   const dir = resolve(gameDir), use = (p) => import(pathToFileURL(join(dir, p)).href), read = async (u) => { const b = readFileSync(u instanceof URL || String(u).startsWith('file:') ? new URL(u) : u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   const [W, wire, { makeRoute }, { createGame }, { makeSession }, { createLoopback }, night, { createCitySession }, { spotRoute }] = await Promise.all(['world/index.js', 'wire.js', 'core/routes.js', 'core/game.js', 'core/session.js', 'net/loopback.js', 'net/night.js', 'net/city.js', 'modes/roam.js'].map(use));
-  const base = pathToFileURL(resolve(dir, '..') + '/').href, F = await wire.loadParts(), data = await W.loadWorld({ base, read }), world = W.createWorld(data), s = makeSession(ride.session);
+  const base = pathToFileURL(resolve(dir, '..') + '/').href, F = await skaterOf(await wire.loadParts({ newSkater: true }), physics), data = await W.loadWorld({ base, read }), world = W.createWorld(data), s = makeSession(ride.session);
+  const K = await use('world/parking.js').catch(() => null); if (K && s.worldId.endsWith(K.PARKED_ID)) { K.createParking(world); data.worldId += K.PARKED_ID; } // ridden where parked cars are solid; older rides go through them, as they did
   if (s.worldId !== data.worldId) throw new Error(`the ride was on streets ${s.worldId}, this copy has ${data.worldId}`);
   if (s.weatherId !== 'none') { const b = await read(new URL(night.NIGHT.file, base)); if (night.weatherIdOf(b) !== s.weatherId) throw new Error('the ride had another night of weather'); world.setWet(night.wetOf(b)); }
   const mode = F.modes.find((m) => m.meta.id === ride.modeId), q = ride.route, route = q.id ? makeRoute(data.routes.find((r) => r.id === q.id)) : spotRoute(q.x, q.z, q.h);
   if (ride.city) return { F, game: createCitySession({ F, data, world, minute: s.todStartMin, density: s.density, seed: s.seed, weatherId: s.weatherId, epochMs: s.epochMs, crowd: ride.start?.crowd ? 1 : 0 }).start({ mode, route }) };
-  const parts = { world, graph: data.graph, session: s, net: createLoopback(), createBody: F.createBody, createScore: F.createScore };
+  const parts = { world, graph: data.graph, session: s, net: createLoopback(), createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
   parts.traffic = F.createTraffic({ graph: data.graph, session: s, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session: s, world, traffic: parts.traffic, routes: data.routes });
   if (ride.start?.crowd) parts.crowd = (await use('npc/crowd.js')).createCrowd({ graph: data.graph, session: s, world, traffic: parts.traffic }); // its size is in the ride
   return { F, game: createGame({ parts, mode, route }) };
@@ -26,7 +31,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = JSON.parse(readFileSync(args[0], 'utf8')), dir = arg('game', 'site/v3/game'), from = +arg('from', -1), to = +arg('to', from + 5), f = (v, n = 1) => v.toFixed(n);
   console.log(`saved ${file.made}, controls ${file.controls}, screen ${file.screen}`);
   for (const [n, ride] of file.rides.entries()) {
-    const { F, game } = await gameFor(ride, dir); if (!n && physicsId(F.createBody) !== file.physics) console.log('This copy of the game has other physics than the ride: use --game with the copy it was saved from.');
+    const { F, game } = await gameFor(ride, dir, file.physics); if (!n && physicsId(F.createPlayerBody || F.createBody) !== file.physics) console.log('This copy of the game has other physics than the ride: use --game with the copy it was saved from.');
     console.log(`\nride ${n + 1} of ${file.rides.length}: ${ride.modeId} ${ride.route.id || 'in the open city'}, ${f(ride.ticks / 60)} s, ${ride.touches.length / 6} touch points${ride.steer ? `, bottom ${Math.round(ride.steer * 100)}% steers` : ""}`);
     const t0 = ride.start.tick; let state = -1, turned = 0, top = 0;
     const got = replayRide(game, ride, (g, i) => {

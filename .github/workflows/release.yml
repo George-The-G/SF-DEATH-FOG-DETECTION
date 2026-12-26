@@ -1,11 +1,11 @@
 name: release
 
 # Runs from the branch it is on, so it needs nothing on main. How releases work: docs/runbooks/RELEASE.md
-# - Pull request into v3-dev or the side branch: every test, and a play-through of the page as it would be deployed.
+# - Pull request into v3-dev: every test, and a play-through of the page as it would be deployed.
 # - Merge into v3-dev (a release, or an undo): starts the collect workflow at once, waits for the new version, and checks the live page.
 on:
   pull_request:
-    branches: [v3-dev, "claude/project-thread-3tee9c"]
+    branches: [v3-dev]              # work for beta does not wait for this: beta.yml
   push:
     branches: [v3-dev]
     paths: ["site/v3/**", "live_ci/**", "microclimate/**"]

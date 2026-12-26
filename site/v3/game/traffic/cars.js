@@ -1,7 +1,7 @@
 /* City traffic: cars, Waymos, vans and shuttle buses, stepped at 10 Hz and identical on every device (CONTRACTS.md sections 3 and 7).
    Each car follows the one ahead in its lane, waits at the line until the box ahead is clear and it has room beyond, and drives from
    home base to home base. A car only enters a box if it fits on the far side, so boxes always clear and streets cannot lock up. */
-import { wrap, clamp, lerp } from '../core/dmath.js';
+import { wrap, clamp, lerp, sin, cos } from '../core/dmath.js';
 import { hashInt, hashNum, hashArray, HASH0 } from '../core/hash.js';
 import { rng } from '../core/rng.js';
 import { minuteAt, wetMinute } from '../core/clock.js';
@@ -145,6 +145,7 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
       const to = base + c.len, j = last[b]; if (j >= 0) mind(to + s[j] - hl[j] - hl[i] - (st[j] === PULL_OUT ? MOUTH : 0), v[j], 2);
       lineStop(to + (final(i, ri[i] + 1) ? homes.at[dest[i]] : net.lineAt(b) - hl[i]));
     }
+    if (blocked.size) { if (inLane) mindWrecks(l, -s[i], i); if (c) mindWrecks(nl[i], base + c.len, i); }
     const f = Vi / v0, free = f > 1 ? -B * Math.min(1, (f - 1) * 4) : pick * (1 - f * f * f * f); A += free; // cruise, less whatever is in the way
     let u = Math.max(0, Vi + clamp(A, -Bmax, pick) * DT); if (u > cap) u = cap; if (u < 0.02 && A <= 0) u = 0;
     acc[i] = (u - Vi) / DT; v[i] = u; s[i] += u * DT;
@@ -182,6 +183,27 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
   }
   function pickFrom(i, q, r) { const m = lanesOf(q), t = turnOf(q, path[i][ri[i] + 1]); return laneOff[q] + (m === 1 ? 0 : t === TURN.RIGHT ? m - 1 : t === TURN.LEFT ? 0 : r.int(m)); }
 
+  // @sec: cars knocked off their lane, and what lies in the road (world/parking.js)
+  /** Take car i off the road: { id, kind, x, y, z, h, speed }, or null for one that is not on it or is a bus of a line. It is at home from now on and sets out again later. */
+  function take(i) {
+    if (st[i] === PARKED || line[i] >= 0) return null; const k = st[i], l = lane[i], box = l >= 0 ? inBox[laneRoad[l]] : -1, o = { id: i, kind: kind[i], x: x[i], y: y[i], z: z[i], h: h[i], speed: k === LANE || k === BOX ? v[i] : 0 };
+    if (box >= 0 && fair[box] === i) fair[box] = -1; if (nl[i] >= 0) release(i, box, nl[i]); if (oa[i] >= 0) leave(i); if (k !== BOX) remove(i, l); unclaim(i);
+    st[i] = PARKED; if (dest[i] >= 0) home[i] = dest[i]; dest[i] = lane[i] = nl[i] = want[i] = -1; drive[i] = null; path[i] = []; ri[i] = 0; v[i] = acc[i] = 0; creep[i] = hold[i] = wait[i] = 0; timer[i] = 900 + i % 300; return o;
+  }
+  const blocked = new Map(), N = {}; // lane -> [from, to] pairs along it that somebody's wreck takes up
+  function wrecks() {
+    blocked.clear(); if (!world || !world.parking) return;
+    world.parking.wrecks((wx, wz, wy, wh, l2, w2) => {
+      const q = world.nearestRoad(wx, wz, 20); if (!q) return; const e = q.edge, turned = Math.abs(cos(wh) * q.tz - sin(wh) * q.tx), long = l2 * (1 - turned) + w2 * turned, wide = w2 * (1 - turned) + l2 * turned;
+      for (const r of [2 * e, 2 * e + 1]) for (let l = laneOff[r]; l < laneOff[r + 1]; l++) {
+        const at = (r & 1 ? graph.edgeLen[e] - q.s : q.s) - net.roadS0[r]; if (at < -long || at > roadLen[r] + long) continue; net.lanePose(r, l - laneOff[r], at, N);
+        if (Math.abs(N.y - wy) < 3 && Math.abs((wx - N.x) * N.tz - (wz - N.z) * N.tx) < wide + 1.15) { const b = blocked.get(l); if (b) b.push(at - long, at + long); else blocked.set(l, [at - long, at + long]); }
+      }
+    });
+  }
+  /** Stop behind what lies in lane l. base: metres from the car to the start of that lane, minus how far it is along it. */
+  const mindWrecks = (l, base, i) => { const b = blocked.get(l); if (b) for (let k = 0; k < b.length; k += 2) if (base + b[k + 1] > 0) mind(base + b[k] - hl[i], 0, 2); };
+
   // @sec: poses
   const S = {};
   function pose(i) {
@@ -195,10 +217,10 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
   for (let i = 0; i < n; i++) if (st[i] === LANE) for (const q of [laneRoad[lane[i]], final(i, ri[i]) ? -1 : roadAt(i, ri[i] + 1)]) if (q >= 0) for (let l = laneOff[q]; l < laneOff[q + 1]; l++) net.lineAt(l); // fill caches now, not in the first step
 
   const api = {
-    n, net, lines, homes, junctions: J, session,
+    n, net, lines, homes, take, junctions: J, session,
     /// One 10 Hz step. ev = ordered junction events due now.
     step(ev = []) {
-      for (const e of ev) J.event(e);
+      for (const e of ev) J.event(e); wrecks();
       for (let i = 0; i < n; i++) {
         x0[i] = x[i]; y0[i] = y[i]; z0[i] = z[i]; h0[i] = h[i]; const k = st[i];
         if (k === LANE || k === BOX) move(i);

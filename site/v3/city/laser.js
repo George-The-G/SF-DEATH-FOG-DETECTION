@@ -8,6 +8,8 @@
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
+import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
+import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 
 const S = 0.5, FINE = 750;             // m: a recipe's grid; squares nearer to the camera than this get all their parts
@@ -97,8 +99,10 @@ export function plantTrees(T, world) {
     let r = T.r[i], h = T.h[i]; for (let d = 1; d < r - OVER; d += .5) { let over = false; for (let q = 0; q < 8 && !over; q++) over = street(x + d * Math.cos(q * Math.PI / 4), z + d * Math.sin(q * Math.PI / 4)); if (over) { r = Math.max(Math.min(r, SLIM), d + OVER - .25); h = Math.min(h, 4 * r + 2.5); break; } } // a slim crown on a tall tree looks like a spear
     street(x, z); return [x, sf.y, z, h, r];
   }
-  const cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
-  return { /** All trees less than `reach` metres away, nearest first. */ near(x, z, reach) {
+  const home = (i) => key(Math.floor(T.x[i] / C), Math.floor(T.z[i] / C)), cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
+  return { /** For game/render/trees.js: the trees as measured; where tree i stands, as from near(), or null; its kind, undefined when nobody knows; and how many trees its hectare has. */ list: T, spot, kind: (i) => (T.kinds && T.kinds[i] < 255 ? T.kinds[i] : undefined), crowd: (i) => cells.get(home(i)).length,
+    /** From a place to the edge of the next street, m; Infinity: none within 120 m. */ street: (x, z) => { const s = world.nearestRoad ? world.nearestRoad(x, z, 120) : null; return s ? Math.max(0, Math.hypot(s.x - x, s.z - z) - world.graph.edgeHalfW[s.edge]) : Infinity; },
+    /** All trees less than `reach` metres away, nearest first. */ near(x, z, reach) {
     const out = []; for (let a = Math.floor((x - reach) / C); a <= Math.floor((x + reach) / C); a++) for (let b = Math.floor((z - reach) / C); b <= Math.floor((z + reach) / C); b++) for (const t of cell(key(a, b))) { const d = (t[0] - x) ** 2 + (t[2] - z) ** 2; if (d < reach * reach) out.push([d, t]); }
     return out.sort((p, q) => p[0] - q[0]).map((p) => p[1]);
   } };
@@ -141,7 +145,10 @@ export const loadLaserGround = async (read, name = '') => { const F = await file
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
-  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world), roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
+  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+    if (world.greens && STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join()) try { return { stand: readStand(await get(STAND, STAND_BYTES).catch(() => get(STAND, STAND_BYTES))) }; // tried twice: working it out here takes long
+    } catch (e) { console.warn('standing trees left out:', e); }
+    return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
 
 /* ------------------------------------------------------------------ the picture */

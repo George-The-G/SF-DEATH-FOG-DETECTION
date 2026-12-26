@@ -38,7 +38,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, far: host.streets, map: {
       uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
       glsl: { head: `${P.glsl}\nuniform float uPlain;\n${host.ramp}`, mix: `
-  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet > .998 || uPlain > .5 ? vec3(.25, .28, .34) : ramp(vWet * 100.4)) * .93;\n` },
+  vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : ramp(vWet.x)) * .93;\n` },
     } });
     await pause(); if (gone) return;
     const map = host.terrain(); if (map) { map.material.dispose(); map.geometry.deleteAttribute('color'); map.material = P.ground; }
@@ -71,8 +71,9 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
       const nearest = Math.min(8, Math.max(0.3, h * 0.03)); if (Math.abs(nearest - camera.near) > 0.02 * nearest) { camera.near = nearest; camera.updateProjectionMatrix(); }
       if (host.streets) host.streets.setLook(h < REACH ? look.streets : 1, h < REACH ? smooth(80, 350, h) : 1); host.showMarks(h > 60);
       chunkOn = onStreet || h < REACH; P.group.visible = chunkOn; roads.setVisible(chunkOn);
-      if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); return; } // from high up the map's water still knows the time of day
-      city.update({ x: focus.x, y: 0, z: focus.z }); city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
+      if (!chunkOn) { P.hole.value.set(1, 1, 0, 0); city.light(); if (city.plants(c, camera)) host.invalidate(2); return; } // from high up the map's water still knows the time of day
+      if (city.update({ x: focus.x, y: 0, z: focus.z, eye: c, camera })) host.invalidate(2); // the trees are still being built
+      city.wires(1 - smooth(50, 200, h), weather); roads.update(focus, minute, !onStreet);
     },
     dispose() { gone = true; lamps.dispose(); sky.dispose(); city.dispose(); if (roads) roads.dispose(); },
   };

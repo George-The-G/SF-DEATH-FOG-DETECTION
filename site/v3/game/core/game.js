@@ -5,7 +5,7 @@ import { rng } from './rng.js';
 import { minuteAt, wetMinute } from './clock.js';
 import { cleanInput } from './inputlog.js';
 
-/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd? }: crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null.
+/// parts = { world, graph, session, net, traffic, npc, createBody, createScore, crowd?, createPlayerBody? }: createPlayerBody makes the player's own body where it is another one than the pack's; crowd (npc/crowd.js) is this device's own, so it is saved but not in hash(). mode = a modes/*.js module, route = a makeRoute() result or null.
 export function createGame({ parts, mode, route = null }) {
   const { world, graph, session, net, traffic, npc, crowd = null } = parts;
   const events = [], due = [], inp = { steer: 0, thr: 0, btn: 0 };
@@ -21,22 +21,22 @@ export function createGame({ parts, mode, route = null }) {
       world.minute = wetMinute(world, session, g.tick); // for world.surface().wet
       net.step(g.tick);
       if (g.tick % SLOW_EVERY === 0) { traffic.step(due); npc.step(due); due.length = 0; if (crowd) crowd.step(g.mode.body.s); }
-      g.mode.step(g.tick, inp);
+      g.mode.step(g.tick, inp); if (world.parking) world.parking.step(g.mode.body.s); // cars that were knocked about
       g.tick++;
     },
     /// Local events since the last call. The caller gets its own array.
     takeEvents() { return events.splice(0, events.length); },
-    hash() { return hashInt(hashInt(hashInt(hashInt(HASH0, g.tick), traffic.hash()), npc.hash()), g.mode.hash()); },
+    hash() { const h = hashInt(hashInt(hashInt(hashInt(HASH0, g.tick), traffic.hash()), npc.hash()), g.mode.hash()); return world.parking ? hashInt(h, world.parking.hash()) : h; },
     /// Everything needed to carry on from here on another device with the same session, as plain JSON.
-    save: () => ({ tick: g.tick, due: due.map((e) => ({ ...e })), net: net.save ? net.save() : null, traffic: Array.from(traffic.save()), npc: Array.from(npc.save()), mode: g.mode.save(), ...(crowd ? { crowd: crowd.save() } : {}) }),
+    save: () => ({ tick: g.tick, due: due.map((e) => ({ ...e })), net: net.save ? net.save() : null, traffic: Array.from(traffic.save()), npc: Array.from(npc.save()), mode: g.mode.save(), ...(crowd ? { crowd: crowd.save() } : {}), ...(world.parking ? { parked: world.parking.save() } : {}) }),
     load(o) {
       g.tick = o.tick; world.minute = wetMinute(world, session, g.tick); due.length = 0; for (const e of o.due) due.push({ ...e }); if (o.net && net.load) net.load(o.net);
-      traffic.load(Float64Array.from(o.traffic)); npc.load(Float64Array.from(o.npc)); if (crowd) crowd.load(o.crowd || null); g.mode.load(o.mode); events.length = 0;
+      traffic.load(Float64Array.from(o.traffic)); npc.load(Float64Array.from(o.npc)); if (crowd) crowd.load(o.crowd || null); if (world.parking && o.parked) world.parking.load(o.parked); g.mode.load(o.mode); events.length = 0;
     },
     dispose() { if (off) off(); },
   };
   world.minute = wetMinute(world, session, 0);
-  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, rng, emit, createBody: parts.createBody, createScore: parts.createScore });
+  g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
   g.mode.start();
   return g;
 }

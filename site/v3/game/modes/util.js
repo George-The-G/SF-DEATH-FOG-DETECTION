@@ -11,11 +11,11 @@ const HORN_S = 2, HORN_AGAIN = 90, HORN_SAME = 240; // a driver honks this many 
 
 export function createPlayer(ctx, kind) {
   const { world, traffic, net, session } = ctx;
-  const body = ctx.createBody(world, kind), ids = [], v = {};
+  const body = (ctx.createPlayerBody || ctx.createBody)(world, kind), ids = [], v = {};
   const cars = { n: 0, id: [], x: [], z: [], h: [], speed: [], halfL: [], halfW: [] };
   const stats = { tricks: 0, drifts: 0, best: 0, last: 0 };
   const score = ctx.createScore((type, a = 0, b = 0) => { if (type === EV.COMBO_BANK && a > stats.best) stats.best = a; ctx.emit(type, a, b); });
-  const env = { tick: 0, wetMinute: 0, cars };
+  const env = { tick: 0, wetMinute: 0, cars, take: world.parking && traffic.take ? (id) => traffic.take(id) : null }; // take: a car knocked off its lane (world/parking.js)
   const isDrift = (id) => !!TRICKS[id] && TRICKS[id].kind === 'drift';
   const emit = (type, a = 0, b = 0) => { if (type === EV.TRICK) { stats.last = a; if (isDrift(a)) stats.drifts++; else stats.tricks++; } score.on(type, a, b); ctx.emit(type, a, b); };
   let hornAt = -HORN_SAME, hornId = -1;

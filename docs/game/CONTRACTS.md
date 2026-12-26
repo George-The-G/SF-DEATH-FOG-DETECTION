@@ -73,6 +73,7 @@ Two devices with the same session and the same ordered events produce the same t
 const world = createWorld({ graph, terrain, walls, wet })
 world.surface(x, z, hx, hz, out, yHint) // out: { y, nx, ny, nz, onRoad, edge, s, lat, halfW, tx, tz, grade, node, wet }
 world.collide(x, z, r, out, y)   // out: { x, z, nx, nz, hits, wedged }; y is optional: buildings starting 3 m above it are passed under
+world.meet(x, z, r, out, y, up)  // collide() with the parked cars too; only where world.parking stands (below). Riders and vehicles use it, placing things does not
 world.nearestRoad(x, z, maxR)    // { x, z, tx, tz, edge, s } | null
 world.wetAt(edge, s, minute)     // 0..100
 world.setWet({ data, frames, cols, stepMin }) // wetness file, day0.u8 layout; world.minute = minute used for out.wet, set it each tick
@@ -83,6 +84,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 ```
 
 - `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
+- **Parked cars** (`world/parking.js`, beta: `parking` in `site/v3/app.js`): `createParking(world)` makes them solid and sets `world.parking` and `world.meet`; `session.worldId` then ends in `-cars`. Places come from the street's number and are the same everywhere. A car that was hit is loose: it is stepped by `core/game.js`, saved with a ride (`parked` in the state) and part of the game's hash; it goes back to its place once nobody is near. A bus at 9 m/s or more on the boost goes through parked cars and traffic (`plow` in `VEHICLES`, `traffic.take(id)`), slower it is stopped and only shoves. Traffic waits behind wrecks. Without `world.parking` nothing of this runs.
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
@@ -130,10 +132,10 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 
 ```js
 input = { steer: -127..127, thr: -127..127, btn: bitmask }   // thr < 0 brakes
-BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 }
+BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 }
 ```
 
-One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
+`HOLD` is read by the new skater only (beta), and `HOLD` with `HORN` steps him off the board or back on it (`skater/rider.js`). One input per tick. `ui/input.js` produces it from touch, keyboard or gamepad. NPCs and replays produce the same thing. An input log is run-length encoded `(count, steer, thr, btn)`.
 
 The controls and the physics meet only here, so a control scheme can change without touching the sim:
 
@@ -172,6 +174,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
 | `load`, `edging`, `slick` | sideways force over what the wheels hold, 1 is where they let go; whether this slide is such a carve; the player's wheels, 0 grippy to 1 slidy, saved with the body |
+| `strength`, `trucks`, `rebound`, `ride` | the new skater's only (`skater/player.js`), chosen on the skater page and saved with the body: strength 0.5 to 2, 1 the most measured in people; trucks 0 loose to 1 tight; bushings 0 dead to 1 lively; the board, 0 cruiser, 1 freeride, 2 race. Online everyone gets 1, 0.3, 0.5 and 0 |
 | `dab` 0..1 | a hand on the street is catching a fall: 1 while it is down, then easing to 0 |
 | `light` 0..1 | weight off the wheels just after rising out of a crouch: less grip, a harder throw |
 | `sit` 0..2 | the body in a slide, smoothly: 0 standing, 1 squatting over the board, 2 leaned in with a hand on the street. Only means something in `SLIDE` |
@@ -264,6 +267,8 @@ A hit between a player and a car is resolved on that player's device only and ch
 
 One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
 
+- With `crowds` (beta, `&feat=-crowds` for without; never online): runs whose `low` stops are within 30 m (`SAME_KERB`) share one queue of at most 6. Whoever arrives to a full one goes indoors beside the stop (`NPC.HOME`), so a long wait for a bus does not pile people up.
+
 - `n` is the pool size and does not change. `view(i, alpha, out)` fills the fields of a `body.s` that drawing needs, plus `id` (1e6 + i), `npc` (the `NPC` phase), `riding` (boarding or aboard a bus) and `hidden` (nobody to draw: free or aboard; `x` and `z` are then 1e9).
 - `near(x, z, r, out)` gives indices for `view`, lowest first, hidden ones left out.
 - A skater calls `traffic.occupy(1e6 + i, node)` shortly before each junction and `vacate` after it.
@@ -271,7 +276,7 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 ### Skaters on every other street (`npc/crowd.js`)
 
 - `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
-- They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door; elsewhere they rest on the kerb.
+- With `crowds`, groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
 - **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
 - `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
 - `view(i, alpha, out)` is a `body.s` as in `npc.view`, with looks and `move`, `act`, `rise` (docs/game/ANIMATION.md, "On foot"). `near(x, z, r, out)` works as in `npc`.
@@ -333,6 +338,7 @@ Simulation side (no DOM, no three.js):
 ```js
 loadWorld({ base, district, onProgress })  // world/index.js -> Promise<{ graph, terrain, walls, wet, worldId }>, passed to createWorld
 createBody(world, kind)                    // sim/rider.js
+createPlayerBody(world, kind)              // optional, skater/player.js: the player's own body where it differs from the pack's (beta). dress(p) goes with it: it gives a drawn or filmed copy of the state its pose back from p.figure. dress(p, style) moves like that skater: fields of STYLE in render/pose.js, from open/gear.js
 createScore(emit)                          // sim/score.js -> { on(type, a, b), step(s, tick), total, pending, multiplier, combo, label, bestCombo, tricks, save, load, hash }
 createTraffic({ graph, session, world, routes }) // traffic/cars.js; routes = loadWorld().routes, without them there are no buses
 createNpc({ graph, session, world, traffic, routes }) // npc/skaters.js; routes = loadWorld().routes, without them they follow the bus's way down -> { step(), n, view(i, alpha, out), near(x, z, r, outIds), save, load, hash }
@@ -457,7 +463,7 @@ There is one scene, one camera and one set of buildings and ground: the map's. T
 - **Ground**: the map's own terrain, pressed down under the street surface where there is one.
 - **Streets** come from one source, the graph in `game/data/roads.bin`, whose surface is the one you ride on. `loadStreets` (`game/world/roads.js`) reads it once for everybody.
   - `city/streets.js` draws the whole city from the first picture, in one mesh: true width, but never thinner than a few pixels. `game/render/roads.js` builds 500 m tiles with kerbs, paint and sidewalks near the focus, below about 1500 m, and tells it (`setTile`), so a tile is only ever drawn by one of them. Add no other street layer.
-  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. "Street weather" in Layers turns the colours off (`setPlain`, kept in `df-street-weather`): every street is then that grey, near and far, through the one `uPlain` value both street shaders read. Close up it fades into asphalt.
+  - Weather (wetness, sunshine, road temperature) is the colour of the street, not a layer. Grey means no data. "Street weather" in Layers turns the colours off (`setPlain`, kept in `df-street-weather`): every street is then that grey, near and far, through the one `uPlain` value both street shaders read. Both also read the colours from one small texture (`game/render/streetweather.js`): the two hours around the clock, each spot the mean of the columns within 55 m, so streets that meet or overlap agree. The figures people read (`fillWet`, `wetAt`, `runColumns`) are the unsmoothed columns. Close up it fades into asphalt.
   - The runs are one strip inside their street. Runs that share a street lie side by side in it, in the order of `routes.json`; a chosen run takes the whole strip. The strips fade out between 350 and 80 m.
   - `ribbons.js`, `ribbons2.js` and `roadnet.js` are no longer used by the page. The files `data/ribbons.bin` and `live/ribbons_city.bin` still say which column of the weather files belongs to which place (`wetCol`), so the live job keeps writing them.
 - Lamps, trees and parked cars are built around the point you look at, like the detailed streets.

@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-23, at fbf813d, live as version 1d550ee14d
+Last verified: 2026-12-26, at 4796a0c; the site is version 03db38758b
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -103,12 +103,20 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 
+### The city from laser points
+
+**(G)** The city is built by a pipeline from the public laser survey and open map data, not modelled by hand: a recognisable, slightly cartoony San Francisco. Everyone has its buildings and freeways since 2026-12-25.
+
+- **Trees (beta).** All 295,000 trees are drawn at every height, with parks that stay dense and no popping in. Distant trees never grow out over a street. Street trees have their real kind from the city's inventory; park and garden trees are guessed **(us)**.
+- **Power lines and Muni wires (beta).** Poles and wires stand where the laser survey saw them **(G)**. Simple rules fill gaps between poles that were seen **(us)**.
+
 ### Weather on the street
 
 **(G)** The real weather in the map is also in the game world, and so is the current time of day.
 
 - The street has the map's own fog banks, wind, clouds and rain, and its time of day. When the map plays back a past night, the street follows it.
 - **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only.
+- **The colours blend smoothly** along the streets, and trees and houses hide the streets behind them **(G)**.
 - **Plain roads (G).** The "Street weather" switch in Layers turns off the weather colours on the streets seen from above.
 - Fog must never hide a drift gate or a car close enough to matter.
 
@@ -117,6 +125,8 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 The full agreed direction for skating and the skater's body (principles, form, slides, controls, what is still open) is in [SKATING.md](SKATING.md). This section is the summary.
 
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
+
+> **Two skaters for now.** The normal page has the first skater, described below. Beta has the new one, who replaces him completely there: see "The new skater".
 
 ### The thumb is the rider's weight
 
@@ -141,6 +151,29 @@ The full agreed direction for skating and the skater's body (principles, form, s
 
 **(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who keeps trying to save it, not a limp ragdoll (not built yet). The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
 
+### The new skater (beta)
+
+**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is the document in PR 193.
+
+- **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
+- **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
+- **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
+- **Spins in one gesture (G).** Swipe to a side, curve round like a U and lift: a 180. Draw the full circle: a 360. Stop before it closes and stay there: a 270 check, held until the thumb lifts.
+- **Weight on the trucks (G).** The thumb leans his weight, and the bushings decide how far that tilts the deck. Loose trucks answer a small lean, tight ones want more of him, and a squat steadies either. Stock trucks ride as before. George, on the test page: "Feels more lifelike."
+- **Strength (G).** He throws his weight and twists only as hard and fast as a person can. The skater page has a slider; the middle is what George tried and approved.
+- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The names stay quiet: a faint ring before the slide, faint names in it, gone once a grab is held **(G asked, us how)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
+- **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
+- **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
+- Online play is off on beta while he is new.
+
+**The skater page (G).** "Your skater" is a character page as in a video game: he rides in the picture and every change shows at once.
+
+- **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
+- Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
+
+**Agreed next (G), in this order:** falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
+
 ### Speed
 
 **(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
@@ -152,6 +185,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - A line shows where the thumb goes, at real size and speed. There are 16 lessons, from the push to the 360 slide, and doing a trick three times learns it **(us)**.
 - "Tricks" under Pause lists them, and any can be practised again. A lesson nobody picked shows only in the open world, briefly **(us)**.
 - A new hint should be shown, not written, and must obey the switch.
+- **Practice (beta).** Every trick that is taught has a Reset to try again, a thumb hint that can stay on, and your own swipes drawn over it **(G)**. Pause, Tricks, pick one, Practise. Each grab is its own lesson. In the open world only **(us)**.
 
 ### Buses and cars
 
@@ -160,9 +194,9 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - The thumb forward is gas, back is brake and then reverse, a hard flick sideways drifts. Above it, swipes give boost, hard braking and the doors **(us)**.
 - Stop times follow Muni's schedule, not live arrivals, with extra time where a hop is too tight to drive **(us)**.
 
-### Gear, later
+### Gear
 
-**(G)** Two settings are sliders under Pause now and should become properties of what you ride:
+**(G)** Settings that are sliders should become properties of what you ride. Beta's skater page already has a choice of boards, trucks and wheels; the steering area is still a slider:
 
 | Setting | Becomes | What it means |
 |---|---|---|
@@ -217,6 +251,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices. The bus loop above runs only on the six levels.
 
+**Natural crowds (G, beta).** Groups are mostly 2 to 5, now and then about 10. A long parade of up to 30 is rare enough to feel lucky. At a bus stop people face the street, in one queue of at most 6 **(the queue size is ours, us)**.
+
 **Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
@@ -224,6 +260,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 ## 8. Playing together
 
 **(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the server runs on Cloudflare's free plan instead. It takes up to 20 players at once for now, and we estimate about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
+
+**The old city, for now.** The server only knows the city from before the laser points, so the Online button reopens the page there, on the same street **(us)**.
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
 
@@ -235,6 +273,9 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
 - Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
+- New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
+- After trying them on the test page on 2026-12-26: the strength limit is good, and spins "feel great for beta now".
+- Waiting for his verdict: slide grabs, the pivot, running turns, the push's arms, trick practice, the skater page, and the shorter menus.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
@@ -252,7 +293,13 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Player chooses traffic density | set by the mode |
 | 30 to 60 players online | 20 at once. Not tried by real players or on an iPhone yet |
 
-**Clouds (G), in progress.** The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
+**Clouds (G).** The first version is live for everyone, with haze that follows the weather. The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
+
+**Menus (G), on beta.** Fewer things at once, the important ones first: one Map menu with the fog in it, nights and time range under the clock, and a short pause screen with one Settings button. The top bar names the hill you picked, with its length, drop and wetness. The first ride offers "Hide hints". The normal page keeps its menus for now.
+
+**Parked cars (G), on beta.** Fewer, spread like in a real city, and solid. A bus on the boost at 20 mph or more knocks parked and moving cars aside **(the speed is ours, us)**. Other skaters still ride through the wrecks.
+
+**Building fronts, parked by George.** Fronts chosen by rule from the city's records are tried in the city playground only (PR 234, a draft).
 
 **Open design questions.**
 

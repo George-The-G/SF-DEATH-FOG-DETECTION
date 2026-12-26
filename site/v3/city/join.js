@@ -14,6 +14,7 @@ import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
+import { createParking, PARKED_ID } from '../game/world/parking.js';
 import { keepWanted } from '../game/net/switch.js';
 
 const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
@@ -29,13 +30,14 @@ export async function createCityView(host, { show = true } = {}) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
   const files = new Map(host.ground().files), laser = host.laser ? await host.laser() : null, fetched = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
-  const [F, , , data] = await Promise.all([loadParts(), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
+  const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data), laid = []; await pause();
+  const world = F.createWorld(data), laid = []; if (host.parking) { createParking(world); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
+  if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
-  if (laser) laid.push(laser.overhead(world).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
+  if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
   if (laser) laid.push(laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e)));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE, measured: !!laser }); await one.ready; host.invalidate(4);
 
@@ -72,7 +74,7 @@ export async function createCityView(host, { show = true } = {}) {
 /* the city that moves, and the way down into it */
 async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   const { THREE, scene, camera, controls, canvas, renderer } = host, quality = host.quality();
-  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med });
+  const city = createCitySession({ F, data, world, minute: localMinute(host.startIso(), host.minutes()), density: 1, seed: host.seed ?? (Math.random() * 4294967296) >>> 0, crowd: CROWD[quality] || CROWD.med, crowds: !!host.crowds });
   const buses = await host.getJSON('data/bus_config.json').then((c) => c.districts || [], () => []);
   const levels = makeLevels(host.runs(), data.routes, buses), all = createActivities({ world, routes: levels.map((L) => L.route), traffic: city.parts.traffic });
   const places = [...new Set(all.map((a) => a.place))].map((id) => all.filter((a) => a.place === id));
@@ -120,7 +122,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam }, others,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, crowds: !!host.crowds, tidy: !!host.tidyMenus }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
@@ -142,7 +144,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     host.calm(); host.take(); guide.close(); document.body.classList.add('cl-going');
     const a = activity && all.find((q) => q.id === activity), kind = VEHICLE[a ? a.modeId : modeId] || 'skater';
     const body = { x: at.x, z: at.z, h: at.h, y: groundAt(at.x, at.z), speed: 0, vx: 0, vz: 0, air: 0, kind };
-    if (app) { body.color = app.me.color; body.deck = app.me.deck; }
+    if (app) { if (F.createPlayerBody && kind === 'skater') app.me.dressUp(body); else { body.color = app.me.color; body.deck = app.me.deck; } }
     landing = { x: at.x, z: at.z, body }; const low = landingPose(body); let down = null;
     if (cut) { camera.position.copy(low.p); camera.quaternion.copy(low.q); camera.fov = low.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); home.target.set(at.x, host.heightAt(at.x, at.z), at.z); home.pos.copy(home.target).add(new THREE.Vector3(0, 620, 420)); }
     else { trip = trips.trip(poseOf(camera), low, true); down = new Promise((ok) => { trip.done = ok; }); }
@@ -156,7 +158,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   }
   /* the page was loaded again while the player was on the street: put them back there */
   async function back(at, words = '') {
-    const wall = world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
+    const wall = world.parking ? world.meet(at.x, at.z, 0.5, {}).hits > 0 : world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
     const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] }); if (!route || state !== 'above') return false;
     await join({ modeId: 'roam', route, goal: at.goal || '', at: route.start, cut: true }); if (state !== 'street') return false;
     if (words && app.say) app.say(words); return true;

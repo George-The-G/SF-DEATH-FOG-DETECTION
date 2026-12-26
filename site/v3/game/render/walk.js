@@ -3,6 +3,7 @@
 
       const w = createWalk();
       stepWalk(w, p, dt, { road, scale, start });   // road(x, z): height of the ground as drawn; start(i): where foot i is on the board, as [ahead, right, up, turn], for stepping off
+      quick: how much sooner than the others he turns, for the player on foot
       w.on 0..1    how much of the body is walking and not riding          w.phase 0..1  two steps, from foot a landing
       w.carry 0..1 how far the board has come up from the road to the hand  w.y, w.h      ground height and heading of the body
       w.foot[i]    { x, z, y, h, heel } in the scene; 0 is foot a (front on the board), 1 foot b */
@@ -22,7 +23,7 @@ const spot = { x: 0, z: 0 };
 /* where foot i belongs when standing still, with the body at x, z */
 function under(w, i, side, x, z, scale) { const o = (i ? -side : side) * w.half * scale, a = w.ahead * scale, c = Math.cos(w.h), n = Math.sin(w.h); spot.x = x + c * a - n * o; spot.z = z + n * a + c * o; return spot; }
 
-export function stepWalk(w, p, dt, { road, scale, start, stance = 1, stride = 1, fresh = false }) {
+export function stepWalk(w, p, dt, { road, scale, start, stance = 1, stride = 1, fresh = false, quick = 1 }) {
   const want = !!p.move, up = (p.rise || 0) * scale;
   if (!w.active) {
     if (!want) return w;
@@ -34,9 +35,9 @@ export function stepWalk(w, p, dt, { road, scale, start, stance = 1, stride = 1,
     if (fresh) { w.on = w.carry = 1; }
   }
   const creep = 2.5 * dt, slide = 1.5 * dt; w.ahead += clamp((w.goAhead || 0) - w.ahead, -slide, slide); w.half += clamp((w.goHalf || HALF) - w.half, -slide, slide); // where the feet should be changes gently: a kerb or a bus step seen late, a rider who sits down
-  const mx = p.x - w.x, mz = p.z - w.z, gone = Math.sqrt(mx * mx + mz * mz), k = 1 - Math.exp(-dt * 9); w.x = p.x; w.z = p.z;
+  const mx = p.x - w.x, mz = p.z - w.z, gone = Math.sqrt(mx * mx + mz * mz), k = 1 - Math.exp(-dt * 9 * quick); w.x = p.x; w.z = p.z;
   if (dt > 0) { w.vx += (mx / dt - w.vx) * k; w.vz += (mz / dt - w.vz) * k; } w.v = Math.sqrt(w.vx * w.vx + w.vz * w.vz);
-  const turn = wrap(p.h - w.h), most = TURN * dt; w.h = wrap(w.h + clamp(turn * Math.min(1, dt * 8), -most, most));
+  const turn = wrap(p.h - w.h), most = TURN * quick * dt; w.h = wrap(w.h + clamp(turn * Math.min(1, dt * 8 * quick), -most, most));
 
   const v = w.v / scale; w.run = smooth(clamp((v - 1.9) / 0.8, 0, 1));
   const len = clamp((0.55 + 0.48 * v) * stride, 0.55, 2.1) * scale, stand = mix(0.62, 0.40, w.run); // two steps, and the share of them a foot is on the ground

@@ -1,9 +1,9 @@
 /* One or two cities in the app's scene (city playground only). Two stand in the same picture, each drawn on its side of a line: the ground, the sky and the clouds are drawn once.
      const P = createPair(host);  P.own = the city the app started with;  const c = await P.make('variant');  P.show(P.own, c, .5);  P.cut(.6);  P.show(c);  P.drop(c)
-   A city is { mesh: its buildings, roads, trees, over: its wires and their poles }. */
+   A city is { mesh: its buildings, roads, trees, over: its wires and their poles (the same real ones for all, when the city has them) }. */
 import { createDressing } from '../game/render/dress.js';
 
-const TREES = 'dress-trees', WIRES = 'dress-wires', POLES = 'dress-poles', MINE = [TREES, WIRES, POLES]; // what of the dressing belongs to a city; parked cars and crossings are the same in all
+const TREES = 'dress-trees', WIRES = 'dress-wires', POLES = 'dress-poles', MINE = [TREES, WIRES, POLES, 'dress-wires-network', 'dress-arms', 'dress-cans']; // what of the dressing belongs to a city; parked cars and crossings are the same in all
 
 /// Draw an object only left (side 'A') or right ('B') of the line, or whole again (null).
 export function createCut(THREE, renderer) {
@@ -22,7 +22,8 @@ export function createPair(host) {
   /// The streets, with everything that belongs to the city of the start in place. null = there are none here.
   const settle = () => view || (view = R.view().then(async (v) => { if (!v) return null; await v.laid; Object.assign(first(), { roads: scene.getObjectByName('laser-freeways'), trees: v.world.trees, over: v.world.overhead }); return settle.done = v; }).catch(() => null));
   const each = (c, side) => { for (const o of [c.mesh, c.roads]) if (o) o.traverse((m) => { if (m.isMesh) line.half(m, side); }); };
-  const dressed = (group, side) => { for (const n of MINE) { const m = group && group.children.find((o) => o.name === n); if (m) line.half(m, side); } };
+  const partOf = (group, n) => group.children.find((o) => o.name === n) || (group.parent && group.parent.children.find((o) => o.name === n)) || null; // trees hang beside the city's group, not in it, to be seen from any height
+  const dressed = (group, side) => { for (const n of MINE) { const m = group && partOf(group, n); if (m) m.traverse((o) => { if (o.isMesh || o.isLine) line.half(o, side); }); } };
 
   function whole() { // back to one city: nothing is cut any more
     if (!b) return; for (const c of [a, b]) each(c, null); dressed(street(), null);
@@ -31,12 +32,13 @@ export function createPair(host) {
   function beside() { // trees and wires near the camera are made for one city at a time (game/render/dress.js), so the right side gets its own
     const v = settle.done, at = street(); if (!v || !at || !v.world.road) return;
     const world = Object.create(v.world); world.trees = b.trees; world.overhead = b.over;
-    const group = new THREE.Group(); at.add(group); second = { group, ...createDressing({ THREE, parent: group, world, quality: R.quality }) }; for (const m of group.children) if (!MINE.includes(m.name)) m.visible = false;
+    const group = new THREE.Group(); at.parent.add(group); // beside it: the trees are also seen from high up, where the streets are hidden
+    second = { group, ...createDressing({ THREE, parent: group, world, quality: R.quality }) }; for (const m of group.children) if (!MINE.includes(m.name)) m.visible = false;
   }
   function frame() { // before every picture of two cities: they load their near buildings as the camera moves
-    b.mesh.visible = a.mesh.visible; R.lod(b.mesh); each(a, 'A'); each(b, 'B'); const at = street(); if (!second || !at || !at.visible) return;
-    second.update(host.riding ? host.camera.position : host.controls.target);
-    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = at.children.find((o) => o.name === n); if (mine && other) { mine.material = other.material; mine.visible = other.visible; } } // the same wind and strength
+    b.mesh.visible = a.mesh.visible; R.lod(b.mesh); each(a, 'A'); each(b, 'B'); const at = street(); if (!second || !at) return;
+    const f = host.riding ? host.camera.position : host.controls.target; const more = at.visible ? second.update({ x: f.x, z: f.z, eye: host.camera.position, camera: host.camera }) : second.plants(host.camera.position, host.camera); if (more) host.invalidate(2); // its trees are still being built
+    for (const n of MINE) { const mine = second.group.children.find((o) => o.name === n), other = partOf(at, n); if (mine && other) { mine.material = other.material; mine.visible = other.visible && (at.visible || n === TREES); } } // the same wind and strength
     dressed(at, 'A'); dressed(second.group, 'B');
   }
   const draw = host.fog.renderFrame; let counted = null;
@@ -50,7 +52,7 @@ export function createPair(host) {
     /// Load another city, whole or not at all.
     async make(name) {
       const L = await R.load(name), v = await settle(), c = {}; first();
-      if (v) [c.roads, c.trees, c.over] = await Promise.all([L.roads(THREE, v.world), L.trees(v.world), L.overhead(v.world)]);
+      if (v) [c.roads, c.trees, c.over] = await Promise.all([L.roads(THREE, v.world), L.trees(v.world), v.world.overhead && v.world.overhead.network ? v.world.overhead : L.overhead(v.world)]); // the real poles (city/poles.js) are the same whatever the buildings are made of
       c.mesh = R.build(L); return c;
     },
     /// One city, or two with the line at `at` (0 to 1 of the width).

@@ -1,10 +1,12 @@
 /* Trick table and trick picking. No DOM, no three.js, deterministic (docs/game/CONTRACTS.md section 3).
    Renderers read rollTurns / yawTurns / pitchTurns to spin the board while s.trick is a flip: turns done = s.flip (0..1) * turns. */
 
+import { BTN } from '../core/const.js';
+
 /** Trick ids are stable: they go into events, replays and the score's save data. Only add, never renumber. */
 export const T = {
   NONE: 0, KICKFLIP: 1, HEELFLIP: 2, SHUVIT: 3, TREFLIP: 4, IMPOSSIBLE: 5,
-  INDY: 10, MELON: 11, NOSE: 12, TAIL: 13,
+  INDY: 10, MELON: 11, NOSE: 12, TAIL: 13, STALE: 14,
   S180: 20, S360: 21, S540: 22, S720: 23,
   DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41, HEEL_CHECK: 42, TOE_CHECK: 43, SLIDE_180: 44, SLIDE_360: 45,
   HEEL_SQUAT: 46, TOE_SQUAT: 47, HEEL_GLOVE: 48, TOE_GLOVE: 49, PENDULUM: 50, CHECK_270: 51,
@@ -26,6 +28,7 @@ TRICKS[T.INDY] = plain('Indy', 'grab', 60);
 TRICKS[T.MELON] = plain('Melon', 'grab', 60);
 TRICKS[T.NOSE] = plain('Nosegrab', 'grab', 70);
 TRICKS[T.TAIL] = plain('Tailgrab', 'grab', 70);
+TRICKS[T.STALE] = plain('Stalefish', 'grab', 80);
 TRICKS[T.S180] = plain('180', 'spin', 60);
 TRICKS[T.S360] = plain('360', 'spin', 160);
 TRICKS[T.S540] = plain('540', 'spin', 320);
@@ -84,3 +87,11 @@ export function speedPoints(pts, speed) {
 }
 /** Checks, spins and pendulums are worth the speed they are thrown at, squared: next to nothing at walking pace, full at 11 m/s. */
 export const slidePoints = (pts, speed) => Math.round(pts * Math.min(2, Math.max(0.05, speed * speed / 120)));
+/** The new skater's grabs in a slide, by where the other thumb is moved to on the screen: 0 nowhere, 1 up, 2 down, 3 right, 4 left. The same on both edges and for both stances, so that a grab is always in the same place. */
+export const GRAB_AT = [T.MELON, T.NOSE, T.TAIL, T.STALE, T.INDY];
+/** Can he do it on this edge? On his toes the arm does not reach round for a stalefish. */
+export const canGrab = (id, heels) => heels || id !== T.STALE;
+/** The grab these buttons ask for, 0 none. One he can't do here is the one for a thumb that rests. */
+export const grabOf = (btn, heels) => { if (!(btn & BTN.HOLD)) return 0; const id = GRAB_AT[Math.min(4, (btn & 3) | (btn & BTN.BOOST ? 4 : 0))]; return canGrab(id, heels) ? id : GRAB_AT[0]; };
+/** Is a slider (skater/slide.js) on his heels? stance: 1 goofy, -1 regular. */
+export const onHeels = (s, stance = 1) => (Math.abs(s.push) > 0.03 ? s.push : s.dir * (s.fakie ? -1 : 1)) * stance > 0;
