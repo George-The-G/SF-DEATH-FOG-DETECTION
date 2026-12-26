@@ -132,3 +132,17 @@ test('steady: a stroke up or down leaves the lean alone, a slanted one steers, a
   const old = ride(false, 0.2), now = ride(true, 0.2), slant = ride(true, 1); assert.ok(old.b.steer - old.a.steer > 25, 'a slightly slanted stroke used to steer'); assert.ok(Math.abs(now.b.steer - now.a.steer) <= 2, `${now.a.steer} ${now.b.steer}`); assert.ok(slant.b.steer > slant.a.steer + 40, 'meant');
   assert.ok(Math.abs(now.b.thr - now.c.thr) <= 3, `leaning ${now.b.thr}, upright ${now.c.thr}`);
 });
+
+/* George, 2026-12-26: turns tighter than the board can roll */
+test('rolling, no board turns in a tighter circle than its trucks allow, and the deck leans over as far as the turn needs', () => {
+  const radius = (board, trucks, v, steer) => {
+    const b = createSlider({ halfW: 1e4, y: () => 0, slope: () => 0 }), p = {}; b.opt.weigh = 1; b.opt.board = board; b.opt.trucks = trucks; b.place(0, 0, 0, v); let least = 1e9, tilt = 0;
+    for (let t = 0; t < 90; t++) { const { h, x, z } = b.s; b.step({ steer, thr: 0, btn: 0 }, null); const k = v / b.s.speed; b.s.vx *= k; b.s.vz *= k; b.show(p); const d = Math.abs(Math.atan2(Math.sin(b.s.h - h), Math.cos(b.s.h - h))); if (t > 30) { least = Math.min(least, Math.hypot(b.s.x - x, b.s.z - z) / d); tilt = p.tilt; } } return { least, tilt };
+  };
+  for (const [board, base, turn] of [[null, 0.7, 2], [SETUPS.kick, SETUPS.kick.base, 1.93], [SETUPS.race, SETUPS.race.base, 1.79]]) for (const trucks of [0, 0.4, 1]) for (const v of [1, 2, 3, 4]) for (const steer of [108, -108]) {
+    const { least, tilt } = radius(board, trucks, v, steer), needs = Math.asin(base / (least * turn)), say = `trucks ${trucks}, ${v} m/s: ${least.toFixed(2)} m, tilt ${tilt.toFixed(2)}, needs ${needs.toFixed(2)}`;
+    assert.ok(needs < (23 * Math.PI) / 180, say); assert.ok(tilt * steer > 0 && Math.abs(Math.abs(tilt) - needs) < 0.07, say);
+  }
+  assert.ok(radius(null, 1, 3, 108).least > radius(null, 0, 3, 108).least * 1.5, 'tight trucks turn wider');
+  assert.ok(radius(null, 0.3, 10, 100).least > 8, 'fast, it is the grip that decides');
+});

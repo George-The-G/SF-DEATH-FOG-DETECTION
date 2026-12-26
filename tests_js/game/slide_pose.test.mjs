@@ -6,6 +6,7 @@ import { createCourse } from '../../spikes/active_rider/course.js';
 import { createPose, GRABS } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
 import { DECK, J } from '../../site/v3/game/render/rig.js';
+import { newThumb } from '../../site/v3/game/ui/hand.js';
 import { strain } from '../../site/v3/game/render/human.js';
 
 const course = createCourse({ bumps: [], halfW: 400, grade: 0.08 }), DT = 1 / 60, at = (m, i) => [m.j[i * 3], m.j[i * 3 + 1], m.j[i * 3 + 2]];
@@ -196,4 +197,16 @@ test('the hand on the side of the lean goes down, front on the heels and back on
   }
   assert.ok(low > 1500, `${low}`); assert.equal(both, 0); assert.ok(wrong < low * 0.01, `${wrong} of ${low}`); assert.ok(swaps <= 3, `${swaps} swaps`);
   const wiggle = createPose(), m = { j: new Float32Array(51) }, seen = new Set(); for (let t = 0; t < 400; t++) { wiggle(m, { stance: 1, speed: 11, deep: 1, low: 0.95, push: 0.03 * Math.sin(t / 5), state: 2, slide: 1.05 * Math.min(1, t / 40) }, DT, 1.05 * Math.min(1, t / 40)); for (const i of [J.HANDN, J.HANDT]) if (at(m, i)[1] < 0.1) seen.add(i); } assert.ok(seen.size <= 1);
+});
+
+/* George, 2026-12-26: every height between a tuck and standing has to be there to hold, in the middle of a lean too */
+test('the body follows the thumb all the way from standing to a tuck, upright, leaning and sliding, down and back up', () => {
+  const W = 440, H = 800, TOP = H * 0.7, N = 11;
+  for (const out of [0, 45, -45, 65, -65, 90, -90]) for (const way of [1, -1]) {
+    const th = newThumb(); th.size(W, H, TOP, 1); const s = createSlider(course), pose = createPose(), m = { j: new Float32Array(51) }, p = {}, y0 = th.view.home.y, v = 9, legs = []; s.opt.weigh = 1; s.place(0, 0, 0, v); let t = 0, x = W / 2, y = y0; th.down(1, x, y, 0);
+    const tick = () => { t += 1000 / 60; s.step(th.read(t), null); const k = 1 + (v / Math.max(1, s.s.speed) - 1) * 0.1; s.s.vx *= k; s.s.vz *= k; s.show(p); p.stance = 1; pose(m, p, DT, p.slide); }, go = (x1, y1, n) => { const a = x, b = y; for (let i = 1; i <= n; i++) { x = a + (x1 - a) * i / n; y = b + (y1 - b) * i / n; th.move(1, x, y, t + 8); tick(); } };
+    go(x + out, y, 30); for (let i = 0; i < N; i++) { const d = -45 + 22 * (way > 0 ? i : N - 1 - i); go(x, y0 - d, 24); for (let k = 0; k < 50; k++) tick(); const h = at(m, J.HIPS); legs.push(Math.hypot(h[1] - DECK - 0.075, h[2])); }
+    if (way < 0) legs.reverse(); const all = legs[0] - legs[N - 1], say = `${out} px out, ${way > 0 ? 'down' : 'up'}: ${legs.map((l) => l.toFixed(2))}`; assert.ok(all > 0.33, say);
+    let still = 0; for (let i = 1; i < N; i++) { const d = (legs[i - 1] - legs[i]) / all; assert.ok(d > -0.03 && d < 0.32, say); if (d < 0.03) still++; } assert.ok(still <= 1, say); // of ten equal steps of the thumb hardly one may go unseen, and none may do a third of the way by itself
+  }
 });
