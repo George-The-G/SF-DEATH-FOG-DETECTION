@@ -39,7 +39,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Building or tree, learned from the map | on beta (11 dropped, 12 kept) |
 | ShapeCoder-style second pass | estimate only: about 0.1 MB; first worth it on house fronts |
 | FlexiCubes; Nanite-style rendering | not run; judged a poor fit for small recipes |
-| House fronts by rules from city records (year, use, material), drawn by the wall shader | in the playground since 2026-12-26, waits for George ([building fronts](city/fronts.md)) |
+| House fronts by rules from city records (year, use, material), drawn by the wall shader | in the playground; George: looks better, but 35 to about 30 frames a second. Parked 2026-12-25 ([building fronts](city/fronts.md)) |
 | House fronts learned from street photos (wave function collapse, split grammars) | not tried; needs photos we may use |
 | Photo roof colors; curbs and sidewalks from the points | quick checks only ([REPORT.md](../../spikes/pointcloud/REPORT.md)) |
 
