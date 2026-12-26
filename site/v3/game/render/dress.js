@@ -1,12 +1,13 @@
-/* Street dressing (P1-D): parked cars, street trees, overhead wires and crosswalks at stop junctions. Scenery only, nothing collides with
-   it. Four draws: cars and trees instanced, wires one line buffer, crossings one mesh. What stands on a street is worked out the first
+/* Street dressing (P1-D): parked cars, street trees, overhead wires and crosswalks at stop junctions. Scenery only, except
+   the cars where world.parking stands: then they are the solid ones of world/parking.js. Four draws: cars and trees instanced, wires one line buffer, crossings one mesh. What stands on a street is worked out the first
    time the player comes near it, from the street's number alone, so it is the same on every device. */
-import { VIEW_EX } from './scale.js';
+import { VIEW_EX, ENTITY_SCALE } from './scale.js';
 import { createWires } from './wires.js';
 import { createTrees } from './trees.js';
+import { SHAPES } from '../world/parking.js';
 
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
-const MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_POLES = 400, MAX_WIRE = 5000, MAX_STRIPES = 1800;
+const MAX_LOOSE = 40, MAX_CARS = 600, MAX_TREES = 500, MAX_MEASURED = 1200, MAX_POLES = 400, MAX_WIRE = 5000, MAX_STRIPES = 1800;
 const CAR_SCALE = 1.15, CAR_GAP = 5.8, TREE_GAP = 13, TREE_H = 5.05, TREE_R = 1.75; // m: the model tree, to its top and to the edge of its crown
 const CAR_OUT = 1.1; // m a parked car's middle stands past the road edge: clear of the kerb-side drift gates and of moving cars
 export const LAMP_OUT = 2.35; // m the lamp posts and pole wires stand past the road edge, behind the cars
@@ -25,7 +26,7 @@ export function dressEdge(world, e) {
   const own = (x, z, y) => { world.surface(x, z, 0, 0, sf); return !(sf.onRoad && Math.abs(sf.y - y) < 2 && (sf.node >= 0 || sf.edge !== e)); };
   for (const side of [-1, 1]) {
     const k = side < 0 ? 0 : 1;
-    for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
+    if (!world.parking) for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
       if (hash(e, i, k) > 0.55) continue;
       point(s, side * (half + CAR_OUT), p); // up on the sidewalk, as on many a steep San Francisco block
       // not through a wall either: try the middle and near both bumpers
@@ -145,6 +146,21 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
   for (const m of [cars, trees, wires, zebra]) { m.frustumCulled = false; parent.add(m); }
 
   const cache = new Map(), o = new THREE.Object3D(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
+  const K = world.parking || null, loose = K ? new THREE.InstancedMesh(carGeo, carMat, MAX_LOOSE) : null; let shown = -1, ran = false; // loose: cars somebody ran into
+  if (loose) { for (let i = 0; i < MAX_LOOSE; i++) loose.setColorAt(i, colour); loose.count = 0; loose.frustumCulled = false; loose.name = 'dress-loose'; parent.add(loose); }
+  /** Place car i of a mesh: h the way it points, fy and ry how the ground rises ahead of it and to its right, up and tip while it is thrown about. */
+  function stand(mesh, i, c, x, y, z, h, fy, ry, up = 0, tip = 0) {
+    const cx = Math.cos(h), cz = Math.sin(h), S = SHAPES[c.shape]; fwd.set(cx, fy * VIEW_EX, cz).normalize(); side.set(-cz, ry * VIEW_EX, cx); side.addScaledVector(fwd, -side.dot(fwd)).normalize(); top.crossVectors(side, fwd);
+    if (tip) { const a = Math.cos(tip), b = Math.sin(tip); o.position.copy(side); side.multiplyScalar(a).addScaledVector(top, b); top.multiplyScalar(a).addScaledVector(o.position, -b); }
+    m4.makeBasis(fwd, top, side).scale(o.scale.set(S[0], S[1], S[2]).multiplyScalar(CAR_SCALE)).setPosition(x, y * VIEW_EX + 0.08 + up * ENTITY_SCALE, z); mesh.setMatrixAt(i, m4); mesh.setColorAt(i, colour.setHex(PAINT[Math.floor(c.paint * PAINT.length)]));
+  }
+  const lie = {}, upAt = (x, z, y) => world.surface(x, z, 0, 0, lie, y).y;
+  function knocked(a) { // every frame while one is on the move
+    const list = K.loose; if (!list.length && !loose.count) return; if (!ran && shown === K.version && !list.some((c) => c.awake)) return; ran = list.some((c) => c.awake); let n = 0;
+    for (const c of list) { if (c.key < 0 || n >= MAX_LOOSE) continue; let t = c.h - c.h0; t -= Math.PI * 2 * Math.round(t / (Math.PI * 2)); const x = c.x0 + (c.x - c.x0) * a, y = c.y0 + (c.y - c.y0) * a, z = c.z0 + (c.z - c.z0) * a, h = c.h0 + t * a, cx = Math.cos(h) * 1.7, cz = Math.sin(h) * 1.7;
+      stand(loose, n++, c, x, y, z, h, (upAt(x + cx, z + cz, y) - upAt(x - cx, z - cz, y)) / 3.4, (upAt(x - cz / 2, z + cx / 2, y) - upAt(x + cz / 2, z - cx / 2, y)) / 1.7, c.up0 + (c.up - c.up0) * a, c.tip0 + (c.tip - c.tip0) * a); }
+    loose.count = n; loose.instanceMatrix.needsUpdate = loose.instanceColor.needsUpdate = true;
+  }
   let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, greens = null, net = null, faint = 1;
   function update(focus) { // Returns true while there is more to come
     const more = plants(focus.eye, focus.camera); dress(focus); return more;
@@ -154,11 +170,11 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
     return !!greens && greens.update(eye, camera);
   }
   function dress(focus) {
-    sway.uSway.value = performance.now() / 1000 % 10000;
-    if (Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null) && hung === (world.overhead || null)) return;
+    sway.uSway.value = performance.now() / 1000 % 10000; if (K) knocked(focus.alpha ?? 1);
+    if ((!K || shown === K.version) && Math.abs(focus.x - lastX) + Math.abs(focus.z - lastZ) < 30 && measured === (world.trees || null) && hung === (world.overhead || null)) return;
     hung = world.overhead || null; if (hung && hung.network && !net) { net = createWires({ THREE, parent, material: wireMat }); net.show(faint > 0.01); } // the city's real poles (city/poles.js)
     if (hung && !hung.network && !poles) { poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 1, 0.26), new THREE.MeshLambertMaterial({ color: 0x2a211b, emissive: 0x05070c }), MAX_POLES); poles.frustumCulled = false; poles.name = 'dress-poles'; parent.add(poles); } // the laser city's own wires
-    lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
+    if (K) shown = K.version; lastX = focus.x; lastZ = focus.z; measured = world.trees || null; if (measured && trees.geometry === treeGeo) trees.geometry = slimGeo = treeGeometry(THREE, 0.13); // big crowns widen the trunk too; the laser city brings its own trees (city/laser.js), a little after the start
     const near = [];
     for (let e = 0; e < g.nEdges; e++) {
       const dx = mid[e * 3] - focus.x, dz = mid[e * 3 + 1] - focus.z, R = Q.reach + mid[e * 3 + 2];
@@ -175,6 +191,7 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
         m4.makeBasis(fwd, top, side).scale(o.scale.setScalar(CAR_SCALE)).setPosition(x, y, z);
         cars.setMatrixAt(c, m4); cars.setColorAt(c, colour.setHex(PAINT[paint])); c++;
       }
+      if (K) for (const q of K.on(e)) { if (c >= MAX_CARS) break; if (!q.gone) stand(cars, c++, q, q.x, q.y, q.z, q.h, q.fy, q.ry); }
       if (!measured) for (const [x, y, z, size] of d.trees) {
         if (t >= MAX_TREES) break;
         o.position.set(x, y, z); o.rotation.set(0, size * 40, 0); o.scale.setScalar(size * 1.15); o.updateMatrix(); trees.setMatrixAt(t++, o.matrix);
@@ -203,7 +220,7 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
     setQuality(name) { Q = QUALITY[name] || Q; level = name; lastX = Infinity; if (greens) greens.setQuality(name); },
     stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes, ...(greens ? { greens: greens.stats() } : {}), ...(net ? { overhead: net.counts } : {}) }; },
     dispose() {
-      if (greens) greens.dispose();
+      if (greens) greens.dispose(); if (loose) { parent.remove(loose); loose.dispose(); }
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
       cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); if (net) net.dispose(); if (poles) { parent.remove(poles); poles.dispose(); poles.geometry.dispose(); poles.material.dispose(); } for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },

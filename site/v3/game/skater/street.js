@@ -18,7 +18,8 @@ export function createStreet(world) {
     slope: (x, s) => { const q = look(x, s.z, s.h); return q.ny > 0.2 ? -(q.nx * cos(s.h) + q.nz * sin(s.h)) / q.ny : 0; },
     at(x, z) { const q = look(x, z, kx === x && kz === z ? kh : 0), n = Math.max(0.2, q.ny); g.y = q.y; g.gx = -q.nx / n; g.gz = -q.nz / n; return g; },
     keep: () => false, // nothing holds him on the road: houses and cars are met once a tick, in rider.js
-    walls: (x, z, r) => { world.collide(x, z, r, hit); return hit; },
+    /** Houses, and parked cars where they are solid (world/parking.js). up: how far he is off the road, m. */
+    walls: (x, z, r, up = 0) => { if (world.meet) world.meet(x, z, r, hit, high, up); else world.collide(x, z, r, hit); return hit; },
     nearest: (x, z) => world.nearestRoad(x, z, 400),
   };
 }
