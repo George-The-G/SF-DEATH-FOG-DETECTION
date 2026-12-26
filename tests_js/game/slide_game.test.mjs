@@ -57,6 +57,12 @@ test('every mode on a board plays through with him, scores, and saved half way i
   }
 });
 
+/* clips stay in the browser: the ones saved on beta on 2026-12-26 have 41 numbers a tick, in this order. New numbers only ever go after them */
+test('a clip saved before grabs and the tilting deck still shows him right', () => {
+  const old = Float32Array.from({ length: 41 }, (_, i) => i + 1), p = dress({ state: 0, air: 0, figure: old }), list = [p.bank, p.astray, p.deep, p.near, p.pop, p.push, p.risk, p.turn, p.free.off, p.free.down, p.free.hold, ...p.free.at, p.free.trunk, 1, p.free.hip, ...p.free.feet.flat(), ...p.free.hands.flat(), ...p.deckAt];
+  list[14] = 15; assert.deepEqual(list, [...old]); assert.equal(p.grab, 0); assert.equal(p.tilt, 0); // the 15th only says that there is a height for the hips
+  const b = createBody(hill); b.place(0, 0, 0, 8); b.s.figure.forEach((v, i) => assert.ok(Number.isFinite(v), `number ${i}`)); assert.ok(b.s.figure.length > 41);
+});
 test('a clip keeps the new body: feet, hands and board come back as they were', () => {
   const b = createBody(hill), film = { filming: true, worth: 1, subject(o) { Object.assign(o, { id: 9, x: b.s.x + 4, y: b.s.y, z: 0, h: 0, state: 0 }); return true; } }, none = { near: (x, z, r, o) => { o.length = 0; return o; }, view() {} }, g = { tick: 0, mode: { film, body: b }, parts: { npc: none, crowd: null, net: { peers: (t, o) => { o.length = 0; } }, traffic: none } }, reel = createReel(), was = [];
   b.place(0, 0, 0, 8); for (let t = 0; t < 260; t++) { b.step(flip(t), {}, () => {}); g.tick++; reel.tick(g, () => ({ kind: 'skater', color: 1, deck: 1, place: '' })); was.push({ deck: Float32Array.from(b.s.deckAt), foot: [...b.s.free.feet[1]], hip: b.s.free.hip, air: b.s.air }); }

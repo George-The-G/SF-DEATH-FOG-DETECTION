@@ -367,6 +367,7 @@ export const EXPECTED_MOVES = [
   { id: 'exp_melon', category: 'Grabs', name: 'Melon grab', status: 'beta', clipId: 'grab11', trickIds: [T.MELON], notes: 'Beta adds melon -> melonOut tweak.' },
   { id: 'exp_nosegrab', category: 'Grabs', name: 'Nosegrab', status: 'beta', clipId: 'grab12', trickIds: [T.NOSE], notes: 'Beta adds nose -> noseOut tweak.' },
   { id: 'exp_tailgrab', category: 'Grabs', name: 'Tailgrab', status: 'beta', clipId: 'grab13', trickIds: [T.TAIL], notes: 'Beta adds tail -> tailOut tweak.' },
+  { id: 'exp_stalefish', category: 'Grabs', name: 'Stalefish', status: 'beta', clipId: null, trickIds: [T.STALE], notes: 'A slide grab of the new skater, posed by render/pose.js: no clip.' },
   { id: 'exp_extra_grabs', category: 'Grabs', name: 'Method / Stalefish / Mute / Japan', status: 'missing', notes: 'Data-only additions on top of TRACKS.grab*.' },
 
   // Spins & pivots

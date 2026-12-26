@@ -17,7 +17,7 @@ import { buildVehicleKit, CAR_COLORS, ENTITY_SCALE, KIND, drawY, drawnPitch } fr
 import { SKATER_SCALE } from './scale.js';
 import { hoodOf } from './lens.js';
 import { tameLimbs } from './human.js';
-import { J, JOINTS, BONE, createRig, stepRig, stanceOf } from './rig.js';
+import { J, JOINTS, BONE, TILT_LIFT, createRig, stepRig, stanceOf } from './rig.js';
 import { createWalk, stepWalk, resetWalk } from './walk.js';
 import { HOLDS, MOVES } from './moves.js';
 import { FALL, startFall, stepFall, tieBones } from './ragdoll.js';
@@ -209,7 +209,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   /* ------------------------------------------------------------------ matrix helpers (no per-frame allocation) */
   const v = () => new THREE.Vector3();
-  const root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), leanM = new THREE.Matrix4(), turnM = new THREE.Matrix4();
+  let steered = 0; const level = new THREE.Matrix4(), root = new THREE.Matrix4(), body = new THREE.Matrix4(), board = new THREE.Matrix4(), m = new THREE.Matrix4(), leanM = new THREE.Matrix4(), turnM = new THREE.Matrix4();
   const yawQ = new THREE.Quaternion(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = v(), scl = v(), up = new THREE.Vector3(0, 1, 0), dir = v();
   const a = v(), b = v(), c = v(), X = v(), Y = v(), Z = v(), basis = new THREE.Matrix4();
 
@@ -306,8 +306,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     body.makeRotationAxis(dir, p.body ? 0 : lean).multiply(leanM.makeRotationY(-s[0]));
 
     // board: the feet are placed on it, so it takes no part in the hang
-    local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)), -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
-    board.multiplyMatrices(root, local);
+    // p.tilt (the new skater): how far the trucks let the deck lean for the turn it makes. The wheels stay flat on the road, and their axles turn into it
+    const roll = bailing ? 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
+    local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
+    board.multiplyMatrices(root, local); steered = roll;
     if (!wk) drawBoard(mem, p, plain);
 
     // joints to the scene. Feet stay with the board, the body above them leans, and nothing goes through the road
@@ -366,12 +368,13 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
   /* the board, from `board` in the scene */
   function drawBoard(mem, p, plain) {
+    const under = steered ? level : board, turned = Math.atan(Math.sin(steered)); steered = 0;
     mem.boardAt.copy(board); if (plain) return; const deck = p.deck ?? 0xefe6cf;
     box(P.deck, board, 0, 0, 0, 0.66, 0.03, 0.23, deck);
     box(P.grip, board, 0, 0.019, 0, 0.65, 0.008, 0.21, 0x20242c);
     for (const sx of [-1, 1]) {
       box(P.tails, board, sx * 0.38, 0.022, 0, 0.13, 0.03, 0.23, deck, 0, 0, sx * 0.35);
-      for (const sz of [-1, 1]) box(P.wheels, board, sx * 0.27, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff);
+      for (const sz of [-1, 1]) box(P.wheels, under, sx * 0.27 + sz * Math.sin(turned) * sx * -0.11, -0.055, sz * 0.11, 0.09, 0.09, 0.05, 0xffffff, 0, -sx * turned);
     }
   }
   /* bring the board from the road (where `board` already has it) to where its rider holds it, by w.carry. Leaves it in `board` */

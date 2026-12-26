@@ -4,7 +4,7 @@
 /** Trick ids are stable: they go into events, replays and the score's save data. Only add, never renumber. */
 export const T = {
   NONE: 0, KICKFLIP: 1, HEELFLIP: 2, SHUVIT: 3, TREFLIP: 4, IMPOSSIBLE: 5,
-  INDY: 10, MELON: 11, NOSE: 12, TAIL: 13,
+  INDY: 10, MELON: 11, NOSE: 12, TAIL: 13, STALE: 14,
   S180: 20, S360: 21, S540: 22, S720: 23,
   DRIFT: 30, MANUAL: 31, BIG_AIR: 32, NEAR_MISS: 33, OLLIE: 34, SWITCHBACK: 35, LONG_DRIFT: 36, MONSTER: 37, CORNER: 38, CAR_AIR: 41, HEEL_CHECK: 42, TOE_CHECK: 43, SLIDE_180: 44, SLIDE_360: 45,
   HEEL_SQUAT: 46, TOE_SQUAT: 47, HEEL_GLOVE: 48, TOE_GLOVE: 49, PENDULUM: 50, CHECK_270: 51,
@@ -26,6 +26,7 @@ TRICKS[T.INDY] = plain('Indy', 'grab', 60);
 TRICKS[T.MELON] = plain('Melon', 'grab', 60);
 TRICKS[T.NOSE] = plain('Nosegrab', 'grab', 70);
 TRICKS[T.TAIL] = plain('Tailgrab', 'grab', 70);
+TRICKS[T.STALE] = plain('Stalefish', 'grab', 80);
 TRICKS[T.S180] = plain('180', 'spin', 60);
 TRICKS[T.S360] = plain('360', 'spin', 160);
 TRICKS[T.S540] = plain('540', 'spin', 320);

@@ -78,7 +78,7 @@ test('loopback delivers an event once, after the delay', () => {
 test('input log round trip and rejection', () => {
   const l = createInputLog(), src = []; for (let i = 0; i < 70000; i++) { const k = cleanInput({ steer: i < 300 ? i : 5, thr: 900, btn: 300 }); src.push(k.steer); l.push(k); }
   const back = [], c = createInputLog(JSON.parse(JSON.stringify(l.runs))); c.replay((i) => { back.push(i.steer); }); assert.equal(c.ticks, 70000); assert.deepEqual(back, src);
-  for (const bad of [[1, 2, 3], [0, 0, 0, 0], [1, 200, 0, 0], [1, 0, 0.5, 0], [1, 0, 0, 128], [70000, 0, 0, 0]]) assert.throws(() => createInputLog(bad));
+  for (const bad of [[1, 2, 3], [0, 0, 0, 0], [1, 200, 0, 0], [1, 0, 0.5, 0], [1, 0, 0, 256], [70000, 0, 0, 0]]) assert.throws(() => createInputLog(bad));
   assert.deepEqual(cleanInput({ steer: NaN, thr: undefined, btn: undefined }), { steer: 0, thr: 0, btn: 0 });
 });
 test('ticker runs 60 Hz at any frame rate and drops time instead of spiralling', () => {

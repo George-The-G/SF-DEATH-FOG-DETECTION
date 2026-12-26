@@ -20,16 +20,16 @@ const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WAL
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
 
 // @sec: what the drawing needs beyond the game's own fields, as plain numbers, for clips
-const SOLO = ['bank', 'astray', 'deep', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26;
-export const MORE = BOARD_AT + 7;
+const SOLO = ['bank', 'astray', 'deep', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26, TILT = BOARD_AT + 7, HELD = TILT + 1; // clips are kept in the browser: whatever is new goes at the end, and one that lacks it reads as 0
+export const MORE = HELD + 1;
 function pack(p, o) {
   for (let i = 0; i < FREE; i++) o[i] = p[SOLO[i]] || 0; const f = p.free; let k = FREE; o[k++] = f.off; o[k++] = f.down; o[k++] = f.hold; o[k++] = f.at[0]; o[k++] = f.at[1]; o[k++] = f.trunk; o[k++] = f.hip === null ? 0 : 1; o[k++] = f.hip || 0;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i];
+  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0; o[HELD] = p.grab || 0;
 }
 /** Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p) {
   const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.ownBody || (p.ownBody = createPose()); return p; // the drawing raises a body by more than a skater is enlarged
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.ownBody || (p.ownBody = createPose()); return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */
@@ -90,7 +90,8 @@ export function createBody(world, kind = 'skater') {
     if (env && env.wetMinute != null) world.minute = env.wetMinute; if (input.btn & ~r.m.btn & BTN.HORN) emit(EV.HORN, -1, 0);
     if (s.burst > 0) { s.burst--; if (was === MOVE.RIDE && !r.s.on) { const a = burstPush(r.s.speed) * DT, c = cos(r.s.h), n = sin(r.s.h); r.s.vx += c * a; r.s.vz += n * a; } }
     input1.steer = input.steer; input1.thr = input.thr; input1.btn = input.btn; if (d.gesture && (Math.abs(input.steer) > 2 || input.btn & BTN.GRAB)) d.gesture = 0;
-    const cars = env && env.cars, manual = r.m.move === MOVE.MANUAL ? r.m.t : 0; r.step(input1, null, cars, hear);
+    const cars = env && env.cars, manual = r.m.move === MOVE.MANUAL ? r.m.t : 0, grab = r.m.grab, grabT = r.m.grabT; r.step(input1, null, cars, hear);
+    if (grab && r.m.grab !== grab && r.m.move < MOVE.FALL) trick(grab, heldPoints(grab, grabT, r.s.speed));
     if (r.m.foot === FOOT.DOWN && d.foot !== FOOT.DOWN) emit(EV.PUSH, r.s.speed, r.m.kf); d.foot = r.m.foot; if (r.m.foot !== FOOT.REST) d.gesture = 0;
     if (was === MOVE.MANUAL && r.m.move !== MOVE.MANUAL && r.m.move < MOVE.FALL) trick(T.MANUAL, heldPoints(T.MANUAL, manual, r.s.speed));
     nearMiss(cars); show(); s.next = r.riding ? see(r.slider, course, input1, 22) : null; slides(); s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT;
