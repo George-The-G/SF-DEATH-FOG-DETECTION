@@ -86,7 +86,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), calledAt: old ? old.calledAt : -1e9, checking: false, run: null, odd: 0 };
+    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), map: false, calledAt: old ? old.calledAt : -1e9, checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name, o.look]) }); players.set(id, p); all({ t: 'join', id, name, look }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -113,6 +113,8 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     },
     /// Call the crew together. They hear who calls, and the caller that it went out; coming is up to them.
     regroup(p) { const t = now(); if (!p.party || !p.pose || t - p.calledAt < L.call || !p.mayParty()) return; p.calledAt = t; for (const o of inParty(p.party)) tell(o, { t: 'regroup', id: p.id }); },
+    /// Looking at the map: their crew is told that nobody stands where they were last seen. Over with their next pose.
+    map(p) { if (p.map) return; p.map = true; if (p.party && p.mayParty()) inParty(p.party).forEach((o) => o !== p && tellParty(o)); },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
       advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }
@@ -132,7 +134,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   }
   const inParty = (code) => [...players.values()].filter((o) => o.party === code), cm = (v) => Math.round(v * 100) / 100;
   /// Who is in p's crew, and where each was last seen: a friend may have paused, and then sends nothing.
-  function tellParty(p, why) { tell(p, { t: 'party', code: p.party, why, who: p.party ? inParty(p.party).filter((o) => o !== p).map((o) => (o.pose ? [o.id, cm(o.pose.x), cm(o.pose.z), cm(o.pose.h)] : [o.id])) : [] }); }
+  function tellParty(p, why) { tell(p, { t: 'party', code: p.party, why, who: p.party ? inParty(p.party).filter((o) => o !== p).map((o) => (o.pose ? [o.id, cm(o.pose.x), cm(o.pose.z), cm(o.pose.h), o.map ? 1 : 0] : [o.id])) : [] }); }
   /// Pass on the latest name asked for. One that is too soon waits for the next round that allows it.
   function renamed(p) {
     if (p.wants === p.name) p.wants = null; if (p.wants === null || !p.mayName()) return;
@@ -161,7 +163,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     if (!p) { const o = JSON.parse(m); if (o.t !== 'hello') throw new Error('expected hello'); return hello(conn, o); }
     if (players.get(p.id) !== p) return p; p.heardAt = now();
     if (typeof m === 'string') { const o = JSON.parse(m); if (Object.hasOwn(on, o.t)) on[o.t](p, o); } else if (isPose(m.length)) {
-      const t = tickNow(); p.raw = m.slice(); p.pose = unpackPose(new DataView(p.raw.buffer, p.raw.byteOffset, p.raw.length), 0, t, p.pose || {}); p.poseAt = t; p.poses++; p.fresh = true; stats.poses++;
+      const t = tickNow(); p.raw = m.slice(); p.pose = unpackPose(new DataView(p.raw.buffer, p.raw.byteOffset, p.raw.length), 0, t, p.pose || {}); p.poseAt = t; if (p.map) { p.map = false; if (p.party) inParty(p.party).forEach((o) => o !== p && tellParty(o)); } p.poses++; p.fresh = true; stats.poses++;
     } else if (m[0] === FRAME.RUN) finished(p, m); else throw new Error('unknown message');
     return p;
   }

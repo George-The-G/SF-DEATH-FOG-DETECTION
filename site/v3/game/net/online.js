@@ -11,6 +11,7 @@ import { createCrowd } from '../npc/crowd.js';
 import { readState, packInputs, cleanName, MAX_RUN_TICKS } from './protocol.js';
 
 const FAR = 2 * TICK_HZ;            // further than this from where we should be: fetch the city instead of hurrying
+const OLD = 10 * TICK_HZ;           // a snapshot older than this was asked for before a break, and catching up from it would stop the picture
 const HASH_EVERY = 10 * TICK_HZ, ASK_AGAIN = 3000;
 const CROWD = 10;                   // from this many players on, comings and goings are not announced
 
@@ -53,7 +54,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     Promise.resolve(s.head.z ? inflate(s.body) : s.body).then((b) => { if (of === sessionOf) landed = { head: s.head, state: readState(b, s.head.traffic) }; }).catch((e) => { console.warn('relay snapshot:', e.message); askedAt = -1e9; }).finally(() => { loading = false; });
   }
   function apply() {
-    const { head, state } = landed; landed = null; net.requeue(head); city.load({ tick: head.tick, traffic: state.traffic, npc: state.npc }); stale = false; hashAt = -1;
+    const { head, state } = landed; landed = null; if (head.tick < net.target() - OLD) { stale = true; return; } net.requeue(head); city.load({ tick: head.tick, traffic: state.traffic, npc: state.npc }); stale = false; hashAt = -1;
     city.run(Math.max(head.tick, net.target())); if (run) run.broken = true; if (playing) city.enter(game);
   }
   function check(tick) { // compare cities with the relay every 10 s
@@ -99,6 +100,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (gap > FAR || gap < -FAR) { stale = true; ask(); return 1; }
       return 1 + Math.min(0.1, Math.max(-0.1, gap * 0.005));
     },
+    /// Nobody is on the street here, the player only looks at the map: the connection and the crew stay, the city does not run. Call about once a second.
+    /// From the first pump() after it the city is fetched again.
+    doze() { if (playing) { city.leave(game); playing = false; } game = run = null; stale = true; landed = null; net.unlisten(); net.forgetClaims(); net.takeSnapshot(); if (net.up) { net.drain(net.target(), () => {}); net.look(); } },
     leave() { net.close(); },
   };
   await new Promise((ok, no) => {
