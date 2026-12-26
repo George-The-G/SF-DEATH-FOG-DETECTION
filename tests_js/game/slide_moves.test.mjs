@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCourse } from '../../spikes/active_rider/course.js';
-import { createRider, MOVE, FOOT } from '../../site/v3/game/skater/rider.js';
+import { createRider, MOVE, FOOT, LEFT, RIGHT } from '../../site/v3/game/skater/rider.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { strain } from '../../site/v3/game/render/human.js';
@@ -84,4 +84,11 @@ test('a manual ends: left alone he tips off it, kept in balance it ends when he 
 test('a big push is drawn out: the leg held behind him and the chest low over the front foot; a small one is not, and a thumb that wants something else ends it', () => {
   const line = (thr, then = null) => { let high = 0, held = 0, low = 9; ride({ v: 3, ticks: 150, draw: true, f: (t) => (then && t > 45 ? then : kick(thr, 5, 30)(t)), each: (t, r, m) => { const toe = m.j[J.TOET * 3 + 1], back = -m.j[J.TOET * 3]; if (toe > 0.35 && back > 0.6) { held++; low = Math.min(low, m.j[J.HEAD * 3 + 1] - m.j[J.TOET * 3 + 1]); } high = Math.max(high, toe); } }); return { high, held, low }; };
   const big = line(79), small = line(30), cut = line(79, { steer: 100, thr: 0, btn: 0 }); assert.ok(big.held > 25 && big.low < 0.75, JSON.stringify(big)); assert.equal(small.held, 0, JSON.stringify(small)); assert.ok(cut.held < big.held - 10, `${cut.held} ${big.held}`);
+});
+
+test('pushing, the arms swing against the leg: that side’s hand goes ahead of him and the other one trails, with either foot', () => {
+  for (const stance of [1, -1]) for (const mongo of [0, 1]) {
+    let best = 0, most = -9; ride({ v: 3, ticks: 110, stance, draw: true, f: (t) => { const i = { ...kick(79, 5, 30)(t) }; if (i.btn && mongo) i.btn |= stance > 0 ? RIGHT : LEFT; return i; }, each: (t, r, m) => { const g = r.m.mongo ? 0 : 1, foot = -m.j[(J.TOEN + g) * 3], gap = m.j[(J.HANDN + g) * 3] - m.j[(J.HANDN + 1 - g) * 3]; if (foot > most) { most = foot; best = gap; } } });
+    assert.ok(most > 0.6 && best > 0.25, `stance ${stance} mongo ${mongo}: foot ${most} hands ${best}`);
+  }
 });

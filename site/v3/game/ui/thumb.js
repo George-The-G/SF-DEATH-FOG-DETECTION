@@ -32,7 +32,8 @@ export const THUMB = {
   still: 0.1, tuck: 0.7,        // share of the travel round the middle that is just riding, and from where on it is called a tuck
   stand: 0.5, back: 0.8, backMs: 400, backLean: 0.45, backRest: 700, // back this far (as sent) is only standing tall. Braking takes a thumb held beyond `back` for backMs, not leaning more than backLean, and not this soon after a slide: a stand-up slide is set up from the same place
   kick: 0.3, kickPx: 40,       // px/ms downward, and px of travel, in the flick zone that make a push
-  kickLong: 330, kickMs: [120, 420], kickFar: 0.6, kickTicks: 3, // px of the longest push; ms of the quickest and the slowest swipe; how much of the strength is distance, the rest is time; ticks the push goes on after the thumb last moved. A small quick swipe is a short kick, a long one a long kick
+  kickLong: 330, kickMs: [120, 420], kickFar: 0.6, kickTicks: 3, reachPx: 200, reachFar: 0.85, // reachPx, reachFar: the same two for createThumb({ rise }), whose hard push is a long swipe, quick or not: a phone has no room for 330 px, and nobody swipes slowly to push hard
+   // px of the longest push; ms of the quickest and the slowest swipe; how much of the strength is distance, the rest is time; ticks the push goes on after the thumb last moved. A small quick swipe is a short kick, a long one a long kick
   tall: -0.22, squat: 0.5, coilMs: 300, // height sent standing in a slide (short of any brake), and squatting, and how long a tuck is kept for a pop after the thumb lifts
   swipe: 0.62, swipeOut: 0.42, swipeMs: 90, // px/ms sideways, and share of reach, that break the wheels loose
   room: 18, standAt: -0.32, squatTo: 0.3, handAt: 0.85, // the travel back to standing tall is `rise`, or what is left of the screen, but no less than this (px); in a slide: thumb back this far stands right up, level to squatTo squats, handAt is a hand down
@@ -137,8 +138,8 @@ export function createThumb({ right = false, hook: hooks = false, rise: rises = 
   }
   /* how hard the push is, 0..1: how far the swipe has gone so far, and how long it took */
   function shove(p, t) {
-    const far = clamp((p.y - push.y - THUMB.kickPx) / (THUMB.kickLong - THUMB.kickPx), 0, 1), [a, b] = THUMB.kickMs, long = clamp((t - push.t - a) / (b - a), 0, 1);
-    push.f = Math.max(push.f || 0, THUMB.kickFar * far + (1 - THUMB.kickFar) * long * Math.min(1, far * 3)); push.n = THUMB.kickTicks;
+    const most = rises ? THUMB.reachPx : THUMB.kickLong, part = rises ? THUMB.reachFar : THUMB.kickFar, far = clamp((p.y - push.y - THUMB.kickPx) / (most - THUMB.kickPx), 0, 1), [a, b] = THUMB.kickMs, long = clamp((t - push.t - a) / (b - a), 0, 1);
+    push.f = Math.max(push.f || 0, part * far + (1 - part) * long * Math.min(1, far * 3)); push.n = THUMB.kickTicks;
   }
   /* a thumb that leaves the deck at speed was not steering */
   function leaving(p, t) { // how fast a thumb is going if lifting it now throws it off, else 0

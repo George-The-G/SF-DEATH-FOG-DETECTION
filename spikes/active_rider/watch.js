@@ -22,7 +22,7 @@ export const WATCH = {
 const trickHow = (last) => [[120, 'Slide your thumb forward: he crouches'], [440, 'Lift it'], [690, last]];
 const grabHow = (edge, move) => [[300, 'Thumb forward, so he is low'], [650, 'Rest your other thumb anywhere on the screen'], [1100, `Quick swipe to ${edge}, and stay there`], ...(move ? [[1350, move]] : [[1350, 'Keep it still']]), [2250, 'Lift the other thumb, then ease back']];
 export const HOW = {
-  Push: [[0, 'Swipe down at the side of the screen, on the side of his back foot'], [1600, 'A longer swipe is a bigger push'], [2950, 'Long and unhurried: the biggest push']],
+  Push: [[0, 'Swipe down at the side of the screen, on the side of his back foot'], [1600, 'A longer swipe is a bigger push'], [2950, 'All the way down: the biggest push, drawn out']],
   'Mongo push': [[0, 'Swipe down on the other side: his front foot pushes'], [1650, 'A longer swipe is a bigger push']],
   Ollie: trickHow('Flick straight up over the line and let go'), 'Ollie 180': trickHow('Flick up over the line, then hold to a side'), Kickflip: trickHow('Flick up and to a side, over the line, and let go'), Heelflip: trickHow('Flick up and to the other side, and let go'),
   'Shove-it': trickHow('Flick flat to a side, above the line, and let go'), '360 flip': trickHow('Flick flat to the other side, above the line, and let go'), Impossible: trickHow('Flick up and straight back down, and let go'),
