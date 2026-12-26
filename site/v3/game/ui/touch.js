@@ -8,12 +8,13 @@ const FEET = {
   board: ['Skate', '<path d="M2.5 9.5C4 11.5 5 12 7 12H17C19 12 20 11.5 21.5 9.5"/><circle cx="7.5" cy="15.6" r="1.7"/><circle cx="16.5" cy="15.6" r="1.7"/>'],
 };
 
-export function createTouch({ doc, root, state, onPause, onFeet = null, respawn = true }) {
+export function createTouch({ doc, root, state, onPause, onFeet = null, respawn = true, onHints = null }) {
   const el = doc.createElement('div'); el.className = 'df-touch'; el.hidden = true;
   el.innerHTML = '<div class="df-stickzone" aria-label="Stick: up to push, down to brake, left and right to steer"><div class="df-stick"><i></i></div></div>' +
     '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}"${id === 'horn' ? ' hidden' : ''}>${label}</button>`).join('') + '</div>' +
     '<div class="df-corner">' + (onFeet ? '<button type="button" class="df-small df-feet" data-b="feet" hidden></button>' : '') + (respawn ? '<button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' : '') +
-    '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>';
+    '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>' +
+    (onHints ? '<button type="button" class="df-small df-nohints" hidden>Hide hints</button>' : ''); // under the speed, on the first ride
   root.appendChild(el);
   const zone = el.querySelector('.df-stickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild;
   let pid = null, ox = 0, oy = 0, lift = 1; // lift: how much of a push forward counts. With two sticks forward only crouches
@@ -50,6 +51,8 @@ export function createTouch({ doc, root, state, onPause, onFeet = null, respawn 
     b.addEventListener('pointerdown', (e) => { capture(b, e.pointerId); held.set(e.pointerId, b); b.classList.add('on'); state.button(bit, e.pointerId, true); e.preventDefault(); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, up);
   }
+  const noHints = el.querySelector('.df-nohints');
+  if (noHints) { noHints.addEventListener('pointerup', onHints); noHints.addEventListener('touchend', (e) => e.preventDefault()); }
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const release = () => { end(); held.clear(); for (const b of el.querySelectorAll('.on')) b.classList.remove('on'); };
@@ -65,5 +68,5 @@ export function createTouch({ doc, root, state, onPause, onFeet = null, respawn 
   const feetB = el.querySelector('.df-feet'); let shown = '';
   /** 'walk', 'board', or '' for no button. */
   const feet = (what) => { if (!feetB || what === shown) return; shown = what; feetB.hidden = !what; if (!what) return; const [word, path] = FEET[what]; feetB.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><b>${word}</b>`; feetB.setAttribute('aria-label', what === 'walk' ? 'Get off the board and walk' : 'Get back on the board'); };
-  return { el, feet, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  return { el, feet, offerHints(v) { if (noHints && noHints.hidden === v) noHints.hidden = !v; }, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }
