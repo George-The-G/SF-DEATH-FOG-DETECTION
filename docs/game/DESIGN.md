@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-26, at 3ea14c3; beta is version 5c4b3d3957
+Last verified: 2026-12-26, at 2a002d1; the site is version 6649df1a9d
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -107,7 +107,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 **(G)** The city is built by a pipeline from the public laser survey and open map data, not modelled by hand: a recognisable, slightly cartoony San Francisco. Everyone has its buildings and freeways since 2026-12-25.
 
-- **Trees (beta).** All 295,000 trees are drawn at every height, with parks that stay dense and no popping in. Street trees have their real kind from the city's inventory; park and garden trees are guessed **(us)**.
+- **Trees (beta).** All 295,000 trees are drawn at every height, with parks that stay dense and no popping in. Distant trees never grow out over a street. Street trees have their real kind from the city's inventory; park and garden trees are guessed **(us)**.
 - **Power lines and Muni wires (beta).** Poles and wires stand where the laser survey saw them **(G)**. Simple rules fill gaps between poles that were seen **(us)**.
 
 ### Weather on the street
@@ -116,6 +116,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 - The street has the map's own fog banks, wind, clouds and rain, and its time of day. When the map plays back a past night, the street follows it.
 - **Weather does not change the skating for now (G)**, so that tests can be compared. It is drawn only.
+- **The colours blend smoothly** along the streets, and trees and houses hide the streets behind them **(G)**.
 - **Plain roads (G).** The "Street weather" switch in Layers turns off the weather colours on the streets seen from above.
 - Fog must never hide a drift gate or a car close enough to matter.
 
@@ -155,9 +156,9 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
-- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
-- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board **(us)**.
-- **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. Open city only, board under the arm **(us)**.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A hard push is held, with the leg out behind **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
+- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
+- **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
 - **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
 - Online play is off on beta while he is new.
 
@@ -174,6 +175,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - A line shows where the thumb goes, at real size and speed. There are 16 lessons, from the push to the 360 slide, and doing a trick three times learns it **(us)**.
 - "Tricks" under Pause lists them, and any can be practised again. A lesson nobody picked shows only in the open world, briefly **(us)**.
 - A new hint should be shown, not written, and must obey the switch.
+- **Practice (beta).** Every trick that is taught has a Reset to try again, a thumb hint that can stay on, and your own swipes drawn over it **(G)**. Pause, Tricks, pick one, Practise. Each grab is its own lesson. In the open world only **(us)**.
 
 ### Buses and cars
 
@@ -239,6 +241,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Skaters on every street (G).** "Add more skaters to the world so it feels even more lifelike." Wherever you are, some are around: alone or in groups of up to four, hanging out at the top of a street, carving, sliding, popping ollies, or walking to the bus **(us)**. They only ride down. How many, and that three in ten or so stand about, are our choices. The bus loop above runs only on the six levels.
 
+**Natural crowds (G, beta).** Groups are mostly 2 to 5, now and then about 10. A long parade of up to 30 is rare enough to feel lucky. At a bus stop people face the street, in one queue of at most 6 **(the queue size is ours, us)**.
+
 **Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
@@ -260,7 +264,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
 - Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
 - New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
-- Waiting for his verdict: the strength limit (effort or lag?), slide grabs, the pivot, and walking.
+- Waiting for his verdict: the strength limit (effort or lag?), slide grabs, the pivot, running turns, trick practice, and the shorter menus.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
@@ -279,6 +283,10 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | 30 to 60 players online | 20 at once. Not tried by real players or on an iPhone yet |
 
 **Clouds (G).** The first version is live for everyone, with haze that follows the weather. The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
+
+**Menus (G), on beta.** Fewer things at once, the important ones first: one Map menu with the fog in it, nights and time range under the clock, and a short pause screen with one Settings button. The normal page keeps its menus for now.
+
+**Parked cars (G), on the way to beta.** Fewer, spread like in a real city, and solid. A fast bus on the boost ploughs through them.
 
 **Open design questions.**
 
