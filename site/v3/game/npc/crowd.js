@@ -13,7 +13,7 @@ export const CROWD = Object.freeze({ low: 24, med: 32, high: 40 }); // how many 
 /* How many come along together, the whole table: [share of the groups that arrive, fewest, most]. What is left over, one in a few hundred, is the parade. */
 export const GROUPS = Object.freeze([[0.2, 1, 1], [0.7, 2, 5], [0.094, 8, 11]]);
 export const PARADE = Object.freeze({ least: 20, most: 30, rest: 6000 }); // its own places in the crowd, so the streets stay as full; rest: steps (100 ms) from one to the next, at least
-const BIG = 0x40000000;                      // the group bit that marks who is in the parade
+const BIG = 0x40000000, HOLD = 150;         // the group bit that marks the parade; steps the rest of it waits to set off unseen
 export function groupSize(r) { let u = r.f(); for (const [share, a, b] of GROUPS) { if (u < share) return a + r.int(b - a + 1); u -= share; } return PARADE.least + r.int(PARADE.most - PARADE.least + 1); }
 export const LOOKS = 6e6;                    // view ids start here, a new one for every skater: clear of players, NPCs and what the street draws
 export const ON = Object.freeze({ FREE: 0, ROLL: 1, OFF: 2, WALK: 3, WAIT: 4, HANG: 5, UP: 6, BOARD: 7 }); // OFF: stepping off, UP: stepping on
@@ -48,7 +48,7 @@ const I = ['st', 'e', 'dir', 'group', 'mate', 'skill', 'timer', 'drift', 'side',
 
 /** createCrowd({ graph, session, world, traffic, size }). step({ x, z, vx, vz, h }) every slow tick; without h there is no front, after traffic. */
 export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med }) {
-  let n = size ? size + PARADE.most : 0, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
+  let n = size ? size + PARADE.most : 0, spare = PARADE.most, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
   const pend = new Float64Array(8); // the parade still setting off: how many to come, the next one's place in it, edge, way, s, group, steps to wait; and steps until another may come
   const make = () => { C = {}; for (const k of F) C[k] = new Float64Array(n); for (const k of I) C[k] = new Int32Array(n); }; make();
   const P = {}, W = {}, car = {}, bus = {}, cars = [];
@@ -97,7 +97,12 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   }
   const free1 = () => { for (let i = 0; i < n; i++) if (C.st[i] === ON.FREE) return i; return -1; };
   const count = () => { let c = 0; for (let i = 0; i < n; i++) if (C.st[i] && !(C.group[i] & BIG)) c++; return c; }; // without the parade
-  const usual = () => Math.max(0, n - PARADE.most);
+  const usual = () => Math.max(0, n - spare);
+  /** New at this point, would the player not see it happen? Far enough ahead, to the sides or behind. first: nothing was in sight yet. */
+  function unseen(at, x, z, first) {
+    const dx = x - at.x, dz = z - at.z, d = Math.sqrt(dx * dx + dz * dz), v = Math.sqrt(at.vx * at.vx + at.vz * at.vz), looks = at.h === at.h;
+    const on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; return d >= (first ? FIRST : on > 0.4 ? AHEAD : on > -0.6 ? ASIDE : BACK);
+  }
   const parading = () => { if (pend[0] > 0) return true; for (let i = 0; i < n; i++) if (C.st[i] && C.group[i] & BIG) return true; return false; };
   /** Look for a street around the place and put one or a few skaters on it. first: nothing was in sight, so they may already be near. */
   function arrive(at, first) {
@@ -107,17 +112,17 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     for (let k = 0; k < 5; k++) {
       const a = !looks || aim > 0.75 ? r.f() * 6.283 : at.h + (aim < 0.5 ? 0 : 3.1416) + (r.f() - 0.5) * 0.5, m0 = first ? FIRST : BACK, u = r.f(), m = m0 + (first ? u * u : u) * (FAR - m0), q = world.nearestRoad(at.x + cos(a) * m, at.z + sin(a) * m, 40); if (!q) continue;
       const way = down(q.edge, 1, skill) ? 1 : down(q.edge, -1, skill) ? -1 : 0; if (!way) continue;
-      const dx = q.x - at.x, dz = q.z - at.z, d = Math.sqrt(dx * dx + dz * dz), on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; if (d > FAR || d < (first ? FIRST : on > 0.4 ? AHEAD : on > -0.6 ? ASIDE : BACK)) continue;
+      const dx = q.x - at.x, dz = q.z - at.z, d = Math.sqrt(dx * dx + dz * dz), on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; if (d > FAR || !unseen(at, q.x, q.z, first)) continue;
       let crowded = 0; for (let i = 0; i < n; i++) if (C.st[i] && d2(i, q.x, q.z) < 900) crowded++;
       const t = spot(q.edge, way, q.s, 0, P), to = -(dx * t.tx + dz * t.tz) / (d || 1), up = clamp((t.y - y0) / 12, -1, 1); // best: up the hill and coming this way, or ahead of someone on the move
       const score = r.f() + (v > 3 ? on * 1.2 : to * 0.7 + up * 0.7) - crowded; if (score > best) { best = score; e = q.edge; dir = way; s = q.s; }
     }
     if (e < 0) return;
     let idle = 0; for (let i = 0; i < n; i++) if (C.st[i] === ON.HANG) idle++;
-    let many = groupSize(r); const parade = many >= PARADE.least && pend[7] <= 0 && !parading(); if (many >= PARADE.least && !parade) many = 2 + r.int(4);
+    let many = groupSize(r); let parade = many >= PARADE.least && spare > 0 && !first && pend[7] <= 0 && !parading(); if (many >= PARADE.least && !parade) many = 2 + r.int(4);
     const kind = idle < usual() * HANGING && many < 4 ? r.f() : 1, group = (born++ & 0xffffff) | (parade ? BIG : 0), L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + CORNER) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - CORNER); // top: by the upper corner of the street
     spot(e, dir, top, 0, P); const away = Math.sqrt((P.x - at.x) * (P.x - at.x) + (P.z - at.z) * (P.z - at.z)), hang = kind < 0.27 && away < FAR && away > (first ? FIRST : AHEAD); if (hang) s = top;
-    if (parade) { pend.set([many, 0, e, dir, top, group, 0, PARADE.rest]); return; } // they set off one behind another, from the top of the street
+    if (parade) { spot(e, dir, top, 0, P); if (!unseen(at, P.x, P.z, false)) return; pend.set([many, 0, e, dir, top, group, 0, PARADE.rest]); return; } // they set off one behind another, from the top of the street
     for (let k = 0; k < many; k++) {
       const i = free1(); if (i < 0) return; const sk = k ? clamp(skill + r.int(3) - 1, skill ? 1 : 0, 3) : skill;
       if (!hang) { const at1 = s - dir * k * Math.min(MARK * (0.6 + 0.5 * r.f()), 30 / many); add(i, r, ON.ROLL, e, dir, clamp(at1, 0, L), lineOf(e, k) + (at1 < 0 || at1 > L ? (k % 4 < 2 ? 0.7 : -0.7) : 0), group, k, sk); C.top[i] = k ? C.top[i] * 0.4 + C.top[free0(group)] * 0.6 : C.top[i]; continue; }
@@ -127,9 +132,10 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     }
   }
   /** The next of the parade, once the one before has made room. */
-  function follow() {
+  function follow(at) {
     if (pend[7] > 0) pend[7]--; if (!(pend[0] > 0) || pend[6]-- > 0) return; const i = free1(); if (i < 0) return;
     const k = pend[1], r = rng(session.seed, STREAM.NPC, 0x51000000 + (born & 0xffffff)), e = pend[2];
+    spot(e, pend[3], pend[4], 0, P); if (!unseen(at, P.x, P.z, false)) { if (pend[6] < -HOLD) pend[0] = 0; return; } // not in front of the player: they wait, then call it off
     add(i, r, ON.ROLL, e, pend[3], pend[4], lineOf(e, k), pend[5], k, SKILL.CRUISE); C.v[i] = 3.5; C.top[i] = k ? 7.5 : 5.5; // the front one takes it easy, the rest can catch up
     pend[0]--; pend[1]++; pend[6] = 5 + r.int(4);
   }
@@ -289,7 +295,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
         if (!seen(i)) continue; settle(i); one(i, here); const m = d2(i, px, pz), behind = v > 3 && (C.x[i] - px) * vx + (C.z[i] - pz) * vz < 0;
         if (m > KEEP * KEEP || (behind && m > BEHIND * BEHIND) || (C.timer[i] < (resting > usual() * HANGING ? -50 : -RESTED) && m > REST_SEEN * REST_SEEN)) free(i);
       }
-      const goal = Math.round(usual() * (0.7 + 0.3 * todShare(minuteAt(session, steps * SLOW_EVERY)))); steps++; follow();
+      const goal = Math.round(usual() * (0.7 + 0.3 * todShare(minuteAt(session, steps * SLOW_EVERY)))); steps++; follow(here);
       if (first) for (let k = 0; k < n * 8 && count() < goal; k++) arrive(here, true); else if (steps % 4 === 0 && count() < goal) arrive(here, false); // a group comes whole, even over the number
     },
     /// Skater i between its last two steps, shaped like a body.s, plus how they look and, on foot, `move`: 'walk' or 'wait' (docs/game/ANIMATION.md).
@@ -311,8 +317,9 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     /// Skaters within r metres, lowest first: indices for view().
     near(x, z, r, out) { out.length = 0; for (let i = 0; i < n; i++) if (seen(i) && d2(i, x, z) <= r * r) out.push(i); return out; },
     save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); o.push(...pend); return o; },
-    /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back.
-    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; },
+    /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back. One saved before there were parades
+    /// is shorter, and keeps every place for ordinary skaters.
+    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; spare = o.length > 5 + n * (F.length + I.length) ? PARADE.most : 0; steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; },
     /// For tests.
     debug: { get C() { return C; }, stops },
   };

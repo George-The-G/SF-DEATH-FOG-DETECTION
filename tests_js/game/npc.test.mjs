@@ -17,17 +17,17 @@ function make(o = {}, w = world) {
   const npc = createNpc({ graph: sf.graph, world: w, traffic, routes: sf.routes, session });
   return { traffic, npc, step() { traffic.step([]); npc.step(); } };
 }
-const counts = (npc) => { const c = Array(7).fill(0); for (const s of npc.debug.C.st) c[s]++; return c; };
+const counts = (npc) => { const c = Array(8).fill(0); for (const s of npc.debug.C.st) c[s]++; return c; };
 
 test('skaters go the whole loop: door, run, stop, board, ride, gone at the top, and the slot is used again', () => {
-  const g = make(), { C, runs } = g.npc.debug, was = Int32Array.from(C.st), seen = new Map(), done = [], v = {}; let drifting = 0, skating = 0;
+  const g = make(), { C, runs } = g.npc.debug, was = Int32Array.from(C.st), seen = new Map(), done = [], home = [], v = {}; let drifting = 0, skating = 0;
   for (let k = 0; k < 9000; k++) {
     g.step();
     for (let i = 0; i < g.npc.n; i++) {
       const s = C.st[i];
       if (s !== was[i]) {
         if (s === NPC.OUT) seen.set(i, [s]); else if (seen.has(i)) seen.get(i).push(s);
-        if (s === NPC.FREE && seen.has(i)) { done.push(seen.get(i)); seen.delete(i); const b = g.traffic.bus(C.place[i]); assert.ok(b.open && b.stop === runs[C.line[i]].top, 'left the bus away from the top stop'); }
+        if (s === NPC.FREE && seen.has(i)) { const d = seen.get(i); seen.delete(i); if (d.includes(NPC.HOME)) { home.push(d); } else { done.push(d); const b = g.traffic.bus(C.place[i]); assert.ok(b.open && b.stop === runs[C.line[i]].top, 'left the bus away from the top stop'); } }
         was[i] = s;
       }
       if (s === NPC.SKATE) {
@@ -38,7 +38,20 @@ test('skaters go the whole loop: door, run, stop, board, ride, gone at the top, 
   }
   assert.ok(done.length > 20, `${done.length} loops finished`);
   for (const d of done) assert.deepEqual(d, [NPC.OUT, NPC.SKATE, NPC.ARRIVE, NPC.WAIT, NPC.BOARD, NPC.RIDE, NPC.FREE]);
+  for (const d of home) assert.deepEqual(d, [NPC.OUT, NPC.SKATE, NPC.HOME, NPC.FREE]); // the stop was full
   assert.ok(drifting / skating > 0.15, 'they drift');
+});
+
+test('a stop holds one short queue, whichever runs call there, and nobody stands inside another', () => {
+  const g = make(), { C, runs } = g.npc.debug; let most = 0;
+  for (let k = 0; k < 12000; k++) {
+    g.step(); if (k % 50) continue;
+    for (const kerb of new Set(runs.map((r) => r.kerb))) {
+      const q = []; for (let i = 0; i < g.npc.n; i++) if (C.st[i] === NPC.WAIT && runs[C.line[i]].kerb === kerb) q.push(i);
+      most = Math.max(most, q.length); for (const a of q) for (const b of q) if (a < b) assert.ok(Math.hypot(C.x[a] - C.x[b], C.z[a] - C.z[b]) > 0.45, 'inside one another');
+    }
+  }
+  assert.ok(most >= 3 && most <= 6, `${most} waiting at one stop`);
 });
 
 test('each junction on a run is passed once', () => {
