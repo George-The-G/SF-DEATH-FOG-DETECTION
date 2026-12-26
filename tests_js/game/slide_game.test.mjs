@@ -12,8 +12,8 @@ import { createTraffic } from '../../site/v3/game/traffic/cars.js';
 import { createNpc } from '../../site/v3/game/npc/skaters.js';
 import { createBody as oldBody } from '../../site/v3/game/sim/rider.js';
 import { createScore } from '../../site/v3/game/sim/score.js';
-import { T } from '../../site/v3/game/sim/tricks.js';
-import { STATE, EV } from '../../site/v3/game/core/const.js';
+import { T, onHeels } from '../../site/v3/game/sim/tricks.js';
+import { STATE, EV, BTN } from '../../site/v3/game/core/const.js';
 import { createReel, createFilm } from '../../site/v3/game/core/clip.js';
 import * as run from '../../site/v3/game/modes/run.js';
 import * as race from '../../site/v3/game/modes/race.js';
@@ -74,4 +74,12 @@ test('his strength is a number of his own: ordinary until it is set, felt in the
   const ride = (k) => { const b = createBody(hill, 'skater'); b.place(0, 0, 0, 11); assert.equal(b.s.strength, 1); if (k) b.s.strength = k; for (let t = 0; t < 60; t++) b.step(slide(t), {}); return b; }, weak = ride(0.5), strong = ride(2);
   assert.ok(Math.abs(weak.rider.slider.s.slide) < Math.abs(strong.rider.slider.s.slide) - 0.03); assert.equal(ride().hash(), ride(1).hash());
   const c = createBody(hill, 'skater'); c.load(weak.save()); assert.equal(c.s.strength, 0.5); assert.equal(c.rider.opt.body, 0.5); for (let t = 60; t < 120; t++) for (const b of [weak, c]) b.step(slide(t), {}); assert.equal(weak.hash(), c.hash());
+});
+
+test('a stalefish does not go along onto the toes: straight from a slide on the heels into one on the toes, he takes the melon', () => {
+  for (const stance of [1, -1]) for (const v of [6, 7]) {
+    const b = createBody(hill, 'skater'); b.s.stance = stance; b.place(0, 0, 0, v); let stale = 0, toes = 0, wrong = 0;
+    for (let t = 0; t < 200; t++) { b.step({ steer: t < 20 ? 0 : (t < 50 ? 127 : -127) * stance, thr: t < 42 ? 100 : 0, btn: t > 35 ? BTN.HOLD | 3 | (t > 50 ? BTN.SLIDE : 0) : 0 }, {}); const q = b.rider; if (!q.m.grab) continue; if (onHeels(q.s, stance)) stale += q.m.grab === T.STALE; else { toes++; wrong += q.m.grab !== T.MELON; } }
+    assert.ok(stale > 5 && toes > 10, `${stance} ${v}: ${stale} on the heels, ${toes} on the toes`); assert.ok(wrong <= 1, `${wrong} ticks of a stalefish on the toes`);
+  }
 });
