@@ -64,7 +64,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
       ring.style.display = tie.style.display = d ? '' : 'none';
       grip.style.display = v.grip === null ? 'none' : ''; if (v.grip !== null && d) put(grip, v.grip, y); // come back past this and the wheels grip
       if (d) { put(ring, d.x, d.y); tie.setAttribute('d', `M${d.x.toFixed(1)} ${d.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`); }
-      grabs?.draw(v, { sliding: s.state === 2, grab: s.grab, heels: s.heels }, { W, H, top, hints: doc.body?.dataset.dfHints !== 'off' }); word.classList.toggle('grab', !!s.grab);
+      grabs?.draw(v, { sliding: s.state === 2, grab: s.grab, heels: s.heels }, { W, H, top, hints: doc.body?.dataset.dfHints !== 'off', full: !!doc.body?.dataset.dfGrab }); word.classList.toggle('grab', !!s.grab);
       el.classList.toggle('flick', v.flicking); el.classList.toggle('armed', slides && !!v.trick); // lifting the thumb now does that trick
     },
     /** Where the thumb goes, in px, for the paths of lessons.js: held = the middle under a thumb that steers now, busy = a thumb is above the line. */
