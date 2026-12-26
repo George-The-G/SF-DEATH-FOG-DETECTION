@@ -308,7 +308,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       tview.update(focus, a10, dt); gateView.update(g.gates || null, focus, t, g.climbs || null); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s); lessons.frame(s, { open: roaming() }); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else lessons.hide();
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); lessons.frame(s, { open: roaming() }); hud.hints = lessons.hints; hud.update(led ? { ...g.status, wrongWay: false } : g.status); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else lessons.hide();
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
   }
