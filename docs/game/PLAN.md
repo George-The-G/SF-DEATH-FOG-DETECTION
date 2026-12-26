@@ -106,7 +106,7 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | What | For |
 |---|---|
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| His verdict on the strength limit, slide grabs, pivot and walking | The new skater |
+| His verdict on slide grabs, pivot and walking | The new skater |
 | A benchmark on beta from his iPhone | Whether the new trees are fast enough |
 | Approval of each release that changes the normal page | Merging into `v3-dev` publishes both pages |
 | Whether there should be activities beyond the six runs | What to build next in the world |
