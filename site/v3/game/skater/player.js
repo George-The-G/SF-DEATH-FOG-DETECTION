@@ -20,16 +20,16 @@ const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WAL
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
 
 // @sec: what the drawing needs beyond the game's own fields, as plain numbers, for clips
-const SOLO = ['bank', 'astray', 'deep', 'grab', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26;
-export const MORE = BOARD_AT + 7;
+const SOLO = ['bank', 'astray', 'deep', 'grab', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26, TILT = BOARD_AT + 7; // tilt came last, so that older clips still read
+export const MORE = TILT + 1;
 function pack(p, o) {
   for (let i = 0; i < FREE; i++) o[i] = p[SOLO[i]] || 0; const f = p.free; let k = FREE; o[k++] = f.off; o[k++] = f.down; o[k++] = f.hold; o[k++] = f.at[0]; o[k++] = f.at[1]; o[k++] = f.trunk; o[k++] = f.hip === null ? 0 : 1; o[k++] = f.hip || 0;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i];
+  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0;
 }
 /** Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p) {
   const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.ownBody || (p.ownBody = createPose()); return p; // the drawing raises a body by more than a skater is enlarged
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; p.body = p.ownBody || (p.ownBody = createPose()); return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */

@@ -25,6 +25,7 @@ const HIP = 0, CHEST = 3, HYAW = 6, CYAW = 7, FN = 8, FT = 15, HN = 22, HT = 27,
 const HEEL = 3, YAW = 4, ON = 5, KNEE = 6, GROUND = 3, GRAB = 4;
 const ANKLE = 0.075; // ankle above the sole
 export const DECK = 0.115; // top of the deck above the wheels' contact
+export const TILT_LIFT = 0.07; // m the deck comes up, per unit of sine, when the trucks let it lean over, so that it clears its own wheels
 
 /** The first key poses (what the numbers mean: `pose` in frames.js, where the rest of them are). */
 export const POSES = {

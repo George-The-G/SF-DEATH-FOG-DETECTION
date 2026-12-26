@@ -17,6 +17,9 @@ export const RIDES = {
   three: { v: 28, ticks: 190, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 0.9, 0.7], [94, 0.9, 0.7], [100, 1.5, 0.7])] },
   throw: { v: 26, ticks: 150, strokes: [touch([4, 0, 0], [18, 0, 0.95], [26, 0, 0.95], [40, -0.9, 0.95], [48, -0.9, 0.95], [56, 1, 0.4], [80, 1, 0.4])] },
   corner: { v: 29, ticks: 230, slick: 0.4, strokes: [touch([12, 0, 0], [28, 0, 0.5], [40, 0, 0.5], [47, 0.85, 0.5], [92, 0.85, 0.5], [102, 0.2, 0.5], [138, 0.82, 0.5], [212, 0.82, 0.5], [226, 0, 0.5])] },
+  // leaning all the while, up and down through every height; and the tightest circle the trucks allow, slowly
+  heights: { v: 17, ticks: 330, strokes: [touch([12, 0, 0], [40, 0.6, 0], [60, 0.6, -0.9], [180, 0.6, 0.95], [200, 0.6, 0.95], [320, 0.6, -0.9])] },
+  tight: { v: 6, ticks: 200, strokes: [touch([12, 0, 0], [45, 1.05, 0.2], [195, 1.05, 0.2])] },
   heel: { ...slow, strokes: [stood(1)] }, toe: { ...slow, strokes: [stood(-1)] },
   // leaning on a carve until the wheels let go by themselves: he sees it coming, gets low and kicks the board out. Then a quick swipe, and a quicker kick
   kick: { ...slow, v: 28, ticks: 260, strokes: [touch([15, 0, 0], [25, 0, 0], [65, 1, 0], [95, 1, 0], [113, 0, 0], [165, 0, 0], [171, 1.05, 0], [215, 1.05, 0], [229, 0, 0], [240, 0, 0])] },
