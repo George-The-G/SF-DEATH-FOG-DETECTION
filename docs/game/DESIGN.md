@@ -156,7 +156,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
 - **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
-- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board **(us)**.
+- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed.
 - **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. Open city only, board under the arm **(us)**.
 - **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
 - Online play is off on beta while he is new.
