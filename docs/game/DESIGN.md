@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-23, at fbf813d, live as version 1d550ee14d
+Last verified: 2026-12-26, at 3ea14c3; beta is version 5c4b3d3957
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -103,6 +103,13 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - From above, the game's cars, buses and skaters move over the weather map.
 - Tap a skater, bus, car or hill, or keep zooming, and the camera flies down. The cars you saw are the cars you meet. "Back to the city" returns you to the view you left.
 
+### The city from laser points
+
+**(G)** The city is built by a pipeline from the public laser survey and open map data, not modelled by hand: a recognisable, slightly cartoony San Francisco. Everyone has its buildings and freeways since 2026-12-25.
+
+- **Trees (beta).** All 295,000 trees are drawn at every height, with parks that stay dense and no popping in. Street trees have their real kind from the city's inventory; park and garden trees are guessed **(us)**.
+- **Power lines and Muni wires (beta).** Poles and wires stand where the laser survey saw them **(G)**. Simple rules fill gaps between poles that were seen **(us)**.
+
 ### Weather on the street
 
 **(G)** The real weather in the map is also in the game world, and so is the current time of day.
@@ -115,6 +122,8 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 ## 4. How it should feel
 
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
+
+> **Two skaters for now.** The normal page has the first skater, described below. Beta has the new one, who replaces him completely there: see "The new skater".
 
 ### The thumb is the rider's weight
 
@@ -138,6 +147,21 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 ### The rider's body
 
 **(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who tries to save it first. The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
+
+### The new skater (beta)
+
+**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is the document in PR 193.
+
+- **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
+- **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
+- **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
+- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board **(us)**.
+- **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. Open city only, board under the arm **(us)**.
+- **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
+- Online play is off on beta while he is new.
+
+**Agreed next (G), in this order:** a limit on how strong and quick a person can be, his weight pressing on the trucks, falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
 
 ### Speed
 
@@ -223,6 +247,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **(G)** 30 to 60 players in one open city. The server was planned for a Raspberry Pi 5. That Pi runs George's Home Assistant, so the server runs on Cloudflare's free plan instead. It takes up to 20 players at once for now, and we estimate about 50 player-hours a day when people ride together. Every device works out the same traffic, skaters and fog from one shared seed, so only players' own moves are sent. Finished runs are checked by replaying them.
 
+**The old city, for now.** The server only knows the city from before the laser points, so the Online button reopens the page there, on the same street **(us)**.
+
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
 
 **(us)** One open session that anyone on the page can join, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
@@ -233,6 +259,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
 - Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
+- New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
+- Waiting for his verdict: the strength limit (effort or lag?), slide grabs, the pivot, and walking.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
@@ -250,7 +278,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 | Player chooses traffic density | set by the mode |
 | 30 to 60 players online | 20 at once. Not tried by real players or on an iPhone yet |
 
-**Clouds (G), in progress.** The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
+**Clouds (G).** The first version is live for everyone, with haze that follows the weather. The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
 
 **Open design questions.**
 

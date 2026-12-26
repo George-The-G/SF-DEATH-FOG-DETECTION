@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-23 13:10 UTC, at fbf813d
+Last verified: 2026-12-26 02:30 UTC, at 3ea14c3
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -45,16 +45,24 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | One-thumb buses and cars, scheduled stop times | live (PR 117) | headless browser at phone size |
 | Clearer pause menu; less slide dust | live (PRs 120, 122) | simulated browser with an iPhone's edges |
 | Filming other skaters from your board | live (PR 121) | tests |
-| Clips: watch, trim and share what you filmed | built, not yet on a real phone | tests, desktop browser |
+| Clips: watch, trim and share what you filmed | live (PR 187); camera options on beta | tests, desktop browser |
 | Street weather switch: plain roads from above | live (PR 123) | headless browser |
 | Skaters on every street, and on foot | live (PRs 124, 127) | tests |
 | Trick lessons that show the swipe, hints switch | live (PR 126) | tests ride every path as drawn |
 | Publishing in one step, with a check and an undo: [RELEASE.md](../runbooks/RELEASE.md) | in use (PR 128) | the second release |
+| Clouds as one sky, with haze from the weather | live | pictures against satellite; not on a phone |
+| Laser city: buildings and freeways from the laser survey | live (PR 187) | headless browser |
+| Benchmark flight in settings, "How it works" page, playgrounds with a journal | live | headless browser |
+| New skater replaces the old one: balance and weight instead of key poses | beta (PR 194) | tests; George on beta |
+| Slide grabs; any height held in a lean, slow turns as wide as the trucks allow | beta (PRs 199, 202) | tests; George likes the second |
+| Nose-up pivot; walking and running | beta (PRs 204, 205) | tests; not judged by George |
+| 295,000 trees at every height, real street kinds | beta (PRs 195, 200) | headless browser; George on the first part |
+| Real power lines and Muni wires | beta (PR 196) | headless browser |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
-Everything above is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136, version 1d550ee14d).
+Everything above not marked beta is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/). The first release went out on 2026-12-23 at 10:12 UTC (PR 116), the second at 10:56 UTC (PR 129), and online play at about 13:03 UTC (PR 136). The last one that changed the normal page is PR 187 (2026-12-25 09:37 UTC). [Beta](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/?beta=1) is at PR 206, version 5c4b3d3957.
 
-Checked for this update: of 453 tests (game and viewer), 422 pass, none fail and 31 are skipped in a cloud container.
+Checked for this update: of 677 tests (game and viewer), 638 pass, none fail and 39 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -68,21 +76,20 @@ Checked for this update: of 453 tests (game and viewer), 422 pass, none fail and
 
 ## 2. Work now
 
-George plays the City test page on his phone, and what he says drives this list. A new version of that page reloads it for whoever has it open, and George said to update it whenever it helps.
+George rides beta and the test pages, and what he says drives this list. He agreed the order on 2026-12-25.
 
-**Online play, first real riders.** It is live, and no iPhone or real browser has been tried against the Cloudflare server. George's first ride online decides what gets fixed. Thread "Build multiplayer for the Pi".
+**Strength limit.** The skater can throw his weight and twist only as fast as a person could. Built on the skating test page only; it waits for George to try it.
 
-**Clouds that look real.** No visible repeats, and one sky from the wide clouds to the city's fog, led by the simulated wind. PR 133 is being fixed after review; it is not on the live site or the beta page. It gets its own release and must not hold up the game. Thread "Make the clouds look real".
-
-**The look of the map.** Moving the live map toward video game quality by improving what the app has. Thread "Make the live map look like a game".
+**Wires on beta** break into dashes in front of the clouds, and trees get a pale edge. Open.
 
 ## 3. Next, in order
 
-1. **Keep tuning** the skating and controls from George's rides, until he says it feels right.
-2. **Gear:** wheels and boards that change the ride, in place of the two sliders.
-3. **More life in the world:** activities beyond the six runs, if George wants them.
-4. **Gaps in the brief:** film and ride with real players, and a traffic setting.
-5. **Online play:** fix what real phones show, film other players, and room for more than 20.
+1. **Weight on the trucks:** his weight presses on them and changes the turn.
+2. **Falls from slides,** to the high side and the low side.
+3. **Ready for everyone:** online play and two sticks with the new skater, smooth on George's phone.
+4. **One release to the normal page,** with patch notes, only on George's yes.
+
+After that: online play in the new city, gear in place of the two sliders, activities beyond the six runs, filming and riding with real players, a traffic setting, and room for more than 20 online.
 
 Later: players from outside the home network, looks for the rest of the city, racing your own saved ride, checked leaderboards.
 
@@ -90,7 +97,7 @@ Later: players from outside the home network, looks for the rest of the city, ra
 
 - Pull requests target `claude/project-thread-3tee9c`, never `v3-dev` or `main`: the site deploys from those.
 - **New work must not collide with existing work (George).** Own files first. Agree changes to shared or viewer files with the integrator before making them.
-- One adversarial review per PR. The integrator merges, after George approves the batch.
+- One adversarial review per PR. Since 2026-12-25 reviewed changes that leave the normal page as it is may go to beta without asking (George). Anything that changes the normal page needs his yes each time.
 - Opus 5.6 for simulation, roads, network and integration. Sonnet 5.6 for looks, menus, models and sound. About eight threads at most, and mind the account's usage limit.
 - When something major lands, update section 1, DESIGN.md if players notice it, and the roadmap page.
 
@@ -99,7 +106,9 @@ Later: players from outside the home network, looks for the rest of the city, ra
 | What | For |
 |---|---|
 | How the latest controls feel, and smoothness and heat on the phone in fog | Tuning |
-| Approval of each release | Merging into `v3-dev` puts it live |
+| His verdict on the strength limit, slide grabs, pivot and walking | The new skater |
+| A benchmark on beta from his iPhone | Whether the new trees are fast enough |
+| Approval of each release that changes the normal page | Merging into `v3-dev` publishes both pages |
 | Whether there should be activities beyond the six runs | What to build next in the world |
 | A minute online on his iPhone | Safari has never been tried with the server |
 
