@@ -67,7 +67,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
       const wobble = s.wobble > 0.4;
       n.wrong.hidden = !wobble && !s.wrongWay;
-      if (!n.wrong.hidden) set(n.wrong, wobble ? 'Wobble! Slow down' : 'Wrong way');
+      if (!n.wrong.hidden) set(n.wrong, s.sink ? 'Wobble! Sink down' : wobble ? 'Wobble! Slow down' : 'Wrong way');
       set(n.score, s.score == null || (tidy && !Math.round(s.score)) ? '' : Math.round(s.score).toLocaleString('en-US'));
       set(n.combo, s.pot > 0 ? `+${Math.round(s.pot).toLocaleString('en-US')}${s.combo > 1 ? ` × ${+Number(s.combo).toFixed(1)}` : ''}` : '');
       set(n.trick, s.trick || '');
@@ -89,7 +89,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       const pts = (v) => Math.round(v).toLocaleString('en-US');
       if (!popped && type === 'trick' && (doc.body.dataset.dfKind || 'skater') === 'skater' && a < 30) { popped = true; try { win.localStorage.setItem(POPPED, '1'); } catch { /* blocked */ } }
       if (!learned && passesLesson(doc.body.dataset.dfKind, type, a, b)) praise();
-      else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car' }[b] || 'Bail', 'bad');
+      else if (type === 'bail') toast({ 2: 'Speed wobble', 3: 'Hit a wall', 4: 'Hit a car', 5: 'High side', 6: 'Low side', 7: 'Out of energy', 8: 'Feet slid off' }[b] || 'Bail', 'bad');
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`Lost ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`Block +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');

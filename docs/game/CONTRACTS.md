@@ -169,7 +169,7 @@ Beyond the list above, `body.s` holds what drawing, HUD and sound need. `h` is t
 | `trick`, `flip` 0..1, `grab`, `spin` | flip in progress and how far through; grab held; air spin (already in `yaw`) |
 | `kickF` 0..1 | how hard this push is; it can grow until the foot leaves (`kick` 0.5) |
 | `kick`, `tuck`, `crouch` 0..1 | push stroke, tuck, ollie charge |
-| `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 |
+| `bal` -1..1, `wobble` 0..1 | manual balance; speed wobble, falls at 1 (the new skater: 1 while `totter` > 0, the share of the time he can still save a slide by sinking down) |
 | `sh`, `shV` | where the shoulders point against the way you travel (rad), and how fast they turn: the skater's swinging weight |
 | `low` -1..1, `foot` | posture, 1 crouched to -1 stood tall; which foot pushes, 1 right or -1 left (always the back one) |
 | `stance` | 1 goofy (default) or -1 regular. The app sets it from the player's choice when a game starts; it is saved with the body and changes names, feet and flick directions, never the motion. Online it is sent with a finished run, and a run in which it changed is not checked |
@@ -208,7 +208,7 @@ A push is a stroke of `kick` 0..1, 20 ticks for the softest (`kickF` 0), about 3
 
 Rolling, `tuck` follows `low`: 0 up to 0.6, all of it at 0.95. The foot brake starts past `thr` -0.55 and the air brake past -0.6.
 
-Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
+Events a body emits: `jump` (take-off speed, 0 popped or 1 thrown by a crest), `land` (impact, 1 clean or 0 sketchy), `bail` (speed, cause: 1 landing, 2 wobble, 3 wall, 4 car, 5 high side, 6 low side, 7 out of energy, 8 his feet slid off the board), `push`, `slide_on/off`, `manual_on/off`, `boost_on/off` (speed), `trick` (id, points), `wall_hit` (impact), `car_hit` (impact, car id), `respawn`, `horn` (-1). Trick ids and names are in `sim/tricks.js`.
 
 Score: a drift round a crossing or through a drift gate adds 1 to the multiplier (up to 10) each time; the last 8 crossings that paid do not pay again. Any other trick adds 1 only its first time in a combo (checks and slide spins count as one trick for this), and its repeats halve, except drifts worth 350 points or more, which pay in full. Drift points grow with angle, time and the square of speed. A combo banks after 1.8 s of plain riding, or 4 s after a gate; small drifts do not restart that clock. A bail pays the combo without its multiplier. `pending` is the open combo before the multiplier.
 
