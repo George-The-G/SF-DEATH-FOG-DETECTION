@@ -193,8 +193,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   let doneTimer = 0, onAgain = null, onWatch = null; const endPassing = () => { clearTimeout(doneTimer); done.hidden = true; onAgain = onWatch = null; };
   /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself */
   const notice = (title, words, label, go, stay = 12000) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; endPassing(); onAgain = go; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
+  const keepBest = (r) => { const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r); return best; };
   const passing = (r, again, label, watch = null) => {
-    const best = recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r), next = nextRank(r.ranks, r.score || 0); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r);
+    const best = keepBest(r), next = nextRank(r.ranks, r.score || 0);
     const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
     done.innerHTML = `<span><b>${esc(r.title || 'Finished')}${r.rank != null ? `, rank ${esc(r.rank)}` : ''}</b><small>${facts.filter(Boolean).map(esc).join(' · ')}</small></span>${watch ? '<button type="button" class="df-again watch">Watch clip</button>' : ''}<button type="button" class="df-again">${esc(label)}</button><button type="button" aria-label="Close">×</button>`;
     endPassing(); onAgain = again; onWatch = watch; done.hidden = false; doneTimer = setTimeout(endPassing, 12000);
@@ -287,7 +288,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     /// Something happened that the player may want to act on: a clip is ready.
     showNotice: notice,
     /// Keep a result as the best on this hill without showing it.
-    keepBest(r) { recordBest(storage, `deathfog.best.${modeId}.${routeId}`, r); },
+    keepBest,
     /// Is such a line, or a result, still up?
     get passing() { return !done.hidden; },
     /// Someone came or went, or the connection did.

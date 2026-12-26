@@ -226,7 +226,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (c.modeId === 'film_crew' && !c.match) c = { ...c, modeId: 'film' }; // there is nobody to drive for any more
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
-    if (!c.match) matchUp?.quit(m.meta.id); end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street };
+    if (!c.match) matchUp?.quit(m.meta.id); end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street, crew: !!c.match };
     if (using) game = using.start({ mode: m, route, match: c.match || null });
     else if (open || c.street) { // one city that carries on from game to game
       if (!city1) { city1 = createCitySession({ F, data, world, seed: c.seed ?? setup.seed ?? Math.random() * 4294967296, minute: setup.tod ?? 1290, density, weatherId, epochMs: Date.now(), crowd: crowdSize, crowds: !!setup.crowds }); }
@@ -269,7 +269,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
   function rideOn() {
     const { body, result, actors } = game.mode, was = choice, b = body.s, kind = body.kind || 'skater';
-    const clip = was.modeId === 'film' ? fresh : null; if (matchUp?.done(result || {})) { if (SAME.includes(was.modeId)) menu.keepBest(result); } else menu.showPassing(result || {}, () => start({ ...was }), againText(was.modeId, was.route), clip && (() => watch(clip.id, () => pauseMenu()))); pals = kind === 'skater' ? actors.slice(0, 8).map((p) => ({ ...p, left: 15 })) : [];
+    const clip = was.modeId === 'film' ? fresh : null; if (matchUp?.done(result || {})) { if (SAME.includes(was.modeId)) menu.keepBest(result); } else if (was.crew && !SAME.includes(was.modeId)) menu.showNotice(result?.title || 'Finished', result?.unchecked ? '' : `${(result?.score || 0).toLocaleString('en-US')} points`, '', null); /* not the event it is alone, so no best */ else menu.showPassing(result || {}, () => start({ ...was }), againText(was.modeId, was.route), clip && (() => watch(clip.id, () => pauseMenu()))); pals = kind === 'skater' ? actors.slice(0, 8).map((p) => ({ ...p, left: 15 })) : [];
     if (kind !== 'skater') { toStreet(true); return; } // out of the bus or the car, onto the board
     start({ modeId: 'roam', route: spotRoute(b.x, b.z, b.speed > 1 ? Math.atan2(b.vz, b.vx) : b.h), on: { body: body.save(), kind } });
   }
@@ -289,10 +289,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function hold() { phase = 'pause'; input.show(false); input.reset(); audio.suspend(); }
   const pauseMenu = () => { if (roaming()) street.pause(); else menu.showPause(); };
   function pause() { if (phase !== 'play') return; hold(); pauseMenu(); }
-  function title() { if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
+  function title() { matchUp?.quit(''); if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
   function finish() { phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
-  function stop() { if (phase === 'idle') return; cinema.close(); if (wardrobe) wardrobe.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); shared.rest(); using = host; last = 0; clear(); }
+  function stop() { if (phase === 'idle') return; matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.endPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
   function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });

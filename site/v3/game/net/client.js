@@ -58,7 +58,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h]) => [id, x === undefined ? null : { x, z, h, speed: 0 }]));
       onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
     } else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
-    else if (m.t === 'match' || m.t === 'match_now' || m.t === 'match_no') onStatus(m.t, m);
+    else if (m.t === 'match' || m.t === 'match_now' || m.t === 'match_no' || m.t === 'match_none') onStatus(m.t, m);
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
   }

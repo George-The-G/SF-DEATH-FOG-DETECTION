@@ -16,11 +16,11 @@ function table(me = 1) {
 const BOTH = (a = 'ride', b = 'ride', more = [[], []]) => [[2, 'Ann', a, ...(more[0].length ? more[0] : [0, 0, 0])], [1, 'Me', b, ...(more[1].length ? more[1] : [0, 0, 0])]];
 
 test('a friend offers, one tap joins, and it begins on the tick the relay names, not before', () => {
-  const T = table(); T.news(); assert.deepEqual(T.log[0], ['notice', 'Race, Hill', 'Ann starts in 10 s', 'Join']); T.go(); assert.deepEqual(T.sent, [{ t: 'match_in', n: 7 }]);
+  const T = table(); T.news(); assert.deepEqual(T.log[0], ['notice', 'Race, Hill', 'Ann wants you along', 'Join']); T.go(); assert.deepEqual(T.sent, [{ t: 'match_in', n: 7 }]);
   T.news({ who: BOTH('in', 'in') }); assert.match(T.match.label, /Not now · starts in 10 s/); T.news({ state: 'on', at: T.t + 60, who: BOTH() }); T.match.tick(); assert.ok(!T.kinds().includes('start')); T.t += 60; T.match.tick(); T.match.tick(); assert.deepEqual(T.log.filter((l) => l[0] === 'start'), [['start', 'race', 1]]); assert.equal(T.match.playing, 7); assert.equal(T.match.label, '');
 });
 test('an offer can also be taken from the crew list, and beginning something else alone takes you out of it', () => {
-  const T = table(); T.news(); assert.deepEqual([T.match.open.name, T.match.open.words], ['Race', 'Ann, Hill, in 10 s']); T.match.open.join(); assert.equal(T.sent.at(-1).t, 'match_in'); T.news({ who: BOTH('in', 'in') }); assert.equal(T.match.open, null);
+  const T = table(); T.news(); assert.deepEqual([T.match.open.name, T.match.open.words], ['Race', 'Ann, Hill, in 10 s']); T.match.open.act(); assert.equal(T.sent.at(-1).t, 'match_in'); T.news({ who: BOTH('in', 'in') }); assert.equal(T.match.open.note, 'Call it off'); T.t += 800; assert.equal(T.match.open, null, 'and a lobby that was never closed closes by itself'); assert.equal(T.match.label, ''); T.t -= 800;
   T.match.quit('roam'); assert.equal(T.sent.length, 1); T.match.quit('car'); assert.deepEqual(T.sent.at(-1), { t: 'match_out', n: 7 });
 });
 test('whoever did not join is left where they are, and a tap that comes too late says so', () => {
@@ -38,7 +38,7 @@ test('in a race the place follows who is further down, and at the end the relay�
 test('leaving for something else says so once; nobody joining means alone; a bus is boarded together', () => {
   const T = table(); T.news(); T.news({ state: 'on', at: T.t, who: BOTH() }); T.match.tick(); T.match.quit(); T.match.quit(); assert.deepEqual(T.sent, [{ t: 'match_out', n: 7 }]); assert.equal(T.match.done({}), false);
   const C = table(); C.news(); C.news({ state: 'on', at: C.t, who: BOTH() }); C.match.tick(); C.up = false; assert.equal(C.match.done({ score: 1 }), false, 'offline: your own result, nobody to wait for');
-  const A = table(); A.match.offer('bus_line', 'hill'); A.news({ mode: 'bus_line', by: 1, who: [[1, 'Me', 'in', 0, 0, 0]] }); assert.match(A.match.label, /Start now · 1 in/); A.match.press(); assert.equal(A.sent.at(-1).t, 'match_go'); A.news({ mode: 'bus_line', by: 1, state: 'over', why: 'alone', who: [[1, 'Me', 'in', 0, 0, 0]] }); assert.deepEqual(A.log.at(-1), ['start', 'bus_line', undefined]);
+  const A = table(); A.match.offer('bus_line', 'hill'); A.news({ mode: 'bus_line', by: 1, who: [[1, 'Me', 'in', 0, 0, 0]] }); assert.match(A.match.label, /Start now · 1 in/); A.match.press(); assert.equal(A.sent.at(-1).t, 'match_go'); A.news({ mode: 'bus_line', by: 1, state: 'over', why: 'alone', who: [[1, 'Me', 'in', 0, 0, 0]] }); A.free = false; A.match.tick(); assert.equal(A.log.at(-1)[0], 'toast', 'not under a clip'); A.free = true; A.match.tick(); assert.deepEqual(A.log.at(-1), ['start', 'bus_line', undefined]);
   const B = table(); B.news({ mode: 'ride' }); B.news({ mode: 'ride', state: 'on', at: B.t, who: BOTH() }); B.match.tick(); assert.deepEqual(B.log.at(-1), ['ride', 'hill']); const n = B.log.length; B.news({ mode: 'ride', state: 'over', who: BOTH() }); assert.equal(B.log.length, n, 'nothing to say about it');
 });
 test('the car stops filming when nobody is left to film', () => {
@@ -51,4 +51,11 @@ test('results in words, seats and the start line', () => {
   assert.match(verdict('group', [q(1, 'Me', 'done', 1000, 9), q(2, 'Ann', 'done', 500, 9)], 250, 1).words, /^1,750 points together · 250 of them/); assert.equal(seatOf('film', 1), 'run'); assert.equal(seatOf('anything new', 3), 'anything new');
   assert.equal(isOver('film', [{ k: 0, state: 'ride' }, { k: 1, state: 'done' }]), true); assert.equal(isOver('race', [{ k: 0, state: 'ride' }, { k: 1, state: 'done' }]), false);
   const world = { surface: () => ({ halfW: 4, lat: 0 }) }, s = { x: 0, z: 0, h: 0 }; for (const [kind, w] of [['skater', 3.4], ['car', 2.8], ['bus', 2.4]]) { const zs = [0, 1, 2, 3, 4, 5].map((k) => lineUp(world, s, kind, { k, n: 6 }).z); assert.ok(zs.every((z) => Math.abs(z) <= w + 1e-9)); assert.ok(zs[0] < 0 && zs[5] > 0); }
+});
+test('nobody is held up: gone while the line was down, back after it was over, or out of the crew', () => {
+  const T = table(); T.news(); T.news({ state: 'on', at: T.t, who: BOTH() }); T.match.tick(); T.up = false; T.match.quit('roam'); T.up = true; T.sent.length = 0; T.news({ state: 'on', at: T.t, who: BOTH() }); assert.deepEqual(T.sent, [{ t: 'match_out', n: 7 }]);
+  const A = table(); A.news(); A.news({ state: 'on', at: A.t, who: BOTH() }); A.match.tick(); A.news({ state: 'on', at: A.t, who: BOTH('ride', 'out') }); assert.equal(A.match.done({ score: 9 }), false, 'out already: the ordinary result');
+  const B = table(); B.news({ who: BOTH('in', 'in') }); assert.ok(B.match.label); B.match.news('match_none', {}); assert.equal(B.match.label, ''); assert.equal(B.match.open, null);
+  const C = table(); C.news(); C.news({ state: 'on', at: C.t, who: BOTH() }); C.t += 900; C.match.tick(); assert.ok(!C.kinds().includes('start')); assert.equal(C.sent.at(-1).t, 'match_out', 'a page that slept through the start');
+  const D = table(); D.news(); D.news({ state: 'on', at: D.t, who: BOTH() }); D.match.tick(); D.t += 180 + 60 * 60; D.match.done({ score: 5, timeMs: 30000 }); assert.equal(D.sent.at(-1).timeMs, 60000, 'a pause does not stop the race');
 });

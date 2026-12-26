@@ -33,7 +33,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     else if (what === 'join') { if (net.names.size < CROWD) onToast(`${m.name} joined`); }
     else if (what === 'leave') { if (m.name && net.names.size < CROWD) onToast(`${m.name} left`); }
     else if (what === 'run') onResult(m);
-    else if (what === 'match' || what === 'match_now' || what === 'match_no') onMatch(what, m);
+    else if (what === 'match' || what === 'match_now' || what === 'match_no' || what === 'match_none') onMatch(what, m);
     else if (what === 'party' || what === 'party_ask') onParty(what, m);
   } });
 
