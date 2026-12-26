@@ -22,6 +22,7 @@ const line = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 export const ICON_PLAY = line('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>');
 export const ICON_PAUSE = line('<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>');
 export const ICON_FOG = line('<path d="M6 15a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.2A3.5 3.5 0 0 1 18 15M4 19h11M18.5 19H20"/>');
+export const ICON_WORLD = line('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>');
 export const ICON_SKATER = line('<circle cx="13" cy="4.5" r="2"/><path d="M12.5 8l-2.5 5 4 2 .5 4M12.5 8l4 2.5M12 8.5l-4.5 1M4 19.5q1 1.5 3 1.5h10q2 0 3-1.5"/>');
 export const ICON_LAYERS = line('<path d="M12 4l9 5-9 5-9-5zM3.5 13.5L12 18l8.5-4.5"/>');
 export const ICONS = { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE };

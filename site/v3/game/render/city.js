@@ -6,6 +6,7 @@
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
+import { parseTerrain } from '../world/terrain.js';
 
 export const QUALITY = {
   low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
@@ -155,12 +156,15 @@ export function lampPosts(graph) {
 }
 
 /** A mesh of the ground over a terrain grid at `step` metres, each vertex the lowest height around it so streets far off stay on top. */
-export function sampleGround(t, at, step) {
-  const nx = Math.ceil((t.nx - 1) * t.cell / step) + 1, nz = Math.ceil((t.nz - 1) * t.cell / step) + 1, r = step / 3;
+/// fit: end exactly at the grid's own edge instead of up to a step past it, for a level whose far hills join on there.
+export function sampleGround(t, at, step, fit = false) {
+  const w = (t.nx - 1) * t.cell, d = (t.nz - 1) * t.cell, x1 = t.x0 + w, z1 = t.z0 + d;
+  const nx = Math.ceil(w / step) + 1, nz = Math.ceil(d / step) + 1, r = step / 3;
+  const cl = (v, lo, hi) => (!fit ? v : v < lo ? lo : v > hi ? hi : v), s = (x, z) => at(cl(x, t.x0, x1), cl(z, t.z0, z1));
   const position = new Float32Array(nx * nz * 3), index = new Uint32Array((nx - 1) * (nz - 1) * 6);
   for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = t.x0 + i * step, z = t.z0 + j * step;
-    position[k++] = x; position[k++] = Math.min(at(x, z), at(x - r, z), at(x + r, z), at(x, z - r), at(x, z + r)); position[k++] = z;
+    const x = cl(t.x0 + i * step, t.x0, x1), z = cl(t.z0 + j * step, t.z0, z1);
+    position[k++] = x; position[k++] = Math.min(s(x, z), s(x - r, z), s(x + r, z), s(x, z - r), s(x, z + r)); position[k++] = z;
   }
   for (let j = 0, k = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const v = j * nx + i;
@@ -173,9 +177,9 @@ export function sampleGround(t, at, step) {
 /* The weather app draws the same ground and buildings from above. uMap goes from 0 (street look) to 1 (the look of its map), so nothing is swapped on the way down.
    The map look is what a MeshLambertMaterial makes of the app's three fixed lights: uMapSky and uMapGnd = hemisphere + ambient, uMapKey = moon. */
 const MAP_GLSL = `
-  uniform float uMap; uniform vec3 uMapSky, uMapGnd, uMapKey, uMapKeyDir;
+  uniform float uMap, uMaxElev; uniform vec3 uMapSky, uMapGnd, uMapKey, uMapKeyDir;
   vec3 mapLit(vec3 n){ return (mix(uMapGnd, uMapSky, n.y * .5 + .5) + uMapKey * max(dot(n, uMapKeyDir), 0.)) * RECIPROCAL_PI; }
-  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.060, .068, .088), vec3(.11444, .17789, .12477), clamp(h / 260., 0., 1.)); }`;
+  vec3 mapGround(float h){ return h < .6 ? vec3(.00518, .01938, .04971) : mix(vec3(.060, .068, .088), vec3(.11444, .17789, .12477), clamp(h / max(uMaxElev, 1.), 0., 1.)); }`;
 const HEAD = `#include <common>
 #include <fog_pars_vertex>`;
 
@@ -199,7 +203,7 @@ const BLD_VS = `${HEAD}
     return c * (.66 + .68 * fract(block * 9.17)) * (.88 + .24 * fract(seed * 3.3)) * (1. + .35 * smoothstep(20., 90., h));
   }
   #else
-  attribute vec3 aCol; attribute float aSeed;
+  attribute vec3 aCol; attribute float aSeed; uniform float uViewEx;
   #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   #if defined(HOSTED) && !defined(BOX)
@@ -229,8 +233,8 @@ const BLD_VS = `${HEAD}
       n = normalize(mat3(instanceMatrix) * (n / sc));
       vec3 cc = instanceColor; float seed = aSeed;
       float along = abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x;
-      vTop = sc.y / ${VIEW_EX.toFixed(1)} - ${SINK.toFixed(1)};
-      vUv = vec2(along + seed * 17., p.y * sc.y / ${VIEW_EX.toFixed(1)} - ${SINK.toFixed(1)});
+      vTop = sc.y / uViewEx - ${SINK.toFixed(1)};
+      vUv = vec2(along + seed * 17., p.y * sc.y / uViewEx - ${SINK.toFixed(1)});
     #else
       vec4 wp = modelMatrix * vec4(p, 1.);
       vec3 cc = aCol; float seed = aSeed;
@@ -260,10 +264,10 @@ const BLD_FS = `#include <common>
   #endif
   varying vec3 vCol, vN, vW; varying vec2 vUv; varying float vSeed, vRoof, vTop;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  uniform float uClear;
+  uniform float uClear, uViewEx;
   void main(){
     #ifdef HOSTED
-    if (uClear > .5 && (${LANDMARK_CUTS.map(([x, z, r, y, tall, always]) => `${always ? '' : 'uClear < 1.5 && '}distance(vW.xz, vec2(${x}., ${z}.)) < ${r}. && vW.y > ${(y * VIEW_EX).toFixed(1)} && vTop > ${tall}.`).join(' || ')})) discard;
+    if (uClear > .5 && (${LANDMARK_CUTS.map(([x, z, r, y, tall, always]) => `${always ? '' : 'uClear < 1.5 && '}distance(vW.xz, vec2(${x}., ${z}.)) < ${r}. && vW.y > ${y.toFixed(1)} * uViewEx && vTop > ${tall}.`).join(' || ')})) discard;
     #endif
     float seed = floor(vSeed * 1000. + .5) / 1000.; // exact per building: interpolation noise in it would speckle lit windows
     float camD = distance(vW, cameraPosition);
@@ -349,24 +353,105 @@ const GND_VS = `${HEAD}
 
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
-  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight; uniform vec4 uHole;
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole;
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
   uniform sampler2D uLand; uniform vec4 uLandBox; // x0, z0, 1 / width, 1 / depth
   #endif
+  #ifdef ALBEDO
+  uniform sampler2D uAlbedo; uniform vec4 uAlbedoBox; // x0, z0, 1 / width, 1 / depth
+  #endif
   varying vec3 vN, vW; varying float vRoad;
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float vns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h12(i), h12(i + vec2(1., 0.)), f.x), mix(h12(i + vec2(0., 1.)), h12(i + vec2(1., 1.)), f.x), f.y); }
+  vec3 vistaTone(vec2 xz, float h, float ny){
+    float nFar = vns(xz * .0025), nMid = vns(xz * .014), slope = clamp(1. - ny, 0., 1.), elevF = clamp(h / max(uMaxElev, 300.), 0., 1.);
+    vec3 valley = mix(vec3(.28, .25, .17), vec3(.075, .125, .078), uForest);
+    vec3 grassHill = mix(vec3(.32, .27, .165), vec3(.062, .112, .072), uForest);
+    vec3 chapHill = mix(vec3(.14, .185, .115), vec3(.048, .092, .062), uForest);
+    vec3 highRidge = mix(vec3(.22, .21, .165), vec3(.095, .135, .092), uForest);
+    vec3 b = mix(valley, grassHill, smoothstep(.04, .22, elevF));
+    b = mix(b, chapHill, smoothstep(.24, .72, nFar * .7 + nMid * .3) * smoothstep(.08, .35, elevF));
+    b = mix(b, highRidge, smoothstep(.62, .95, elevF) * .45);
+    b = mix(b, mix(vec3(.26, .23, .19), vec3(.12, .125, .095), uForest), smoothstep(.18, .48, slope) * .55);
+    return b * (.82 + .36 * nMid);
+  }
   void main(){
     if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard; // the fine chunks cover this square
     vec3 n = normalize(vN); if (n.y < 0.) n = -n;
     float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
-    float h = vW.y / ${VIEW_EX.toFixed(1)};
+    float h = vW.y / uViewEx;
     vec3 base = mix(vec3(.12, .135, .12), vec3(.19, .19, .175), speck);       // yards, lots and parks: near the pavement's tone, so its edge is a step, not a hole
+    #ifdef VISTA
+    base = vistaTone(vW.xz, h, n.y);
+    vec3 nBump = n;
+    #elif defined(ALBEDO)
+    vec2 auv = clamp((vW.xz - uAlbedoBox.xy) * uAlbedoBox.zw, vec2(.001), vec2(.999));
+    vec3 alb = texture2D(uAlbedo, vec2(auv.x, 1. - auv.y)).rgb;
+    float px = max(fwidth(vW.x), fwidth(vW.z));
+    float fFine = 1. - smoothstep(.18, .9, px), fMed = 1. - smoothstep(1.2, 5.5, px);
+    float nFar = vns(vW.xz * .055), nMed = fMed > 0. ? mix(.5, vns(vW.xz * .38), fMed) : .5;
+    float nFin = fFine > 0. ? mix(.5, vns(vW.xz * 2.1), fFine) : .5;
+    float nGrn = fFine > 0. ? mix(.5, vns(vW.xz * 6.5), fFine) : .5;
+    float micro = (nFar - .5) * .28 + (nMed - .5) * .36 + (nFin - .5) * .30 + (nGrn - .5) * .18;
+    float slope = clamp(1. - n.y, 0., 1.);
+    // Stratified rock roadcuts (dry sandstone vs damp mossy redwood shale/earth)
+    float warp = vns(vW.xz * .06) * 2.4 + nMed * .8;
+    float beds = .5 + .5 * sin(h * 1.35 + warp * 3.1);
+    float crack = vns(vec2(vW.x * .32 + vW.z * .32, h * .95));
+    vec3 dryRock = mix(vec3(.19, .165, .135), vec3(.34, .295, .235), beds * .65 + crack * .35);
+    vec3 wetRock = mix(vec3(.11, .095, .072), vec3(.16, .145, .105), beds * .6 + crack * .4);
+    wetRock = mix(wetRock, vec3(.065, .115, .048), smoothstep(.42, .78, nFar * .6 + nMed * .4) * .55);
+    vec3 rock = mix(dryRock, wetRock, uForest) * (.82 + .36 * nFin);
+    rock *= .76 + .32 * smoothstep(.18, .65, crack);
+    // Natural ground floor: warm sunlit dry grass vs damp redwood needle duff & mossy loam
+    vec3 dryGrass = vec3(.34, .285, .155) * (.80 + .40 * nFin);
+    vec3 forestFloor = mix(vec3(.135, .092, .058), vec3(.068, .118, .048), smoothstep(.30, .74, nFar * .55 + nMed * .45)) * (.78 + .44 * nFin);
+    float dryMix = smoothstep(.04, .22, alb.r - alb.b) * (1. - smoothstep(.18, .44, slope)) * .28 * (1. - uForest);
+    float duffMix = uForest * smoothstep(.02, .22, alb.g - alb.b + .08) * (1. - smoothstep(.24, .52, slope)) * .46;
+    base = mix(mix(alb, dryGrass, dryMix), forestFloor, duffMix) * clamp(1. + micro, .58, 1.44);
+    float rockMask = smoothstep(.14, .44, slope + (nMed - .5) * .12);
+    base = mix(base, rock, rockMask * mix(.86, .68, uForest));
+    #ifdef HAS_VISTA
+    // Feather outer 700 m of terrain-far smoothly into distant vista tone so no rectangular border shows
+    vec2 boxSize = 1. / max(uAlbedoBox.zw, vec2(1e-6));
+    vec2 rimD = min(vW.xz - uAlbedoBox.xy, uAlbedoBox.xy + boxSize - vW.xz);
+    float rimFade = 1. - smoothstep(40., 720., min(rimD.x, rimD.y));
+    base = mix(base, vistaTone(vW.xz, h, n.y), rimFade);
+    #endif
+    // Subtle micro-bump lighting relief on close hillsides & stratified rock ledges
+    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42, 0., (nGrn - .5) * .35) * max(fMed, .15));
+    #else
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
+    vec3 nBump = n;
+    #endif
+    #ifdef LEVEL
+    float seaMask = 0., seaSpec = 0.;
+    if (uHasOcean > .5) {
+      float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
+      float wave = w1 * .45 + w2 * .35 + w3 * .20;
+      vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
+      vec3 sea = mix(deepSea, shallowSea, smoothstep(-.35, 1.5, h) * .72 + wave * .22);
+      vec3 foam = vec3(.78, .83, .85);
+      float shore = (1. - smoothstep(.18, 1.35, h)) * smoothstep(.04, .30, h) * smoothstep(.38, .75, wave);
+      seaMask = 1. - smoothstep(.35, 1.6, h);
+      base = mix(base, mix(sea, foam, shore * .65), seaMask);
+      if (seaMask > .05) {
+        vec3 nSea = normalize(vec3((w2 - .5) * .18, 1., (w3 - .5) * .18));
+        vec3 V = normalize(cameraPosition - vW);
+        vec3 H = normalize(uKeyDir + V);
+        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight);
+      }
+    }
+    vec3 nLit = mix(nBump, vec3(0., 1., 0.), seaMask);
+    vec3 light = mix(uGround, uSkyLight, nLit.y * .5 + .5) + uKey * max(dot(nLit, uKeyDir), 0.);
+    vec3 col = base * light + uKey * seaSpec * 1.15 + vec3(.018, .012, .006) * uNight;
+    #else
     base = mix(base, vec3(.01, .03, .07), 1. - smoothstep(.3, .7, h));           // water
     vec3 light = mix(uGround, uSkyLight, n.y * .5 + .5) + uKey * max(dot(n, uKeyDir), 0.);
     vec3 col = base * light + vec3(.018, .012, .006) * uNight;
+    #endif
     #ifdef LAND
     vec2 land = texture2D(uLand, (vW.xz - uLandBox.xy) * uLandBox.zw).rg;
     float green = smoothstep(.35, .85, land.r) * smoothstep(1.5, 5., h);
@@ -456,10 +541,11 @@ export function createCity(opts) {
   };
 }
 
-function buildCity({ THREE, scene, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null }) {
+function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
+  const drs = (meta && meta.dressing) || {};
   // the world's own surface where there is one, so the drawn ground is the ground the rider is on
   // loadWorld's terrain is already pressed under the road surface (and roads.js draws pavement and kerbs), so it is drawn as it is
   const pressed = world && world.terrain && world.terrain.at ? world.terrain : null;
@@ -468,13 +554,16 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
   const hAt = pressed ? (x, z) => { const y = pressed.at(x, z); return Number.isFinite(y) ? y : coarse(x, z); }
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
-  const data = hosted ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
-  const nearRoad = roadIndex(pressed ? null : graph), posts = lampPosts(graph), rq = { edge: 99, bed: null };
+  const data = hosted || !assets.buildings ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
+  const nearRoad = roadIndex(pressed ? null : graph), posts = drs.lamps === false ? [] : lampPosts(graph), rq = { edge: 99, bed: null };
 
+  const bStyle = meta && meta.biome && meta.biome.under ? meta.biome.under.style : '';
+  const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.55 : 0.0;
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
+    uViewEx: { value: VIEW_EX }, uMaxElev: { value: (meta && meta.max_elev_m) || 260 }, uHasOcean: { value: meta && meta.has_ocean === false ? 0 : 1 }, uForest: { value: forestAmt },
     uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
@@ -496,20 +585,67 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
     groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / (m.nx * LAND_CELL), 1 / (m.nz * LAND_CELL)) };
   }
+  let albedoTex = null;
+  if (!hosted && meta && meta.ground_albedo && trackDir) {
+    const ga = meta.ground_albedo;
+    const loader = new THREE.TextureLoader();
+    albedoTex = loader.load(new URL(trackDir + ga.file, base).href);
+    albedoTex.colorSpace = THREE.SRGBColorSpace;
+    albedoTex.wrapS = albedoTex.wrapT = THREE.ClampToEdgeWrapping;
+    albedoTex.minFilter = THREE.LinearMipmapLinearFilter;
+    albedoTex.magFilter = THREE.LinearFilter;
+    groundLook.uAlbedo = { value: albedoTex };
+    groundLook.uAlbedoBox = { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) };
+  }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}) } };
+  const hasVista = !!(trackDir && meta && meta.vista);
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
   if (!hosted) {
-    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60) : { position: terr.position.slice(), index: terr.index };
+    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index };
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
+    if (hasVista) {
+      const ct = pressed ? (pressed.city || pressed) : null;
+      const cx0 = ct ? ct.x0 : 0, cz0 = ct ? ct.z0 : 0, cx1 = ct ? ct.x0 + (ct.nx - 1) * ct.cell : 0, cz1 = ct ? ct.z0 + (ct.nz - 1) * ct.cell : 0;
+      // Cut out only the deep interior of terrain-far; smooth ramp from true DEM height at border down to -18 m inside eliminates steps & cracks
+      const vistaHole = { value: new THREE.Vector4(cx0 + 420, cz0 + 420, cx1 - 420, cz1 - 420) };
+      const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1 } });
+      get(new URL(trackDir + meta.vista, base).href).then((buf) => {
+        if (!group.parent) return;
+        const vt = parseTerrain(buf);
+        const vg = new THREE.BufferGeometry();
+        const vp = new Float32Array(vt.nx * vt.nz * 3), vi = new Uint32Array((vt.nx - 1) * (vt.nz - 1) * 6);
+        for (let j = 0, k = 0; j < vt.nz; j++) for (let i = 0; i < vt.nx; i++) {
+          const x = vt.x0 + i * vt.cell, z = vt.z0 + j * vt.cell;
+          const distIn = Math.min(x - cx0, cx1 - x, z - cz0, cz1 - z); // >0 inside terrain-far, <=0 outside
+          const sink = distIn > 0 ? Math.min(18, 2.5 + (distIn / 320) * 15.5) : 0;
+          vp[k++] = x; vp[k++] = (vt.h[j * vt.nx + i] - sink) * VIEW_EX; vp[k++] = z;
+        }
+        for (let j = 0, k = 0; j < vt.nz - 1; j++) for (let i = 0; i < vt.nx - 1; i++) {
+          const v = j * vt.nx + i; vi.set([v, v + vt.nx, v + 1, v + 1, v + vt.nx, v + vt.nx + 1], k); k += 6;
+        }
+        vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setIndex(new THREE.BufferAttribute(vi, 1));
+        vg.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(vt.nx * vt.nz).fill(99), 1));
+        vg.computeVertexNormals();
+        const vmesh = new THREE.Mesh(vg, vistaMat); vmesh.name = 'terrain-vista'; vmesh.matrixAutoUpdate = false;
+        group.add(vmesh);
+      }).catch((e) => console.warn('vista terrain:', e));
+    }
+    if (trackDir && meta && meta.has_ocean) {
+      const t = pressed ? (pressed.city || pressed) : null;
+      const cx = t ? t.x0 + (t.nx - 1) * t.cell * 0.5 : 0, cz = t ? t.z0 + (t.nz - 1) * t.cell * 0.5 : 0;
+      const og = new THREE.PlaneGeometry(60000, 60000); og.rotateX(-Math.PI / 2);
+      og.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(og.attributes.position.count).fill(99), 1));
+      const ocean = new THREE.Mesh(og, farMat); ocean.position.set(cx, -1.2 * VIEW_EX, cz); ocean.name = 'ocean-horizon'; group.add(ocean);
+    }
   }
 
   // @sec: near terrain chunks
@@ -737,7 +873,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
     }
     for (let i = 0; i < full.length; i++) if (full[i] > 0) data[i * 2] = Math.max(data[i * 2], Math.min(255, full[i] * 255)); landTex.needsUpdate = true;
   }
-  const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality }) : null;
+  const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
 
   return {
     parts: { ground: farMat, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
@@ -757,6 +893,7 @@ function buildCity({ THREE, scene, assets, world = null, graph = world && world.
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
       if (landTex) landTex.dispose();
+      if (albedoTex) albedoTex.dispose();
     },
   };
 }

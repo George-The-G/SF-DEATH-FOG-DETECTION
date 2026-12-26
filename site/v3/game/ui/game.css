@@ -383,3 +383,7 @@ body:has(.df-ward:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-t
 .df-cam .df-btn { justify-self: stretch; width: 100%; }
 .df-menu.df-peek { background: transparent; text-shadow: var(--ui-halo); }
 .df-menu.df-peek .df-panel > :not(.df-cam) { opacity: .15; }
+/* a level: who its map and weather come from. Above the menus, which cover the screen */
+.df-credit { position: fixed; left: 0; right: 0; bottom: max(4px, env(safe-area-inset-bottom, 0px)); z-index: 31; margin: 0; padding: 0 12px; text-align: center; font: 500 11px/1.5 var(--ui-font); pointer-events: none !important; }
+.df-credit[hidden] { display: none; }
+.df-credit a { color: #fff; text-decoration: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: auto; margin: 0 5px; white-space: nowrap; }

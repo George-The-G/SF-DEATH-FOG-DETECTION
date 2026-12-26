@@ -3,7 +3,7 @@
 import { cloudById, makeCloud } from './registry.js';
 import { DEFAULTS } from '../fog2.js';
 
-const REPLAY = ['setMsaa', 'setData3d', 'setTravel', 'setSky', 'build', 'setVisible', 'setDensity', 'setLight', 'setWeather', 'setFrame', 'setMix', 'setStreet', 'setAir'];
+const REPLAY = ['openWide', 'setMsaa', 'setData3d', 'setTravel', 'setSky', 'build', 'setVisible', 'setDensity', 'setLight', 'setWeather', 'setFrame', 'setMix', 'setStreet', 'setAir'];
 const GETTERS = ['ready', 'tier', 'data3d', 'travel', 'oneSky', 'params', 'topM'], ASK = ['skyInfo', 'travelKind', 'stats', 'info', 'bench'];
 
 /// fog: the controller the app already holds; it is turned into the switch in place. ctx: what clouds/registry.js create() needs. id: the technique that fog is.

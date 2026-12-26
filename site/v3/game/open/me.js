@@ -21,8 +21,8 @@ export const VIEW_KEYS = ['tilt', 'lens', 'reach'];
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 
-/// storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank.
-export function createMe({ storage = null, levels = [], modes = [] }) {
+/// away: on a road outside San Francisco, so the place in the city is neither used nor changed. storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank.
+export function createMe({ storage = null, levels = [], modes = [], away = false }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
   const me = { v: 1, view: Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(o.view?.[k])))])), look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, real: o.real === true, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
@@ -34,7 +34,7 @@ export function createMe({ storage = null, levels = [], modes = [] }) {
     save() { try { storage.setItem(KEY, JSON.stringify(me)); } catch { /* private mode */ } },
     /// Add to the counts: { metres, drifts, rides, finished }, and keep the best combo.
     add(d) { for (const k of ['metres', 'drifts', 'rides', 'finished']) me[k] += count(d[k]); if (d.combo > me.bestCombo) me.bestCombo = d.combo; },
-    stand(x, z, h) { if ([x, z, h].every(Number.isFinite)) me.at = { x, z, h }; },
+    get at() { return away ? null : me.at; }, stand(x, z, h) { if (!away && [x, z, h].every(Number.isFinite)) me.at = { x, z, h }; },
     /// The best rank in one activity on one run, or ''.
     rank(modeId, levelId) { const r = read(`deathfog.best.${modeId}.${levelId}`)?.rank; return RANK_STARS[r] ? r : ''; },
     /// 1 star for rank D up to 5 for S in every activity on every run, and 1 for each hill goal.

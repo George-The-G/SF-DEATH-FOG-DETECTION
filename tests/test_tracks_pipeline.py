@@ -1,0 +1,163 @@
+"""Unit tests for the generalized California track pipeline (DEM tile math, UTM zone, DFT2 encoding, BLD1 packing)."""
+from __future__ import annotations
+
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+from shapely.geometry import Polygon
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools" / "game"), str(ROOT / "tools" / "tracks")]
+
+from build_roads import write_terrain  # noqa: E402
+from catalog import build_catalog, merge_catalogs_dict, slugify_track_id, validate_waypoints, write_dynamic_spec  # noqa: E402
+from dem import needed_tiles, terrarium_decode, tile_name, utm_epsg  # noqa: E402
+from osm import pack_scene_buildings  # noqa: E402
+
+
+def test_utm_epsg_across_california():
+    """Auto UTM picks EPSG:32610 west of -120 deg (SF, Mt Hamilton, Big Sur) and EPSG:32611 east (LA, Whitney)."""
+    assert utm_epsg(37.77, -122.42) == 32610
+    assert utm_epsg(37.34, -121.64) == 32610
+    assert utm_epsg(34.05, -118.24) == 32611
+    assert utm_epsg(36.58, -118.29) == 32611
+
+
+def test_usgs_tile_names_and_multi_tile_bbox():
+    """USGS 3DEP 1-degree tiles follow NW-corner naming and span degree crossings cleanly."""
+    assert tile_name(37.3414, -121.6429) == "n38w122"
+    assert tile_name(37.7749, -122.4194) == "n38w123"
+    assert needed_tiles((37.32, -121.85, 37.39, -121.62)) == ["n38w122"]
+    assert needed_tiles((36.95, -122.05, 37.05, -121.95)) == ["n37w122", "n37w123", "n38w122", "n38w123"]
+
+
+def test_write_terrain_dft1_and_dft2(tmp_path):
+    """write_terrain preserves DFT1 within +-300 m and automatically switches to DFT2 for high mountain elevations."""
+    low = np.array([[10.0, 25.5], [12.25, 80.0]], dtype=np.float64)
+    p1 = tmp_path / "low.bin"
+    write_terrain(p1, low, 0.0, -20.0, 20.0)
+    b1 = p1.read_bytes()
+    assert b1[:4] == b"DFT1"
+
+    high = np.array([[45.0, 620.5], [480.25, 1335.4]], dtype=np.float64)
+    p2 = tmp_path / "high.bin"
+    write_terrain(p2, high, 0.0, -20.0, 20.0)
+    b2 = p2.read_bytes()
+    assert b2[:4] == b"DFT2"
+    magic, nx, nz, x0, z0, cell, y_base, y_scale = struct.unpack_from("<4sIIfffff", b2, 0)
+    assert (magic, nx, nz, x0, z0, cell) == (b"DFT2", 2, 2, 0.0, -20.0, 20.0)
+    d = np.frombuffer(b2, "<i2", offset=32).reshape(nz, nx)
+    rec = np.zeros((nz, nx))
+    first = 0
+    for j in range(nz):
+        first += int(d[j, 0])
+        v = first
+        rec[j, 0] = y_base + v * y_scale
+        for i in range(1, nx):
+            v += int(d[j, i])
+            rec[j, i] = y_base + v * y_scale
+    assert np.allclose(rec, high, atol=0.02)
+
+
+def test_pack_scene_buildings_empty_and_large_span():
+    """pack_scene_buildings emits a valid BLD1 header when empty and scales xy_q for tracks wider than 19.5 km."""
+    empty_blob, empty_stats = pack_scene_buildings(np.array([], dtype=object), np.zeros(0), lambda x, z: np.zeros_like(x))
+    assert empty_blob[:4] == b"BLD1" and len(empty_blob) == 28
+    assert empty_stats["boxes"] == 0 and empty_stats["polygons"] == 0
+
+    # Building at x = 25,000 m (> 19.5 km default uint16 limit at 0.3 m)
+    poly = Polygon([(25000, -500), (25020, -500), (25020, -515), (25000, -515), (25000, -500)])
+    blob, stats = pack_scene_buildings(np.array([poly], dtype=object), np.array([12.0]), lambda x, z: np.full_like(x, 1280.0))
+    assert blob[:4] == b"BLD1"
+    assert stats["boxes"] == 1
+    assert stats["xy_q"] > 0.3
+
+
+def test_terrarium_decode_and_catalog_helpers(tmp_path):
+    """Terrarium RGB elevation decodes cleanly and Overworld catalog/waypoint validators enforce safe bounds."""
+    rgb = np.array([[[128, 0, 0], [145, 69, 0]]], dtype=np.uint8)
+    elev = terrarium_decode(rgb)
+    assert abs(float(elev[0, 0]) - 0.0) < 0.01
+    assert abs(float(elev[0, 1]) - 4421.0) < 0.01
+
+    pts = validate_waypoints(["46.5287,10.4532", "46.5400,10.4200"])
+    tid = slugify_track_id("Stelvio Pass!", pts)
+    assert tid.startswith("stelvio-pass-")
+    spec_p = write_dynamic_spec(tmp_path / f"{tid}.toml", track_id=tid, name="Stelvio Pass", waypoints=pts)
+    assert "46.52870,10.45320" in spec_p.read_text(encoding="utf-8")
+
+    # Reject spans > 45 km or < 150 m
+    import pytest
+    with pytest.raises(ValueError):
+        validate_waypoints(["37.0000,-122.0000", "38.5000,-122.0000"])
+    with pytest.raises(ValueError):
+        validate_waypoints(["37.0000,-122.0000", "37.0001,-122.0001"])
+
+    tracks_dir = ROOT / "site" / "v3" / "game" / "tracks"
+    cat = build_catalog(tracks_dir)
+    ids = {t["id"] for t in cat["tracks"]}
+    assert "mt-hamilton" in ids
+    mh = next(t for t in cat["tracks"] if t["id"] == "mt-hamilton")
+    assert mh["start_ll"] and mh["end_ll"] and len(mh["path_ll"]) >= 10
+    merged = merge_catalogs_dict(cat, {"tracks": [{"id": tid, "name": "Stelvio Pass", "routes": []}]})
+    assert tid in {t["id"] for t in merged["tracks"]}
+
+
+def test_sd_foliage_quadkeys_inat_and_ltt4_pack():
+    """Meta CHM quadkeys, iNaturalist redwood signal parsing, and pure-Python LTT4 stand packing work cleanly."""
+    from biome import KINDS, parse_inat_signals
+    from foliage import LTT4_MAGIC, needed_chm_quadkeys, pack_stand_ltt4
+
+    assert "redwood" in KINDS
+    qks = needed_chm_quadkeys((37.13, -122.20, 37.16, -122.15))
+    assert qks == ["023010232"]
+
+    sig = parse_inat_signals({"species": [
+        {"count": 39, "scientific": "Sequoia sempervirens", "common": "coast redwood"},
+        {"count": 18, "scientific": "Arbutus menziesii", "common": "Pacific madrone"},
+    ]})
+    assert sig["redwood"] == 39 and sig["madrone_tanoak"] == 18 and len(sig["top"]) == 2
+
+    blob = pack_stand_ltt4(
+        np.array([100.5, 220.25], dtype=np.float32),
+        np.array([450.2, 310.8], dtype=np.float32),
+        np.array([-500.0, -750.5], dtype=np.float32),
+        np.array([42.0, 18.5], dtype=np.float32),
+        np.array([5.2, 3.4], dtype=np.float32),
+        np.array([KINDS.index("redwood"), KINDS.index("conifer")], dtype=np.uint8),
+        np.array([1, 1], dtype=np.uint8),
+        np.array([3, 2], dtype=np.uint8),
+        np.array([0.38, 0.20], dtype=np.float32),
+        np.array([0.35, 0.45], dtype=np.float32),
+        np.array([[38, 72, 42], [44, 78, 48]], dtype=np.uint8),
+    )
+    magic, n = struct.unpack_from("<II", blob, 0)
+    assert magic == LTT4_MAGIC and n == 2 and len(blob) == 24 + 2 * 14
+
+
+def test_multitile_dem_ignores_misaligned_lidar_ground(tmp_path):
+    """MultiTileDEM rejects a stale LiDAR ground.npz whose UTM origin does not match the current track frame."""
+    import rasterio
+    from rasterio.transform import from_origin
+    from dem import MultiTileDEM
+
+    tif = tmp_path / "dem.tif"
+    arr = np.full((16, 16), 900.0, dtype=np.float32)
+    with rasterio.open(
+        tif, "w", driver="GTiff", height=16, width=16, count=1, dtype="float32",
+        crs="EPSG:4326", transform=from_origin(-121.70, 37.38, 0.01, 0.01),
+    ) as ds:
+        ds.write(arr, 1)
+    stale_gnd = tmp_path / "ground.npz"
+    np.savez_compressed(
+        stale_gnd,
+        x0=np.float64(0.0), y0=np.float64(0.0), cell=np.float64(5.0),
+        utm_x0=np.float64(600000.0), utm_y0=np.float64(4120000.0), epsg=np.int32(32610),
+        z=np.full((40, 40), 45.0, dtype=np.float32),
+    )
+    dem_bad = MultiTileDEM([tif], (37.31, -121.68, 37.36, -121.62), 32610, 616300.0, 4129980.0, lidar_ground=stale_gnd)
+    assert dem_bad._lidar is None
+    dem_ok = MultiTileDEM([tif], (37.31, -121.68, 37.36, -121.62), 32610, 600000.0, 4120000.0, lidar_ground=stale_gnd)
+    assert dem_ok._lidar is not None

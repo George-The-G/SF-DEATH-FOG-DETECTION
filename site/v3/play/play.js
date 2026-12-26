@@ -1,4 +1,4 @@
-/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded.
+/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded. Over a level play/level.js does the same.
    This part knows nothing about clouds or buildings. play/<name>.js has a default export (host) => playground, or a promise of one:
      title, intro, param     param = the name in the address that picks a technique without the playground (?clouds=, ?city=)
      list                    the techniques, or a function or promise that gives them: { id, name, where, how, good, bad, controls, presets: { phone, strong }, reload }
