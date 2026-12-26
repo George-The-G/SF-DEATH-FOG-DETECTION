@@ -88,7 +88,7 @@ Checked for this update: of 727 tests (game and viewer), 686 pass, none fail and
 
 George rides beta and the test pages, and what he says drives this list. He agreed the order on 2026-12-25.
 
-**Falls from slides**, to the high and the low side, are next. Weight on the trucks is done (PR 239, on beta), approved by George on the skating test page.
+**Getting the new skater ready for everyone** is next. Falls from slides were tried and parked by George (draft PR 243, [SKATING.md](SKATING.md) section 6). Weight on the trucks is done (PR 239, on beta), approved by George on the skating test page.
 
 **Building fronts** are parked by George (PR 234, a draft).
 
@@ -96,9 +96,8 @@ George rides beta and the test pages, and what he says drives this list. He agre
 
 ## 3. Next, in order
 
-1. **Falls from slides,** to the high side and the low side.
-2. **Ready for everyone:** online play and two sticks with the new skater, smooth on George's phone.
-3. **One release to the normal page,** with patch notes, only on George's yes.
+1. **Ready for everyone:** online play and two sticks with the new skater, smooth on George's phone.
+2. **One release to the normal page,** with patch notes, only on George's yes.
 
 After that: online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting, and room for more than 20 online.
 

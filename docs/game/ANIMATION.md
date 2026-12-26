@@ -3,7 +3,7 @@
 Purpose: how the skater's body is posed, blended and dropped, and how to change it.
 Status: current
 Last verified: 2026-12-23
-Where it should go, and why: [`SKATING.md`](SKATING.md)
+Where it should go, and why: [`SKATING.md`](SKATING.md). This page describes the first skater; beta's new one is posed by rules in `render/pose.js`, with no key poses.
 Reference study: [`ANIMATION_REFERENCE.md`](ANIMATION_REFERENCE.md) (keyframe breakdown, pose strips, and 3D pose data)
 
 The physics decides everything. The body on top only shows it, so a replay of the same inputs always rides the same line. Nothing here may write to a `body.s`.

@@ -2,9 +2,21 @@
 
 Purpose: how skating should work and why, so that later changes to controls, physics and animation keep the same direction. Read before changing any of them.
 Status: current
-Last verified: 2026-12-25 (game: integration branch at 0c9d919; test page: branch claude/project-thread-s8irr0 at 03f0c9d)
+Last verified: 2026-12-26, against the integration branch at fd0536e
 
-**(G)** marks what George decided or described as a rider. **(us)** marks an agent's suggestion or choice that George has not approved. Where this page and an older note differ, George's newest word wins. Tuning numbers stay in the code. How today's figure is posed is in [ANIMATION.md](ANIMATION.md), and the rest of the game is in [DESIGN.md](DESIGN.md).
+**(G)** marks what George decided or described as a rider. **(us)** marks an agent's suggestion or choice that George has not approved. Where this page and an older note differ, George's newest word wins. Tuning numbers stay in the code. The new skater's code is in `site/v3/game/skater/` and `render/pose.js`. The first skater's figure is described in [ANIMATION.md](ANIMATION.md), and the rest of the game is in [DESIGN.md](DESIGN.md).
+
+## The rule that comes first
+
+**(G) Movement comes from physics, energy and form.** What the skater does, and what happens to them, follows from the forces on the body and the board, the energy the rider has for the move, and how well they are positioned. It does not come from a trigger on the thumb, a scripted animation or a chance.
+
+So before building anything that moves the skater, answer these:
+
+- Which forces, energy or posture make it happen? A sudden thumb movement is not a reason.
+- Would good form avoid it, or do it better, and would bad form show?
+- **(us)** What does it add to play? Ask this before polishing realism. For a new mechanic, say the approach in two or three sentences and let George correct it before it is built.
+
+Falls from slides are the lesson. The first version fell on sudden thumb movements, and George said it was not natural: a fall comes from too little energy for the move, or bad form that lets the wheels grip up. Later versions were more realistic but did not add much to play, and the idea was parked (section 6).
 
 ## 1. The goal
 
@@ -54,9 +66,15 @@ The knees are the suspension.
 
 **Tuck and hands.** Going straight, the shoulders are square and the hands are behind the back, on the spine. The hands go behind when the rider feels confident, and good riders get back into a tuck sooner. Leaning into a corner, the feet adjust, the rider sinks further to that side, and an arm may drop ready for a glove down. A rider losing balance puts an arm down by instinct. In a tucked corner, above all on grippy wheels, the glove may touch the road without a slide, ready to slide or as an extra point of balance. In a glove down it is the hand inside the turn.
 
+**Arms against the wind.** Fast riders keep their arms in, more so when low: wind drag is weighed against balance. In a heelside glove down the back arm is a rudder, held close for the wind, and further out gives more control at more effort. In a grab the free arm balances like a tightrope walker's pole and the torso counters the grab. The same goes for stand-up slides.
+
+**Heels.** As a heelside gets lower, the back heel touches the board. In a straight tuck and on toeside it stays up.
+
+**Strength.** The rider throws their weight and twists only as hard and as fast as a person can. Strength is a slider, and the middle is the value George approved.
+
 **Stance.** The player picks it, goofy is the default, and controls and body handle both, riding switch too.
 
-**Pushing.** The kick follows the swipe: short and quick is weak, long and deliberate is strong, and the hardest one follows through with the leg held out behind.
+**Pushing.** The foot on the side of the swipe pushes, so mongo works too. A short swipe is weak and a long one strong. A big push draws the leg out behind like a warrior three, held only briefly. The arms swing against the pushing leg, and George asked that the skater work that out by themself. **(us)** It is now worked out from how the legs turn the body, not scripted.
 
 ## 4. Sliding
 
@@ -80,52 +98,62 @@ The knees are the suspension.
 - **(G)** At speed, traction breaks more easily, less kick out is needed, the sliding board resists less and is easy to over-rotate. Inputs need to be smaller and finer.
 - **(G)** The rider anticipates the wheels letting go and kicks the board out, more or less sharply with how fast the pose is changing. The kick is shown by feet, knees and hips. It adds no spin of its own.
 
+### Trucks, squatting and turning
+
+**(G)**
+
+- Tight and loose trucks change how the rider balances in a turn. Tight ones slide a little more easily, as in life, but turn just as quickly. Good riders squat on loose boards and still hold tight angles.
+- The thumb leans the rider's weight and the bushings decide how far that tilts the deck. George, on the test page: "Feels more lifelike." Keep this feel when tuning.
+- Any height between standing and a tuck can be held in a lean, and moving up and down should not steer more than the rider meant.
+- A slow turn is no tighter than the board can make it. Slower still, the rider lifts the nose and pivots on the back wheels.
+- Rebound is separate from bushing hardness, and high rebound makes slides harder to hold.
+
 ### The road
 
-**(G)** A banked corner grips more, and a slide there drops the rider toward the apex. An off-camber corner lets go sooner. Exception, agreed: hit the bank fast enough and the rider still drifts outward at first. All of this comes from the road's shape and gravity, not a rule per corner.
+**(G)** A banked corner grips more, and a slide there drops the rider toward the apex. An off-camber corner lets go sooner. Exception, agreed: hit the bank fast enough and the rider still drifts outward at first. All of this comes from the road's shape and gravity, not a rule per corner. The slide physics reads the road's sideways slope (built, not judged by George).
 
 ## 5. Controls
 
-**(G)** One thumb first, on a phone. It should be like handling a physical weight, with enough finesse to choose between gripping a corner and sliding round it. George likes most of today's scheme, so body and physics work goes underneath it.
+**(G)** One thumb first, on a phone. It should be like handling a physical weight, with enough finesse to choose between gripping a corner and sliding round it.
 
-- The thumb's height is the body's height, and means the same rolling and sliding: forward is low, back is tall.
-- The range from standing to squatting is where riders live, so it gets plenty of thumb travel.
+- The thumb's height is the body's height, and means the same rolling and sliding: forward is low, back is tall. The range from standing to squatting is where riders live, so it gets plenty of thumb travel.
 - The white line is the visible top of the area. Its height, and how far the area may move to meet the thumb, are settings. Later, boards differ in height.
-- Keeping the thumb held out holds a check. A check must not turn into a 180 by itself, and bringing it home, a 180 and a 360 must be easy to tell apart and all possible. A 180 takes a deliberate extra movement.
+- **Spins are one gesture**, approved: swipe to a side, curve round like a U and lift for a 180. Draw the full circle for a 360. Stop before it closes and stay for a 270 check, held until the lift. A swipe and a plain lift is not a spin, and a stroke out and down never spins. Do not loosen or tighten this without a new word from George.
+- A held swipe is a check, and a check never turns into a 180 by itself.
+- **Slide grabs:** while one thumb holds the slide, a second finger is the hand on the board. The grabs sit on one cross that never moves: still is melon, up nose, down tail, left Indy, right stalefish. Their names stay quiet.
 - Most flips take an upward swipe, so the player pops and controls how hard.
 - Steering, standing up from a crouch and tucking must not set off a trick by accident.
+- Examples of a move loop until the player moves on, with the thumb motion drawn over them. A taught trick has a Reset, a thumb hint and the player's own swipes to compare.
 
-**(us, on the test page)** For the 180: lift the thumb while still out to the side, flick as you lift for a 360, touch again to catch. The earlier U-shaped stroke is kept as a choice. George has not settled which.
+## 6. Parked, later and not built
 
-## 6. Not built yet
+**Falls from slides: parked (G).** Falls from the force on the body, form and energy were built in four versions on a branch (draft PR 243) and never reached beta. George: "neat but doesn't add much to gameplay. Let's park it for now." Do not bring it up again unless George does. If it comes back, the direction agreed so far is:
 
-All **(G)** as wishes, none of them promised for a date.
+- Causes are too little energy, bad form that grips the wheels, the force on the body, lost balance and feet sliding off. Never thumb speed.
+- There is a warning first: a wobble the rider can recover from by sinking down, perhaps with a gut reaction to a sudden loss of grip. Better riders recover sooner and save more.
+- No limp ragdoll. The body keeps trying to save itself and may run it out.
 
-- **Falls.** No limp ragdoll taking over. The body keeps trying to save itself all the way through, and may run it out, once walking is on the same rules. How confidence and skill affect this is open.
-- **Tricks.** Manuals, tic-tacs (swinging the board side to side with the nose up to gain speed) and more, on a foundation that can carry them.
-- **Styles.** Named riding styles. A first one taken from video was set aside on 2026-12-25, to come back to.
-- **Speed wobble and water hazards** as game features. No wobble while the body is being tuned.
-- **Gear.** Wheels and the height of the control area as properties of what you ride.
+The new skater on beta still falls from bad landings, walls, cars and being far off balance **(us)**.
 
-**(us)** Before tricks, the physics will likely need the board as its own body that can pitch on an axle, a force from each foot, and feet that can leave the board. Boards as gear would turn real parts into a few feel numbers, not a simulation of every part.
+**Later (G)**, none promised for a date: tic-tacs (swinging the board side to side with the nose up to gain speed), speed wobble, water hazards, named riding styles (a first one taken from video was set aside). Air grabs were dropped in favour of slide grabs. Buggy ollies and flips are acceptable for now: carving and slides are the bulk of the game.
+
+**(us)** Manuals have no thumb gesture yet. Before more tricks, the physics will likely need the board as its own body that can pitch on an axle, a force from each foot, and feet that can leave the board.
 
 ## 7. Where it stands
 
 | | What it has |
 |---|---|
-| Live for everyone | The drift-style slides in `sim/rider.js` and the first set of key poses in `render/rig.js` |
-| Beta | The same physics, with more key frames and the lean into turns (`morePoses`) |
-| Test page only | Sliding wheels (`spikes/active_rider/slide.js`), a body posed by rules with no key poses (`pose.js`), looking ahead into a slide (`ahead.js`), thumb trials, a test bed, the touchier-at-speed switch (off unless asked for) |
+| Live for everyone | The first skater: drift-style slides in `sim/rider.js` and key poses in `render/rig.js` |
+| Beta ([its own address](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/)) | The new skater, replacing the first one completely: sliding wheels, a body posed by rules, pushing, spins, slide grabs, trucks and strength. Online play is off with them |
+| Test pages | Where a change is tried and refined first, including a structured test bed and a small track with banked, flat and off-camber corners |
 
-**(G)** Animation work stays on beta until it is ready, and the new slides are tuned on the test page until they feel right before beta changes.
+**(G)** The new skater is a full replacement: no effort goes into running old and new together. Animation work stays on beta until it is ready, then one release to everyone, only on George's yes. Agreed still to come before that: online play and two sticks with the new skater, and running smoothly on George's phone.
 
-The test page is changing quickly. Its own [notes](https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/claude/project-thread-s8irr0/spikes/active_rider/README.md) say what it does now.
-
-**Rules the code keeps to (us).** A ride replays exactly from its inputs. So anything that changes the ride (grip, weight on the wheels, balance if it ever causes falls) belongs in the fixed-step physics, and drawing only reads from it. New slide physics would break replays of saved rides unless the old model is kept, and online play must switch both ends together.
+**Rules the code keeps to (us).** A ride replays exactly from its inputs. So anything that changes the ride (grip, weight on the trucks, balance that causes falls) belongs in the fixed-step physics, and drawing only reads from it. A change to the physics must not silently break saved rides and clips, and online play must switch both ends together.
 
 ## 8. How to judge a change
 
-- **(G)** George rides it on his phone. No script replaces that.
+- **(G)** George tries it on a playground or test page and refines it until both agree it is good. Then it is cleaned up, reviewed once and put on beta. He rides it on his phone, and no script replaces that.
 - **(G)** Keep free skate, and add a structured test bed: several tries at a set slide, rating how well it was done, how real the skater moved and how real the board slid, with measurements from the thumb, so results can be reproduced.
 - **(G)** Keep a note for each category, but a problem seen in one may need its fix in another, or in several.
 - **(us)** Look along the whole chain (thumb, how the game read it, body, weight, slide) before choosing a fix, and replay every kept attempt after it.
@@ -133,10 +161,9 @@ The test page is changing quickly. Its own [notes](https://github.com/George-The
 
 ## 9. Open questions
 
-- Does the body posed by rules replace the key poses in the game, and when? The direction points that way, and nothing has been decided.
-- Which controls for 180 and 360 (section 5)?
+- Waiting for George's verdict: slide grabs, the pivot, the push's arms, walking and running, trick practice and the skater page. See [DESIGN.md](DESIGN.md) section 9.
+- Should strength also make the rider push harder and jump higher?
 - How much should the game help a player who sets up badly, short of doing it for them?
-- How do confidence and skill change when a rider falls?
 
 ## 10. Changing this document
 

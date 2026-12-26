@@ -153,7 +153,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 
 ### The new skater (beta)
 
-**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is the document in PR 193.
+**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is [SKATING.md](SKATING.md).
 
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
@@ -172,7 +172,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
-**Agreed next (G), in this order:** falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
+**Agreed next (G):** online and two sticks, then one release to everyone, only on George's yes. Falls from slides were tried and parked by George (SKATING.md section 6).
 
 ### Speed
 
