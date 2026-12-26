@@ -17,9 +17,8 @@ const round = (turn, ticks, { v = 26, hold = 0 } = {}) => ({ v, ticks, strokes: 
 export const RIDES = {
   // lean out and hold: a check, down to a stop
   check: { v: 26, ticks: 210, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1.1, 0.7], [205, 1.1, 0.7])] },
-  // one gesture for every spin: a quick swipe and round like a U is a 180, on round a full circle a 360, and three quarters of one, held there, a 270. Lifting the thumb out at the side is a 180 as well
+  // one gesture for every spin: a quick swipe and round like a U is a 180, on round a full circle a 360, and three quarters of one, held there, a 270.
   hook: round(120, 170), three: round(390, 200, { v: 28 }), part: round(265, 240, { v: 28, hold: 1500 }),
-  letgo: { v: 26, ticks: 170, strokes: [touch([12, 0, 0], [28, 0, 0.7], [40, 0, 0.7], [48, 1, 0.7], [98, 1, 0.7])] },
   corner: { v: 29, ticks: 230, slick: 0.4, strokes: [touch([12, 0, 0], [28, 0, 0.5], [40, 0, 0.5], [47, 0.85, 0.5], [92, 0.85, 0.5], [102, 0.2, 0.5], [138, 0.82, 0.5], [212, 0.82, 0.5], [226, 0, 0.5])] },
   // leaning all the while, up and down through every height; and the tightest circle the trucks allow, slowly
   heights: { v: 17, ticks: 330, strokes: [touch([12, 0, 0], [40, 0.6, 0], [60, 0.6, -0.9], [180, 0.6, 0.95], [200, 0.6, 0.95], [320, 0.6, -0.9])] },
@@ -27,8 +26,8 @@ export const RIDES = {
   heel: { ...slow, strokes: [stood(1)] }, toe: { ...slow, strokes: [stood(-1)] },
   // leaning on a carve until the wheels let go by themselves: he sees it coming, gets low and kicks the board out. Then a quick swipe, and a quicker kick
   kick: { ...slow, v: 28, ticks: 260, strokes: [touch([15, 0, 0], [25, 0, 0], [65, 1, 0], [95, 1, 0], [113, 0, 0], [165, 0, 0], [171, 1.05, 0], [215, 1.05, 0], [229, 0, 0], [240, 0, 0])] },
-  // a long toeside, then the thumb lifts: nothing catches the turn, the shoulders go round with the board
-  long: { ...slow, strokes: [touch([6, 0, 0], [22, 0, 0.92], [44, 0, 0.92], [51, -0.95, 0.8], [62, -1.1, -0.35], [128, -1.1, -0.35])] },
+  // a long toeside, then the second half of a U: nothing catches the turn, the shoulders go round with the board
+  long: { ...slow, strokes: [touch([6, 0, 0], [22, 0, 0.92], [44, 0, 0.92], [51, -0.95, 0.8], [62, -1.1, -0.35], [120, -1.1, -0.35], [130, -1.1, 0.55])] },
   // a full tuck, straight and then leaned into a turn each way
   tuck: { ...slow, v: 34, ticks: 270, strokes: [touch([18, 0, 0], [55, 0, 1], [90, 0, 1], [115, 0.52, 1], [165, 0.52, 1], [200, -0.52, 1], [262, -0.52, 1])] },
   // three turns with the height going its own way. Nothing between the ends is a stance of its own
@@ -50,7 +49,6 @@ const heldHow = (way, move) => [[at(6), 'Thumb forward, so he is low'], [560, 'R
 export const HOW = {
   check: [[at(12), 'Thumb forward a little'], [at(40), `Quick swipe ${RIGHT}`], [at(50), 'Stay out there until he has slowed down']],
   hook: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Curve round, like drawing a U, and lift: he goes round']],
-  letgo: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side, and stay'], [at(94), 'Lift your thumb while it is out there: he goes round']],
   three: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Round like a U, and keep going: a full circle is a 360']],
   part: [[at(12), 'Thumb forward'], [at(32), 'Quick swipe to a side'], [at(38), 'Round like a U and on, but stop before the circle closes'], [at(75), 'Stay there: he holds a check at 270'], [at(158), 'Lift to let it go']],
   corner: [[at(12), 'Thumb forward a little'], [at(40), 'Quick swipe to a side'], [at(92), 'Ease in until the wheels grip'], [at(110), 'Lean out again, slowly: a carve']],
@@ -58,7 +56,7 @@ export const HOW = {
   tight: [[at(12), 'Roll slowly, thumb all the way to a side and hold']],
   heel: stoodHow(RIGHT), toe: stoodHow(LEFT),
   kick: [[at(15), 'Lean out slowly and keep leaning until the wheels let go'], [at(95), 'Come back to the middle'], [at(160), 'Now a quick swipe: a quicker kick']],
-  long: [[at(6), 'Thumb forward, low'], [at(44), `Quick swipe ${LEFT}, coming back as you go`], [at(120), 'Lift your thumb: his shoulders go round with the board']],
+  long: [[at(6), 'Thumb forward, low'], [at(44), `Quick swipe ${LEFT}, coming back as you go`], [at(118), 'Quickly forward again and lift: his shoulders go round with the board']],
   tuck: [[at(18), 'Thumb all the way up to the line'], [at(90), 'Stay up there and lean to a side'], [at(165), 'And over to the other side']],
   flow: [[at(4), 'Thumb up to the line'], [at(36), 'Lean out while you are up there'], [at(70), 'Come back as you lean over to the other side: he rises'], [at(160), 'And forward again: he sinks']],
   puck: [[at(13), 'Thumb all the way up to the line'], [at(60), 'Lean far out, slowly: the glove goes down'], [at(150), 'Over to the other side']],

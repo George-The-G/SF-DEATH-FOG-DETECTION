@@ -29,7 +29,7 @@ const round = (turn, stay = 0) => () => {
 const share = (f, want) => { let n = 0; for (let i = 0; i < N; i++) if (f() === want) n++; return n / N; };
 
 test('a U and a lift is a 180, a full circle a 360, lifted or not, and three quarters of one held there a 270', () => {
-  const q = { U: share(round([80, 150]), '180'), circle: share(round([300, 400]), '360'), 'circle, stay': share(round([340, 400], 900), '360'), 'three quarters, stay': share(round([235, 290], 900), '270') };
+  const q = { U: share(round([120, 170]), '180'), circle: share(round([300, 400]), '360'), 'circle, stay': share(round([340, 400], 900), '360'), 'three quarters, stay': share(round([235, 290], 900), '270') };
   for (const k in q) assert.ok(q[k] > (k === 'three quarters, stay' ? 0.85 : 0.92), `${k}: ${JSON.stringify(q)}`);
 });
 test('standing up in a slide, coming home and throwing it to the other side never spin him', () => {

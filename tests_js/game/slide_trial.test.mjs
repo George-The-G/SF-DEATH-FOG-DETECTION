@@ -67,10 +67,10 @@ const letGoRide = (path, { v = 12, board = null } = {}) => { // path: [ms, x, y]
   }
   return half;
 };
-test('letting go: out to the side is a 180, flicked or not, back home or in a plain carve nothing', () => {
+test('lifting the thumb: only the second half of a U sends him round. Out at the side, still or flicked further, back home or in a plain carve it just ends the slide', () => {
   for (const d of [1, -1]) {
     const x = 195 + 85 * d, out = [[0, 195, 690], [200, 195, 690], [320, x, 690], [900, x, 690]];
-    assert.equal(letGoRide(out), 1); assert.equal(letGoRide([...out, [955, x + 55 * d, 690]]), 1); assert.equal(letGoRide([...out, [1200, 200, 690]]), 0);
+    assert.equal(letGoRide(out), 0); assert.equal(letGoRide(out.slice(0, 3)), 0); assert.equal(letGoRide([...out, [955, x + 55 * d, 690]]), 0); for (const up of [-1, 1]) assert.equal(letGoRide([...out, [1050, x, 690 + 85 * up]]), 1); assert.equal(letGoRide([...out, [1200, 200, 690]]), 0);
     assert.equal(letGoRide([[0, 195, 690], [200, 195, 690], [600, 195 + 50 * d, 690], [1400, 195 + 50 * d, 690]]), 0);
   }
 });
@@ -98,7 +98,7 @@ test('with travel, slow is fine and quick is the same swipe as before; a crouch 
   const run = (path, travel, up = 0) => { const th = createThumb({ rise: true }), b = createSlider(createCourse({ bumps: [], halfW: 400, grade: 0.08 })), o = { half: 0, slid: 0, steer: 0 }; th.letGo = true; th.travel = travel; th.size(390, 844, 591, 1); b.place(0, 0, 0, 12); let k = 0, done = false; th.down(1, path[0][1], path[0][2], 0);
     for (let t = 8; t < 4200; t += 8) { while (k < path.length - 2 && t > path[k + 1][0]) k++; const [t0, x0, y0] = path[k], [t1, x1, y1] = path[k + 1], u = Math.min(1, (t - t0) / (t1 - t0)); if (!done && up && t > up) { th.up(1, t); done = true; } if (!done && (u < 1)) th.move(1, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, t); if (Math.floor(t / 16.667) === Math.floor((t - 8) / 16.667)) continue; const i = th.read(t); b.step(i); o.steer = Math.max(o.steer, Math.abs(i.steer)); if (b.s.on) { o.slid++; o.half = Math.max(o.half, Math.abs(b.s.turned)); } } return o; };
   const lean = [[0, 195, 690], [200, 195, 690], [900, 255, 690], [3000, 255, 690]]; assert.ok(run(lean, 1).steer < run(lean, 0).steer - 12, 'a slow lean is not finer');
-  for (const d of [1, -1]) { const swipe = [[0, 195, 690], [200, 195, 690], [330, 195 + d * 95, 690], [900, 195 + d * 95, 690]]; assert.equal(run(swipe, 1, 900).half, 1); assert.equal(run([...swipe.slice(0, 3), [3000, 195 + d * 95, 690]], 1).half, 0);
+  for (const d of [1, -1]) { const swipe = [[0, 195, 690], [200, 195, 690], [330, 195 + d * 95, 690], [900, 195 + d * 95, 690]]; assert.equal(run(swipe, 1, 900).half, 0); assert.equal(run([...swipe, [1050, 195 + d * 95, 780], [1100, 195 + d * 95, 780]], 1, 1060).half, 1); assert.equal(run([...swipe.slice(0, 3), [3000, 195 + d * 95, 690]], 1).half, 0);
     for (const ms of [120, 250, 500]) { const r = run([[0, 195, 710], [300, 195, 620], [800, 195, 620], [800 + ms, 195 + d * 100, 700], [4000, 195 + d * 100, 705]], 1); assert.equal(r.half, 0, `${d} ${ms}`); assert.ok(r.slid > 20); } }
 });
 

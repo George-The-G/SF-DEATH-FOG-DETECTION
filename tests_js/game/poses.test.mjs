@@ -15,7 +15,7 @@ function watch(k, [W, H]) {
   }
   o.first = h.end; return o;
 }
-const SPIN = { hook: /180/, letgo: /180/, long: /180/, three: /360/, part: /270/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, stale: 1, nose: -1 }, MID = { squat: 1, melon: 1, indy: -1, tail: 1 };
+const SPIN = { hook: /180/, long: /180/, three: /360/, part: /270/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, stale: 1, nose: -1 }, MID = { squat: 1, melon: 1, indy: -1, tail: 1 };
 test('every ride to watch comes out of the thumb shown, on every screen', () => {
   for (const k in RIDES) for (const S of SCREENS) {
     const o = watch(k, S), say = `${k} on ${S}: ${JSON.stringify(o)}`; assert.ok(o.first < (RIDES[k].ticks * 1000) / 60 && o.lifts === 1, say);
