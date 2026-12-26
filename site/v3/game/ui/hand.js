@@ -17,7 +17,7 @@ export function createStrokes(strokes, { W, H, top, tall = 1, stance = 1, thumb 
   const hand = { x: 0, y: 0, down: false, n: 0, other: null }, hands = [hand]; // n: how many times it has touched. other: the same for a second finger, strokes at 'other'
   if (strokes.some((q) => q.at === 'other')) hands.push(hand.other = { x: 0, y: 0, down: false, n: 0 });
   return {
-    hand, end: Math.max(0, ...list.map((q) => q.up)), thumb,
+    hand, end: Math.max(0, ...list.map((q) => q.up)), thumb, want: list.map(({ from, up, pts, id }) => ({ from, up, pts, id })), // want: for coach.js
     /** What the reader sends at ms from the start; ask once a tick, in order. */
     read(ms, flying = false) {
       const t = T0 + ms; thumb.feel(flying);
