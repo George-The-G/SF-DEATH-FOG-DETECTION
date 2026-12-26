@@ -24,7 +24,7 @@ const OUT = CORNER.straight + CORNER.turn * CORNER.r + CORNER.ease + 12; // m al
 export const LONGEST = 60 * 12; // ticks
 
 /** A slider set up as an attempt's settings say. */
-export function rider(set) { const course = !set.road || set.road === 'straight' ? createCourse({ bumps: [], halfW: 24, grade: set.grade }) : createTrack({ grade: set.grade, only: set.road }), s = createSlider(course, { slick: set.slick }); s.course = course; Object.assign(s.opt, { board: SETUPS[set.board] || null, trucks: set.tight, rebound: set.lively, touchy: set.touchy ? 1 : 0, weigh: set.weigh ? 1 : 0, body: set.force ? 1 : 0 }); return s; }
+export function rider(set) { const course = !set.road || set.road === 'straight' ? createCourse({ bumps: [], halfW: 24, grade: set.grade }) : createTrack({ grade: set.grade, only: set.road }), s = createSlider(course, { slick: set.slick }); s.course = course; Object.assign(s.opt, { board: SETUPS[set.board] || null, trucks: set.tight, rebound: set.lively, touchy: set.touchy ? 1 : 0, weigh: set.weigh ? 1 : 0, body: set.force ? 1 : 0, press: set.press ? 1 : 0 }); return s; }
 
 /** One line of an attempt, after a tick: what the ride was doing. */
 export const seen = (s, course = null) => { const p = course?.spot ? course.find(s.x, s.z) : null, r = [Math.abs(s.slide) * 57.3, s.speed, s.low, s.load, s.risk, s.h, s.turned, s.on || Math.abs(s.slide) > 0.2 ? 1 : 0]; if (p) r.push(p.s, p.l, s.bears); return r; }; // and on a road with corners: how far along, how far to the right of the middle, how hard the wheels are pressed to it
