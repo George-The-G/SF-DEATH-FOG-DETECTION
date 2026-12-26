@@ -172,7 +172,9 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
-**Agreed next (G):** online and two sticks, then one release to everyone, only on George's yes. Falls from slides were tried and parked by George (SKATING.md section 6).
+**Controls (G).** One thumb only. Two sticks are parked for the new skater.
+
+**Agreed next (G):** online, then one release to everyone, only on George's yes. Falls from slides were tried and parked by George (SKATING.md section 6).
 
 ### Speed
 

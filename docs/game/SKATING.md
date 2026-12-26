@@ -114,7 +114,7 @@ The knees are the suspension.
 
 ## 5. Controls
 
-**(G)** One thumb first, on a phone. It should be like handling a physical weight, with enough finesse to choose between gripping a corner and sliding round it.
+**(G)** One thumb, on a phone: the single swipe scheme is the control scheme for the new skater. Two sticks are parked (2026-12-26); don't bring them up unless George does. The thumb should be like handling a physical weight, with enough finesse to choose between gripping a corner and sliding round it.
 
 - The thumb's height is the body's height, and means the same rolling and sliding: forward is low, back is tall. The range from standing to squatting is where riders live, so it gets plenty of thumb travel.
 - The white line is the visible top of the area. Its height, and how far the area may move to meet the thumb, are settings. Later, boards differ in height.
@@ -147,7 +147,7 @@ The new skater on beta still falls from bad landings, walls, cars and being far 
 | Beta ([its own address](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/)) | The new skater, replacing the first one completely: sliding wheels, a body posed by rules, pushing, spins, slide grabs, trucks and strength. Online play is off with them |
 | Test pages | Where a change is tried and refined first, including a structured test bed and a small track with banked, flat and off-camber corners |
 
-**(G)** The new skater is a full replacement: no effort goes into running old and new together. Animation work stays on beta until it is ready, then one release to everyone, only on George's yes. Agreed still to come before that: online play and two sticks with the new skater, and running smoothly on George's phone.
+**(G)** The new skater is a full replacement: no effort goes into running old and new together. Animation work stays on beta until it is ready, then one release to everyone, only on George's yes. Agreed still to come before that: online play with the new skater, and running smoothly on George's phone.
 
 **Rules the code keeps to (us).** A ride replays exactly from its inputs. So anything that changes the ride (grip, weight on the trucks, balance that causes falls) belongs in the fixed-step physics, and drawing only reads from it. A change to the physics must not silently break saved rides and clips, and online play must switch both ends together.
 

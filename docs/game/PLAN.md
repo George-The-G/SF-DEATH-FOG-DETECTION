@@ -96,7 +96,7 @@ George rides beta and the test pages, and what he says drives this list. He agre
 
 ## 3. Next, in order
 
-1. **Ready for everyone:** online play and two sticks with the new skater, smooth on George's phone.
+1. **Ready for everyone:** online play with the new skater (two sticks parked by George), smooth on George's phone.
 2. **One release to the normal page,** with patch notes, only on George's yes.
 
 After that: online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting, and room for more than 20 online.
