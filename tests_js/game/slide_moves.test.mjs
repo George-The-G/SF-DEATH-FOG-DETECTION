@@ -101,3 +101,12 @@ test('nobody tells the arms when to swing: they answer the turning of the leg, s
       if (was && r.m.foot === FOOT.BEHIND) against += round(J.ANKN) * round(J.HANDN) < 0 ? 1 : 0; was = [...m.j]; } }); return { wide, last, held, against }; };
   const small = go(25), big = go(79), said = JSON.stringify([small, big]); assert.ok(big.wide > small.wide + 0.1 && big.wide > 0.6 && Math.abs(big.last) < 0.02, said); assert.ok(big.against > big.held * 0.6, said); assert.ok(big.held < 32, said);
 });
+
+test('the knee of the leg behind him points at the road, never out to the side, the leg is long in a big push, and it comes home without a jerk', () => {
+  for (const stance of [1, -1]) for (const mongo of [0, 1]) for (const thr of [50, 79]) {
+    let side = 0, bent = 0, jerk = 0, was = null; ride({ v: 3, ticks: 110, stance, draw: true, f: (t) => { const i = { ...kick(thr, 5, 30)(t) }; if (i.btn && mongo) i.btn |= stance > 0 ? RIGHT : LEFT; return i; }, each: (t, r, m) => {
+      if (r.m.foot !== FOOT.BEHIND && r.m.foot !== FOOT.BACK) { was = null; return; } const g = r.m.mongo ? 0 : 1, at = (i) => [0, 1, 2].map((n) => m.j[(i + g) * 3 + n]), h = at(J.HIPN), k = at(J.KNEEN), a = at(J.ANKN), leg = a.map((x, n) => x - h[n]), l2 = leg.reduce((s, x) => s + x * x, 0), on = leg.reduce((s, x, n) => s + x * (k[n] - h[n]), 0) / l2, bend = 2 * Math.acos(Math.min(1, Math.sqrt(l2) / 0.88)) * 180 / Math.PI;
+      if (r.m.foot === FOOT.BEHIND && r.m.ft > 0.12) { side = Math.max(side, Math.abs(k[2] - h[2] - leg[2] * on)); bent = Math.max(bent, r.m.ft > 0.2 ? bend : 0); } if (was != null && !mongo) jerk = Math.max(jerk, Math.abs(bend - was)); was = bend; } });
+    const said = `stance ${stance} mongo ${mongo} thr ${thr}: side ${side} bent ${bent} jerk ${jerk}`; assert.ok(side < 0.06 && jerk < 9, said); if (thr === 79) assert.ok(bent < 45, said);
+  }
+});
