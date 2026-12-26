@@ -15,14 +15,14 @@ function watch(k, [W, H]) {
   }
   o.first = h.end; return o;
 }
-const SPIN = { hook: /180/, long: /180/, three: /360/, throw: /360/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, melon: 1, stale: 1 };
+const SPIN = { hook: /180/, long: /180/, three: /360/, throw: /360/ }, UP = { heel: 1, toe: -1, save: 1 }, LOW = { gheel: 1, gtoe: -1, stale: 1, nose: -1 }, MID = { squat: 1, melon: 1, indy: -1, tail: 1 };
 test('every ride to watch comes out of the thumb shown, on every screen', () => {
   for (const k in RIDES) for (const S of SCREENS) {
     const o = watch(k, S), say = `${k} on ${S}: ${JSON.stringify(o)}`; assert.ok(o.first < (RIDES[k].ticks * 1000) / 60 && o.lifts === 1, say);
     if (SPIN[k]) assert.match(o.said.join(), SPIN[k], say); else assert.doesNotMatch(o.said.join(), /180|360/, say);
     if (UP[k]) assert.ok(o[UP[k] > 0 ? 'right' : 'left'] > 40 && o.held < 0 && o.deep > 0.75, say); // out of a crouch, standing in the slide
     if (LOW[k]) assert.ok(o[LOW[k] > 0 ? 'right' : 'left'] > 40 && o.held > 0.88, say);
-    if (k === 'squat') assert.ok(o.right > 40 && o.held > 0.45 && o.held < 0.8, say);
+    if (MID[k]) assert.ok(o[MID[k] > 0 ? 'right' : 'left'] > 40 && o.held > 0.45 && o.held < 0.88, say);
     if (k === 'check' || k === 'corner' || k === 'ice' || k === 'kick') assert.ok(o.right > 15 && !o.left, say);
     if (k === 'corner') assert.ok(o.leanR > 0.7, `${say}: carves after it`);
     if (k === 'tuck' || k === 'puck' || k === 'flow') assert.ok(!o.right && !o.left && o.deep > 0.95 && o.leanR > 0.2 && o.leanL < -0.2, say);

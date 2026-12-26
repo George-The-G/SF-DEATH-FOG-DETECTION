@@ -5,7 +5,7 @@ import { createThumbUi } from './thumb_ui.js';
 import { createFlickUi } from './flick_ui.js';
 import { createDriveUi } from './drive_ui.js';
 
-export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64 };
+export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 };
 export const MAX = 127;
 /** Digital steering moves this far per tick toward full lock, so a key tap is a small correction. */
 export const KEY_STEER_STEP = 16;
