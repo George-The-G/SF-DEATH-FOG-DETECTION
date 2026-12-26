@@ -44,7 +44,7 @@ export const RIDES = {
    feet: leaning to his toes he jerks the board to the other side, more than his shoes can hold. spent: one 360 after another, until he has not enough left to finish one */
 const thrown = (then) => [touch([10, 0, 0], [20, 0, -0.6], [34, 0, -0.6], [40, 1.1, then < 0 ? then : 0], [50, 1.1, then], [130, 1.1, then], [148, 0, Math.min(0, then)])];
 RIDES.high = { v: 26, ticks: 300, slick: 0.4, fall: 'High side', strokes: thrown(-0.6) }; RIDES.sink = { v: 26, ticks: 210, slick: 0.4, save: true, strokes: [touch([10, 0, 0], [20, 0, -0.6], [34, 0, -0.6], [40, 1.1, -0.6], [100, 1.1, -0.6], [108, 1.1, 0.7], [146, 1.1, 0.7], [164, 0, 0.7])] };
-RIDES.low = { v: 34, ticks: 340, slick: 0.4, fall: 'Low side', strokes: [touch([10, 0, 0], [28, 0, 1], [44, 0, 1], [50, 1.1, 1], [60, 1.1, 1], [66, 1.1, -0.8], [150, 1.1, -0.8])] };
+RIDES.reflex = { ...RIDES.high, ticks: 210, skill: 1, fall: undefined }; /* and once more, an expert: he feels his feet go and drops by himself */ RIDES.low = { v: 34, ticks: 340, slick: 0.4, fall: 'Low side', strokes: [touch([10, 0, 0], [28, 0, 1], [44, 0, 1], [50, 1.1, 1], [60, 1.1, 1], [66, 1.1, -0.8], [150, 1.1, -0.8])] };
 RIDES.feet = { v: 26, ticks: 300, slick: 0.4, fall: 'Feet slid off', strokes: [touch([10, 0, 0], [24, 0, 0], [42, -0.8, -0.2], [50, -0.8, -0.2], [58, 1.1, -0.2], [140, 1.1, -0.2])] };
 RIDES.spent = { v: 38, ticks: 500, slick: 0.4, fall: 'Out of energy', strokes: [200, 1600, 3000].map((from) => ({ from, at: 'deck', path: swirl(390), hold: 0 })) };
 RIDES.ice = { ...RIDES.corner, slick: 1, ticks: 260 };
@@ -73,6 +73,7 @@ export const HOW = {
 };
 HOW.high = [[at(10), 'Thumb back a little: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, still standing tall`], [at(55), 'The wheels grip and push harder than he can hold: he wobbles'], [at(100), 'Nobody sinks down, so over the board he goes']];
 HOW.sink = [[at(10), 'The same: he stands up tall'], [at(34), `Quick swipe ${RIGHT}, still standing tall`], [at(80), 'He wobbles'], [at(100), 'Thumb forward: he sinks down and has saved it'], [at(146), 'Ease back to the middle']];
+HOW.reflex = [[at(10), 'The same slide, thumb back all the way through'], [at(34), `Quick swipe ${RIGHT}`], [at(47), 'His feet start to go: he feels it, drops and gets his hands out by himself'], [at(80), 'An expert is quick enough, so there is no wobble at all']];
 HOW.low = [[at(10), 'Thumb all the way up to the line'], [at(44), `Quick swipe ${RIGHT}, and stay low`], [at(60), 'Now all the way back at once'], [at(75), 'He shoots up, leaning on a push that is gone: a wobble, and down he goes']];
 HOW.feet = [[at(24), 'Lean to the left'], [at(50), 'Jerk it all the way to the right at once'], [at(60), 'The board goes, and his shoes cannot hold on: watch them slide to the edge and off']];
 HOW.spent = [[200, 'A 360: swipe and draw a full circle'], [1600, 'Another at once: it takes most of what he has left'], [3000, 'And another: he cannot finish it, wobbles and falls']];

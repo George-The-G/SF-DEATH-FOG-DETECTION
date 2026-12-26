@@ -31,7 +31,7 @@ test('every ride to watch comes out of the thumb shown, on every screen', () => 
   }
 });
 test('the examples of falls are those falls, and no other example is one', () => {
-  for (const k in RIDES) for (const [W, H] of SCREENS) { const d = RIDES[k], r = createRider(createCourse({ bumps: [], halfW: 24, grade: 0.08 }), { slick: d.slick ?? 0.4 }), h = createStrokes(d.strokes, { W, H, top: H * 0.7 }); let most = 0, fell = ''; r.place(0, 0, 0, d.v / MPH);
+  for (const k in RIDES) for (const [W, H] of SCREENS) { const d = RIDES[k], r = createRider(createCourse({ bumps: [], halfW: 24, grade: 0.08 }), { slick: d.slick ?? 0.4 }), h = createStrokes(d.strokes, { W, H, top: H * 0.7 }); let most = 0, fell = ''; r.opt.skill = d.skill ?? 0.6; r.place(0, 0, 0, d.v / MPH);
     for (let t = 0; t < d.ticks; t++) { const i = alone(h.read((t * 1000) / 60, false, r.s.on)); r.step({ steer: i.steer, thr: i.thr, btn: i.btn & 14 }, (e) => { if (!e.name) fell = e.fell; }); most = Math.max(most, r.slider.spilt(), r.slider.skidded()); }
     if (d.save) assert.ok(!fell && r.s.saved === 1, `${k} ${W}: saved`); else if (d.fall) assert.equal(fell, d.fall, `${k} ${W}`); else assert.ok(!fell && most < 0.85, `${k} ${W}: ${fell} ${most}`); }
 });

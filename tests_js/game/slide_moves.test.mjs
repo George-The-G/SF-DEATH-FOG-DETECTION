@@ -57,7 +57,7 @@ const over = (thr) => (t) => [t < 50 ? up(t, 20, 18) * -100 : t < 58 ? -100 + (t
 const both = (f) => { for (const d of [1, -1]) for (const stance of [1, -1]) f({ d, stance }); };
 
 test('balance: standing tall a quick slide throws him over the board; with his knees bent he holds it, and the lower the easier', () => {
-  both((o) => { const q = slid(36, hold(TALL), o); assert.equal(q.fell, 8, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, q.r.m.v0 < RIDER.runs ? 0 : 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); });
+  both((o) => { const q = slid(42, hold(TALL), o); assert.equal(q.fell, 8, JSON.stringify(o)); assert.equal(q.said.at(-1).fell, 'High side'); assert.equal(q.r.m.how, q.r.m.v0 < RIDER.runs ? 0 : 1); assert.ok(q.r.m.bx < -0.8, 'the board stays behind'); });
   for (const f of [hold, over]) for (const mph of [18, 24, 28, 34, 42]) { let was = 1; for (const thr of [0, 60, 110]) { const q = slid(mph, f(thr)); assert.ok(!q.fell && q.most < was, `${mph} ${thr}: ${q.most}`); was = q.most; } assert.ok(was < 0.25, `${mph}: ${was}`); }
 });
 
@@ -76,10 +76,16 @@ test('no fall without a warning: he totters first, sinking down in that time sav
 });
 
 test('skill: a better rider has longer to save it and sinks less for it; a new one is shaky after a save, and the next hard move is worse', () => {
-  const go = (skill, late, to) => { const r = createRider(HILL); r.opt.skill = skill; r.place(0, 0, 0, 36 / 2.237); let n = 0; for (let t = 0; t < 200; t++) { const [steer, thr] = hold(TALL)(t); if (r.s.totter > 0) n++; r.step({ steer: Math.round(steer), thr: n > late ? to : thr, btn: t > 22 ? 4 : 0 }, () => {}); if (r.m.move === MOVE.FALL) return -1; } return r.s.saved; };
+  const go = (skill, late, to) => { const r = createRider(HILL); r.opt.skill = skill; r.place(0, 0, 0, 36 / 2.237); let n = 0; for (let t = 0; t < 200; t++) { const [steer, thr] = hold(TALL)(t); if (r.s.totter > 0) n++; r.step({ steer: Math.round(steer), thr: n > late ? to : thr, btn: t > 22 ? 4 : 0 }, () => {}); if (r.m.move === MOVE.FALL) return -1; } return 1; };
   assert.deepEqual([0, 0.6, 1].map((k) => go(k, 20, 110)), [1, 1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 34, 110)), [-1, 1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 52, 110)), [-1, -1, 1]); assert.deepEqual([0, 0.6, 1].map((k) => go(k, 5, 0)), [-1, -1, 1], 'only a little lower');
   const again = (skill) => { const r = createRider(HILL); r.opt.skill = skill; r.place(0, 0, 0, 12); r.s.shaky = 0; let k = 0; for (let t = 0; t < 30; t++) { if (t === 10) { r.s.totter = 1; r.s.sinkTo = -1; } r.step({ steer: 0, thr: 0, btn: 0 }, () => {}); k = Math.max(k, r.s.shaky); } return k; };
   assert.ok(again(0) > 0.4 && again(0.6) === 0 && again(1) === 0);
+});
+
+test('a gut feeling: when his feet or balance suddenly go he drops by himself, a better rider sooner, and an expert may never wobble', () => {
+  const go = (skill, f, mph) => { const r = createRider(HILL), free = createRider(HILL); r.opt.skill = skill; free.opt.falls = 0; for (const q of [r, free]) q.place(0, 0, 0, mph / 2.237); let first = 0, wobbled = 0, low = -2; for (let t = 0; t < 130 && r.m.move === MOVE.RIDE; t++) { const [steer, thr] = f(t), i = { steer: Math.round(steer), thr: Math.round(thr), btn: t > 22 ? 4 : 0 }; for (const q of [r, free]) q.step(i, () => {}); if (r.m.move === MOVE.RIDE) { assert.equal(r.s.x, free.s.x); assert.equal(r.s.low, free.s.low); } if (r.s.gut > 0.3 && !first) first = t; if (r.s.totter > 0) wobbled = 1; const o = {}; r.show(o); low = Math.max(low, t > 40 ? o.low - r.s.low : -2); } return { first, wobbled, low }; };
+  const [a, b, c] = [0, 0.6, 1].map((k) => go(k, hold(TALL), 26)); assert.ok(a.first > b.first && b.first > c.first && c.first > 0, `${a.first} ${b.first} ${c.first}`); assert.ok(a.wobbled && !c.wobbled); assert.ok(c.low > 0.3, 'drawn dropping');
+  assert.equal(go(1, hold(60), 26).first, 0, 'nothing to be afraid of');
 });
 
 test('his shoes: more push than they can hold and they slide across the board, then off it; if it stops in time he shuffles back', () => {

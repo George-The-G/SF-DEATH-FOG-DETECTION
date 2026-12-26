@@ -23,16 +23,16 @@ const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WAL
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
 
 // @sec: what the drawing needs beyond the game's own fields, as plain numbers, for clips
-const SOLO = ['bank', 'astray', 'deep', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26, TILT = BOARD_AT + 7, HELD = TILT + 1, SWAYS = HELD + 1; // clips are kept in the browser: whatever is new goes at the end, and one that lacks it reads as 0
-export const MORE = SWAYS + 1;
+const SOLO = ['bank', 'astray', 'deep', 'near', 'pop', 'push', 'risk', 'turn'], FREE = SOLO.length, BOARD_AT = FREE + 26, TILT = BOARD_AT + 7, HELD = TILT + 1, SWAYS = HELD + 1, GUT = SWAYS + 1; // clips are kept in the browser: whatever is new goes at the end, and one that lacks it reads as 0
+export const MORE = GUT + 1;
 function pack(p, o) {
   for (let i = 0; i < FREE; i++) o[i] = p[SOLO[i]] || 0; const f = p.free; let k = FREE; o[k++] = f.off; o[k++] = f.down; o[k++] = f.hold; o[k++] = f.at[0]; o[k++] = f.at[1]; o[k++] = f.trunk; o[k++] = f.hip === null ? 0 : 1; o[k++] = f.hip || 0;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0; o[HELD] = p.grab || 0; o[SWAYS] = p.totter || 0;
+  for (const q of f.feet) for (let i = 0; i < 6; i++) o[k++] = q[i]; for (const q of f.hands) for (let i = 0; i < 3; i++) o[k++] = q[i]; for (let i = 0; i < 7; i++) o[k++] = p.deckAt[i]; o[TILT] = p.tilt || 0; o[HELD] = p.grab || 0; o[SWAYS] = p.totter || 0; o[GUT] = p.gut || 0;
 }
 /** style: how this skater moves, see STYLE in render/pose.js; when it is another object he goes over to it from where he is. Gives a figure read from a clip (core/clip.js), or drawn between two ticks (app.js), its body back: p.figure to the fields pose.js and render/entities.js read. Never call it on body.s itself. */
 export function dress(p, style = null) {
   const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
-  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.totter = o[SWAYS] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
+  for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.totter = o[SWAYS] || 0; p.gut = o[GUT] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */
@@ -82,7 +82,7 @@ export function createBody(world, kind = 'skater') {
     const q = r.s, m = r.m, u = course.look(q.x, q.z, q.h), air = m.move === MOVE.AIR; r.show(s); // the drawing's fields first
     s.onRoad = !!u.onRoad; s.edge = u.edge; s.node = u.node; s.vAir = air ? m.vA : m.vy; s.gvy = m.gvy; s.air = air || m.move === MOVE.FALL ? Math.max(0, m.A) : 0;
     s.state = m.move === MOVE.FALL || m.move === MOVE.UP ? STATE.BAIL : air ? STATE.AIR : m.move === MOVE.MANUAL ? STATE.MANUAL : m.foot === FOOT.REST ? (d.gesture ? STATE.BLOCKING : STATE.STOPPED) : s.state === STATE.SLIDE ? STATE.SLIDE : STATE.RIDE; s.gesture = s.state === STATE.BLOCKING ? d.gesture : 0;
-    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); if (m.move !== MOVE.RIDE) s.totter = 0; s.wobble = s.totter ? 1 : m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = s.sh = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
+    s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = q.on && q.edge; s.load = 0.8 + 0.2 * (s.near || 0); if (m.move !== MOVE.RIDE) s.totter = s.gut = 0; s.wobble = s.totter ? 1 : m.move === MOVE.RIDE ? clamp((q.risk - 1) / (RIDER.lost - 1), 0, 1) : 0; s.carve = s.sh = q.hand; s.bal = m.move === MOVE.MANUAL ? clamp(m.bal, -1, 1) : 0; s.popped = air && m.popped; s.letGo = q.on && q.open > Math.abs(q.turned); s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
     s.peak = d.on ? d.peak : 0; d.vx = s.vx = q.vx; d.vz = s.vz = q.vz; pack(s, s.figure);
   }
 
