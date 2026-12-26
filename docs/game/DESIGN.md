@@ -158,6 +158,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
 - **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
 - **Spins in one gesture (G).** Swipe to a side, curve round like a U and lift: a 180. Draw the full circle: a 360. Stop before it closes and stay there: a 270 check, held until the thumb lifts.
+- **Weight on the trucks (G).** The thumb leans his weight, and the bushings decide how far that tilts the deck. Loose trucks answer a small lean, tight ones want more of him, and a squat steadies either. Stock trucks ride as before. George, on the test page: "Feels more lifelike."
 - **Strength (G).** He throws his weight and twists only as hard and fast as a person can. The skater page has a slider; the middle is what George tried and approved.
 - **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The names stay quiet: a faint ring before the slide, faint names in it, gone once a grab is held **(G asked, us how)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
 - **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
@@ -169,7 +170,7 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
-**Agreed next (G), in this order:** his weight pressing on the trucks, falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
+**Agreed next (G), in this order:** falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
 
 ### Speed
 

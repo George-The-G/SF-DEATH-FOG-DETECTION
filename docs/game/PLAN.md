@@ -88,7 +88,7 @@ Checked for this update: of 727 tests (game and viewer), 686 pass, none fail and
 
 George rides beta and the test pages, and what he says drives this list. He agreed the order on 2026-12-25.
 
-**Weight on the trucks** is next and not started: his weight presses on them and changes the turn. It goes on the skating test page first.
+**Falls from slides**, to the high and the low side, are next. Weight on the trucks is done (PR 239, on beta), approved by George on the skating test page.
 
 **Building fronts** are parked by George (PR 234, a draft).
 
