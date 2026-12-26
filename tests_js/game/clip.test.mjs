@@ -98,3 +98,7 @@ test('the MP4 is one that other programs read, with pictures in any order', { sk
     const sum = (f) => execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, f), '-f', 'md5', '-']).toString(); assert.equal(sum('b.mp4'), sum('a.mp4'), 'the same pictures at the same times');
   }
 });
+test('an outfit is worn in the film, and its way of moving stays apart from the kind of slide', () => {
+  const { clip } = take(400), style = { front: 40 }; let told = null; clip.outfit = { pants: 7, kit: { helmet: 'full' }, style }; const plain = createFilm({ ...clip, outfit: undefined }).at(100).me.style;
+  clip.figure ||= new Float32Array(clip.n * 2); const me = createFilm(clip, (p, moves) => { told = moves; return p; }).at(100).me; assert.equal(me.pants, 7); assert.equal(me.kit.helmet, 'full'); assert.equal(me.style, plain); assert.equal(told, style);
+});
