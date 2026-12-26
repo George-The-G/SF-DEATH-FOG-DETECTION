@@ -123,6 +123,11 @@
 .df-touch.thumb :is(.df-stickzone, .df-pad), .df-touch.sticks .df-pad { display: none; }
 .df-thumb { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom, 0px); touch-action: none; clip-path: inset(var(--df-above, 28%) 0 0 0); pointer-events: auto; } /* clipped: above that a touch belongs to what is behind */
 .df-touch .df-corner { z-index: 1; }
+.df-feet { width: auto; min-width: var(--ui-tap); display: flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--ui-round); font: 600 var(--ui-t4)/1 var(--ui-font); } /* the new skater: off the board, back on it */
+.df-corner .df-feet { position: absolute; top: 50px; right: 64px; } /* beside Map (city/city.css), or under it on an upright phone: the corner sign has the row above, and passing words the one below */
+@media (orientation: portrait) { .df-corner .df-feet { top: 96px; right: 0; } body:has(.df-way:not([hidden])) .df-corner .df-feet { top: 150px; } }
+.df-feet svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(var(--ui-deep), .8)); }
+.df-thumb.walk svg > :is(.arc, .under, .foot) { display: none; }
 .df-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; } /* no filter here: a phone would redo the whole screen each frame. Each line has a wider dark one under it instead */
 .df-thumb .under { fill: none; stroke: rgba(var(--ui-deep), .5); stroke-width: 4; }
 .df-thumb .arc, .df-thumb .tie { fill: none; stroke: var(--ui-line); stroke-width: 1.5; }

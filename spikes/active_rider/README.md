@@ -71,6 +71,7 @@ Moves (`rider.js`): there is no animation behind any of these. The physics says 
 - Flips: the board is let go with the spin the flick gave it, chosen for the time there is, and no faster than a foot can. The feet wait above it and stop it near flat. Flicked too late it is not round when it lands, and he falls. The name on the screen is read from the turns the board really made.
 - Falls: slow, he steps off and runs it out; fast, he goes down on knee pads and gloves, or, sliding on the heels, sits down into the hill. Then he gets up and steps back on. The board is steered to end up beside him, which is a cheat. Falls come from a bad landing or from being badly off balance (`lost`), set so high that no ordinary slide, 180 or 360 reaches it.
 - Manual: a weight balanced over the back wheels. It has no thumb gesture yet: on the page it is a button to watch, and F with the down arrow.
+- Pivot: below 2.7 m/s, leaning hard with the thumb back lifts the nose, and the board swings round on its back wheels, tighter than its trucks can turn it (see the turning circle). Half a turn at most, then the nose comes down; still held, he starts another. How fast it swings is limited by legs and shoulders (`whip`) and by what two wheels hold (`holds`): estimates, both in `RIDER`. A carve or slide held until it is slow does not become one.
 
 Not done: air grabs, tic-tacs, bumps and take-offs without a pop, walls and cars, a fall caused by the road.
 

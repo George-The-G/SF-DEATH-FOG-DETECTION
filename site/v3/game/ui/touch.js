@@ -2,11 +2,17 @@
 const BUTTONS = [['drift', 4, 'Drift'], ['boost', 8, 'Boost'], ['jump', 1, 'Ollie'], ['trick', 2, 'Trick'], ['grab', 16, 'Grab'], ['horn', 64, 'Horn']]; // drift first: the big one under the thumb
 const RADIUS = 60, DEAD = 0.12;
 
-export function createTouch({ doc, root, state, onPause }) {
+/* the button of the new skater, off the board and back on it: what he would do next */
+const FEET = {
+  walk: ['Walk', '<path d="M13 4.2a1.9 1.9 0 1 0 0-.01M12.6 8.2L10.8 14L13.8 17L14.6 22M10.8 14L9.4 18L6.6 21.4M12.6 8.2L8.6 9.8L7.6 13M12.6 8.2L15 11.4L18 12.4"/>'],
+  board: ['Skate', '<path d="M2.5 9.5C4 11.5 5 12 7 12H17C19 12 20 11.5 21.5 9.5"/><circle cx="7.5" cy="15.6" r="1.7"/><circle cx="16.5" cy="15.6" r="1.7"/>'],
+};
+
+export function createTouch({ doc, root, state, onPause, onFeet = null }) {
   const el = doc.createElement('div'); el.className = 'df-touch'; el.hidden = true;
   el.innerHTML = '<div class="df-stickzone" aria-label="Stick: up to push, down to brake, left and right to steer"><div class="df-stick"><i></i></div></div>' +
     '<div class="df-pad">' + BUTTONS.map(([id, , label]) => `<button type="button" class="df-b df-b-${id}" data-b="${id}"${id === 'horn' ? ' hidden' : ''}>${label}</button>`).join('') + '</div>' +
-    '<div class="df-corner"><button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' +
+    '<div class="df-corner">' + (onFeet ? '<button type="button" class="df-small df-feet" data-b="feet" hidden></button>' : '') + '<button type="button" class="df-small" data-b="respawn" aria-label="Back on the street">&#8635;</button>' +
     '<button type="button" class="df-small" data-b="pause" aria-label="Pause">&#10073;&#10073;</button></div>';
   root.appendChild(el);
   const zone = el.querySelector('.df-stickzone'), stick = el.querySelector('.df-stick'), knob = stick.firstChild;
@@ -34,9 +40,9 @@ export function createTouch({ doc, root, state, onPause }) {
   const up = (e) => { const b = held.get(e.pointerId); if (!b) return; held.delete(e.pointerId); state.button(0, e.pointerId, false); if (![...held.values()].includes(b)) b.classList.remove('on'); };
   for (const b of el.querySelectorAll('button[data-b]')) {
     const id = b.dataset.b;
-    if (id === 'pause') {
+    if (id === 'pause' || id === 'feet') {
       // not 'click': browsers send none for a second finger while the first is on the stick
-      b.addEventListener('pointerup', onPause);
+      b.addEventListener('pointerup', id === 'feet' ? onFeet : onPause);
       b.addEventListener('touchend', (e) => e.preventDefault()); // and no late click landing on the menu that just opened
       continue;
     }
@@ -56,5 +62,8 @@ export function createTouch({ doc, root, state, onPause }) {
     for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = label; }
   };
   /* scheme: 'buttons'; 'sticks', which keeps the stick and hides the buttons; or 'thumb', which hides both. Pause and respawn always stay */
-  return { el, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  const feetB = el.querySelector('.df-feet'); let shown = '';
+  /** 'walk', 'board', or '' for no button. */
+  const feet = (what) => { if (!feetB || what === shown) return; shown = what; feetB.hidden = !what; if (!what) return; const [word, path] = FEET[what]; feetB.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><b>${word}</b>`; feetB.setAttribute('aria-label', what === 'walk' ? 'Get off the board and walk' : 'Get back on the board'); };
+  return { el, feet, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }
