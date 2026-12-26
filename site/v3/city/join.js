@@ -143,7 +143,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     host.calm(); host.take(); guide.close(); document.body.classList.add('cl-going');
     const a = activity && all.find((q) => q.id === activity), kind = VEHICLE[a ? a.modeId : modeId] || 'skater';
     const body = { x: at.x, z: at.z, h: at.h, y: groundAt(at.x, at.z), speed: 0, vx: 0, vz: 0, air: 0, kind };
-    if (app) { body.color = app.me.color; body.deck = app.me.deck; }
+    if (app) { if (F.createPlayerBody && kind === 'skater') app.me.dressUp(body); else { body.color = app.me.color; body.deck = app.me.deck; } }
     landing = { x: at.x, z: at.z, body }; const low = landingPose(body); let down = null;
     if (cut) { camera.position.copy(low.p); camera.quaternion.copy(low.q); camera.fov = low.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); home.target.set(at.x, host.heightAt(at.x, at.z), at.z); home.pos.copy(home.target).add(new THREE.Vector3(0, 620, 420)); }
     else { trip = trips.trip(poseOf(camera), low, true); down = new Promise((ok) => { trip.done = ok; }); }

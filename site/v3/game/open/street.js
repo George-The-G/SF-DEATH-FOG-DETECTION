@@ -1,7 +1,7 @@
 /* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode() } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
+   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
 import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
@@ -130,6 +130,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else go.resume(); } } }, focus);
   }
   function skater(back, focus) {
+    if (go.wardrobe) { go.wardrobe(back); return; } // the new skater has a page of his own (open/wardrobe.js)
     const n = me.stars(), d = me.data, hex = (c) => `#${c.toString(16).padStart(6, '0')}`, cards = (all) => all.map(([id, name, c, need]) => ({ id, name, color: hex(c), blurb: '', note: n >= need ? '' : `Needs ★ ${need}` }));
     menu.showPanel({ head: 'Your skater', tag: `${summary()} · best combo ${Math.round(d.bestCombo).toLocaleString('en-US')} · ${d.rides} bus ${d.rides === 1 ? 'ride' : 'rides'}`,
       sections: [{ title: 'Stance', kind: 'stance', sel: d.look.stance, cards: STANCES.map(([id, name, , blurb]) => ({ id, name, blurb, note: '' })) }, { title: 'Jacket', kind: 'jacket', sel: d.look.jacket, cards: cards(JACKETS) }, { title: 'Board', kind: 'deck', sel: d.look.deck, cards: cards(DECKS) }],
@@ -148,7 +149,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (f.state === FILM.ON) offer('Stop filming', true); else if (f.near >= 0) offer('Film them', true); else offer('');
   }
   return {
-    me, home, pause, save, learn, aim, titleOf,
+    me, summary, home, pause, save, learn, aim, titleOf,
     get goal() { return goal; }, get way() { return way; }, get places() { return places; },
     get list() { return list; },
     find: (id) => list.find((a) => a.id === id),

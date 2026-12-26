@@ -2,6 +2,7 @@
    Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
+import { gearOf, allowed, wearOf, rideOf, styleOf, BOARDS } from './gear.js';
 
 const KEY = 'deathfog.me', RANK_STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
 /* [id, name, colour, stars needed] */
@@ -25,7 +26,8 @@ const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 export function createMe({ storage = null, levels = [], modes = [] }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
-  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const me = { v: 1, look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
   const api = {
     get data() { return me; },
     /// True the first time somebody plays on this device.
@@ -50,6 +52,23 @@ export function createMe({ storage = null, levels = [], modes = [] }) {
     setBoard(b) { if (b.steer !== undefined) me.board.steer = Math.min(STEER[1], Math.max(STEER[0], num(b.steer, BOARD.steer))); api.save(); },
     /// Put on a jacket or deck. False when it still needs stars.
     wear(kind, id) { const q = (kind === 'jacket' ? JACKETS : DECKS).find((r) => r[0] === id); if (!q || api.stars() < q[3]) return false; me.look[kind] = id; api.save(); return true; },
+    // @sec: the skater page (gear.js)
+    /// What a row of the page is set to.
+    chosen: (key) => (key in me.gear ? me.gear[key] : me.look[key]),
+    /// Set it. False when it still needs stars.
+    choose(key, v) {
+      if (key === 'stance') api.setStance(v); else if (key === 'wheels') api.setWheels(v); else if (key === 'jacket' || key === 'deck') return api.wear(key, v);
+      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
+      return true;
+    },
+    /// Everything the drawing of this skater needs, put on p: colours and kit.
+    dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= wearOf(me.gear)); },
+    /// The same, to be kept with a clip.
+    get outfit() { return { ...(wears ||= wearOf(me.gear)), style: api.style }; },
+    /// How they move, for createPose. The same object until something changes.
+    get style() { return moves ||= styleOf(me.gear); },
+    /// What the ride has to know, as fields of body.s.
+    get ride() { return { stance: api.stance, slick: me.look.wheels, ...rideOf(me.gear) }; },
   };
   return api;
 }

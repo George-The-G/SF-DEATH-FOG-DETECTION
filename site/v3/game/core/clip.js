@@ -57,7 +57,7 @@ export function createReel({ keep = KEEP } = {}) {
   }
   return {
     get on() { return rows() > 0; },
-    /// Once, right after every tick. info() is asked once, when a take begins: { mode, kind, color, deck, place, .. }, plain values. Gives the clip when the filming has just ended, otherwise null.
+    /// Once, right after every tick. info() is asked once, when a take begins: { mode, kind, color, deck, place, outfit (open/me.js), .. }, plain values. Gives the clip when the filming has just ended, otherwise null.
     tick(g, info) {
       const f = g.mode.film || g.mode; if (!f.filming) return parts.length ? done() : null;
       const t = g.tick, ran = (t - 1) % SLOW_EVERY, alpha = (ran + 1) / SLOW_EVERY; if (!f.subject(it, alpha)) return null;
@@ -90,8 +90,8 @@ export function createFilm(clip, dress = null) {
     at(row) {
       const p = Math.max(0, Math.min(clip.n - 1, row)), i = Math.floor(p), j = i + 1 < clip.n && !clip.cut[i + 1] ? i + 1 : -1, f = p - i;
       get(K.me, clip.me, i * M, clip.me, j < 0 ? -1 : j * M, f, me); get(K.it, clip.it, i * I, clip.it, j < 0 ? -1 : j * I, f, it);
-      me.kind = clip.kind; me.color = clip.color; me.deck = clip.deck; me.id = 'filmer';
-      if (W) { for (let k = 0; k < W; k++) { const v = clip.figure[i * W + k], w = j < 0 ? v : clip.figure[j * W + k]; figure[k] = Math.abs(w - v) < 0.6 ? v + (w - v) * f : f < 0.5 ? v : w; } me.figure = figure; dress(me); }
+      if (clip.outfit) Object.assign(me, clip.outfit); me.kind = clip.kind; me.color = clip.color; me.deck = clip.deck; me.id = 'filmer';
+      if (W) { for (let k = 0; k < W; k++) { const v = clip.figure[i * W + k], w = j < 0 ? v : clip.figure[j * W + k]; figure[k] = Math.abs(w - v) < 0.6 ? v + (w - v) * f : f < 0.5 ? v : w; } me.figure = figure; dress(me, clip.outfit && clip.outfit.style); }
       const t = clip.tick[i] + (j < 0 ? 0 : f); let lo = 0, hi = clip.slow.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (clip.slow[m].t <= t) lo = m; else hi = m - 1; }
       const a = clip.slow[lo], b = clip.slow[lo + 1], on = b && b.t - a.t <= SLOW_EVERY && b.t > a.t, u = on ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0; now.skaters.length = now.cars.length = 0;
       if (a) {
