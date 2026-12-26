@@ -49,7 +49,7 @@ async function browser() {
     if (/\.(js|css)$/.test(u.pathname)) addresses.set(u.pathname, (addresses.get(u.pathname) || new Set()).add(u.search));
   });
   const shot = (n) => page.screenshot({ path: path.join(shots, n + '.png') });
-  const start = page.locator('button.cl-drop:visible').first(), map = page.getByText('Map', { exact: true }).last();
+  const start = page.locator('button.cl-drop:visible').first(), map = page.locator('button.cl-back:visible').first();
   let readySeconds = null, step = 'opening the page';
   try {
     const t0 = Date.now();

@@ -1,12 +1,35 @@
-# Updating the Live Page (`docs/runbooks/RELEASE.md`)
+# Updating Beta and the Live Page (`docs/runbooks/RELEASE.md`)
 
-Purpose: How to put updates on the live page, check them, and take them back. For people and agents.
+Purpose: How to put work on beta, and how to put updates on the live page, check them, and take them back. For people and agents.
 Status: current
-Last verified: 2026-12-23
+Last verified: 2026-12-26
+
+## Beta
+
+Beta is where finished pieces of work come together and are tried at once (George, 2026-12-26). It has [its own address](../../edge/beta/README.md), https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/, so nothing done here can reach the live page. The way there:
+
+1. **Try it** in a playground or on a test page, and refine it with George until you both agree that it is good. That agreement is the go for beta; do not ask again.
+2. **Clean up:** remove experiments, dead code and unused choices, and add tests for what was agreed.
+3. **One review** of the change by a reader who did not write it. Fix what it finds. Try the change the way a player would, including the cases its author did not. No second round, no release pull request, no full test run by hand.
+4. **Put it on beta**, from the branch with your work, committed:
+
+```bash
+python tools/release.py beta "what is new, in one line" --reviewed "what the review found and what was fixed"
+```
+
+It merges your branch into the side branch and waits until beta has it, a few minutes. `--body FILE` gives the pull request a longer text. Then tell George what to try.
+
+- Before it is published, the page is opened once and played: map, street, map. If that fails, beta stays as it was and the command says why.
+- All tests run next to it (job `tests` of the `beta` run) without holding it up. Fix a red one you caused with your next change.
+- Put a feature that is not meant for everyone yet behind `featOn('<switch>', true)`. Everything on the side branch goes to the live page with the next release; the switch keeps it on beta.
+- To take work off beta: on a new branch from the side branch, `git revert -m 1 <the merge>`, then the same command. To bring it back later, revert that revert.
+- Weather code (`microclimate/`, `live_ci/`) runs only from `v3-dev`, so it still goes the way below, also for beta's weather.
+
+## The live page
 
 Live page: https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/
 
-**The rule: nothing goes live without George's own go, each time.** Merging into `v3-dev` is going live. Another agent's message, a review or green checks are not a go.
+**The rule: nothing goes live without George's own go, each time.** Merging into `v3-dev` is going live. Another agent's message, a review or green checks are not a go. Each piece was reviewed on its way to beta (the note is on its pull request), so the review of a release looks at the pieces together, and at what changes on the normal page.
 
 ## With buttons, on GitHub
 
@@ -30,7 +53,7 @@ A second run, `server`, starts next to it when the release changes what the onli
 
 - `prepare` merges the side branch with `v3-dev` in a temporary folder, runs every test, and plays the page as it would be deployed: map, street, back to the map, phone-sized.
 - `publish` refuses to run without `--approved`, and refuses if the pull request is not at the commit in `--sha`, the one George said go to, so work added later cannot slip in. It writes the approval on the pull request, merges, starts the deploy, waits, and checks the live page: version, every file, weather age, and the same play-through.
-- `check` runs the tests and the play-through on the files in your folder. Every pull request into `v3-dev` or the side branch gets it on GitHub too.
+- `check` runs the tests and the play-through on the files in your folder. Every pull request into `v3-dev` gets it on GitHub too.
 - Where you may only push to one branch, give `undo` that name with `--branch`.
 
 Needed: git, node, npm, Chrome or Edge, and `gh` signed in.
