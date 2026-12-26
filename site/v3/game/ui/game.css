@@ -134,6 +134,7 @@
 .df-thumb .tie { stroke: rgba(255, 255, 255, .75); }
 .df-thumb .grip { fill: none; stroke: var(--ui-ink); stroke-width: 3; stroke-linecap: round; opacity: .8; } /* where the wheels grip again */
 .df-thumb .ring > .line { fill: none; stroke: var(--ui-ink); stroke-width: 1.5; }
+.df-thumb .pose.grab { font-size: 26px; } /* the grab he is doing, by name */
 .df-thumb .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .5); stroke-width: 2; }
 .df-thumb .ball.edge { stroke: var(--ui-ink); stroke-width: 6; stroke-opacity: .7; } /* the grip is running out */
 .df-thumb .ball.loose { fill: none; stroke: var(--ui-ink); stroke-width: 4; } /* the wheels are sliding */
@@ -284,6 +285,7 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 .df-lesson .line { stroke: var(--ui-ink); stroke-width: 3; }
 .df-lesson.hit .line { stroke-width: 6; }
 .df-lesson .ball { fill: var(--ui-ink); stroke: rgba(var(--ui-deep), .7); stroke-width: 3; paint-order: stroke; }
+.df-lesson .two { transition: none; }
 .df-lesson .up { stroke: var(--ui-ink); stroke-width: 3; opacity: 0; }
 .df-lesson b { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: var(--ui-t4); font-weight: 600; color: var(--ui-ink); text-shadow: var(--ui-halo); }
 body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[data-id="push"]) .df-thumb :is(.foot, .side) { display: none; }
