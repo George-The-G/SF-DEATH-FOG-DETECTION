@@ -7,7 +7,7 @@ import { wrap, clamp, lerp, atan2, cos, sin } from '../core/dmath.js';
 import { rng } from '../core/rng.js';
 import { minuteAt } from '../core/clock.js';
 import { STATE, STREAM, SLOW_DT as DT, SLOW_EVERY } from '../core/const.js';
-import { NPC, todShare } from './skaters.js';
+import { NPC, todShare, SAME_KERB } from './skaters.js';
 
 export const CROWD = Object.freeze({ low: 24, med: 32, high: 40 }); // how many at the busiest hour, by quality; phones are 'low'
 export const LOOKS = 6e6;                    // view ids start here, a new one for every skater: clear of players, NPCs and what the street draws
@@ -18,7 +18,7 @@ const KEEP = 270, BEHIND = 130, FAR = 210;   // taken out beyond this (m), soone
 const AHEAD = 135, ASIDE = 70, BACK = 45, FIRST = 22; // and no nearer than this in front of the player, to the sides, behind, and when there was nothing to see yet
 const JUMP = 80;                             // the place moved this far in one step: everybody is new
 const STEEP = 0.09, FALL = 0.4, RISE = 1.2;  // the steepest street a beginner takes, the least drop worth a street, the most climb in one (m)
-const TO_STOP = 240, STEP_T = 9, QUEUE = 7;  // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one stop or waiting there
+const TO_STOP = 240, STEP_T = 9, QUEUE = 3;  // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one place's stops or waiting there
 const HANGING = 0.35;                        // no new ones come to hang out when this share does
 const RESTED = 250, REST_SEEN = 65;          // steps after which somebody resting at the bottom may go, and only this far from the player (m)
 const KERB = 2.4;                            // where they walk and stand, this far onto the sidewalk: between the parked cars and the houses (m)
@@ -77,6 +77,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const k = l.stops.findIndex((q) => q.end === 'low'), q = l.stops[k], r = q && world.nearestRoad(q.x, q.z, 60); if (!r) return null;
     const m = Math.sqrt((r.x - q.x) * (r.x - q.x) + (r.z - q.z) * (r.z - q.z)) || 1; return { line, k, x: q.x, y: q.y, z: q.z, nx: (r.x - q.x) / m, nz: (r.z - q.z) / m }; // n: toward the street
   }).filter(Boolean);
+  stops.forEach((q) => { q.kerb = stops.findIndex((o) => (o.x - q.x) * (o.x - q.x) + (o.z - q.z) * (o.z - q.z) < SAME_KERB * SAME_KERB); }); // runs that stop at one place share its queue
   world.bays = stops.map((q) => ({ x: q.x, z: q.z, r: BAY })); // drawing only: nobody parks at a bus stop (render/dress.js)
   const free = (i) => { C.st[i] = ON.FREE; C.v[i] = 0; };
   const d2 = (i, x, z) => (C.x[i] - x) * (C.x[i] - x) + (C.z[i] - z) * (C.z[i] - z);
@@ -190,11 +191,11 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const dx = x - C.x[i], dz = z - C.z[i], m = Math.sqrt(dx * dx + dz * dz); if (m < 0.15) { C.v[i] = 0; return true; }
     C.v[i] = Math.min(pace, C.v[i] + 0.35, m / DT); C.h[i] = wrap(C.h[i] + clamp(wrap(atan2(dz, dx) - C.h[i]), -0.5, 0.5)); C.x[i] += dx / m * C.v[i] * DT; C.z[i] += dz / m * C.v[i] * DT; shy(i); ground(i); return false;
   }
-  const going = (i, stop) => { let k = 0; for (let j = 0; j < n; j++) if (j !== i && C.stop[j] === stop && C.st[j] >= ON.WALK) k++; return k; };
+  const going = (i, stop) => { let k = 0; for (let j = 0; j < n; j++) if (j !== i && C.stop[j] >= 0 && stops[C.stop[j]].kerb === stops[stop].kerb && C.st[j] >= ON.WALK) k++; return k; };
   /** Off the board and what now: the bus if one stops near here, or a rest on the kerb. */
   function off(i) {
     let best = -1, bd = TO_STOP * TO_STOP; stops.forEach((q, k) => { const d = d2(i, q.x, q.z); if (d < bd && q.y - C.y[i] < 8 && going(i, k) < QUEUE) { bd = d; best = k; } });
-    const same = free0(C.group[i]); if (C.mate[i] && C.group[same] === C.group[i] && C.stop[same] >= 0) best = C.stop[same]; // friends stay together
+    const same = free0(C.group[i]); if (C.mate[i] && C.group[same] === C.group[i] && C.stop[same] >= 0) best = going(i, C.stop[same]) < QUEUE ? C.stop[same] : -1; // friends stay together, where there is room
     C.stop[i] = best; C.st[i] = ON.WALK; C.timer[i] = C.slow[i] = 0; C.lat[i] = g.edgeHalfW[C.e[i]] + KERB; // to the sidewalk, and along it
     if (best < 0) { const e = C.e[i], end = CORNER + (C.mate[i] % 4) * 1.2, s = C.dir[i] > 0 ? g.edgeLen[e] - g.nodeR[g.edgeB[e]] - end : g.nodeR[g.edgeA[e]] + end; C.s[i] = Math.abs(s - C.s[i]) < 12 ? clamp(s, 0, g.edgeLen[e]) : C.s[i]; spot(e, C.dir[i], C.s[i], g.edgeHalfW[C.e[i]] + (C.look[i] % 3 ? KERB : 0.35), P); C.tx[i] = P.x; C.tz[i] = P.z; }
     else { const q = stops[best], k = going(i, best); // behind those of the run, who queue at the kerb
