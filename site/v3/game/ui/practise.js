@@ -10,12 +10,12 @@ export function wantOf(q, deck, stance = 1) {
   return out;
 }
 
-/** where(): place() of the one-thumb controls or null. onBegin(speed): put the skater at the start again, rolling at least that fast, m/s; false where that can't be done. */
-export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => false }) {
+/** where(): place() of the one-thumb controls or null. onBegin(speed): put the skater at the start again, rolling at least that fast, m/s. can(): may that be done here? Reset shows only while it may. */
+export function createPractise({ doc = document, root = doc.body, storage = null, where, onBegin = () => {}, can = () => true }) {
   const coach = createCoach({ doc, root, choice: createChoice(storage) }), el = doc.createElement('div'), win = doc.defaultView; el.className = 'df-practise'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Practising');
   el.innerHTML = '<b></b><button type="button" data-p="reset">Reset</button><button type="button" data-p="hint">Hint</button><button type="button" data-p="swipes">Swipes</button><button type="button" data-p="done">Done</button>'; root.append(el);
-  const name = el.firstChild, mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null, fits = true;
-  const reset = () => { coach.clear(); fits = onBegin(q.min ? q.min + 2 : 0) !== false; el.querySelector('[data-p="reset"]').hidden = !fits; }, stop = () => { q = null; el.hidden = true; coach.hide(); };
+  const name = el.firstChild, mark = () => { for (const k of ['hint', 'swipes']) el.querySelector(`[data-p="${k}"]`).setAttribute('aria-pressed', coach.choice[k]); }; mark(); let q = null; const again = el.querySelector('[data-p="reset"]');
+  const reset = () => { coach.clear(); onBegin(q.min ? q.min + 2 : 0); }, stop = () => { q = null; el.hidden = true; coach.hide(); };
   el.addEventListener('click', (e) => { const k = e.target.dataset?.p; if (!q || !k) return; if (k === 'reset') reset(); else if (k === 'done') stop(); else { coach.choice.flip(k); mark(); } });
   return {
     get on() { return !!q; }, stop,
@@ -27,7 +27,7 @@ export function createPractise({ doc = document, root = doc.body, storage = null
     event(type, a) { if (q?.grab && type === 'trick' && a === q.grab) coach.worked(); },
     /** Once a drawn frame while playing. s: the player as drawn. */
     frame(s) {
-      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false;
+      if (!q) return; const deck = where(); if (!deck || s.afoot || (s.kind && s.kind !== 'skater')) { this.hide(); return; } el.hidden = false; again.hidden = !can();
       const way = (s.stance || 1) * (q.foot && s.fakie ? -1 : 1), k = [q.id, way, deck.W, deck.H, Math.round(deck.top)].join(); if (!coach.on || !coach.tries.down) coach.set(wantOf(q, deck, way), { k, top: deck.top }); coach.draw(win.performance.now(), { W: deck.W });
     },
     /** Paused, or riding something else: out of sight, and still on when it goes on. */
