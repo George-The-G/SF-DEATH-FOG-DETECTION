@@ -7,8 +7,6 @@ import { pathOf, along } from './lessons.js';
 
 /** The thumb as the new skater reads it. */
 export const newThumb = () => Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 });
-/** And the right one of two sticks (flick_ui.js). */
-export const newRight = () => Object.assign(createThumb({ right: true, rise: true }), { letGo: true });
 /** What pathOf() needs to know of a reader's screen. */
 export function deckOf(thumb, W, H) { const v = thumb.view, h = v.home; return { W, H, top: v.top, home: h ? [h.x, h.y] : [W / 2, (v.top + H) / 2 + 6], held: null, reach: v.reach, rise: v.rise, ...(h ? { fore: thumb.fore, bak: h.bak } : {}) }; }
 

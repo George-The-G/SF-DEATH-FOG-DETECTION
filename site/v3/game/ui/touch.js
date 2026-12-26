@@ -1,6 +1,6 @@
 /* On-screen controls for cars and buses, and for a skater who prefers them to one thumb (thumb_ui.js): a stick that appears where the left thumb lands, action buttons on the right, pause and respawn on top. */
 const BUTTONS = [['drift', 4, 'Drift'], ['boost', 8, 'Boost'], ['jump', 1, 'Ollie'], ['trick', 2, 'Trick'], ['grab', 16, 'Grab'], ['horn', 64, 'Horn']]; // drift first: the big one under the thumb
-const RADIUS = 60, DEAD = 0.12, LIFT = 0.8;
+const RADIUS = 60, DEAD = 0.12;
 
 /* the button of the new skater, off the board and back on it: what he would do next */
 const FEET = {
@@ -68,5 +68,5 @@ export function createTouch({ doc, root, state, onPause, onFeet = null, respawn 
   const feetB = el.querySelector('.df-feet'); let shown = '';
   /** 'walk', 'board', or '' for no button. */
   const feet = (what) => { if (!feetB || what === shown) return; shown = what; feetB.hidden = !what; if (!what) return; const [word, path] = FEET[what]; feetB.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><b>${word}</b>`; feetB.setAttribute('aria-label', what === 'walk' ? 'Get off the board and walk' : 'Get back on the board'); };
-  return { el, feet, /** On foot the stick goes all the way forward too. */ onFoot(v) { if (el.classList.contains('sticks')) lift = v ? 1 : LIFT; }, offerHints(v) { if (noHints && noHints.hidden === v) noHints.hidden = !v; }, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? LIFT : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  return { el, feet, offerHints(v) { if (noHints && noHints.hidden === v) noHints.hidden = !v; }, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }
