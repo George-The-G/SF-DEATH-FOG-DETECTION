@@ -15,6 +15,7 @@ import { createStreet } from './street.js';
 import { createPose } from '../render/pose.js';
 import { createAhead } from './ahead.js';
 import { SKATER_SCALE, ENTITY_SCALE } from '../render/scale.js';
+const down = (move) => move === MOVE.FALL || move === MOVE.UP;
 
 const CAUSE = [0, BAIL.WOBBLE, BAIL.LANDING, BAIL.LANDING, BAIL.WOBBLE, BAIL.WALL, BAIL.CAR, BAIL.LANDING]; // by WHY in rider.js
 const WIDE = 1.17; // these slides stop short of square (BOARD.side), where the old ones went past it: how much wider one counts, so that a check is a check
@@ -69,7 +70,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function nearMiss(cars) { // cars that only just missed him
-    if (d.missT > 0) { d.missT--; return; } if (!cars || !cars.n || r.s.speed <= 6 || r.m.safe || r.m.move >= MOVE.FALL || (r.m.move === MOVE.AIR && r.m.A > 1.5)) return; nearestCar(cars, r.s.x, r.s.z, RIDER.wide0, r.s.vx, r.s.vz, car); if (car.i < 0 || car.gap < 0 || car.gap >= 0.9) return;
+    if (d.missT > 0) { d.missT--; return; } if (!cars || !cars.n || r.s.speed <= 6 || r.m.safe || down(r.m.move) || (r.m.move === MOVE.AIR && r.m.A > 1.5)) return; nearestCar(cars, r.s.x, r.s.z, RIDER.wide0, r.s.vx, r.s.vz, car); if (car.i < 0 || car.gap < 0 || car.gap >= 0.9) return;
     const i = car.i, x = r.s.vx - cars.speed[i] * cos(cars.h[i]), z = r.s.vz - cars.speed[i] * sin(cars.h[i]); if (x * x + z * z > 36) { d.missT = 90; trick(T.NEAR_MISS, speedPoints(TRICKS[T.NEAR_MISS].pts, r.s.speed)); }
   }
 
@@ -91,9 +92,9 @@ export function createBody(world, kind = 'skater') {
     if (s.burst > 0) { s.burst--; if (was === MOVE.RIDE && !r.s.on) { const a = burstPush(r.s.speed) * DT, c = cos(r.s.h), n = sin(r.s.h); r.s.vx += c * a; r.s.vz += n * a; } }
     input1.steer = input.steer; input1.thr = input.thr; input1.btn = input.btn; if (d.gesture && (Math.abs(input.steer) > 2 || input.btn & BTN.GRAB)) d.gesture = 0;
     const cars = env && env.cars, manual = r.m.move === MOVE.MANUAL ? r.m.t : 0, grab = r.m.grab, grabT = r.m.grabT; r.step(input1, null, cars, hear);
-    if (grab && r.m.grab !== grab && r.m.move < MOVE.FALL) trick(grab, heldPoints(grab, grabT, r.s.speed));
+    if (grab && r.m.grab !== grab && !down(r.m.move)) trick(grab, heldPoints(grab, grabT, r.s.speed));
     if (r.m.foot === FOOT.DOWN && d.foot !== FOOT.DOWN) emit(EV.PUSH, r.s.speed, r.m.kf); d.foot = r.m.foot; if (r.m.foot !== FOOT.REST) d.gesture = 0;
-    if (was === MOVE.MANUAL && r.m.move !== MOVE.MANUAL && r.m.move < MOVE.FALL) trick(T.MANUAL, heldPoints(T.MANUAL, manual, r.s.speed));
+    if (was === MOVE.MANUAL && r.m.move !== MOVE.MANUAL && !down(r.m.move)) trick(T.MANUAL, heldPoints(T.MANUAL, manual, r.s.speed));
     nearMiss(cars); show(); s.next = r.riding ? see(r.slider, course, input1, 22) : null; slides(); s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT;
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost; emit = () => {};
   }
