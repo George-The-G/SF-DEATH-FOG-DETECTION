@@ -1,0 +1,75 @@
+/* What the skater page offers (wardrobe.js): clothes and helmet, the board and how it is set up, and the skater. One table, TABS, says everything: what a row is called, what can be
+   chosen, what it starts as, and so what a kept choice may be. No DOM. Where the choices go:
+     wearOf   the drawing: colours and `kit`, read by render/entities.js
+     rideOf   the ride: plain numbers on body.s (skater/player.js), saved and replayed with it
+     styleOf  the way he moves: fields of STYLE in render/pose.js. Drawing only
+   jacket, deck, stance and wheels were there before the page and are kept where they were, in `look` (me.js); two of them are won with stars.
+   Everything starts as the skater was drawn and rode before there was a page. */
+import { SETUPS } from '../skater/setups.js';
+
+const PAINT = [['black', 'Black', 0x1c1f26], ['grey', 'Grey', 0x7d8590], ['white', 'White', 0xf2f2f2], ['navy', 'Navy', 0x1d2b52], ['blue', 'Blue', 0x2f5fb8], ['teal', 'Teal', 0x2fae9f], ['green', 'Green', 0x3f8f4b], ['yellow', 'Yellow', 0xf2c531], ['orange', 'Orange', 0xff7a2f], ['red', 'Red', 0xd03a34], ['pink', 'Pink', 0xf07ab5], ['purple', 'Purple', 0x7a55d6]];
+const some = (...ids) => ids.map((id) => PAINT.find((q) => q[0] === id));
+const NONE = ['none', 'None', null];
+const SKIN = [['s1', 'Skin 1', 0xf6d3b8], ['s2', 'Skin 2', 0xe2a77a], ['s3', 'Skin 3', 0xc68655], ['s4', 'Skin 4', 0x9a5f3a], ['s5', 'Skin 5', 0x6e4128], ['s6', 'Skin 6', 0x472a1c]];
+const HAIR = [['black', 'Black', 0x17130f], ['brown', 'Brown', 0x4a2f1c], ['ginger', 'Ginger', 0xa84f20], ['blond', 'Blond', 0xd9b36a], ['grey', 'Grey', 0xa9a9a9], ['blue', 'Blue', 0x3a7be0], ['pink', 'Pink', 0xff5ec8], ['green', 'Green', 0x4fd07a]];
+/** Boards by number, as in s.ride of skater/player.js. trucks: where the Trucks slider goes when one is picked. */
+export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both ends'], ['kick', 'Freeride', SETUPS.kick.trucks, 'Shorter, comes round more easily'], ['race', 'Race', SETUPS.race.trucks, 'Shortest, steers from the front']];
+
+/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. say: a line under it. head: a heading above it */
+export const TABS = [
+  { id: 'look', name: 'Look', rows: [
+    { key: 'helmet', name: 'Helmet', kind: 'pick', from: 'half', list: [['half', 'Open'], ['full', 'Full face'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['none', 'None']] },
+    { key: 'hat', name: 'Helmet colour', kind: 'color', from: 'navy', list: PAINT, when: (g) => g.helmet !== 'none' },
+    { key: 'hair', name: 'Hair', kind: 'color', from: 'brown', list: HAIR, when: (g) => g.helmet === 'none' },
+    { key: 'glasses', name: 'Glasses', kind: 'pick', from: 'none', list: [['none', 'None'], ['shades', 'Shades']], when: (g) => g.helmet !== 'full' },
+    { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['suit', 'Race leathers']] },
+    { key: 'jacket', name: 'Top colour', kind: 'color', old: true },
+    { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
+    { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
+    { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
+    { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
+    { key: 'shoes', name: 'Shoes', kind: 'color', from: 'white', list: PAINT },
+    { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
+  ] },
+  { id: 'board', name: 'Board', rows: [
+    { key: 'board', name: 'Board', kind: 'pick', from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
+    { key: 'trucks', name: 'Trucks', kind: 'range', from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose turns in at once. Tight is steadier' },
+    { key: 'rebound', name: 'Bushings', kind: 'range', from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
+    { key: 'wheels', name: 'Wheels', kind: 'range', old: true, ends: ['Grippy', 'Slidy'] },
+    { key: 'deck', name: 'Deck colour', kind: 'color', old: true },
+    { key: 'wheelColor', name: 'Wheel colour', kind: 'color', from: 'white', list: PAINT },
+    { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
+  ] },
+  { id: 'skater', name: 'Skater', rows: [
+    { key: 'stance', name: 'Stance', kind: 'pick', old: true },
+    { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
+    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
+    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
+    { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
+    { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
+    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'] },
+    { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'] },
+    { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'] },
+    { key: 'back', name: 'Back foot', kind: 'range', from: 0.5, ends: ['Angled', 'Across'] },
+  ] },
+];
+const ROWS = TABS.flatMap((t) => t.rows), NEW = ROWS.filter((r) => !r.old), row = (key) => ROWS.find((r) => r.key === key);
+export const FRESH = Object.fromEntries(NEW.map((r) => [r.key, r.from]));
+
+/** Is v something this row can be? Numbers are brought into range; anything unknown becomes what the row starts as. */
+export function allowed(key, v) { const r = row(key); if (r.kind === 'range') return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : r.from; return r.list.some((q) => q[0] === v) ? v : r.from; }
+/** What was kept, made whole: any age, damaged or missing. */
+export const gearOf = (o) => Object.fromEntries(NEW.map((r) => [r.key, allowed(r.key, o ? o[r.key] : undefined)]));
+
+const hex = (key, id) => row(key).list.find((q) => q[0] === id)[2];
+/** For the drawing: { pants, hat, skin, kit }. The colours are those every skater has; kit only the player's own has. */
+export function wearOf(g) {
+  const hair = hex('hair', g.hair);
+  return { pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
+    kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
+}
+/** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength });
+const mix = (a, b, v) => a + (b - a) * v;
+/** For the way he moves. Past these ends joints bend further than they do in the fastest slides of the figure everybody has (tests_js/game/gear.test.mjs). */
+export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: mix(0.8, 0.91, g.height), slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });

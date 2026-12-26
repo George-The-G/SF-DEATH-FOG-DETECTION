@@ -65,9 +65,9 @@ test('a clip saved before grabs and the tilting deck still shows him right', () 
 });
 test('a clip keeps the new body: feet, hands and board come back as they were', () => {
   const b = createBody(hill), film = { filming: true, worth: 1, subject(o) { Object.assign(o, { id: 9, x: b.s.x + 4, y: b.s.y, z: 0, h: 0, state: 0 }); return true; } }, none = { near: (x, z, r, o) => { o.length = 0; return o; }, view() {} }, g = { tick: 0, mode: { film, body: b }, parts: { npc: none, crowd: null, net: { peers: (t, o) => { o.length = 0; } }, traffic: none } }, reel = createReel(), was = [];
-  b.place(0, 0, 0, 8); for (let t = 0; t < 260; t++) { b.step(flip(t), {}, () => {}); g.tick++; reel.tick(g, () => ({ kind: 'skater', color: 1, deck: 1, place: '' })); was.push({ deck: Float32Array.from(b.s.deckAt), foot: [...b.s.free.feet[1]], hip: b.s.free.hip, air: b.s.air }); }
+  b.place(0, 0, 0, 8); for (let t = 0; t < 260; t++) { b.step(flip(t), {}, () => {}); g.tick++; reel.tick(g, () => ({ kind: 'skater', color: 1, deck: 1, place: '', outfit: { hat: 7, kit: { helmet: 'full' }, style: { loose: 0.7 } } })); was.push({ deck: Float32Array.from(b.s.deckAt), foot: [...b.s.free.feet[1]], hip: b.s.free.hip, air: b.s.air }); }
   film.filming = false; const clip = reel.tick(g), plain = createFilm(clip).at(60).me; assert.equal(plain.deckAt, undefined); const f = createFilm(clip, dress);
-  for (const t of [10, 55, 60, 64, 200, 58]) { const me = f.at(t).me, w = was[t]; for (let i = 0; i < 7; i++) assert.ok(Math.abs(me.deckAt[i] - w.deck[i]) < 1e-5); for (let i = 0; i < 6; i++) assert.ok(Math.abs(me.free.feet[1][i] - w.foot[i]) < 1e-5); assert.ok(Math.abs(me.air - w.air * 0.85) < 1e-5); assert.equal(typeof me.body, 'function'); }
+  for (const t of [10, 55, 60, 64, 200, 58]) { const me = f.at(t).me, w = was[t]; for (let i = 0; i < 7; i++) assert.ok(Math.abs(me.deckAt[i] - w.deck[i]) < 1e-5); for (let i = 0; i < 6; i++) assert.ok(Math.abs(me.free.feet[1][i] - w.foot[i]) < 1e-5); assert.ok(Math.abs(me.air - w.air * 0.85) < 1e-5); assert.equal(typeof me.body, 'function'); assert.equal(me.hat, 7); assert.equal(me.kit.helmet, 'full'); assert.equal(me.body.style.loose, 0.7); }
 });
 
 test('his strength is a number of his own: ordinary until it is set, felt in the slide, and saved with the ride', () => {

@@ -56,6 +56,8 @@ export function createInputState() {
     },
     /** Touch stick, each -1..1, up positive. */
     stick(x, y) { stickX = clampAxis(x); stickY = clampAxis(y); },
+    /** A press from a menu: reported on the next read. */
+    press(bit) { latch |= bit; },
     /** A touch button held by one pointer; several pointers may hold the same bit. */
     button(bit, pointerId, down) {
       if (down) { touchBtn.set(pointerId, bit); latch |= bit; } else touchBtn.delete(pointerId);
@@ -97,7 +99,7 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false } = {}) { // slides: for the new skater (skater/player.js), who pushes with GRAB alone and slides at any height
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false, tidy = false, onHints = null } = {}) { // slides: for the new skater (skater/player.js), who pushes with GRAB alone and slides at any height
   const state = createInputState();
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
@@ -113,7 +115,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const pause = () => { if (on) onPause(); };
   const ensureTouch = () => {
     if (touch) return;
-    touch = createTouch({ doc, root, state, onPause: pause, onFeet: slides ? () => step() : null });
+    touch = createTouch({ doc, root, state, onPause: pause, onFeet: slides ? () => step() : null, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
     thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
@@ -167,6 +169,10 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       blur(); showTouch();
     },
     reset: blur,
+    /** Back on the street, chosen in a menu. Call it once the game runs again. */
+    respawn() { state.press(BTN.RESPAWN); },
+    /** Show or hide the button that turns the hints off. */
+    offerHints(v) { touch?.offerHints(!!v); },
     destroy() {
       win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur);
       win.removeEventListener('pointerdown', firstTouch); doc.removeEventListener('visibilitychange', hidden);
