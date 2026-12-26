@@ -20,6 +20,7 @@ Last verified: 2026-11-18
 
 ## Game
 - [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
+- [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
 - [`game/ANIMATION_REFERENCE.md`](game/ANIMATION_REFERENCE.md) — Downhill freeride keyframe analysis, annotated reference strips, and MediaPipe 3D pose data.

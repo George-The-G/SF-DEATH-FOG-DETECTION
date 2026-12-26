@@ -122,6 +122,8 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ## 4. How it should feel
 
+The full agreed direction for skating and the skater's body (principles, form, slides, controls, what is still open) is in [SKATING.md](SKATING.md). This section is the summary.
+
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
 
 > **Two skaters for now.** The normal page has the first skater, described below. Beta has the new one, who replaces him completely there: see "The new skater".
@@ -147,11 +149,11 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ### The rider's body
 
-**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who tries to save it first. The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
+**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who keeps trying to save it, not a limp ragdoll (not built yet). The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
 
 ### The new skater (beta)
 
-**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is the document in PR 193.
+**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is [SKATING.md](SKATING.md).
 
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
@@ -170,7 +172,9 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
-**Agreed next (G), in this order:** falls from slides to the high and the low side, then online. Falls and two sticks are parked: one thumb is the way he is controlled. After that comes one release to everyone, only on George's yes.
+**Controls (G).** One thumb only. Two sticks are parked for the new skater.
+
+**Agreed next (G):** online, then one release to everyone, only on George's yes. Falls from slides were tried and parked by George (SKATING.md section 6).
 
 ### Speed
 
