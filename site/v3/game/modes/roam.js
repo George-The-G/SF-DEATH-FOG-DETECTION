@@ -1,6 +1,6 @@
 /* Roam: the open world. Your own skater on any street, with no clock and no finish. Everything else is an activity you come across
    (world/activities.js) and return from to here. The bus is the way back up: board(line) puts you on the next one climbing that hill.
-   Nothing here is scored for a best or replayed, so board() and skip() may be called between ticks by the page. */
+   Nothing here is scored for a best or replayed, so board(), skip() and put() may be called between ticks by the page. */
 import { cos, sin } from '../core/dmath.js';
 import { SLOW_EVERY, EV } from '../core/const.js';
 import { makeRoute } from '../core/routes.js';
@@ -48,6 +48,8 @@ export function create(ctx) {
       if (ride === WAITING) { const s = lines[l].stops[stopOf(l, 'low')]; p.body.place(s.x, s.z, s.h, 0); }
       p.emit(EV.BOARD, l); return true;
     },
+    /// Stand or roll at (x, z) facing h, m/s: practising a trick from the same spot again.
+    put(x, z, h, speed = 0) { if (ride !== FOOT) return false; p.body.place(x, z, h, speed); ghost = GHOST; fill(); return true; },
     /// Go straight to the top.
     skip() { if (ride === FOOT) return false; arrive(); return true; },
     start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); fill(); },

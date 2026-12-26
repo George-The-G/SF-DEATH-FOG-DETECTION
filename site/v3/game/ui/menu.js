@@ -47,7 +47,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false } = {}) {
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null } = {}) {
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -107,16 +107,29 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
   /* what can be set, under the buttons while paused. Nothing on the pause screen sticks to the bottom: it used to cover the sliders on a phone */
-  const settings = (p) => (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}${onlineBtn()}</div>${storyLink}${controlsTable()}` : '');
+  const switches = () => `<div class="df-row">${soundBtn()}${musicBtn()}${hintsBtn()}${touchBtn()}${onlineBtn()}</div>`;
+  /* tidy (beta): one Settings button, and everything that is set stands behind it. How the fog is made is left to the map's About */
+  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? controlsTable() : ''}` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  let leaveSettings = null;
+  /* the Settings button's own screen; Back puts up the screen it was opened from, as it was */
+  const openSettings = (wheelsToo) => {
+    const html = el.innerHTML, was = screen;
+    leaveSettings = () => {
+      screen = was; el.dataset.screen = was; el.innerHTML = html;
+      const rowsNow = el.querySelector('.df-help tbody'); if (rowsNow) rowsNow.innerHTML = controlRows(); // the controls may have been changed
+      el.querySelector('[data-a="settings"]')?.focus({ preventScroll: true });
+    };
+    open('settings', `<h2 class="df-head">Settings</h2>${wheelsToo ? `<div class="df-tune">${wheelRow()}</div>` : ''}${switches()}<div class="df-foot"><button type="button" class="df-btn primary" data-a="back">Back</button></div>`);
+  };
   const hintsBtn = () => (lessons ? `<button type="button" class="df-btn" data-a="hints" aria-pressed="${lessons.hints}">Hints: ${lessons.hints ? 'on' : 'off'}</button>` : '');
   /* the lessons, in order. Only where they can be drawn: riding with one thumb */
   const teaches = () => !!lessons && kindOf() === 'skater' && !!input?.schemes?.() && input.scheme() === 'thumb';
   const tricks = (back, sel) => {
-    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0], n = list.filter(p.done).length;
-    panel({ head: 'Tricks', tag: `★ ${n} of ${list.length} learned. Practise one anywhere as you ride.`,
+    const p = lessons.progress, list = p.list, now = p.byId(sel) || p.now || list[0], own = list.filter((q) => !q.extra), n = own.filter(p.done).length;
+    panel({ head: 'Tricks', tag: `★ ${n} of ${own.length} learned. Practise one anywhere as you ride.`,
       buttons: [{ id: 'go', label: `Practise: ${now.name}`, primary: true }, { id: 'back', label: 'Back' }], onBack: back,
       sections: [{ kind: 'lesson', sel: now.id, cards: list.map((q) => ({ id: q.id, name: `${p.done(q) ? '★' : '☆'} ${q.name}`, blurb: q.say, note: p.done(q) || !p.count(q) ? '' : `${p.count(q)} of ${p.need(q)}` })) }],
-      onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); } }, sel ? `[data-id="${sel}"]` : '.primary');
+      onPick: (_, id) => tricks(back, id), onButton: (id) => { if (id === 'back') { back(); return; } lessons.practise(now.id); hide(); onResume(); onPractise?.(now); } }, sel ? `[data-id="${sel}"]` : '.primary');
   };
   const rideBtn = () => (clips && clips.count() ? '<button type="button" class="df-btn" data-a="clips">Clips</button>' : '') + (onSaveRide ? '<button type="button" class="df-btn" data-a="ride">Save this ride</button>' : '');
   /* wheels = { get() -> 0 grippy .. 1 slidy or null, set(v) }: the skater's, changed while paused */
@@ -160,6 +173,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const acts = {
     start: () => { hide(); onStart({ modeId, routeId }); },
     resume: () => { hide(); onResume(); },
+    back: () => leaveSettings?.(),
     restart: () => { hide(); onRestart(); },
     quit: () => { if (onQuit() !== false) title(); },
   };
@@ -171,11 +185,12 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.custom !== undefined) { custom?.onButton?.(b.dataset.custom, b); return; }
     if (b.dataset.mode !== undefined) { modeId = b.dataset.mode; title(`[data-mode="${modeId}"]`); return; }
     if (b.dataset.route !== undefined) { routeId = b.dataset.route; title(`[data-route="${routeId}"]`); return; }
-    if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; el.querySelector('.df-help tbody').innerHTML = controlRows(); return; }
+    if (b.dataset.a === 'touch') { const all = Object.keys(input.schemes()); input.setScheme(all[(all.indexOf(input.scheme()) + 1) % all.length]); b.textContent = `Controls: ${input.schemes()[input.scheme()]}`; const table = el.querySelector('.df-help tbody'); if (table) table.innerHTML = controlRows(); return; }
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
     if (b.dataset.a === 'tricks') { tricks(pauseScreen); return; }
+    if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }
     if (b.dataset.a === 'clips') { const again = el.innerHTML, was = screen; clips.show(() => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'ride') { onSaveRide().then((said) => { b.textContent = said; }); return; }
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
@@ -187,6 +202,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (el.hidden || e.defaultPrevented) return;
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    else if (screen === 'settings' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
     else if (screen === 'pause' && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.resume(); }
     else if (screen === 'panel' && custom?.onBack && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); custom.onBack(); }
   };
@@ -213,7 +229,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (down & 1) step(1);
     if (down & 2) step(-1);
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
-    if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
+    if (down & 8 && screen === 'settings') acts.back(); else if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
 
   return {
