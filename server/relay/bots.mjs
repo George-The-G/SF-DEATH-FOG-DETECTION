@@ -1,17 +1,17 @@
-/* Scripted players for trying the relay without people: node bots.mjs [--url ws://127.0.0.1:8787/relay] [--n 8] [--sec 60] [--from 0] [--hill <route id>].
+/* Scripted players for trying the relay without people: node bots.mjs [--url ws://127.0.0.1:8787/relay] [--n 8] [--sec 60] [--from 0] [--hill <route id>] [--skater new].
    Each one runs the whole game as a phone would, minus drawing, and rides hill runs. Needs Node 22. Prints what they saw at the end. */
 import { performance } from 'node:perf_hooks';
 import { join } from '../../site/v3/game/net/online.js';
-import { createPath, createRider } from '../../tools/game/playtest/bots.mjs';
+import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { loadCity } from './world.mjs';
 
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const url = opt('url', 'ws://127.0.0.1:8787/relay'), n = +opt('n', 8), sec = +opt('sec', 60), from = +opt('from', 0), nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const { F, data, world, weatherId, routes } = await loadCity(), hills = [...routes.values()], run = F.modes.find((m) => m.meta.id === 'run'), bots = [];
+const { F, data, world, weatherId, routes } = await loadCity({ newSkater: opt('skater') === 'new' }), hills = [...routes.values()], run = F.modes.find((m) => m.meta.id === 'run'), bots = [];
 const now = () => performance.now(), sum = { results: [], toasts: {}, peers: 0, frames: 0, slow: 0 };
 
 function begin(b) {
-  const route = routes.get(opt('hill')) || hills[b.k++ % hills.length], path = createPath(route.px.map((x, i) => ({ x, z: route.pz[i] }))); b.rider = createRider(['drifter', 'casual', 'grip'][b.i % 3], path, b.i + 1); b.endAt = 0;
+  const route = routes.get(opt('hill')) || hills[b.k++ % hills.length], path = createPath(route.px.map((x, i) => ({ x, z: route.pz[i] }))); b.rider = createRider(['drifter', 'casual', 'grip'][b.i % 3], path, b.i + 1); if (F.createPlayerBody) b.rider = onNewSkater(b.rider); b.endAt = 0;
   if (b.game) b.game.dispose(); b.game = b.online.start({ mode: run, route });
 }
 for (let i = 0; i < n; i++) {

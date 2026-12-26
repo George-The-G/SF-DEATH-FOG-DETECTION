@@ -165,7 +165,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The names stay quiet: a faint ring before the slide, faint names in it, gone once a grab is held **(G asked, us how)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
 - **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
 - **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
-- Online play is off on beta while he is new.
+- Online, others see his whole body as he moves it. Everyone gets the usual strength, trucks and board there, because the server replays finished runs with those. Beta has its own server **(G)**.
 
 **The skater page (G).** "Your skater" is a character page as in a video game: he rides in the picture and every change shows at once.
 

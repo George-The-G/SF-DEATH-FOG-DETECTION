@@ -25,7 +25,7 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
 export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, timeoutMs = 8000, crowd = 0 }) {
   let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1;
   const canInflate = typeof DecompressionStream === 'function';
-  const net = createClient({ open, now, later, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
+  const net = createClient({ open, now, later, blend: F.blend, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
     if (what === 'joined') { const again = !!city; try { build(); } catch (e) { net.close(); if (failed) failed(e); onToast(e.message); return; } if (again) { onToast('New session'); onReset(); } else if (ready) ready(); }
     else if (what === 'back') { onToast('Back online'); stale = true; ask(); }
     else if (what === 'lost') { if (city) onToast('Connection lost, trying again'); }
@@ -38,7 +38,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   function build() {
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
     sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
-    parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
+    parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
     if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd }); // everyone meets their own: it is no part of what is shared
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
   }
@@ -67,7 +67,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
         r.sent = true; const o = g.mode.result; if (o.failed) return;
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.createPlayerBody ? 1 : 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
       }
     };
   }

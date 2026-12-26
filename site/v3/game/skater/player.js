@@ -3,7 +3,7 @@
      points   the same tables as the old skater (sim/tricks.js, endDrift in sim/drift.js), so a combo is worth the same. What a slide is worth comes from its angle, time and speed as before
      burst    the push from a drift gate or a slipstream works. The boost meter does not exist: boost is null, which hides it on the screen, and nothing fills it
      body.s   is what others may read. Written back into the ride are only the fields others write: vx, vz, burst, safeT, stance and slick */
-import { cos, sin, clamp, wrap } from '../core/dmath.js';
+import { PI, cos, sin, clamp, wrap } from '../core/dmath.js';
 import { DT, STATE, BTN, EV } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 import { announce, nearestCar, BAIL } from '../sim/body.js';
@@ -33,6 +33,14 @@ function pack(p, o) {
 export function dress(p, style = null) {
   const o = p.figure; if (!o) return p; if (p.state === STATE.BLOCKING) { p.free = p.deckAt = p.next = p.body = null; return p; } /* stopping a car: the old figure has the raised hand */ for (let i = 0; i < FREE; i++) p[SOLO[i]] = o[i]; const f = p.ownFree || (p.ownFree = { at: [0, 0], feet: [[], []], hands: [[], []] }); p.free = f; let k = FREE; f.off = o[k++]; f.down = o[k++]; f.hold = o[k++]; f.at[0] = o[k++]; f.at[1] = o[k++]; f.trunk = o[k++]; const has = o[k++] > 0.5, hip = o[k++]; f.hip = has ? hip : null;
   for (const q of f.feet) for (let i = 0; i < 6; i++) q[i] = o[k++]; for (const q of f.hands) for (let i = 0; i < 3; i++) q[i] = o[k++]; p.deckAt = p.ownDeck || (p.ownDeck = new Float32Array(7)); for (let i = 0; i < 7; i++) p.deckAt[i] = o[k++]; p.tilt = o[TILT] || 0; p.grab = o[HELD] || 0; p.air = ((p.air || 0) * SKATER_SCALE) / ENTITY_SCALE; p.next = p.next || null; if (!p.ownBody) p.ownBody = createPose(); if (p.ownStyle !== style) { Object.assign(p.ownBody.style, STYLE, style); p.ownStyle = style; } p.body = p.ownBody; return p; // the drawing raises a body by more than a skater is enlarged
+}
+
+/** The figure of somebody else between two poses that came a tenth of a second apart (net/client.js), f of the way from a to b. out: the rest of him there, already mixed; its slide and fakie are set too. */
+export function blend(a, b, f, out) {
+  const p = a.figure, q = b.figure, o = out.mixed ||= new Float32Array(p.length), HIP = FREE + 7; for (let i = 0; i < p.length; i++) o[i] = p[i] + (q[i] - p[i]) * f;
+  if (p[HIP - 1] !== q[HIP - 1]) { const r = p[HIP - 1] ? p : q; o[HIP] = r[HIP]; } // only one of them says how high his hips are
+  for (let i = BOARD_AT; i < BOARD_AT + 4; i++) { const whole = i === BOARD_AT + 2 && b.state !== STATE.AIR ? PI : 2 * PI, d = q[i] - p[i]; o[i] = p[i] + (d - whole * Math.round(d / whole)) * f; } // a board that has landed counts from nothing again, and looks the same turned half round
+  o[HELD] = (f < 0.5 ? p : q)[HELD]; const e = (back) => wrap(out.yaw - out.h - (back ? PI : 0)); out.fakie = a.fakie !== b.fakie && Math.abs(e(a.fakie)) > PI / 2 ? b.fakie : a.fakie; out.slide = e(out.fakie); return o;
 }
 
 /** createBody(world, 'skater' | 'bus' | 'car'), as in sim/rider.js. */

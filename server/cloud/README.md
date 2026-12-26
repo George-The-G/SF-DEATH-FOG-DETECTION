@@ -21,24 +21,24 @@ node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in ano
 
 `.github/workflows/server.yml` runs `publish.mjs` after a merge into `v3-dev` or the side branch that changes a file the server is built from. It needs the secret `CLOUDFLARE_API_TOKEN` in the GitHub environment `cloudflare`, which only `v3-dev` and the side branch may use. Do not make it a repository secret: a workflow on any branch could read that, so the run stops when it finds one there. It is a Cloudflare API token from the template "Edit Cloudflare Workers", for this one account and without the zone policy. George saves it himself; it never goes into a chat or a file.
 
-`publish.json` names the one branch that may publish. Changing it needs George's yes, like every merge into these branches.
+`publish.json` names the branches that may publish, each its own pair (`SERVERS` in `publish.mjs`). Changing it needs George's yes, like every merge into these branches. Beta's pair exists since George's yes of 2026-12-26.
 
-| `branch` | What happens |
+| In `branches` | What happens |
 |---|---|
-| `""` | Every run only reads the account and shows what it would create |
-| `claude/project-thread-3tee9c` | The side branch publishes, and `load.mjs` then fills the server with 20 scripted players for four minutes: for tests while no page has the address |
-| `v3-dev` | A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
+| none | Every run only reads the account and shows what it would create |
+| `claude/project-thread-3tee9c` | The side branch publishes beta's pair, `deathfog-relay-beta` and `deathfog-check-beta` (`relay.beta.jsonc`, `check.beta.jsonc`), and `load.mjs` then rides 6 scripted players on it for three minutes |
+| `v3-dev` | The live pair, `deathfog-relay` and `deathfog-check`. A release publishes page and server together, and an undo puts both back. Needed as soon as `site/v3/game/net/server.js` has the address; a test insists on it |
 
-- `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of the two names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
+- `publish.mjs` stops when a setting file names another Worker, or asks for a route, a timer or a database. It also stops when the account already has a different Worker under one of its names. `bus-proxy`, `deathfog-cron-trigger` and the database `bus-log` (`edge/`) are never named. The token itself could change them, so keep other uses of it out of this repository.
 - The log is public. It shows no token, account name, account number or email address, and of wrangler's errors only the error lines.
 - The server is ready a few minutes before the page. Until a phone has the new page, the new server may refuse it, and its player rides on alone.
 - If publishing fails, the page still goes live. Press **Re-run jobs** once the cause is fixed, and only on the newest run: an older one would publish its older server.
 
-The address from the log stands in `site/v3/game/net/server.js`. It shows the "Online" switch under Pause; an empty one hides it. `ORIGINS` in `relay.jsonc` lists the sites whose pages may connect, and `PAGES` in `server.js` the hosts whose pages show the switch. Keep the two alike.
+The addresses stand in `site/v3/game/net/server.js`. The one for the page's own host shows the "Online" switch under Pause; an empty one hides it. `ORIGINS` in `relay.jsonc` and `relay.beta.jsonc` lists the sites whose pages may connect, and `serverFor` in `server.js` says which host uses which server. Keep the two alike.
 
 To see that online play works on the live page, run `node tools/game/playtest/online.mjs` where Playwright is installed with Chromium and WebKit, Safari's engine. Both go online with the button, ride a run together and must get it confirmed.
 
-To remove everything, delete `deathfog-relay` and then `deathfog-check` in the Cloudflare dashboard under Workers, after emptying the address and `publish.json`.
+To remove everything, delete `deathfog-relay` and then `deathfog-check` (for beta, the two that end in `-beta`) in the Cloudflare dashboard under Workers, after emptying the addresses and `publish.json`.
 
 ## What the free plan allows
 
@@ -46,7 +46,7 @@ Looked up on 2026-12-23 in Cloudflare's [pricing](https://developers.cloudflare.
 
 | Limit | Use |
 |---|---|
-| 100,000 requests a day; 20 received messages count as one | A player sends about 11 messages a second with others near and 3 when alone, so 50 player-hours a day together, or about 190 alone |
+| 100,000 requests a day; 20 received messages count as one | A player sends about 11 messages a second with others near and 3 when alone, so 50 player-hours a day together, or about 190 alone. Beta's pair, the live pair and the page's other Workers share it |
 | 13,000 GB-s a day, 0.125 for each second an object is awake | About 29 hours a day of one object. The room sleeps when everyone has left for a minute |
 | 128 MB of memory | See below |
 

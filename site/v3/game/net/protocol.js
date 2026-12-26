@@ -2,9 +2,10 @@
    finished runs are binary. Shared by the browser and the relay, so no DOM and no Node here. */
 import { NET } from '../core/const.js';
 
-export const PROTO = 2;
-export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; a bare 24-byte message is one pose
+export const PROTO = 3;
+export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
+export const FIGURE = 43, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 16, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
@@ -33,6 +34,18 @@ export function packPose(d, o, tick, s, kind = 'skater') {
   d.setUint8(o + 22, Math.round(clamp(s.kick || 0, 0, 1) * 15) | (Math.round(clamp(s.wobble || 0, 0, 1) * 15) << 4));
   d.setInt8(o + 23, Math.round(clamp(s.gesture ? turn(s.aim || 0) / PI : s.bal || 0, -1, 1) * 127));
 }
+/// The same with the whole body of the new skater behind it, for a state with `figure`: BODY_BYTES long.
+export function packBody(d, o, tick, s, kind) {
+  packPose(d, o, tick, s, kind); o += POSE_BYTES; d.setUint8(o, (s.fakie ? 1 : 0) | (s.stance < 0 ? 2 : 0) | (s.move === 'walk' ? 4 : 0));
+  d.setInt8(o + 1, Math.round(clamp(s.low || 0, -1.5, 1.5) * 80)); d.setUint8(o + 2, Math.round(clamp(s.light || 0, 0, 1) * 255)); d.setInt8(o + 3, Math.round(clamp(s.slideV || 0, -12, 12) * 10));
+  for (let i = 0; i < FIGURE; i++) d.setInt16(o + 4 + 2 * i, Math.round(clamp(s.figure[i], -16, 16) * FINE), true);
+}
+function unpackBody(d, o, p) {
+  const a = d.getUint8(o); p.fakie = (a & 1) > 0; p.stance = a & 2 ? -1 : 1; p.move = a & 4 ? 'walk' : undefined; p.low = d.getInt8(o + 1) / 80; p.light = d.getUint8(o + 2) / 255; p.slideV = d.getInt8(o + 3) / 10;
+  const f = p.figure ||= new Float32Array(FIGURE); for (let i = 0; i < FIGURE; i++) f[i] = d.getInt16(o + 4 + 2 * i, true) / FINE; p.slide = turn(p.yaw - p.h - (p.fakie ? PI : 0)); return p;
+}
+/// Is this how long a pose may be?
+export const isPose = (n) => n === POSE_BYTES || n === BODY_BYTES;
 /// Read a pose. near is any recent tick, used to restore the full tick from its low 16 bits.
 export function unpackPose(d, o, near, p = {}) {
   const t = d.getUint16(o, true); p.tick = near + (((t - near) & 65535) << 16 >> 16);
@@ -45,14 +58,14 @@ export function unpackPose(d, o, near, p = {}) {
   p.kick = (c & 15) / 15; p.wobble = (c >> 4) / 15; p.aim = p.gesture ? e * PI : undefined; p.bal = p.gesture ? 0 : e;
   p.slide = turn(p.yaw - p.h); return p;
 }
-/// Several players' poses in one message: list of { id, raw (24 bytes) }.
+/// Several players' poses in one message: list of { id, raw }, raw as it came. Each goes behind its player's number and its length.
 export function packPoses(list) {
-  const out = new Uint8Array(1 + list.length * (2 + POSE_BYTES)); out[0] = FRAME.POSES; let o = 1;
-  for (const p of list) { out[o] = p.id & 255; out[o + 1] = p.id >> 8; out.set(p.raw, o + 2); o += 2 + POSE_BYTES; } return out;
+  const out = new Uint8Array(list.reduce((n, p) => n + 3 + p.raw.length, 1)); out[0] = FRAME.POSES; let o = 1;
+  for (const p of list) { out[o] = p.id & 255; out[o + 1] = p.id >> 8; out[o + 2] = p.raw.length; out.set(p.raw, o + 3); o += 3 + p.raw.length; } return out;
 }
 export function readPoses(bytes, near, fn) {
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (let o = 1; o + 2 + POSE_BYTES <= bytes.length; o += 2 + POSE_BYTES) fn(d.getUint16(o, true), unpackPose(d, o + 2, near));
+  for (let o = 1, n; o + 3 <= bytes.length && isPose(n = bytes[o + 2]) && o + 3 + n <= bytes.length; o += 3 + n) { const p = unpackPose(d, o + 3, near); fn(d.getUint16(o, true), n === BODY_BYTES ? unpackBody(d, o + 3 + POSE_BYTES, p) : p); }
 }
 
 // @sec: frames with a JSON head and a binary body

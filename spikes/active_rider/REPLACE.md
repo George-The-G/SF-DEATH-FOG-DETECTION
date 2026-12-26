@@ -13,13 +13,13 @@ George, 2026-12-25: a full replacement on beta, no work on making the old and ne
 | Events and points | **Done** in `player.js`: the same events and tables, so a slide pays between half and twice what the old one did and a flip the same | |
 | Fields others read | **Done** in `player.js`. All modes on a board run through in `tests_js/game/slide_game.test.mjs`, with saving half way | |
 | Controls | **Done**: with this skater the thumb takes the trial options (`slides` in `ui/input.js`), and with keys or a gamepad forward pushes while slow and crouches once fast. Keys were not tuned | |
-| Two sticks and buttons | **Done**: only one thumb is offered with this skater, and the choice kept for today's is not touched | |
+| Two sticks and buttons | **Parked**: only one thumb is offered with this skater, and the choice kept for today's is not touched | |
 | Boost meter | **Done**: `boost` is null, which hides it. The push from gates and slipstreams works | |
 | Other skaters, crowd and race pack | The pack drives the old physics with inputs tuned to it. Leave them on the old body and the old figure | Nothing breaks. They look different from the player |
 | Speed of drawing | The new body takes about 0.4 ms a frame per skater on the build machine, the physics less than the old one. Fine for one or two, not for a crowd. Not measured on a phone | |
 | Saved rides | `tools/game/playtest/ride.mjs` picks the skater who rode by the physics number in the file. Rides saved on beta before still replay there | |
 | Clips | **Done**: a clip keeps the body as numbers (`figure`), `dress` turns them back. Clips made before still play. With him turned off, a clip of him shows today's body | |
-| Online | **Off** on beta with this skater, and the Online button says so. The relay replays runs with the old `createBody`, and the message to other players has no room for feet or board. The choice kept for the normal page is not touched | |
+| Online | **Done**: the whole figure goes to the other players (`packBody` in `net/protocol.js`), and the relay replays a run with the skater who rode it. Beta has its own server | |
 | Races and group runs on your own device | Run on the player's body and the pack's | Work once events and streets do, but the balance of who wins shifts |
 | Getting on a bus | **Nothing to do**: aboard a bus the player is not drawn | |
 | Hints and lessons | **Done**: `NEW_LESSONS` in `ui/lessons.js`, every path ridden in `tests_js/game/lessons.test.mjs`, and the help table in the menu. No air brake lesson: he has none, he slows by sliding. The manual has no thumb gesture yet | |
