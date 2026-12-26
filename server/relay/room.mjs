@@ -19,7 +19,7 @@ export const LIMIT = Object.freeze({
   away: 3 * TICK_HZ, silent: 15000,            // ticks without a pose before a player is out of the street; ms without a word before the connection is dropped
   events: 15, burst: 40, asks: 1, askBurst: 5, // events a second and snapshots a second one player may cause
   names: 0.5, nameBurst: 5,                    // changes of name a second, and as many of clothes
-  parties: 1, partyBurst: 10, invite: 60000, again: 20000, // crew messages a second; ms an invitation stands, and before the same person can be asked again
+  parties: 1, partyBurst: 10, invite: 60000, again: 20000, call: 10000, // crew messages a second; ms an invitation stands, and before the same person can be asked again; ms between two calls to regroup
   matches: 1, matchBurst: 10,                  // messages about events with friends a second
   runs: 0.2, runBurst: 2,                      // finished runs a second one player may hand in: the shortest hill takes over a minute
   reach: 120, crewReach: 400,                  // metres from their last pose at which a player, or their crew, can claim a junction
@@ -86,7 +86,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), checking: false, run: null, odd: 0 };
+    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), calledAt: old ? old.calledAt : -1e9, checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name, o.look]) }); players.set(id, p); all({ t: 'join', id, name, look }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -111,6 +111,8 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       const t = now(), was = o.asked.get(p.id); if (was && t - was.at < L.again) return; for (const [id, a] of o.asked) if (t - a.at > L.invite) o.asked.delete(id);
       o.asked.set(p.id, { code: p.party, at: t }); tell(o, { t: 'party_ask', id: p.id });
     },
+    /// Call the crew together. They hear who calls; coming is up to them.
+    regroup(p) { const t = now(); if (!p.party || !p.pose || t - p.calledAt < L.call || !p.mayParty()) return; p.calledAt = t; for (const o of inParty(p.party)) if (o !== p) tell(o, { t: 'regroup', id: p.id }); },
     sync(p) { if (p.mayAsk()) snapshot(p); if (p.run) p.run = null; },
     hash(p, m) { // sent in the very moment of m.tick, which the regular round may not have reached yet
       advance(); const h = S.hashes.get(m.tick); if (!h || !Array.isArray(m.h)) return; if (m.h[0] === h[0] && m.h[1] === h[1]) { p.odd = 0; return; }

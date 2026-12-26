@@ -405,3 +405,7 @@ test('leaving the crew, a slow friend and taking turns at the wheel', async () =
   b.say({ t: 'match_in', n: b.news[0].n }); c.say({ t: 'match_in', n: b.news[0].n }); await L.run(3); const n = a.news[0].n; a.say({ t: 'match_done', n, score: 1, timeMs: 1000 }); await L.run(1); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].t, 'match_no'); await L.run(122); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].mode, 'film'); assert.equal(a.news[0].state, 'wait');
   const wheel = []; for (let i = 0; i < 4; i++) { for (const d of [b, c]) d.say({ t: 'match_in', n: a.news[0].n }); await L.run(3); assert.equal(a.news[0].state, 'on'); wheel.push(a.news[0].who[0][1]); for (const d of [b, c, a]) d.say({ t: 'match_out', n: a.news[0].n }); await L.run(3); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); } assert.deepEqual(wheel, ['Ann', 'Bo', 'Cy', 'Ann']);
 });
+test('a call to regroup reaches the crew and nobody else, and not too often', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']), c = await L.join('Cy'), heard = { b: [], c: [] }; b.partied = (k, m) => k === 'regroup' && heard.b.push(m.id); c.partied = (k) => k === 'regroup' && heard.c.push(1); await L.run(1);
+  a.online.net.regroup(); a.online.net.regroup(); c.online.net.regroup(); await L.run(1); assert.deepEqual(heard, { b: [a.online.net.player], c: [] }); await L.run(10); a.online.net.regroup(); await L.run(1); assert.equal(heard.b.length, 2);
+});

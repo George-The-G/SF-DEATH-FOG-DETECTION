@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { takeLink, crewLink, newCrew, readCrew, keepCrew } from '../../site/v3/game/net/invite.js';
 import { isParty } from '../../site/v3/game/net/protocol.js';
 import { besideOf } from '../../site/v3/game/world/beside.js';
-import { createCrew } from '../../site/v3/game/open/crew.js';
+import { createCrew, findMate } from '../../site/v3/game/open/crew.js';
 import { PEER_ID } from '../../site/v3/game/net/client.js';
 import { loadCity } from '../../server/relay/world.mjs';
 
@@ -30,7 +30,7 @@ test('"Go to" lands a little uphill of a friend on every run, on the street, fac
 function table({ code = null, at = 0, link = null, up = true } = {}) {
   const storage = store(), log = []; let t = 1e6; if (code) keepCrew(storage, code, at); const net = { player: 50, session: { seed: 1 }, party: { code: null, who: new Map() }, names: new Map(), spots: new Map(), joinParty(c) { if (c !== net.party.code) net.party.who.clear(); net.party.code = c; log.push(['join', c]); }, askParty: (id) => log.push(['ask', id]), acceptParty: (id) => log.push(['yes', id]), where: (id) => net.spots.get(id) || null };
   const T = { net, log, storage, up, paused: false, me: { x: 0, z: 0 }, wait: (ms) => { t += ms; }, sheet: async () => {} }, menu = T.menu = { passing: false, showNotice: (...a) => { log.push(['notice', ...a.slice(0, 2)]); menu.passing = true; menu.go = a[3]; }, showPanel: (p) => { menu.panel = p; }, hide() {} };
-  const crew = T.crew = createCrew({ link, now: () => t, win: { matchMedia: () => ({ matches: true }), navigator: { share: () => T.sheet() } }, menu, hud: { toast: (x) => log.push(['toast', x]) }, world: { nearestRoad: () => null }, storage, go: { net: () => (T.up ? net : null), online: () => log.push(['online']), ready: () => true, paused: () => T.paused, to: (q) => log.push(['to', q.x]), base: () => 'https://x.dev/' } });
+  const crew = T.crew = createCrew({ link, now: () => t, win: { matchMedia: () => ({ matches: true }), navigator: { share: () => T.sheet() } }, menu, hud: { toast: (x) => log.push(['toast', x]) }, world: { nearestRoad: () => null }, storage, go: { net: () => (T.up ? net : null), online: () => log.push(['online']), ready: () => T.ready !== false, paused: () => T.paused, to: (q) => log.push(['to', q.x]), base: () => 'https://x.dev/' } });
   /* as the relay has it: a new arrival has no place yet */
   T.came = (id, name) => { net.names.set(id, name); net.party.who.set(id, null); crew.news('party', { came: [id], left: [] }); }; T.stands = (id, x) => net.spots.set(id, { x, z: 0, h: 0 }); T.n = (k) => log.filter((l) => l[0] === k).length; T.go = (dt = 0.1, peers = []) => crew.frame(T.me, peers, dt); return T;
 }
@@ -70,4 +70,15 @@ test('the crew is kept before the share sheet opens, given up if nothing was sen
   const T = table(); T.crew.connected(); T.paused = true; T.crew.show(() => {}); let kept = null; T.sheet = async () => { kept = readCrew(T.storage).code; throw Object.assign(new Error(), { name: 'AbortError' }); }; assert.equal(await T.crew.share(), ''); assert.ok(isParty(kept)); assert.equal(T.crew.code, null);
   T.sheet = async () => {}; assert.equal(await T.crew.share(), 'Link sent'); T.came(4, 'Ann'); assert.equal(T.menu.panel.sections[0].cards[0].name, 'Ann'); T.menu.panel.onButton('leave'); assert.equal(T.menu.panel.sections.length, 0); assert.equal(T.menu.panel.tag, 'You left the crew.'); assert.equal(readCrew(T.storage).code, null);
   const O = table({ code: CODE, up: false }); O.crew.show(() => {}); assert.match(O.menu.panel.tag, /not online/); O.menu.panel.onButton('online'); assert.equal(O.n('online'), 1);
+});
+test('a call to regroup: one tap comes, who is in a run hears of it afterwards, and old calls are gone', () => {
+  const T = table({ code: CODE }); T.crew.connected(); T.came(4, 'Ann'); T.stands(4, 900); T.go(); T.menu.passing = false; T.log.length = 0; T.net.regroup = () => T.log.push(['call']);
+  T.ready = false; T.crew.news('regroup', { id: 4 }); T.go(); assert.equal(T.n('notice'), 0); T.ready = true; T.go(); assert.deepEqual(T.log.at(-1), ['notice', 'Ann calls you', '900 m away']); T.menu.go(); assert.equal(T.n('to'), 1); T.menu.passing = false; T.go(); assert.equal(T.n('notice'), 1, 'once');
+  T.ready = false; T.crew.news('regroup', { id: 4 }); T.wait(61e3); T.ready = true; T.go(); assert.equal(T.n('notice'), 1, 'too long ago'); T.stands(4, 20); T.crew.news('regroup', { id: 4 }); T.go(); assert.equal(T.n('notice'), 1, 'already there'); T.crew.news('regroup', { id: 9 }); T.go(); assert.equal(T.n('notice'), 1, 'not a friend');
+  assert.equal(T.crew.canCall, true); T.crew.regroup(); assert.equal(T.crew.canCall, false); assert.equal(T.n('call'), 1); T.wait(16e3); assert.equal(T.crew.canCall, true); assert.deepEqual(T.crew.mates.map((q) => [q.id, q.name, q.p.x]), [[4, 'Ann', 20]]);
+});
+test('a friend out of the picture is at the edge on their side, with an arrow that says which way to look', () => {
+  const eye = (x, z) => ({ x, y: 0, z }), f = (x, z, px, was) => findMate(eye(x, z), { x: px, y: 0 }, was);
+  assert.equal(f(2, -50, 0.1).edge, ''); let q = f(40, -5, 3); assert.equal(q.edge, 'right'); assert.ok(q.turn > 1 && q.turn < Math.PI / 2); q = f(-30, 40, 0.5); assert.equal(q.edge, 'left', 'behind, although the picture would put them in it'); assert.ok(q.turn < -Math.PI / 2);
+  assert.equal(f(1, 50, 0, 'left').edge, 'left', 'dead behind it stays where it was'); assert.equal(f(-1, 50, 0, 'right').edge, 'right'); assert.equal(f(20, 50, 0, 'left').edge, 'right');
 });
