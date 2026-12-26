@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-26, at 2a002d1; the site is version 6649df1a9d
+Last verified: 2026-12-26, at 4796a0c; the site is version 03db38758b
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -156,13 +156,20 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
-- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A hard push is held, with the leg out behind **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
-- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
+- **Spins in one gesture (G).** Swipe to a side, curve round like a U and lift: a 180. Draw the full circle: a 360. Stop before it closes and stay there: a 270 check, held until the thumb lifts.
+- **Strength (G).** He throws his weight and twists only as hard and fast as a person can. The skater page has a slider; the middle is what George tried and approved.
+- **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The names stay quiet: a faint ring before the slide, faint names in it, gone once a grab is held **(G asked, us how)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
 - **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
 - **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
 - Online play is off on beta while he is new.
 
-**Agreed next (G), in this order:** a limit on how strong and quick a person can be, his weight pressing on the trucks, falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
+**The skater page (G).** "Your skater" is a character page as in a video game: he rides in the picture and every change shows at once.
+
+- **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
+- Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
+
+**Agreed next (G), in this order:** his weight pressing on the trucks, falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
 
 ### Speed
 
@@ -184,9 +191,9 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - The thumb forward is gas, back is brake and then reverse, a hard flick sideways drifts. Above it, swipes give boost, hard braking and the doors **(us)**.
 - Stop times follow Muni's schedule, not live arrivals, with extra time where a hop is too tight to drive **(us)**.
 
-### Gear, later
+### Gear
 
-**(G)** Two settings are sliders under Pause now and should become properties of what you ride:
+**(G)** Settings that are sliders should become properties of what you ride. Beta's skater page already has a choice of boards, trucks and wheels; the steering area is still a slider:
 
 | Setting | Becomes | What it means |
 |---|---|---|
@@ -264,7 +271,8 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 - Keep: the thumb's weight and how slowly it centres itself, the pushing, and the leg held out behind.
 - Changed after his ride on 2026-12-23, and he called the phone test good: the steps between tuck and standing, the brake, stand-up slides, flips, and kicks. The steering area goes down to 12%.
 - New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
-- Waiting for his verdict: slide grabs, the pivot, running turns, trick practice, and the shorter menus.
+- After trying them on the test page on 2026-12-26: the strength limit is good, and spins "feel great for beta now".
+- Waiting for his verdict: slide grabs, the pivot, running turns, the push's arms, trick practice, the skater page, and the shorter menus.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
 
@@ -284,9 +292,11 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Clouds (G).** The first version is live for everyone, with haze that follows the weather. The aim is a sky you cannot tell from the view out of the window. No pattern may visibly repeat. The wide clouds and the city's fog feed each other's edges and read as one sky. The microclimate simulation's wind guides how clouds form and move.
 
-**Menus (G), on beta.** Fewer things at once, the important ones first: one Map menu with the fog in it, nights and time range under the clock, and a short pause screen with one Settings button. The normal page keeps its menus for now.
+**Menus (G), on beta.** Fewer things at once, the important ones first: one Map menu with the fog in it, nights and time range under the clock, and a short pause screen with one Settings button. The top bar names the hill you picked, with its length, drop and wetness. The first ride offers "Hide hints". The normal page keeps its menus for now.
 
-**Parked cars (G), on the way to beta.** Fewer, spread like in a real city, and solid. A fast bus on the boost ploughs through them.
+**Parked cars (G), on beta.** Fewer, spread like in a real city, and solid. A bus on the boost at 20 mph or more knocks parked and moving cars aside **(the speed is ours, us)**. Other skaters still ride through the wrecks.
+
+**Building fronts, parked by George.** Fronts chosen by rule from the city's records are tried in the city playground only (PR 234, a draft).
 
 **Open design questions.**
 
