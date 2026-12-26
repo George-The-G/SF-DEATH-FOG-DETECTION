@@ -26,7 +26,7 @@ So going live is one line in `bus_config.json` (`"api"`), nothing else changes. 
 
 ## Safety
 - The key exists only as the Worker secret `API_KEY_511`. It is not in the code, config, logs, error messages or responses (a test checks this).
-- Only `https://george-the-g.github.io` (set in `ALLOWED_ORIGINS`) may call it.
+- Only the live page and [beta](../beta/README.md) (`ALLOWED_ORIGINS`) may call it.
 - 511 is called only for VehicleMonitoring and StopMonitoring of the configured lines/stops. Cache: vehicles 60 s, arrivals 180 s, so 100 viewers cost the same as 1. If 511 fails the last good answer is served for up to 3 more minutes, then `ok:false` and the page shows "unavailable".
 - Leaked key? Request a new one at 511.org/open-data/token and run step 3 again.
 - 511's rules: show "Data provided by 511.org" next to the data (the popup does), send 511 a screenshot within 30 days of launch, and ask 511 for a higher rate limit (default 60 calls/hour).
