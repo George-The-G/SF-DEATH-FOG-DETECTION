@@ -8,6 +8,7 @@ import { parseRoads, createRoadSurface } from '../../site/v3/game/world/roads.js
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { wrap, clamp, atan2, cos, sin } from '../../site/v3/game/core/dmath.js';
+import { addForces, labelPhases, canScore } from './validity.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const MAIN_ROOT = ROOT.includes('_worktrees') ? resolve(ROOT, '..', '..') : ROOT;
@@ -156,6 +157,8 @@ export function alignRunToRoad(course, run, { maxHalfW = 3.3 } = {}) {
   const rawBias = straightResiduals.length >= 15 ? straightResiduals[straightResiduals.length >> 1] : 0;
   const tiltBiasDeg = clamp(rawBias, -4.5, 4.5);
 
+  labelPhases(addForces(course, samples));
+
   return { id: run.id, gpsLatBias, tiltBiasDeg, durationS: samples[samples.length - 1].t, samples };
 }
 
@@ -186,6 +189,9 @@ export function sampleAtTime(samples, t) {
     slipDeg: a.slipDeg + (b.slipDeg - a.slipDeg) * f,
     tiltDeg: a.tiltDeg + (b.tiltDeg - a.tiltDeg) * f,
     bankDeg: a.bankDeg + (b.bankDeg - a.bankDeg) * f,
+    foreG: a.foreG + (b.foreG - a.foreG) * f,
+    sideG: a.sideG + (b.sideG - a.sideG) * f,
+    phase: f < 0.5 ? a.phase : b.phase,
   };
 }
 
@@ -204,6 +210,7 @@ export const DEFAULT_WEIGHTS = Object.freeze({
     Supports an optional warm-up pre-roll window [tStart, tScoreStart) during which ground contact, tire relaxation,
     deck roll, and rider crouch settle cleanly with ZERO loss/metrics/trace recorded (eliminates t=0 spawn impulse noise!).
     intentProvider(t, sim, targetNow, alignedRun) -> PoseIntent.
+    Each channel is judged only where the recording is valid for it (validity.mjs), with forward and side g in sim2's terms.
     Returns { loss, endState, metrics, trace? }. */
 export function evalRollout(course, alignedRun, intentProvider, {
   hardware = PRESETS.ryan_zm1,
@@ -238,6 +245,7 @@ export function evalRollout(course, alignedRun, intentProvider, {
   let maxAbsSlipSim = 0, maxAbsSlipReal = 0, maxGloveN = 0, maxWheelTempC = 0;
   let prevU = null;
   let nEval = 0;
+  const nOf = { pos: 0, speed: 0, foreG: 0, sideG: 0, slip: 0, tilt: 0 }; // samples each channel was judged on
   const trace = recordTrace ? [] : null;
 
   for (let k = 0; k < nTicks; k++) {
@@ -273,8 +281,8 @@ export function evalRollout(course, alignedRun, intentProvider, {
       const dS = pr.s - ref.s;
       const dLat = pr.lat - ref.lat;
       const dSpd = tel.speedMs - ref.speed;
-      const dLatG = tel.latG - ref.latG;
-      const dLonG = tel.lonG - ref.lonG;
+      const dLatG = tel.latG - ref.sideG;
+      const dLonG = tel.lonG - ref.foreG;
       // Shortest signed slip angle difference in degrees
       let dSlip = tel.slipDeg - ref.slipDeg;
       while (dSlip > 180) dSlip -= 360;
@@ -282,14 +290,17 @@ export function evalRollout(course, alignedRun, intentProvider, {
       const refTiltAdj = ref.tiltDeg - tiltBias;
       const dTilt = tel.tiltWorldDeg - refTiltAdj;
 
-      sumPos2 += pos2;
-      sumS2 += dS * dS;
-      sumLat2 += dLat * dLat;
-      sumSpd2 += dSpd * dSpd;
-      sumLatG2 += dLatG * dLatG;
-      sumLonG2 += dLonG * dLonG;
-      sumSlip2 += dSlip * dSlip;
-      sumTilt2 += dTilt * dTilt;
+      const ok = (channel) => canScore(ref.phase, channel) && ++nOf[channel] > 0;
+      if (ok('pos')) {
+        sumPos2 += pos2;
+        sumS2 += dS * dS;
+        sumLat2 += dLat * dLat;
+      }
+      if (ok('speed')) sumSpd2 += dSpd * dSpd;
+      if (ok('sideG')) sumLatG2 += dLatG * dLatG;
+      if (ok('foreG')) sumLonG2 += dLonG * dLonG;
+      if (ok('slip')) sumSlip2 += dSlip * dSlip;
+      if (ok('tilt')) sumTilt2 += dTilt * dTilt;
       maxAbsSlipSim = Math.max(maxAbsSlipSim, Math.abs(tel.slipDeg));
       maxAbsSlipReal = Math.max(maxAbsSlipReal, Math.abs(ref.slipDeg));
       if (Math.abs(ref.slipDeg) > 15) {
@@ -313,9 +324,10 @@ export function evalRollout(course, alignedRun, intentProvider, {
           spdSim: Number(tel.speedKmh.toFixed(2)),
           spdReal: Number((ref.speed * 3.6).toFixed(2)),
           latGSim: Number(tel.latG.toFixed(3)),
-          latGReal: Number(ref.latG.toFixed(3)),
+          latGReal: Number(ref.sideG.toFixed(3)),
           lonGSim: Number(tel.lonG.toFixed(3)),
-          lonGReal: Number(ref.lonG.toFixed(3)),
+          lonGReal: Number(ref.foreG.toFixed(3)),
+          phase: ref.phase,
           slipSim: Number(tel.slipDeg.toFixed(2)),
           slipReal: Number(ref.slipDeg.toFixed(2)),
           tiltSim: Number(tel.tiltWorldDeg.toFixed(2)),
@@ -341,15 +353,15 @@ export function evalRollout(course, alignedRun, intentProvider, {
     }
   }
 
-  const inv = 1 / Math.max(1, nEval);
-  const posRmseM = Math.sqrt(sumPos2 * inv);
-  const sRmseM = Math.sqrt(sumS2 * inv);
-  const latRmseM = Math.sqrt(sumLat2 * inv);
-  const speedRmseMs = Math.sqrt(sumSpd2 * inv);
-  const latGRmse = Math.sqrt(sumLatG2 * inv);
-  const lonGRmse = Math.sqrt(sumLonG2 * inv);
-  const slipRmseDeg = Math.sqrt(sumSlip2 * inv);
-  const tiltRmseDeg = Math.sqrt(sumTilt2 * inv);
+  const rms = (sum, channel) => Math.sqrt(sum / Math.max(1, nOf[channel]));
+  const posRmseM = rms(sumPos2, 'pos');
+  const sRmseM = rms(sumS2, 'pos');
+  const latRmseM = rms(sumLat2, 'pos');
+  const speedRmseMs = rms(sumSpd2, 'speed');
+  const latGRmse = rms(sumLatG2, 'sideG');
+  const lonGRmse = rms(sumLonG2, 'foreG');
+  const slipRmseDeg = rms(sumSlip2, 'slip');
+  const tiltRmseDeg = rms(sumTilt2, 'tilt');
   const slideSlipRmseDeg = nSlide > 0 ? Math.sqrt(sumSlideSlip2 / nSlide) : 0;
   const smoothPen = (sumSmooth2 / Math.max(1, nScoreTicks)) * 0.01;
 
@@ -379,6 +391,7 @@ export function evalRollout(course, alignedRun, intentProvider, {
       maxAbsSlipReal: Number(maxAbsSlipReal.toFixed(1)),
       maxAbsSlipSim: Number(maxAbsSlipSim.toFixed(1)),
       tiltRmseDeg: Number(tiltRmseDeg.toFixed(2)),
+      judgedPct: Math.round((100 * nOf.speed) / Math.max(1, nEval)),
       offRoadPct: Number(((100 * offRoadTicks) / Math.max(1, nEval)).toFixed(1)),
       maxGloveN: Math.round(maxGloveN),
       maxWheelTempC: Number(maxWheelTempC.toFixed(2)),
