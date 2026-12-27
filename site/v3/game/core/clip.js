@@ -7,7 +7,7 @@
 import { TICK_HZ, SLOW_EVERY } from './const.js';
 
 export const CLIP_V = 1, KEEP = 120 * TICK_HZ, LEAST = 3 * TICK_HZ, BEST = 20 * TICK_HZ; // the last two minutes are kept; anything shorter than LEAST is thrown away; a long take opens trimmed to its best BEST
-const PART = 10 * TICK_HZ, AROUND = 130, MOST_SKATERS = 16, MOST_CARS = 36, PEER = 2e6, PACK = 4e6; // rows in a part; who is near enough to be seen (m), and how many of them
+const PART = 10 * TICK_HZ, AROUND = 130, MOST_SKATERS = 16, MOST_CARS = 36, PEER = 2e6, PACK = 4e6, LEVELS = 4; // rows in a part; who is near enough to be seen (m), and how many of them; LEVELS: further apart than this (m) is another level, such as a bridge, not other ground
 
 /* what the drawing reads (render/entities.js, rig.js, walk.js, ragdoll.js); tests_js/game/clip.test.mjs checks that nothing is missing. SELF is only known of the player's own body */
 export const OTHERS = ['id', 'x', 'y', 'z', 'h', 'yaw', 'slide', 'speed', 'vx', 'vz', 'air', 'vAir', 'state', 'lean', 'pitch', 'kick', 'kickF', 'tuck', 'crouch', 'low', 'sit', 'trick', 'flip', 'popped', 'grab', 'chargeLvl', 'burst', 'gesture', 'bal', 'wobble',
@@ -61,7 +61,7 @@ export function createAround() {
 }
 
 export function createReel({ keep = KEEP } = {}) {
-  let parts = [], slow = [], look = null, looks = {}, last = -9, fresh = true; const it = {}, near = createAround(), around = (g, t, alpha, me) => slow.push(near(g, t, alpha, me, looks));
+  let parts = [], slow = [], look = null, looks = {}, last = -9, who, fresh = true; const it = {}, near = createAround(), around = (g, t, alpha, me) => slow.push(near(g, t, alpha, me, looks));
   const rows = () => parts.reduce((n, p) => n + p.n, 0);
   function done() {
     const n = rows(), ps = parts, sl = slow, how = { ...look, looks }; parts = []; slow = []; look = null; looks = {}; last = -9; fresh = true; if (n < LEAST) return null;
@@ -75,7 +75,7 @@ export function createReel({ keep = KEEP } = {}) {
     tick(g, info, f = g.mode.film || g.mode) {
       if (!f.filming) return parts.length ? done() : null;
       const t = g.tick, ran = (t - 1) % SLOW_EVERY, alpha = (ran + 1) / SLOW_EVERY; if (!f.subject(it, alpha)) return null;
-      if (!look) look = info(it); const me = g.mode.body.s, cut = t !== last + 1; last = t;
+      if (!look) look = info(it); const me = g.mode.body.s, cut = t !== last + 1 || it.id !== who; last = t; who = it.id; // another skater in the picture is a cut too
       let p = parts[parts.length - 1]; if (!p || p.n === PART) { parts.push(p = { n: 0, tick: new Int32Array(PART), worth: new Uint8Array(PART), cut: new Uint8Array(PART), me: new Float32Array(PART * SELF.length), it: new Float32Array(PART * OTHERS.length), figure: me.figure ? new Float32Array(PART * me.figure.length) : null }); if (rows() > keep - PART) { parts.shift(); const from = parts[0].tick[0]; while (slow.length && slow[0].t < from - SLOW_EVERY) slow.shift(); } }
       p.tick[p.n] = t; p.worth[p.n] = f.worth; p.cut[p.n] = cut || fresh ? 1 : 0; put(SELF, me, p.me, p.n * SELF.length); if (p.figure && me.figure) p.figure.set(me.figure, p.n * me.figure.length); put(OTHERS, it, p.it, p.n * OTHERS.length); p.n++; fresh = false;
       if (cut) around(g, t, alpha, me); if (ran === 0) around(g, t + SLOW_EVERY - 1, 1, me); // traffic and the crowd have just stepped, and get there on the sixth tick from now
@@ -93,8 +93,8 @@ export function bestOf(clip, len = BEST) {
   return [at, at + len - 1];
 }
 
-/// Plays a clip: at(row) with a fraction for the time between two ticks. Everything it gives is reused by the next call. dress(me, style) and wear(friend) put a figure back on.
-export function createFilm(clip, dress = null, wear = null) {
+/// Plays a clip: at(row) with a fraction for the time between two ticks. Everything it gives is reused by the next call. dress(me, style) and wear(friend) put a figure back on. floor(x, z): the height of the ground here, for a clip made on other ground.
+export function createFilm(clip, dress = null, wear = null, floor = null) {
   const { style: moves = null, ...worn } = clip.outfit || {}; // his way of moving is no field of the body: style there is the kind of slide
   const W = clip.figure && dress ? clip.figure.length / clip.n : 0, figure = W ? new Float32Array(W) : null, own = !!clip.own;
   const K = clip.keys, M = K.me.length, I = K.it.length, C = K.car.length, me = {}, it = {}, pool = [], cars = [], friends = new Map(), now = { me, it: own ? me : it, skaters: [], cars: [], scene: 0, tick: 0 };
@@ -107,23 +107,24 @@ export function createFilm(clip, dress = null, wear = null) {
     const f = q.figure; Object.assign(q, o); q.figure = f; q.look = look; q.kind = 'skater'; if (f) { const j = b && b.p && b.pw === a.pw ? find(0, b.pw, b.p, o.id) : -1; mix(a.p, k + 1, b && b.p, j < 0 ? -1 : j + 1, u, f); } wear(q); return q;
   }
   const S = own ? { keys: K.me, rows: clip.me, w: M } : { keys: K.it, rows: clip.it, w: I }, at4 = ['x', 'y', 'z', 'h'].map((k) => S.keys.indexOf(k));
+  const stand = (o) => { if (floor) { const y = floor(o.x, o.z); if (Math.abs(y - o.y) < LEVELS) o.y = y; } return o; };
   return {
     n: clip.n, seconds: clip.n / TICK_HZ, own, scene: (row) => scene[Math.max(0, Math.min(clip.n - 1, Math.floor(row)))],
     /// Only where whoever the clip is of was, for a camera that follows their way: x, y, z, h put on out.
     where(row, out) {
       const p = Math.max(0, Math.min(clip.n - 1, row)), i = Math.floor(p), f = p - i, a = i * S.w, b = i + 1 < clip.n && !clip.cut[i + 1] ? a + S.w : a, q = (k) => S.rows[a + at4[k]] + (S.rows[b + at4[k]] - S.rows[a + at4[k]]) * f;
-      out.x = q(0); out.y = q(1); out.z = q(2); out.h = S.rows[a + at4[3]]; return out;
+      out.x = q(0); out.y = q(1); out.z = q(2); out.h = S.rows[a + at4[3]]; return stand(out);
     },
     at(row) {
       const p = Math.max(0, Math.min(clip.n - 1, row)), i = Math.floor(p), j = i + 1 < clip.n && !clip.cut[i + 1] ? i + 1 : -1, f = p - i;
-      get(K.me, clip.me, i * M, clip.me, j < 0 ? -1 : j * M, f, me); if (!own) get(K.it, clip.it, i * I, clip.it, j < 0 ? -1 : j * I, f, it);
+      get(K.me, clip.me, i * M, clip.me, j < 0 ? -1 : j * M, f, me); if (!own) get(K.it, clip.it, i * I, clip.it, j < 0 ? -1 : j * I, f, it); stand(me); if (!own) stand(it);
       Object.assign(me, worn); me.kind = clip.kind; me.color = clip.color; me.deck = clip.deck; me.id = 'filmer';
       if (W) { me.figure = mix(clip.figure, i * W, clip.figure, j < 0 ? -1 : j * W, f, figure); dress(me, moves); }
       const t = clip.tick[i] + (j < 0 ? 0 : f); let lo = 0, hi = clip.slow.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (clip.slow[m].t <= t) lo = m; else hi = m - 1; }
       const a = clip.slow[lo], b = clip.slow[lo + 1], on = b && b.t - a.t <= SLOW_EVERY && b.t > a.t, u = on ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0; now.skaters.length = now.cars.length = 0; if (!own) now.it = friend(it, a, on ? b : null, u);
       if (a) {
-        for (let k = 0, n = 0; k < a.s.length; k += I) { if (!own && a.s[k] === it.id) continue; const q = pool[n] || (pool[n] = {}); n++; now.skaters.push(friend(get(K.it, a.s, k, on ? b.s : a.s, on ? find(0, I, b.s, a.s[k]) : -1, u, q), a, on ? b : null, u)); }
-        for (let k = 0; k < a.c.length; k += C) { const q = cars[now.cars.length] || (cars[now.cars.length] = {}); now.cars.push(get(K.car, a.c, k, on ? b.c : a.c, on ? find(0, C, b.c, a.c[k]) : -1, u, q)); }
+        for (let k = 0, n = 0; k < a.s.length; k += I) { if (!own && a.s[k] === it.id) continue; const q = pool[n] || (pool[n] = {}); n++; now.skaters.push(friend(stand(get(K.it, a.s, k, on ? b.s : a.s, on ? find(0, I, b.s, a.s[k]) : -1, u, q)), a, on ? b : null, u)); }
+        for (let k = 0; k < a.c.length; k += C) { const q = cars[now.cars.length] || (cars[now.cars.length] = {}); now.cars.push(stand(get(K.car, a.c, k, on ? b.c : a.c, on ? find(0, C, b.c, a.c[k]) : -1, u, q))); }
       }
       now.scene = scene[i]; now.tick = t; return now;
     },

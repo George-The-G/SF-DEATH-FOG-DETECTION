@@ -98,7 +98,7 @@ if (LINK) {
 }
 const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
 /* ?clip=<id>: a clip of the city, opened from a level (showClips in game/app.js). It is watched on the street */
-const SHOW = featOn('clipcam', true) && UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0;
+const SHOW = UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0;
 let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }

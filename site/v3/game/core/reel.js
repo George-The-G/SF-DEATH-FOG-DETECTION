@@ -39,9 +39,9 @@ export function createRideReel({ keep = RIDE_KEEP } = {}) {
     },
     /// Changes when there is something new to save.
     get at() { return t; },
-    /// This ride so far, or the one before when this one has hardly begun. info: { color, deck, outfit, .. }, plain values, kept with it.
+    /// This ride so far, or the last one worth keeping when this one has hardly begun. info: { color, deck, outfit, .. }, plain values, kept with it.
     take(info = {}) {
-      const id = rows(ride) >= RIDE_LEAST ? ride : ride - 1, mine = all().filter((p) => p.ride === id), n = mine.reduce((k, p) => k + p.n, 0); if (n < RIDE_LEAST) return null;
+      let id = ride; while (id > 0 && rows(id) < RIDE_LEAST) id--; const mine = all().filter((p) => p.ride === id), n = mine.reduce((k, p) => k + p.n, 0); if (n < RIDE_LEAST) return null;
       return { v: CLIP_V, own: true, kind: 'skater', place: mine[0].place, ...info, looks: { ...looks }, n, a: 0, b: n - 1, keys: { me: SELF, it: OTHERS, car: CAR }, parts: mine };
     },
   };

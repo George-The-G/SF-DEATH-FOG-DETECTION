@@ -121,7 +121,7 @@ test('a ride is kept while it is ridden, and plays back as it was', () => {
 test('another ride begins at the top, a car or a fall is only a cut, and a ride that has hardly begun gives way', () => {
   const { reel, g, s } = ridden(1200, { during: (i, p) => { if (i === 500) p.s.x += 400; if (i === 800) p.s.x += 8; return i < 900 || i >= 960; } }), c = reel.take(); assert.equal(c.n, 1200 - 500 - 60); assert.equal(c.place, 'street 450');
   const film = createFilm(openRide(c)); assert.deepEqual([film.scene(0), film.scene(299), film.scene(300), film.scene(400), film.scene(c.n - 1)], [0, 0, 1, 2, 2]);
-  s.x = -900; g.tick++; reel.tick(g, true); assert.equal(reel.take().n, c.n); for (let i = 0; i < RIDE_LEAST; i++) { g.tick++; s.x -= 0.1; reel.tick(g, true); } assert.equal(reel.take().n, RIDE_LEAST + 1); assert.equal(createRideReel().take(), null);
+  s.x = -900; g.tick++; reel.tick(g, true); assert.equal(reel.take().n, c.n); for (let i = 0; i < RIDE_LEAST; i++) { g.tick++; s.x -= 0.1; reel.tick(g, true); } assert.equal(reel.take().n, RIDE_LEAST + 1); s.x += 400; g.tick++; reel.tick(g, true); s.x += 400; g.tick++; reel.tick(g, true); assert.equal(reel.take().n, RIDE_LEAST + 1, 'two short hops do not hide it'); assert.equal(createRideReel().take(), null);
 });
 test('a very long ride keeps its end, and stays small', () => {
   const { reel } = ridden(9000, { keep: 3600 }), c = reel.take(); assert.ok(c.n > 3000 && c.n <= 4200, `${c.n}`); near(createFilm(openRide(c)).at(c.n - 1).me.x, 900, 2e-3, 'the end');
@@ -138,4 +138,8 @@ test('cameras nobody holds keep their distance along the way, also at the ends a
 });
 test('clips and rides do not push each other out, and a store that fails says so', async () => {
   const store = createClipStore({ most: 1 }); assert.equal(await store.add({ id: 1, made: 1, own: true, n: 1 }), false); assert.equal((await store.list()).length, 1);
+});
+test('another skater in the picture is a cut, and a clip made on other ground stands on this one', () => {
+  const p = pretend(), reel = createReel(); p.film.filming = true; const real = p.film.subject; p.film.subject = function (o, a) { const r = real.call(this, o, a); if (p.g.tick > 200) o.id = 6000002; return r; }; for (let i = 0; i < 400; i++) { p.step(); reel.tick(p.g, LOOK); } const clip = reel.stop(), film = createFilm(clip);
+  assert.deepEqual([film.scene(199), film.scene(200), film.scene(399)], [0, 1, 1]); assert.equal(film.at(50).it.y, 1); const q = createFilm(clip, null, null, () => 3).at(50); assert.deepEqual([q.it.y, q.me.y], [3, 3]); assert.equal(createFilm(clip, null, null, () => 9).at(50).it.y, 1, 'not up onto a bridge');
 });
