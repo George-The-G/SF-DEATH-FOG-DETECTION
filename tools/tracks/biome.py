@@ -778,6 +778,9 @@ def build_biome(
         albedo = export_aerial_albedo(naip_jpg, out_dir / "ground_albedo.jpg", w_m, h_m)
         summ = fallback_biome_summary(frame["lat"], inat_signals=inat_signals)
 
+    record_p = naip_jpg.with_suffix(".json")  # the download's own record of where the photo is from: only a photo with a known source may be published
+    if record_p.exists():
+        albedo["source"] = json.loads(record_p.read_text(encoding="utf-8")).get("source", "")
     info = {"albedo": albedo, "biome": summ}
     # Merge biome & albedo metadata into track meta.json if present
     meta_p = out_dir / "meta.json"

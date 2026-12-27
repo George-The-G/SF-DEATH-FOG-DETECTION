@@ -8,6 +8,8 @@ import { createMe } from '../../site/v3/game/open/me.js';
 const BASE = new URL('../../site/v3/', import.meta.url), json = async (p) => JSON.parse(await readFile(new URL(p, BASE), 'utf8')), levelDir = (id) => `game/tracks/${id}/`;
 const LEVELS = (await json('game/tracks/catalog.json')).tracks.map((t) => ({ ...t, route: t.routes[0].id, length_m: t.routes[0].length, drop_m: t.routes[0].drop }));
 
+const HAMILTON = LEVELS.find((l) => l.id === 'mt-hamilton');
+
 test('every level in the list has its files, and the numbers in the list are the road\'s own', async () => {
   for (const l of LEVELS) {
     const { routes } = await json(`${levelDir(l.id)}routes.json`), r = routes.find((q) => q.id === l.route); assert.ok(r, l.route);
@@ -30,7 +32,7 @@ test('the ground photo is one that may be published', async () => {
 });
 
 test('the Skate button opens the game with the switches the city has on beta', () => {
-  const p = new URL(buildPlayUrl(LEVELS[0], { routeId: LEVELS[0].route }), 'https://a.b/').searchParams;
+  const p = new URL(buildPlayUrl(HAMILTON, { routeId: HAMILTON.route }), 'https://a.b/').searchParams;
   assert.equal(p.get('track'), 'mt-hamilton'); assert.equal(p.get('from'), 'overworld'); for (const k of ['newskater', 'tidy', 'realspeed']) assert.equal(p.get(k), '1', k);
 });
 

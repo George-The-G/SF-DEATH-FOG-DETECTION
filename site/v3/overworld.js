@@ -283,10 +283,10 @@ function drawMap() {
       ctx.restore();
     }
     if (g.sScreen) {
-      drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'TOP' : shortTitle, sel ? 7 : 5.5, true);
+      drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true);
     }
     if (g.eScreen && (!g.sScreen || Math.hypot(g.eScreen[0] - g.sScreen[0], g.eScreen[1] - g.sScreen[1]) >= 20)) {
-      drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'END' : '', sel ? 6.5 : 4.5, sel);
+      drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'Finish' : '', sel ? 6.5 : 4.5, sel);
     }
   }
 
@@ -305,7 +305,7 @@ function drawMap() {
       ctx.stroke();
       ctx.restore();
     }
-    for (const [key, pt, col, lbl] of [['start', state.start, '#5ef2ff', 'TOP'], ['end', state.end, '#f2c230', 'END']]) {
+    for (const [key, pt, col, lbl] of [['start', state.start, '#5ef2ff', 'Start'], ['end', state.end, '#f2c230', 'Finish']]) {
       if (!pt) continue;
       const [px, py] = worldToScreen(pt[0], pt[1], w, h);
       ctx.beginPath();
@@ -431,6 +431,7 @@ function renderTrackList() {
     activeStageEl = card.querySelector('.ow-stage-fly');
     activeTrack = t;
     box.appendChild(card);
+    requestAnimationFrame(() => { const pane = $('pane-tracks'); pane.scrollTop = Math.max(0, card.offsetTop + card.offsetHeight - pane.offsetTop - pane.clientHeight + 12); }); // its button stays in sight however long the list gets
   }
 
   if (activeStageEl && activeTrack && state.tab === 'tracks') {

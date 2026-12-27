@@ -1,0 +1,46 @@
+{
+ "source": "CA_SantaCruzCounty_2020",
+ "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SantaCruzCounty_2020",
+ "squares": 16,
+ "points_processed": 106636278,
+ "ground": {
+  "cell_m": 5,
+  "valid_cells": 158732
+ },
+ "trees": {
+  "file": "trees.bin",
+  "bytes": 252745,
+  "gz_bytes": 138255,
+  "count": 50509,
+  "squares": 16
+ },
+ "tree_kinds": {
+  "broad": 495,
+  "airy": 279,
+  "gum": 1570,
+  "conifer": 3746,
+  "column": 177,
+  "palm": 32,
+  "oak": 18641,
+  "foothill_pine": 1168,
+  "chaparral": 2946,
+  "redwood": 21455
+ },
+ "city": {
+  "file": "city.bin",
+  "bytes": 369,
+  "gz_bytes": 295,
+  "buildings": 8,
+  "solids": 0,
+  "squares": 5
+ },
+ "seconds": 31.3,
+ "stand": {
+  "file": "stand.bin",
+  "bytes": 707150,
+  "gz_bytes": 430186,
+  "count": 50509,
+  "woods": 50393,
+  "parametric": true
+ }
+}

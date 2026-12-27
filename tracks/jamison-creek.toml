@@ -1,0 +1,42 @@
+# Auto-generated Overworld track spec
+[track]
+id = "jamison-creek"
+name = "Jamison Creek Road"
+corridor_m = 1600
+road_corridor_m = 450
+fine_corridor_m = 400
+fine_patch_m = 2000
+terrain_cell_m = 20.0
+fine_cell_m = 10.0
+view_ex = 1.0
+min_elev_m = -100.0
+has_ocean = false
+include_buildings = true
+paved_only = true
+
+[shaping]
+max_grade = 0.24
+max_bank = 0.055
+pad_grade = 0.12
+smooth_m = 14.0
+bend_extra_r = 3.5
+press_down_m = 18.0
+press_up_m = 8.0
+under_m = 0.15
+
+[dressing]
+lamps = false
+parked_cars = false
+wires = false
+trees = true
+sidewalks = false
+guardrails = true
+
+[[route]]
+id = "jamison-creek-run"
+name = "Jamison Creek Road"
+color = "#5ef2ff"
+waypoints = [
+  "37.14245,-122.18651",
+  "37.14902,-122.16369",
+]
