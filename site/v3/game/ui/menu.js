@@ -118,11 +118,11 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   const howBtn = () => '<button type="button" class="df-btn ghost" data-a="how">How to play</button>';
   let quitLabel = 'Main menu', againLabel = 'Again', custom = null; // custom: the panel another file put up with showPanel
-  /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
+  /* sections = [{ title, kind, sel, cards: [{ id, name, blurb, color, note }] }], or in place of cards slide: { id, lo, hi, min, max, step, value, words(v) } with onSlide(id, v); buttons = [{ id, label, primary, ghost }]. onPick(kind, id), onButton(id), onBack() */
   const panel = (p, focus) => {
     custom = p;
     open('panel', (p.logo ? '<h1 class="df-logo">Death Fog</h1>' : `<h2 class="df-head">${esc(p.head)}</h2>`) + (p.tag ? `<p class="df-tag">${esc(p.tag)}</p>` : '') +
-      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`).join('') +
+      (p.sections || []).map((s) => `${s.title ? `<h2>${esc(s.title)}</h2>` : ''}${s.slide ? slideRow(s) : `<div class="df-cards">${cards(s.cards, s.sel, `pick="${esc(s.kind)}" data-id`)}</div>`}`).join('') +
       (p.wheels ? '' : settings(p)) + `<div class="${p.wheels ? 'df-acts' : 'df-foot'}">${(p.buttons || []).map((b) => `${b.id === 'quit' && p.wheels && tidy ? onlineBtn() + nameBtn() : ''}<button type="button" class="df-btn${b.primary ? ' primary' : ''}" data-custom="${esc(b.id)}">${esc(b.label)}</button>`).join('')}</div>` +
       (p.wheels ? settings(p) : ''), focus || (p.buttons?.some((b) => b.primary) ? '.primary' : '.df-card'));
   };
@@ -179,6 +179,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* wheels = { get() -> 0 grippy .. 1 slidy or null, set(v) }: the skater's, changed while paused */
   /* steering = { get() -> share of the screen that steers, set(v), range: [least, most] }: the board's */
   const slider = (key, name, lo, hi, min, max, step, v, say) => `<label class="df-wheels"><span>${name}</span><small>${lo}</small><input type="range" data-tune="${key}" min="${min}" max="${max}" step="${step}" value="${Math.round(v * 100)}" aria-label="${say}"><small>${hi}</small></label>`;
+  const slideRow = ({ title, slide: q }) => `<div class="df-slide"><label><small>${esc(q.lo)}</small><input type="range" data-slide="${esc(q.id)}" min="${q.min}" max="${q.max}" step="${q.step}" value="${q.value}" aria-label="${esc(title)}" aria-valuetext="${esc(q.words(q.value))}"><small>${esc(q.hi)}</small></label><output>${esc(q.words(q.value))}</output></div>`;
   const wheelRow = () => (kindOf() !== 'skater' ? '' : (wheels && wheels.get() !== null && !(tidy && newSkater) ? slider('wheels', 'Wheels', 'Grippy', 'Slidy', 0, 100, 5, wheels.get(), 'Wheels, from grippy to slidy') : '')
     + (steering && input?.scheme && input.scheme() === 'thumb' && input.schemes() ? slider('steer', 'Steering area', 'Short', 'Tall', steering.range[0] * 100, steering.range[1] * 100, 2, steering.get(), 'Steering area, from short with more room for tricks to tall and easy to steer') : ''));
   const kindOf = () => modes.find((x) => x.id === modeId)?.kind || 'skater';
@@ -226,7 +227,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   el.addEventListener('change', (e) => { if (e.target.dataset?.name !== undefined) keepName(); });
   el.addEventListener('change', (e) => { const k = e.target.dataset?.tune; if (k && !k.startsWith('cam-')) (k === 'steer' ? steering : wheels).set(e.target.value / 100); });
-  el.addEventListener('input', (e) => { const k = e.target.dataset?.tune; if (k?.startsWith('cam-')) { camera.set(k.slice(4), e.target.value / 100); el.classList.add('df-peek'); } }); // the menu thins out so the new view shows behind it
+  el.addEventListener('input', (e) => { const k = e.target.dataset?.tune, own = e.target.dataset?.slide;
+    if (own) { const v = +e.target.value, words = custom?.sections?.find((s) => s.slide?.id === own)?.slide.words(v) || ''; e.target.setAttribute('aria-valuetext', words); e.target.closest('.df-slide').querySelector('output').textContent = words; custom?.onSlide?.(own, v); return; }
+    if (k?.startsWith('cam-')) { camera.set(k.slice(4), e.target.value / 100); el.classList.add('df-peek'); } }); // the menu thins out so the new view shows behind it
   for (const t of ['change', 'pointerup', 'pointercancel', 'focusout']) el.addEventListener(t, () => el.classList.remove('df-peek'));
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -289,7 +292,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const m = padMask(), down = m & ~prev; prev = m;
     raf = win.requestAnimationFrame(poll);
     const bar = tidy && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
-    if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
+    if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
     else { if (down & 1) step(1); if (down & 2) step(-1); }
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
     if (down & 8 && (screen === 'settings' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && screen === 'pause') acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
