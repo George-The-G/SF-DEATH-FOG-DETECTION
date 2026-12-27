@@ -58,6 +58,8 @@ DEFAULT_SHAPING = {
     "press_down_m": 16.0,
     "press_up_m": 8.0,
     "under_m": 0.15,
+    "true_bank": False,
+    "bank_smooth_m": 38.0,
 }
 
 DEFAULT_DRESSING = {
@@ -542,6 +544,8 @@ def build_track(
         bend_extra_r=float(shp["bend_extra_r"]),
         min_elev=float(trk["min_elev_m"]),
         smooth_plan=True,
+        true_bank=bool(shp.get("true_bank", False)),
+        bank_smooth_m=float(shp.get("bank_smooth_m", 38.0)),
     )
     n_sig, n_stop = junction_control(edges, pos, nodes, arms, sig_xy)
     homes = home_bases(edges, polys, bheights)

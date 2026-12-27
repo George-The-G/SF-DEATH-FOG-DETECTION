@@ -99,7 +99,7 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false, tidy = false, onHints = null } = {}) { // slides: for the new skater (skater/player.js), who pushes with GRAB alone and slides at any height
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false, sim2 = false, tidy = false, onHints = null } = {}) { // slides: for skater/player.js; sim2: 4-wheel + 10-DOF continuous PoseIntent mode
   const state = createInputState();
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
@@ -138,8 +138,9 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const read = () => {
     if (!on) return { steer: 0, thr: 0, btn: 0 };
     const pad = firstPad(win); if (state.gamepad(pad)) pause(); if (walks) { const b = pressed(pad?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; }
-    const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
-    const t = g.read(win.performance.now()); // in a slide, thumb down only stands taller: -32 is short of the braking check
+    const i = slides && !sim2 && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
+    const now = win.performance.now(), t = g.read(now); // in a slide, thumb down only stands taller: -32 is short of the braking check
+    if (sim2 && g === thumb && g.active?.()) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn, intent: g.intent(now, pace) };
     if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
     return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
   };

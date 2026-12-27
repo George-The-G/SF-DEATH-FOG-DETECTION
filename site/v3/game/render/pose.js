@@ -131,7 +131,7 @@ export function createPose(style = {}) {
     // balance. The feet can move the push a few centimetres, heel to toe, and that costs little; past the edge of the shoe there is nothing
     const off = free.off, down = free.down, hold1 = free.hold, tan = Math.tan(want.tilt), foot = (com[2] - 0.02 - free.at[1] - tan * (com[1] - DECK)) * hold1; const in1 = 0.36 * want.road[1], in2 = 0.36 * want.road[0]; // a hand on the road holds some of it too
     like(foot - (in1 - in2) * 0.6, 0.07 + 0.05 * want.hand); over(foot - 0.085 - in1, 0.01); over(-foot - 0.055 - in2, 0.01); over(facts.far[0], 0.008); over(facts.far[1], 0.008);
-    like((com[0] - 0.035 * (1 - off) - free.at[0] - S.heavy * want.slid + 0.17 * want.tail) * hold1, 0.04); over(facts.short, 0.004);
+    like((com[0] - (want.xCop != null ? want.xCop : 0.035 * (1 - off) + S.heavy * want.slid - 0.17 * want.tail) - free.at[0]) * hold1, 0.04); over(facts.short, 0.004);
     // the height asked for. It pulls hard: every bit of the way the thumb goes has to be seen, leaning or not, and a softer pull lost the lower half of it to what is comfortable
     like(hyp(q[HU] - FOOT, q[HT] - free.at[1], q[HX] - free.at[0]) * (1 - down) + q[HU] * down - (want.hip - FOOT * (1 - down)), 0.027 + 0.028 * Math.max(want.grab[0], want.grab[1])); over(0.42 - 0.08 * Math.max(want.hand, want.grab[1]) - 0.3 * down - q[HU], 0.01); like(q[HT] - want.sit - free.at[1], 0.13); like(q[HX] - free.at[0] + 0.22 * ease(0.1, 0.75, want.legs) * (1 - 0.7 * want.slid), 0.12); // measured along the legs: leaning off the board is not standing up
     for (let s = 0; s < 2; s++) {
@@ -150,7 +150,7 @@ export function createPose(style = {}) {
     const T = want.flat, L = want.hand, side = Math.atan2(facts.tt, hyp(facts.up, facts.tx * T)); // the flatter the back, the more it lies along the board, and it leans over into the turn with the rest
     like(side - want.tilt, (60 - 30 * T) * R); like(Math.atan2(facts.tx, facts.up) - (free.trunk || 0) * off, (30 + 200 * T + 30 * L - 12 * off) * R); if (off) like((Math.atan2(facts.tx, facts.up) - (free.trunk || 0)) * off, 14 * R); like(q[BF] - (12 + (S.fold - 12) * T) * R - want.bow * (1 - T) * (1 - want.grab[1] * want.rail[1]), (28 / S.upright - 16 * T - 16 * want.grab[1] * want.rail[1]) * R); like(q[BS], 15 * R); like(facts.ou * T * (1 - 0.8 * want.lean), 0.04); like((facts.ou - S.pole[1] * (want.grab[1] - want.grab[0])) * Math.max(want.grab[0], want.grab[1]), 0.2); like(facts.ox * T * (1 - 0.7 * want.lean), 0.08); over(side - 68 * R, 5 * R); over(-side * Math.tanh(want.tilt * 6) + 4 * R * want.lean, 3 * R); over(-q[BF] - 14 * R, 5 * R); over(q[BF] - (66 + 16 * T) * R, 5 * R); over(Math.abs(q[BS]) - (24 + 12 * L) * R, 4 * R);
     // turned to the road. The hips go with the feet, the chest with the eyes as far as the waist lets it
-    const hips = (facts.yaw[0] + facts.yaw[1]) / 2 - S.downhill * want.open * R - 25 * R * want.tail; like(q[PY] - hips - (S.tuckHip * R - hips) * T, (16 - 5 * want.open + 8 * L * (1 - want.toe)) * R); const twist = (q[CY] - q[PY]); like(twist + ((S.open * (1 - want.walk) + want.sway - S.shoulders * counter.twist - S.swing * want.turn + 0.5 * S.downhill * want.open) * (1 - T) * (1 - L) + (S.tuckHip - S.tuckChest) * T + 34 * want.road[0]) * R, (26 - 14 * Math.abs(want.turn) * (1 - L) + 60 * T) * R); over(Math.abs(twist) - 42 * R, 4 * R); over(Math.abs(q[CY] - want.look) - 72 * R, 14 * R);
+    const hips = (facts.yaw[0] + facts.yaw[1]) / 2 - S.downhill * want.open * R - 25 * R * want.tail + (want.bioPelvis || 0); like(q[PY] - hips - (S.tuckHip * R - hips) * T, (16 - 5 * want.open + 8 * L * (1 - want.toe)) * R); const twist = (q[CY] - q[PY]); like(twist + ((S.open * (1 - want.walk) + want.sway - S.shoulders * counter.twist - S.swing * want.turn + 0.5 * S.downhill * want.open) * (1 - T) * (1 - L) + (S.tuckHip - S.tuckChest) * T + 34 * want.road[0]) * R - (want.bioWaist || 0), (26 - 14 * Math.abs(want.turn) * (1 - L) + 60 * T) * R); over(Math.abs(twist) - 42 * R, 4 * R); over(Math.abs(q[CY] - want.look) - 72 * R, 14 * R);
     // the arm itself, not the hand the edge is holding: so that it is where it should be when he lets go
     for (let s = 0; s < 2; s++) { const i = s ? AB : AF, h = (J.HANDN + s) * 3; for (let n = 0; n < 3; n++) like(facts.arm[s][n] - facts.go[s][n], 0.11 - 0.08 * Math.max(want.road[s], want.grab[s])); over(hyp(q[i], q[i + 1], q[i + 2]) - ARMS * 0.985, 0.01); over(0.29 - hyp(j[h] - j[(J.SHN + s) * 3], j[h + 1] - j[(J.SHN + s) * 3 + 1], j[h + 2] - j[(J.SHN + s) * 3 + 2]), 0.02); }
     // the arm on the outside of a lean is for balance, up in the air: it never hangs down to the road, whichever way the chest has turned
@@ -207,8 +207,17 @@ export function createPose(style = {}) {
     const next = S.ahead > 0 && p.next && !!p.next.fakie === !!p.fakie ? p.next : null, soon = next ? ease(0.2, 0.7, Math.abs(next.slide)) * (1 - ease(0.5, 1, Math.abs(s) / Math.max(0.2, Math.abs(Math.sin(next.slide))))) : 0;
     if (S.ahead > 0 && p.next) { if (!ghost) { ghost = createPose({ ...style, ahead: 0, tries: 1 }); } Object.assign(ghost.style, S, { ahead: 0, tries: 1 }); p.next.stance = st; ghost(ghostMem, p.next, dt, p.next.slide || 0); }
     seen += ((next ? S.ahead * soon : 0) - seen) * (1 - Math.exp(-dt * 16)); if (next) { const g = ghost.goal, round = Math.atan2(-Math.sin(slide) * zs, Math.max(0.05, Math.cos(slide) * lead)) - ghost.want.look; for (let i = 0; i < N; i++) hold[i] = g[i]; hold[CY] += round; hold[PY] += round * 0.5; }
-    /* the three numbers everything follows: how low (0 standing to 1), how far over (rad, + over the toes), how far the board is sideways */
-    const f = 1 - Math.exp(-dt * 9), lead1 = next ? seen * S.throwIn : 0, low = clamp(p.deep ?? (p.low || 0) / 0.95, -1, 1), deep = Math.max(0, low), k = ease(0, 0.5, wide), ahead = 1 - ease(0.1, 0.7, wide), spin1 = Math.abs(p.slideV || 0); want.tilt = (next ? push + (next.push - push) * lead1 : push) * zs; const bend = Math.abs(want.tilt); if (fresh) tilt0 = want.tilt; want.roll = (p.tilt || 0) * lead * zs;
+    /* the three numbers everything follows: how low (0 standing to 1), how far over (rad, + over the toes), how far the board is sideways.
+       When p.bio (from sim2.js) is present, physical inverted-pendulum lean, COM height, xCop, conserved waist/pelvis twist,
+       arm spread (tuck vs upright airbrake), and glove contact drive the pose directly! */
+    const bio = p.bio || null;
+    const f = 1 - Math.exp(-dt * 9), lead1 = next ? seen * S.throwIn : 0, low = clamp(p.deep ?? (p.low || 0) / 0.95, -1, 1), deep = Math.max(0, low), k = ease(0, 0.5, wide), ahead = 1 - ease(0.1, 0.7, wide), spin1 = Math.abs(p.slideV || 0);
+    want.tilt = bio ? clamp(bio.thetaLat * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
+    want.xCop = bio ? clamp(bio.xCop * lead, -0.22, 0.22) : null;
+    want.bioPelvis = bio ? clamp(-bio.psiPelvis * zs, -0.5, 0.5) : 0;
+    const airT = bio ? clamp((bio.armSpread - 0.55) / 0.45, 0, 1) * clamp((bio.hCom - 0.78) / 0.16, 0, 1) * (1 - k) : 0;
+    want.bioWaist = bio ? clamp(-bio.psiUpper * zs - 0.36 * airT, -0.8, 0.8) : 0;
+    const bend = Math.abs(want.tilt); if (fresh) tilt0 = want.tilt; want.roll = (p.tilt || 0) * lead * zs;
     /* knees and waist are two things. A quick move of the thumb is made at the waist first and the legs come after; a slow one is shared. Fast riding folds a rider into the wind, more the lower he already is */
     if (fresh) want.legs = deep; want.legs += (deep - want.legs) * (1 - Math.exp(-dt * S.legs)); const first = clamp((deep - want.legs) * 2.6, -1, 1), wind = ease(6, 17, p.speed || 0) * (0.35 + 0.65 * ease(0.05, 0.4, deep)) * ease(-0.5, 0, low); want.bow = (24 * deep + S.bow * wind * (1 - 0.8 * k) + S.dive * first) * R * (1 - 0.9 * ease(0.08, 0.35, -want.tilt)); // leaning back over the heels a fold at the waist would hang out of the turn
     want.deep = deep; want.slid = k; want.flat = ease(0.3, 0.97, deep) * ahead; want.squat = k * ease(0.3, 0.75, deep); want.lean = ease(0.1, 0.42, bend); want.toe += (ease(0.05, 0.4, want.tilt) - want.toe) * Math.min(1, dt * 10);
@@ -221,10 +230,16 @@ export function createPose(style = {}) {
     /* a hand goes to the road on the inside of a lean only, the front one on the heels and the back one on the toes, never both. When the lean changes side the one that is down comes up quickly, and then the other goes: low in a slide, over far enough in a tuck, or falling that way. A fall is caught faster than a glove is put down */
     for (let s = 0; s < 2; s++) {
       const in1 = s ? want.tilt : -want.tilt, fall = s ? over : -over, falling = ease(0.09, 0.22, fall) * ease(0.3, 0.6, deep) * ease(0.02, 0.15, in1), slide1 = k * ease(0.79, 0.94, deep) * ease(0.04, 0.16, in1), corner = S.touch * want.flat * (0.35 * ease(0.2, 0.36, in1) * (1 - want.sure) + 0.65 * ease(0.4, 0.52, in1));
-      const down = Math.max(falling, Math.max(slide1, corner) * (1 - ease(3, 6, spin1)) * (GRABS[p.grab] ? 0 : 1) * (1 - Math.max(want.grab[0], want.grab[1]))) * (1 - ease(0.15, 0.5, want.road[1 - s])), w = 10 + 5 * falling + 10 * (1 - ease(-0.08, 0.02, in1)), n = 4; for (let i = 0; i < n; i++) { roadV[s] += ((down - want.road[s]) * w * w - 2 * w * roadV[s]) * dt / n; want.road[s] = clamp(want.road[s] + roadV[s] * dt / n, 0, 1); } if (s) want.catch = falling; else want.catch0 = falling;
+      const bioGlove = bio && bio.gloveLoad > 5 && ((s === 1 ? bio.gloveSide * lead * zs > 0 : bio.gloveSide * lead * zs < 0)) ? clamp(bio.gloveLoad / 120, 0.35, 1) : 0;
+      const down = bio ? bioGlove : Math.max(falling, Math.max(slide1, corner) * (1 - ease(3, 6, spin1)) * (GRABS[p.grab] ? 0 : 1) * (1 - Math.max(want.grab[0], want.grab[1]))) * (1 - ease(0.15, 0.5, want.road[1 - s])), w = 10 + 5 * falling + 10 * (1 - ease(-0.08, 0.02, in1)), n = 4; for (let i = 0; i < n; i++) { roadV[s] += ((down - want.road[s]) * w * w - 2 * w * roadV[s]) * dt / n; want.road[s] = clamp(want.road[s] + roadV[s] * dt / n, 0, 1); } if (s) want.catch = falling; else want.catch0 = falling;
     }
     want.heel += (Math.max(ease(0.03, 0.18 + 0.12 * (1 - k), -want.tilt), ease(0.1, 0.6, want.road[0])) - want.heel) * Math.min(1, dt * 10); // on the heels: over them, or with the glove down behind them. The weight is on both heels then, however low he is
-    want.catch = Math.max(want.catch, want.catch0); for (let s = 0; s < 2; s++) for (let i = 0; i < 2; i++) grip[s][i] += (S.glove[s * 2 + i] - grip[s][i]) * f; // a hand on the road is not picked up because the board has come round under it
+    want.catch = Math.max(want.catch, want.catch0);
+    for (let s = 0; s < 2; s++) {
+      const gxT = bio && bio.gloveLoad > 5 ? clamp(bio.gloveX * lead, -0.15, 0.42) : S.glove[s * 2];
+      const gyT = bio && bio.gloveLoad > 5 ? (s ? 1 : -1) * clamp(Math.abs(bio.gloveY), 0.42, 0.72) : S.glove[s * 2 + 1];
+      grip[s][0] += (gxT - grip[s][0]) * f; grip[s][1] += (gyT - grip[s][1]) * f;
+    }
     /* a grab is something the rider means to do (p.grab, one of GRABS). The hand goes for its place on the board at once, bending down for it as far as the height allows, and takes hold when it gets there. The other arm goes up the other way, for balance */
     for (let s = 0; s < 2; s++) {
       const it = GRABS[p.grab], mine = it?.hand === s, o1 = want.hold[s], a1 = facts.arm[s], near1 = mine && want.grab[s] > 0.3 ? 1 - ease(0.15, 0.42, hyp(a1[0] - o1[0], a1[1] - o1[1], a1[2] - o1[2])) : 0, go = mine ? (0.48 + 0.52 * Math.max(near1, ease(0.35, 0.65, deep))) * (1 - want.road[s]) : 0; grabV[s] += ((go - want.grab[s]) * 150 - 24 * grabV[s]) * dt; want.grab[s] = clamp(want.grab[s] + grabV[s] * dt, 0, 1);
@@ -232,8 +247,14 @@ export function createPose(style = {}) {
     }
     want.tail += ((p.grab === 13 ? want.grab[1] : 0) - want.tail) * f; // sitting back over the tail to reach it: the weight goes with him, and the other hand stays up
     want.hand = Math.max(want.road[0], want.road[1]);
-    { const top = S.ride + 0.02 * k + (S.stand - S.ride) * Math.max(0, -low), fold = 1 - (1 - want.legs) ** 1.3, hip = top + (S.down + S.folded * (1 - k) * (1 - want.lean) - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + 0.03 * want.heel + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) + 0.07 * want.tail - load, 0.36, 0.98); if (free.hip != null) want.hip += (free.hip - want.hip) * free.off; }
-    { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; want.sit = 0.8 * Math.sin(want.tilt) * (want.hip - FOOT); } // how bent legs of that length are, and how far over that puts the hips
+    if (bio) {
+      // Direct biomechanical hip height above street from sim2's vertical COM (hCom 0.44..0.98 -> hip 0.42..0.96)
+      want.hip = clamp(DECK + bio.hCom * 0.96 - load * 0.5, 0.38, 0.98);
+      if (free.hip != null) want.hip += (free.hip - want.hip) * free.off;
+    } else {
+      const top = S.ride + 0.02 * k + (S.stand - S.ride) * Math.max(0, -low), fold = 1 - (1 - want.legs) ** 1.3, hip = top + (S.down + S.folded * (1 - k) * (1 - want.lean) - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + 0.03 * want.heel + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) + 0.07 * want.tail - load, 0.36, 0.98); if (free.hip != null) want.hip += (free.hip - want.hip) * free.off;
+    }
+    { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; const pushShift = bio ? clamp(-(bio.yOut || 0) * lead * zs * 0.65, -0.22, 0.22) : 0; want.sit = clamp(0.8 * Math.sin(want.tilt) * (want.hip - FOOT) + pushShift, -0.58, 0.58); } // how bent legs of that length are, and how far over (plus lateral Coleman/check push-out!) that puts the hips
     want.busy = Math.max(ease(0.08, 0.5, bend) * ease(1, 7, p.speed), 0.7 * (p.light || 0), 0.5 * ease(3, 8, spin1), ease(0.06, 0.25, Math.abs(over)));
     { // how the feet would like to stand; the search has the last word. The front one hardly moves. The back one works the rail: round toward the nose and up on its toes when the rider is low or on his toes, flat and across the board on the heels and in a slide on them. In a fast spin both are nearly square
       const spin = ease(2.5, 6, spin1), g = fresh ? 1 : 1 - Math.exp(-dt * 9), T = want.flat * want.lean, heel = ease(0.08, 0.42, -want.tilt), bent = ease(0, 0.75, deep) * (1 - k) * (1 - 0.8 * heel), round = Math.max(bent * (S.back - S.tuckBack), want.toe * (S.back - S.toeBack)) + 6 * bent * want.toe, to = [S.front + T * (4 - 12 * want.toe), S.back - round - 4 * want.open];
@@ -249,12 +270,17 @@ export function createPose(style = {}) {
          The inside one of a lean drops toward the road and the outside one comes up; a rider who is falling throws both the other way. The front one goes nearly straight and points down the road, the back one stays
          bent and trails: it swings forward as the shoulders start a slide and is pulled back and away to stop it */
       const wild = 0.72 + 0.56 * S.loose, risk = ease(0.4, 1, p.risk || 0), hold1 = Math.max(risk, ease(1, 4, spin1), ease(0.06, 0.25, Math.abs(over))), rudder = want.road[0] * k; // the glove down on the heels: the back arm steers the slide. Close in is the easy place, far out turns him less and costs more, so only when it is needed
-      const need = want.busy * (0.45 + 0.35 * ease(5, 14, p.speed || 0) + 0.2 * risk) * (1 - rudder) + (0.2 + 0.7 * hold1) * rudder;
+      const need = bio ? clamp(bio.armSpread * 1.15, 0.05, 1.15) : want.busy * (0.45 + 0.35 * ease(5, 14, p.speed || 0) + 0.2 * risk) * (1 - rudder) + (0.2 + 0.7 * hold1) * rudder;
       /* wind against balance: the cheapest place for the arms if being out costs drag and being in costs balance */
-      { const drag = S.slip * ((p.speed || 0) / 12) ** 2 * (0.1 + 0.9 * ease(0.02, 0.35, deep)), to = drag / (drag + 1.6 * need + 0.6 * near + 0.12); want.slim += (to - want.slim) * (fresh ? 1 : 1 - Math.exp(-dt * 12)); }
+      { const drag = S.slip * ((p.speed || 0) / 12) ** 2 * (0.1 + 0.9 * ease(0.02, 0.35, deep)), to = bio ? clamp(1 - bio.armSpread * 1.15, 0, 1) * ease(0.2, 0.75, deep) : drag / (drag + 1.6 * need + 0.6 * near + 0.12); want.slim += (to - want.slim) * (fresh ? 1 : 1 - Math.exp(-dt * 12)); }
       want.tall += (k * (1 - ease(0.3, 0.7, deep)) * ease(2, 6, p.speed || 0) - want.tall) * f; const wide1 = Math.min(1.1, need * wild) * (1 - 0.5 * want.slim), t = want.turn, easy = (30 - 22 * want.busy - 44 * want.slim) * R, point = clamp(want.look - x[CY] + 90 * R, -20 * R, 95 * R), tall = want.tall, pole = want.pole = Math.max(want.grab[0], want.grab[1], tall), save = -clamp(over * 2.2 * (1 + S.pole[2] * pole) + want.tip * 0.16 * S.pole[2] * pole, -0.7 - 0.3 * pole, 0.7 + 0.3 * pole) * wild, line = Math.sin(want.tilt) * (facts.ot || 0) * 60 * wild;
       const el = (S.arms * (1 - 0.6 * want.slim) + (S.wings - S.arms) * wide1 * (1 - 0.45 * want.hand)) * R, sat = tall * ease(0.1, 0.5, -want.tilt), up = (e, g, high) => { const h = e + (Math.max(e, high * R) - e) * tall; return h + (S.pole[0] * R - h) * ease(0.2, 1, g); }, back = (f) => f + (Math.max(f, -25 * R) - f) * pole, bent = S.elbow * (1 - 0.45 * want.slim) * (1 - 0.35 * pole) * R; // an arm held out wide goes back only so far. Sitting back over the heels (sat), arms brought forward hold the hips up: the front one low, ahead, the back one higher and bent, not a pair
       handAt(want.arm[0], up(Math.max(0.2, el - clamp(line, -14, 26) * R), want.grab[1], 80 - 14 * sat), back(easy + (point - easy) * S.reach * k + save) + 24 * R * sat, bent * (0.85 - 0.6 * wide1)); handAt(want.arm[1], up(Math.max(0.2, el * (1 - 0.12 * k) + clamp(line, -26, 14) * R - (t < 0 ? 22 * R * -t * k : 0)), want.grab[0], 80 + 8 * sat), 30 * R * sat + back(easy - 14 * R * k * (1 - clamp(-2 * t, 0, 1)) - 30 * R * rudder + (t < 0 ? S.throw * -t : -S.pull * Math.sqrt(t)) * k * R + save), bent * (1.15 - 0.3 * wide1 + 0.12 * sat));
+      // Full T-pose airbrake: when upright & spreading arms wide in sim2, extend both arms horizontally (86 deg) to match aerodynamic silhouette!
+      if (airT > 0.01) {
+        const tPose = handAt([], 86 * R, 0, 10 * R);
+        for (let s = 0; s < 2; s++) for (let i = 0; i < 3; i++) want.arm[s][i] += (tPose[i] - want.arm[s][i]) * airT;
+      }
       if (p.free?.arms) for (let s = 0; s < 2; s++) for (let i = 0; i < 3; i++) want.arm[s][i] += (p.free.arms[s][i] - want.arm[s][i]) * p.free.off; // on foot they swing against the legs, and one has the board (onfoot.js)
       else if (counter.w > 0.001) { // a foot is off the board: the arms swing as far as it takes to stop the leg turning him (counter), ahead of time by what they lag behind; bent and close for a small swing, reaching for a big one, and hanging down under a chest that is tipped forward
         for (let s = 0; s < 2; s++) { const c = clamp((s ? -1 : 1) * (counter.arm + counter.rate * S.lag), -1.15, 1.15), a = c + 0.85 * counter.fold, long = ease(0.5, 1.1, Math.abs(c)), to = handAt(swung, Math.abs(a) + 0.25, Math.atan2(Math.sin(a), 0.3 + 0.25 * long), (0.9 - 0.65 * long) * (c > 0 ? 1 : 0.7)); for (let i = 0; i < 3; i++) want.arm[s][i] += (to[i] - want.arm[s][i]) * counter.w; }
@@ -262,7 +288,18 @@ export function createPose(style = {}) {
     }
     const still = fresh; if (fresh) { begin(); search(30); x.set(goal); v.fill(0); fresh = false; } else { search(S.tries || 2); if (stuck > 0) stuck--; else if (total(res) > S.lost) { const c = total(res); keep.set(goal); begin(); search(12); if (total(res) > c * 0.9) goal.set(keep); stuck = 12; facts.again = (facts.again || 0) + 1; } } // in a corner of its own making: look again from standing easy
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps; for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { const w = RATE[i] * S.quick * (i < AF ? 1 : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
-    judge(x, res1); feelLegs(p, dt, still); if (free.off > 0) for (let s = 0; s < 2; s++) if (facts.real[s][3] > 0) for (let n = 0; n < 3; n++) { const i = (s ? AB : AF) + n; x[i] = goal[i] = facts.real[s][n]; v[i] = 0; } // a hand let go of the road starts from where it was
+    // Constraint-preserving post-spring projection: eliminates uncoupled-spring knee hyper-extension / leg reach strain!
+    judge(x, res1);
+    if (facts.short > 0.002 && free.off < 0.5) {
+      for (let fix = 0; fix < 3 && facts.short > 0.002; fix++) {
+        const drop = Math.min(0.08, facts.short * 0.65);
+        x[HU] = Math.max(0.36, x[HU] - drop);
+        x[HT] *= 1 - Math.min(0.12, drop * 0.8);
+        if (v[HU] > 0) v[HU] *= 0.3;
+        judge(x, res1);
+      }
+    }
+    feelLegs(p, dt, still); if (free.off > 0) for (let s = 0; s < 2; s++) if (facts.real[s][3] > 0) for (let n = 0; n < 3; n++) { const i = (s ? AB : AF) + n; x[i] = goal[i] = facts.real[s][n]; v[i] = 0; } // a hand let go of the road starts from where it was
     facts.com = [...com]; facts.tilt = want.tilt; facts.cost = total(res1);
     // back to the board's own frame: N is the limb at the nose, whichever leads
     const o = mem.j, put = (to, from) => { o[to * 3] = j[from * 3] * lead; o[to * 3 + 1] = j[from * 3 + 1]; o[to * 3 + 2] = j[from * 3 + 2] * zs; };

@@ -18,7 +18,7 @@ export function createGame({ parts, mode, route = null, match = null }) {
     get minute() { return minuteAt(session, g.tick); },
     /// Run one tick with this input. Local events collect in g.events until takeEvents().
     step(input) {
-      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; cleanInput(inp);
+      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; inp.intent = input.intent || null; cleanInput(inp);
       world.minute = wetMinute(world, session, g.tick); // for world.surface().wet
       net.step(g.tick);
       if (g.tick % SLOW_EVERY === 0) { traffic.step(due); npc.step(due); due.length = 0; if (crowd) crowd.step(g.mode.body.s); }
