@@ -14,19 +14,19 @@ test('every level in the list has its files, and the numbers in the list are the
   for (const l of LEVELS) {
     const { routes } = await json(`${levelDir(l.id)}routes.json`), r = routes.find((q) => q.id === l.route); assert.ok(r, l.route);
     const len = r.poly.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - r.poly[i][0], p[2] - r.poly[i][2]), 0);
-    assert.ok(Math.abs(len - l.length_m) < 30, `length ${len}`); assert.ok(Math.abs(r.drop_m - l.drop_m) < 1, `drop ${r.drop_m}`);
+    assert.ok(Math.abs(len - l.length_m) < 30, `${l.id}: length ${len}`); assert.ok(Math.abs(r.drop_m - l.drop_m) < 1, `${l.id}: drop ${r.drop_m}`);
   }
 });
 
 test('gravity first: a level never climbs above its start and ends at its lowest', async () => {
   for (const l of LEVELS) {
     const { routes } = await json(`${levelDir(l.id)}routes.json`), y = routes.find((q) => q.id === l.route).poly.map((p) => p[1]), low = Math.min(...y);
-    assert.ok(Math.max(...y) - y[0] <= 4, 'climbs above the start'); assert.ok(y[y.length - 1] - low <= 4, 'ends above its lowest point');
+    assert.ok(Math.max(...y) - y[0] <= 4, `${l.id}: climbs above the start`); assert.ok(y[y.length - 1] - low <= 4, `${l.id}: ends above its lowest point`);
   }
 });
 
 test('the ground photo is one that may be published', async () => {
-  for (const l of LEVELS) assert.match((await json(`${levelDir(l.id)}meta.json`)).ground_albedo.source, /^USGS/);
+  for (const l of LEVELS) assert.match((await json(`${levelDir(l.id)}meta.json`)).ground_albedo.source, /^USGS/, `${l.id}: its photo`);
   assert.ok(!/arcgisonline/.test(await readFile(new URL('../../tools/tracks/biome.py', import.meta.url), 'utf8')));
   for (const need of ['OpenStreetMap', 'Open-Meteo', 'USGS']) assert.ok(CREDITS.some(([t]) => t.includes(need)), need);
 });

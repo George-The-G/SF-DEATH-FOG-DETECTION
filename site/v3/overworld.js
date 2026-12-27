@@ -358,6 +358,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild(); // one list alone needs no tabs
+  if (state.localApi) askBatch();
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
@@ -431,6 +432,7 @@ function renderTrackList() {
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
           ${editBtn}
         </div>
+        ${state.localApi && t.id !== 'sf' ? `<label class="ow-check"><input type="checkbox" data-action="online"${t.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>` : ''}
       </div>`;
 
     const editEl = card.querySelector('[data-action="edit"]');
@@ -440,6 +442,12 @@ function renderTrackList() {
         openEditorForTrack(t);
       };
     }
+    const onlineEl = card.querySelector('[data-action="online"]');
+    if (onlineEl) onlineEl.onchange = async () => {
+      onlineEl.disabled = true;
+      try { await post('/api/online', { id: t.id, online: onlineEl.checked }); t.online = onlineEl.checked; } catch (e) { onlineEl.checked = !onlineEl.checked; onlineEl.parentElement.querySelector('small').textContent = `Not saved: ${e.message}`; }
+      onlineEl.disabled = false;
+    };
     activeStageEl = card.querySelector('.ow-stage-fly');
     activeTrack = t;
     box.appendChild(card);
@@ -491,8 +499,9 @@ function syncEditButtons() {
   const isEditing = !!state.editingId;
   $('drop-edit-banner').hidden = !isEditing;
   $('drop-presets').hidden = isEditing;
-  $('btn-delete').hidden = !(isEditing && state.localApi && state.editingId.startsWith('custom-'));
+  $('btn-delete').hidden = !(isEditing && state.localApi && state.tracks.find((t) => t.id === state.editingId)?.editable);
   $('btn-save-name').hidden = !(isEditing && state.localApi);
+  $('btn-batch').hidden = isEditing || !state.localApi; $('btn-generate').classList.toggle('primary', $('btn-batch').hidden); // one solid button
   $('btn-generate').textContent = isEditing ? 'Rebuild World' : 'Generate & Skate';
 }
 
@@ -599,11 +608,13 @@ async function previewDrop() {
   const prof = analyzeElevationProfile(samp.map((p, i) => [p[0], p[1], elevs[i]]));
   state.profile = prof;
   state.inUsgs = isRoughlyUS(state.start[0], state.start[1]) && isRoughlyUS(state.end[0], state.end[1]);
+  if (state.inUsgs && $('drop-lidar').disabled) $('drop-lidar').checked = true;
   $('drop-lidar').disabled = !state.inUsgs;
   if (!state.inUsgs) $('drop-lidar').checked = false;
   $('drop-lidar-note').textContent = state.inUsgs
-    ? 'US USGS 3DEP area · ~60s HD LiDAR build (unchecked = ~15s Global DEM)'
-    : 'Outside US USGS LiDAR · builds fast (~15s) with Global DEM + Satellite + OSM';
+    ? 'The best quality. Off is quicker: trees and houses are made up from maps.'
+    : 'Only in the United States';
+  $('btn-generate').disabled = $('btn-batch').disabled = !state.inUsgs;
 
   $('drop-stats').innerHTML = `
     <div class="ow-stat"><span>Length</span><b>${(prof.length_m / 1000).toFixed(1)} km</b></div>
@@ -612,7 +623,10 @@ async function previewDrop() {
   renderSparkline(samp.map((p, i) => [p[0], p[1], elevs[i]]));
 
   const vd = $('drop-verdict');
-  if (prof.drop_m < 15) {
+  if (!state.inUsgs) {
+    vd.className = 'ow-verdict warn';
+    vd.textContent = 'Outside the United States. There are no aerial photos here that a level may use.';
+  } else if (prof.drop_m < 15) {
     vd.className = 'ow-verdict warn';
     vd.textContent = `Heads up: only ${prof.drop_m} m net drop (${prof.climb_m} m climb). Try swapping Start and Finish or picking a steeper road.`;
   } else {
@@ -736,6 +750,45 @@ async function generateDrop() {
   }
 }
 
+// @sec: many roads at once, on this computer (tools/tracks/batch.py)
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), res = await r.json();
+  if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
+  return res;
+}
+
+const STATES = { waiting: 'Waiting', building: 'Building', built: 'Built, tests to come', ready: 'Ready', failed: 'Failed' };
+let batchTimer = 0, batchReady = null;
+function showBatch(b) {
+  const n = (s) => b.jobs.filter((j) => j.state === s).length, done = b.jobs.length > 0 && !b.running && !n('waiting') && !n('built');
+  $('batch').hidden = !b.jobs.length;
+  $('batch-list').innerHTML = b.jobs.map((j) => `<li data-id="${esc(j.id)}"><b>${esc(j.name)}</b><span class="${j.state === 'failed' ? 'bad' : ''}">${b.testing && j.state === 'built' ? 'Testing' : STATES[j.state]}${j.say ? `. ${esc(j.say)}` : ''}</span>
+    ${j.state === 'building' || (j.state === 'built' && b.running) ? '' : `<i>${j.state === 'failed' ? '<button type="button" class="ow-chip" data-do="retry">Try again</button>' : ''}<button type="button" class="ow-chip" data-do="remove">Off the list</button></i>`}</li>`).join('');
+  $('batch-say').hidden = !(done || b.problem);
+  $('batch-say').classList.toggle('bad', !!b.problem);
+  $('batch-say').textContent = b.problem || `${n('ready')} ready for beta, ${n('failed')} failed.`;
+  $('btn-batch-start').hidden = done;
+  $('btn-batch-start').disabled = b.running;
+  $('btn-batch-start').textContent = b.testing ? 'Testing all levels…' : b.running ? `Building ${b.jobs.length - n('waiting')} of ${b.jobs.length}…` : n('waiting') ? 'Build all' : 'Test again';
+  clearTimeout(batchTimer);
+  if (b.running) batchTimer = setTimeout(askBatch, 3000);
+  const levels = b.jobs.filter((j) => j.state === 'ready' || j.state === 'built').map((j) => j.id).join();
+  if (batchReady !== null && batchReady !== levels) loadCatalog(); // new roads on the map
+  batchReady = levels;
+}
+async function askBatch() {
+  try { showBatch(await (await fetch('/api/batch', { cache: 'no-store' })).json()); } catch { clearTimeout(batchTimer); batchTimer = setTimeout(askBatch, 10000); }
+}
+async function batchDo(body) {
+  try { showBatch(await post('/api/batch', body)); return true; } catch (e) { $('batch').hidden = false; $('batch-say').hidden = false; $('batch-say').className = 'ow-status bad'; $('batch-say').textContent = e.message; return false; }
+}
+async function addToBatch() {
+  if (!state.start || !state.end) return;
+  const wp = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+  if (!await batchDo({ do: 'add', name: $('drop-name').value.trim(), waypoints: [wp(state.start), wp(state.end)], lidar: $('drop-lidar').checked })) return;
+  clearEditState(); state.start = state.end = null; previewDrop(); // ready for the next road
+}
+
 // @sec: UI events & map interactions
 function setTab(tab) {
   state.tab = tab;
@@ -752,7 +805,7 @@ function setTab(tab) {
 }
 
 $('tab-tracks').onclick = () => { clearEditState(); setTab('tracks'); };
-$('tab-drop').onclick = () => setTab('drop');
+$('tab-drop').onclick = () => { syncEditButtons(); setTab('drop'); };
 $('btn-cancel-edit').onclick = () => { clearEditState(); state.start = state.end = null; previewDrop(); };
 /** The buttons zoom around the middle of the map one can see: above the list on a phone, beside it elsewhere. */
 const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomAt(state.zoom + d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
@@ -761,6 +814,9 @@ $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
 $('btn-clear').onclick = () => { state.start = state.end = null; if (!state.editingId) state.userNamed = false; previewDrop(); };
 $('btn-generate').onclick = generateDrop;
+$('btn-batch').onclick = addToBatch;
+$('btn-batch-start').onclick = () => batchDo({ do: 'start' });
+$('batch-list').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) batchDo({ do: b.dataset.do, id: b.closest('li').dataset.id }); };
 $('btn-save-name').onclick = saveTrackNameOnly;
 $('btn-delete').onclick = deleteEditedTrack;
 $('drop-lidar').onchange = updateCliPreview;
