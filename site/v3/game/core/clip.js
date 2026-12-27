@@ -71,9 +71,9 @@ export function createReel({ keep = KEEP } = {}) {
   }
   return {
     get on() { return rows() > 0; },
-    /// Once, right after every tick. info(it) is asked once, when a take begins, with who is filmed: { mode, kind, color, deck, place, outfit (open/me.js), .. }, plain values. Gives the clip when the filming has just ended, otherwise null.
-    tick(g, info) {
-      const f = g.mode.film || g.mode; if (!f.filming) return parts.length ? done() : null;
+    /// Once, right after every tick. f is what films: the mode, unless the page knows better (match.camera in open/match.js). info(it) is asked once, when a take begins, with who is filmed: { mode, kind, color, deck, place, outfit (open/me.js), .. }, plain values. Gives the clip when the filming has just ended, otherwise null.
+    tick(g, info, f = g.mode.film || g.mode) {
+      if (!f.filming) return parts.length ? done() : null;
       const t = g.tick, ran = (t - 1) % SLOW_EVERY, alpha = (ran + 1) / SLOW_EVERY; if (!f.subject(it, alpha)) return null;
       if (!look) look = info(it); const me = g.mode.body.s, cut = t !== last + 1; last = t;
       let p = parts[parts.length - 1]; if (!p || p.n === PART) { parts.push(p = { n: 0, tick: new Int32Array(PART), worth: new Uint8Array(PART), cut: new Uint8Array(PART), me: new Float32Array(PART * SELF.length), it: new Float32Array(PART * OTHERS.length), figure: me.figure ? new Float32Array(PART * me.figure.length) : null }); if (rows() > keep - PART) { parts.shift(); const from = parts[0].tick[0]; while (slow.length && slow[0].t < from - SLOW_EVERY) slow.shift(); } }

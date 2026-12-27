@@ -7,7 +7,7 @@ import { packTable, openTable } from './table.js';
 import { CLIP_V, SELF, OTHERS, CAR, createAround, putSelf } from './clip.js';
 
 export const RIDE_KEEP = 600 * TICK_HZ, RIDE_LEAST = 5 * TICK_HZ; // the last ten minutes; a ride shorter than RIDE_LEAST gives way to the one before it
-const PART = 10 * TICK_HZ, CUT = 5, AWAY = 60;                      // rows in a part; metres in one tick that are a cut, and that are the start of another ride
+const PART = 10 * TICK_HZ, CUT = 5 * 5, AWAY = 60 * 60;                     // rows in a part; metres in one tick, squared, that are a cut, and that are the start of another ride
 const M = SELF.length, I = OTHERS.length, C = CAR.length;
 
 /* everything around in a part, as three long tables */
@@ -30,7 +30,7 @@ export function createRideReel({ keep = RIDE_KEEP } = {}) {
     /// Once, right after every tick. skating: on your own board, not in or on something that drives. where() names the street, asked when a ride begins.
     tick(g, skating, where = () => '') {
       if (!skating) { off = true; return; }
-      const s = g.mode.body.s, far = Math.hypot(s.x - x, s.z - z), cut = off || g !== game || g.tick !== tick + 1 || far > CUT, wide = s.figure ? s.figure.length : 0;
+      const s = g.mode.body.s, dx = s.x - x, dz = s.z - z, far = dx * dx + dz * dz, cut = off || g !== game || g.tick !== tick + 1 || far > CUT, wide = s.figure ? s.figure.length : 0;
       if (!any || far > AWAY) { close(); ride++; place = where(); any = true; } else if (now && (now.n === PART || now.wide !== wide)) close();
       game = g; tick = g.tick; x = s.x; z = s.z; off = false; t += cut ? 3 * SLOW_EVERY : 1; // the others are not carried across a cut
       now ||= { ride, place, n: 0, wide, me: new Float32Array(PART * M), figure: new Float32Array(PART * wide), tick: new Int32Array(PART), cut: new Uint8Array(PART), slow: [] };

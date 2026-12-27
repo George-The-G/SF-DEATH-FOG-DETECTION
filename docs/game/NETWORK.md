@@ -77,6 +77,5 @@ Not covered: poses are only drawn, so a changed client can show itself anywhere 
 
 - The traffic setting belongs to the session (`--density`), not to the mode.
 - Players in the same hill run start on the same spot, friends in one event beside each other. All pass through each other.
-- Filming a friend from the film car makes no clip: a clip keeps the city's own skaters only.
 - A crew or rivals of your own are drawn on your device only, though everyone's traffic stops for them.
 - Everyone needs the same version of the game files, which is why the relay serves the page.
