@@ -8,6 +8,8 @@ import * as race from '../../site/v3/game/modes/race.js';
 import * as film from '../../site/v3/game/modes/film.js';
 import * as friend from '../../site/v3/game/modes/film_friend.js';
 import * as car from '../../site/v3/game/modes/car.js';
+import { endZones, parkedAt } from '../../site/v3/game/world/endzone.js';
+import { createParking } from '../../site/v3/game/world/parking.js';
 import { createClimb } from '../../site/v3/game/traffic/climb.js';
 import { createCrowd } from '../../site/v3/game/npc/crowd.js';
 import { createNpc } from '../../site/v3/game/npc/skaters.js';
@@ -27,7 +29,7 @@ const list = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.
 for (const { id } of list) { const dir = `game/tracks/${id}/`; LEVELS.push({ id, d: await W.loadWorld({ base, dataDir: dir, buildings: `${dir}buildings.bin`, read }) }); }
 
 function make({ d }, mode, { route = d.routes[0], real = false, per5 = 0, seed = 5, full = 'medium' } = {}) {
-  const world = W.createWorld(d), session = makeSession({ seed, density: 2, todStartMin: 960 }), run = d.routes.reduce((a, r) => (r.length > a.length ? r : a)); world.real = real;
+  const world = W.createWorld(d), session = makeSession({ seed, density: 2, todStartMin: 960 }), run = d.routes.reduce((a, r) => (r.length > a.length ? r : a)); world.real = real; world.endZones = endZones(world, d.routes); createParking(world, d.routes, parkedAt(world.endZones)); // as app.js does
   const traffic = createClimb({ graph: d.graph, session, world, run, per5 }), npc = createNpc({ graph: d.graph, session, world, traffic, routes: d.routes, crowds: true }), crowd = createCrowd({ graph: d.graph, session, world, traffic, size: 24, crowds: true, run }); crowd.set(full);
   return createGame({ parts: { world, graph: d.graph, session, net: createLoopback(), traffic, npc, crowd, createBody, createPlayerBody, createScore }, mode, route: makeRoute(route) });
 }
