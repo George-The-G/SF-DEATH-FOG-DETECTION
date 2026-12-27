@@ -26,7 +26,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(batch.descent_faults(DOWN), [])
         self.assertIn("Swap", batch.descent_faults(DOWN[::-1])[0])
         self.assertIn("above its start", batch.descent_faults([[0, 50, 0], [50, 60, 0], [500, 10, 0]])[0])
-        self.assertIn("lowest point", batch.descent_faults([[0, 50, 0], [300, 10, 0], [400, 20, 0]])[0])
+        self.assertIn("0.1 km before the finish", batch.descent_faults([[0, 50, 0], [300, 10, 0], [400, 20, 0]])[0])
 
     def test_reasons_are_plain(self):
         self.assertIn("United States", batch.reason("Traceback (most recent call last):\n  x\nRuntimeError: USGS has no aerial photo here\n"))

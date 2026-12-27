@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import re
 import shutil
@@ -34,11 +35,14 @@ def descent_faults(poly: list) -> list[str]:
     first, last, top, low = ys[0], ys[-1], max(ys), min(ys)
     if last >= first:
         return [f"It ends {last - first:.0f} m above its start. Swap start and finish."]
+    far = [0.0]
+    for (x0, _, z0), (x1, _, z1) in zip(poly, poly[1:]):
+        far.append(far[-1] + math.hypot(x1 - x0, z1 - z0))
     out = []
     if top - first > SLACK_M:
-        out.append(f"It climbs {top - first:.0f} m above its start. Move the start to the highest point.")
+        out.append(f"It climbs {top - first:.0f} m above its start. The highest point is {far[ys.index(top)] / 1000:.1f} km down the road: start there.")
     if last - low > SLACK_M:
-        out.append(f"It ends {last - low:.0f} m above its lowest point. Move the finish to the lowest point.")
+        out.append(f"It ends {last - low:.0f} m above its lowest point. The lowest point is {(far[-1] - far[ys.index(low)]) / 1000:.1f} km before the finish: end there.")
     return out
 
 
