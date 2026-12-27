@@ -36,10 +36,10 @@
  "seconds": 24.4,
  "stand": {
   "file": "stand.bin",
-  "bytes": 173848,
-  "gz_bytes": 107102,
-  "count": 12416,
-  "woods": 9657,
+  "bytes": 173834,
+  "gz_bytes": 107477,
+  "count": 12415,
+  "woods": 9656,
   "parametric": true
  }
 }

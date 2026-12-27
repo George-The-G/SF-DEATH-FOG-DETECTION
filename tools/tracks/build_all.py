@@ -17,6 +17,7 @@ regardless of whether the elevation & canopy source is SD (DEM + Meta 1 m CHM + 
     3. Final scale-aware road shaping & terrain using 5 m LiDAR bare-earth ground (`build_track.py`)
     4. Ground albedo + corridor-weighted biome + iNaturalist report (`biome.py`)
     5. Pre-computed parametric LTT4 `stand.bin` (`node tools/tracks/build_stand.mjs`)
+    6. No plant over the road (`node tools/tracks/clear_road.mjs`): the build fails when one still touches it
 
 Supports `--fetch-only` (network phase) and `--offline` (local sandbox build phase).
 """
@@ -72,6 +73,11 @@ def _purge_stale_outputs(track_dir: Path, lidar_dir: Path) -> None:
         (lidar_dir / fn).unlink(missing_ok=True)
 
 
+def _clear_road(track_dir: Path) -> None:
+    """Keep the trees of a built level off its road; raises CalledProcessError when one still touches it."""
+    subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "clear_road.mjs"), str(track_dir)], check=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run all fetch and/or offline build stages for one or more track specs (SD or HD LiDAR)."""
     ap = argparse.ArgumentParser(description="Build complete AAA skate track(s) from .toml spec(s) using SD maps or HD LiDAR.")
@@ -114,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
                 build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
+                if (track_dir / "stand.bin").exists():
+                    _clear_road(track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
             continue
 
@@ -155,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
             traits_file = lidar_dir / "tree_traits.bin"
             cmd = ["node", str(REPO_ROOT / "tools" / "tracks" / "build_stand.mjs"), tid, str(traits_file)]
             subprocess.run(cmd, check=True)
+            # 5. Take every plant off the road
+            _clear_road(track_dir)
             print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
     return 0
 
