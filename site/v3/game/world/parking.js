@@ -2,7 +2,7 @@
    Where: worked out from a street's number the first time anybody comes near, so it is the same on every device. Some neighbourhoods, streets and sides are full and others
      nearly empty; cars stand in uneven rows broken by driveways, and now and then one is in the driveway, nose to the house.
      Streets with their real width from the city's curb records (MEASURED) have the cars on the road along the kerb, on both sides, one or none: whatever leaves room for the
-     traffic and a clear way down the middle (kerbs). On the others, too narrow on our map, they stand past the road edge.
+     traffic and a clear way down the middle (kerbs). On the others they stand past the road edge.
    Knocked: a car somebody ran into is "loose". Loose cars slide, spin, hop, bounce off houses and set off the cars they hit. They come to rest where they end up; traffic waits
      behind them; and once nobody is near they are gone and the street is as it was. Only the loose ones are saved with a ride.
    world.parking exists where cars are solid (createParking); without it nothing here runs. */
@@ -23,14 +23,14 @@ const ROW = 17;                                         // numbers saved for eac
 
 export const MEASURED = 8;                              // graph.edgeFlags bit, from tools/game/build_roads.py --curbs
 const IN = 1.15, STRIP = 2.4;                           // m from the kerb to a car's middle on a measured street, and the width it takes there at most
-const CLEAR = 10.3, WIDE = 11;                          // m left free beside cars on one side; and between two rows, or on a run: as wide as such streets were before, cars and all
-const BUS = 1.5;                                        // m half a bus, and a hand's width
+const CLEAR = 9.7, WIDE = 11;                           // m left free beside cars on one side; and between two rows, or on a run
+const BUS = 1.45;                                       // m half a bus, and a hand's width
 
 const NONE = [];
 
-/** Which kerbs of a measured street have cars: { l, r } (left and right along the edge), or null where cars stand past the edge. run: a hill run goes down it. */
+/** Which kerbs of a measured street have cars: { l, r } (left and right along the edge) (none where there is no room), or null where they stand past the edge, for lack of a measured width. run: a hill run goes down it. */
 export function kerbs(g, e, run = false) {
-  if (!(g.edgeFlags[e] & MEASURED)) return null; const w = 2 * g.edgeHalfW[e], L = lanesOn(w, g.edgeLanesF[e], g.edgeLanesB[e]), traffic = (L.f + L.b - 1) * L.w / 2 + BUS;
+  if (!(g.edgeFlags[e] & MEASURED)) return null; const w = 2 * g.edgeHalfW[e], L = lanesOn(w, g.edgeLanesF[e], g.edgeLanesB[e], true), traffic = (L.f + L.b - 1) * L.w / 2 + BUS;
   const fits = w / 2 - STRIP >= traffic, n = !fits ? 0 : !run && w - 2 * STRIP >= WIDE ? 2 : w - STRIP >= (run ? WIDE : CLEAR) ? 1 : 0; if (n !== 1) return { l: n > 0, r: n > 0 };
   const a = g.polyOff[e], b = g.polyOff[e + 1] - 1, dx = g.px[b] - g.px[a], dz = g.pz[b] - g.pz[a], ahead = (Math.abs(dx) > Math.abs(dz) ? dx : dz) > 0, r = (hash(g.edgeStreet[e], 5, 60) < 0.5) === ahead; return { l: !r, r }; // the same side all along a street
 }
@@ -68,6 +68,7 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
   };
   const add = (x, z, y, h, k, i, own = false) => {
     const t = hash(e, i, k + 30), shape = t < SHARE[0] ? 0 : t < SHARE[1] ? 1 : t < SHARE[2] ? 2 : 3, hl = HALF_L * SHAPES[shape][0], hw = HALF_W * SHAPES[shape][2]; if (!fits(x, z, y, h, hl, hw, own)) return 0;
+    if (own) { world.surface(x, z, 0, 0, sf); if (Math.abs(sf.lat) - hw < half - STRIP) return 0; } // a street that curls back on itself
     const c = cos(h), n = sin(h), at = (dx, dz) => world.surface(x + dx, z + dz, 0, 0, y0, y).y, a = at(c * 1.7, n * 1.7), b = at(-c * 1.7, -n * 1.7), l = at(n * 0.8, -c * 0.8), r = at(-n * 0.8, c * 0.8), fy = (a - b) / 3.4, ry = (r - l) / 1.6, mid = (a + b) / 2;
     if (Math.abs(fy) > 0.4 || Math.abs(ry) > 0.4 || Math.abs((l + r) / 2 - mid) > 0.25) return 0; // broken ground
     const c1 = { x, y: mid, z, h, fy, ry, shape, paint: hash(e, i, k + 2), halfL: hl, halfW: hw }; if (cars.some((q) => clash(q, c1))) return 0; cars.push(c1); return hl;
