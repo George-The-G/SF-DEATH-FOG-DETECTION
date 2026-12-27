@@ -20,6 +20,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building and editing roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "+ New Road" and "Edit" are left out. */
+const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SF_PAGE = BETA ? 'index.html?beta=1' : 'index.html'; // the city this page came from
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 // @sec: Web Mercator projection & slippy map canvas
@@ -416,8 +417,8 @@ function renderTrackList() {
     }
 
     const playHref = t.id === 'sf'
-      ? 'index.html?beta=1'
-      : buildPlayUrl(t, { routeId: r?.id || '' });
+      ? SF_PAGE
+      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA });
     const canEdit = canBuild() && (!!t.editable || (t.id !== 'sf' && Array.isArray(t.waypoints) && t.waypoints.length >= 2));
     const editBtn = canEdit ? '<button type="button" class="ow-btn ghost" data-action="edit">Edit</button>' : '';
 
@@ -710,7 +711,7 @@ async function generateDrop() {
       clearEditState();
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -722,7 +723,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA });
           return;
         }
       }
@@ -866,7 +867,7 @@ let leaving = false;
 function toCity() {
   if (leaving) return; leaving = true;
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
-  if (back) history.back(); else location.href = 'index.html?beta=1';
+  if (back) history.back(); else location.href = SF_PAGE;
 }
 addEventListener('pageshow', () => { leaving = false; });
 $('ow-back').onclick = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); toCity(); };
@@ -973,6 +974,7 @@ function arrive() {
   const step = (t) => { if (!mine) return; const u = clamp((t - t0 - 350) / 1300, 0, 1), k = u * u * (3 - 2 * u); for (const q of ['lat', 'lon', 'zoom']) state[q] = at[q] + (to[q] - at[q]) * k; queueDraw(); if (u < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
 loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { frameMap: true }); else arrive(); });
 new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it

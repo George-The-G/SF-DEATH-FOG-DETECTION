@@ -38,8 +38,8 @@ export const CREDITS = [
   ['Weather by Open-Meteo.com', 'https://open-meteo.com/'],
 ];
 
-/** The switches the San Francisco game has on beta, so a level rides and looks the same. */
-const BETA_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy'];
+/** The switches the San Francisco game has, so a level rides and looks the same. */
+const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy'];
 
 /** Validate a track slug so query parameters can never inject path traversals. */
 export function isSafeTrackId(id) {
@@ -182,12 +182,12 @@ export function pointToPolylineDist(px, py, pts) {
 }
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
-export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = true, from = 'overworld' } = {}) {
+export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, from = 'overworld' } = {}) {
   if (!track || track.id === 'sf') return `index.html${beta ? '?beta=1' : ''}`;
   const p = new URLSearchParams();
   p.set('track', track.id);
   if (track.baseUrl) p.set('trackBase', track.baseUrl);
-  for (const k of beta ? BETA_SWITCHES : ['newskater']) p.set(k, '1');
+  for (const k of LEVEL_SWITCHES) p.set(k, '1');
   if (mode) p.set('mode', mode);
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);

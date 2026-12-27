@@ -79,7 +79,7 @@ test('buildPlayUrl constructs Overworld-linked game URLs defaulting to the open 
   assert.match(u, /trackBase=https%3A%2F%2Fr2\.example\.com/);
   assert.match(u, /mode=run/);
   assert.match(u, /from=overworld/);
-  assert.equal(buildPlayUrl({ id: 'sf' }), 'index.html?beta=1');
+  assert.equal(buildPlayUrl({ id: 'sf' }), 'index.html'); assert.equal(buildPlayUrl({ id: 'sf' }, { beta: true }), 'index.html?beta=1');
 });
 
 test('pointToPolylineDist measures generous distance to road segments', () => {

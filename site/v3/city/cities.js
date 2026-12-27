@@ -3,7 +3,7 @@
    ?city=today works on both pages: online play is still in the old city, so the Online button goes there (withOthers).
    A name that is not in the list is a variant for trying things: lasercity/try/<name>.json, written by spikes/pointcloud/beta.py. If it is missing or broken, the app shows the old city, 'today'.
    What each one is, how it works and what was decided about it stands in the research journal: docs/journal/city/<id>.md. */
-export const DEFAULT = { live: 'laser', beta: 'widths' };
+export const DEFAULT = { live: 'widths', beta: 'widths' };
 
 export const CITIES = [{ id: 'laser', name: 'Laser city' }, { id: 'widths', name: 'Real street widths' }, { id: 'today', name: 'Old city' }];
 
