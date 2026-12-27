@@ -11,7 +11,7 @@ import { makeSession } from '../../site/v3/game/core/session.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const IDS = JSON.parse(readFileSync(new URL('game/tracks/catalog.json', base))).tracks.map((t) => t.id);
+const STAY = ['jamison-creek', 'mt-hamilton'], IDS = JSON.parse(readFileSync(new URL('game/tracks/catalog.json', base))).tracks.map((t) => t.id).sort((a, b) => STAY.includes(b) - STAY.includes(a)); // LEVELS[0] and [1] stay the same roads however many levels there are
 const LEVELS = await Promise.all(IDS.map(async (id) => { const data = await W.loadWorld({ base, dataDir: `game/tracks/${id}/`, buildings: null, read }), run = data.routes.reduce((a, r) => (r.length > a.length ? r : a)); return { id, data, world: W.createWorld(data), run, route: makeRoute(run) }; }));
 const session = (seed) => makeSession({ seed, density: 0, todStartMin: 960 }), climb = (L, per5, seed = 1) => createClimb({ graph: L.data.graph, session: session(seed), world: L.world, run: L.run, per5 });
 

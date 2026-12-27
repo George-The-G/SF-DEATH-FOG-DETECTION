@@ -1,5 +1,6 @@
 # Auto-generated Overworld track spec
 [track]
+online = true
 id = "jamison-creek"
 name = "Jamison Creek Road"
 corridor_m = 1600

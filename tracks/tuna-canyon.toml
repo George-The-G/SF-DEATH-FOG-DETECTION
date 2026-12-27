@@ -2,6 +2,7 @@
 # Build: python tools/tracks/build_all.py tracks/tuna-canyon.toml
 
 [track]
+online = true
 id = "tuna-canyon"
 name = "Tuna Canyon Road (Malibu)"
 corridor_m = 1600

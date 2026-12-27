@@ -687,6 +687,7 @@ def build_track(
     track_meta = {
         "id": tid,
         "name": trk["name"],
+        "online": trk.get("online") is True,
         "crs": f"EPSG:{epsg}",
         "x0": x0,
         "y0": y0,

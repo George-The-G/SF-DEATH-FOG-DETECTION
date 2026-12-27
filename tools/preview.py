@@ -13,7 +13,7 @@ import argparse
 import json
 import sys
 import threading
-from functools import partial
+from functools import lru_cache, partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,6 +29,15 @@ def _main_v3_dir() -> Path | None:
         if cand.exists():
             return cand
     return None
+
+
+@lru_cache(maxsize=1)
+def _batch():
+    """The one list of roads to build (tools/tracks/batch.py)."""
+    sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+    from batch import Batch
+
+    return Batch()
 
 
 class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
@@ -61,11 +70,14 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             tracks_dir.mkdir(parents=True, exist_ok=True)
             self._send_json(200, build_catalog(tracks_dir))
             return
+        if self.enable_api and path == "/api/batch":
+            self._send_json(200, _batch().view())
+            return
         super().do_GET()
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        if not self.enable_api or path not in ("/api/build-track", "/api/update-track", "/api/delete-track"):
+        if not self.enable_api or path not in ("/api/build-track", "/api/update-track", "/api/delete-track", "/api/batch", "/api/online"):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
         # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
@@ -76,17 +88,38 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         try:
             import re
             import shutil
-            import subprocess
 
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             sys.path.insert(0, str(ROOT))
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
-            from catalog import build_catalog, slugify_track_id, validate_waypoints, write_dynamic_spec
+            from batch import build_level, is_online, set_online, write_catalog
+            from catalog import dynamic_spec, slugify_track_id, validate_waypoints, write_dynamic_spec
             from microclimate.paths import data_dir
 
             tracks_dir = V3_DIR / "game" / "tracks"
             raw_tracks = Path(data_dir()) / "raw" / "tracks"
+
+            if path == "/api/batch":
+                batch, act, tid = _batch(), body.get("do"), str(body.get("id") or "")
+                if act == "add":
+                    pts = validate_waypoints(body.get("waypoints", []))
+                    name = str(body.get("name") or "").strip()[:80] or "Custom Hill"
+                    batch.add(slugify_track_id(name, pts), name, [f"{a:.5f},{b:.5f}" for a, b in pts], bool(body.get("lidar")))
+                elif act in ("remove", "retry"):
+                    getattr(batch, act)(tid)
+                elif act == "start":
+                    batch.start()
+                else:
+                    raise ValueError("Unknown step")
+                self._send_json(200, batch.view())
+                return
+
+            if path == "/api/online":
+                set_online(str(body.get("id") or ""), body.get("online") is True)
+                write_catalog()
+                self._send_json(200, {"ok": True})
+                return
 
             if path == "/api/delete-track":
                 tid = str(body.get("id") or "").strip()
@@ -100,8 +133,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 toml_p = raw_tracks / f"{tid}.toml"
                 if toml_p.exists():
                     toml_p.unlink()
-                cat = build_catalog(tracks_dir)
-                (tracks_dir / "catalog.json").write_text(json.dumps(cat, indent=1), encoding="utf-8")
+                write_catalog()
                 self._send_json(200, {"ok": True, "deleted": tid})
                 return
 
@@ -140,45 +172,27 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                             rj["routes"][0]["name"] = name
                         rp.write_text(json.dumps(rj, separators=(",", ":")), encoding="utf-8")
                     if pts:
-                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")))
+                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")), online=is_online(tid))
                     elif toml_p.exists() and old_wps:
-                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=validate_waypoints(old_wps), has_ocean=bool(meta.get("has_ocean")))
-                    cat = build_catalog(tracks_dir)
-                    (tracks_dir / "catalog.json").write_text(json.dumps(cat, indent=1), encoding="utf-8")
+                        write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=validate_waypoints(old_wps), has_ocean=bool(meta.get("has_ocean")), online=is_online(tid))
+                    write_catalog()
                     self._send_json(200, {"ok": True, "status": "ready", "id": tid, "renamed": True})
                     return
 
                 # Waypoints changed or rebuild requested: rebuild in-place with same id (force frame/cache refresh)
                 if not pts:
                     pts = validate_waypoints(old_wps or [])
-                write_dynamic_spec(toml_p, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")))
-                cmd = [sys.executable, str(ROOT / "tools" / "tracks" / "build_all.py"), str(toml_p), "--force"]
-                cmd.extend(["--maxdepth", "8"] if body.get("lidar") else ["--sd"])
-                subprocess.run(cmd, cwd=str(ROOT), check=True)
-                prev_p = tdir / "preview.jpg"
-                if prev_p.exists():
-                    prev_p.unlink()
-                cat = build_catalog(tracks_dir)
-                (tracks_dir / "catalog.json").write_text(json.dumps(cat, indent=1), encoding="utf-8")
+                build_level(dynamic_spec(track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")), online=is_online(tid)), tid, lidar=bool(body.get("lidar")), force=True)
+                write_catalog()
                 self._send_json(200, {"ok": True, "status": "ready", "id": tid})
                 return
 
             pts = validate_waypoints(body.get("waypoints", []))
             name = str(body.get("name") or "Custom Hill").strip() or "Custom Hill"
             tid = slugify_track_id(name, pts)
-            track_dir = tracks_dir / tid
-            if not (track_dir / "meta.json").exists():
-                spec_path = raw_tracks / f"{tid}.toml"
-                write_dynamic_spec(spec_path, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")))
-                cmd = [sys.executable, str(ROOT / "tools" / "tracks" / "build_all.py"), str(spec_path)]
-                cmd.extend(["--maxdepth", "8"] if body.get("lidar") else ["--sd"])
-                try:
-                    subprocess.run(cmd, cwd=str(ROOT), check=True)
-                except subprocess.CalledProcessError:
-                    (track_dir / "meta.json").unlink(missing_ok=True)  # a half-built level must not pass for a ready one next time
-                    raise
-            cat = build_catalog(tracks_dir)
-            (tracks_dir / "catalog.json").write_text(json.dumps(cat, indent=1), encoding="utf-8")
+            if not (tracks_dir / tid / "meta.json").exists():
+                build_level(dynamic_spec(track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean"))), tid, lidar=bool(body.get("lidar")))
+            write_catalog()
             self._send_json(200, {"ok": True, "status": "ready", "id": tid})
         except Exception as ex:
             self._send_json(400, {"ok": False, "error": str(ex)})
@@ -276,6 +290,10 @@ def main(argv: list[str]) -> int:
     if args.serve:
         serve_dir = Path(args.root).resolve()
         srv = ThreadingHTTPServer(("127.0.0.1", args.port), _make_handler(serve_dir, quiet=False, enable_api=True))
+        sys.path.insert(0, str(ROOT / "tools" / "tracks"))
+        from batch import recover
+
+        recover()
         print(f"Serving {serve_dir} at http://127.0.0.1:{args.port}/ (beta: http://127.0.0.1:{args.port}/?beta=1, overworld: http://127.0.0.1:{args.port}/overworld.html?beta=1)")
         try:
             srv.serve_forever()

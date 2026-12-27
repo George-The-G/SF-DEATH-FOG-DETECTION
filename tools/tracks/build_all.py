@@ -24,6 +24,7 @@ Supports `--fetch-only` (network phase) and `--offline` (local sandbox build pha
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -34,10 +35,15 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from microclimate.paths import data_dir  # noqa: E402
+from tools.tracks.batch import descent_faults  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
 from tools.tracks.lidar import compress_track_lidar, fetch_corridor_lidar  # noqa: E402
+
+
+class Refused(Exception):
+    """This road does not become a level; the message says why."""
 
 
 def _frame_changed(track_dir: Path, spec: dict) -> bool:
@@ -46,7 +52,6 @@ def _frame_changed(track_dir: Path, spec: dict) -> bool:
     if not meta_p.exists():
         return True
     try:
-        import json
         meta = json.loads(meta_p.read_text(encoding="utf-8"))
         fr = compute_frame(spec)
         if (
@@ -71,6 +76,13 @@ def _purge_stale_outputs(track_dir: Path, lidar_dir: Path) -> None:
         p.unlink(missing_ok=True)
     for fn in ("ground.npz", "tree_traits.bin"):
         (lidar_dir / fn).unlink(missing_ok=True)
+
+
+def _check_descent(track_dir: Path) -> None:
+    """Gravity first: stop before the long part of the build when the road is no descent."""
+    faults = descent_faults(json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"][0]["poly"])
+    if faults:
+        raise Refused(" ".join(faults))
 
 
 def _clear_road(track_dir: Path) -> None:
@@ -114,10 +126,14 @@ def main(argv: list[str] | None = None) -> int:
                 _purge_stale_outputs(track_dir, lidar_dir)
             if do_fetch:
                 build_track(spec, out_dir=track_dir, fetch_only=True, download_dem=True, force_osm=changed)
+                if do_build:
+                    build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
+                    _check_descent(track_dir)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
                 synthesize_foliage(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
             if do_build:
-                build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
+                if not do_fetch:
+                    build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
                 if (track_dir / "stand.bin").exists():
@@ -130,9 +146,10 @@ def main(argv: list[str] | None = None) -> int:
             _purge_stale_outputs(track_dir, lidar_dir)
         if do_fetch:
             build_track(spec, out_dir=track_dir, fetch_only=True, download_dem=True, force_osm=changed)
-            build_biome(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
             # Always write fresh meta.json + routes.json for the current spec before corridor_squares() runs
             build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
+            _check_descent(track_dir)
+            build_biome(spec_path, track_dir=track_dir, fetch_only=True, force=changed)
             fetch_corridor_lidar(
                 track_dir,
                 lidar_dir,

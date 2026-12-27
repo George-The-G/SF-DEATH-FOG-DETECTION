@@ -319,6 +319,17 @@ html, body {
 .ow-btn.primary svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .ow-btn.primary:hover:not(:disabled) { background: #dfe5f2; }
 .dot.start { background: #5ef2ff; }
+.ow-btn[hidden], .ow-chip[hidden] { display: none; }
+.ow-batch { margin-top: 16px; }
+.ow-batch h2 { margin: 0; font-size: var(--ui-t4); font-weight: 600; }
+.ow-batch ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.ow-batch li { padding: 10px 0; border-bottom: 1px solid var(--ui-hush); font-size: var(--ui-t2); }
+.ow-batch li b, .ow-batch li span { display: block; overflow-wrap: anywhere; }
+.ow-batch li span { color: var(--ui-soft); }
+.ow-batch li span.bad { color: var(--ui-bad); }
+.ow-batch li i { display: flex; gap: 14px; }
+.ow-batch li .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
+.ow-batch > .ow-btn { width: 100%; min-height: 48px; }
 .ow-k, .ow-chip, .ow-field span, .ow-pin, .ow-pin small, .ow-stat span, .ow-verdict, .ow-check, .ow-check small, .ow-status, .ow-cli { font-size: var(--ui-t1); }
 #ow-credit { font-size: var(--ui-t1); }
 #ow-credit a { color: var(--ui-soft); text-shadow: var(--ui-halo); }

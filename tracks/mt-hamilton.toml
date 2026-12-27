@@ -3,6 +3,7 @@
 # Play:  game.html?track=mt-hamilton&newskater=1&mode=run&tod=960 (add &ex=1.5 to adjust hill exaggeration)
 
 [track]
+online = true
 id = "mt-hamilton"
 name = "Mount Hamilton Road (CA-130)"
 corridor_m = 2000

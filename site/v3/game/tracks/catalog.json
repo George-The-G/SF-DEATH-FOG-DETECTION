@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-27T00:14:57Z",
+ "generated_iso": "2026-12-27T03:11:07Z",
  "tracks": [
   {
    "id": "jamison-creek",
@@ -174,6 +174,7 @@
     "37.14902,-122.16369"
    ],
    "editable": false,
+   "online": true,
    "min_elev_m": 193.8,
    "max_elev_m": 807.4,
    "has_ocean": false,
@@ -183,7 +184,7 @@
    "tier": "lidar-hd",
    "trees_count": 50509,
    "buildings_count": 37,
-   "total_kb": 1528.3,
+   "total_kb": 1529.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -369,6 +370,7 @@
     "37.3408,-121.7160"
    ],
    "editable": false,
+   "online": true,
    "min_elev_m": 482.6,
    "max_elev_m": 1330.1,
    "has_ocean": false,
@@ -378,7 +380,7 @@
    "tier": "lidar-hd",
    "trees_count": 19217,
    "buildings_count": 57,
-   "total_kb": 1388.2,
+   "total_kb": 1388.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -564,6 +566,7 @@
     "34.44220,-119.79730"
    ],
    "editable": false,
+   "online": true,
    "min_elev_m": 5.3,
    "max_elev_m": 992.9,
    "has_ocean": true,
@@ -573,7 +576,7 @@
    "tier": "lidar-hd",
    "trees_count": 89563,
    "buildings_count": 1341,
-   "total_kb": 2240.0,
+   "total_kb": 2241.2,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -759,6 +762,7 @@
     "34.03950,-118.58940"
    ],
    "editable": false,
+   "online": true,
    "min_elev_m": -0.3,
    "max_elev_m": 748.5,
    "has_ocean": true,
@@ -768,7 +772,7 @@
    "tier": "lidar-hd",
    "trees_count": 12423,
    "buildings_count": 638,
-   "total_kb": 1412.0,
+   "total_kb": 1412.4,
    "preview": "preview.jpg",
    "routes": [
     {

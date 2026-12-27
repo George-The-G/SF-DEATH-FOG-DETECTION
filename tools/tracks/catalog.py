@@ -60,20 +60,20 @@ def validate_waypoints(raw_waypoints: list[str]) -> list[tuple[float, float]]:
     return pts
 
 
-def write_dynamic_spec(
-    out_toml: Path,
+def dynamic_spec(
     *,
     track_id: str,
     name: str,
     waypoints: list[tuple[float, float]],
     has_ocean: bool = False,
-) -> Path:
-    """Write a safe TOML track spec file ready for tools/tracks/build_track.py / build_all.py."""
+    online: bool = False,
+) -> str:
+    """The text of a safe TOML track spec for tools/tracks/build_track.py / build_all.py."""
     safe_name = re.sub(r'["\\\r\n]+', " ", name).strip()[:80] or track_id
     wp_lines = "\n".join(f'  "{la:.5f},{lo:.5f}",' for la, lo in waypoints)
-    toml_text = f"""# Auto-generated Overworld track spec
+    return f"""# Auto-generated Overworld track spec
 [track]
-id = "{track_id}"
+{"online = true" + chr(10) if online else ""}id = "{track_id}"
 name = "{safe_name}"
 corridor_m = 1600
 road_corridor_m = 450
@@ -113,8 +113,12 @@ waypoints = [
 {wp_lines}
 ]
 """
+
+
+def write_dynamic_spec(out_toml: Path, **spec) -> Path:
+    """Write dynamic_spec(**spec) to a file."""
     out_toml.parent.mkdir(parents=True, exist_ok=True)
-    out_toml.write_text(toml_text, encoding="utf-8")
+    out_toml.write_text(dynamic_spec(**spec), encoding="utf-8")
     return out_toml
 
 
@@ -239,7 +243,7 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
         if not sub.is_dir():
             continue
         meta_p = sub / "meta.json"
-        if not meta_p.exists():
+        if not meta_p.exists() or (sub / ".building").exists():  # half built (batch.py)
             continue
         meta = json.loads(meta_p.read_text(encoding="utf-8"))
         laser = json.loads((sub / "laser.json").read_text(encoding="utf-8")) if (sub / "laser.json").exists() else None
@@ -283,6 +287,7 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
             "path_ll": path_ll,
             "waypoints": spec_wps,
             "editable": editable,
+            "online": meta.get("online") is True,
             "min_elev_m": meta.get("min_elev_m"),
             "max_elev_m": meta.get("max_elev_m"),
             "has_ocean": bool(meta.get("has_ocean", False)),

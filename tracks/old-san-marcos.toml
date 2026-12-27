@@ -2,6 +2,7 @@
 # Build: python tools/tracks/build_all.py tracks/old-san-marcos.toml
 
 [track]
+online = true
 id = "old-san-marcos"
 name = "Old San Marcos Road (Santa Barbara)"
 corridor_m = 1800
