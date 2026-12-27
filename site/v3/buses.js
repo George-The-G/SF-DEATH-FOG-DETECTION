@@ -7,7 +7,7 @@
    Honest limits: positions between reports are simulated; the popup times are the feed's own predictions. */
 import { llToScene, sceneToLL } from './busgeo.js';
 import { BusTrack, PathTrack } from './busfilter.js';
-import { createStop, createBusCard } from './busstop.js';
+import { createStop, createBusCard, curbSpot } from './busstop.js';
 import { createWorld, createChaseCam, createSim, createInput, ENTITIES } from './skate.js';
 import { validateFeed, httpSource } from './busfeed.js';
 import { createMockFeed, SCENARIOS } from './busmock.js';
@@ -27,6 +27,7 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   const api = QP.get('busapi') || cfg.api || '';
   const demo = !api || QP.has('busmock');
   const scale = () => clamp(getDist() / 450, 1, 80);
+  const stopScale = () => Math.min(getDist() / 450, 80); // unfloored: a shelter seen from close is life size (busstop.js)
   const D = [];
   for (const d of cfg.districts) {
     const R = rj.routes.find((r) => r.id === d.route); if (!R) { console.warn('buses: no route', d.route); continue; }
@@ -40,7 +41,7 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
     const dx = e[0] - pr[0], dz = e[2] - pr[2], L = Math.hypot(dx, dz) || 1, side = { x: -dz / L, z: dx / L };
     const color = new THREE.Color(d.color).getHex();
     const stop = createStop({ THREE, scene, canvas, camera, id: d.id, line: d.line, name: d.name, dirText: d.dir + (d.stop ? '' : ' (stop position approximate)'), color,
-      position: new THREE.Vector3(sx, sy, sz), yaw: Math.atan2(-side.x, -side.z), getScale: scale, demo });
+      position: new THREE.Vector3(sx, sy, sz), yaw: Math.atan2(-side.x, -side.z), getScale: stopScale, demo });
     D.push({ d, R, stop, color, sx, sz, buses: new Map(), live: null, mode: '', estAt: 0, stopsXZ: (d.stops || []).map((s) => llToScene(s.lat, s.lon)) });
   }
 
@@ -304,7 +305,10 @@ export async function createBuses({ THREE, scene, camera, controls, canvas, EX, 
   const unfollow = () => { if (S.b) { S.card.close(); if (S.b) stopFollow(); } };
   /// Out of the picture until the next update(): the city view has its own buses on the street.
   const hide = () => { for (const o of D) for (const b of o.buses.values()) if (b.mesh) b.mesh.visible = false; };
-  return { debug, unfollow, hide, get following() { return !!S.b; }, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
+  let curbed = null; // the street world the shelters were last placed by
+  /// The city view has the camera: the shelters go to life size on the sidewalk. world = the game's street world, once it is there.
+  const street = (world) => { for (const o of D) { if (world && curbed !== world) { const q = curbSpot(world, o.R.poly); o.spot = q && { ...q, y: q.y * EX }; } o.stop.street(o.spot); } if (world) curbed = world; };
+  return { debug, unfollow, hide, street, get following() { return !!S.b; }, update, isMoving, poll, mock, replayState, stops: D.map((o) => o.stop), dispose() { stopDrive(); if (chip) chip.remove(); clearInterval(timer); if (S.card) S.card.dispose(); controls.enabled = true; D.forEach((o) => { o.stop.dispose(); o.buses.forEach((b) => scene.remove(b.mesh)); }); }, get demo() { return demo; } };
 }
 
 /* small beta-only selector to try the mock scenarios (only shown when the mock source is in use) */
