@@ -1,15 +1,16 @@
 /* Bumper car: 90 seconds loose in city traffic. Every car you hit throws you into the air spinning; hit the next one before the pile-up
    goes cold to multiply it. Only the player is thrown: traffic is the same on every device, so nothing here changes it. */
-import { wrap } from '../core/dmath.js';
+import { wrap, atan2 } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, EV, KIND } from '../core/const.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 
-export const meta = { id: 'car', name: 'Bumper car', blurb: 'Hit traffic, fly, spin, and hit the next one before the pile-up goes cold. Waymos pay double.', kind: 'car', needsRoute: true, order: 50 };
+export const meta = { id: 'car', name: 'Bumper car', blurb: 'Hit traffic, fly, spin, and hit the next one before the pile-up goes cold. Waymos pay double.', kind: 'car', needsRoute: true, order: 50, cars: 25 }; // cars: on a level there are at least so many every five minutes while it lasts, whatever was chosen at the top (traffic/climb.js)
 
 export const TIME = 90 * TICK_HZ;
 const COUNT_IN = 3 * TICK_HZ, CHAIN = 6 * TICK_HZ, CHAIN_MAX = 10, AGAIN = 2 * TICK_HZ; // time to the next hit, and before the same car pays again
 const MIN_HIT = 2.5, HIT = 300, PER_MS = 60, TURN = 1000, AIR = 250; // smallest crash (m/s), points per crash and per m/s, per full spin, per second of air
 const WALL_MIN = 8, DRIVING = 4; // a crash counts only if you were doing this (m/s): sitting still to be rammed earns nothing
+const OUT = 1.2 * TICK_HZ, BACK_V = 9;    // on a mountain road: this long beside the road after a landing puts the car back on it, rolling down (m/s)
 const RANKS = [[100000, 'S'], [55000, 'A'], [25000, 'B'], [8000, 'C'], [0, 'D']];
 const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
@@ -17,7 +18,7 @@ export function create(ctx) {
   let hitId = -1, hitV = 0, wallV = 0; // from the body's events during one step
   const emit = (type, a, b) => { if (type === EV.CAR_HIT && a > hitV) { hitV = a; hitId = b; } else if (type === EV.WALL_HIT) wallV = a; ctx.emit(type, a, b); };
   const p = createPlayer({ ...ctx, emit }, 'car'), { route, traffic } = ctx, status = {}, v = {};
-  let t = -COUNT_IN, chain = 0, cold = 0, best = 0, hits = 0, waymos = 0, pot = 0, spin = 0, air = 0, yaw = 0, last = -1, lastT = 0, biggest = 0;
+  let t = -COUNT_IN, chain = 0, cold = 0, best = 0, hits = 0, waymos = 0, pot = 0, spin = 0, air = 0, yaw = 0, last = -1, lastT = 0, biggest = 0, out = 0; const mountain = !!traffic.floor, pt = {};
 
   /** Throw the car: up, spinning, with nitro back. */
   function launch(impact, side) {
@@ -51,6 +52,11 @@ export function create(ctx) {
     air = 0; spin = 0;
   }
 
+  /** There is no street beside a mountain road to drive back from. */
+  function backOn() {
+    const s = p.body.s; if (s.state === STATE.AIR) return; out = s.onRoad ? 0 : out + 1; if (out < OUT) return;
+    out = 0; const q = route.project(s.x, s.z, 0, route.length, pt), at = route.at(q.s, pt); p.body.place(at.x, at.z, atan2(at.tz, at.tx), BACK_V);
+  }
   /* brake while rolling forwards, then leave the pedals alone: held back, a car reverses */
   const idle = () => (p.body.s.along > 0.5 ? BRAKE : STILL);
   const m = {
@@ -62,15 +68,15 @@ export function create(ctx) {
       t++; hitV = wallV = 0; hitId = -1; yaw = p.body.s.h;
       const was = p.body.s.speed;
       p.step(tick, input);
-      fly();
+      fly(); if (mountain) backOn();
       if (hitV >= MIN_HIT && (was >= DRIVING || p.body.s.state === STATE.AIR)) crash(tick); else if (wallV >= WALL_MIN && was >= DRIVING && p.body.s.state !== STATE.AIR) launch(wallV * 0.5, tick % 2 ? 1 : -1);
       if (cold > 0 && p.body.s.state !== STATE.AIR && --cold === 0) cash();
       if (t >= TIME) finish();
       fill();
     },
-    save: () => ({ ...p.save(), own: [t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, m.done ? 1 : 0], result: m.result }),
-    load(o) { p.load(o); let d; [t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, d] = o.own; m.done = d === 1; m.result = o.result; fill(); },
-    hash: () => hashFields(p.hash(), t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, m.done ? 1 : 0),
+    save: () => ({ ...p.save(), own: [t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, m.done ? 1 : 0, out], result: m.result }),
+    load(o) { p.load(o); let d; [t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, d, out = 0] = o.own; m.done = d === 1; m.result = o.result; fill(); },
+    hash: () => hashFields(p.hash(), t, chain, cold, best, hits, waymos, pot, spin, air, last, lastT, biggest, m.done ? 1 : 0, ...(mountain ? [out] : [])),
   };
   function finish() {
     m.done = true; cash(); p.score.bank();

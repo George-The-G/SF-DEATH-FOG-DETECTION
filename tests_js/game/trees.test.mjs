@@ -24,7 +24,7 @@ test('the file of standing trees belongs to the city it is used with', () => {
   assert.deepEqual(STAND_FOR, [own.FILE, own.GROUND, own.TREES], 'the city is new: run spikes/pointcloud/trees_stand.mjs again');
   const raw = gunzipSync(readFileSync(new URL(`../../site/v3/${STAND}`, import.meta.url))); assert.equal(raw.length, STAND_BYTES);
   const S = readStand(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)); assert.ok(S.n > 250000);
-  const seen = new Set(S.kind); assert.equal(seen.size, KINDS.length); assert.ok(S.h.every((h) => h > 0 && h < 64)); assert.ok(S.r.every((r) => r > 0 && r <= 10.2));
+  const seen = new Set(S.kind); assert.deepEqual([...seen].sort((a, b) => a - b), KINDS.slice(0, 9).map((_, k) => k), 'the city has its own nine kinds; the rest grow on levels outside it'); assert.ok(S.h.every((h) => h > 0 && h < 64)); assert.ok(S.r.every((r) => r > 0 && r <= 10.2));
 });
 
 test('packing and reading keeps every tree in its place', () => {

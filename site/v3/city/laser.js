@@ -9,38 +9,13 @@
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
+import { SETS } from './sets.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
+import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, parse, fetcher } from './laser_parts.js';
+export { COLS, solidOf, unpack, wallsOf, parse } from './laser_parts.js';
 
-const S = 0.5, FINE = 750;             // m: a recipe's grid; squares nearer to the camera than this get all their parts
-const FLAT = 1, GABLE_U = 2, GABLE_V = 3, HIP = 4, SHED_U = 5, SHED_V = 6, ROUND = 7;
-const SOLID = 16, POWER = [2, 2.5, 3.2, 4.5, 7, 12]; // kinds from SOLID on: 16 + share (sixteenths) + 17 x roundness + 102 x profile, see solidOf()
-export const COLS = 9;                 // a part: x, z (scene metres), angle, width, depth, height to the eaves, rise of the roof above them, kind of roof, number of the building in its square
-
-/** What the kind of a solid says (spikes/pointcloud/solids.py): the outline |x|^power + |z|^power = 1, full height inside `share` of it, `eaves` high at its rim. profile 0: straight from there, 1: like a dome, 2: a ring at full height round a middle at eaves height. */
-export const solidOf = (kind) => { const k = kind - SOLID; return { share: (k % 17) / 16, power: POWER[Math.floor(k / 17) % 6], profile: Math.floor(k / 102) }; };
-
-/// One square of recipes -> parts, and for each building its measured foot (true metres) and the spot that gives it its colour.
-export function unpack(buf, count) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength); let o = 0; const part = () => { const n = dv.getUint32(o, true); if (o + 4 + n > buf.length) throw new Error('laser city: cut short'); const a = buf.subarray(o + 4, o + 4 + n); o += 4 + n; return a; };
-  const reader = (a) => { let i = 0; const v = () => { let r = 0, s = 0, b; do { b = a[i++]; r |= (b & 127) << s; s += 7; } while (b & 128); return r; }; return { v, z: () => { const n = v(); return n & 1 ? -(n + 1) / 2 : n / 2; }, b: () => a[i++], w: () => a[i++] | a[i++] << 8 }; };
-  const head = reader(part()), ops = reader(part()), cuts = reader(part()), hh = part(), rise = reader(part()), nh = hh.length / 2, out = [], home = new Float32Array(count * 2), foot = new Float32Array(count), more = new Map(); let k = 0, px = 0, py = 0;
-  if (o < buf.length) { const r = reader(part()), n = r.v(); let id = 0; for (let i = 0; i < n; i++) { id += r.v(); if (id >= count) throw new Error('laser city: broken solid'); if (!more.has(id)) more.set(id, []); more.get(id).push([r.z(), r.z(), r.v(), r.v(), r.b(), r.v(), r.v(), r.w()]); } }
-  for (let id = 0; id < count; id++) {
-    px += head.z(); py += head.z(); const a = head.b(), ang = a * Math.PI / 256, nu = head.v(), nv = head.v(), c = Math.cos(ang), s = Math.sin(ang); foot[id] = head.w() / 10; home[id * 2] = px / 4; home[id * 2 + 1] = -py / 4;
-    const walk = (a0, a1, b0, b1, deep) => {
-      const t = ops.b(); if (t === undefined || deep > 60) throw new Error('laser city: broken recipe');
-      if (t === 8) { const p = a0 + cuts.v(); walk(a0, p, b0, b1, deep + 1); walk(p, a1, b0, b1, deep + 1); return; }
-      if (t === 9) { const p = b0 + cuts.v(); walk(a0, a1, b0, p, deep + 1); walk(a0, a1, p, b1, deep + 1); return; }
-      if (!t) return;
-      const h = (hh[k] | hh[nh + k] << 8) / 10; k++; const r = t > 1 ? Math.max(rise.z() / 5, .5 - h) : 0, u = (a0 + a1) / 2 * S, v = (b0 + b1) / 2 * S, x = px / 4 + u * c - v * s, z = -(py / 4 + u * s + v * c), w = (a1 - a0) * S, d = (b1 - b0) * S;
-      if (t !== ROUND) out.push(x, z, ang, w, d, h, r, t, id); else { if (h) out.push(x, z, ang, w, d, h, 0, FLAT, id); out.push(x, z, ang, w, d, h + r, 0, ROUND, id); }
-    };
-    walk(0, nu, 0, nv, 0);
-    for (const [e, n, a1, b1, turn, lo, up, kind] of more.get(id) || []) out.push(px / 4 + e / 2, -(py / 4 + n / 2), turn * Math.PI / 64, a1, b1, lo / 2, up / 2, SOLID + kind, id);
-  }
-  return { parts: new Float32Array(out), home, foot };
-}
+const FINE = 750;                      // m: squares nearer to the camera than this get all their parts
 
 /// For farther out: a building whose parts are about equally high and fill their common outline becomes one block; of the others the larger parts stay, as blocks.
 export function simple({ parts: P }) {
@@ -58,23 +33,6 @@ export function simple({ parts: P }) {
   }
   return new Float32Array(out);
 }
-
-/// Parts -> the walls of game/world/walls.js: every part a turned box, its foot on the ground of the game.
-export function wallsOf(squares) {
-  let n = 0; for (const q of squares) n += q.parts.length / COLS; const W = { nb: n, np: 0, off: new Uint32Array(1), vx: new Float32Array(0), vz: new Float32Array(0), base: new Float32Array(n) }; for (const k of ['x', 'z', 'hw', 'hd', 'co', 'si', 'top']) W[k] = new Float32Array(n);
-  let i = 0; for (const { parts: P } of squares) for (let k = 0; k < P.length; k += COLS, i++) { W.x[i] = P[k]; W.z[i] = P[k + 1]; W.co[i] = Math.cos(P[k + 2]); W.si[i] = Math.sin(P[k + 2]); const f = P[k + 7] >= SOLID && solidOf(P[k + 7]).power < 3 ? .43 : .5; /* a round one: the box that lies half inside, half outside */ W.hw[i] = P[k + 3] * f; W.hd[i] = P[k + 4] * f; W.top[i] = P[k + 5] + Math.max(0, P[k + 6]); }
-  return W;
-}
-
-/// The unpacked file -> { squares, passages }. passages: numbers of the parts that stand across a street and must not block it (to_game.mjs finds them).
-export function parse(buffer) {
-  const dv = new DataView(buffer), u8 = new Uint8Array(buffer); if (dv.getUint32(0, true) !== 0x3154434c) throw new Error('laser city: not the right file');
-  const n = dv.getUint32(4, true), np = dv.getUint32(8, true), squares = []; let o = 12 + n * 16; const passages = new Uint32Array(np); for (let i = 0; i < np; i++, o += 4) passages[i] = dv.getUint32(o, true);
-  for (let i = 0; i < n; i++) { const p = 12 + i * 16, len = dv.getUint32(p + 12, true); if (o + len > u8.length) throw new Error('laser city: cut short'); squares.push({ x0: dv.getInt32(p, true), y0: dv.getInt32(p + 4, true), ...unpack(u8.subarray(o, o + len), dv.getUint32(p + 8, true)) }); o += len; }
-  return { squares, passages };
-}
-
-const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
 /// The unpacked file of trees -> { x, z (scene metres), h, r (true metres: height, crown radius) }, and the squares they came in: [x0, y0, first tree, trees].
 export function parseTrees(buffer) {
@@ -96,7 +54,8 @@ export function plantTrees(T, world) {
     let x = T.x[i], z = T.z[i]; street(x, z); const y = sf.y;
     if (sf.onRoad) { let ok = false; for (let d = 1; d <= 5 && !ok; d++) for (let q = 0; q < 8 && !ok; q++) { const a = q * Math.PI / 4, u = T.x[i] + d * Math.cos(a), v = T.z[i] + d * Math.sin(a); if (!street(u, v) && Math.abs(sf.y - y) < 2) { x = u; z = v; ok = true; } } if (!ok) return null; }
     if (world.collide && world.collide(x, z, .3, hit).hits) return null;
-    let r = T.r[i], h = T.h[i]; for (let d = 1; d < r - OVER; d += .5) { let over = false; for (let q = 0; q < 8 && !over; q++) over = street(x + d * Math.cos(q * Math.PI / 4), z + d * Math.sin(q * Math.PI / 4)); if (over) { r = Math.max(Math.min(r, SLIM), d + OVER - .25); h = Math.min(h, 4 * r + 2.5); break; } } // a slim crown on a tall tree looks like a spear
+    let r = T.r[i], h = T.h[i]; const highCrown = (T.kinds && T.kinds[i] === 12) || (T.foot && T.foot[i] >= 75);
+    for (let d = 1; d < r - OVER; d += .5) { let over = false; for (let q = 0; q < 8 && !over; q++) over = street(x + d * Math.cos(q * Math.PI / 4), z + d * Math.sin(q * Math.PI / 4)); if (over) { r = Math.max(Math.min(r, SLIM), d + OVER - .25); if (!highCrown) h = Math.min(h, 4 * r + 2.5); break; } } // a slim crown on a tall tree looks like a spear, except high-canopy redwoods whose crowns arch high overhead
     street(x, z); return [x, sf.y, z, h, r];
   }
   const home = (i) => key(Math.floor(T.x[i] / C), Math.floor(T.z[i] / C)), cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
@@ -125,28 +84,47 @@ export function hangWires({ poles, wires }, world) {
   return { near(x, z, reach) { const out = { wires: [], poles: [] }; for (let a = Math.floor((x - reach) / C); a <= Math.floor((x + reach) / C); a++) for (let b = Math.floor((z - reach) / C); b <= Math.floor((z + reach) / C); b++) { const k = a * 100003 + b, r2 = reach * reach; for (const w of W.get(k) || []) if (((w[0] + w[3]) / 2 - x) ** 2 + ((w[2] + w[5]) / 2 - z) ** 2 < r2) out.wires.push(w); for (const p of cell(k)) if ((p[0] - x) ** 2 + (p[2] - z) ** 2 < r2) out.poles.push(p); } return out; } };
 }
 
-const fetcher = (read) => async (file, bytes) => { const b = await read(file), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; if (raw.byteLength !== bytes) throw new Error(`${file}: wrong size`); return raw; }; // a server may have unpacked it on the way
-
 /// The unpacked file of streets and ground -> Map(path under site/v3/ -> ArrayBuffer): the same files as in game/data/, on the heights of the laser.
 export function parseGround(buffer) {
   const dv = new DataView(buffer); if (dv.getUint32(0, true) !== 0x3142474c) throw new Error('laser ground: not the right file'); const at = 8 + dv.getUint32(4, true), list = Object.entries(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, at - 8))));
   return new Map(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
 }
 const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES };
-/** Which files the city is made of: its own, or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
+/** Which files the city is made of: its own, those of another city of cities.js (sets.js), or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
 export async function filesOf(read, name = '') {
-  if (!name) return OWN; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
-  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; } return out;
+  if (!name) return OWN; if (Object.hasOwn(SETS, name)) return SETS[name]; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
+  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
+  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/try\/[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } return out; // on other streets trees and poles stand elsewhere
 }
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
 export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
+
+/** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
+export async function loadTrackLaser(read, manifest, prefix = '') {
+  const get = fetcher(read);
+  const city = manifest && manifest.city ? parse(await get(prefix + manifest.city.file, manifest.city.bytes)) : null;
+  let walls = null;
+  return {
+    manifest,
+    city,
+    walls: () => (city ? (walls || (walls = wallsOf(city.squares))) : null),
+    build: (o) => (city ? build(city.squares, o) : null),
+    trees: async (world) => {
+      if (world.greens && manifest && manifest.stand) {
+        try { return { stand: readStand(await get(prefix + manifest.stand.file, manifest.stand.bytes)) }; } catch (e) { console.warn('track standing trees fallback:', e); }
+      }
+      return manifest && manifest.trees ? plantTrees(parseTrees(await get(prefix + manifest.trees.file, manifest.trees.bytes)), world) : null;
+    },
+  };
+}
 
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
-  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
-    if (world.greens && STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join()) try { return { stand: readStand(await get(STAND, STAND_BYTES).catch(() => get(STAND, STAND_BYTES))) }; // tried twice: working it out here takes long
+  return { ...city, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+    const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
+    if (world.greens && stand) try { return { stand: readStand(await get(...stand).catch(() => get(...stand))) }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
@@ -204,10 +182,10 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
-function build(squares, { THREE, far: lod = true, farTint = .92 }) {
+function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false }) {
   const G = shapes(THREE), group = new THREE.Group(), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
-  const lo = new THREE.Color(0x56647f), hi = new THREE.Color(0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
-  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0b1224 }), slope = wall, solid = wall.clone(); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
+  const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
+  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
   solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
@@ -231,8 +209,8 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   }
 
   for (const q of squares) {
-    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0; for (let k = 0; k < plain.length; k += COLS) hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); for (const m of near) { m.visible = true; group.add(m); }
-    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
+    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
+    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
     if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   }
@@ -241,7 +219,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   group.userData.refine = (c) => {
     let next = null, best = FINE, changed = false;
     for (const t of tiles) {
-      const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), c.y);
+      const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), tall ? Math.max(0, c.y - t.yBase * group.scale.y) : c.y) /* tall: a level may lie 1,300 m up */;
       if (t.fine && d > FINE * 1.3) { swap(t, t.plain); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
       else if (!t.fine && d < best) { best = d; next = t; }
     }

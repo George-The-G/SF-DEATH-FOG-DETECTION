@@ -35,8 +35,8 @@ export function plantPoles({ poles, wires }, world) {
 }
 
 const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-/** read(path) -> ArrayBuffer */
-export async function loadPoles(read, world) {
-  const b = await read(FILE), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; /* a server may have unpacked it on the way */ if (raw.byteLength !== BYTES) throw new Error('poles: wrong size');
+/** read(path) -> ArrayBuffer. own: [file, size] of a city variant whose poles stand elsewhere. */
+export async function loadPoles(read, world, own) {
+  const [file, bytes] = own || [FILE, BYTES], b = await read(file), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; /* a server may have unpacked it on the way */ if (raw.byteLength !== bytes) throw new Error('poles: wrong size');
   return plantPoles(parsePoles(raw), world);
 }

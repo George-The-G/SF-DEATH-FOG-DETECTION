@@ -34,10 +34,10 @@ export async function createCityView(host, { show = true } = {}) {
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
-  const world = F.createWorld(data), laid = []; if (host.parking) { createParking(world); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
+  const world = F.createWorld(data), laid = []; if (host.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
-  if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
+  if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world, laser.poles)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
   if (laser) laid.push(laser.roads(THREE, world).then((g) => { scene.add(g); host.invalidate(4); }).catch((e) => console.warn('measured freeways left out:', e)));
   const one = createOneWorld({ host, F, data, world, quality, base: BASE, measured: !!laser }); await one.ready; host.invalidate(4);
 
@@ -64,6 +64,8 @@ export async function createCityView(host, { show = true } = {}) {
     /// Once a frame from above, before the app draws.
     update(ts, focus = controls.target) { if (life) life.update(ts, focus); else { early.x = focus.x; early.z = focus.z; one.update(early, 0, weather.update(focus.x, focus.z)); } },
     dropIn() { if (life) life.dropIn(); }, leave() { if (life) life.leave(); }, join: (o) => life && life.join(o),
+    /// Where someone lands who has no street of their own yet: the top of the first run.
+    get first() { return life ? life.levels[0]?.route.start || null : null; },
     /// Straight back to a street after the page was loaded again, with no way down: see city/trail.js. Resolves to true when the player stands there.
     back: (at, words) => (life ? life.back(at, words) : Promise.resolve(false)), get where() { return life ? life.where : null; },
   };
@@ -101,7 +103,12 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* you always land as your own skater in the open world. goal: a place to be guided to from there */
   const land = (route, goal) => join({ modeId: 'roam', route, goal, at: route.start });
-  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : '') });
+  const guide = createGuide({ host, world, levels, places, above, conditions, land, dropIn: () => dropIn(), play: (modeId, route) => join({ modeId, route, street: true, at: route.start }), modes: F.modes.map((m) => m.meta), goal: () => (app ? app.goal : ''), crew: () => (app && app.crew) || null, visit, offer: () => (app && app.offer) || null });
+
+  /* a short line at a spot, facing the way they do who stand there */
+  const hereRoute = (at) => makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] });
+  /// Down to a friend: a little uphill of where they are now.
+  async function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); await join({ modeId: 'roam', route, at: route.start }); if (state === 'street') app.crew.goTo(id); } // they rode on meanwhile
 
   // @sec: taps on the map
   let down = null;
@@ -122,8 +129,8 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, crowds: !!host.crowds, tidy: !!host.tidyMenus }, others,
-      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, sharp: (k) => { life.sharp = k; host.invalidate(4); },
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends }, others,
+      sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
   /* online play is in the old city for now: the page opens again in it, or back in its own, on the same street (trail.js) */
@@ -135,7 +142,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* where the game's camera will sit for a body standing at `at` */
   const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {
@@ -159,7 +166,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   /* the page was loaded again while the player was on the street: put them back there */
   async function back(at, words = '') {
     const wall = world.parking ? world.meet(at.x, at.z, 0.5, {}).hits > 0 : world.collide(at.x, at.z, 0.5, {}).hit, sea = world.surface(at.x, at.z, 0, 0, {}).y < 0.3; // the very spot, also when it is off the street, unless nobody can stand there
-    const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : makeRoute({ id: 'here', name: '', zone: '', color: '#5ef2ff', poly: [[at.x, 0, at.z], [at.x + 5 * Math.cos(at.h), 0, at.z + 5 * Math.sin(at.h)]] }); if (!route || state !== 'above') return false;
+    const route = wall || sea ? spotRoute(world, at.x, at.z, at.h) : hereRoute(at); if (!route || state !== 'above') return false;
     await join({ modeId: 'roam', route, goal: at.goal || '', at: route.start, cut: true }); if (state !== 'street') return false;
     if (words && app.say) app.say(words); return true;
   }
@@ -167,7 +174,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     if (state !== 'street') return; const f = app.focus;
     /* the map comes back over the place you skated to, from as high as you left it: 'Drop in here' then takes you back to that street */
     home.pos.sub(home.target); home.target.set(f.x, host.heightAt(f.x, f.z), f.z); home.pos.add(home.target);
-    backBtn.remove(); app.stop(); city.leave(); rise();
+    backBtn.remove(); app.stop(true); city.leave(); rise();
   }
   /// Back up to the map, from wherever the camera is. note: something to say once there.
   function rise(note = '') {
@@ -193,7 +200,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
     frame(ts) {
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0;
       if (state === 'street') { last = ts; app.frame(ts); if (state === 'street') refine(app.focus, true); return; }
-      life.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
+      if (state === 'going') app?.approach(); life.update(ts, landing); if (trip && trip.step(dt)) { const f = trip.done; if (f) { trip.done = null; f(); } }
     },
     update(ts, focus) {
       const above1 = state === 'above', dist = camera.position.distanceTo(above1 ? controls.target : look.set(focus.x, host.heightAt(focus.x, focus.z), focus.z));
@@ -202,7 +209,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
         above.update(focus, dist, dt, state === 'going' ? [focus.body] : crew);
       }
       refine(focus); if (above1 && on()) guide.update(dist);
-      if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); }
+      if (ts - tidy > 1500) { tidy = ts; feedWeather(); guide.refresh(); if (above1) guide.call(); }
       if (!controls.enabled) armed = false; // something else has the camera (a followed bus, the fly-along): being near the street is not zooming in
       if (above1 && !host.flying()) { if (dist > REARM && controls.enabled) armed = true; else if (armed && dist < DROP) dropIn(); }
     },

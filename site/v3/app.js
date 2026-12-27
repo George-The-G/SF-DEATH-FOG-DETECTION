@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
-import { pickCity } from './city/cities.js'; // the ways to build the city
+import { pickCity, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
 import { loadStreets } from './game/world/roads.js';
 import { createFlyover, FLY, smooth } from './city/flyover.js';
+import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
+import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
-import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
+import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD } from './icons.js';
 
 /* ------------------------------------------------------------------ config */
 const SRC_Q = new URLSearchParams(location.search).get('src');
@@ -21,7 +23,7 @@ let RNG = null; // ui2 live: visible frame window {lo, hi} of the time bar (null
 const BENCH = UI2 && QP.has('bench'); // ?bench=1: the benchmark flight (play/bench.js), in recorded weather that is read like the live one
 const LIVE = UI2 && (BENCH || !(QP.get('live') === '0' || QP.has('night') || QP.has('src'))); // live data is the default; ?live=0, ?night=<id> or ?src= open the past-night replays
 const BETA = QP.has('beta') && QP.get('beta') !== '0'; // ?beta=1: the beta preview channel (live_beta/, the NEXT settings under test) with a Beta tag; never the default
-/// Per-feature beta gate: `?beta=1&feat=<slug>` enables opt-in features; `?beta=1&feat=-<slug>` disables opt-out features.
+/// Per-feature beta gate: `?beta=1&feat=<slug>` enables opt-in features; `?feat=-<slug>` disables opt-out features.
 const FEAT_TOKENS = (QP.get('feat') || '').split(',').map((s) => s.trim()).filter(Boolean);
 function featOn(slug, defaultInBeta = false) {
   if (!BETA) return false;
@@ -30,7 +32,10 @@ function featOn(slug, defaultInBeta = false) {
   return defaultInBeta;
 }
 window.__featOn = featOn;
-const MENUS = featOn('menus', true); // beta: shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?beta=1&feat=-menus keeps the old ones. For everyone, once George says so: `!FEAT_TOKENS.includes('-menus')`
+/* Released to everyone (2026-12-27): on for beta and the public page alike, off with ?feat=-<slug>. A feature still being tried uses featOn. */
+const shipped = (slug) => !FEAT_TOKENS.includes('-' + slug);
+const MENUS = shipped('menus'); // shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?feat=-menus keeps the old ones.
+const OVERWORLD = shipped('overworld'); // the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
 /* The data layers UI (beta_ui.js) is on for everyone whose public live output says it was built with the promoted settings (status.json "promoted", written by `build --promoted`).
@@ -86,9 +91,19 @@ const glslRamp = (() => {
 const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
 const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
-let covered = GOBACK;
+const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
+/* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. Online play is in the old city, so the page may have to open again there first */
+const FRIENDS = shipped('friends'), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
+if (LINK) {
+  keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); const kept = readCrew(() => sessionStorage).code === LINK.code; // where nothing can be kept the code stays in the address
+  if (BUILT.laser) location.replace(withOthers(kept ? LINK.search : location.search, true) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
+}
+const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
+/* ?clip=<id>: a clip of the city, opened from a level (showClips in game/app.js). It is watched on the street */
+const SHOW = UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0;
+let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
-if (GOBACK) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
+if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
 function setStatus(msg, err) {
   $('status').textContent = msg;
   overlay.classList.toggle('err', !!err);
@@ -112,7 +127,7 @@ function withTimeout(p, ms, what) { return Promise.race([p, new Promise((_, rej)
 
 /* ------------------------------------------------------------------ scene */
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // beta: edges are smoothed in an own multisampled target (see aaRender), not by the canvas
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
 /* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
 function lostForGood() {
   if (TRAIL.mayReload()) { location.reload(); return; }
@@ -180,16 +195,19 @@ let CL = null, clBusy = null, wetRib = null, marks = true; // wetRib: street wet
 function cityHost() {
   const tq = (f) => Math.min(f, night.n_frames - 1);
   return {
-    morePoses: featOn('poses', true), // beta: the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?beta=1&feat=-poses shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poses')`
-    newSkater: featOn('newskater', true), // beta: the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?beta=1&feat=-newskater brings today's back. Online play is off with him
-    parking: featOn('parking', true), // beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?beta=1&feat=-parking shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-parking')`, and Online then needs the same cars on the relay
-    crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
-    tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
-    clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
-    poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
-    greens: featOn('greens', true), // beta: all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?beta=1&feat=-greens shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-greens')`
+    morePoses: shipped('poses'), // the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?feat=-poses shows the ones before.
+    newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
+    parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
+    crowds: shipped('crowds'), // groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?feat=-crowds shows the ones before. Online has none of it.
+    friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
+    tidyMenus: MENUS, // a shorter pause menu, with the settings behind one button
+    graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
+    clipCam: shipped('clipcam'), // the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?feat=-clipcam leaves it out.
+    poles: shipped('poles'), // the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?feat=-poles shows the ones before.
+    greens: shipped('greens'), // all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?feat=-greens shows the ones before.
+    report: BETA, // the ride file for a problem report is for testers, not for the public page
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
-    heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => (isTouch ? Math.min(devicePixelRatio, 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio))), // the canvas itself has no antialiasing, so a desktop draws a little finer
+    heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), quality: () => (isTouch ? 'low' : 'med'), streetRatio: () => streetRatio(), // the canvas itself has no antialiasing, so a desktop draws a little finer
     startIso: () => night.start_iso, minutes: () => curF * night.step_min, frame: () => tq(curF), epochMs: () => simEpoch() * 1000, fogOn: () => $('fogtoggle').checked, weather: () => weather, fogVolume: () => FOGV && fog.tier > 0,
     wet: () => (LV && LV.u8 ? { data: LV.u8, frames: LV.nf, cols: LV.ST, stepMin: night.step_min } : wetRib && useRib ? { data: wetRib, frames: night.n_frames, cols: wetRib.length / night.n_frames, stepMin: night.step_min } : null),
     fogSheet: (f) => {
@@ -229,11 +247,24 @@ if (UI2) {
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
 }
+/* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
+if (OVERWORLD && UI2) {
+  const go = () => { location.href = `overworld.html?${BETA ? 'beta=1&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
+  const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
+  let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+  canvas.addEventListener('wheel', (e) => { const t = performance.now(); if (e.deltaY <= 0 || !far()) { pushed = 0; return; } if (t - last > 700) pushed = 0; last = t; pushed += Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1)); if (pushed > 600) { pushed = 0; go(); } }, { passive: true });
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, [e.clientX, e.clientY]); gap = touches.size === 2 && far() ? span() : 0; });
+  canvas.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size !== 2) return; if (!far()) gap = 0; else if (!gap) gap = span(); else if (span() < gap * .55) through = true; });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { touches.delete(e.pointerId); gap = 0; if (touches.size) return; const now = through && type === 'pointerup'; through = false; if (now) setTimeout(go, 0); }); // only once both fingers are up: a page left in the middle of a pinch still waits for them when one comes back to it
+  addEventListener('pageshow', () => { touches.clear(); gap = pushed = 0; through = false; });
+}
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
-  const at = GOBACK && TRAIL.back, how = TRAIL.exit;
-  if (at) $('status').textContent = 'Back to your street…';
-  try { const c = await cityView(); if (at && c && covered) { await c.back(at, backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
+  if (at || INVITED || SHOW) $('status').textContent = INVITED ? 'Joining your friend…' : SHOW ? 'Opening your clip…' : 'Back to your street…';
+  try { const c = await cityView(); if (!at && (INVITED || SHOW) && c) at = c.first; if (at && c && (covered || INVITED)) { const there = await c.back(at, INVITED ? 'Joining your friend' : SHOW ? '' : backWords(how)); if (there && SHOW) await c.app.watch(SHOW); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  if (SHOW) { const u = new URL(location.href); u.searchParams.delete('clip'); history.replaceState(history.state, '', u); } // only now: the page may load itself again on the way
   TRAIL.settled(); uncover();
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
@@ -274,7 +305,6 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 /* ------------------------------------------------------------------ meshes */
 let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
-const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
 let LAND = null; // Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
 const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
 
@@ -743,7 +773,7 @@ const simRate = () => (NEWPB ? speed / (night.step_min * 60) : speed) * dirSign;
 const simEpoch = () => (Date.parse(night.start_iso) + tNow * night.step_min * 60000) / 1000; // epoch seconds of the simulated clock
 let spdSync = () => {}, spdUser = false; // spdUser: the person already picked a speed, so the late real-time seek must not reset it
 const speedIdx = () => Math.max(0, BETA_SPEEDS.indexOf(speed));
-function setSpeedIdx(i) { // beta: pick one of the four speeds; the multiplier stays internal, the UI shows chevrons
+function setSpeedIdx(i) { // pick one of the four speeds; the multiplier stays internal, the UI shows chevrons
   speed = BETA_SPEEDS[i]; lastTs = 0;
   const sp = document.getElementById('speed'); if (sp) [...sp.children].forEach((c, k) => c.classList.toggle('on', k === i));
   spdSync(true);
@@ -865,7 +895,7 @@ function wall(iso, addMin) {
 }
 
 let ckT = 0, ckPend = '', ckTO = 0;
-function setClock(txt, force) { // beta: the clock text is redrawn at most 10 times a second (digits stay readable at speed); the last value always lands
+function setClock(txt, force) { // the clock text is redrawn at most 10 times a second (digits stay readable at speed); the last value always lands
   if (!NEWPB || force || performance.now() - ckT >= 100) { ckT = performance.now(); clearTimeout(ckTO); ckTO = 0; $('clock').textContent = txt; return; }
   ckPend = txt; if (!ckTO) ckTO = setTimeout(() => { ckTO = 0; ckT = performance.now(); $('clock').textContent = ckPend; }, 100);
 }
@@ -1114,13 +1144,19 @@ function setPicture(v) {
   PERF.lod = PERF.stored.lod ?? true; PERF.dynres = PERF.stored.dynres ?? PERF.weak; PERF.aa = PERF.stored.aa ?? !PERF.weak; PERF.auto = false;
   perfSave(PERF.stored); syncPerfUi(); applyPerf();
 }
+/* Pixels for one of the page on the street. Picture quality moves it on beta: most of what a phone can give up down there */
+function streetRatio() {
+  const q = MENUS ? pictureChosen() : 'auto';
+  if (q === 'saver') return Math.min(devicePixelRatio, 1);
+  return isTouch ? Math.min(devicePixelRatio, q === 'sharp' ? 1.75 : 1.25) : Math.min(2, Math.max(1.5, devicePixelRatio));
+}
 /* what the three switches have been set to, here or in the old menu, as the one choice would say it: 'custom' when it is neither */
 function pictureChosen() {
   const { lod, dynres, aa } = PERF.stored;
   if (lod === undefined && dynres === undefined && aa === undefined) return 'auto';
   return lod === false && dynres === false && aa === true ? 'sharp' : lod === true && dynres === true && aa === false ? 'saver' : 'custom';
 }
-async function tidyMenus() { // beta: shorter menus, once the settings they are made of are built
+async function tidyMenus() { // shorter menus, once the settings they are made of are built
   if (!MENUS || !BX) return;
   try { await FOG_MENU; await (await import('./menus.js')).tidy({ setSheet, picture: setPicture, chosen: pictureChosen(), oneFog: SOFT }); } catch (e) { console.warn('short menus unavailable', e); }
 }
@@ -1158,7 +1194,7 @@ function draw(ts) {
   }
   if (CL) CL.update(ts);
   }
-  if (PERFON) { // beta: resolution while moving, far buildings, and (when ondemand) skipping frames where nothing changed
+  if (PERFON) { // resolution while moving, far buildings, and (when ondemand) skipping frames where nothing changed
     frameNo++;
     if (moving(ts)) lastMoveT = ts;
     dynResTick(ts);
@@ -1180,7 +1216,7 @@ function draw(ts) {
   }
   if (BX) BX.render(ts);
   if (SKY) SKY.update(ts);
-  if (BUSES && !riding) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // beta: buses follow the simulation clock (replay), public: wall clock
+  if (BUSES && !riding) BUSES.update(NEWPB && night ? { t: simEpoch(), speed: playing ? speed : 0 } : undefined); // buses follow the simulation clock (replay), public: wall clock
   if (MACRO) { if (night) MACRO.setTime(simEpoch() * 1000); MACRO.update(dist); }
   if (FOGV) fog.renderFrame(renderer, scene, camera, PERFON && PERF.aa ? aaRender : undefined); else if (PERFON && PERF.aa) aaRender(); else renderer.render(scene, camera);
   if (PERFON) { lastRenderT = ts; if (dirty > 0) dirty--; }
@@ -1304,7 +1340,7 @@ async function bootLive() {
   setStatus('Loading fog…');
   if (fog.setData3d) fog.setData3d(UIX ? idx.fog3d || null : null, base, V); // beta, and the public page once its build has them (guide 04): 3D fog files, used when the fog lab switch data3d is on
   if (fog.setTravel) fog.setTravel(UIX && idx.fog5 && idx.fog5.index ? { url: base + idx.fog5.index, t0ms: Date.parse(idx.start_iso) } : null); // beta only (guide 08 B): 5-minute fog frames, used when the fog lab switch travel is on
-  if (fog.setSky) fog.setSky(UIX && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // beta: the wide clouds and the city's fog as one sky (skydeck.js)
+  if (fog.setSky) fog.setSky(UIX && idx.sky && idx.sky.index ? { url: base + idx.sky.index, t0ms: Date.parse(idx.start_iso) } : null); // the wide clouds and the city's fog as one sky (skydeck.js)
   MACROSRC = UIX && idx.goes5 && idx.goes5.macro ? base + idx.goes5.macro : null; if (MACRO) MACRO.setSource(MACROSRC); if (UIX && (idx.sky || MACROSRC)) wideView(); // guide 09: macro cloud frames (live_beta/macro/index.json)
   const ok = await fog.build(base + idx.fog_files[0] + V, fogGrid);
   $('fogtoggle').disabled = !ok; $('fogdens').disabled = !ok; if (!ok) $('fogtoggle').checked = false;
@@ -1321,7 +1357,7 @@ async function bootLive() {
   overlay.classList.add('hide'); $('status').textContent = '';
   liveRest(idx, d0, f0, nF, ST); // background: days 1-2 (not awaited)
 }
-function liveRealTime() { // beta: jump to the wall-clock time and play at x1; waits until the days that contain 'now' are loaded (then the range allows it)
+function liveRealTime() { // jump to the wall-clock time and play at x1; waits until the days that contain 'now' are loaded (then the range allows it)
   if (!LV || !LV.rtPending || !RNG) return;
   const f = (Date.now() - LV.rtT0) / (LV.idx.step_min * 60000);
   if (f > RNG.hi + 1e-6 && RNG.hi < LV.hiWant) return; // later days still loading: try again when they arrive

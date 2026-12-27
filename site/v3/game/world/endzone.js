@@ -1,0 +1,73 @@
+/* The bottom of a level outside San Francisco: a row of parked cars on the shoulder, one of which you get into to drive back up (modes/drive_up.js), and how far
+   somebody is off the road. Worked out from the road and the ground alone, so every new level has its cars with no hand work, and the same ones on every device.
+   Nobody pushes uphill (docs/game/DESIGN.md): this is to a level what the bus is to San Francisco. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4).
+     world.endZones = endZones(world, routes)        // app.js, before createParking(world, routes, parkedAt(world.endZones))
+     offRoad(world, x, z, y) -> metres past the road and its curb, 0 on them. */
+import { atan2, cos, sin } from '../core/dmath.js';
+import { makeRoute } from '../core/routes.js';
+import { SIDEWALK_M } from './roads.js';
+import { HALF_L, HALF_W, SHAPES } from './parking.js';
+
+const CARS = 5, FEWEST = 2, GAP = 6.6;             // cars in a row, the fewest that still are one, and from one to the next (m)
+const OUT = 1.25;                                  // from the road's edge to the middle of a car: all of it is off the road
+const LAST = 6, NEAR = 130, FAR = 600, STEP = 3;   // the row ends this far before the finish at the latest, and starts this far before it at the most; where there is no room, further up (m)
+const DROP = 1.2, LEVEL = 0.5;                     // the ground beside a car falls by less than this, or a guardrail stands there; a car is this near the height of its road (m)
+const SAME_END = 60, AROUND = 14, PAST = 60;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish (m)
+const LOW = 3.5, CROWN = 1.9;                       // a crown that starts lower than this (m) is in a car's way, and reaches so many times its radius at the most
+export const MY_CAR = 0xf2f4f7;                     // the paint of the one you drive
+const PAINT = [0.12, 0.83, 0.47, 0.29, 0.66], KINDS = [0, 3, 2, 0, 1]; // what the cars are (parking.js SHAPES) and their paint
+const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
+
+/** A car on the shoulder at s metres down the route, side 1 right or -1 left, or null where none can stand. easy: also behind a guardrail or on uneven ground. */
+function carAt(world, route, s, side, k, easy) {
+  const p = route.at(s, {}), o = {}, c = world.surface(p.x, p.z, p.tx, p.tz, {}); if (c.edge < 0 || c.node >= 0 || world.graph.edgeFlags[c.edge] & 3) return null; // not at a crossing, on a bridge or in a tunnel
+  const lat = side * (c.halfW + OUT) - c.lat, x = p.x - c.tz * lat, z = p.z + c.tx * lat, h = atan2(c.tz * side, c.tx * side), co = cos(h), si = sin(h); // it points the way that side drives
+  const shape = KINDS[k % KINDS.length], halfL = HALF_L * SHAPES[shape][0], halfW = HALF_W * SHAPES[shape][2], at = (a, b) => world.surface(x + co * a - si * b, z + si * a + co * b, 0, 0, o, c.y);
+  for (const a of [-halfL, 0, halfL]) for (const b of [-halfW, halfW]) if (at(a, b).onRoad || (!easy && Math.abs(o.y - c.y) > LEVEL + Math.abs(c.grade) * halfL)) return null;
+  for (const a of [-0.65, 0, 0.65]) if (world.collide(x + co * a * halfL, z + si * a * halfL, halfW + 0.1, {}).hits) return null;
+  if (!easy) for (const d of [3, 5.5]) { const w = side * (c.halfW + d) - c.lat; if (world.terrain && world.terrain.at(p.x - c.tz * w, p.z + c.tx * w) < c.y - DROP) return null; }
+  const f = at(1.7, 0).y, b = at(-1.7, 0).y, l = at(0, -0.8).y, r = at(0, 0.8).y;
+  return { edge: c.edge, x, y: (f + b) / 2, z, h, fy: (f - b) / 3.4, ry: (r - l) / 1.6, shape, paint: PAINT[k % PAINT.length], halfL, halfW, s };
+}
+
+/** The end zone of one run: { route, x, y, z, h, s, side, cars, mine }. cars as in world/parking.js, plus s, how far down the run; mine: the index of the one you get into, which stands at x, y, z. null only where a road has no shoulder at all. */
+export function endZone(world, route) {
+  const L = route.length, rowAt = (s, side, n, easy) => { const cars = []; for (let k = 0; k < n; k++) { const c = carAt(world, route, s - (n - 1 - k) * GAP, side, k, easy); if (!c) return null; cars.push(c); } return cars; };
+  for (const [reach, easy, least] of [[NEAR, false, CARS - 1], [FAR, false, CARS - 1], [FAR, false, FEWEST], [FAR, true, FEWEST], [FAR, true, 1]]) {
+    for (let n = CARS; n >= least; n--) for (let s = L - LAST; s - (n - 1) * GAP > Math.max(L * 0.5, L - reach); s -= STEP) for (const side of [-1, 1]) { // the left side first: those cars point up the road already
+      const cars = rowAt(s, side, n, easy); if (!cars) continue; const mine = n >> 1, q = cars[mine]; return { route: route.id, x: q.x, y: q.y, z: q.z, h: q.h, s: q.s, side, cars, mine };
+    }
+  }
+  return null;
+}
+
+/** The end zones of a level's runs, one for all that finish at the same place: each as endZone() gives it, plus runs: their ids, and end: { x, z }. */
+export function endZones(world, routes) {
+  const out = []; for (const r of routes.map((q) => (q.at ? q : makeRoute(q)))) {
+    const has = out.find((q) => d2(q.end, r.end) < SAME_END * SAME_END); if (has) { has.runs.push(r.id); continue; }
+    const q = endZone(world, r); if (q) out.push({ ...q, runs: [r.id], end: r.end });
+  }
+  return out;
+}
+/** The solid ones, for createParking: every car but the one that is yours to take. */
+export const parkedAt = (zones) => zones.flatMap((q) => q.cars.filter((_, k) => k !== q.mine));
+/** Is (x, z) in an end zone: beside its cars or about the finish? */
+export const inEndZone = (zones, x, z) => (zones || []).some((q) => d2(q.end, { x, z }) < PAST * PAST || q.cars.some((c) => d2(c, { x, z }) < AROUND * AROUND));
+
+/** How far (x, z) is past the road and its curb, in metres: 0 on them. The curb is the flat strip beside every street that is as high as the road (roads.js). y: the body's ground height, which tells a bridge from what is under it. */
+export function offRoad(world, x, z, y) {
+  const f = world.surface(x, z, 0, 0, offRoad.at, y); if (f.onRoad) return 0;
+  const r = world.nearestRoad(x, z, 400); if (!r) return 400; const dx = x - r.x, dz = z - r.z;
+  return Math.max(0, Math.sqrt(dx * dx + dz * dz) - world.graph.edgeHalfW[r.edge] - SIDEWALK_M);
+}
+offRoad.at = {};
+
+/** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */
+export function clearTrees(S, zones, room = 1.2) {
+  const cars = zones.flatMap((q) => q.cars); if (!S || !cars.length) return S;
+  const inCar = (x, z, by) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
+  const roomOf = (i) => (S.foot && S.foot[i] / 255 * S.h[i] < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts
+  const keep = []; for (let i = 0; i < S.n; i++) if (!inCar(S.x[i], S.z[i], roomOf(i))) keep.push(i); if (keep.length === S.n) return S;
+  const out = { n: keep.length }; for (const k in S) { if (k === 'n') continue; const w = k === 'rgb' ? 3 : 1, a = out[k] = new S[k].constructor(keep.length * w); keep.forEach((i, j) => { for (let c = 0; c < w; c++) a[j * w + c] = S[k][i * w + c]; }); }
+  return out;
+}

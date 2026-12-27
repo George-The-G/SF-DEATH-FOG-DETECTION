@@ -1,0 +1,153 @@
+{
+ "id": "old-san-marcos",
+ "online": true,
+ "name": "Old San Marcos Road (Santa Barbara)",
+ "crs": "EPSG:32611",
+ "x0": 241180.0,
+ "y0": 3812920.0,
+ "cell_m": 20.0,
+ "nx": 198,
+ "ny": 454,
+ "lat": 34.46672,
+ "lon": -119.79634,
+ "min_elev_m": 5.3,
+ "max_elev_m": 992.9,
+ "view_ex": 1.0,
+ "has_ocean": true,
+ "has_buildings": true,
+ "vista": "terrain_vista.bin",
+ "dressing": {
+  "lamps": false,
+  "parked_cars": false,
+  "wires": false,
+  "trees": true,
+  "sidewalks": false,
+  "guardrails": true
+ },
+ "shaping": {
+  "max_grade": 0.2,
+  "max_bank": 0.055,
+  "pad_grade": 0.12,
+  "smooth_m": 14.0,
+  "bend_extra_r": 3.5,
+  "press_down_m": 18.0,
+  "press_up_m": 8.0,
+  "under_m": 0.15
+ },
+ "buildings": {
+  "boxes": 1152,
+  "polygons": 189,
+  "polygon_vertices": 1992,
+  "min_area_m2": 15.0,
+  "xy_q": 0.3,
+  "bytes": 21620
+ },
+ "routes": [
+  {
+   "id": "old-san-marcos-run",
+   "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
+   "length": 6798.7,
+   "drop": 395.2,
+   "climb_m": 2.8,
+   "pushed_m": 67.4
+  }
+ ],
+ "seconds": 3.3,
+ "ground_albedo": {
+  "file": "ground_albedo.jpg",
+  "width": 448,
+  "height": 1024,
+  "bytes": 119063,
+  "x0": 0.0,
+  "z0": -9060.0,
+  "width_m": 3940.0,
+  "depth_m": 9060.0,
+  "source": "USGS NAIP Plus"
+ },
+ "biome": {
+  "families": {
+   "urban": 0.461,
+   "chaparral": 0.264,
+   "grassland": 0.087,
+   "oak": 0.079,
+   "coastal_scrub": 0.054,
+   "mixed_evergreen": 0.046,
+   "riparian": 0.008,
+   "barren": 0.0
+  },
+  "dominant": "chaparral",
+  "under": {
+   "style": "california_dry",
+   "grass": [
+    0.34,
+    0.28,
+    0.13
+   ],
+   "scrub": [
+    0.14,
+    0.17,
+    0.09
+   ],
+   "shrub": [
+    0.16,
+    0.19,
+    0.1
+   ],
+   "bloom": [
+    0.36,
+    0.3,
+    0.12
+   ]
+  },
+  "corridor_families": {
+   "chaparral": 0.587,
+   "coastal_scrub": 0.165,
+   "grassland": 0.119,
+   "oak": 0.113,
+   "mixed_evergreen": 0.016,
+   "barren": 0.001
+  },
+  "observed_species": [
+   {
+    "name": "canyon sunflower",
+    "scientific": "Venegasia carpesioides",
+    "count": 131
+   },
+   {
+    "name": "Pacific poison oak",
+    "scientific": "Toxicodendron diversilobum",
+    "count": 128
+   },
+   {
+    "name": "coast live oak",
+    "scientific": "Quercus agrifolia",
+    "count": 115
+   },
+   {
+    "name": "blue elder",
+    "scientific": "Sambucus cerulea",
+    "count": 97
+   },
+   {
+    "name": "castor bean",
+    "scientific": "Ricinus communis",
+    "count": 96
+   },
+   {
+    "name": "Fiesta Flower",
+    "scientific": "Pholistoma auritum",
+    "count": 87
+   },
+   {
+    "name": "deerweed",
+    "scientific": "Acmispon glaber",
+    "count": 82
+   },
+   {
+    "name": "southern bush monkeyflower",
+    "scientific": "Diplacus longiflorus",
+    "count": 80
+   }
+  ]
+ }
+}

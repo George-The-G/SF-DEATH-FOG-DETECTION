@@ -2,6 +2,7 @@
    Gravity first (docs/game/DESIGN.md): everything ridden or driven starts at the top of a run, and the bus is at the bottom. No DOM, no three.js. */
 import { atan2 } from '../core/dmath.js';
 import { makeRoute } from '../core/routes.js';
+import { freeHalf } from './parking.js';
 
 const HERE = 30;                                   // runs that start this close together share a hilltop (m)
 const STOP_REACH = 45, TOP_REACH = 12, CAR_REACH = 9; // how near you have to be to join in (m)
@@ -14,26 +15,30 @@ export const busNumber = (route) => (String(route.zone || route.id).startsWith('
 export const shortName = (name) => (String(name).startsWith('Potrero Hill') ? 'Potrero Hill' : String(name).replace(/^[^:]*: (?=\S)/, ''));
 
 /** routes = loadWorld().routes or the results of makeRoute. traffic may be left out: then there are no bus stops.
+    level: a generated level (tracks/): no bus lines, and the two cars are offered at the top with everything else, as a mountain road has no kerb to park them at.
     Returns [{ id, modeId, name, kind, x, y, z, h, reach, near, route, level, place, line }].
-      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride'. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
+      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride' | 'up'. up = the car at the bottom of a level that you drive back to the top. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
       place: activities with the same place stand on the same spot, so draw one marker for them. near: more spots that count as being there.
       level: the run's id. route: ready for the game's start(). */
-export function createActivities({ world, routes, traffic = null }) {
+export function createActivities({ world, routes, traffic = null, level = false }) {
   const out = [], runs = routes.map((r) => (r.at ? r : makeRoute(r))), spot = {}, sf = {};
   const add = (o) => { o.y = world.surface(o.x, o.z, 0, 0, sf).y; out.push(o); };
   const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
-  const tops = [], cars = [], stops = [], lines = (traffic && traffic.lines) || [];
+  const tops = [], cars = [], stops = [], lines = (!level && traffic && traffic.lines) || [];
   for (const r of runs) {
     let top = tops.find((q) => d2(q, r.start) < HERE * HERE); if (!top) tops.push(top = { ...r.start, place: `top:${r.id}` });
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
+    if (level) add({ id: `film_friend:${r.id}`, modeId: 'film_friend', name: 'Film a friend', kind: 'film', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
+      if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
-      const side = Math.max(0, (sf.halfW || 4) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
+      const side = Math.max(0, freeHalf(world, sf) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
       if (cars.some((q) => q.modeId === modeId && d2(q, { x, z }) < HERE * HERE)) continue;
       const kind = modeId === 'film' ? 'film' : 'bumper', c = { id: `${modeId}:${r.id}`, modeId, name, kind, x, z, h: atan2(spot.tz, spot.tx), reach: CAR_REACH, near: [], route: r, level: r.id, place: `${kind}:${r.id}`, line: -1 };
       cars.push(c); add(c);
     }
   }
+  for (const q of world.endZones || []) for (const r of runs) if (q.runs.includes(r.id)) add({ id: `drive_up:${r.id}`, modeId: 'drive_up', name: 'Drive back up', kind: 'up', x: q.x, z: q.z, h: q.h, reach: CAR_REACH, near: q.cars, route: r, level: r.id, place: `up:${q.route}`, line: -1 }); // a level's parked cars (endzone.js)
   lines.forEach((l, i) => {
     const r = runs.find((q) => q.id === l.id), low = l.stops.find((q) => q.end === 'low'); if (!r || !low) return;
     // runs that end at the same corner share one bus place, so the bottom is where you choose the next hill

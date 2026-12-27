@@ -57,6 +57,25 @@ const CSS = `
 @keyframes ab-up{from{transform:translateY(14px);opacity:.6}to{transform:none;opacity:1}}
 `;
 
+/* "What's new": the patch notes of notes.json (written by tools/patch_notes.py), normal page only. Newest first. Without the file there is no section. */
+async function newsHtml() {
+  try {
+    const r = await fetch(new URL('notes.json', import.meta.url), { cache: 'no-store' });
+    if (!r.ok) return '';
+    const list = (items) => '<ul>' + items.map((t) => '<li>' + escH(t) + '</li>').join('') + '</ul>';
+    const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+    const days = (await r.json()).notes.map((n) => {
+      const all = n.everyone || [];
+      return all.length ? { day: day(n.date), html: list(all) } : null;
+    }).filter(Boolean).slice(0, 3);
+    if (!days.length) return '';
+    return '<details class="ab-news"><summary>What\'s new <small>' + days[0].day + '</small></summary>' + days.map((d, i) => (i ? '<h3>' + d.day + '</h3>' : '') + d.html).join('') + '</details>';
+  } catch (err) { return ''; }
+}
+const NEWS_CSS = '.ab-news{margin:8px 0;border-bottom:1px solid var(--line,rgba(140,170,210,.26))}.ab-news summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:650}' +
+  '.ab-news summary::after{content:"";margin-left:auto;margin-right:6px;width:8px;height:8px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}.ab-news[open] summary::after{transform:rotate(225deg)}' +
+  '.ab-news summary::-webkit-details-marker{display:none}.ab-news summary small{font-weight:400;color:var(--dim,#9db0c9)}';
+
 const FOCUSABLE = 'a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const SELECTORS = ['#poc', '#brand', '.brand', '#title', 'header .title'];
 let state = { opts: {}, trigger: null, root: null, html: null, prevFocus: null, prevOverflow: null, warned: false, styled: false };
@@ -65,7 +84,7 @@ function injectCss() {
   if (state.styled) return;
   const s = document.createElement('style');
   s.id = 'about-css';
-  s.textContent = CSS + (BETA_ABOUT ? BETA_CSS : '');
+  s.textContent = CSS + NEWS_CSS + BETA_CSS;
   document.head.appendChild(s);
   state.styled = true;
 }
@@ -214,8 +233,8 @@ export async function openAbout() {
   close.focus({ preventScroll: true });
   if (state.trigger) state.trigger.setAttribute('aria-expanded', 'true');
 
-  const [html, version] = await Promise.all([loadHtml(), versionLine()]);
-  if (state.root === root) { body.innerHTML = STORY_HTML + PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html) + version; body.scrollTop = 0; }
+  const [html, version] = await Promise.all([loadHtml(), versionLine()]), news = newsHtml();
+  if (state.root === root) { body.innerHTML = STORY_HTML + '<div class="ab-newsbox"></div>' + PIPELINE_HTML + (BETA_ABOUT ? betaHtml() : window.__bxPromo ? promoHtml() : '') + (LIVE_ABOUT ? LIVE_HTML + html.replace(LIVE_REPLACE[0], LIVE_REPLACE[1]) : html) + version; body.scrollTop = 0; news.then((n) => { const box = body.querySelector('.ab-newsbox'); if (box) box.innerHTML = n; }); }
 }
 
 export function closeAbout() {

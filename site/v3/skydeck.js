@@ -429,8 +429,8 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   async function fetchIndex() {
     if (!st.src || st.fetching) return; st.fetching = true; const src = st.src;
     try {
-      const r = await fetch(src.url, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status);
-      const p = parseSky(await r.json()); if (src !== st.src) return;
+      const get = async () => { const r = await fetch(src.url, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status); return r.json(); };
+      const p = parseSky(await (src.index ? src.index() : get())); if (src !== st.src) return;
       if (!p) { if (!st.sky) st.bad = true; return; }
       if (st.sky && !(p.generated > st.sky.generated)) return;
       const now = st.ms; // a newer run: keep the noise where it is
@@ -441,8 +441,8 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   function load(f) {
     if (st.tex.has(f.file) || st.pending.has(f.file) || st.failed.has(f.file)) return;
     st.pending.add(f.file); const src = st.src;
-    fetch(src.url.replace(/[^/]*$/, '') + f.file).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
-      .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(b)))
+    (src.frame ? src.frame(f.file) : fetch(src.url.replace(/[^/]*$/, '') + f.file).then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+      .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(b))))
       .then((bmp) => { st.pending.delete(f.file); if (src !== st.src) { bmp.close(); return; } st.tex.set(f.file, { bmp, rt: null, used: 0 }); if (st.onload) st.onload(); })
       .catch(() => { st.pending.delete(f.file); st.failed.add(f.file); });
   }
@@ -500,7 +500,7 @@ export function createSkyDeck({ THREE, EX, isTouch, quad, ortho, getOrigin, soft
   }
   return {
     uniforms: U, prep, SIG_BAKE,
-    /// { url } of sky/index.json or null
+    /// { url } of sky/index.json, or { index(), frame(file) } that make the same index and pictures here (clouds/anywhere.js), or null
     setSource(src, onload) {
       if (st.poll) { clearInterval(st.poll); st.poll = null; }
       for (const e of st.tex.values()) { if (e.rt) e.rt.dispose(); if (e.bmp) e.bmp.close(); } st.tex.clear(); st.pending.clear(); st.failed.clear();

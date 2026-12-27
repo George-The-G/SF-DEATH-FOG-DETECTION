@@ -20,6 +20,7 @@ Last verified: 2026-11-18
 
 ## Game
 - [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
+- [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
 - [`game/ANIMATION_REFERENCE.md`](game/ANIMATION_REFERENCE.md) — Downhill freeride keyframe analysis, annotated reference strips, and MediaPipe 3D pose data.
@@ -29,6 +30,7 @@ Last verified: 2026-11-18
 
 ## Architecture & Pipeline Atlas
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Beta and the live page:** put work on beta with one command; publish, check, undo live, with buttons or `tools/release.py`.
+- [`runbooks/LEVELS.md`](runbooks/LEVELS.md) — **New levels from real roads:** build several at once on the Overworld page, choose online play, put them on beta.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
 - [`pipeline_doc/README.md`](pipeline_doc/README.md) — Generator scripts (`build.py`, `gen.py`, `shot.py`, `probe.py`, `facts.json`) for the pipeline atlas.

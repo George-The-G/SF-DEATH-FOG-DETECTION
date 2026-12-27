@@ -10,10 +10,11 @@ export default function clouds(host) {
     ['air', 'Strength of the weather\'s haze', 'range', 0, 3, 0.1, 'Only for "Haze from the weather". 1 = as the weather says']];
   const list = CLOUDS.map((c) => ({ ...c, controls: [...NEAR, ...c.controls] }));
   return {
-    title: 'Cloud playground', param: 'clouds', list, start: { A: DEFAULT.beta, B: 'column-even' }, both: true,
+    title: 'Cloud playground', param: 'clouds', list, start: host.start || { A: DEFAULT.beta, B: 'column-even' }, both: true,
     intro: 'The real app and the same measured weather, drawn by different cloud techniques. Pick one for each side and compare.',
     /* scene metres: x east, z south, y up (heights are drawn 1.5 to 2 times too tall, as on the map) */
-    views: [
+    extra: host.extra, // a level brings its own weather and views (level.js)
+    views: host.views || [
       { id: 'street', name: 'Street, looking up', get p() { return [8300, up(8300, -8000) + 15, -8000]; }, get t() { return [7300, up(8300, -8000) + 260, -9000]; } },
       { id: 'roofs', name: 'Just above the roofs', get p() { return [8300, up(8300, -8000) + 46, -8000]; }, get t() { return [7300, up(8300, -8000) + 150, -9000]; } },
       { id: 'low', name: 'Low over the city', p: [5000, 620, -1500], t: [9500, 250, -9000] },

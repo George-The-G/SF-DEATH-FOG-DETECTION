@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSlider } from '../../site/v3/game/skater/slide.js';
+import { createRider } from '../../site/v3/game/skater/rider.js';
 import { createCourse } from '../../spikes/active_rider/course.js';
 import { createPose, GRABS } from '../../site/v3/game/render/pose.js';
 import { createAhead } from '../../site/v3/game/skater/ahead.js';
@@ -218,4 +219,11 @@ test('arms balance like a tightrope walker’s pole: both out in a stand-up slid
     for (const id in GRABS) { if (id === '14' && way < 0) continue; for (const deep of [0, 1]) { const g = GRABS[id], q = go(way, deep, +id, 0, stance), free = q.hands[1 - g.hand], on = at({ j: q.j }, g.hand ? J.HANDT : J.HANDN), say = `${g.name}, stance ${stance} way ${way} deep ${deep}`; assert.ok(free.far > 0.42 && free.up > 0.3, `${say}: free hand ${JSON.stringify(free)}`); if (deep) assert.ok(Math.hypot(on[0] - g.at[0], on[1] - DECK - g.at[1], on[2] + stance * g.at[2]) < 0.06, say); else assert.ok(on[1] < 0.6, `${say}: reaching, ${on}`); } }
     for (const [deep, grab, side] of [[0, 0, 0], [0, 0, 1], [1, 11, 1]]) { const a = go(way, deep, grab, 0.25, stance).hands[side], b = go(way, deep, grab, -0.25, stance).hands[side]; assert.ok(Math.hypot(...a.d.map((q, i) => q - b.d[i])) > 0.15, `swings with the balance, stance ${stance} way ${way} deep ${deep} hand ${side}: ${a.d} ${b.d}`); }
   }
+});
+
+test('a pause, drawn without time going by, does not stop his body for good, pushing, on a hill or in a slide', () => {
+  const input = (t) => { const w = t % 400; return w < 100 ? { steer: 0, thr: 76, btn: w % 50 < 18 ? 16 : 0 } : w < 200 ? { steer: 60, thr: 100, btn: 0 } : w < 260 ? { steer: 110, thr: 60, btn: 4 } : { steer: 0, thr: w < 320 ? 110 : -60, btn: 0 }; };
+  const go = (every) => { const r = createRider(course), pose = createPose(), m = { j: new Float32Array(51) }, p = {}, hips = []; r.place(0, 0, 0, 0);
+    for (let t = 0; t < 900; t++) { r.step(input(t)); r.show(p); p.stance = 1; pose(m, p, DT, p.slide || 0); if (t < 450 && t % every === 0) for (let k = 0; k < 3; k++) pose(m, p, 0, p.slide || 0); if (t > 500) { hips.push(at(m, J.HIPS)[1]); assert.ok(Number.isFinite(pose.facts.cost), `tick ${t}`); } } return Math.max(...hips) - Math.min(...hips); };
+  const free = go(1e9); for (const every of [1, 7, 60]) assert.ok(Math.abs(go(every) - free) < 0.02, `every ${every}: ${go(every)} for ${free}`);
 });

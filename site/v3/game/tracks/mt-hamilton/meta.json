@@ -1,0 +1,157 @@
+{
+ "id": "mt-hamilton",
+ "online": true,
+ "name": "Mount Hamilton Road (CA-130)",
+ "crs": "EPSG:32610",
+ "x0": 616300.0,
+ "y0": 4129980.0,
+ "cell_m": 20.0,
+ "nx": 282,
+ "ny": 265,
+ "lat": 37.33263,
+ "lon": -121.65541,
+ "min_elev_m": 482.6,
+ "max_elev_m": 1330.1,
+ "view_ex": 1.0,
+ "has_ocean": false,
+ "has_buildings": true,
+ "vista": "terrain_vista.bin",
+ "dressing": {
+  "lamps": false,
+  "parked_cars": false,
+  "wires": false,
+  "trees": true,
+  "sidewalks": false,
+  "guardrails": true
+ },
+ "shaping": {
+  "max_grade": 0.24,
+  "max_bank": 0.055,
+  "pad_grade": 0.12,
+  "smooth_m": 14.0,
+  "bend_extra_r": 3.5,
+  "press_down_m": 18.0,
+  "press_up_m": 8.0,
+  "under_m": 0.15
+ },
+ "buildings": {
+  "boxes": 54,
+  "polygons": 3,
+  "polygon_vertices": 54,
+  "min_area_m2": 15.0,
+  "xy_q": 0.3,
+  "bytes": 864
+ },
+ "routes": [
+  {
+   "id": "mt-hamilton-run",
+   "name": "Mount Hamilton Road (CA-130)",
+   "length": 9949.7,
+   "drop": 604.4,
+   "climb_m": 1.5,
+   "pushed_m": 0.0
+  }
+ ],
+ "seconds": 1.6,
+ "ground_albedo": {
+  "file": "ground_albedo.jpg",
+  "width": 1024,
+  "height": 960,
+  "bytes": 230674,
+  "x0": 0.0,
+  "z0": -5280.0,
+  "width_m": 5620.0,
+  "depth_m": 5280.0,
+  "source": "USGS NAIP Plus"
+ },
+ "biome": {
+  "families": {
+   "chaparral": 0.299,
+   "grassland": 0.252,
+   "oak": 0.183,
+   "mixed_evergreen": 0.109,
+   "conifer_hardwood": 0.074,
+   "conifer": 0.038,
+   "urban": 0.026,
+   "coastal_scrub": 0.011,
+   "riparian": 0.007,
+   "redwood": 0.0,
+   "barren": 0.0
+  },
+  "dominant": "chaparral",
+  "under": {
+   "style": "california_dry",
+   "grass": [
+    0.34,
+    0.28,
+    0.13
+   ],
+   "scrub": [
+    0.14,
+    0.17,
+    0.09
+   ],
+   "shrub": [
+    0.16,
+    0.19,
+    0.1
+   ],
+   "bloom": [
+    0.36,
+    0.3,
+    0.12
+   ]
+  },
+  "corridor_families": {
+   "chaparral": 0.504,
+   "grassland": 0.241,
+   "conifer": 0.113,
+   "oak": 0.09,
+   "conifer_hardwood": 0.026,
+   "mixed_evergreen": 0.023,
+   "riparian": 0.004
+  },
+  "observed_species": [
+   {
+    "name": "Bunchleaf Penstemon",
+    "scientific": "Penstemon heterophyllus",
+    "count": 165
+   },
+   {
+    "name": "Silver Bush Lupine",
+    "scientific": "Lupinus albifrons",
+    "count": 100
+   },
+   {
+    "name": "Western Wallflower",
+    "scientific": "Erysimum capitatum",
+    "count": 91
+   },
+   {
+    "name": "valley oak",
+    "scientific": "Quercus lobata",
+    "count": 80
+   },
+   {
+    "name": "California black oak",
+    "scientific": "Quercus kelloggii",
+    "count": 79
+   },
+   {
+    "name": "purple owl's-clover",
+    "scientific": "Castilleja exserta",
+    "count": 73
+   },
+   {
+    "name": "canyon live oak",
+    "scientific": "Quercus chrysolepis",
+    "count": 73
+   },
+   {
+    "name": "California buttercup",
+    "scientific": "Ranunculus californicus",
+    "count": 71
+   }
+  ]
+ }
+}

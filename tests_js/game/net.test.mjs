@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRoom, LIMIT } from '../../server/relay/room.mjs';
 import { checkRun } from '../../server/relay/check.mjs';
+import { labOn, IDLE, breathe } from './online_lab.mjs';
 import { loadCity } from '../../server/relay/world.mjs';
 import { buildCity, makeParts } from '../../server/relay/city.mjs';
 import { F as cloudF } from '../../server/cloud/parts.mjs';
@@ -19,41 +20,17 @@ import { createClient, PEER_ID } from '../../site/v3/game/net/client.js';
 import * as P from '../../site/v3/game/net/protocol.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 import { cityHash } from '../../site/v3/game/net/sync.js';
+import { seatOf } from '../../site/v3/game/modes/together.js';
 import { rng } from '../../site/v3/game/core/rng.js';
+import { createMe } from '../../site/v3/game/open/me.js';
+import { cleanLook, wornOf, FRESH } from '../../site/v3/game/open/gear.js';
+import { blend, dress } from '../../site/v3/game/skater/player.js';
+import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 import { NET, STATE, TICK_HZ, EV } from '../../site/v3/game/core/const.js';
 
 const city = await loadCity({ town: true }), town = await loadCity({ town: true }), run = city.F.modes.find((m) => m.meta.id === 'run'), free = city.F.modes.find((m) => m.meta.id === 'freeskate'), route = [...city.routes.values()][0];
-const IDLE = { steer: 0, thr: 0, btn: 0 }, breathe = () => new Promise((ok) => setImmediate(ok));
 
-/// A pretend world: one clock, messages that take `ms` plus up to `jitter`, in order per direction.
-function lab({ ms = 40, jitter = 0, density = 2, seed = 5, checker = null, limit, log } = {}) {
-  let t = 1000, n = 0; const jobs = [], r = rng(1, 9, 9), devices = [];
-  const at = (when, fn) => { const j = { when, n: n++, fn }; let i = jobs.length; while (i > 0 && (jobs[i - 1].when > when || (jobs[i - 1].when === when && jobs[i - 1].n > j.n))) i--; jobs.splice(i, 0, j); };
-  const room = createRoom({ city, now: () => t, density, checker, seed, limit: { hashEvery: 6, ...limit }, log });
-  const L = { room, get t() { return t; }, at, down: false, ms, jitter,
-    open: (h) => {
-      let live = true, me = null, up = 0, dn = 0; const lag = () => L.ms + r.f() * L.jitter, end = () => { if (!live) return; live = false; room.drop(me); at(t, () => h.close()); };
-      const conn = { waiting: () => 0, close() { dn = Math.max(dn, t + lag()); at(dn, end); }, send(m) { const c = typeof m === 'string' ? m : m.slice(); dn = Math.max(dn, t + lag()); at(dn, () => { if (live) h.message(c); }); } };
-      L.cut = end; if (L.down) { live = false; at(t + 1, () => h.close()); } else at(t + lag(), () => { if (live) h.open(); });
-      return { close: end, send(m) { if (!live) return; const c = typeof m === 'string' ? m : m.slice(); up = Math.max(up, t + lag()); at(up, () => { if (!live) return; try { me = room.message(conn, me, c); } catch (e) { L.error = e; end(); } }); } };
-    },
-    /// Let time pass in 60ths of a second. every(device) runs once a frame.
-    async run(sec) {
-      for (let k = Math.round(sec * 60); k > 0; k--) {
-        const to = t + 1000 / 60; while (jobs.length && jobs[0].when <= to) { const j = jobs.shift(); t = Math.max(t, j.when); j.fn(); } t = to;
-        if (k % 3 === 0) room.tick(); for (const d of devices) d.frame(); if (devices.some((d) => d.online.stale)) await new Promise((ok) => setTimeout(ok, 1)); else if (k % 4 === 0) await breathe(); // unpacking a snapshot takes real time
-      }
-    },
-    async join(name, { mode = free, drive = () => IDLE, more = {} } = {}) {
-      const own = await loadCity({ town: true }), d = { name, drive, toasts: [], results: [], log: [], active: true, acc: 0, resets: 0, max: 0, old: 0 };
-      const p = join({ open: L.open, F: own.F, data: own.data, world: own.world, weatherId: own.weatherId, name, now: () => t, later: (f, w) => at(t + w, f), onToast: (x) => d.toasts.push(x), onResult: (x) => d.results.push(x), onOld: () => { d.old++; }, onReset: () => { d.resets++; d.begin(d.mode); }, ...more });
-      let o = null, err = null; p.then((x) => { o = x; }, (e) => { err = e; }); for (let i = 0; i < 700 && !o && !err; i++) { await L.run(1 / 60); await new Promise((ok) => setTimeout(ok, 1)); } if (err) throw err; d.online = o;
-      d.begin = (m) => { d.mode = m; if (d.game) d.game.dispose(); d.game = o.start({ mode: m, route }); };
-      d.frame = () => { const rate = o.pump(d.active); if (!d.active) return; d.acc += rate; while (d.acc >= 1) { d.acc--; d.game.step(d.drive(d.game)); for (const e of d.game.takeEvents()) d.log.push(e); d.max++; } };
-      d.begin(mode); devices.push(d); d.of = (type) => d.log.filter((e) => e.type === type); return d;
-    }, devices };
-  return L;
-}
+const lab = labOn({ city, load: (o) => loadCity({ town: true, ...o }), mode: free, route });
 /// Every device's city against the relay's, at the same tick.
 async function same(L, ds) {
   const want = Math.floor((Math.max(...ds.map((d) => d.online.tick), L.room.now) + 30) / 6) * 6 + 1, got = new Map();
@@ -74,7 +51,10 @@ test('events are rebuilt field by field, and names are cleaned', () => {
   assert.deepEqual(P.cleanEvent('PASS', { node: 3, at: 9, player: 7, x: 1 }, 10), { node: 3, at: 9 });
   assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, edge: 2, x: 1.5, z: -4, q: 1 }, 10), { node: 3, edge: 2, x: 1.5, z: -4 }); assert.deepEqual(P.cleanEvent('BLOCK_ON', { node: 3, x: 1, z: null }, 10), { node: 3 }); // where the blocker stands
   for (const [t, p] of [['toString', { node: 1 }], ['OCCUPY', { node: 10 }], ['OCCUPY', { node: 1.5 }], ['OCCUPY', null], ['PASS', { node: 1 }]]) assert.equal(P.cleanEvent(t, p, 10), null);
-  assert.equal(P.cleanName('  <b>Al\u202e\n&"x" '), 'bAlx'); assert.equal(P.cleanName('', 'Z'), 'Z'); assert.equal(P.cleanName('x'.repeat(99)).length, P.MAX_NAME);
+  assert.equal(P.cleanName('  <b>Al\u202e\n&"x" '), 'bAlx'); assert.equal(P.cleanName('', 'Z'), 'Z'); assert.equal(P.cleanName('x'.repeat(99)).length, P.MAX_NAME); assert.equal(P.MAX_NAME, 32);
+  assert.equal(P.cleanName('  Mia \t of   the Mission '), 'Mia of the Mission'); assert.equal(Array.from(P.cleanName('\u{1F6F9}'.repeat(40))).length, 32); assert.equal(P.cleanName('Jos\u00e9 \u5c0f\u660e'), 'Jos\u00e9 \u5c0f\u660e');
+  for (const blank of ['   ', '\u3164\u3164', '\u2800', '\u200d\ufeff', '<>', '\u0301\u0301', '\ud800']) assert.equal(P.cleanName(blank, 'Z'), 'Z', JSON.stringify(blank));
+  assert.ok(P.cleanName('a' + '\u0352'.repeat(30)).length <= 3); assert.ok(!/[<>&"]/.test(P.cleanName('<img src=x onerror="a&b">')));
   assert.ok(P.ownsWho(3, 3) && P.ownsWho(3, 2e6 + 48) && P.ownsWho(3, 2e6 + 63)); assert.ok(!P.ownsWho(3, 2e6 + 64) && !P.ownsWho(3, 4) && !P.ownsWho(3, 1e6));
   assert.equal(relayUrl('1', { protocol: 'http:', host: 'pi:8787' }), 'ws://pi:8787/relay'); assert.equal(relayUrl('ws://a/relay', {}), 'ws://a/relay');
 });
@@ -90,6 +70,31 @@ test('two players see each other on the same hill, in the same traffic', async (
   await L.run(12); assert.ok(seen > 600, `${seen}`); assert.ok(worst < 0.4, `drawn ${worst} m off Bo's line`); assert.ok(jump < 0.45, `moved ${jump} m in a frame`); assert.ok(b.game.mode.body.s.speed > 3);
   assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].name, 'Bo'); assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].id, PEER_ID + b.online.net.player);
   await same(L, [a, b]); assert.ok(Math.abs(a.game.tick - b.game.tick) <= 3); assert.equal(L.room.stats.resyncs, 0);
+});
+
+test('others see what you set up: on joining, later on, after a change and after a reconnection', async () => {
+  const kept = (gear, look) => createMe({ storage: { getItem: (k) => (k === 'deathfog.me' ? JSON.stringify({ v: 1, gear, look }) : null), setItem() {} } }), ann = kept({ top: 'tee', pants: 'red', board: 'race', arms: 0.9 }, { jacket: 'teal', deck: 'red' }), bo = kept({}, {});
+  const L = lab(), a = await L.join('Ann', { more: { look: ann.look } }), b = await L.join('Bo', { more: { look: bo.look } }); await L.run(2); const seen = (d) => d.game.parts.net.peers(d.game.tick, [])[0].look;
+  assert.deepEqual(seen(b), { top: 'tee', pants: 'red', board: 'race', arms: 0.9, jacket: 'teal', deck: 'red' }, 'Bo came later'); assert.deepEqual(seen(a), {}, 'nothing chosen is said as nothing');
+  const w = wornOf(seen(b)), own = ann.dressUp({}); for (const k of ['color', 'deck', 'pants', 'hat', 'skin', 'kit']) assert.deepEqual(w[k], own[k], k); assert.deepEqual(w.style, ann.style); assert.equal(wornOf(seen(b)), w);
+  assert.equal(wornOf(seen(a)).color, 0xff7a2f, 'orange top and blue trousers, whatever their number'); assert.equal(wornOf(seen(a)).pants, 0x2f5fb8);
+  let sent = 0; const say = L.room.message; L.room.message = (c, p, m) => { if (typeof m === 'string' && m.includes('"t":"look"')) sent++; return say(c, p, m); };
+  b.online.net.dress(bo.look); await L.run(1); assert.equal(sent, 0, 'nothing is sent when nothing changed');
+  bo.choose('helmet', 'cap'); bo.choose('shoes', 'pink'); b.online.net.dress(bo.look); await L.run(1); assert.equal(sent, 1); assert.deepEqual(seen(a), { helmet: 'cap', shoes: 'pink' });
+  for (let i = 0; i < 20; i++) b.online.net.dress({ hat: i % 2 ? 'red' : 'pink', arms: i / 20 }); await L.run(4); assert.deepEqual(seen(a), { hat: 'red', arms: 0.95 }, 'the last one arrives in the end');
+  L.cut(); b.online.net.dress({ skin: 's5' }); await L.run(3); assert.deepEqual(seen(a), { skin: 's5' }, 'a new connection brings the latest');
+  let old = null; const conn = { waiting: () => 0, close() {}, send() {} }; old = L.room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, name: 'Old' })); assert.equal(old.look, null, 'a page that says nothing of clothes keeps the colours of its number');
+});
+test('a look is rebuilt from what the table knows, whatever is sent', () => {
+  for (const o of [undefined, null, 'x', 7, [], { helmet: '<img>', top: ['tee'], arms: 'x', skin: { a: 1 }, jacket: '__proto__', extra: 'y', strength: 1, trucks: 1, stance: 'regular' }]) assert.deepEqual(cleanLook(o), {});
+  assert.deepEqual(cleanLook({ arms: 9, height: -4, width: NaN, helmet: 'cap' }), { arms: 1, height: 0, helmet: 'cap' }); assert.deepEqual(cleanLook({ ...FRESH }), {}); assert.ok(wornOf({}).kit);
+});
+test('a name can be changed while online, and the relay has the last word on it', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'); await L.run(2); const bo = () => a.game.parts.net.peers(a.game.tick, [])[0].name;
+  b.online.net.rename('<i>Bobby</i>\u202e' + '!'.repeat(60)); await L.run(1); assert.equal(bo(), 'iBobby/i' + '!'.repeat(24)); assert.equal(b.online.net.names.size, 1, 'we are not counted among the others');
+  b.online.net.rename(''); await L.run(1); assert.equal(bo(), `Skater ${b.online.net.player}`);
+  const got = [], off = L.room.stats.bytes; for (let i = 0; i < 20; i++) b.online.net.rename(`n${i}`); await L.run(1); got.push(bo()); assert.ok(/^n[0-4]$/.test(got[0]), `a flood is cut short, not passed on: ${got[0]}`); await L.run(2.5); assert.equal(bo(), 'n19', 'and the last one follows when allowed'); assert.ok(L.room.stats.bytes > off);
+  L.cut(); await L.run(3); assert.equal(a.game.parts.net.peers(a.game.tick, [])[0].name, 'n19', 'a new connection brings the latest');
 });
 
 const G = city.data.graph, NODE = 4 * 9 + 4, X = G.nodeX[NODE], Z = G.nodeZ[NODE], PUSH = { steer: 0, thr: 127, btn: 0 }, people = (d) => d.online.parts.traffic.junctions.people();
@@ -246,4 +251,138 @@ test('the Online switch is off at first, is remembered, and keeps one session at
   a.rest(); assert.equal(made[0].left, 1); assert.equal(a.session, null); a.open(); a.toggle(); await settle(); assert.equal(made[1].left, 1, 'an answer that came too late is let go'); assert.equal(a.session, null); assert.equal(make().wanted, false);
   a.toggle(); bad = true; await settle(); assert.equal(a.label(), 'no answer'); assert.equal(make().wanted, true); bad = false; a.toggle(); await settle(); assert.equal(a.state, 'on', 'pressing it again after a failure tries again');
   const n = made.length; a.old(); assert.equal(a.label(), 'reload the page'); assert.equal(made[n - 1].left, 1); a.rest(); a.open(); a.toggle(); a.toggle(); await settle(); assert.equal(made.length, n, 'only a reload helps now'); assert.equal(a.session, null); assert.equal(make().wanted, true);
+});
+
+// @sec: the new skater
+const newRider = (pops = true) => { const r = onNewSkater(createRider('drifter', createPath(Array.from(route.px, (x, i) => ({ x, z: route.pz[i] }))), 3), { pops }); return (g) => r.next(g.mode.body.s); };
+test('the whole body of the new skater survives the trip, next to a pose of today’s', async () => {
+  const L = lab(), a = await L.join('Ann', { drive: newRider(), newSkater: true }); await L.run(9); const s = a.game.mode.body.s, d = new DataView(new ArrayBuffer(P.BODY_BYTES)), e = new DataView(new ArrayBuffer(P.POSE_BYTES));
+  assert.equal(s.figure.length, P.FIGURE, 'the figure has grown: raise FIGURE and PROTO'); s.stance = -1; P.packBody(d, 0, 600, s, 'skater'); P.packPose(e, 0, 600, s, 'bus'); const got = [];
+  P.readPoses(P.packPoses([{ id: 300, raw: new Uint8Array(d.buffer) }, { id: 2, raw: new Uint8Array(e.buffer) }]), 600, (id, p) => got.push([id, p])); assert.deepEqual(got.map((g) => g[0]), [300, 2]); const [[, p], [, q]] = got;
+  for (let i = 0; i < P.FIGURE; i++) assert.ok(Math.abs(p.figure[i] - s.figure[i]) < 4e-4, `${i}: ${p.figure[i]} for ${s.figure[i]}`); assert.equal(p.stance, -1); assert.equal(p.fakie, !!s.fakie); assert.ok(Math.abs(p.slide - s.slide) < 1e-3 && Math.abs(p.low - s.low) < 0.01); assert.equal(q.figure, undefined); assert.equal(q.kind, 'bus');
+  for (const n of [0, 23, 25, P.BODY_BYTES - 1]) assert.equal(P.isPose(n), false); let n = 0; P.readPoses(new Uint8Array([1, 0, 0, 200, 1, 2]), 5, () => n++); assert.equal(n, 0, 'cut short');
+});
+test('between two poses a board turns the short way round, also over a landing, and hips known to one only are his', () => {
+  const at = (more, f = {}) => ({ state: STATE.AIR, fakie: false, ...more, figure: Object.assign(new Float32Array(P.FIGURE), f) }), BOARD = 34, HIP = 15; let out = { yaw: 0, h: 0 };
+  let o = blend(at({}, { [BOARD + 3]: 3.5 }), at({}, { [BOARD + 3]: 6 }), 0.5, out); assert.ok(Math.abs(o[BOARD + 3] - 4.75) < 1e-5);
+  o = blend(at({}, { [BOARD + 3]: 6.2, [BOARD + 2]: 3.1 }), at({ state: STATE.RIDE }), 0.5, out); assert.ok(o[BOARD + 3] > 6.2 && o[BOARD + 2] > 3.1, 'not all the way back');
+  o = blend(at({}, { [HIP - 1]: 1, [HIP]: 0.85 }), at({}), 0.9, out); assert.ok(Math.abs(o[HIP] - 0.85) < 1e-6);
+  out = { yaw: 1.3, h: 0 }; blend(at({}), at({ fakie: true }), 0.3, out); assert.equal(out.fakie, false); out.yaw = 1.9; blend(at({}), at({ fakie: true }), 0.6, out); assert.equal(out.fakie, true); assert.ok(Math.abs(out.slide - (1.9 - Math.PI)) < 1e-9);
+});
+test('two new skaters and one of today’s ride together and see each other’s whole body where it was', async () => {
+  const ride = newRider(); let n = 0; const sliding = (g) => { const i = ride(g), k = ++n % 300; return k > 180 && k < 225 ? { steer: 120, thr: 40, btn: 4 } : i; }; // and a slide now and then
+  const L = lab({ ms: 45, jitter: 30 }), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true, drive: sliding }), c = await L.join('Cy', { drive: rider() }), p0 = { ...route.at(8) }, p1 = { ...route.at(12) };
+  b.game.mode.body.place(p0.x, p0.z, Math.atan2(p1.z - p0.z, p1.x - p0.x), 10); await L.run(2);
+  const trail = new Map(), f = b.frame; let seen = 0, off = 0, states = new Set(); b.frame = () => { f(); const s = b.game.mode.body.s; trail.set(b.game.tick, { x: s.x, z: s.z, foot: s.figure[16], state: s.state }); states.add(s.state);
+    const list = a.game.parts.net.peers(a.game.tick, []), o = list.find((p) => p.name === 'Bo'); assert.ok(!list.find((p) => p.name === 'Cy')?.figure); if (!o || !o.figure || trail.size < 60) return; seen++; dress(o); assert.ok(o.body && o.deckAt && Number.isFinite(o.air));
+    let best = 1e9; for (const t of trail.values()) best = Math.min(best, Math.hypot(t.x - o.x, t.z - o.z)); off = Math.max(off, best); };
+  await L.run(14); assert.ok(seen > 600, `${seen}`); assert.ok(off < 0.4, `${off} m off his line`); assert.ok(states.has(STATE.AIR) && states.has(STATE.SLIDE), [...states].join());
+  assert.equal(c.game.parts.net.peers(c.game.tick, []).length, 2); await same(L, [a, b, c]);
+});
+test('a new skater who takes a bus is a bus to the others, with nothing of his body left', async () => {
+  const L = lab(), a = await L.join('Ann', { newSkater: true }), b = await L.join('Bo', { newSkater: true }); await L.run(2); const him = () => a.game.parts.net.peers(a.game.tick, []).find((p) => p.name === 'Bo'); assert.ok(him().figure);
+  const net = b.online.net; net.kind = 'bus'; await L.run(2); const p = him(); assert.equal(p.kind, 'bus'); assert.ok(!p.figure); net.kind = 'skater'; await L.run(2); assert.ok(him().figure);
+});
+test('a run on the new skater is replayed with him and confirmed, in either stance, and with today’s skater it is not', async () => {
+  const L = lab({ checker, jitter: 25 }), a = await L.join('Ann', { newSkater: true }); await L.run(3);
+  for (const stance of [1, -1]) {
+    a.results.length = 0; a.begin(run); a.game.mode.body.s.stance = stance; a.drive = newRider(); for (let i = 0; i < 300 && !a.results.length; i++) await L.run(1); assert.equal(a.results.length, 1, 'he gets down');
+    assert.equal(a.results[0].checked, true, a.results[0].why); const j = checker.jobs.at(-1); assert.equal(j.skater, 1); assert.equal(j.stance, stance); assert.equal(checkRun(town, { ...j, skater: 0 }).ok, false); assert.equal(checkRun(town, { ...j, stance: -stance }).ok, false);
+  }
+});
+
+// @sec: friends
+const CODE = 'abcdefgh0123', OTHER = 'zyxwvuts9876', mates = (d) => [...d.online.net.party.who.keys()].sort((a, b) => a - b).map((id) => d.online.net.names.get(id));
+test('friends with the same link are one crew, whoever comes and goes', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(1); a.online.net.joinParty(CODE); await L.run(0.5); assert.equal(a.online.net.party.code, CODE); assert.deepEqual(mates(a), []);
+  b.online.net.joinParty(CODE); await L.run(0.5); assert.deepEqual([mates(a), mates(b), mates(c)], [['Bo'], ['Ann'], []]); const at = a.online.net.where(b.online.net.player); assert.ok(Math.hypot(at.x - b.game.mode.body.s.x, at.z - b.game.mode.body.s.z) < 3);
+  L.cut(); await L.run(3); c.online.net.joinParty(CODE); await L.run(0.5); assert.deepEqual(mates(a), ['Bo', 'Cy']); L.cut(); await L.run(3); assert.deepEqual([mates(a), mates(c)], [['Bo', 'Cy'], ['Ann', 'Bo']], 'a lost line brings Cy back into it');
+  b.online.net.joinParty(null); await L.run(0.5); assert.deepEqual([mates(a), mates(b)], [['Cy'], []]); assert.equal(b.online.net.party.code, null);
+  a.online.leave(); L.devices.splice(L.devices.indexOf(a), 1); await L.run(1); assert.deepEqual(mates(c), []);
+});
+test('leaving, changing crews and a quick reconnection tell nobody that a friend left who did not', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'), left = []; for (const d of [a, b, c]) d.partied = (what, m) => { for (const id of m.left || []) left.push([d.name, d.online.net.names.get(id)]); };
+  await L.run(1); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); c.online.net.joinParty(OTHER); await L.run(0.5); c.online.net.askParty(b.online.net.player); await L.run(0.5); b.online.net.acceptParty(c.online.net.player); await L.run(0.5); assert.deepEqual(left, [['Ann', 'Bo']]); assert.deepEqual(mates(b), ['Cy']);
+  left.length = 0; b.online.net.joinParty(null); assert.deepEqual(mates(b), []); await L.run(0.5); assert.deepEqual(left, [['Cy', 'Bo']]);
+  /* Ann's phone calls again before the relay has noticed that the old line is dead */
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = (token) => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }, p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId, token })); return { p, got, token: JSON.parse(got[0]).token, say: (o) => room.message(conn, p, JSON.stringify(o)) }; };
+  const x = sit(), y = sit(); x.say({ t: 'party', code: CODE }); y.say({ t: 'party', code: CODE }); const n = y.got.length, z = sit(x.token); assert.equal(z.p.id, x.p.id); assert.equal(z.p.party, CODE); assert.ok(!y.got.slice(n).some((m) => /"party"/.test(m)));
+});
+test('a paused friend is still where they were last seen', async () => {
+  const L = lab(), a = await L.join('Ann'); await L.run(1); a.active = false; await L.run(5); const b = await L.join('Bo'); a.online.net.joinParty(CODE); b.online.net.joinParty(CODE); await L.run(0.5);
+  const at = b.online.net.where(a.online.net.player), s = a.game.mode.body.s; assert.ok(at && Math.hypot(at.x - s.x, at.z - s.z) < 0.1);
+});
+test('asking someone into the crew takes their yes, and only from nearby', async () => {
+  const L = lab(), a = await L.join('Ann'), b = await L.join('Bo'), c = await L.join('Cy'); await L.run(1); const heard = []; const id = (d) => d.online.net.player;
+  for (const d of [a, b, c]) d.partied = (what, m) => heard.push([d.name, what, m.name ?? m.why]);
+  a.online.net.askParty(id(b)); await L.run(0.5); assert.equal(heard.length, 0, 'without a crew there is nothing to ask into'); a.online.net.joinParty(CODE); a.online.net.askParty(id(b)); a.online.net.askParty(id(b)); await L.run(0.5);
+  assert.deepEqual(heard.filter((h) => h[1] === 'party_ask'), [['Bo', 'party_ask', 'Ann']], 'asked once'); assert.deepEqual(mates(a), []);
+  c.online.net.acceptParty(id(a)); await L.run(0.5); assert.deepEqual(mates(a), [], 'nobody asked Cy'); assert.ok(heard.some((h) => h[0] === 'Cy' && h[2] === 'gone'));
+  b.online.net.acceptParty(id(a)); await L.run(0.5); assert.deepEqual([mates(a), mates(b)], [['Bo'], ['Ann']]); assert.equal(b.online.net.party.code, CODE);
+  c.game.mode.body.place(a.game.mode.body.s.x + 300, a.game.mode.body.s.z, 0, 0); await L.run(1); heard.length = 0; a.online.net.askParty(id(c)); await L.run(0.5); assert.equal(heard.length, 0, 'too far off');
+});
+test('a crew holds six, and nonsense opens none', async () => {
+  const room = createRoom({ city, now: () => 0, density: 0, seed: 1 }), sit = () => { const got = [], conn = { send: (m) => got.push(m), close() {}, waiting: () => 0 }; const p = room.message(conn, null, JSON.stringify({ t: 'hello', v: P.PROTO, worldId: city.data.worldId, weatherId: city.weatherId })); return { say: (o) => room.message(conn, p, JSON.stringify(o)), last: () => got.map((m) => JSON.parse(m)).filter((m) => m.t === 'party').at(-1), p }; };
+  const all = Array.from({ length: 7 }, sit); for (const s of all) s.say({ t: 'party', code: CODE }); assert.equal(all[5].last().who.length, 5); assert.deepEqual([all[6].last().why, all[6].last().code], ['full', null]);
+  all[6].say({ t: 'party', code: OTHER }); all[6].say({ t: 'party', code: CODE }); assert.equal(all[6].last().code, OTHER, 'and stays where they were');
+  for (const code of ['', 'short', 5, {}, 'ABCDEFGH0123', '<script>abcd', undefined]) all[6].say({ t: 'party', code }); assert.equal(all[6].p.party, OTHER); all[6].say({ t: 'party', yes: '__proto__' }); all[6].say({ t: 'party_ask', id: null }); assert.equal(all[6].p.party, OTHER);
+});
+
+/// Two or more friends in one crew. news: what each heard about events, the latest first.
+async function crewOf(L, names, more) {
+  const ds = []; for (const n of names) { const news = [], d = await L.join(n, { more: { onMatch: (k, m) => (k === 'match_now' ? (d.now = m) : news.unshift(m)) }, ...more }); d.news = news; d.online.net.joinParty('abcdefgh0123'); ds.push(d); }
+  await L.run(1); for (const d of ds) d.say = (o) => d.online.net.say(o); return ds;
+}
+/// Everyone goes at the tick the relay named, as open/match.js does.
+async function setOff(L, ds) {
+  const m = ds[0].news[0]; assert.equal(m.state, 'on'); const go = new Map(); for (const d of ds) { const k = m.who.findIndex((q) => q[0] === d.online.net.player), f = d.frame, id = seatOf(m.mode, k); d.frame = () => { if (!go.has(d) && d.online.net.target() >= m.at) { go.set(d, d.online.net.target()); d.mode = d.online.net && city.F.modes.find((x) => x.meta.id === id); d.game.dispose(); d.game = d.online.start({ mode: d.mode, route, match: { id: m.n, k, n: m.who.length } }); } f(); }; }
+  const at = L.devices.map((d) => d); at.length = 0; for (const [i, d] of ds.entries()) L.devices[L.devices.indexOf(d)] = ds[i]; await L.run(2); assert.equal(go.size, ds.length); return { m, go };
+}
+const finish = (d, m) => { const r = d.game.mode.result; d.say({ t: 'match_done', n: m.n, score: r.score, timeMs: r.timeMs }); };
+test('a race with a friend: offered, joined, begun on the same tick side by side, and both times checked', async () => {
+  const L = lab({ checker, jitter: 25 }), [a, b, c] = await crewOf(L, ['Ann', 'Bo', 'Cy']); await L.run(3); a.say({ t: 'match', mode: 'race', route: route.id }); await L.run(1);
+  const w = b.news[0]; assert.equal(w.state, 'wait'); assert.equal(w.by, a.online.net.player); assert.deepEqual(w.who.map((q) => q[1]), ['Ann']); b.say({ t: 'match_in', n: w.n }); await L.run(0.5); assert.equal(c.news[0].who.length, 2); assert.equal(c.news[0].state, 'wait');
+  a.say({ t: 'match_go', n: w.n }); await L.run(0.3); a.drive = rider(); b.drive = rider(); const { m, go } = await setOff(L, [a, b]); assert.ok(Math.abs(go.get(a) - go.get(b)) <= 3); assert.equal(a.game.mode.actors.length, 0, 'no computer rivals');
+  const s = a.game.mode.body.s, o = b.game.mode.body.s, off = Math.hypot(s.x - o.x, s.z - o.z); assert.ok(off > 0.9 && off < 1.4, `${off} m apart`);
+  c.say({ t: 'match', mode: 'run', route: route.id }); await L.run(0.5); assert.equal(c.news[0].t, 'match_no', 'one event at a time');
+  for (let i = 0; i < 240 && !(a.game.mode.done && b.game.mode.done); i++) { await L.run(1); for (const d of [a, b]) if (d.game.mode.done && !d.told) { d.told = true; finish(d, m); } } await L.run(3);
+  const e = a.news[0]; assert.equal(e.state, 'over'); assert.deepEqual(e.who.map((q) => q[2]), ['done', 'done']); assert.deepEqual(e.who.map((q) => q[5]), [1, 1], JSON.stringify([a.results, b.results])); assert.equal(e.who[0][4], a.game.mode.result.timeMs);
+  const j = checker.jobs.at(-1); assert.equal(j.match.n, 2); assert.equal(checkRun(town, { ...j, match: undefined }).ok, false, 'alone it is another race');
+});
+test('every event in the city can be offered, and one nobody joins goes ahead alone', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); const ids = ['ride', ...city.F.modes.map((m) => m.meta).filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id)]; assert.ok(ids.length >= 8);
+  for (const mode of ids) { a.say({ t: 'match', mode, route: route.id }); await L.run(1.5); const w = b.news[0]; assert.equal(w.mode, mode); assert.equal(w.state, 'wait'); a.say({ t: 'match_go', n: w.n }); await L.run(1.5); assert.equal(a.news[0].why, 'alone'); }
+  a.news.length = 0; for (const bad of [{ mode: 'roam' }, { mode: 'film_crew' }, { mode: 'run', route: 'x' }, { mode: {} }, { mode: '__proto__' }]) { a.say({ t: 'match', route: route.id, ...bad }); await L.run(1.5); } assert.equal(a.news.length, 0);
+  a.say({ t: 'match', mode: 'run', route: route.id }); await L.run(1); b.say({ t: 'match', mode: 'run', route: route.id }); await L.run(0.3); assert.equal(b.news[0].state, 'on', 'the same offer twice is a yes, and with everyone in there is nothing to wait for');
+  b.say({ t: 'match_done', n: b.news[0].n, score: -1, timeMs: 5 }); b.say({ t: 'match_done', n: 1, score: 1, timeMs: 5 }); await L.run(2); assert.equal(b.news[0].who[1][2], 'ride');
+});
+test('a friend who drops out does not hold up the rest, one whose line drops for a moment is still in', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); a.say({ t: 'match', mode: 'car', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); const { m } = await setOff(L, [a, b]);
+  L.cut(); await L.run(4); assert.equal(a.news[0].state, 'on'); assert.equal(b.online.net.up, true); assert.deepEqual(a.news[0].who.map((q) => q[2]), ['ride', 'ride']);
+  a.say({ t: 'match_done', n: m.n, score: 70, timeMs: 90000 }); await L.run(1); assert.equal(b.news[0].who[0][2], 'done'); b.online.leave(); L.devices.splice(L.devices.indexOf(b), 1); await L.run(14); assert.equal(a.news[0].state, 'over'); assert.equal(a.news[0].who[1][2], 'out');
+});
+test('a film: one drives, a friend rides, the relay counts the picture, and then they swap', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(2); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); b.drive = rider(); a.drive = rider(); const { m } = await setOff(L, [a, b]);
+  assert.equal(a.game.mode.body.kind, 'car'); assert.equal(b.mode.meta.id, 'run'); a.drive = (g) => { const s = g.mode.body.s, o = b.game.mode.body.s; const d = Math.hypot(o.x - s.x, o.z - s.z), e = Math.atan2(Math.sin(Math.atan2(o.z - s.z, o.x - s.x) - s.h), Math.cos(Math.atan2(o.z - s.z, o.x - s.x) - s.h)); return { steer: Math.max(-127, Math.min(127, Math.round(e * 160))), thr: d > 9 ? 90 : -60, btn: 0 }; };
+  await L.run(20); assert.ok(a.now.team > 3000, `${a.now?.team}`); assert.equal(a.now.team, b.now.team); b.say({ t: 'match_out', n: m.n }); await L.run(1); assert.equal(a.news[0].state, 'over'); assert.ok(a.news[0].team >= a.now.team);
+  b.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); a.say({ t: 'match_in', n: a.news[0].n }); await L.run(0.5); assert.equal(a.news[0].state, 'on'); assert.equal(a.news[0].who[0][1], 'Bo', 'Bo drives now');
+});
+test('a group run with friends: they take places in the crew, riding close pays everyone, and the runs are still confirmed', async () => {
+  const L = lab({ checker }), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(3); a.say({ t: 'match', mode: 'group', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.4); a.drive = rider(); b.drive = rider(); const { m } = await setOff(L, [a, b]); assert.equal(a.game.mode.actors.length, 4);
+  for (let i = 0; i < 240 && !(a.game.mode.done && b.game.mode.done); i++) { await L.run(1); for (const d of [a, b]) if (d.game.mode.done && !d.told) { d.told = true; finish(d, m); } } await L.run(3);
+  const e = a.news[0]; assert.equal(e.state, 'over'); assert.ok(e.team > 500, `${e.team}`); assert.deepEqual(e.who.map((q) => q[5]), [1, 1], JSON.stringify([a.results, b.results]));
+});
+test('leaving the crew, a slow friend and taking turns at the wheel', async () => {
+  const L = lab(), [a, b, c] = await crewOf(L, ['Ann', 'Bo', 'Cy']); a.say({ t: 'match', mode: 'car', route: route.id }); await L.run(1); b.say({ t: 'match_in', n: b.news[0].n }); await L.run(0.5); b.online.net.joinParty(null); await L.run(0.5); assert.equal(b.news[0].t, 'match_none'); assert.equal(a.news[0].who.length, 1); b.online.net.joinParty('abcdefgh0123'); await L.run(1); assert.equal(b.news[0].state, 'wait');
+  b.say({ t: 'match_in', n: b.news[0].n }); c.say({ t: 'match_in', n: b.news[0].n }); await L.run(3); const n = a.news[0].n; a.say({ t: 'match_done', n, score: 1, timeMs: 1000 }); await L.run(1); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].t, 'match_no'); await L.run(122); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); assert.equal(a.news[0].mode, 'film'); assert.equal(a.news[0].state, 'wait');
+  const wheel = []; for (let i = 0; i < 4; i++) { for (const d of [b, c]) d.say({ t: 'match_in', n: a.news[0].n }); await L.run(3); assert.equal(a.news[0].state, 'on'); wheel.push(a.news[0].who[0][1]); for (const d of [b, c, a]) d.say({ t: 'match_out', n: a.news[0].n }); await L.run(3); a.say({ t: 'match', mode: 'film', route: route.id }); await L.run(1); } assert.deepEqual(wheel, ['Ann', 'Bo', 'Cy', 'Ann']);
+});
+test('a call to regroup reaches the crew and nobody else, and not too often', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']), c = await L.join('Cy'), heard = { a: [], b: [], c: [] }; b.partied = (k, m) => k === 'regroup' && heard.b.push(m.id); a.partied = (k, m) => k === 'regroup' && heard.a.push(m.id); c.partied = (k) => k === 'regroup' && heard.c.push(1); await L.run(1);
+  a.online.net.regroup(); a.online.net.regroup(); c.online.net.regroup(); await L.run(1); assert.deepEqual(heard, { a: [a.online.net.player], b: [a.online.net.player], c: [] }); await L.run(10); a.online.net.regroup(); await L.run(1); assert.equal(heard.b.length, 2);
+});
+test('looking at the map: still in the crew and told of its moves, and the city is right again on the way down', async () => {
+  const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(3); let up = true; a.active = false; const pump = a.online.pump; a.online.pump = (on) => { if (up) a.online.doze(); else pump(on); return 1; }; await L.run(40);
+  assert.equal(a.online.net.up, true); assert.equal(a.online.net.party.who.has(b.online.net.player), true); assert.ok(a.online.net.where(b.online.net.player)); assert.equal(a.online.stale, true); assert.equal(b.online.net.party.who.has(a.online.net.player), true); assert.equal(b.online.net.onMap(a.online.net.player), true, 'and Bo knows'); assert.equal(a.online.net.onMap(b.online.net.player), false); L.cut(); await L.run(60);
+  up = false; await L.run(5); assert.equal(a.online.stale, false); assert.equal(b.online.net.onMap(a.online.net.player), true, 'not on the street yet'); assert.ok(Math.abs(a.online.tick - b.online.tick) < 60); a.active = true; a.begin(free); await L.run(3); assert.equal(b.online.net.onMap(a.online.net.player), false);
 });

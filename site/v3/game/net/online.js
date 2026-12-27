@@ -11,6 +11,7 @@ import { createCrowd } from '../npc/crowd.js';
 import { readState, packInputs, cleanName, MAX_RUN_TICKS } from './protocol.js';
 
 const FAR = 2 * TICK_HZ;            // further than this from where we should be: fetch the city instead of hurrying
+const OLD = 10 * TICK_HZ;           // a snapshot older than this was asked for before a break, and catching up from it would stop the picture
 const HASH_EVERY = 10 * TICK_HZ, ASK_AGAIN = 3000;
 const CROWD = 10;                   // from this many players on, comings and goings are not announced
 
@@ -22,26 +23,31 @@ export function relayUrl(v, loc) { return /^wss?:\/\//.test(v) ? v : `${loc.prot
 /** Connect and get ready to play. Rejects if the relay cannot be reached or runs another map, and the game then stays single player.
     F = { createTraffic, createNpc, createBody, createScore }, data = loadWorld(), world = createWorld(data) with its wetness set.
     onToast(text) is for the HUD; onReset() means the relay began a new session, so start the mode again. */
-export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, timeoutMs = 8000, crowd = 0 }) {
-  let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1;
+export async function join({ url, open = webSocketOpener(url), F, data, world, weatherId, name, look = {}, now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), onToast = () => {}, onReset = () => {}, onResult = () => {}, onOld = () => {}, onParty = () => {}, onMatch = () => {}, onCars = () => {}, onSpent = () => {}, timeoutMs = 8000, crowd = 0, crowds = false }) {
+  let ready = null, failed = null, city = null, parts = null, game = null, playing = false, askedAt = -1e9, loading = false, stale = true, run = null, sessionOf = null, hashAt = -1, floor = 0;
   const canInflate = typeof DecompressionStream === 'function';
-  const net = createClient({ open, now, later, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), z: canInflate ? 1 : 0 }, onStatus(what, m) {
-    if (what === 'joined') { const again = !!city; try { build(); } catch (e) { net.close(); if (failed) failed(e); onToast(e.message); return; } if (again) { onToast('New session'); onReset(); } else if (ready) ready(); }
-    else if (what === 'back') { onToast('Back online'); stale = true; ask(); }
+  const net = createClient({ open, now, later, blend: F.blend, hello: { worldId: data.worldId, weatherId, name: cleanName(name, ''), look, z: canInflate ? 1 : 0 }, onStatus(what, m) {
+    if (what === 'joined') { const again = !!city; floor = 0; try { build(); } catch (e) { net.close(); if (failed) failed(e); onToast(e.message); return; } if (again) { onToast('New session'); onReset(); } else if (ready) ready(); }
+    else if (what === 'back') { onToast('Back online'); stale = true; ask(); floor = 0; need(); }
     else if (what === 'lost') { if (city) onToast('Connection lost, trying again'); }
-    else if (what === 'refused') { if (failed) failed(Object.assign(new Error(m.text || 'the relay refused this device'), { old: m.code !== 'full' })); else if (m.code !== 'full') onOld(); onToast(m.text || 'Refused by the relay'); } // onOld: this page no longer fits the relay
+    else if (what === 'refused') { if (failed) failed(Object.assign(new Error(m.text || 'the relay refused this device'), { old: m.code !== 'full' && m.code !== 'spent', spent: m.code === 'spent' })); else if (m.code === 'spent') onSpent(); else if (m.code !== 'full') onOld(); onToast(m.text || 'Refused by the relay'); } // onOld: this page no longer fits the relay
     else if (what === 'join') { if (net.names.size < CROWD) onToast(`${m.name} joined`); }
     else if (what === 'leave') { if (m.name && net.names.size < CROWD) onToast(`${m.name} left`); }
+    else if (what === 'cars') onCars(m);
     else if (what === 'run') onResult(m);
+    else if (what === 'match' || what === 'match_now' || what === 'match_no' || what === 'match_none') onMatch(what, m);
+    else if (what === 'party' || what === 'party_ask' || what === 'regroup') onParty(what, m);
   } });
 
   function build() {
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
     sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
-    parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
-    if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd }); // everyone meets their own: it is no part of what is shared
+    parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
+    if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, ...(data.run ? { crowds, run: data.run } : {}) }); // everyone meets their own: it is no part of what is shared
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
   }
+  /// On a level: at least so many cars while this game needs them to hit (meta.cars). Everybody's traffic, so the relay is asked.
+  function need() { const n = playing && parts.traffic.floor ? game.mode && game.needs || 0 : 0; if (n !== floor) { floor = n; net.say({ t: 'cars', floor: n }); } }
   function ask() { if (loading || now() - askedAt < ASK_AGAIN) return; askedAt = now(); net.askSnapshot(); }
 
   // @sec: catching up
@@ -51,7 +57,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     Promise.resolve(s.head.z ? inflate(s.body) : s.body).then((b) => { if (of === sessionOf) landed = { head: s.head, state: readState(b, s.head.traffic) }; }).catch((e) => { console.warn('relay snapshot:', e.message); askedAt = -1e9; }).finally(() => { loading = false; });
   }
   function apply() {
-    const { head, state } = landed; landed = null; net.requeue(head); city.load({ tick: head.tick, traffic: state.traffic, npc: state.npc }); stale = false; hashAt = -1;
+    const { head, state } = landed; landed = null; if (head.tick < net.target() - OLD) { stale = true; return; } net.requeue(head); city.load({ tick: head.tick, traffic: state.traffic, npc: state.npc }); stale = false; hashAt = -1;
     city.run(Math.max(head.tick, net.target())); if (run) run.broken = true; if (playing) city.enter(game);
   }
   function check(tick) { // compare cities with the relay every 10 s
@@ -59,15 +65,15 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   }
 
   // @sec: runs, for the relay to replay
-  function watch(g, mode, route) {
+  function watch(g, mode, route, match) {
     const step = g.step, log = createInputLog(), inp = { steer: 0, thr: 0, btn: 0 }, r = run = { broken: stale, sent: false }, from = g.tick;
-    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '' });
+    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(match ? { match: match.id } : {}) });
     g.step = (input) => {
       const b = g.mode.body && g.mode.body.s; if (log.ticks === 0) r.stance = b ? b.stance : undefined; else if (b && !r.sent && b.stance !== r.stance) r.broken = true; // the relay replays a whole run in the stance it began in
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
-        r.sent = true; const o = g.mode.result; if (o.failed) return;
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
+        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return;
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.createPlayerBody ? 1 : 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
       }
     };
   }
@@ -75,12 +81,14 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   const api = {
     net,
     get session() { return sessionOf; }, get parts() { return parts; }, get stale() { return stale; }, get tick() { return playing ? game.tick : city.tick; },
-    /// A new game in the running session. Replaces the one before.
-    start({ mode, route }) {
+    /// A new game in the running session. Replaces the one before. match = { id, k, n }: an event with friends, by the relay's number, and our place in it.
+    start({ mode, route, match = null }) {
       if (playing) { city.leave(game); playing = false; } net.unlisten(); net.forgetClaims(); net.kind = mode.meta.kind || 'skater';
       if (!stale && net.target() - city.tick <= FAR) city.run(net.target());
-      const g = createGame({ parts, mode, route }); city.enter(g); game = g; playing = true; watch(g, mode, route); return g;
+      const g = createGame({ parts, mode, route, match: match && match.line !== false ? { k: match.k, n: match.n } : null }); g.needs = mode.meta.cars || 0; city.enter(g); game = g; playing = true; need(); watch(g, mode, route, match); return g;
     },
+    /// A level's traffic for everybody: cars every five minutes.
+    cars(n) { net.say({ t: 'cars', cars: n }); },
     /// Call once a frame before stepping. active = the game is being stepped. Returns how fast to run time (about 1) to stay with the others.
     pump(active) {
       if (active !== playing && game) { if (!active) { city.leave(game); playing = false; } }
@@ -97,6 +105,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (gap > FAR || gap < -FAR) { stale = true; ask(); return 1; }
       return 1 + Math.min(0.1, Math.max(-0.1, gap * 0.005));
     },
+    /// Nobody is on the street here, the player only looks at the map: the connection and the crew stay, the city does not run. Call about once a second.
+    /// From the first pump() after it the city is fetched again.
+    doze() { if (playing) { city.leave(game); playing = false; need(); } game = run = null; stale = true; landed = null; net.unlisten(); net.forgetClaims(); net.takeSnapshot(); if (net.up) { net.drain(net.target(), () => {}); net.look(); } },
     leave() { net.close(); },
   };
   await new Promise((ok, no) => {

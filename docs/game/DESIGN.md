@@ -122,6 +122,8 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ## 4. How it should feel
 
+The full agreed direction for skating and the skater's body (principles, form, slides, controls, what is still open) is in [SKATING.md](SKATING.md). This section is the summary.
+
 **(G)** It must feel like moving a physical thing with weight. Fun drift physics come first, ahead of ollie tricks. The model is EA's Skate, simplified for a phone, because that is where George mostly plays.
 
 > **Two skaters for now.** The normal page has the first skater, described below. Beta has the new one, who replaces him completely there: see "The new skater".
@@ -147,11 +149,11 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ### The rider's body
 
-**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who tries to save it first. The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
+**(G)** Small, controlled movements with the balance over the board. Knees are the suspension, hips and upper body place the weight, arms stay close. The player picks the stance; goofy is the default. Falls are physical, with a skater who keeps trying to save it, not a limp ragdoll (not built yet). The body follows the physics and never changes them **(us)**. How it is made: [ANIMATION.md](ANIMATION.md).
 
 ### The new skater (beta)
 
-**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is the document in PR 193.
+**(G)** His body follows rules of balance and weight instead of key poses. Carving and slides are the bulk of the game; ollies and flips are the cherry on top and may be rough. The agreed direction in full is [SKATING.md](SKATING.md).
 
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
@@ -163,14 +165,16 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 - **Slide grabs (G):** melon, stalefish, Indy, nose and tail. While one thumb holds the slide, a second finger is the hand on the board, with a ring that names the grabs **(us)**. Always the same cross, on both edges and in both stances (G): still melon, up nose, down tail, left Indy, right stalefish. On the toes a stalefish can't be done and is dimmed. The names stay quiet: a faint ring before the slide, faint names in it, gone once a grab is held **(G asked, us how)**. The free arm balances: up and out in a grab, both arms wide in a stand-up slide.
 - **On foot.** A Walk button at the top lets him walk, run and turn in place **(G)**. The thumb points where to go and he runs into the turn, without stopping to change direction **(G asked, us how)**. Open city only, board under the arm **(us)**.
 - **Falls** come only from bad landings, walls, cars or being far off balance. There is no air brake; he slows down by sliding **(us)**.
-- Online play is off on beta while he is new.
+- Online, others see his whole body as he moves it. Everyone gets the usual strength, trucks and board there, because the server replays finished runs with those. Beta has its own server **(G)**.
 
 **The skater page (G).** "Your skater" is a character page as in a video game: he rides in the picture and every change shows at once.
 
 - **Look:** helmet, glasses, hair, clothes, gloves, pads, shoes and colours. **Board:** three boards, trucks, bushings and wheels. **Skater:** stance, strength, skill and style.
 - Board, trucks, bushings, wheels and strength change the riding. Skill and style change only how he moves, and the page says so for skill **(us)**.
 
-**Agreed next (G), in this order:** falls from slides to the high and the low side, then online and two sticks. After that comes one release to everyone, only on George's yes.
+**Controls (G).** One thumb only. Two sticks are parked for the new skater.
+
+**Agreed next (G):** online, then one release to everyone, only on George's yes. Falls from slides were tried and parked by George (SKATING.md section 6).
 
 ### Speed
 
@@ -205,7 +209,7 @@ This gives the player's gear a real effect on the ride, beyond the colours that 
 
 ### Saved rides
 
-**(G asked, first step built)** "Save this ride" in the pause menu writes your inputs to a file that replays exactly. George's first saved ride did. Racing your own ghost and checked leaderboards can follow from it.
+**(G asked, first step built)** "Save this ride" in the pause menu puts your ride into Clips and shows it, in the same screen as what you filmed, from a filmer ahead or behind or in third person **(G)**. The ride kept is the one since you were last put on the street, up to ten minutes **(us)**. Settings still has the file with your inputs, which replays exactly. Racing your own ghost and checked leaderboards can follow from it.
 
 ### Scoring
 
@@ -214,6 +218,8 @@ Points grow with angle, time and speed. Corners and drift gates raise the multip
 Drift gates **(us)** give straight hills a reason to slide. Two-way streets keep them on your side; every fourth is gold, in the oncoming lane, worth double and safe to skip.
 
 Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older giant "Take control" skater is gone.
+
+**Levels outside San Francisco (G).** Near the bottom several cars stand at the side of the road, one with a marker: get in and drive back up. **(us)** You are at the wheel yourself, "Skip to the top" stays on screen, and every level gets its cars from the road's own data. Whoever is off the road and its curb for 3 seconds is told that Pause goes back to the road or to the top.
 
 ## 5. Modes
 
@@ -251,7 +257,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Natural crowds (G, beta).** Groups are mostly 2 to 5, now and then about 10. A long parade of up to 30 is rare enough to feel lucky. At a bus stop people face the street, in one queue of at most 6 **(the queue size is ours, us)**.
 
-**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
+**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu, beside your last six rides **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
 
@@ -262,6 +268,17 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 **The old city, for now.** The server only knows the city from before the laser points, so the Online button reopens the page there, on the same street **(us)**.
 
 **The "Online" switch** under Pause moves you into the shared city on the spot and back again. It is off until you turn it on, then remembered. It waits while you are in a run or on a bus. A page older than the server says so and you ride on alone **(us)**.
+
+**Riding with friends (G), on beta.** Friends form a crew of up to six that lasts while they are online. One sends a link, and whoever opens it lands beside them on the street; or you ride up to any human and ask, and they say yes or not. Crew names are underlined and show from anywhere, with the distance. "Go to", in the crew list under Pause, puts you a little uphill of a friend, rolling down to them. A friend who is out of the picture has their name at the edge of the screen with an arrow and the metres; a tap goes to them. "Regroup" calls the whole crew to you: each gets "Join", also after the run they are in. With a crew you stay online while you look at the map (for 20 minutes at most): each friend has their name where they are, or an arrow at the edge, a tap offers "Go to", and a call reaches you there too. No accounts, no friends list. 
+
+**Every event works with friends (G), on beta.** With a friend online, any event you come to asks "With your crew" or "Alone". Friends get one line, "Race, Potrero Hill, Ann starts in 20 s", and "Join" brings them to the start from anywhere. It begins when all are in, when the one who offered taps "Start now", or after 20 s, on the same moment for everyone, side by side. When all are done, everyone sees the same result, with "Go again". Friends pass through each other for now. The bus up is taken together the same way. What an event needs beyond that is a line in `modes/together.js`; one that is not named there works by itself, everyone for their own score, best score wins:
+
+| Event | With friends |
+|---|---|
+| Hill run, bumper car, bus line, crazy bus | the same as alone, side by side; best score wins |
+| Race | friends only, no computer rivals; the fastest time wins |
+| Group run | friends take places in the crew, the leader stays; riding close and sliding at the same time earn points for everyone, on top of all scores added up |
+| Film car | one drives, the others ride down as the stars; one score together; "Swap and film again" gives the next one the wheel |
 
 **(us)** One open session that anyone on the page can join, no accounts, no saved leaderboard, players pass through each other, and Low traffic for everyone. Details: [NETWORK.md](NETWORK.md).
 

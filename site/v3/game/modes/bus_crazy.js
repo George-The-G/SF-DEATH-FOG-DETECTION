@@ -24,7 +24,7 @@ const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖']; // cloc
 export function stopSites(graph, route) {
   const out = [];
   for (let e = 0; e < graph.nEdges; e++) {
-    if (graph.edgeFlags && graph.edgeFlags[e]) continue; // bridge, tunnel or closed to cars
+    if (graph.edgeFlags && graph.edgeFlags[e] & 7) continue; // bridge, tunnel or closed to cars
     const a = graph.polyOff[e], b = graph.polyOff[e + 1] - 1, len = graph.edgeLen[e];
     if (len < MIN_LEN || Math.abs(graph.py[b] - graph.py[a]) > MAX_GRADE * len) continue;
     let i = a; while (i < b - 1 && graph.ps[i + 1] < len / 2) i++;

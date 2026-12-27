@@ -3,7 +3,7 @@
    The connection and the clock are handed in, so tests run it without sockets. Joining a game to it is in online.js. */
 import { TICK_HZ, NET } from '../core/const.js';
 import { createEventQueue } from '../core/events.js';
-import { PROTO, FRAME, POSE_BYTES, POSE_EVERY, packPose, readPoses, readFrame, packFrame } from './protocol.js';
+import { PROTO, FRAME, POSE_BYTES, BODY_BYTES, FIGURE, POSE_EVERY, packPose, packBody, readPoses, readFrame, packFrame } from './protocol.js';
 
 const PINGS = 10, PING_MS = 2000, FIRST_PINGS = 5, FIRST_MS = 150;
 const ALONE = 30, COMPANY = 200;                      // with nobody within this many metres a pose every 30 ticks (2 Hz) will do: a hosted relay counts the messages it receives
@@ -12,12 +12,14 @@ const SPARE = 3, LAG_MAX = 60, CALM = 10 * TICK_HZ; // ticks an event should arr
 const DELAY = 9, DELAY_MAX = 45, REACH = 15, GONE = 3 * TICK_HZ; // remote players are drawn this far behind (ticks, 9 = 150 ms); ticks a silent one glides on; ticks until they are hidden
 export const PEER_ID = 3e6;                           // drawing id of player 0
 
+/// blend(a, b, f, out): a body of the new skater between two poses (skater/player.js); without it he is drawn as today's.
 /// open(handlers) starts a connection and returns { send(data), close() }. handlers: open(), message(string | Uint8Array), close().
-export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {} }) {
-  const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
-  let link = null, up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
+export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(fn, ms), onStatus = () => {}, blend = null }) {
+  const q = createEventQueue(), fns = [], peers = new Map(), names = new Map(), looks = new Map(), claims = new Map(); // claims: junctions we said we are in, by person
+  const party = { code: null, who: new Map() }; // the crew of friends we are in, and where each of them was last known: id -> { x, z, h } or null
+  let told = null, link = null, said = hello.name, shown = JSON.stringify(hello.look), up = false, closed = false, tries = 0, pings = 0, token = '', session = null, me = 0, tick = 0;
   let samples = [], clock = null, lag = 0, calmAt = 0, tight = 1e9, least = 1e9, snap = null, recent = [], late = 0, kind = 'skater';
-  const poseBuf = new Uint8Array(POSE_BYTES), poseView = new DataView(poseBuf.buffer);
+  const poseBuf = new Uint8Array(BODY_BYTES), poseView = new DataView(poseBuf.buffer);
 
   // @sec: connection
   const say = (o) => { if (link && up) link.send(JSON.stringify(o)); };
@@ -26,7 +28,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     const gone = () => { if (link !== mine || !mine) return; link = null; up = false; peers.clear(); if (closed) return; onStatus('lost'); later(dial, tries < PATIENT ? Math.min(10000, 500 * 2 ** tries++) : 60000); };
     mine = link = { send() {}, close() {} };
     const real = open({
-      open() { if (link !== mine) return; mine.sentAt = now(); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
+      open() { if (link !== mine) return; mine.sentAt = now(); said = hello.name; shown = JSON.stringify(hello.look); real.send(JSON.stringify({ t: 'hello', v: PROTO, token, ...hello })); },
       message(m) { if (link === mine) { if (typeof m === 'string') text(JSON.parse(m)); else binary(m); } },
       close: gone,
     });
@@ -39,17 +41,28 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     let b = samples[0]; for (const s of samples) if (s.rtt < b.rtt) b = s; clock = b;
   }
 
+  const showLook = () => { shown = JSON.stringify(hello.look); say({ t: 'look', look: hello.look }); };
+
   // @sec: messages
   function text(m) {
     if (m.t === 'ev') event(m);
     else if (m.t === 'pong') heard(m.tick, m.at, now());
     else if (m.t === 'welcome') {
       const fresh = !session || session.seed !== m.session.seed || session.epochMs !== m.session.epochMs;
-      token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); for (const [id, name] of m.players) names.set(id, name);
-      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); onStatus(fresh ? 'joined' : 'back');
+      token = m.token; me = m.id; session = m.session; up = true; tries = 0; pings = 0; samples = []; snap = null; recent = []; names.clear(); looks.clear(); for (const [id, name, look] of m.players) { names.set(id, name); looks.set(id, look); }
+      if (fresh) { q.clear(); claims.clear(); lag = 0; } heard(m.tick, link.sentAt, now()); ping(); party.who.clear(); if (party.code || !fresh) say({ t: 'party', code: party.code }); if (hello.name !== said) say({ t: 'name', name: hello.name }); if (JSON.stringify(hello.look) !== shown) showLook(); // renamed or dressed while this connection was on its way
+      onStatus(fresh ? 'joined' : 'back');
     } else if (m.t === 'refuse') { closed = m.code !== 'full'; onStatus('refused', m); if (link) link.close(); }
-    else if (m.t === 'join') { names.set(m.id, m.name); onStatus('join', m); }
-    else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); peers.delete(m.id); }
+    else if (m.t === 'join') { names.set(m.id, m.name); looks.set(m.id, m.look); onStatus('join', m); }
+    else if (m.t === 'name') { if (names.has(m.id)) names.set(m.id, m.name); } // another player has a new name; ours is not in the list
+    else if (m.t === 'look') { if (names.has(m.id)) looks.set(m.id, m.look); }
+    else if (m.t === 'leave') { onStatus('leave', { id: m.id, name: names.get(m.id) }); names.delete(m.id); looks.delete(m.id); peers.delete(m.id); }
+    else if (m.t === 'party') {
+      const was = m.code === party.code ? party.who : new Map(); party.code = m.code; party.who = new Map(m.who.map(([id, x, z, h, map]) => [id, x === undefined ? null : { x, z, h, speed: 0, map: !!map }]));
+      onStatus('party', { why: m.why, came: [...party.who.keys()].filter((id) => !was.has(id)), left: [...was.keys()].filter((id) => !party.who.has(id)) });
+    } else if (m.t === 'regroup') onStatus('regroup', { id: m.id });
+    else if (m.t === 'party_ask') onStatus('party_ask', { id: m.id, name: names.get(m.id) || '' });
+    else if (m.t === 'match' || m.t === 'match_now' || m.t === 'match_no' || m.t === 'match_none') onStatus(m.t, m);
     else if (m.t === 'resync') { snap = null; say({ t: 'sync' }); } // our city differs from the relay's
     else if (m.t === 'run') onStatus('run', m);
   }
@@ -57,6 +70,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     const { seq, tick: at, from, type, payload } = e; q.push({ seq, tick: at, from, type, payload }); recent.push({ seq, tick: at, from, type, payload }); while (recent.length && recent[0].tick < at - 60 * TICK_HZ) recent.shift();
     const spare = at - tick; if (spare < tight) tight = spare; if (spare < least) least = spare;
     if (spare < SPARE) { lag = Math.min(LAG_MAX, lag + SPARE - spare); calmAt = tick; } if (spare < 0) late++; // too late to be applied at its moment: online.js fetches the city again
+    if (type === NET.CARS && payload.said && from !== me) onStatus('cars', { name: names.get(from) || '', cars: payload.cars });
     const c = from === me && payload.away ? claims.get(payload.player ?? me) : null; if (c && c.payload.node === payload.node) c.stale = true; // the relay took us out while we were silent
   }
   function binary(b) {
@@ -76,12 +90,13 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   function sample(o, at) {
     const L = o.list; let i = L.length - 1; while (i > 0 && L[i].tick > at) i--;
     const a = L[i], b = L[i + 1], out = Object.assign(o.out, a), mix = (k, f) => { out[k] = a[k] + (b[k] - a[k]) * f; }, swing = (k, f) => { const d = b[k] - a[k]; out[k] = a[k] + (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * f; };
+    out.figure = a.figure || null; // a new skater who takes a bus has none any more
     if (b) {
       const f = Math.min(1, Math.max(0, (at - a.tick) / (b.tick - a.tick))), dx = b.x - a.x, dz = b.z - a.z, far = 3 + 1.5 * Math.max(a.speed, b.speed) * (b.tick - a.tick) / TICK_HZ;
-      if (dx * dx + dz * dz > far * far) { if (f > 0.5) Object.assign(out, b); } // a respawn, not motion
-      else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); }
+      if (dx * dx + dz * dz > far * far) { if (f > 0.5) { Object.assign(out, b); out.figure = b.figure || null; } } // a respawn, not motion
+      else { for (const k of ['x', 'y', 'z', 'air', 'speed', 'pitch', 'lean', 'crouch', 'tuck', 'wobble', 'bal']) mix(k, f); for (const k of ['h', 'yaw', 'slide']) swing(k, f); if (b.flip > a.flip) mix('flip', f); if (b.kick > a.kick) mix('kick', f); if (blend && a.figure && b.figure) { mix('low', f); mix('light', f); out.figure = blend(a, b, f, out); } }
     } else { const t = Math.min(REACH, Math.max(0, at - a.tick)) / TICK_HZ; out.x += Math.cos(a.h) * a.speed * t; out.z += Math.sin(a.h) * a.speed * t; }
-    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; return out;
+    out.vx = Math.cos(out.h) * out.speed; out.vz = Math.sin(out.h) * out.speed; out.id = PEER_ID + o.id; out.name = names.get(o.id) || ''; out.look = looks.get(o.id) || null; return out;
   }
 
   /// Is anyone close enough to see how we move?
@@ -91,9 +106,23 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
   }
 
   const api = {
-    online: true,
-    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names,
+    online: true, party,
+    /// Into the crew with this code, or out of the one we are in with null. Said again after every reconnection.
+    joinParty(code) { if (code !== party.code) party.who.clear(); party.code = code; say({ t: 'party', code }); },
+    /// Ask a player nearby into our crew; say yes to one who asked us.
+    askParty(id) { say({ t: 'party_ask', id }); }, acceptParty(id) { say({ t: 'party', yes: id }); },
+    /// Call the crew to where we are.
+    regroup() { say({ t: 'regroup' }); },
+    /// We look at the map (said about once a second, sent once per connection), until our next pose. onMap: does this friend?
+    look() { if (up && told !== link) { told = link; say({ t: 'map' }); } }, onMap: (id) => !!party.who.get(id)?.map,
+    /// Where a player is, or was when last heard of: { x, z, h, speed }, or null.
+    where(id) { const L = peers.get(id)?.list; return (L && L[L.length - 1]) || party.who.get(id) || null; },
+    get player() { return me; }, get session() { return session; }, get up() { return up; }, get late() { return late; }, get lag() { return lag; }, /** the fewest ticks an event ever had to spare */ get least() { return least; }, get rtt() { return clock ? clock.rtt : 0; }, names, looks,
     set kind(k) { kind = k; },
+    /// What others call us, from now on and on every later connection. '' = the relay picks.
+    rename(name) { hello.name = name; say({ t: 'name', name }); },
+    /// What others see us wear and ride (lookOf in open/gear.js), from now on and on every later connection. Nothing is sent when it is what they see already.
+    dress(look) { hello.look = look; if (up && JSON.stringify(look) !== shown) showLook(); },
     start: dial,
     close() { closed = true; if (link) link.close(); },
 
@@ -106,14 +135,14 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     step(t) { tick = t; if (t - calmAt > CALM) { if (tight > 2 * SPARE && lag > 0) lag--; calmAt = t; tight = 1e9; } q.drain(t, (e) => { for (const f of fns) f(e); }); },
     save: () => null, load() {},
     pose(s) {
-      if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; packPose(poseView, 0, tick, s, kind); link.send(poseBuf.slice());
+      told = null; if (tick % POSE_EVERY || !up || (tick % ALONE && !company(s))) return; const whole = kind === 'skater' && s.figure && s.figure.length === FIGURE; (whole ? packBody : packPose)(poseView, 0, tick, s, kind); link.send(poseBuf.slice(0, whole ? BODY_BYTES : POSE_BYTES));
       for (const c of claims.values()) if (c.stale) { c.stale = false; say({ t: 'ev', type: c.type, p: c.payload }); } // we are back: still standing there
     },
     peers(t, out) {
       out.length = 0;
       for (const o of peers.values()) {
         const L = o.list; if (!L.length || t - L[L.length - 1].tick > GONE) continue;
-        o.delay += Math.min(0.25, Math.max(-0.02, o.want - o.delay)); out.push(sample(o, t - o.delay)); // the delay drifts to what the connection needs, so nobody jumps
+        if (o.eased !== tick) { o.eased = tick; o.delay += Math.min(0.25, Math.max(-0.02, o.want - o.delay)); } out.push(sample(o, t - o.delay)); // the delay drifts to what the connection needs, so nobody jumps, a step a tick however often it is asked
       }
       return out;
     },

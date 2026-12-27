@@ -8,6 +8,7 @@ import { spotRoute } from './levels.js';
 import { ICON_SKATER } from '../icons.js';
 import { shortName } from '../game/world/activities.js';
 import { createMe } from '../game/open/me.js';
+import { farWords } from '../game/open/crew.js';
 
 const FAR = 25000, CLOSE = 1900, PICKED = 6000, NEAREST = 160; // camera distances (m): names of the runs from CLOSE to FAR, every place from NEAREST to CLOSE, and those of the picked run up to PICKED
 const PLACE = { hill: ['Hilltop', 'Ride', 0], ride: ['Bus stop', 'Bus', 1], film: ['Film car', 'Film', 2], bumper: ['Bumper car', 'Bumper', 3] }; // name, word on the pin, and which pin the others are gathered under when they would cover each other
@@ -15,8 +16,10 @@ const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.c
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** host = cityHost(). levels = makeLevels(). places = the activities of world/activities.js, grouped by place. modes = the modes' meta.
-    conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''. */
-export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal }) {
+    conditions(route) -> words. land(route, goal), dropIn(), play(modeId, route): the ways down. goal() -> the place being guided to, or ''.
+    crew() -> the friends one is online with (game/open/crew.js) or null, visit(id): down to one of them.
+    offer() -> the event one of them has offered, or null. */
+export function createGuide({ host, world, levels, places, above, conditions, land, dropIn, play, modes, goal, crew = () => null, visit = () => {}, offer = () => null }) {
   const { THREE, camera, controls } = host, v = new THREE.Vector3();
   const bar = el('div', 'cl-bar', `<button type="button" class="cl-drop"><b>${ICON_SKATER}Start skating</b><small></small></button><button type="button" class="cl-all">All modes</button><button type="button" class="cl-x" aria-label="Hide skaters and traffic">×</button>`);
   const card = el('div', 'cl-card'), pins = el('div', 'cl-pins'), [drop, allBtn, off] = bar.children, sub = drop.lastElementChild;
@@ -60,6 +63,15 @@ export function createGuide({ host, world, levels, places, above, conditions, la
     open(skater ? 'Skater' : NAMES[o.kind], L && d < 120 ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.', [{ label: skater ? 'Skate with them' : 'Drop in here', go: () => beside(o, skater ? o.h : null) }]);
   }
 
+  // @sec: friends
+  const metres = (o) => { const at = lastSpot(), d = at ? Math.hypot(o.x - at.x, o.z - at.z) : 0; return !at ? '' : d < 60 ? ' Right by your skater.' : ` ${farWords(d)} from your skater.`; };
+  function friend(q) { if (q.map) { open(esc(q.name), 'Looking at the map too. This is where they left the street.', []); return; } const { L, d } = nearest(q.p.x, q.p.z); open(esc(q.name), (L && d < 120 ? `On ${esc(L.name)}, ${esc(L.zone)}.` : 'Out in the city.') + metres(q.p), [{ label: `Go to ${q.name}`, go: () => visit(q.id) }]); }
+  /* what friends ask of us while we look at the map: to join an event, or to come (Regroup). An event is joined at once, for it waits only seconds; the way down leads to where our skater stands, and from there it begins */
+  let offered = 0;
+  function call() {
+    const o = shown ? offer() : null; if (o && o.id !== offered) { offered = o.id; open(esc(o.name), `${esc(o.words)}.`, [{ label: 'Join', go: () => { o.act(); const s = lastSpot(); if (s) beside(s, s.h); else dropIn(); } }]); return; }
+    const c = shown && card.hidden ? crew()?.caller : null; if (!c) return; crew().heard(c.id); open(`${esc(c.name)} calls you`, 'Your crew meets there.', [{ label: 'Join', go: () => visit(c.id) }]); }
+
   // @sec: pins. Those that would cover each other share one pin with a count ("Ride +2"); tapping it lists them.
   const pin = (o, cls, html, title) => { const b = el('button', `cl-pin ${cls}`, `${html}<span class="n"></span>`); b.title = title; b.setAttribute('aria-label', title); b.hidden = true; pins.append(b); return Object.assign(o, { pin: b, title, count: b.lastElementChild, x: 0, y: 0, lead: null, size: 1, half: 30, said: '' }); };
   const you = pin({ at: null, solo: true }, 'cl-you', 'You', 'Your skater: skate on from here');
@@ -67,34 +79,51 @@ export function createGuide({ host, world, levels, places, above, conditions, la
   const COLOR = { hill: '#ff8ad6', ride: '#5ef2ff', film: '#c4adff', bumper: '#ff9d5c' };
   const named = levels.map((L) => pin({ at: L.route.start, color: L.color, go: () => host.select(L.index) }, '', `<i style="background:${esc(L.color)}"></i>${esc(L.name)}`, L.name));
   const spots = places.map((q) => { const [name, word, order] = PLACE[q[0].kind], run = shortName(q[0].route.name); return pin({ at: q[0], q, order, color: COLOR[q[0].kind], go: () => placeCard(q) }, 'cl-place', word, q[0].kind === 'hill' ? `Top of ${run}` : `${name}, ${run}`); }).sort((a, b) => a.order - b.order);
-  const all = [you, ...named, ...spots], seen = []; let top = 76, low = 0;
+  const mates = new Map(), all = [you, ...named, ...spots], seen = []; let top = 76, low = 0;
   const listed = (o) => seen.filter((p) => p.lead === o);
   for (const o of all) { o.pin.style.setProperty('--c', o.color || '#fff'); if (o !== you) o.pin.onclick = () => { const q = listed(o); if (q.length > 1) open(`${q.length} ${o.order === undefined ? 'runs' : 'places'} close together`, '', q.map((p) => ({ label: p.title, go: p.go })), true); else o.go(); }; }
   /* the pin's count and the colours of everything it stands for, as a line under it */
+  /* one pin for each friend, with their name */
+  function meet() {
+    const list = crew()?.mates || []; for (const [id, o] of mates) if (!list.some((q) => q.id === id)) { o.pin.remove(); mates.delete(id); all.splice(all.indexOf(o), 1); }
+    for (const q of list) {
+      let o = mates.get(q.id); if (!o) { o = pin({ solo: true, color: '#5ef2ff' }, 'cl-you cl-mate', '<b dir="auto"></b><em>▲</em>', ''); o.pin.style.setProperty('--c', o.color); o.pin.onclick = () => friend(o.q); mates.set(q.id, o); all.splice(1, 0, o); }
+      o.q = q; o.at = q.p; if (o.title !== q.name) { o.title = q.name; o.pin.firstElementChild.textContent = q.name; } o.pin.classList.toggle('away', !!q.map);
+    }
+  }
   function tell(o) {
     const q = listed(o), said = q.map((p) => p.title).join(', '); if (said === o.said) return; o.said = said;
     const n = q.length; o.count.textContent = n > 1 ? `+${n - 1}` : ''; o.pin.setAttribute('aria-label', said); o.pin.title = said; o.pin.hidden = false; o.half = o.pin.offsetWidth / 2 + 6; // measured only when its words change
     o.pin.style.borderImage = n > 1 ? `linear-gradient(90deg, ${q.map((p, i) => `${p.color} ${i / n * 100}% ${(i + 1) / n * 100}%`).join(', ')}) 1` : '';
   }
+  /* a friend who is off the picture stands at its edge, with an arrow to where they are. v = their place in the world */
+  function edge(o, w, h) {
+    v.applyMatrix4(camera.matrixWorldInverse); const behind = v.z > -1, sx = v.x; if (!behind) v.applyMatrix4(camera.projectionMatrix);
+    const x = behind ? w / 2 + (sx / Math.max(1, Math.hypot(sx, v.z))) * w : (v.x * 0.5 + 0.5) * w, y = behind ? h * 2 : (0.5 - v.y * 0.5) * h - 26; // what is behind the camera is below the picture: the map is seen from above
+    o.x = Math.max(o.half, Math.min(w - o.half, x)); o.y = Math.max(top + 27, Math.min(low - 1, y)); const off = Math.abs(o.x - x) > o.half || Math.abs(o.y - y) > 30;
+    if (off !== o.off) { o.off = off; o.pin.classList.toggle('off', off); o.said = ''; } if (off) o.pin.children[1].style.transform = `rotate(${Math.atan2(x - o.x, o.y - y).toFixed(2)}rad)`; seen.push(o);
+  }
   /* pins stay between the top row and the bar */
   function measure() { top = (parseFloat(getComputedStyle(document.body).getPropertyValue('--top-h')) || 64) + 12; low = bar.getBoundingClientRect().top || innerHeight - 190; low -= 8; }
   function update(dist) {
-    if (host.selected() !== sel) { refresh(); close(); }
+    if (host.selected() !== sel) { close(); refresh(); }
     const w = innerWidth, h = innerHeight, to = goal(), L1 = picked(), here = (o) => dist > NEAREST && (dist < CLOSE || (dist < PICKED && !!L1 && o.q.some((a) => a.level === L1.id))), far = dist < FAR && dist > NEAREST; seen.length = 0;
-    const put = (o, up, on) => {
-      if (!on) return; v.set(o.at.x, host.heightAt(o.at.x, o.at.z) + up, o.at.z).project(camera); if (v.z >= 1 || Math.abs(v.x) >= 0.96) return;
+    meet();
+    const put = (o, up, on, keep = false) => {
+      if (!on) return; v.set(o.at.x, host.heightAt(o.at.x, o.at.z) + up, o.at.z); if (keep) { edge(o, w, h); return; } v.project(camera); if (v.z >= 1 || Math.abs(v.x) >= 0.96) return;
       o.x = Math.max(o.half, Math.min(w - o.half, (v.x * 0.5 + 0.5) * w)); o.y = (0.5 - v.y * 0.5) * h - 26; if (o.y > top + 26 && o.y < low) seen.push(o);
     };
-    you.at = me; put(you, 14, !!me && far);
+    you.at = me; put(you, 14, !!me && far); for (const o of mates.values()) put(o, 14, dist > NEAREST, true);
     for (const s of spots) if (s.at.place === to) put(s, 14, far); // where you are going comes first
     for (const L of named) put(L, 12, dist >= CLOSE && dist < FAR && host.selected() < 0);
     for (const s of spots) { const on = s.at.place === to; s.pin.classList.toggle('to', on); if (!on) put(s, 14, here(s)); }
-    gather(seen);
+    gather(seen, top + 26);
     for (const o of all) { const on = o.lead === o && seen.includes(o); o.pin.hidden = !on; if (on) { tell(o); o.pin.style.transform = `translate(-50%,-100%) translate(${o.x}px,${o.y}px)`; } }
   }
 
   return {
-    update, refresh, thing, message, close,
+    /// About once a second while the map is up and nobody is on the way down.
+    call, update, refresh, thing, message, close,
     /// Shown while the city is seen from above.
     show(on) { shown = on; bar.hidden = pins.hidden = !on; document.body.classList.toggle('cl-live', on); close(); if (on) { me = lastSpot(); refresh(); } },
     get shown() { return shown; },

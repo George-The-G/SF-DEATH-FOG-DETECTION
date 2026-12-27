@@ -1,0 +1,45 @@
+{
+ "source": "CA_LosAngeles_1_B23",
+ "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_LosAngeles_1_B23",
+ "squares": 35,
+ "points_processed": 10688760,
+ "ground": {
+  "cell_m": 5,
+  "valid_cells": 310769
+ },
+ "trees": {
+  "file": "trees.bin",
+  "bytes": 62531,
+  "gz_bytes": 34193,
+  "count": 12423,
+  "squares": 34
+ },
+ "tree_kinds": {
+  "broad": 416,
+  "airy": 364,
+  "gum": 2311,
+  "conifer": 249,
+  "column": 1517,
+  "palm": 862,
+  "oak": 3064,
+  "foothill_pine": 166,
+  "chaparral": 3474
+ },
+ "city": {
+  "file": "city.bin",
+  "bytes": 9980,
+  "gz_bytes": 7118,
+  "buildings": 435,
+  "solids": 0,
+  "squares": 18
+ },
+ "seconds": 24.4,
+ "stand": {
+  "file": "stand.bin",
+  "bytes": 173834,
+  "gz_bytes": 107458,
+  "count": 12415,
+  "woods": 9656,
+  "parametric": true
+ }
+}

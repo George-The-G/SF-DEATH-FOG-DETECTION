@@ -2,29 +2,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { OURS, BRANCHES, clean, disturbed, errors, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
-import { ADDRESS, SERVER } from '../../site/v3/game/net/server.js';
+import { OURS, SERVERS, BRANCHES, clean, disturbed, errors, inspect, look, modeFor, parse } from '../../server/cloud/publish.mjs';
+import { ADDRESS, BETA_ADDRESS, SERVER, serverFor } from '../../site/v3/game/net/server.js';
 import { NIGHT } from '../../site/v3/game/net/night.js';
 
 const root = new URL('../../', import.meta.url), text = (f) => readFile(new URL(f, root), 'utf8');
-const configs = await Promise.all(OURS.map(async (o) => [o, parse(await text(`server/cloud/${o.file}`))])), chosen = JSON.parse(await text('server/cloud/publish.json')).branch;
+const configs = await Promise.all(OURS.map(async (o) => [o, parse(await text(`server/cloud/${o.file}`))])), chosen = JSON.parse(await text('server/cloud/publish.json')).branches;
 
-test('only the two agreed Workers can be published', () => {
-  assert.deepEqual(OURS.map((o) => o.name), ['deathfog-check', 'deathfog-relay']);
+test('only the agreed Workers can be published, each branch its own two', () => {
+  assert.deepEqual(OURS.map((o) => o.name), ['deathfog-check', 'deathfog-relay', 'deathfog-check-beta', 'deathfog-relay-beta']); assert.deepEqual(Object.keys(SERVERS), BRANCHES); assert.ok(SERVERS['v3-dev'].every((o) => !/beta/.test(o.name + o.file)));
+  const relay = (name) => configs.find(([o]) => o.name === name), [, live] = relay('deathfog-relay'), [beta, set] = relay('deathfog-relay-beta'); assert.deepEqual(Object.keys(live), Object.keys(set)); assert.throws(() => inspect({ ...set, durable_objects: live.durable_objects }, beta), /does not belong/, 'beta never uses the live checker');
   for (const [o, c] of configs) {
     inspect(c, o);
     assert.throws(() => inspect({ ...c, name: 'bus-proxy' }, o), /only/);
     for (const k of ['routes', 'triggers', 'd1_databases', 'env', 'account_id', 'tail_consumers']) assert.throws(() => inspect({ ...c, [k]: [] }, o), /not allowed/);
-    assert.throws(() => inspect({ ...c, durable_objects: { bindings: [{ name: 'X', class_name: 'X', script_name: 'bus-proxy' }] } }, o), /not ours/);
+    assert.throws(() => inspect({ ...c, durable_objects: { bindings: [{ name: 'X', class_name: 'X', script_name: 'bus-proxy' }] } }, o), /does not belong/);
     assert.throws(() => inspect({ ...c, migrations: [{ tag: 'v2', deleted_classes: ['Room'] }] }, o), /stored objects/);
   }
 });
 
-test('one branch publishes, the other trusted one looks, and no other runs', () => {
-  for (const b of BRANCHES) { assert.equal(modeFor(b, ''), 'look'); assert.equal(modeFor(b, b), 'publish'); }
-  assert.equal(modeFor(BRANCHES[0], BRANCHES[1]), 'look');
-  assert.throws(() => modeFor('claude/other', 'claude/other'), /never/); assert.throws(() => modeFor(undefined, ''), /never/); assert.throws(() => modeFor('v3-dev', 'main'), /may publish/);
-  modeFor('v3-dev', chosen); if (ADDRESS) assert.equal(chosen, 'v3-dev', 'a page with an address needs its server published along with it');
+test('a branch publishes only if it is named, and no other branch runs', () => {
+  for (const b of BRANCHES) { assert.equal(modeFor(b, []), 'look'); assert.equal(modeFor(b, [b]), 'publish'); }
+  assert.equal(modeFor(BRANCHES[0], [BRANCHES[1]]), 'look');
+  assert.throws(() => modeFor('claude/other', ['claude/other']), /never/); assert.throws(() => modeFor(undefined, []), /never/); assert.throws(() => modeFor('v3-dev', ['main']), /may publish/);
+  modeFor('v3-dev', chosen); for (const [a, b] of [[ADDRESS, 'v3-dev'], [BETA_ADDRESS, 'claude/project-thread-3tee9c']]) if (a) assert.ok(chosen.includes(b), 'a page with an address needs its server published along with it');
+  for (const [host, name] of [['george-the-g.github.io', 'deathfog-relay'], ['deathfog-beta.dgcnpbvrvf.workers.dev', 'deathfog-relay-beta']]) { assert.ok(serverFor(host).startsWith(`wss://${name}.`)); const [, c] = configs.find(([o]) => o.name === name); assert.equal(c.vars.ORIGINS, `https://${host}`); } assert.equal(serverFor('example.com'), ''); assert.equal(serverFor('constructor'), '');
   assert.match(ADDRESS, /^(wss:\/\/deathfog-relay\.[\w-]+\.workers\.dev\/relay)?$/); assert.equal(SERVER, '', 'only a page that the server lets in has it');
 });
 

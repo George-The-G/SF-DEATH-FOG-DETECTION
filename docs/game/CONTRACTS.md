@@ -84,7 +84,8 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 ```
 
 - `terrain.h[j * nx + i]` is the height at `x0 + i * cell, z0 + j * cell`; `at` splits each cell from (i+1, j) to (i, j+1). It may cover less than the city: `at` should answer beyond it, and drawing uses `data/terrain.glb` where it returns NaN.
-- **Parked cars** (`world/parking.js`, beta: `parking` in `site/v3/app.js`): `createParking(world)` makes them solid and sets `world.parking` and `world.meet`; `session.worldId` then ends in `-cars`. Places come from the street's number and are the same everywhere. A car that was hit is loose: it is stepped by `core/game.js`, saved with a ride (`parked` in the state) and part of the game's hash; it goes back to its place once nobody is near. A bus at 9 m/s or more on the boost goes through parked cars and traffic (`plow` in `VEHICLES`, `traffic.take(id)`), slower it is stopped and only shoves. Traffic waits behind wrecks. Without `world.parking` nothing of this runs.
+- **Parked cars** (`world/parking.js`, beta: `parking` in `site/v3/app.js`): `createParking(world)` makes them solid and sets `world.parking` and `world.meet`; `session.worldId` then ends in `-cars`. Places come from the street's number and are the same everywhere. On streets with a measured width (flag 8) they stand on the road along the kerb, on both sides, one or none (`kerbs()`), and `graph.edgeFree` is the half width they leave; use `freeHalf(world, sf)` to put something on a street. A car that was hit is loose: it is stepped by `core/game.js`, saved with a ride (`parked` in the state) and part of the game's hash; it goes back to its place once nobody is near. A bus at 9 m/s or more on the boost goes through parked cars and traffic (`plow` in `VEHICLES`, `traffic.take(id)`), slower it is stopped and only shoves. Traffic waits behind wrecks. Without `world.parking` nothing of this runs.
+- **Real speeds** (`world.real`, on in every world `createWorld` makes; George, 2026-12-27): skaters, the player's and the pack's, lose what `REAL` in `sim/body.js` says to rolling and to the air in a tuck; buses, cars and the crowd are as they were. It is saved with a ride (`real` in the state, part of the hash), so a ride saved before plays again with the physics it was ridden with. The relay runs the same world. Skating bests are kept under `deathfog.best.real.`; bests set before stay under their old names and still count for stars. Race rivals are happy 1.2 times faster (`BRISK` in `modes/race.js`).
 - `node` is the junction id when the point is inside a junction, else -1. `surface` is continuous everywhere on the road, **including across junctions**: no height step over 0.05 m between points 0.25 m apart on a road.
 - `hx, hz` (may be 0, 0) prefer the street you are travelling along.
 
@@ -103,7 +104,7 @@ graph = { nNodes, nEdges,
   nodeX, nodeY, nodeZ, nodeR, nodeCtl,            // nodeR = junction radius; ctl 0 none, 1 stop, 2 signal
   nodeOff, nodeEdge,                              // incident edges, counter-clockwise, CSR
   edgeA, edgeB, edgeLen, edgeHalfW, edgeClass,    // class 0 local .. 4 primary
-  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel, 4 closed to cars
+  edgeLanesF, edgeLanesB, edgeSpeed, edgeStreet, edgeFlags, // lanesB = 0 means one-way A to B; flags 1 bridge, 2 tunnel, 4 closed to cars, 8 width measured from curb records
   nodeArm,                                        // beside nodeEdge: how that street meets the junction: 0 free, 1 stops, 2 or 3 signal phase
   nodeGroup,                                      // junctions that act as one (twin roadways); signals in a group switch together
   polyOff, px, py, pz, ps,                        // centre line, ps = distance along
@@ -263,6 +264,15 @@ Players never touch traffic state directly. They change it only through these or
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
+### On a level outside the city (`traffic/climb.js`)
+
+There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: only cars that come up the run, with the interface above (no lines, no buses, kinds car and van). `run` is `data.run`, the longest run in the level's `routes.json`.
+
+- `traffic.set(cars, at)` is the player's setting, 0 to 100 cars every five minutes on average, with random gaps; `traffic.per5` reads it. `traffic.floor(cars, at)` asks for at least so many while an event needs them, 0 ends it, and does not touch the setting. Both work at once in the running city: within `SIGHT` of `at`, the player, no car comes or goes.
+- Fair to somebody coming down fast: cars keep to the outside of their own lane, go no faster than lets them stop in half of what they see, and `traffic.unseen(x, z, vx, vz)` names the car that is about to be met and is still hidden by a bend. `modes/util.js` then emits `HORN` for it, 3.6 s ahead at most.
+- `crowd.set(name)` takes a name in `FULL` (`npc/crowd.js`): none, light, medium, large, event. None is nobody, at once. `crowd.floor(name)` asks for at least that many while an event needs them, as `traffic.floor` does for cars: a mode says so in `meta.crowd` (the film car: light). Event is as many as every level had before there was a choice, about 40 to 55 people met a minute at 45 mph; the others are shares of it. With `run`, the crowd rides the level's own road to the end of the run.
+- `open/hilltop.js` holds the choice, `{ traffic, crowd }`, in `localStorage` under `deathfog.hilltop`, and shows the panel at the top. `apply()` puts it on the city that is running, at every start and when the panel closes. A host could send the same object to a crew; `hilltopOf(o)` makes any object safe.
+
 ### NPC skaters (`npc/skaters.js`)
 
 One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
@@ -275,7 +285,7 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 
 ### Skaters on every other street (`npc/crowd.js`)
 
-- `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
+- `createCrowd({ graph, session, world, traffic, size, crowds, run })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
 - With `crowds`, groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
 - **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
 - `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
@@ -316,7 +326,7 @@ net.peers(tick, out)         // interpolated remote players, 150 ms behind
 ```
 
 - The relay stamps `seq` and `tick = now + 30` (500 ms, `RELAY_DELAY`). Everyone applies the event at that tick.
-- Pose packet: 24 bytes. Nearest 20 players at 10 Hz, the rest at 2 Hz.
+- Pose packet: 24 bytes, and 114 for a body with `s.figure` (the new skater; `packBody` in `net/protocol.js`). A figure that grows needs a new `FIGURE` and `PROTO`. Between two of them `F.blend` mixes the figure; `F.dress(p)` turns it into a pose. A finished run says which skater rode it (`skater`), and the server replays it with him. Nearest 20 players at 10 Hz, the rest at 2 Hz.
 - Late joiners get a traffic and NPC snapshot plus the events since. `hash()` is compared every 10 s and a mismatch reloads the snapshot.
 - Online, traffic and NPCs belong to the session and outlive a mode. A mode may start at any tick, so it counts its own time and never assumes tick 0.
 - `net.player` is 0 offline and 1 or more online. `net.peers` fills in what drawing needs, with `id` 3e6 + player and `name`.
@@ -400,7 +410,10 @@ mode.board(line); mode.skip(); mode.ride      // roam only: the bus up a hill; r
 createCitySession({ F, data, world, minute, density, seed })       // net/city.js: one running city, start() and pump() as in net/online.js
 ```
 
-- `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one) or `ride` (be a passenger; `modeId` is empty). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
+- `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one), `ride` (be a passenger; `modeId` is empty) or `up` (levels: the car back to the top). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
+- `createActivities({ .., level: true })` (levels in `tracks/`): every event is offered at the top of each run, from the list and the road alone, so a new level needs nothing. Hill run, race, group run, film a friend (`modes/film_friend.js`, hidden from the mode menu), film car and bumper car. What differs there: the film car takes somebody from the crowd (`parts.crowd`) on the chosen run; the bumper car's `meta.cars` is the least traffic while it lasts (`traffic.floor`), and it is put back on the road after 1.2 s beside it; on runs over 3 km the first three rivals stay within 200, 130 and 70 m of you. `tests_js/game/level_events.test.mjs` tries them on every level in the catalog. With friends a real friend is filmed instead (`film_friend` in `modes/together.js`); online on levels: NETWORK.md, "Levels".
+- On a level outside San Francisco (`tracks/`) nothing runs on a bus line, so the way back up is a car (`kind: 'up'`, `modes/drive_up.js`): `world/endzone.js` puts a row of parked cars on the shoulder near the end of every run, worked out from the road and the ground, and leaves them in `world.endZones`. All but the one you take are solid: `createParking(world, routes, only)` with a fixed list, so `world.parking` stands on levels. The drive has `skip()`, called by the page like roam's, and ends at the top of the run last begun (`toTop()` in `app.js`), as does "Back to the top" on Pause. To share it with a crew, take `hidden` off its `meta` where a level is played: it is then an event like any other in `open/match.js`, each friend in a car of their own.
+- `offRoad(world, x, z, y)` in `world/endzone.js` is how far somebody is past the road and its curb (the 3 m flat strip), in metres. `ui/offroad.js` says after 3 s off them that Pause goes back to the road or the top; never in the end zone, in a vehicle, or over a menu or a result. Levels only.
 - An activity started from the street returns to it: finish and pause then offer "Back to the street", which puts the skater where the activity ended, facing downhill. Leaving roam calls `onExit`, or shows the opening screen.
 - Finding the way follows the gravity rule: a metre pushed uphill costs as much as 80 m of street, so a hill above you is reached from the nearest bus stop. The way ends at a stop (`line` is the bus to take, also across town) or at the goal. `open/street.js` shows it as arrows on the road, a taller column of light over the goal, and a line at the top with the distance. No simulation reads it.
 - The pause screen no longer jumps to a hilltop. It goes up to the map in the weather app, or lists places to be guided to on `game.html`.
@@ -416,13 +429,18 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 ### Clips
 
-Every take, from your board or from the film car, becomes a clip to watch, trim and share. Nothing of this feeds the simulation.
+Every take, from your board or from the film car, becomes a clip to watch, trim and share. So does your own ride, with Save this ride (beta only, by the same switch `clipCam`). One screen plays them all, and Clips lists them as Your rides and Filmed by you. Nothing of this feeds the simulation.
 
 - The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and points it at the middle of the filmed skater's drawn body.
 - The player can change how a clip was filmed afterwards, because the camera is only played back: `CAM` in `render/lens.js` has the choices (zoom auto or fixed, the lens, follow the skater or not, how far they may drift from the middle). They are kept with the clip as `clip.cam`; a clip without it is locked on, with auto zoom. Beta only: `clipCam` in `site/v3/app.js` is the one switch (`?clipcam=1` on `game.html`), and without it `clip.cam` is not read.
 - `core/clip.js` records what was drawn, not the inputs: filmer and filmed on every tick, everybody near them ten times a second. A mode is filmed when it has `filming` (true while the camera runs), `subject(out, alpha)` and `worth` (0 to 1, how good the shot is). A take shorter than three seconds is dropped.
 - A clip carries its own list of fields (`keys`, `v: 1`), so changes to the physics do not change it. The city, light and weather are today's when it is played.
-- `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six clips on the device.
+- `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six you filmed and the last six rides on the device. A video is at most two minutes.
+- Your own ride: `core/reel.js` records you on every tick you are on your board, and everybody near you ten times a second, for the last ten minutes. A ride begins where you were put on the street (more than 60 m in one tick); a fall or a while in a car is a cut in it. Finished parts of ten seconds are packed by `core/table.js`, about 20 KB a second. The clip has `own: true` and `parts`; `openRide` gives it the rows of any other clip, with the skater to watch in `me`.
+- `clip.cam.view` is `film` or `third`. Third person, and `film` for your own ride (a filmer `ahead` or `behind`), are cameras nobody held: `rigOf` in `render/lens.js` carries them along the skater's own line, so they stay on the road. Lens, zoom, follow and movement work the same for all.
+- A clip knows where it was made (`world`, `worldName`, `ground`, and `page`, the way back). The city has more than one ground: a clip from the other one is stood on this one. Elsewhere it is offered with "Go there and watch", which opens that page with `?clip=<id>`.
+- Friends (ids from `PEER_ID` on) keep their figure ten times a second and their look once (`clip.looks`); `wear` in `game/app.js` puts them back. Whoever films in an event with friends leaves a clip too: `match.camera` in `open/match.js` stands in for the mode there, because only the connection knows where a friend is.
+- "Share ride file for a problem report" in Settings gives the input for input file of `core/ride.js`.
 - Where the browser has no video encoder the clip can still be watched; the Share button is not offered.
 
 ### The way down a run

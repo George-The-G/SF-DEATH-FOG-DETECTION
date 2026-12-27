@@ -70,7 +70,9 @@ test('everything there is to wear can be drawn, and others cost nothing more', {
   const group = () => ents.group.children.filter((m) => m.isInstancedMesh), draw = (o) => { ents.begin(); ents.skater({ id: 1, x: 0, y: 0, z: 0, h: 0, vx: 5, vz: 0, speed: 5, air: 0, lean: 0, pitch: 0, state: 0, trick: 0, ...o }); ents.end(1 / 60); return group().reduce((n, m) => n + (m.count || 0), 0); };
   const before = group().length, plain = draw({}); assert.equal(group().length, before, 'nothing is made for a skater without a kit');
   for (const r of rows) if (r.list && !r.old) for (const [id] of r.list) { assert.ok(draw(wearOf({ ...FRESH, [r.key]: id })) > plain - 6, `${r.key} ${id}`); for (const m of group()) assert.ok(m.instanceMatrix.array.slice(0, m.count * 16).every(Number.isFinite), `${r.key} ${id}`); }
-  for (const [id] of BOARDS) draw(wearOf({ ...FRESH, board: id, top: 'tee', legs: 'shorts', pads: 'red', helmet: 'none' })); assert.equal(draw({}), plain); ents.dispose();
+  for (const [id] of BOARDS) draw(wearOf({ ...FRESH, board: id, top: 'tee', legs: 'shorts', pads: 'red', helmet: 'none' })); assert.equal(draw({}), plain);
+  const crowd = (n) => { ents.begin(); for (let i = 0; i < n; i++) ents.skater({ id: 100 + i, x: i, y: 0, z: 0, h: 0, vx: 5, vz: 0, speed: 5, air: 0, lean: 0, pitch: 0, state: 0, trick: 0, ...wearOf({ ...FRESH, top: 'tee', legs: 'shorts', pads: 'red', helmet: 'none', glasses: 'shades' }) }); ents.end(1 / 60); return group().reduce((k, m) => k + m.count, 0) - n; }, one = crowd(1); // less a shadow each
+  assert.equal(crowd(12), 12 * one, 'a dozen players are drawn whole'); assert.ok(crowd(20) < 20 * one && crowd(20) > 12 * one, 'more than that in plain shapes'); ents.dispose();
 });
 
 test('the picture has a figure of its own, also in the city, which lends the game the one in the street', () => { const code = readFileSync(new URL('../../site/v3/game/open/studio.js', import.meta.url), 'utf8'); assert.ok(!/F\.createEntities/.test(code.replace(/\/\/.*$/gm, ''))); });

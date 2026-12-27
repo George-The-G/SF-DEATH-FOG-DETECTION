@@ -157,6 +157,19 @@
    "looks": "None recorded.",
    "decision": "Replaced on the live site by the laser city on 2026-12-25 (George, \"let's push beta to live\"). Stays for online play, whose server has no laser city yet, and as the fallback when the laser files do not load.",
    "file": "docs/journal/city/today.md"
+  },
+  "widths": {
+   "name": "Real street widths",
+   "where": "Beta since 2026-12-27, first Potrero Hill, then the whole city",
+   "date": "2026-12-26",
+   "status": "keep",
+   "how": "Every 4 m a line is drawn across a street to the city's own curb lines on both sides. The middle value of a block is its width, and the street is moved to the middle between its curbs. Where a real wall stands in a street, the street goes round it or is narrower; roofs, balconies and tree crowns that only hang over it are cut back to the curb. The laser survey tells the two apart.",
+   "good": "Streets are as wide as the city's plans say: 15.2 m on Vermont, De Haro or Missouri Street and 12.8 m on 18th or 20th, where all of them were 11.0 m. Poles and trees stand behind the real curb. Cars park on the road along the curb, not on the sidewalk.",
+   "bad": "To keep a clear way, cars park on one side of most streets from about 12 m, on both from about 16 m, and nowhere on narrower ones, so the city has fewer parked cars. One width for each block, so curb bulges at corners are missing. The curb file is from 2016 and lacks Mission Bay's new streets, which keep the guessed width. A median in the middle of a street mapped as one line is paved over.",
+   "score": "1,599 of 1,953 km of street have their real width; 39 % of the measured ones were more than 2 m off. Streets with a wall within 3 m of the middle: 324 before, 180 now, many of them alleys.",
+   "looks": "George, 2026-12-27: Potrero's wider streets feel right.",
+   "decision": "George, 2026-12-27: do it for the whole city by general rules, no hand edits, with no hill run narrower than before.",
+   "file": "docs/journal/city/widths.md"
   }
  },
  "animation": {

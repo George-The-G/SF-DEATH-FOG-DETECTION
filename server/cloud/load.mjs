@@ -1,4 +1,4 @@
-/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240].
+/* Fills the published server with scripted players and says if it held: node load.mjs [--at https://deathfog-relay.<account>.workers.dev] [--n 20] [--sec 240] [--skater new].
    An object that runs out of memory is started anew. That shows as a session that begins again, lost connections, or "the checker stopped". */
 import { execFile } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; }, at = opt('at'), n = +opt('n', 20), sec = +opt('sec', 240), parts = 2;
 const seen = []; let over = false; const status = () => fetch(`${at}/status`).then((r) => r.json()).then((s) => seen.push(s), (e) => seen.push({ error: `${Math.round(performance.now() / 1000)} s: ${e.message} ${e.cause?.message ?? ''}` }));
-const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(new URL('../relay/bots.mjs', import.meta.url)), '--url', at.replace(/^http/, 'ws') + '/relay', '--n', n / parts, '--from', i * n / parts, '--sec', sec], { timeout: (sec + 120) * 1000 }, (e, out, err) => {
+const bots = (i) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(new URL('../relay/bots.mjs', import.meta.url)), '--url', at.replace(/^http/, 'ws') + '/relay', '--n', n / parts, '--from', i * n / parts, '--sec', sec, ...(opt('skater') ? ['--skater', opt('skater')] : [])], { timeout: (sec + 120) * 1000 }, (e, out, err) => {
   try { ok(JSON.parse(out.slice(out.indexOf('{')))); } catch { ok({ failed: (err || (e && e.message) || out).slice(-600) }); }
 }));
 (async () => { while (!over) { await status(); await new Promise((d) => setTimeout(d, 5000)); } })();

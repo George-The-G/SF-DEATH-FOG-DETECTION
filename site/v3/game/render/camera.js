@@ -30,15 +30,20 @@ export const SHOVE = { full: 2.6, from: 2.4, stiff: 10, damp: 0.55, most: 1.4, b
 /** How fast it feels at this speed (m/s): 0 up to 1 mph, about 0.17 at 15 mph, 0.48 at 30, 1 at 50, and a little more beyond. */
 export const rushAt = (v) => Math.min(RUSH.most, Math.max(0, ((v || 0) - RUSH.from) / (RUSH.full - RUSH.from)) ** RUSH.bend);
 /** Adds degrees to a lens without letting the picture get wider or taller than the eye accepts: a screen on its side starts out wide already. */
+const widest = (aspect) => Math.min(RUSH.tall, (2 * Math.atan(Math.tan((RUSH.wide * Math.PI) / 360) / aspect) * 180) / Math.PI);
 export function widen(fov, add, aspect = 1) {
-  const most = Math.min(RUSH.tall, (2 * Math.atan(Math.tan((RUSH.wide * Math.PI) / 360) / aspect) * 180) / Math.PI), room = Math.max(1, most - fov);
+  const most = widest(aspect), room = Math.max(1, most - fov);
   return add <= 0 ? fov + add : fov + add / Math.cbrt(1 + (add / room) ** 3);
 }
+/* The player's own camera (Settings), each -1 to 1 with 0 as above: tilt = how far down it looks, lens = field of view, reach = how far it follows.
+   It changes the riding views (chase, pack and tail) only, on top of what speed does to them. Drawing only. */
+export const VIEW = { down: 10, up: 30, lens: 18, near: 0.4, far: 1 };
 const CLEAR = 0.7; // the camera and its sight line stay this far above ground and roofs
 
 export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
-  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0, rush = 0, lately = 0, surge = 0, clock = 0, shove = 0, shoveV = 0, before = 0;
+  let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0, rush = 0, lately = 0, surge = 0, clock = 0, shove = 0, shoveV = 0, before = 0, fresh = false;
+  const view = { tilt: 0, lens: 0, reach: 0 };
 
   const calm = globalThis.matchMedia ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null; // no shake for people who ask for less motion
   const felt = camera.userData.rush = { amount: 0, vx: 0, vz: 0 };
@@ -116,7 +121,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);
     const ahead = hdg + turn * blk + swing, reach = rig.look * (1 - 0.6 * blk);
-    let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov, yaw = ahead + Math.PI;
+    const own = mode === 'chase' || mode === 'pack' || mode === 'tail', added = own ? Math.min(view.lens * VIEW.lens, Math.max(0, widest(camera.aspect || 1) - rig.fov) / 2) : 0; // a screen on its side starts wide: leave speed its half
+    let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov + added, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
     wantLook.set(tgt.x + Math.cos(ahead) * reach, tgt.y, tgt.z + Math.sin(ahead) * reach);
     const v = s.speed || 0, skating = follows && (!s.kind || s.kind === 'skater'); let wider = 0;
@@ -139,6 +145,11 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       for (const o of others) spread = Math.max(spread, Math.min(40, Math.hypot(o.x - s.x, o.z - s.z)));
       back += spread * 0.35; up += spread * 0.15;
       wantLook.x = (wantLook.x + cx) / 2; wantLook.z = (wantLook.z + cz) / 2;
+    }
+    if (own && (view.tilt || view.reach)) { // swung up or down and drawn in or out about the point it was above
+      const over = up - rig.lookUp - (size ? size.lookUp : 0), far = Math.hypot(back, over) * (1 + view.reach * (view.reach < 0 ? VIEW.near : VIEW.far));
+      const a = Math.min(1.25, Math.atan2(over, back) + view.tilt * (view.tilt < 0 ? VIEW.down : VIEW.up) * Math.PI / 180);
+      back = far * Math.cos(a); up = far * Math.sin(a) + rig.lookUp + (size ? size.lookUp : 0);
     }
     if (mode === 'film') yaw = hdg + rig.angle;
     if (mode === 'orbit') { spin += dt * rig.rate; yaw = hdg + Math.PI + spin; }
@@ -170,6 +181,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
     reset(s) { snap = true; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; rush = 0; surge = 0; wasBurst = false; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
+    /** { tilt, lens, reach }, see VIEW. Seen at once, also while the game is paused. */
+    setView(v) { for (const k in view) view[k] = Math.max(-1, Math.min(1, +v?.[k] || 0)); fresh = true; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },
     update(s, dt, { others } = {}) {
       dt = Math.min(0.1, Math.max(0, dt)); idle += dt;
@@ -184,7 +197,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
         wantPos.y = tgt.y + (wantPos.y - tgt.y) * Math.max(pull, 0.75);
       }
       wantPos.y = Math.max(wantPos.y, floorFor(tgt, wantPos));
-      if (snap) { pos.copy(wantPos); look.copy(wantLook); lens = fov; snap = false; }
+      if (snap || fresh) { pos.copy(wantPos); look.copy(wantLook); lens = fov; snap = fresh = false; }
       else {
         const k = 1 - Math.exp(-dt * 9);
         // carry the camera along with the body first, so the spring does not stretch with speed
