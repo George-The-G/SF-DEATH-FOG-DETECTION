@@ -133,3 +133,11 @@ test('rolling the wrong way along a street soon brings a fresh way', () => {
   }
   assert.ok(n > 50);
 });
+
+test('a generated level: every event is offered at the top of each run, and no bus', async () => {
+  for (const id of ['mt-hamilton', 'tuna-canyon', 'old-san-marcos', 'jamison-creek']) {
+    const dir = `game/tracks/${id}/`, d = await W.loadWorld({ base: new URL('../../site/v3/', import.meta.url).href, dataDir: dir, buildings: `${dir}buildings.bin`, read }), w = W.createWorld(d), list = createActivities({ world: w, routes: d.routes, traffic: { lines: [{ id: d.routes[0].id, stops: [{ end: 'low', x: 0, z: 0, h: 0 }] }] }, level: true });
+    assert.ok(!list.some((a) => a.kind === 'ride' || a.kind === 'bus'));
+    for (const r of d.routes) { const p = makeRoute(r).start, here = activitiesAt(list, p.x, p.z); for (const m of ['run', 'race', 'group', 'film', 'car']) assert.ok(here.some((a) => a.modeId === m && a.route.id === r.id), `${id}: ${m} on ${r.id}`); }
+  }
+});

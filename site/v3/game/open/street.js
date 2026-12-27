@@ -32,7 +32,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   // @sec: places
   /* the list needs the bus lines, which come with the first city */
   function learn(traffic) {
-    if (lines === traffic.lines) return; lines = traffic.lines; list = createActivities({ world, routes, traffic });
+    if (lines === traffic.lines) return; lines = traffic.lines; list = createActivities({ world, routes, traffic, level: !!go.away });
     places = [...new Set(list.map((a) => a.place))].map((id) => list.filter((a) => a.place === id)); finder = null;
     view.set(places.map((q) => ({ x: q[0].x, y: q[0].y, z: q[0].z, color: COLORS[q[0].kind], text: titleOf(q), big: MAIN.has(q[0].kind) })));
     decor = []; const sf = {};
@@ -101,7 +101,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   // @sec: panels
   const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${Math.round(a.route.drop)} m up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
   function choose(q) {
-    const sections = []; for (const a of q) { const title = a.kind === 'hill' ? shortName(a.route.name) : a.kind === 'ride' ? 'Back to the top' : 'Take the wheel'; let s = sections.find((o) => o.title === title); if (!s) sections.push(s = { title, kind: 'act', cards: [] }); s.cards.push(cardOf(a)); }
+    const sections = []; for (const a of q) { const title = a.kind === 'hill' || go.away ? shortName(a.route.name) : a.kind === 'ride' ? 'Back to the top' : 'Take the wheel'; let s = sections.find((o) => o.title === title); if (!s) sections.push(s = { title, kind: 'act', cards: [] }); s.cards.push(cardOf(a)); }
     if (sections.length === 1) sections[0].title = ''; // the heading says it already
     offer(''); go.hold();
     menu.showPanel({ head: titleOf(q), sections, buttons: [{ id: 'back', label: 'Keep skating' }], onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
