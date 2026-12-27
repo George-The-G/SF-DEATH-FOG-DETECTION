@@ -91,7 +91,7 @@ test('None is nobody at all, at once and all the way down, also from a saved rid
     const c = createCrowd({ graph: L.data.graph, session: session(5), world: L.world, traffic: climb(L, 0), size: CROWD.high, crowds: true, run: L.run }), P = {}, ride = (from, to) => { let most = 0; for (let d = from; d < to; d += 2) { L.route.at(d, P); c.step({ x: P.x, z: P.z, vx: P.tx * 20, vz: P.tz * 20, h: Math.atan2(P.tz, P.tx) }); most = Math.max(most, c.near(0, 0, 1e6, []).length); } return most; };
     assert.ok(ride(0, 200) > 5); c.set('none'); assert.equal(c.near(0, 0, 1e6, []).length, 0); assert.equal(ride(200, 1500), 0, L.id); c.load(JSON.parse(JSON.stringify(c.save()))); assert.equal(c.full, 'none'); assert.equal(ride(1500, 1700), 0);
     c.floor('light'); assert.equal(c.full, 'none'); assert.ok(ride(0, 20) > 1, `${L.id}: there from the start`); c.load(JSON.parse(JSON.stringify(c.save()))); assert.ok(ride(20, 300) > 1); c.floor(''); assert.equal(ride(300, 900), 0, 'and gone after the event');
-    c.set('light'); assert.ok(ride(900, 950) > 1); c.floor('light'); c.floor(''); assert.equal(c.full, 'light'); assert.ok(ride(950, 1000) > 1);
+    c.set('event'); L.route.at(900, P); c.step({ x: P.x, z: P.z, vx: 0, vz: 0, h: Math.atan2(P.tz, P.tx) }); assert.equal(c.near(P.x, P.z, 40, []).length, 0, 'nobody appears beside the player'); c.set('light'); assert.ok(ride(900, 1000) > 1); c.floor('light'); c.floor(''); assert.equal(c.full, 'light'); assert.ok(ride(1000, 1050) > 1);
   }
 });
 

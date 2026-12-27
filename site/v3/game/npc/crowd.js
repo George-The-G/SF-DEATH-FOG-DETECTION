@@ -294,10 +294,10 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   }
 
   const seen = (i) => C.st[i] !== ON.FREE;
-  /** After another size was asked for; was = the share before. Of too many the farthest go, none that are close by, but 'none' is nobody at once. An empty road fills as if one had just come there. */
-  function resize(was) {
+  /** After another size was asked for; was = the share before. Of too many the farthest go, none that are close by, but 'none' is nobody at once. soon: an empty road fills at once, near by too, as when one has just come there. */
+  function resize(was, soon = false) {
     const { share } = level(); if (!share) { pend[0] = 0; for (let i = 0; i < n; i++) free(i); return; }
-    if (!was) { px = pz = NaN; return; }
+    if (!was) { if (soon) px = pz = NaN; return; }
     let over = count() - usual(); if (over <= 0 || !(px === px)) return; pend[0] = 0;
     const all = []; for (let i = 0; i < n; i++) if (C.st[i]) all.push(i); all.sort((a, b) => d2(b, px, pz) - d2(a, px, pz) || a - b);
     for (const i of all) { if (over <= 0 || d2(i, px, pz) < SPARED * SPARED) break; free(i); over--; }
@@ -308,7 +308,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     get full() { return full; },
     set(v) { const was = level().share; full = FULL[v] ? v : 'event'; resize(was); },
     /// At least this full while an event needs somebody (meta.crowd, core/game.js); '' ends it. The player's choice stays.
-    floor(v) { const was = level().share; least = FULL[v] ? v : ''; if (level().share !== was) resize(was); },
+    floor(v) { const was = level().share; least = FULL[v] ? v : ''; if (level().share !== was) resize(was, true); },
     /// One 10 Hz step, after traffic.step. at = the place to keep people around, { x, z, vx, vz }.
     step(at) {
       if (!n || !(at.x === at.x)) return; const vx = at.vx || 0, vz = at.vz || 0, here = { x: at.x, z: at.z, vx, vz, h: at.h ?? NaN }, v = Math.sqrt(vx * vx + vz * vz);
