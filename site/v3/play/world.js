@@ -4,6 +4,7 @@
    other ground, and going down to the street in one, needs the app to start again with it. */
 import { CITIES } from '../city/cities.js';
 import { filesOf } from '../city/laser.js';
+import { SETS } from '../city/sets.js';
 import { createPair } from './pair.js';
 
 const RAD = Math.PI / 180, PLACES = [ // name, scene x and z, distance, from which side (degrees from south, counted to the east), how steep
@@ -15,10 +16,10 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 
 export default async function world(host, C = createPair(host)) {
   const { THREE, scene } = host, json = (p) => host.read(p).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => null);
-  const own = await json('lasercity/about.json') || {}, notes = (await json('play/notes.json') || {}).world || {}, names = await json('lasercity/try/index.json') || [], about = new Map([['laser', own], ['today', {}]]);
+  const own = await json('lasercity/about.json') || {}, notes = (await json('play/notes.json') || {}).world || {}, names = (await json('lasercity/try/index.json') || []).filter((n) => !SETS[n]), about = new Map([['laser', own], ['today', {}], ...Object.entries(SETS).map(([k, s]) => [k, { ...own, ...s }])]);
   await Promise.all(names.map(async (n) => { const a = await json(`lasercity/try/${n}.json`); if (a) about.set(n, a); }));
   const part = (id) => { const [some, all] = (about.get(id) || {}).squares || []; return some < all ? `${some} of ${all} squares are its own, the rest is the laser city` : ''; };
-  const list = ['laser', ...names.filter((n) => about.has(n)), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
+  const list = ['laser', ...names.filter((n) => about.has(n)), ...Object.keys(SETS), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
 
   const sides = { A: C.id, B: C.id }, made = new Map(), known = (k) => (list.some((c) => c.id === (host.q && host.q.get(k))) ? host.q.get(k) : null); let mode = 'A', cut = .5, turn = 0, dots = [], showDots = false, plain = false, clouds = false;
   const laserGround = (await filesOf(host.read)).GROUND, ground = (id) => (id === 'today' ? null : id === 'laser' ? laserGround : about.get(id).GROUND);

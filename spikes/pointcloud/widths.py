@@ -65,7 +65,7 @@ def main(work, box):
             if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
         return new
 
-    def fit_pads(edges, pos, rad, grp, arms, dem):
+    def fit_pads(edges, pos, rad, grp, arms, dem, **k):
         """A junction keeps its height and tilt; where wider streets make two into one, the plane nearest to both."""
         mem = {}
         for n, k in grp.items(): mem.setdefault(k, []).append(n)
@@ -74,10 +74,10 @@ def main(work, box):
             q = np.array([(nx[o] + u, nz[o] + v, A["nodeY"][o] * .002 + g[o] @ (u, v)) for n in ns for o in [old_of[n]] for u, v in ((0, 0), (4, 0), (-4, 0), (0, 4), (0, -4))]); m = q.mean(0); gr = np.linalg.lstsq(q[:, :2] - m[:2], q[:, 2] - m[2], rcond=None)[0]; t = np.hypot(*gr); out[k] = np.array([*m, *(gr * min(1, R.PAD_GRADE / max(t, 1e-9)))])
         return out
 
-    def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None):
+    def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None, **k):
         """The heights this street has today, eased into the larger junctions."""
         q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2])
-        return line({**e, "flags": e["flags"] & ~3}, La, Ra, Rb, pa, pb, lambda p: np.interp(np.linspace(Ra, e["arc"][-1] - Rb, len(p)) / e["arc"][-1] * arc[-1], arc, q[:, 2]), bump)
+        return line({**e, "flags": e["flags"] & ~3}, La, Ra, Rb, pa, pb, lambda p: np.interp(np.linspace(Ra, e["arc"][-1] - Rb, len(p)) / e["arc"][-1] * arc[-1], arc, q[:, 2]), bump, **k)
 
     def shape_roads(edges, pos, dem, **k):
         for e in edges:     # the builder's rule for split-level streets has narrowed these already

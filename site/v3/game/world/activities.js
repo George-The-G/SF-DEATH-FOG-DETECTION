@@ -2,6 +2,7 @@
    Gravity first (docs/game/DESIGN.md): everything ridden or driven starts at the top of a run, and the bus is at the bottom. No DOM, no three.js. */
 import { atan2 } from '../core/dmath.js';
 import { makeRoute } from '../core/routes.js';
+import { freeHalf } from './parking.js';
 
 const HERE = 30;                                   // runs that start this close together share a hilltop (m)
 const STOP_REACH = 45, TOP_REACH = 12, CAR_REACH = 9; // how near you have to be to join in (m)
@@ -28,7 +29,7 @@ export function createActivities({ world, routes, traffic = null }) {
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
-      const side = Math.max(0, (sf.halfW || 4) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
+      const side = Math.max(0, freeHalf(world, sf) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
       if (cars.some((q) => q.modeId === modeId && d2(q, { x, z }) < HERE * HERE)) continue;
       const kind = modeId === 'film' ? 'film' : 'bumper', c = { id: `${modeId}:${r.id}`, modeId, name, kind, x, z, h: atan2(spot.tz, spot.tx), reach: CAR_REACH, near: [], route: r, level: r.id, place: `${kind}:${r.id}`, line: -1 };
       cars.push(c); add(c);

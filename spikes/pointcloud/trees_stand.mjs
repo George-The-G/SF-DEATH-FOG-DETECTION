@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { filesOf, loadLaserGround, parse, parseTrees, plantTrees, wallsOf } from '../../site/v3/city/laser.js';
+import { SETS } from '../../site/v3/city/sets.js';
 import { createWorld, loadWorld } from '../../site/v3/game/world/index.js';
 import { packStand, readStand, standing } from '../../site/v3/game/render/trees.js';
 
@@ -17,6 +18,6 @@ const job = standing(plantTrees(list, createWorld(data))); let step; do step = j
 const file = `stand.${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`, z = gzipSync(bytes, { level: 9 });
 const say = () => console.log(`${S.n} of ${list.x.length} trees stand, ${S.wood.subarray(0, S.n).reduce((a, b) => a + b, 0)} in woods; ${(z.length / 1e6).toFixed(2)} MB`);
 if (name) { const at = new URL(`lasercity/try/${name}.json`, site), v = JSON.parse(readFileSync(at)); writeFileSync(new URL(`lasercity/try/${file}`, site), z); writeFileSync(at, JSON.stringify({ ...v, STAND: `lasercity/try/${file}`, STAND_BYTES: bytes.length })); say(); process.exit(); }
-for (const f of readdirSync(new URL('lasercity/', site))) if (/^stand\..*\.bin$/.test(f)) unlinkSync(new URL(`lasercity/${f}`, site)); writeFileSync(new URL(`lasercity/${file}`, site), z);
+for (const f of readdirSync(new URL('lasercity/', site))) if (/^stand\..*\.bin$/.test(f) && !Object.values(SETS).some((s) => s.STAND === `lasercity/${f}`)) unlinkSync(new URL(`lasercity/${f}`, site)); writeFileSync(new URL(`lasercity/${file}`, site), z);
 writeFileSync(new URL('city/stand_files.js', site), `/* Written by spikes/pointcloud/trees_stand.mjs. STAND_FOR: the buildings, ground and trees it was made from; with others the page works it out itself. */\nexport const STAND = 'lasercity/${file}', STAND_BYTES = ${bytes.length}, STAND_FOR = ${JSON.stringify([own.FILE, own.GROUND, own.TREES]).replaceAll('"', "'")};\n`);
 say();

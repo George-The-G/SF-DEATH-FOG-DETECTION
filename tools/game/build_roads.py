@@ -28,7 +28,7 @@ from microclimate.live.ribbons import read_rib  # noqa: E402
 from microclimate.live.roadnet import X0, Y0, make_dem_sampler  # noqa: E402
 from microclimate.paths import data_dir  # noqa: E402
 from curbs import real_widths  # noqa: E402
-from roadgraph import F_NOCAR, build_topology  # noqa: E402
+from roadgraph import F_MEASURED, F_NOCAR, build_topology  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, miters, part_levels, shape_roads  # noqa: E402
 
 # @sec: constants
@@ -398,7 +398,7 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
     add("edgeLanes", "u1", [e["lf"] | e["lb"] << 4 for e in E])
     add("edgeMph", "u1", [e["mph"] for e in E])
     add("edgeStreet", "<u2", [st[e["name"]] for e in E])
-    add("edgeFlags", "u1", [e["flags"] for e in E])
+    add("edgeFlags", "u1", [e["flags"] | (F_MEASURED if e.get("curb") else 0) for e in E])
     add("edgePts", "<u2", [len(e["pts"]) for e in E])
     D, B = [], []
     for e in E:

@@ -1,15 +1,15 @@
 ---
 id: widths
 name: Real street widths
-where: Only in the playground, on Potrero Hill and around it
+where: Beta since 2026-12-27, on Potrero Hill and around it
 date: 2026-12-26
-status: open
+status: beta
 how: Every 4 m a line is drawn across a street to the city's own curb lines on both sides. The middle value of a block is its width, and the street is moved to the middle between its curbs. The rest of the city still has the widths guessed from the type of street.
-good: Streets are as wide as the city's plans say: 15.2 m on Vermont, De Haro or Missouri Street and 12.8 m on 18th or 20th, where all of them were 11.0 m. Poles and trees stand behind the real curb.
-bad: Cars park behind the curb, as before, not in the street. One width for each block, so curb bulges at corners are missing. The curb file is from 2016 and lacks Mission Bay's new streets, which keep the guessed width. A median in the middle of a street mapped as one line is paved over.
+good: Streets are as wide as the city's plans say: 15.2 m on Vermont, De Haro or Missouri Street and 12.8 m on 18th or 20th, where all of them were 11.0 m. Poles and trees stand behind the real curb. Cars park on the road along the curb, not on the sidewalk.
+bad: To keep a clear way, cars park on one side of most streets, not on both. One width for each block, so curb bulges at corners are missing. The curb file is from 2016 and lacks Mission Bay's new streets, which keep the guessed width. A median in the middle of a street mapped as one line is paved over.
 score: Potrero Hill, 957 streets: 719 measured, 63 taken from the next block, 175 as before. 54 % of the measured ones were more than 2 m off. 20 % more street to skate on. The middle of every street is free.
-looks: None recorded.
-decision: George, 2026-12-26: widths next, Potrero Hill first, in the playground.
+looks: George, 2026-12-27: Potrero's wider streets feel right.
+decision: George, 2026-12-27: move forward with them, fix the cars that park on the sidewalk, get it to beta.
 ---
 
 # Real street widths
@@ -40,8 +40,12 @@ decision: George, 2026-12-26: widths next, Potrero Hill first, in the playground
 
 A check that does not use the curb file: utility poles, placed by the laser survey, stand 0.6 m behind the new curbs (middle value), as they do in reality.
 
+**Parked cars** (`site/v3/game/world/parking.js`). `roads.bin` marks a street with a measured width (flag 8). There the cars stand on the road along the curb: on both sides where 11 m stay free between them, on one side where 10.3 m stay free (11 m on a hill run) and a bus still has its lane, otherwise nowhere; the empty curb stays empty. In the box 173 streets have both sides, 288 one, 321 none. Free width at the narrowest spot of a street, cars and all, middle value: 11.2 m before, 12.6 m now; the Potrero run 11.1 m before, 13.0 m now. A 12.8 m street has 10.4 to 10.7 m beside a car, a little less than before. Traffic drives through parked cars less often than before (346 against 910 of 169,000 looks, all while turning in or out of driveways or corners).
+
+**On beta.** The city `widths` in `site/v3/city/cities.js`, files in `city/sets.js`. The normal page keeps the laser city. Online play is in the old city on both pages, so its server needs no change.
+
 **What failed on the way.** With the curbs laid on the map instead of on the buildings, poles stood 1.2 m behind the north curbs and 0.1 m behind the east ones; that is how the second offset showed.
 
-**Open.** Not looked at on a phone. Online play needs the same streets on its server. The whole city has not been built yet.
+**Open.** Not looked at on a phone.
 
 **Links.** Study that found the error: branch `claude/project-thread-rg8jn2`, `spikes/hidden-buildings/`.
