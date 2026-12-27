@@ -5,6 +5,7 @@ import { createInputLog } from '../../site/v3/game/core/inputlog.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock } from '../../site/v3/game/net/sync.js';
 import { createBody as createNewBody } from '../../site/v3/game/skater/player.js';
+import { rulesOf } from '../../site/v3/game/modes/together.js';
 import { makeParts } from './city.mjs';
 
 /// A net that plays back a list of events. What the replayed player sends is dropped: it is already in the list.
@@ -22,7 +23,7 @@ export function checkRun(town, job, cache = {}) {
   const net = playback(job.player, job.events), parts = { ...cache.parts, net, ...(job.skater === 1 ? { createPlayerBody: createNewBody } : {}) }, log = createInputLog(job.runs), city = createCityClock(parts, net.drain);
   const stance = job.stance ?? 1; if (stance !== 1 && stance !== -1) return { ok: false, why: 'unknown stance' };
   city.load(job.start); city.run(job.from);
-  const g = createGame({ parts, mode, route, match: job.match }), body = g.mode.body && g.mode.body.s; if (body && body.stance) body.stance = stance; city.enter(g); let n = 0;
+  const g = createGame({ parts, mode, route, match: job.match && !rulesOf(job.mode).lone ? job.match : null }), body = g.mode.body && g.mode.body.s; if (body && body.stance) body.stance = stance; city.enter(g); let n = 0;
   log.replay((i) => { if (g.mode.done) return false; g.step(i); g.events.length = 0; n++; return true; });
   const r = g.mode.result; if (!g.mode.done || !r || r.failed) return { ok: false, why: 'the inputs do not finish the run' };
   const out = { score: r.score || 0, timeMs: r.timeMs || 0 }, c = job.claim;

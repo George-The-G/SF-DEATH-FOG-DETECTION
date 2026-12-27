@@ -39,7 +39,10 @@ export const CREDITS = [
 ];
 
 /** The switches the San Francisco game has, so a level rides and looks the same. */
-const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy'];
+const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy', 'friends'];
+
+/** Can this level be ridden with others? Off unless it is switched on, `online = true` in the level's .toml, from where it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
+export const isOnline = (level) => level?.online === true;
 
 /** Validate a track slug so query parameters can never inject path traversals. */
 export function isSafeTrackId(id) {

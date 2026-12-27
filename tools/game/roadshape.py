@@ -339,7 +339,7 @@ def fit_widths(edges, walls, log=print):
         room = float(np.percentile(g, 40)) - 0.3 if e.get("curb") else float(np.percentile(g, 8)) - SIDEWALK_M
         least = max(2.3, 1.35 * (e["lf"] + e["lb"]))
         e["hw"] = max(least, min(want, room))
-        n_cut += e["hw"] < want - 0.05
+        n_cut += int(e["hw"] < want - 0.05)
     log(f"widths: {n_cut} of {len(edges)} streets narrowed to clear buildings")
     return n_cut
 

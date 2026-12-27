@@ -1,6 +1,6 @@
 /* Riding with friends: the crew you are in online, the link that brings a friend into it, asking someone you meet, and "Go to".
    Who is in a crew is the relay's to say (server/relay/room.mjs, `party`); this file is what the player sees of it.
-   go = { net() -> the online connection or null, online() turns Online on, ready() -> the player can be moved, paused() -> a menu is up, to(spot) puts them there, base() -> this page's address } */
+   go = { net() -> the online connection or null, online() turns Online on, ready() -> the player can be moved, paused() -> a menu is up, to(spot) puts them there, base() -> this page's address, place: where this is, in the words of an invitation } */
 import { PARTY_MAX } from '../net/protocol.js';
 import { readCrew, keepCrew, newCrew, crewLink } from '../net/invite.js';
 import { besideOf } from '../world/beside.js';
@@ -48,7 +48,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   /* call inside a tap: a phone opens its share sheet only then, and may drop this page behind it, so the crew is kept first. Resolves to what to tell the player, '' when they thought better of it */
   async function share() {
     const old = code, c = old || newCrew(), url = crewLink(go.base(), c), nav = win.navigator, touch = !!win.matchMedia?.('(pointer: coarse)').matches; if (!old) { keep(c); net()?.joinParty(c); }
-    try { if (touch && nav.share) { await nav.share({ title: 'Death Fog', text: 'Skate San Francisco with me', url }); return 'Link sent'; } await nav.clipboard.writeText(url); return 'Link copied. Send it to a friend.'; }
+    try { if (touch && nav.share) { await nav.share({ title: 'Death Fog', text: `Skate ${go.place || 'San Francisco'} with me`, url }); return 'Link sent'; } await nav.clipboard.writeText(url); return 'Link copied. Send it to a friend.'; }
     catch (e) { if (e && e.name === 'AbortError') { if (!old && code === c && !who().size) { keep(null); net()?.joinParty(null); } return ''; } win.prompt?.('Send this link to a friend', url); return 'Send the link to a friend'; }
   }
 

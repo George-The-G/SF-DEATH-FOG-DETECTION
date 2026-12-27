@@ -1,10 +1,16 @@
 /* Death Fog game page: starts the game (app.js) in game.html, owns the frame loop, and reads its settings from the address. */
 import { createGameApp } from './app.js';
+import { takeLink, keepCrew, readCrew } from './net/invite.js';
+import { keepWanted } from './net/switch.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
 const say = (t) => { $('loadmsg').textContent = t; };
 function fail(e) { console.error(e); $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
+
+/* a friend's link to a level (?crew=<code>, net/invite.js): online, and next to them. Where nothing can be kept the code stays in the address */
+const LINK = Q.get('friends') === '1' && Q.get('track') ? takeLink(location.search) : null;
+if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(() => localStorage, true); if (readCrew(() => sessionStorage).code === LINK.code) history.replaceState(history.state, '', LINK.search + location.hash); }
 
 async function boot() {
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
@@ -13,7 +19,7 @@ async function boot() {
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,
-    setup: { real: list('real'), stub: list('stub'), track: Q.get('track'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' },
+    setup: { real: list('real'), stub: list('stub'), track: Q.get('track'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
   let frameErr = 0, loopOn = true;
   const loop = (now) => { try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };

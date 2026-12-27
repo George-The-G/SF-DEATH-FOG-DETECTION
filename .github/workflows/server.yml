@@ -18,8 +18,10 @@ on:
       - "site/v3/game/render/**"        # the new skater's body is posed as he rides (skater/player.js)
       - "site/v3/game/sim/**"
       - "site/v3/game/skater/**"
+      - "site/v3/game/tracks/**"        # the levels, each with sessions of its own
       - "site/v3/game/traffic/**"
       - "site/v3/game/world/**"
+      - "site/v3/city/laser_parts.js"   # the walls of a level
       - "site/v3/data/**"
       - "site/v3/replay/2026-09-20/**"   # the wet streets of net/night.js
 
