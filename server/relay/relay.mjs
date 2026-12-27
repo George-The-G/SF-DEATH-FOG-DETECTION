@@ -40,9 +40,9 @@ async function file(req, res, status) {
 
 // @sec: the server
 /// Start it. Returns { port, room, close() }. options as on the command line; town uses the small test map.
-export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
+export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, allLevels = false, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
   const city = await loadCity({ town }), checker = check ? createChecker({ town }) : null, now = () => performance.now();
-  const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log }), known = town ? [] : await levels();
+  const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log }), known = town ? [] : await levels(allLevels);
   /* a session for each level somebody is on (/relay?level=<id>), made when the first one asks for it */
   const others = new Map(), roomOf = (id) => { if (!id) return room; if (!known.includes(id)) return null; let r = others.get(id); if (!r) others.set(id, r = loadCity({ level: id, walls: false }).then((c) => createRoom({ city: c, now, density, checker: checker && { get waiting() { return checker.waiting; }, check: (job) => checker.check({ ...job, level: id }) }, seed, ...LEVEL_ROOM, limit: { players, ...LEVEL_ROOM.limit, ...limit }, log })).then((o) => (r.room = o))); return r; };
   const http = createServer((q, s) => { file(q, s, () => ({ ...room.status(), memoryMB: Math.round(process.memoryUsage().rss / 1e6), upHours: +(process.uptime() / 3600).toFixed(2) })).catch(() => { s.destroy(); }); });
@@ -68,7 +68,7 @@ export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1,
 function options(argv) {
   const o = {}, num = (k, v, lo, hi) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`--${k} must be a whole number from ${lo} to ${hi}`); return n; };
   for (let i = 0; i < argv.length; i++) {
-    const k = argv[i].replace(/^--/, ''); if (k === 'no-check') { o.check = false; continue; } const v = argv[++i];
+    const k = argv[i].replace(/^--/, ''); if (k === 'no-check') { o.check = false; continue; } if (k === 'all-levels') { o.allLevels = true; continue; } const v = argv[++i];
     if (k === 'port') o.port = num(k, v, 0, 65535); else if (k === 'host' && v) o.host = v; else if (k === 'density') o.density = num(k, v, 0, 3); else if (k === 'players') o.players = num(k, v, 1, 200); else if (k === 'tod') o.tod = num(k, v, 0, 1439); else if (k === 'max-memory') o.maxMemory = num(k, v, 200, 65536);
     else throw new Error(`unknown option ${argv[i - 1] ?? k}`);
   }

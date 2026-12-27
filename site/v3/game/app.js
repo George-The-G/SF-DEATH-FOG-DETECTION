@@ -53,7 +53,7 @@ import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
 import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
-import { isSafeTrackId, CREDITS } from './tracks/registry.js';
+import { isSafeTrackId, CREDITS, isOnline } from './tracks/registry.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const ASK_NAME = 5; // seconds of riding online without a name before one is asked for
@@ -95,6 +95,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const bldPath = trackDir ? `${trackDir}buildings.bin` : 'data/buildings.bin';
   let night;
   const metaP = meta || optional(getData(metaPath, 'json')); if (trackDir) meta = await metaP;
+  const levelOnline = trackDir && setup.friends && isOnline(meta); // can this level be ridden with others?
   const laserManifest = trackDir ? await optional(getData(`${trackDir}laser.json`, 'json')) : null;
   const trackLaser = laserManifest ? await optional(import('../city/laser.js').then((m) => m.loadTrackLaser((p) => getData(p, 'arrayBuffer'), laserManifest, trackDir))) : null; // only a level needs it
   const wantEx = Number.isFinite(setup.ex) ? setup.ex : (meta && Number.isFinite(meta.view_ex) ? meta.view_ex : 1.5);
@@ -158,7 +159,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta }))) : null; if (clouds) own(clouds);
   const levelTime = () => clouds?.at || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
 
-  const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !setup.friends) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
+  const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
 
   // @sec: game state. phase: idle (not showing), title, play, pause, finish, clip (watching what was filmed)
   const audio = own(F.createAudio({ win }), 'destroy'), log = { rec: null }, rides = createRideLog(), saveFile = createFileSaver({ win, doc });
@@ -274,7 +275,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const swap = () => { if (game && (phase === 'play' || phase === 'pause') && roaming() && !game.mode.ride && using !== cityNow()) carryOn(); };
 
   /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
-  const showLook = () => shared.session?.net.dress(street.me.look); // what the others see you wear
+  function showLook() { shared.session?.net.dress(street.me.look); } // what the others see you wear
   let rodeReal = false; // real speeds were on at some time in this game, on a board: buses and cars drive as before
   const realFor = (online) => { const q = trackDir ? matchUp?.real : undefined; return q !== undefined ? !!q : !!setup.realSpeed && (!!trackDir || !online) && street.me.real; }; // in an event with friends, everybody by the physics of whoever offered it
   const speeds = () => { if (!game) return; const real = realFor(game.parts.net.online); if (real && (game.mode.body.kind || 'skater') === 'skater') rodeReal = true; if (!!world.real !== real) { world.real = real; rides.changed(); } }; // one physics for everyone who skates here; online in the city it is the original, on a level the server is told which

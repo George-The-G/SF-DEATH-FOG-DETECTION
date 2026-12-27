@@ -5,7 +5,7 @@
 .df-menu[hidden], .df-hud[hidden], .df-touch[hidden], .df-touch [hidden], .df-hud [hidden], .df-way[hidden], .df-ask[hidden] { display: none !important; }
 
 /* ---------- names of other players, over their heads */
-.df-names { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; font: 600 var(--ui-t2)/1.2 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
+.df-names { position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none !important; font: 600 var(--ui-t2)/1.2 var(--ui-font); color: var(--ui-ink); text-shadow: var(--ui-halo); user-select: none; -webkit-user-select: none; }
 .df-name-tag { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: min(60vw, 220px); overflow: hidden; text-overflow: ellipsis; padding: 6px 8px; margin: -6px -8px; unicode-bidi: isolate; will-change: transform; }
 .df-name-tag.far { font-size: var(--ui-t1); }
 .df-name-tag b { font: inherit; }

@@ -1,6 +1,7 @@
 /* Generated levels with others (docs/game/NETWORK.md, "Levels"): a session for each level, one traffic for everybody, events by the starter's physics, and all in one car on the way back up. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { labOn, IDLE } from './online_lab.mjs';
 import { loadCity, levels } from '../../server/relay/world.mjs';
 import { LEVEL_ROOM } from '../../server/relay/city.mjs';
@@ -10,11 +11,11 @@ import { crewLink, takeLink } from '../../site/v3/game/net/invite.js';
 import { levelUrl } from '../../site/v3/game/net/server.js';
 import { createSwitch } from '../../site/v3/game/net/switch.js';
 import { createHilltop } from '../../site/v3/game/open/hilltop.js';
-import { buildPlayUrl } from '../../site/v3/game/tracks/registry.js';
+import { buildPlayUrl, isOnline } from '../../site/v3/game/tracks/registry.js';
 import { seatOf, isOver, verdict } from '../../site/v3/game/modes/together.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 
-const ids = await levels(), level = 'jamison-creek', open = (o = {}) => loadCity({ level, walls: false, ...o });
+const ids = await levels(true), level = 'jamison-creek', open = (o = {}) => loadCity({ level, walls: false, ...o });
 const city = await open(), whole = await open({ walls: true }), route = [...city.routes.values()].reduce((a, r) => (r.length < a.length ? r : a)), modeOf = (id) => city.F.modes.find((m) => m.meta.id === id);
 const lab = labOn({ city, load: open, mode: modeOf('roam'), route }), room = (o = {}) => lab({ more: { todStartMin: LEVEL_ROOM.todStartMin }, ...o, limit: { ...LEVEL_ROOM.limit, ...o.limit } });
 const skate = (kind = 'drifter') => { const bot = onNewSkater(createRider(kind, createPath(route.px.map((x, i) => ({ x, z: route.pz[i] }))), 1)); return (g) => bot.next(g.mode.body.s); };
@@ -24,7 +25,8 @@ async function same(L, all) { const at = new Map(); let n = 0, odd = 0; for (let
 async function crew(L, names, o = {}) { const all = []; for (const n of names) { const d = { news: [] }; all.push(Object.assign(await L.join(n, { ...o, more: { onMatch: (_, m) => d.news.unshift(m), crowd: 8, crowds: true } }), d)); all.at(-1).online.net.joinParty(CREW); await L.run(0.5); } return all; }
 
 test('the relay knows every level of the list, as the page loads it, and nothing that is not in it', async () => {
-  assert.ok(ids.length >= 4 && ids.includes(level)); assert.equal(city.data.worldId, whole.data.worldId); assert.ok(whole.data.walls); assert.ok(!city.data.walls); assert.equal(city.world.parking !== undefined, true); assert.ok(city.world.endZones.length); assert.equal(typeof cars({ online: { parts: { traffic: city.F.createTraffic({ graph: city.data.graph, session: { seed: 1 }, world: city.world }) } } }).set, 'function');
+  assert.ok(ids.length >= 4 && ids.includes(level)); const on = await levels(); assert.ok(on.every((id) => ids.includes(id))); assert.equal(isOnline({ online: true }), true); for (const none of [null, {}, { online: 'yes' }, { online: 1 }]) assert.equal(isOnline(none), false, 'off unless it is switched on');
+  for (const id of ids) assert.equal(JSON.parse(await readFile(new URL(`../../site/v3/game/tracks/${id}/meta.json`, import.meta.url), 'utf8')).online === true, on.includes(id), `${id}: page and server say the same`); assert.equal(city.data.worldId, whole.data.worldId); assert.ok(whole.data.walls); assert.ok(!city.data.walls); assert.equal(city.world.parking !== undefined, true); assert.ok(city.world.endZones.length); assert.equal(typeof cars({ online: { parts: { traffic: city.F.createTraffic({ graph: city.data.graph, session: { seed: 1 }, world: city.world }) } } }).set, 'function');
   assert.equal(levelUrl('wss://x/relay', level), `wss://x/relay?level=${level}`); assert.equal(levelUrl('', level), '');
 });
 test('the uphill traffic is everybody’s: whoever changes it changes it for all, and nobody else can say so', async () => {
