@@ -54,7 +54,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true, physics = null, level = false } = {}) { // level: on a road outside San Francisco, where Pause also goes back to the top
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true, physics = null, level = false } = {}) { // level: on a road outside San Francisco, where Pause also goes back to the top
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -157,7 +157,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const t = Date.now(); el.addEventListener('mousedown', (e) => { if (Date.now() - t < 600 && e.target.dataset?.name === undefined) e.preventDefault(); }, { once: true }); // the tap that led here ends in a mouse press on this screen, which would take the focus, and the keyboard, away again
   };
   /* Hints have a line to themselves */
-  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${physicsRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}`); // paused, Online is on the pause screen itself
+  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${physicsRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
@@ -252,8 +252,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'settings') { openSettings(b.dataset.wheels !== undefined); return; }
     if (b.dataset.a === 'how') { openHow(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
-    if (b.dataset.a === 'clips') { const again = el.innerHTML, was = screen; clips.show(() => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }); return; } // the finish panel is put back as it was: making it again would count the run twice
-    if (b.dataset.a === 'ride') { onSaveRide().then((said) => { b.textContent = said; }); return; }
+    if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
+    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { b.textContent = said; }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });

@@ -8,9 +8,9 @@ import { PEER_ID } from '../../site/v3/game/net/client.js';
 
 const route = makeRoute({ id: 'hill', name: 'Hill', zone: '', color: '', poly: [[0, 50, 0], [500, 25, 0], [1000, 0, 0]] });
 function table(me = 1) {
-  const T = { t: 1000, sent: [], log: [], free: true, mode: {}, up: true }, net = { player: me, up: true, target: () => T.t, party: { who: new Map([[2, null]]) }, say: (o) => T.sent.push(o) };
+  const T = { t: 1000, sent: [], log: [], free: true, mode: {}, up: true }, net = { player: me, up: true, target: () => T.t, party: { who: new Map([[2, null]]) }, say: (o) => T.sent.push(o), peers: () => T.peers };
   const menu = { showNotice: (...a) => { T.log.push(['notice', a[0], a[1], a[2]]); T.go = a[3]; }, endPassing: () => T.log.push(['end']) };
-  T.match = createMatch({ menu, hud: { toast: (x) => T.log.push(['toast', x]) }, world: {}, routes: [route], title: (id) => ({ race: 'Race', film: 'Film car', bus_line: 'Bus line' }[id] || id), go: { net: () => (T.up ? net : null), names: () => 'Someone', free: () => T.free, mode: () => T.mode, start: (c) => { T.log.push(['start', c.modeId, c.match?.k]); T.started = c; }, ride: (r) => T.log.push(['ride', r.id]) } });
+  T.match = createMatch({ menu, hud: { toast: (x) => T.log.push(['toast', x]) }, world: {}, routes: [route], title: (id) => ({ race: 'Race', film: 'Film car', bus_line: 'Bus line' }[id] || id), go: { net: () => (T.up ? net : null), names: () => 'Someone', free: () => T.free, mode: () => T.mode, tick: () => T.t, start: (c) => { T.log.push(['start', c.modeId, c.match?.k]); T.started = c; }, ride: (r) => T.log.push(['ride', r.id]) } });
   T.news = (o) => T.match.news('match', { n: 7, mode: 'race', route: 'hill', by: 2, at: T.t + 600, state: 'wait', team: 0, who: [[2, 'Ann', 'in', 0, 0, 0]], ...o }); T.kinds = () => T.log.map((l) => l[0]); return T;
 }
 const BOTH = (a = 'ride', b = 'ride', more = [[], []]) => [[2, 'Ann', a, ...(more[0].length ? more[0] : [0, 0, 0])], [1, 'Me', b, ...(more[1].length ? more[1] : [0, 0, 0])]];
@@ -44,6 +44,12 @@ test('leaving for something else says so once; nobody joining means alone; a bus
 test('the car stops filming when nobody is left to film', () => {
   const T = table(2); let wraps = 0; T.mode = { show() {}, wrap() { wraps++; } }; T.news({ mode: 'film', by: 1 }); T.news({ mode: 'film', state: 'on', at: T.t, who: BOTH() }); T.match.tick(); assert.deepEqual(T.log.at(-1), ['start', 'film_crew', 0]);
   T.news({ mode: 'film', state: 'over', team: 90000, who: BOTH('ride', 'done') }); T.news({ mode: 'film', state: 'over', team: 90000, who: BOTH('ride', 'done') }); assert.equal(wraps, 1); assert.deepEqual(T.log.at(-1), ['notice', 'That is a wrap, rank B', '90,000 points together · You filmed Me', 'Swap and film again']);
+});
+test('the car films the friend in the picture, by the connection, from the start until it is over', () => {
+  const T = table(2), out = {}, ann = { id: PEER_ID + 1, x: 10, z: 0, y: 0, h: 0, speed: 8, state: 1, name: 'Me' }; T.mode = { show() {}, wrap() {} }; T.peers = [ann]; assert.equal(T.match.camera.filming, false); T.news({ mode: 'film', by: 1 }); T.news({ mode: 'film', state: 'on', at: T.t, who: BOTH() }); T.match.tick();
+  const car = { x: 0, z: 0, y: 0, h: 0, yaw: 0, state: 1, kind: 'car' }; assert.equal(T.match.camera.filming, true); T.match.frame(car, [ann], 0.5); assert.equal(T.match.camera.subject(out), false, 'not while counting in'); T.t += 200; assert.equal(T.match.camera.subject(out), true); assert.equal(out.name, 'Me');
+  ann.kind = 'bus'; assert.equal(T.match.camera.subject(out), false); ann.kind = 'skater'; T.mode.done = true; assert.equal(T.match.camera.filming, false);
+  const S = table(); S.news({ mode: 'film' }); S.news({ mode: 'film', state: 'on', at: S.t, who: BOTH() }); S.match.tick(); assert.equal(S.match.camera.filming, false, 'who is filmed does not film');
 });
 test('results in words, seats and the start line', () => {
   const q = (id, name, state, score, timeMs) => ({ id, name, k: id - 1, state, score, timeMs });

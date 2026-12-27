@@ -270,7 +270,7 @@ There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: on
 
 - `traffic.set(cars, at)` is the player's setting, 0 to 100 cars every five minutes on average, with random gaps; `traffic.per5` reads it. `traffic.floor(cars, at)` asks for at least so many while an event needs them, 0 ends it, and does not touch the setting. Both work at once in the running city: within `SIGHT` of `at`, the player, no car comes or goes.
 - Fair to somebody coming down fast: cars keep to the outside of their own lane, go no faster than lets them stop in half of what they see, and `traffic.unseen(x, z, vx, vz)` names the car that is about to be met and is still hidden by a bend. `modes/util.js` then emits `HORN` for it, 3.6 s ahead at most.
-- `crowd.set(name)` takes a name in `FULL` (`npc/crowd.js`): light, medium, large, event. Event is as many as every level had before there was a choice, about 40 to 55 people met a minute at 45 mph; the others are shares of it. With `run`, the crowd rides the level's own road to the end of the run.
+- `crowd.set(name)` takes a name in `FULL` (`npc/crowd.js`): none, light, medium, large, event. None is nobody, at once. `crowd.floor(name)` asks for at least that many while an event needs them, as `traffic.floor` does for cars: a mode says so in `meta.crowd` (the film car: light). Event is as many as every level had before there was a choice, about 40 to 55 people met a minute at 45 mph; the others are shares of it. With `run`, the crowd rides the level's own road to the end of the run.
 - `open/hilltop.js` holds the choice, `{ traffic, crowd }`, in `localStorage` under `deathfog.hilltop`, and shows the panel at the top. `apply()` puts it on the city that is running, at every start and when the panel closes. A host could send the same object to a crew; `hilltopOf(o)` makes any object safe.
 
 ### NPC skaters (`npc/skaters.js`)
@@ -429,13 +429,18 @@ createCitySession({ F, data, world, minute, density, seed })       // net/city.j
 
 ### Clips
 
-Every take, from your board or from the film car, becomes a clip to watch, trim and share. Nothing of this feeds the simulation.
+Every take, from your board or from the film car, becomes a clip to watch, trim and share. So does your own ride, with Save this ride (beta only, by the same switch `clipCam`). One screen plays them all, and Clips lists them as Your rides and Filmed by you. Nothing of this feeds the simulation.
 
 - The camera is real: `render/lens.js` puts it in the filming skater's hand (`entities.lensOf(id)`, where the arm was drawn) or on the film car's hood, and points it at the middle of the filmed skater's drawn body.
 - The player can change how a clip was filmed afterwards, because the camera is only played back: `CAM` in `render/lens.js` has the choices (zoom auto or fixed, the lens, follow the skater or not, how far they may drift from the middle). They are kept with the clip as `clip.cam`; a clip without it is locked on, with auto zoom. Beta only: `clipCam` in `site/v3/app.js` is the one switch (`?clipcam=1` on `game.html`), and without it `clip.cam` is not read.
 - `core/clip.js` records what was drawn, not the inputs: filmer and filmed on every tick, everybody near them ten times a second. A mode is filmed when it has `filming` (true while the camera runs), `subject(out, alpha)` and `worth` (0 to 1, how good the shot is). A take shorter than three seconds is dropped.
 - A clip carries its own list of fields (`keys`, `v: 1`), so changes to the physics do not change it. The city, light and weather are today's when it is played.
-- `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six clips on the device.
+- `open/cinema.js` plays it back in the page's own city (phase `clip`) and makes the video: one drawn frame at a time through `ui/video.js` (WebCodecs) and `ui/mp4.js`, 30 frames a second, no sound. `ui/clip.js` is the screen, `ui/clipstore.js` keeps the last six you filmed and the last six rides on the device. A video is at most two minutes.
+- Your own ride: `core/reel.js` records you on every tick you are on your board, and everybody near you ten times a second, for the last ten minutes. A ride begins where you were put on the street (more than 60 m in one tick); a fall or a while in a car is a cut in it. Finished parts of ten seconds are packed by `core/table.js`, about 20 KB a second. The clip has `own: true` and `parts`; `openRide` gives it the rows of any other clip, with the skater to watch in `me`.
+- `clip.cam.view` is `film` or `third`. Third person, and `film` for your own ride (a filmer `ahead` or `behind`), are cameras nobody held: `rigOf` in `render/lens.js` carries them along the skater's own line, so they stay on the road. Lens, zoom, follow and movement work the same for all.
+- A clip knows where it was made (`world`, `worldName`, `ground`, and `page`, the way back). The city has more than one ground: a clip from the other one is stood on this one. Elsewhere it is offered with "Go there and watch", which opens that page with `?clip=<id>`.
+- Friends (ids from `PEER_ID` on) keep their figure ten times a second and their look once (`clip.looks`); `wear` in `game/app.js` puts them back. Whoever films in an event with friends leaves a clip too: `match.camera` in `open/match.js` stands in for the mode there, because only the connection knows where a friend is.
+- "Share ride file for a problem report" in Settings gives the input for input file of `core/ride.js`.
 - Where the browser has no video encoder the clip can still be watched; the Share button is not offered.
 
 ### The way down a run

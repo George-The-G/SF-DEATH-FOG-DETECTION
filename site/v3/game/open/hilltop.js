@@ -6,7 +6,7 @@ import { FULL } from '../npc/crowd.js';
 
 const KEY = 'deathfog.hilltop';
 export const FIRST = Object.freeze({ traffic: 0, crowd: 'medium' }); // until something is chosen: an empty road, and less than half of the people there used to be
-export const CROWDS = [['light', 'Light', 'A few, now and then'], ['medium', 'Medium', 'A group every few turns'], ['large', 'Large', 'Somebody round most turns'], ['event', 'Skate event', 'Everyone came']];
+export const CROWDS = [['none', 'None', 'Just you'], ['light', 'Light', 'A few, now and then'], ['medium', 'Medium', 'A group every few turns'], ['large', 'Large', 'Somebody round most turns'], ['event', 'Skate event', 'Everyone came']];
 
 /** Any object as a choice that can be used: from storage, or from a host. */
 export function hilltopOf(o) {
@@ -28,7 +28,7 @@ export function createHilltop({ storage = null, menu, go }) {
     /// Take another choice, whole or in part.
     set(o) { value = hilltopOf({ ...value, ...o }); try { storage?.setItem(KEY, JSON.stringify(value)); } catch { /* blocked: kept for this visit */ } },
     /// In a few words, for the button that opens the panel.
-    get label() { return `${value.traffic ? `${value.traffic} cars` : 'No traffic'} · ${CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}`; },
+    get label() { return `${value.traffic ? `${value.traffic} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}`; },
     /// The panel. sections: shown first, as in menu.showPanel; onPick(kind, id) comes once the panel is closed and the game goes on, with the choice in place.
     open({ head, sections = [], onPick = () => {} }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
