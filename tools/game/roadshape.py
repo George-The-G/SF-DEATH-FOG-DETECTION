@@ -307,7 +307,7 @@ def miters(xy):
 
 # @sec: widths
 def fit_widths(edges, walls, log=print):
-    """Set e['hw'], the half width, from the lanes and parking of the street class, narrowed where buildings stand closer."""
+    """Set e['hw'], the half width, from its width (measured, or by the street's class), narrowed where buildings stand closer."""
     if walls is None or len(walls) == 0:
         for e in edges:
             e["hw"] = e["w"] / 2
@@ -335,7 +335,8 @@ def fit_widths(edges, walls, log=print):
         if e["flags"] & 3 or not len(g):
             e["hw"] = want
             continue
-        room = float(np.percentile(g, 8)) - SIDEWALK_M
+        # a measured curb is right where a wall says otherwise for a few metres (a bay window, a parked truck); only a long one counts
+        room = float(np.percentile(g, 40)) - 0.3 if e.get("curb") else float(np.percentile(g, 8)) - SIDEWALK_M
         least = max(2.3, 1.35 * (e["lf"] + e["lb"]))
         e["hw"] = max(least, min(want, room))
         n_cut += e["hw"] < want - 0.05

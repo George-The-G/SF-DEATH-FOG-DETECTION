@@ -121,10 +121,10 @@ def main(run):
             for k in range(3): np.minimum.at(f, idx[k, bad], np.maximum(np.minimum(f[idx[k, bad]], least[idx[k, bad]]) if step > 30 else f[idx[k, bad]] - over[bad] * w[k, bad] / (w[:, bad] ** 2).sum(0), np.minimum(f[idx[k, bad]], least[idx[k, bad]])))
         return f.reshape(nz, nx), int(((f[idx] * w).sum(0) - y > B.UNDER_M).sum()), tot
 
-    work = "game" + (f"-{os.environ['LASER_VARIANT']}" if os.environ.get("LASER_VARIANT") else ""); F = np.fromfile(data / work / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, w, h = F.T; widths = B.fit_widths
+    work = "game" + (f"-{os.environ['LASER_VARIANT']}" if os.environ.get("LASER_VARIANT") else ""); F = np.fromfile(data / work / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, w, h = F.T; widths, curbs = B.fit_widths, B.real_widths
     walls = shapely.polygons(np.stack([np.column_stack([x + u * w * c + v * h * s, z - u * w * s + v * h * c]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1))
 
-    out = data / work / "ground"; B.fit_widths = lambda edges, today, **k: widths(edges, walls, **k); B.make_dem_sampler, np.load, R.profile, R.fit_pads, B.press_terrain, sys.argv = make, land, profile, fit_pads, dig, ["build_roads.py", "--out", str(out)]
+    out = data / work / "ground"; B.fit_widths = lambda edges, today, **k: widths(edges, walls, **k); B.real_widths = lambda edges, pos, path, today, box=None: curbs(edges, pos, path, walls, box); B.make_dem_sampler, np.load, R.profile, R.fit_pads, B.press_terrain, sys.argv = make, land, profile, fit_pads, dig, ["build_roads.py", "--out", str(out)]
     B.main(); print("bridge profiles from measured decks:", used[0], "of", used[1], "| junctions at bridge ends set by the deck:", used[2], "| streets lowered under a freeway bridge:", used[3])
 
 

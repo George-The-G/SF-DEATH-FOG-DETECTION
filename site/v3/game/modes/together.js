@@ -7,6 +7,7 @@
 import { TICK_HZ, STATE } from '../core/const.js';
 import { cos, sin } from '../core/dmath.js';
 import { frameShot } from './shot.js';
+import { freeHalf } from '../world/parking.js';
 
 export const WAIT = 20 * TICK_HZ, SOON = TICK_HZ; // how long friends have to join, and from the last one in to the start, so that every device knows in time
 export const COUNT = 3 * TICK_HZ;                  // every mode counts in this long
@@ -16,7 +17,7 @@ export const RIDE = 'ride';                       // up the hill on the same bus
 const GAP = { skater: 1.1, car: 2.6, bus: 3.2 }, EDGE = { skater: 0.6, car: 1.2, bus: 1.6 };
 /// Where friend k of n starts, from the spot the mode chose: moved sideways, on the street. match = { k, n }.
 export function lineUp(world, s, kind, { k, n }) {
-  const c = cos(s.h), d = sin(s.h), u = world.surface(s.x, s.z, c, d, {}), lat = u.lat || 0, room = Math.max(0, (u.halfW || 4) - EDGE[kind]);
+  const c = cos(s.h), d = sin(s.h), u = world.surface(s.x, s.z, c, d, {}), lat = u.lat || 0, room = Math.max(0, freeHalf(world, u) - EDGE[kind]);
   const to = Math.max(-room, Math.min(room, lat + (k - (n - 1) / 2) * GAP[kind])) - lat; return { x: s.x - d * to, z: s.z + c * to };
 }
 

@@ -1,0 +1,112 @@
+"""Spike: today's streets again, by their own builder (tools/game/build_roads.py), with real widths (tools/game/curbs.py). Heights, bridges and
+junction tilts are taken from the city as it is, so only the widths differ, and no laser data is needed. Called by widths.mjs, which saves what this reads.
+
+  DEATHFOG_DATA=<folder with raw/ and grids/> python spikes/pointcloud/widths.py <work folder> [x0,z0,x1,z1]      <work>/was/ -> <work>/now/
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+import shapely
+from scipy.spatial import cKDTree
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parents[1] / "tools" / "game"), str(HERE.parents[1])]
+import build_roads as B  # noqa: E402
+import roadshape as R  # noqa: E402
+
+TYPES = {"i4": "<i4", "u4": "<u4", "u2": "<u2", "i2": "<i2", "u1": "u1", "i1": "i1"}
+
+
+def read_roads(path):
+    """roads.bin -> its arrays by name, and the x, z, y, bank of every street."""
+    b = path.read_bytes(); n = struct.unpack_from("<I", b, 4)[0]; h = json.loads(b[8:8 + n])
+    A = {k: np.frombuffer(b, TYPES[t], c, 8 + n + o) for k, t, o, c in h["arrays"]}; P, d, q = [], 0, 0; N = np.column_stack([A["nodeX"], A["nodeZ"], A["nodeY"]]).astype(int)
+    for a, c in zip(A["edgeA"], A["edgePts"].astype(int)):
+        s = np.column_stack([A[k][d:d + c - 1] for k in ("dx", "dz", "dy")]).astype(int); xyz = np.vstack([N[a], N[a] + np.cumsum(s, axis=0)]) * [h["xzQ"], h["xzQ"], h["yQ"]]
+        P.append(np.column_stack([xyz, A["bank"][q:q + c] * h["bankQ"]])); d += c - 1; q += c
+    return A, P
+
+
+def read_terrain(path):
+    b = path.read_bytes(); _, nx, nz, x0, z0, cell = struct.unpack_from("<4sIIfff", b); d = np.frombuffer(b, "<i2", nx * nz, 24).reshape(nz, nx).astype(int); d = d.copy(); d[:, 0] = np.cumsum(d[:, 0])
+    return np.cumsum(d, axis=1) / 100
+
+
+def main(work, box):
+    was, now = work / "was", work / "now"; A, pts = read_roads(was / "roads.bin"); nx = A["nodeX"] * .01; nz = A["nodeZ"] * .01; tree = cKDTree(np.column_stack([nx, nz]))
+    raw = np.fromfile(was / "heights.raw", "<f4"); x0, z0, cell, w, h = raw[:5]; w, h = int(w), int(h); H = raw[5:].reshape(h, w).astype(float); g = np.column_stack([A["nodeGx"], A["nodeGz"]]) * 1e-5
+    ends = {}
+    for i, (a, b) in enumerate(zip(A["edgeA"].tolist(), A["edgeB"].tolist())): ends.setdefault((a, b), []).append(i)
+    old_of, twin, touched = {}, {}, set()     # node -> its number today; street -> its number today; nodes near a change
+
+    def height(x, y):
+        """Today's streets, sidewalks and ground, from the grid that widths.mjs saved (builder's coordinates)."""
+        i, j = np.clip((np.asarray(x, float) - B.X0 - x0) / cell, 0, w - 1.001), np.clip((B.Y0 - np.asarray(y, float) - z0) / cell, 0, h - 1.001); p, q = i.astype(int), j.astype(int); u, v = i - p, j - q
+        return (H[q, p] * (1 - u) + H[q, p + 1] * u) * (1 - v) + (H[q + 1, p] * (1 - u) + H[q + 1, p + 1] * u) * v
+
+    widths, real, fit, line, shape, ribbon, press = B.fit_widths, B.real_widths, R.fit_pads, R.profile, B.shape_roads, B.ribbon_samples, B.press_terrain
+    F = np.fromfile(was / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, a, b = F.T
+    walls = shapely.polygons(np.stack([np.column_stack([x + u * a * c + v * b * s, z - u * a * s + v * b * c]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1))
+
+    def real_widths(edges, pos, path, today, box=None, **k):
+        """Before anything moves: which street is which today."""
+        ids = {n for e in edges for n in (e["a"], e["b"])}; names = list(ids); d, i = tree.query([pos[n] for n in names]); assert d.max() < .02 and len(names) == len(nx), "the map data is not the one of today's streets"; old_of.update(zip(names, i.tolist()))
+        for e in edges:
+            c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
+            twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+
+    def fit_widths(edges, today, **k):
+        new = widths(edges, walls, **k)
+        for e in edges:
+            if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
+        return new
+
+    def fit_pads(edges, pos, rad, grp, arms, dem, **k):
+        """A junction keeps its height and tilt; where wider streets make two into one, the plane nearest to both."""
+        mem = {}
+        for n, k in grp.items(): mem.setdefault(k, []).append(n)
+        out = {}
+        for k, ns in mem.items():
+            q = np.array([(nx[o] + u, nz[o] + v, A["nodeY"][o] * .002 + g[o] @ (u, v)) for n in ns for o in [old_of[n]] for u, v in ((0, 0), (4, 0), (-4, 0), (0, 4), (0, -4))]); m = q.mean(0); gr = np.linalg.lstsq(q[:, :2] - m[:2], q[:, 2] - m[2], rcond=None)[0]; t = np.hypot(*gr); out[k] = np.array([*m, *(gr * min(1, R.PAD_GRADE / max(t, 1e-9)))])
+        return out
+
+    def profile(e, La, Ra, Rb, pa, pb, t_fn, bump=None, **k):
+        """The heights this street has today, eased into the larger junctions."""
+        q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2])
+        return line({**e, "flags": e["flags"] & ~3}, La, Ra, Rb, pa, pb, lambda p: np.interp(np.linspace(Ra, e["arc"][-1] - Rb, len(p)) / e["arc"][-1] * arc[-1], arc, q[:, 2]), bump, **k)
+
+    def shape_roads(edges, pos, dem, **k):
+        for e in edges:     # the builder's rule for split-level streets has narrowed these already
+            if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
+        nodes, arms, *rest = shape(edges, pos, dem, **k); kept = 0
+        for n, d in nodes.items():
+            if n in touched: continue
+            o = old_of[n]; d.update(r=A["nodeR"][o] * .01, y=A["nodeY"][o] * .002, plane=np.array([nx[o], nz[o], A["nodeY"][o] * .002, *g[o]]))
+        for e in edges:
+            if e["a"] not in touched and e["b"] not in touched: e["pts"] = pts[twin[id(e)]]; kept += 1
+        grown = np.array([d["r"] for n, d in nodes.items() if n in touched]); print("streets as today", kept, "of", len(edges), "| junction radius now", np.percentile(grown, [50, 95, 100]).round(1)); return (nodes, arms, *rest)
+
+    def ribbon_samples(edges, nodes, pos, box=None):
+        """Only around what changed: the ground is pressed under the rest already."""
+        return ribbon([e for e in edges if e["a"] in touched or e["b"] in touched], {n: d for n, d in nodes.items() if n in touched}, pos, box)
+
+    def press_terrain(h, x0, z0, cell, P):
+        """On today's ground. It gives way to the wider streets and is raised to them only within reach of a street, never over a freeway's cut."""
+        name = "terrain_city" if cell == 20 else next(f"terrain_{k}" for k, (cx, cz, r) in B.DISTRICTS.items() if (cx - r, cz - r) == (x0, z0)); t = read_terrain(was / f"{name}.bin"); assert t.shape == h.shape, name; near = np.zeros(t.shape, bool)
+        i, j = np.round((P[:, 0] - x0) / cell).astype(int), np.round((P[:, 1] - z0) / cell).astype(int); ok = (i > 0) & (j > 0) & (i < t.shape[1] - 1) & (j < t.shape[0] - 1)
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1): near[j[ok] + a, i[ok] + b] = True
+        if not near.any(): return t, 0, 0
+        f, bad, tot = press(t, x0, z0, cell, P); f = np.where(near, np.clip(f, t - 8, t + .5), t); return f, bad, tot
+
+    B.make_dem_sampler = lambda path: height
+    B.real_widths, B.fit_widths, B.shape_roads, B.ribbon_samples, B.press_terrain, R.fit_pads, R.profile = real_widths, fit_widths, shape_roads, ribbon_samples, press_terrain, fit_pads, profile
+    R.find_spans = lambda edges: []     # bridges have their room already
+    sys.argv = ["build_roads.py", "--curbs", "--out", str(now), *(["--box", box] if box else [])]; B.main()
+
+
+if __name__ == "__main__": main(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)

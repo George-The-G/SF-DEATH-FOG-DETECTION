@@ -103,7 +103,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   ]);
   if (trackDir) data.solo = true; // custom tracks run locally, never against the SF relay
   if (useLaserCity) data.walls = trackLaser.walls();
-  if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world); data.worldId += PARKED_ID; data.solo = true; } }
+  if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } }
   if (meta && meta.biome) world.biome = meta.biome;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;

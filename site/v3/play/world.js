@@ -4,21 +4,22 @@
    other ground, and going down to the street in one, needs the app to start again with it. */
 import { CITIES } from '../city/cities.js';
 import { filesOf } from '../city/laser.js';
+import { SETS } from '../city/sets.js';
 import { createPair } from './pair.js';
 
 const RAD = Math.PI / 180, PLACES = [ // name, scene x and z, distance, from which side (degrees from south, counted to the east), how steep
   ['Downtown', 12726, -11596, 1300, 200, .42], ['Alamo Square', 9859, -9636, 260, 250, .42], ['City Hall', 11037, -9987, 420, 60, .42], ['Coit Tower', 12209, -12558, 260, 160, .42],
-  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
+  ['Pacific Heights', 9645, -11443, 520, 200, .42], ['Palace of Fine Arts', 8459, -12590, 330, 110, .42], ['Twin Peaks', 8791, -7055, 1100, 45, .42], ['Sunset', 4827, -7033, 520, 300, .42], ['Bernal', 11443, -5518, 520, 20, .42], ['Potrero Hill', 12640, -7900, 520, 200, .7], ['Potrero, a crossing', 12700, -7830, 170, 200, .75], ['Freeway interchange', 12196, -4913, 620, 200, .42], ['Whole city', 8600, -7600, 11000, 0, .85],
 ];
 const pct = (v) => (v > 0 ? `${(v * 100).toFixed(1)}%` : '–'), num = (v) => Math.round(v).toLocaleString('en-US');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
 export default async function world(host, C = createPair(host)) {
   const { THREE, scene } = host, json = (p) => host.read(p).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => null);
-  const own = await json('lasercity/about.json') || {}, notes = (await json('play/notes.json') || {}).world || {}, names = await json('lasercity/try/index.json') || [], about = new Map([['laser', own], ['today', {}]]);
+  const own = await json('lasercity/about.json') || {}, notes = (await json('play/notes.json') || {}).world || {}, names = (await json('lasercity/try/index.json') || []).filter((n) => !SETS[n]), about = new Map([['laser', own], ['today', {}], ...Object.entries(SETS).map(([k, s]) => [k, { ...own, ...s }])]);
   await Promise.all(names.map(async (n) => { const a = await json(`lasercity/try/${n}.json`); if (a) about.set(n, a); }));
   const part = (id) => { const [some, all] = (about.get(id) || {}).squares || []; return some < all ? `${some} of ${all} squares are its own, the rest is the laser city` : ''; };
-  const list = ['laser', ...names.filter((n) => about.has(n)), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
+  const list = ['laser', ...names.filter((n) => about.has(n)), ...Object.keys(SETS), 'today'].map((id) => ({ id, name: (CITIES.find((c) => c.id === id) || {}).name || id, how: 'No journal entry yet.', ...notes[id], where: [(notes[id] || {}).where, part(id)].filter(Boolean).join('. ') }));
 
   const sides = { A: C.id, B: C.id }, made = new Map(), known = (k) => (list.some((c) => c.id === (host.q && host.q.get(k))) ? host.q.get(k) : null); let mode = 'A', cut = .5, turn = 0, dots = [], showDots = false, plain = false, clouds = false;
   const laserGround = (await filesOf(host.read)).GROUND, ground = (id) => (id === 'today' ? null : id === 'laser' ? laserGround : about.get(id).GROUND);
