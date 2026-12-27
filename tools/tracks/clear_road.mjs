@@ -28,13 +28,13 @@ export const SHAPES = {
 };
 
 const models = new Map();
-/// The corners of a kind's model, near and far, and points along its edges: [x, z, height, limb x, limb z, lift, bark] each.
+/// The edges of a kind's model, near and far: five points along each, a point being [x, z, height, limb x, limb z, lift, bark].
 function pointsOf(kind) {
   if (models.has(kind)) return models.get(kind);
   const seen = new Map();
   for (const fine of [false, true]) {
     const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(SHAPES, kind, fine).attributes, at = (i) => [P[i * 3], P[i * 3 + 2], P[i * 3 + 1], L[i * 3], L[i * 3 + 1], L[i * 3 + 2], S[i * 2 + 1]];
-    for (let i = 0; i < P.length / 3; i += 3) for (let k = 0; k < 3; k++) { const a = at(i + k), b = at(i + (k + 1) % 3); for (const u of [0, .25, .5, .75]) { const q = a.map((v, m) => v + (b[m] - v) * u); seen.set(q.map((v) => v.toFixed(3)).join(), q); } }
+    for (let i = 0; i < P.length / 3; i += 3) for (let k = 0; k < 3; k++) { const a = at(i + k), b = at(i + (k + 1) % 3), key = [a, b].map((q) => q.map((v) => v.toFixed(3)).join()).sort().join(' '); if (!seen.has(key)) seen.set(key, [0, .25, .5, .75, 1].map((u) => a.map((v, m) => v + (b[m] - v) * u))); }
   }
   const out = [...seen.values()]; models.set(kind, out); return out;
 }
@@ -43,11 +43,12 @@ function pointsOf(kind) {
 export function outline({ kind, h, r, wood, foot, taper }) {
   const R = r * (wood ? LUSH : 1), H = h, thick = .07 + .011 * h, lift = KINDS[kind] === 'column' ? H : Math.min(1.92 * Math.sqrt(R * H), 1.3 * H), soft = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
   const out = new Float32Array(Math.ceil((H * 1.6 + 3) / BAND) + 1);
-  for (const [x, z, y, lx, lz, up, bark] of pointsOf(kind)) {
+  for (const edge of pointsOf(kind)) { let b0 = 0, far0 = -1; for (const [x, z, y, lx, lz, up, bark] of edge) {
     const wide = 1 + ((.76 + .48 * taper / 255) - 1) * soft(.45, .95, y) * (1 - bark), shift = (foot / 255 - FEET[kind]) * .55 * (1 - bark) * soft(.02, .38, y);
     const high = Math.min(1.08, Math.max(-.04, y + shift)) * H + up * lift, far = Math.hypot(x, z) * R * wide / .86 + Math.hypot(lx, lz) * thick + .08 * Math.max(0, high), b = Math.floor((high + 1) / BAND);
-    if (b >= 0 && b < out.length && far > out[b]) out[b] = far;
-  }
+    for (let q = Math.max(0, far0 < 0 ? b : Math.min(b, b0)), most = Math.max(far, far0); q <= Math.min(out.length - 1, far0 < 0 ? b : Math.max(b, b0)); q++) if (most > out[q]) out[q] = most; // a trunk has no corners between its ends: every band on the way counts
+    b0 = b; far0 = far;
+  } }
   return out;
 }
 
@@ -81,17 +82,17 @@ const WAYS = SLIMMER.flatMap((slim) => BACK.flatMap((back) => HIGHER.map((up) =>
 /// As the file will hold it, so that what is checked here is what the game reads: places to 0.25 m, heights to 0.1 m, radii to 0.04 m.
 const grid = (v, n) => Math.round(v * n) / n, trim = (t, w) => ({ r: w.slim < 1 ? Math.floor(t.r * w.slim * 25) / 25 : t.r, foot: Math.min(255, Math.round(t.foot + w.up * 255)) });
 /** Change what touches. -> { S: the trees that stay, moved, trimmed, gone } */
-export function clearRoad(S, world) {
+export function clearRoad(S, world, spare = SPARE) {
   const gone = new Set(), count = { moved: 0, trimmed: 0 }, sf = {}, hit = {};
   for (const i of beside(S, world)) {
-    const t = treeOf(S, i), shape = outline(t), most = widest(shape), road = roadAround(world, t.x, t.z, most + SPARE); if (!road.length || over(shape, t.y, road) + SPARE <= 0) continue;
+    const t = treeOf(S, i), shape = outline(t), most = widest(shape), road = roadAround(world, t.x, t.z, most + spare); if (!road.length || over(shape, t.y, road) + spare <= 0) continue;
     let ax = 0, az = 0; for (const [d, , a] of road) { ax -= Math.cos(a) / (1 + d); az -= Math.sin(a) / (1 + d); } const l = Math.hypot(ax, az) || 1; ax /= l; az /= l; // away from the road
     const places = new Map([[0, { x: t.x, y: t.y, z: t.z, road }]]), shapes = new Map(); let way = null;
     for (const w of WAYS) {
       if (w.up && (t.h < 8 || !S.foot)) continue; // only a tall tree has a trunk to show
-      if (!places.has(w.back)) { const x = grid(t.x + ax * w.back, 4), z = grid(t.z + az * w.back, 4); world.surface(x, z, 0, 0, sf); const y = grid(sf.y, 10); places.set(w.back, sf.onRoad || Math.abs(y - t.y) > 1 + w.back || (world.collide && world.collide(x, z, .3, hit).hits) ? null : { x, y, z, road: roadAround(world, x, z, most + SPARE) }); }
+      if (!places.has(w.back)) { const x = grid(t.x + ax * w.back, 4), z = grid(t.z + az * w.back, 4); world.surface(x, z, 0, 0, sf); const y = grid(sf.y, 10); places.set(w.back, sf.onRoad || Math.abs(y - t.y) > 1 + w.back || (world.collide && world.collide(x, z, .3, hit).hits) ? null : { x, y, z, road: roadAround(world, x, z, most + spare) }); }
       const p = places.get(w.back); if (!p) continue; const k = `${w.slim} ${w.up}`; if (!shapes.has(k)) shapes.set(k, outline({ ...t, ...trim(t, w) }));
-      if (over(shapes.get(k), p.y, p.road) + SPARE <= 0) { way = { ...w, p }; break; }
+      if (over(shapes.get(k), p.y, p.road) + spare <= 0) { way = { ...w, p }; break; }
     }
     if (!way) { gone.add(i); continue; }
     if (way.back) { count.moved++; S.x[i] = way.p.x; S.y[i] = way.p.y; S.z[i] = way.p.z; } if (way.slim < 1 || way.up) count.trimmed++;
@@ -100,6 +101,17 @@ export function clearRoad(S, world) {
   const keep = [...Array(S.n).keys()].filter((i) => !gone.has(i)), out = { n: keep.length };
   for (const [k, a] of Object.entries(S)) if (k !== 'n') { const w = k === 'rgb' ? 3 : 1; out[k] = new a.constructor(keep.length * w); keep.forEach((i, j) => { for (let q = 0; q < w; q++) out[k][j * w + q] = a[i * w + q]; }); }
   return { S: out, ...count, gone: gone.size };
+}
+
+/** clearRoad(), until the trees as the file holds them are clear too: packStand() rounds places more coarsely where they span over 16 km. -> { S, bytes: the new file, null when nothing changed, moved, trimmed, gone } */
+export function settle(S, world) {
+  const all = { S, bytes: null, moved: 0, trimmed: 0, gone: 0 }, span = (a) => { let lo = Infinity, hi = -Infinity; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v); } return hi - lo; };
+  const step = Math.ceil(Math.max(span(S.x), span(S.z)) / 65500 * 4) / 4, spare = SPARE + (step > .25 ? step * .71 : 0);
+  for (let turn = 0; turn < 4; turn++) {
+    const done = clearRoad(all.S, world, turn ? SPARE / 4 : spare); if (!done.moved && !done.trimmed && !done.gone) break;
+    for (const k of ['moved', 'trimmed', 'gone']) all[k] += done[k]; all.bytes = packStand(done.S); all.S = readStand(cut(all.bytes)); if (!touching(all.S, world).length) break;
+  }
+  return all;
 }
 
 /** A built level's ground, roads and buildings, as the game has them. dir: the URL of its folder, with a slash at the end. */
@@ -115,12 +127,12 @@ async function main([name, ...flags]) {
   const own = new URL(`../../site/v3/game/tracks/${name}/`, import.meta.url), dir = existsSync(new URL('meta.json', own)) ? own : pathToFileURL(resolve(name) + '/');
   const { world, manifest } = await levelWorld(dir), t0 = Date.now(); let S = levelStand(dir);
   if (!flags.includes('--check')) {
-    const n = S.n, done = clearRoad(S, world);
-    if (done.moved || done.trimmed || done.gone) {
-      const bytes = packStand(done.S), gz = gzipSync(bytes, { level: 9 }); writeFileSync(new URL('stand.bin', dir), gz);
-      Object.assign(manifest.stand, { bytes: bytes.length, gz_bytes: gz.length, count: done.S.n, woods: done.S.wood.reduce((a, b) => a + b, 0) }); writeFileSync(new URL('laser.json', dir), JSON.stringify(manifest, null, 1), 'utf8');
+    const n = S.n, all = settle(S, world);
+    if (all.bytes) {
+      const gz = gzipSync(all.bytes, { level: 9 }); writeFileSync(new URL('stand.bin', dir), gz); S = levelStand(dir);
+      Object.assign(manifest.stand, { bytes: all.bytes.length, gz_bytes: gz.length, count: S.n, woods: S.wood.reduce((a, b) => a + b, 0) }); writeFileSync(new URL('laser.json', dir), JSON.stringify(manifest, null, 1), 'utf8');
     }
-    console.log(`[${name}] road kept clear: of ${n.toLocaleString()} trees ${done.moved} moved back, ${done.trimmed} trimmed, ${done.gone} left out, in ${((Date.now() - t0) / 1000).toFixed(1)}s`); S = levelStand(dir);
+    console.log(`[${name}] road kept clear: of ${n.toLocaleString()} trees ${all.moved} moved back, ${all.trimmed} trimmed, ${all.gone} left out, in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   }
   const bad = touching(S, world);
   if (bad.length) { console.error(`[${name}] ${bad.length} trees touch the road. The worst:`); for (const t of bad.slice(0, 5)) console.error(`  ${t.kind} at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}, ${t.h.toFixed(1)} m high: ${t.over.toFixed(2)} m over the road`); return 1; }

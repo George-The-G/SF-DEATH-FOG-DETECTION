@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { clearRoad, levelStand, levelWorld, outline, SHAPES, touching } from '../../tools/tracks/clear_road.mjs';
+import { clearRoad, levelStand, levelWorld, outline, settle, SHAPES, touching } from '../../tools/tracks/clear_road.mjs';
 import { createTrees, KINDS, modelOf, SPREAD } from '../../site/v3/game/render/trees.js';
 
 let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
@@ -23,6 +23,21 @@ test('a tree at the curb is seen, and tidied without losing it', () => {
 test('the outline is wide where the crown is, and a redwood is bare below', () => {
   const t = { h: 40, r: 6, wood: 1, foot: 90, taper: 90 }, red = outline({ ...t, kind: KINDS.indexOf('redwood') }), bush = outline({ ...t, h: 3, r: 2, foot: 10, kind: KINDS.indexOf('chaparral') });
   assert.ok(Math.max(...red.slice(2, 12)) < 2.5, `${red.slice(2, 12)}`); assert.ok(Math.max(...red) > 6); assert.ok(Math.max(...bush.slice(2, 8)) > 2);
+});
+
+test('a tall bare trunk counts all the way up', () => {
+  for (const kind of ['gum', 'palm', 'redwood', 'oak', 'cypress', 'conifer']) { const o = outline({ kind: KINDS.indexOf(kind), h: 49.5, r: 5, wood: 1, foot: 120, taper: 90 }); for (let b = 2; b < 14; b++) assert.ok(o[b] >= .3, `${kind}, band ${b}: ${o[b]}`); }
+});
+
+test('a very long level, whose file holds places more coarsely, comes out clear too', () => {
+  const l = LEVELS.find((q) => q.id === 'tuna-canyon'), S = levelStand(l.dir); S.x[S.n - 1] += 40000; S.r = S.r.map((r) => r * 1.3); assert.ok(touching(S, l.world).length > 20);
+  const done = settle(S, l.world); assert.ok(done.bytes); assert.deepEqual(touching(done.S, l.world), []); assert.ok(done.gone < 20, `${done.gone} gone`);
+});
+
+test('the outline follows the shader: whoever changes how a level draws a crown changes outline() too', async () => {
+  const js = await readFile(new URL('../../site/v3/game/render/trees.js', import.meta.url), 'utf8');
+  for (const part of ['float sx = .86 + .28 * q; return vec2(p.x * sx, p.y / sx);', 'm = (fract(q * 41.3) - .5) * .16;', 'return .07 + .011 * aTree.w;', 'mix(1., mix(.76, 1.24, aMorph.y), hasM * smoothstep(.45, .95, yRel) * (1. - aShade.y))',
+    '(aMorph.x - uFoot[kind]) * .55 * (1. - aShade.y) * smoothstep(.02, .38, yRel)', 'turn(oval(at.xy) * R * taperScale + aLimb.xy * thick())', 'clamp(yRel + footShift, -.04, 1.08) * H + at.z * lift', 'xy += leanOf() * max(0., yLocal);', 'min(1.92 * sqrt(R * H), 1.3 * H)']) assert.ok(js.includes(part), part);
 });
 
 test('the build makes the same models without three.js, and low plants reach no farther than SPREAD says', need, () => {
