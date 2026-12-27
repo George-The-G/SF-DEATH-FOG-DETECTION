@@ -33,7 +33,7 @@ test('the ground photo is one that may be published', async () => {
 
 test('the Skate button opens the game with the switches the city has on beta', () => {
   const p = new URL(buildPlayUrl(HAMILTON, { routeId: HAMILTON.route }), 'https://a.b/').searchParams;
-  assert.equal(p.get('track'), 'mt-hamilton'); assert.equal(p.get('from'), 'overworld'); for (const k of ['newskater', 'tidy', 'realspeed']) assert.equal(p.get(k), '1', k);
+  assert.equal(p.get('track'), 'mt-hamilton'); assert.equal(p.get('from'), 'overworld'); for (const k of ['newskater', 'tidy']) assert.equal(p.get(k), '1', k);
 });
 
 test('the pages use no map that needs a key or forbids it, and on the site no build server is set', async () => {

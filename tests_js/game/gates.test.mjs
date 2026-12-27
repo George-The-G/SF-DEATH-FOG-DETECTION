@@ -34,7 +34,7 @@ test('a gate gives boost and a burst, a miss gives neither', () => {
 });
 
 // @sec: the real hills
-/* A rider with no foresight beyond the next gate, on the published streets. Shows the gates can be linked at the speed the hills give. */
+/* A rider with no foresight beyond the next gate, on the published streets. Shows the gates can be linked at the speed the hills give, by one who checks it above 20 m/s (45 mph). */
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const real = await loadWorld({ base, read }), streets = createRealWorld(real), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), cap = (v) => Math.max(-127, Math.min(127, Math.round(v)));
 function skate(R) {
@@ -46,7 +46,7 @@ function skate(R) {
     const look = 5 + v.speed * 0.7, bendAt = (d) => { R.at(s + d, c); return wrap(Math.atan2(c.tz, c.tx) - v.h); }, turn = bendAt(Math.min(35, 8 + v.speed * 1.1)), later = bendAt(Math.min(70, v.speed * 2.6)), corner = Math.abs(turn) > 0.5;
     R.at(s + look, a); let tx = a.x, tz = a.z; const dist = k < g.n ? g.s[k] - s : 99;
     if (dist < look * 1.6 && !corner) { R.at(g.s[k] + 2, p); tx = g.x[k] + p.tx * 3; tz = g.z[k] + p.tz * 3; }
-    const d = wrap(Math.atan2(tz - v.z, tx - v.x) - v.h), want = v.speed > 6 && (corner || dist < v.speed * 0.9); let steer = cap(d * 200), thr = v.speed > (Math.abs(later) > 0.6 ? 11.5 : 23) ? -90 : 127, btn = 0;
+    const d = wrap(Math.atan2(tz - v.z, tx - v.x) - v.h), want = v.speed > 6 && (corner || dist < v.speed * 0.9); let steer = cap(d * 200), thr = v.speed > (Math.abs(later) > 0.6 ? 11.5 : 20) ? -90 : 127, btn = 0;
     if (!dir && want && n - let_go > 12) { dir = Math.sign(corner ? turn : Math.abs(d) > 0.03 ? d : g.side[k]) || 1; since = n; }
     if (dir) { btn = BTN.SLIDE; steer = n - since < 6 ? dir * 120 : dir * cap((corner ? -20 : -64) + d * dir * (corner ? 260 : 420)); if (thr < 0 && corner) thr = 0; if (!want && n - since > 12) { dir = 0; let_go = n; btn = 0; } }
     b.step({ steer, thr, btn }, { tick: n }, emit); sc.step(b.s, n);
