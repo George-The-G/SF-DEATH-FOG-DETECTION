@@ -99,8 +99,9 @@ export { SHAPES };
 export const PARKED_ID = '-cars'; // at the end of session.worldId where cars are solid: the same ride goes another way there
 
 /** Make the cars of this world solid: sets world.parking, and world.meet(x, z, r, out, y, up), which is world.collide with the parked cars. up: how high above the road (m).
-    graph.edgeFree: half of each street's width that parked cars leave free. routes = loadWorld().routes, the runs. */
-export function createParking(world, routes = []) {
+    graph.edgeFree: half of each street's width that parked cars leave free. routes = loadWorld().routes, the runs.
+    only: just these cars, each as parkedOn() gives it plus its edge, in place of the city's rule: a level's (world/endzone.js). */
+export function createParking(world, routes = [], only = null) {
   const g = world.graph, cells = new Map(), raw = new Map(), made = new Map(), sf = {}, box = {}, wall = {}; let bays = null, told = '', loose = [], version = 0, ticks = 0;
   const runs = new Set((routes || []).flatMap((r) => (r.edges || []).map(([e]) => e))), kerb = new Map(); g.edgeFree = Float32Array.from(g.edgeHalfW);
   for (let e = 0; e < g.nEdges; e++) { const k = kerbs(g, e, runs.has(e)); if (k) { kerb.set(e, k); if (k.l || k.r) g.edgeFree[e] -= STRIP; } }
@@ -112,7 +113,7 @@ export function createParking(world, routes = []) {
   function fresh() {
     if (world.bays === bays) return; bays = world.bays; const now = JSON.stringify(bays || []); if (now !== told) { told = now; raw.clear(); made.clear(); version++; }
   }
-  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = parkedOn(world, e, kerb.get(e))); return l; };
+  const all = (e) => { let l = raw.get(e); if (!l) raw.set(e, l = only ? only.filter((c) => c.edge === e) : parkedOn(world, e, kerb.get(e))); return l; };
   const about = (x, z) => cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || NONE;
   const on = (e) => { fresh(); let l = made.get(e); if (!l) { made.set(e, l = all(e).filter((c) => !about(c.x, c.z).some((o) => o < e && all(o).some((q) => clash(q, c))))); l.forEach((c, i) => { c.key = e * 128 + i; c.gone = loose.some((q) => q.key === c.key); }); } return l; };
   const store = (key) => on(Math.floor(key / 128))[key % 128];

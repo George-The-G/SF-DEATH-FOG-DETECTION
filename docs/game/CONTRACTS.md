@@ -264,6 +264,15 @@ Players never touch traffic state directly. They change it only through these or
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
+### On a level outside the city (`traffic/climb.js`)
+
+There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: only cars that come up the run, with the interface above (no lines, no buses, kinds car and van). `run` is `data.run`, the longest run in the level's `routes.json`.
+
+- `traffic.set(cars, at)` is the player's setting, 0 to 100 cars every five minutes on average, with random gaps; `traffic.per5` reads it. `traffic.floor(cars, at)` asks for at least so many while an event needs them, 0 ends it, and does not touch the setting. Both work at once in the running city: within `SIGHT` of `at`, the player, no car comes or goes.
+- Fair to somebody coming down fast: cars keep to the outside of their own lane, go no faster than lets them stop in half of what they see, and `traffic.unseen(x, z, vx, vz)` names the car that is about to be met and is still hidden by a bend. `modes/util.js` then emits `HORN` for it, 3.6 s ahead at most.
+- `crowd.set(name)` takes a name in `FULL` (`npc/crowd.js`): light, medium, large, event. Event is as many as every level had before there was a choice, about 40 to 55 people met a minute at 45 mph; the others are shares of it. With `run`, the crowd rides the level's own road to the end of the run.
+- `open/hilltop.js` holds the choice, `{ traffic, crowd }`, in `localStorage` under `deathfog.hilltop`, and shows the panel at the top. `apply()` puts it on the city that is running, at every start and when the panel closes. A host could send the same object to a crew; `hilltopOf(o)` makes any object safe.
+
 ### NPC skaters (`npc/skaters.js`)
 
 One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
@@ -276,7 +285,7 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 
 ### Skaters on every other street (`npc/crowd.js`)
 
-- `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
+- `createCrowd({ graph, session, world, traffic, size, crowds, run })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
 - With `crowds`, groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
 - **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
 - `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
@@ -401,7 +410,10 @@ mode.board(line); mode.skip(); mode.ride      // roam only: the bus up a hill; r
 createCitySession({ F, data, world, minute, density, seed })       // net/city.js: one running city, start() and pump() as in net/online.js
 ```
 
-- `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one) or `ride` (be a passenger; `modeId` is empty). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
+- `kind` is `hill` (hill run, race, group run), `film`, `bumper`, `bus` (drive one), `ride` (be a passenger; `modeId` is empty) or `up` (levels: the car back to the top). Activities with the same `place` share one marker. A new mode joins the world by being added to this list.
+- `createActivities({ .., level: true })` (levels in `tracks/`): every event is offered at the top of each run, from the list and the road alone, so a new level needs nothing. Hill run, race, group run, film a friend (`modes/film_friend.js`, hidden from the mode menu), film car and bumper car. What differs there: the film car takes somebody from the crowd (`parts.crowd`) on the chosen run; the bumper car's `meta.cars` is the least traffic while it lasts (`traffic.floor`), and it is put back on the road after 1.2 s beside it; on runs over 3 km the first three rivals stay within 200, 130 and 70 m of you. `tests_js/game/level_events.test.mjs` tries them on every level in the catalog.
+- On a level outside San Francisco (`tracks/`) nothing runs on a bus line, so the way back up is a car (`kind: 'up'`, `modes/drive_up.js`): `world/endzone.js` puts a row of parked cars on the shoulder near the end of every run, worked out from the road and the ground, and leaves them in `world.endZones`. All but the one you take are solid: `createParking(world, routes, only)` with a fixed list, so `world.parking` stands on levels. The drive has `skip()`, called by the page like roam's, and ends at the top of the run last begun (`toTop()` in `app.js`), as does "Back to the top" on Pause. To share it with a crew, take `hidden` off its `meta` where a level is played: it is then an event like any other in `open/match.js`, each friend in a car of their own.
+- `offRoad(world, x, z, y)` in `world/endzone.js` is how far somebody is past the road and its curb (the 3 m flat strip), in metres. `ui/offroad.js` says after 3 s off them that Pause goes back to the road or the top; never in the end zone, in a vehicle, or over a menu or a result. Levels only.
 - An activity started from the street returns to it: finish and pause then offer "Back to the street", which puts the skater where the activity ended, facing downhill. Leaving roam calls `onExit`, or shows the opening screen.
 - Finding the way follows the gravity rule: a metre pushed uphill costs as much as 80 m of street, so a hill above you is reached from the nearest bus stop. The way ends at a stop (`line` is the bus to take, also across town) or at the goal. `open/street.js` shows it as arrows on the road, a taller column of light over the goal, and a line at the top with the distance. No simulation reads it.
 - The pause screen no longer jumps to a hilltop. It goes up to the map in the weather app, or lists places to be guided to on `game.html`.

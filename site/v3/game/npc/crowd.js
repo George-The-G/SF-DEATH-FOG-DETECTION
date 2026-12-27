@@ -21,6 +21,7 @@ export const SKILL = Object.freeze({ NEW: 0, CRUISE: 1, SLIDE: 2, FAST: 3 });
 
 const KEEP = 270, BEHIND = 130, FAR = 210;   // taken out beyond this (m), sooner behind a moving player; new ones appear up to FAR away
 const AHEAD = 135, ASIDE = 70, BACK = 45, FIRST = 22; // and no nearer than this in front of the player, to the sides, behind, and when there was nothing to see yet
+const SPARED = 60;                           // nobody this near is taken out when the crowd is made smaller (m)
 const JUMP = 80;                             // the place moved this far in one step: everybody is new
 const STEEP = 0.09, FALL = 0.4, RISE = 1.2;  // the steepest street a beginner takes, the least drop worth a street, the most climb in one (m)
 const TO_STOP = 240, STEP_T = 9, QUEUE = 7, SHORT = 3; // walk to a bus stop this near (m); steps spent getting off or on; most on their way to one stop or waiting there (SHORT: to one place's stops, with crowds)
@@ -46,9 +47,13 @@ const SKINS = [0xe2a77a, 0xc98a5e, 0x9a6642, 0x6d4630, 0xf0c39c, 0x54362a], DECK
 const F = ['x', 'y', 'z', 'h', 'slide', 'x0', 'y0', 'z0', 'h0', 'slide0', 'v', 's', 'lat', 'want', 'top', 'turn', 'tx', 'tz', 'pace', 'rise', 'phase', 'sit'];
 const I = ['st', 'e', 'dir', 'group', 'mate', 'skill', 'timer', 'drift', 'side', 'next', 'air', 'trick', 'look', 'stop', 'act', 'slow', 'kick', 'id'];
 
+/* How full a level is, as the player chose at the top (open/hilltop.js). share: of the crowd kept around the player; most: the largest group. 'event' is what every level had before there was a choice. */
+export const FULL = Object.freeze({ light: { share: 0.17, most: 5 }, medium: { share: 0.4, most: 11 }, large: { share: 0.7, most: 11 }, event: { share: 1, most: 30 } });
+
 /** createCrowd({ graph, session, world, traffic, size }). step({ x, z, vx, vz, h }) every slow tick; without h there is no front, after traffic. */
-export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med, crowds = false }) { // crowds: mixed group sizes, the parade, short huddles at stops (beta)
+export function createCrowd({ graph: g, session, world, traffic, size = CROWD.med, crowds = false, run = null }) { // run: a level's own road, { edges: [[edge, dir], ...], s1 } downhill as in routes.json: they ride it to its end, over its small rises too; crowds: mixed group sizes, the parade, short huddles at stops (beta)
   let spare = crowds ? PARADE.most : 0, n = size ? size + spare : 0, steps = 0, born = 0, px = NaN, pz = NaN, C = {};
+  const ways = new Map(run ? run.edges : []), lastEdge = run ? run.edges[run.edges.length - 1][0] : -1, spareRoad = !run ? 0 : ways.get(lastEdge) > 0 ? g.edgeLen[lastEdge] - run.s1 : run.s1, FULLS = Object.keys(FULL); let full = 'event';
   const pend = new Float64Array(8); // the parade still setting off: how many to come, the next one's place in it, edge, way, s, group, steps to wait; and steps until another may come
   const make = () => { C = {}; for (const k of F) C[k] = new Float64Array(n); for (const k of I) C[k] = new Int32Array(n); }; make();
   const P = {}, W = {}, car = {}, bus = {}, cars = [];
@@ -58,10 +63,11 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   for (let e = 0; e < E; e++) for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) { const d = g.py[p + 1] - g.py[p]; if (d > 0) climbF[e] += d; else climbB[e] -= d; }
   const quiet = (e) => g.edgeClass[e] <= 2 && g.edgeLanesF[e] + g.edgeLanesB[e] <= 2 && !(g.edgeFlags[e] & 2) && g.edgeLen[e] > 6;
   const yA = (e) => g.py[g.polyOff[e]], yB = (e) => g.py[g.polyOff[e + 1] - 1];
+  const toEnd = (e, dir, s) => (dir > 0 ? g.edgeLen[e] - s : s) - (e === lastEdge ? spareRoad : 0); // metres to the end of the street, or of the run on it
   const drop = (e, dir) => (yA(e) - yB(e)) * dir, climb = (e, dir) => (dir > 0 ? climbF[e] : climbB[e]);
   const twoWay = (e) => g.edgeLanesF[e] > 0 && g.edgeLanesB[e] > 0;
   /** May a skater of this skill roll down edge e this way? */
-  const down = (e, dir, skill) => quiet(e) && (dir > 0 || twoWay(e)) && drop(e, dir) > FALL && climb(e, dir) < RISE && (skill > SKILL.NEW || drop(e, dir) / g.edgeLen[e] < STEEP);
+  const down = (e, dir, skill) => ways.has(e) ? ways.get(e) === dir : !run && quiet(e) && (dir > 0 || twoWay(e)) && drop(e, dir) > FALL && climb(e, dir) < RISE && (skill > SKILL.NEW || drop(e, dir) / g.edgeLen[e] < STEEP);
   /** The line they hold: between the two lanes of a plain street, which cars leave free, or by the right-hand kerb. */
   const openHalf = (e) => (g.edgeFree || g.edgeHalfW)[e]; // beside the parked cars
   const lineOf = (e, k) => (twoWay(e) ? 0.45 : Math.max(0.4, openHalf(e) - 1)) + (k % 2 ? -0.35 : 0.15);
@@ -70,6 +76,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   /** The street a group takes at a corner: everyone of a group chooses alike. 0 = none goes down, else (edge + 1) * dir. */
   function choose(from, dir, group, skill) {
     const node = dir > 0 ? g.edgeB[from] : g.edgeA[from], r = rng(session.seed, STREAM.NPC, 0x60000000 + (Math.imul(group, 7919) ^ node)); let sum = 0, best = 0;
+    if (run) { for (let k = g.nodeOff[node]; k < g.nodeOff[node + 1]; k++) { const e = g.nodeEdge[k], d = g.edgeA[e] === node ? 1 : -1; if (e !== from && ways.get(e) === d) return (e + 1) * d; } return 0; }
     spot(from, dir, dir > 0 ? g.edgeLen[from] : 0, 0, P); const hx = P.tx, hz = P.tz;
     for (let k = g.nodeOff[node]; k < g.nodeOff[node + 1]; k++) {
       const e = g.nodeEdge[k]; if (e === from) continue; const d = g.edgeA[e] === node ? 1 : -1; if (!down(e, d, skill)) continue;
@@ -98,7 +105,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   }
   const free1 = () => { for (let i = 0; i < n; i++) if (C.st[i] === ON.FREE) return i; return -1; };
   const count = () => { let c = 0; for (let i = 0; i < n; i++) if (C.st[i] && !(C.group[i] & BIG)) c++; return c; }; // without the parade
-  const usual = () => Math.max(0, n - spare);
+  const usual = () => Math.round(Math.max(0, n - spare) * FULL[full].share);
   /** New at this point, would the player not see it happen? Far enough ahead, to the sides or behind. first: nothing was in sight yet. */
   function unseen(at, x, z, first) {
     const dx = x - at.x, dz = z - at.z, d = Math.sqrt(dx * dx + dz * dz), v = Math.sqrt(at.vx * at.vx + at.vz * at.vz), looks = at.h === at.h;
@@ -112,7 +119,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     const aim = r.f(), looks = at.h === at.h; // mostly on the street the player is on: ahead, or up the hill behind to come past; otherwise anywhere around
     for (let k = 0; k < 5; k++) {
       const a = !looks || aim > 0.75 ? r.f() * 6.283 : at.h + (aim < 0.5 ? 0 : 3.1416) + (r.f() - 0.5) * 0.5, m0 = first ? FIRST : BACK, u = r.f(), m = m0 + (first ? u * u : u) * (FAR - m0), q = world.nearestRoad(at.x + cos(a) * m, at.z + sin(a) * m, 40); if (!q) continue;
-      const way = down(q.edge, 1, skill) ? 1 : down(q.edge, -1, skill) ? -1 : 0; if (!way) continue;
+      const way = down(q.edge, 1, skill) ? 1 : down(q.edge, -1, skill) ? -1 : 0; if (!way || (q.edge === lastEdge && toEnd(lastEdge, way, q.s) < 60)) continue;
       const dx = q.x - at.x, dz = q.z - at.z, d = Math.sqrt(dx * dx + dz * dz), on = v > 1 ? (dx * at.vx + dz * at.vz) / (d * v || 1) : looks ? (dx * cos(at.h) + dz * sin(at.h)) / (d || 1) : 1; if (d > FAR || !unseen(at, q.x, q.z, first)) continue;
       let crowded = 0; for (let i = 0; i < n; i++) if (C.st[i] && d2(i, q.x, q.z) < 900) crowded++;
       const t = spot(q.edge, way, q.s, 0, P), to = -(dx * t.tx + dz * t.tz) / (d || 1), up = clamp((t.y - y0) / 12, -1, 1); // best: up the hill and coming this way, or ahead of someone on the move
@@ -120,7 +127,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     }
     if (e < 0) return;
     let idle = 0; for (let i = 0; i < n; i++) if (C.st[i] === ON.HANG) idle++;
-    let many = crowds ? groupSize(r) : 0; const parade = many >= PARADE.least && !first && pend[7] <= 0 && !parading(); if (many >= PARADE.least && !parade) many = 2 + r.int(4);
+    let many = crowds ? groupSize(r) : 0; const parade = many >= PARADE.least && FULL[full].most >= PARADE.most && !first && pend[7] <= 0 && !parading(); if ((many >= PARADE.least && !parade) || many > FULL[full].most) many = 2 + r.int(4);
     const kind = !crowds ? (idle < n * HANGING ? r.f() : 0.27 + 0.73 * r.f()) : idle < usual() * HANGING && many < 4 ? r.f() : 1, group = (born++ & 0xffffff) | (parade ? BIG : 0), L = g.edgeLen[e], hw = g.edgeHalfW[e], top = dir > 0 ? Math.min(L * 0.5, g.nodeR[g.edgeA[e]] + CORNER) : Math.max(L * 0.5, L - g.nodeR[g.edgeB[e]] - CORNER); // top: by the upper corner of the street
     spot(e, dir, top, 0, P); const away = Math.sqrt((P.x - at.x) * (P.x - at.x) + (P.z - at.z) * (P.z - at.z)), hang = kind < 0.27 && away < FAR && away > (first ? FIRST : AHEAD); if (!crowds) many = Math.min(room, hang ? 1 + r.int(3) : kind < 0.62 ? 2 + r.int(3) : 1); if (hang) s = top;
     if (parade) { spot(e, dir, top, 0, P); if (!unseen(at, P.x, P.z, false) || (v > 3 && (P.x - at.x) * at.vx + (P.z - at.z) * at.vz < 0)) return; // nor behind somebody riding away, who would never see it
@@ -175,7 +182,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   const nextDown = (i) => choose(C.e[i], C.dir[i], C.group[i], C.skill[i]);
   function ground(i) { C.y[i] = world.surface(C.x[i], C.z[i], cos(C.h[i]), sin(C.h[i]), P, C.y[i]).y; }
   function roll(i) {
-    const T = KINDS[C.skill[i]], { v, want, lat } = C, e = C.e[i], L = g.edgeLen[e], hw = openHalf(e), left = C.dir[i] > 0 ? L - C.s[i] : C.s[i];
+    const T = KINDS[C.skill[i]], { v, want, lat } = C, e = C.e[i], L = g.edgeLen[e], hw = openHalf(e), left = Math.max(0, toEnd(e, C.dir[i], C.s[i]));
     const last = left < 26 && !nextDown(i), tx = cos(C.h[i]), tz = sin(C.h[i]); spot(e, C.dir[i], C.s[i], 0, P); const grade = P.grade;
     const ends = last && left < 4 + v[i] * v[i] / 5; want[i] = ends ? hw - 0.7 : lineOf(e, C.mate[i]);
     const { cap: held, busy } = clear(i, tx, tz);
@@ -288,6 +295,13 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   const seen = (i) => C.st[i] !== ON.FREE;
   const api = {
     get n() { return n; },
+    /// How full it is, a name in FULL. More come out of sight, as always; of too many the farthest go, none that are close by.
+    get full() { return full; },
+    set(v) {
+      full = FULL[v] ? v : 'event'; let over = count() - usual(); if (over <= 0 || !(px === px)) return; pend[0] = 0;
+      const all = []; for (let i = 0; i < n; i++) if (C.st[i]) all.push(i); all.sort((a, b) => d2(b, px, pz) - d2(a, px, pz) || a - b);
+      for (const i of all) { if (over <= 0 || d2(i, px, pz) < SPARED * SPARED) break; free(i); over--; }
+    },
     /// One 10 Hz step, after traffic.step. at = the place to keep people around, { x, z, vx, vz }.
     step(at) {
       if (!n || !(at.x === at.x)) return; const vx = at.vx || 0, vz = at.vz || 0, here = { x: at.x, z: at.z, vx, vz, h: at.h ?? NaN }, v = Math.sqrt(vx * vx + vz * vz);
@@ -319,10 +333,10 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     },
     /// Skaters within r metres, lowest first: indices for view().
     near(x, z, r, out) { out.length = 0; for (let i = 0; i < n; i++) if (seen(i) && d2(i, x, z) <= r * r) out.push(i); return out; },
-    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); if (crowds) o.push(...pend); return o; },
+    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); if (crowds) o.push(...pend); if (crowds || run) o.push(FULLS.indexOf(full)); return o; },
     /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back. One saved without crowds is
     /// shorter, and carries on without them.
-    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; crowds = o.length > 5 + n * (F.length + I.length); spare = crowds ? PARADE.most : 0; kerbs(); steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; },
+    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; crowds = o.length >= 5 + n * (F.length + I.length) + pend.length; spare = crowds ? PARADE.most : 0; kerbs(); steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; if (crowds) for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; full = FULLS[o[a]] || 'event'; },
     /// For tests.
     debug: { get C() { return C; }, stops },
   };
