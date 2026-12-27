@@ -62,13 +62,13 @@
 .df-menu .df-wheels { display: grid; grid-template-columns: 104px 48px 1fr 40px; } /* the sliders line up */
 .df-wheels span { font-size: var(--ui-t3); font-weight: 600; }
 .df-wheels { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-.df-wheels input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--ui-ink); }
+.df-wheels input, .df-slide input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--ui-ink); }
 /* drawn here, so it looks the same on an iPhone: a line and a round handle */
-.df-wheels input { -webkit-appearance: none; appearance: none; background: none; cursor: pointer; }
-.df-wheels input::-webkit-slider-runnable-track { height: 3px; background: rgba(255, 255, 255, .6); }
-.df-wheels input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11.5px; border: 0; border-radius: 50%; background: var(--ui-ink); }
-.df-wheels input::-moz-range-track { height: 3px; background: rgba(255, 255, 255, .6); }
-.df-wheels input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--ui-ink); }
+.df-wheels input, .df-slide input { -webkit-appearance: none; appearance: none; background: none; cursor: pointer; }
+.df-wheels input::-webkit-slider-runnable-track, .df-slide input::-webkit-slider-runnable-track { height: 3px; background: rgba(255, 255, 255, .6); }
+.df-wheels input::-webkit-slider-thumb, .df-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11.5px; border: 0; border-radius: 50%; background: var(--ui-ink); }
+.df-wheels input::-moz-range-track, .df-slide input::-moz-range-track { height: 3px; background: rgba(255, 255, 255, .6); }
+.df-wheels input::-moz-range-thumb, .df-slide input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--ui-ink); }
 .df-wheels small { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-help { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-help summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 14px; border-radius: var(--ui-round); box-shadow: var(--ui-ring); color: var(--ui-ink); font-size: var(--ui-t3); font-weight: 600; list-style: none; cursor: pointer; }
@@ -193,11 +193,13 @@ body:has(.df-touch.thumb:not([hidden])) .df-ask { bottom: calc(var(--df-deck, 30
 /* ---------- open world: the button for what is in reach */
 .df-ask { position: fixed; z-index: 14; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); max-width: 46vw; min-height: 48px; padding: 6px 2px; border: 0; border-bottom: 2.5px solid var(--ui-ink); background: none; font-size: 22px; line-height: 1.15; font-weight: 600; pointer-events: auto; touch-action: none; cursor: pointer; }
 .df-ask:active { opacity: .7; }
+.df-ask small { display: block; font-size: var(--ui-t2); font-weight: 500; color: var(--ui-soft); }
 .df-ask kbd { display: inline-block; margin-right: 10px; padding: 1px 9px; border: var(--ui-rule); border-radius: var(--ui-round); font: inherit; }
 .df-ask.film { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); transform: none; font-size: var(--ui-t4); font-weight: 500; border-bottom-width: 1.5px; } /* filming a skater nearby: a quieter offer, at the side so it never covers a skater */
 body:has(.df-touch.thumb:not([hidden]) .df-thumb.feet, .df-thumb.feet:not([hidden])) .df-ask.film { left: calc(max(var(--ui-edge), env(safe-area-inset-left, 0px)) + 76px); } /* the new skater can push on the left too: clear of that swipe, beside it or, upright, above it and him */
 @media (orientation: portrait) { body:has(.df-touch.thumb:not([hidden]) .df-thumb.feet, .df-thumb.feet:not([hidden])) .df-ask.film { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); bottom: 59vh; } }
 body:has(.df-touch:not(.thumb):not([hidden])) .df-ask.film { bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 132px); } /* stick controls: above the steering stick, not on it */
+@media (orientation: portrait) { body:has(.df-touch.thumb:not([hidden])) .df-ask:has(small) { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); bottom: 59vh; max-width: 70vw; transform: none; text-align: left; } } /* the top of a level, with its settings under the name: above the push swipe and the skater */
 @media (max-height: 360px) { body:has(.df-touch:not(.thumb):not([hidden])) .df-ask.film { left: calc(max(22px, env(safe-area-inset-left, 0px)) + 136px); bottom: max(26px, env(safe-area-inset-bottom, 0px)); } } /* too short for both above the stick without covering the drift reading: beside it */
 /* the next corner of a run: beside the score, or under it on an upright phone, so nothing else moves when it comes and goes */
 .df-turn { position: fixed; z-index: 11; left: calc(50% + 116px); top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(340px, calc(50vw - 226px)); pointer-events: none; font: 500 16px/1.3 var(--ui-font); font-variant-numeric: tabular-nums; color: var(--ui-ink); text-shadow: var(--ui-halo); }
@@ -387,6 +389,11 @@ body:has(.df-ward:not([hidden])) :is(.df-off, .df-hud, .df-touch, .df-ask, .df-w
 .df-credit { position: fixed; left: 0; right: 0; bottom: max(4px, env(safe-area-inset-bottom, 0px)); z-index: 31; margin: 0; padding: 0 12px; text-align: center; font: 500 11px/1.5 var(--ui-font); pointer-events: none !important; }
 .df-credit[hidden] { display: none; }
 .df-credit a { color: #fff; text-decoration: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: auto; margin: 0 5px; white-space: nowrap; }
+/* a slider of its own in a panel (menu.js, slide): the line with both ends in words, and under it what it stands at */
+.df-slide { border-top: 1px solid var(--ui-line); padding: 4px 0 6px; }
+.df-slide label { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.df-slide small { color: var(--ui-soft); font-size: var(--ui-t2); }
+.df-slide output { display: block; font-size: var(--ui-t3); font-weight: 600; }
 
 /* off the road of a level (ui/offroad.js): about an eighth of the screen, under the score and above the skater. Lettering on a soft shade that fades out to both sides, no box. Touches go through it */
 .df-off { position: fixed; z-index: 13; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 17vh); transform: translateX(-50%); box-sizing: border-box; width: 88vw; height: 14vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 6vw; text-align: center; pointer-events: none !important; color: var(--ui-ink); font: 500 clamp(17px, 2.3vh, 24px)/1.2 var(--ui-font); text-shadow: var(--ui-halo); background: linear-gradient(90deg, rgba(var(--ui-deep), 0), rgba(var(--ui-deep), .5) 22%, rgba(var(--ui-deep), .5) 78%, rgba(var(--ui-deep), 0)); }

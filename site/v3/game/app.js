@@ -42,6 +42,8 @@ import { NIGHT, weatherIdOf, wetOf } from './net/night.js'; // the fog night the
 import { localMinute } from './render/sky.js';
 import { createGateView } from './render/gates.js';
 import { createCrowd, CROWD } from './npc/crowd.js';
+import { createClimb } from './traffic/climb.js';
+import { createHilltop } from './open/hilltop.js';
 import { createCrowdView } from './render/crowd.js';
 import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
@@ -104,6 +106,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
   if (trackDir) data.solo = true; // custom tracks run locally, never against the SF relay
+  if (trackDir) { data.run = data.routes.reduce((a, r) => (r.length > a.length ? r : a)); F = { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run }) }; } // the longest run covers the shorter ones on its road
   if (useLaserCity) data.walls = trackLaser.walls();
   if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } }
   if (trackDir && ownWorld && !F.stubRoutes) { world.endZones = endZones(world, data.routes); if (!world.parking) { createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; } } // the cars at the bottom, one of which takes you back up
@@ -195,6 +198,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* any event together with them (open/match.js) */
   const matchUp = crewUp ? createMatch({ menu, hud, world, routes, title: (id) => modes.find((m) => m.id === id)?.name || 'Event', go: { net: () => shared.session?.net || null, names: (id) => shared.session?.net.names.get(id) || 'Your friend', free: () => (phase === 'play' || phase === 'pause') && !(wardrobe && wardrobe.on) && !!shared.session, mode: () => game && game.mode,
     start: (c) => { practise?.stop(); start({ ...c, street: true }); }, ride: (r) => { if (!roaming() || game.mode.ride) start({ modeId: 'roam', route: spotRoute(r.end.x, r.end.z, 0) }); else if (phase === 'pause') resume(); if (game.mode.board(game.parts.traffic.lines.findIndex((l) => l.id === r.id))) rides.changed(); } } }) : null;
+  // @sec: hilltop: how much is going on on a level's road, chosen at its top
+  const hilltop = trackDir ? createHilltop({ storage: store, menu, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed() } }) : null;
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam';
   const offNote = trackDir ? own(createOffroad({ doc, root }), 'destroy') : null; // left the road of a level
@@ -202,7 +207,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, top: trackDir ? () => toTop() : null, run: () => run?.id, trip: () => (game && choice.modeId === 'drive_up' && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, clips: { count: () => clips.length, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, top: trackDir ? () => toTop() : null, run: () => run?.id, trip: () => (game && choice.modeId === 'drive_up' && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, hilltop, clips: { count: () => clips.length, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
@@ -294,11 +299,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const session = makeSession({ seed, epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin: defaultTod });
       const parts = { world, graph: data.graph, session, net: createLoopback() };
       parts.traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }); parts.npc = F.createNpc({ graph: data.graph, session, world, traffic: parts.traffic, routes: data.routes, crowds: !!setup.crowds });
-      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize, crowds: !!setup.crowds });
+      parts.crowd = createCrowd({ graph: data.graph, session, world, traffic: parts.traffic, size: crowdSize, crowds: !!setup.crowds, run: data.run });
       parts.createBody = F.createBody; parts.createPlayerBody = F.createPlayerBody; parts.createScore = F.createScore;
       game = createGame({ parts, mode: m, route });
     }
     rodeReal = false; stand();
+    hilltop?.apply(route.start);
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
     if (open && c.goal !== undefined) street.aim(c.goal);

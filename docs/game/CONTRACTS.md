@@ -264,6 +264,15 @@ Players never touch traffic state directly. They change it only through these or
 
 A hit between a player and a car is resolved on that player's device only and changes the player, not the car.
 
+### On a level outside the city (`traffic/climb.js`)
+
+There `parts.traffic` is `createClimb({ graph, session, world, run, per5 })`: only cars that come up the run, with the interface above (no lines, no buses, kinds car and van). `run` is `data.run`, the longest run in the level's `routes.json`.
+
+- `traffic.set(cars, at)` is the player's setting, 0 to 100 cars every five minutes on average, with random gaps; `traffic.per5` reads it. `traffic.floor(cars, at)` asks for at least so many while an event needs them, 0 ends it, and does not touch the setting. Both work at once in the running city: within `SIGHT` of `at`, the player, no car comes or goes.
+- Fair to somebody coming down fast: cars keep to the outside of their own lane, go no faster than lets them stop in half of what they see, and `traffic.unseen(x, z, vx, vz)` names the car that is about to be met and is still hidden by a bend. `modes/util.js` then emits `HORN` for it, 3.6 s ahead at most.
+- `crowd.set(name)` takes a name in `FULL` (`npc/crowd.js`): light, medium, large, event. Event is as many as every level had before there was a choice, about 40 to 55 people met a minute at 45 mph; the others are shares of it. With `run`, the crowd rides the level's own road to the end of the run.
+- `open/hilltop.js` holds the choice, `{ traffic, crowd }`, in `localStorage` under `deathfog.hilltop`, and shows the panel at the top. `apply()` puts it on the city that is running, at every start and when the panel closes. A host could send the same object to a crew; `hilltopOf(o)` makes any object safe.
+
 ### NPC skaters (`npc/skaters.js`)
 
 One pool of slots per bus line: a skater comes out on a sidewalk, drifts down the run, queues at the `low` stop, boards, and is gone when the bus opens at the `top` stop. Numbers follow the game hour and the wetness of the run's streets. No lines (no `routes` given to traffic) means no skaters.
@@ -276,7 +285,7 @@ One pool of slots per bus line: a skater comes out on a sidewalk, drifts down th
 
 ### Skaters on every other street (`npc/crowd.js`)
 
-- `createCrowd({ graph, session, world, traffic, size })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
+- `createCrowd({ graph, session, world, traffic, size, crowds, run })` keeps `size` skaters (`CROWD`: 24 on phones, 32, 40) around one place: the player, or what the map looks at. `step({ x, z, vx, vz, h })` runs after `npc.step` in a game (`parts.crowd`) and from `city.advance(sec, at)` on the map, so the same people are there on the way down.
 - With `crowds`, groups come in the sizes of `GROUPS` (mostly 2 to 5, now and then 8 to 11); rarely one of 20 to 30 rides by one behind another (`PARADE`), in places of its own, at most one at a time and one in 10 minutes. They hang out near an upper corner, roll down street by street (only streets that fall, of class 0 to 2, never against a one-way), and at the bottom step off. Within 240 m of a shuttle stop they walk there, wait and get on by the front door (at most 3 of them to one place, whichever runs stop there); elsewhere they rest on the kerb.
 - **They are this device's own.** Traffic, junctions, `npc` and every scored mode never see them, they are left out of `game.hash()`, and players online each meet their own. They read cars to keep clear of them, and cars do not brake for them.
 - `modes/follow.js` does see them ("Film them"), through `together(npc, crowd)`. That is why `game.save()` holds the crowd: a saved ride plays back exactly. A ride saved without one plays back with nobody.
