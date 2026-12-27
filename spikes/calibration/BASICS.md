@@ -28,3 +28,15 @@ Scores from before this change can't be compared with scores after it.
 - Drag and rolling resistance can't be told apart; 0.33 assumes a rolling resistance of 0.0022 and the day's area wind.
 - 5 or 6 clean tuck windows per Metcalf run. The 564e3f38 run is no better than the game's values (1.65 v 1.53 km/h).
 - Peak grip, glove weight and standing drag stay at the game's values; these runs can't judge them.
+
+## Wheel, settings and older limits (2026-12-27, later)
+- Wheel corrected from the maker's card George sent: PolYmers Freeride 76 mm (was 80), 860 g a set (was 960), 76A, 65 mm patch.
+  Rebound 0.90 (was 0.80): a shop page gives above 90 % as the design target. Slides lose about 4 % less speed; grip barely changes.
+- These tests use sim2 directly with Ryan's preset. The game's sliders, outfit, tricks and speed boosts are not in them.
+- One change at a time, braking zones asked to reach 45 degrees (base: 19.8 km/h lost, single-zone error 10.7 km/h rms):
+  rider skill 0: 19.3 / 11.7. Strength 0.5: 13.8 / 14.0. Strength 2: 20.5 / 9.9. Trucks loose 19.2, tight 17.7.
+  Other stance: identical. Slick 0: 17.4 / 12.6. Slick 1: 9.3 / 11.2.
+- Without `slipAngleCap` and `antiWashout` in biomech.js the error falls to 7.5 to 8.2 km/h, but peaks reach about 100 degrees.
+- Recorded slide force falls with entry speed: 0.67 g at 40 km/h, 0.60 g at 57 (correlation -0.48, 26 slides). That fits a
+  `speedHalfV` of about 31 m/s (17 to 61); the model has 43. Speed and heat rise together (0.84), so these runs can't split them.
+- Wheel `rebound` only sets rolling resistance. It changes neither sliding friction nor heating, which it should.

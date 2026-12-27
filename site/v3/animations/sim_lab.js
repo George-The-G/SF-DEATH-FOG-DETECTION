@@ -9,7 +9,7 @@ import { createPose } from '../game/render/pose.js';
 import { STATE } from '../game/core/const.js';
 
 const PRESET_LIST = [
-  ['ryan_zm1', 'Ryan Murata · Shangang 254 / ZM-1 55-20 / La Paulade 80mm'],
+  ['ryan_zm1', 'Ryan Murata · Shangang 254 / ZM-1 55-20 / La Paulade 76mm'],
   ['adrien_ap1', 'Adrien Paynel · Madrid 34x9 / AP1 55-20 / Delta 78.5mm'],
   ['freeride', 'Freeride · Single-Kick 44/44 / 72mm 78a'],
   ['cruiser', 'Cruiser · Longboard 50/50 / 70mm 78a'],

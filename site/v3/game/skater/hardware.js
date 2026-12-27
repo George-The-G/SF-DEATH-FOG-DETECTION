@@ -324,11 +324,11 @@ export const PRESETS = {
       [MEASURED] Rider: 200 lbs (90.7 kg), Shangang Project 254 Bro Model (~20" / 500 mm inner WB),
                  Rogue ZM-1 55/20 (100mm F / 110mm R, Riot DB h018/h019/b017/b018),
                  Venom HPF bushings: Front 78a Barrel BS / 78a Cone RS; Rear 97a Barrel BS / 93a Barrel RS,
-                 La Paulade Polymere 80mm 76a 65mm contact patch thin-square lip wheels.
+                 La Paulade PolYmers Freeride 76mm 76a (SP1 formula), 65mm patch, 860 g a set, centerset, thin flexible lips.
       [ASSUMED]  Venom HPF rebound (~0.52 F / 0.48 R), washer shapes, preload (0.08 / 0.10), oil-infused UHMW puck (mu=0.18). */
   ryan_zm1: {
     id: 'ryan_zm1',
-    name: 'Shangang 254 / ZM-1 55-20 / La Paulade 80mm',
+    name: 'Shangang 254 / ZM-1 55-20 / La Paulade 76mm',
     riderMass: 90.7, // [MEASURED] 200 lbs
     deck: {
       length: 0.783, widthFront: 0.214, widthMid: 0.220, widthRear: 0.200,
@@ -354,9 +354,9 @@ export const PRESETS = {
       preload: 0.10,
     },
     wheels: {
-      name: 'La Paulade Polymere 80mm 76a',
-      diameter: 80 * MM, contactPatch: 65 * MM, duroA: 76, coreOffsetPct: 0,
-      lipProfile: 'thin_square', rebound: 0.80, massEach: 0.24, urethane: null,
+      name: 'La Paulade PolYmers Freeride 76mm 76a',
+      diameter: 76 * MM, contactPatch: 65 * MM, duroA: 76, coreOffsetPct: 0,
+      lipProfile: 'thin_square', rebound: 0.90, massEach: 0.215, urethane: null,
     },
     bearings: { crrBase: 0.0011, spacerAlignment: 1.0 },
   },
