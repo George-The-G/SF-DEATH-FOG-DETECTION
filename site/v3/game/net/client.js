@@ -70,6 +70,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
     const { seq, tick: at, from, type, payload } = e; q.push({ seq, tick: at, from, type, payload }); recent.push({ seq, tick: at, from, type, payload }); while (recent.length && recent[0].tick < at - 60 * TICK_HZ) recent.shift();
     const spare = at - tick; if (spare < tight) tight = spare; if (spare < least) least = spare;
     if (spare < SPARE) { lag = Math.min(LAG_MAX, lag + SPARE - spare); calmAt = tick; } if (spare < 0) late++; // too late to be applied at its moment: online.js fetches the city again
+    if (type === NET.CARS && payload.said && from !== me) onStatus('cars', { name: names.get(from) || '', cars: payload.cars });
     const c = from === me && payload.away ? claims.get(payload.player ?? me) : null; if (c && c.payload.node === payload.node) c.stale = true; // the relay took us out while we were silent
   }
   function binary(b) {

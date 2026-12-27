@@ -5,7 +5,7 @@
 import { wrap, clamp, lerp, atan2, cos, sin, log } from '../core/dmath.js';
 import { hashInt, hashNum } from '../core/hash.js';
 import { rng } from '../core/rng.js';
-import { KIND, STREAM, SLOW_DT as DT } from '../core/const.js';
+import { KIND, STREAM, NET, SLOW_DT as DT } from '../core/const.js';
 import { createTraffic, LEN } from './cars.js';
 
 export const MOST = 100, EVERY = 300;        // the slider's end, cars in so many seconds on average
@@ -83,8 +83,8 @@ export function createClimb({ graph, session, world, run, per5 = 0 }) {
     let i = 0; while (i < n && on[i]) i++; if (i === n) return -1;
     on[i] = 1; p[i] = s; kind[i] = r.f() < VAN ? KIND.VAN : KIND.CAR; keen[i] = 0.86 + 0.14 * r.f(); v[i] = way.v[Math.floor(s / STEP)] * keen[i]; acc[i] = 0; pose(i); settle(i); return i;
   }
-  const near2 = (px, pz, at) => !!at && (px - at.x) * (px - at.x) + (pz - at.z) * (pz - at.z) < SIGHT * SIGHT;
-  /** The road as it would be had cars come like this all along, except where the player can see it. at = { x, z } or null. */
+  const near2 = (px, pz, at) => (Array.isArray(at) ? at.some((q) => near2(px, pz, q)) : !!at && (px - at.x) * (px - at.x) + (pz - at.z) * (pz - at.z) < SIGHT * SIGHT);
+  /** The road as it would be had cars come like this all along, except where the player can see it. at = { x, z }, several of them, or null. */
   function refill(at) {
     const stay = row.filter((i) => near2(x[i], z[i], at)); for (const i of row) on[i] = 0; for (const i of stay) on[i] = 1; row = stay.slice(); gap = waiting = 0; if (!want()) return;
     const r = draw(); let t = 0, was = -9, k = 0, low = -9;
@@ -122,6 +122,7 @@ export function createClimb({ graph, session, world, run, per5 = 0 }) {
   const api = {
     ...base, n, session, way,
     step(ev = []) {
+      for (const e of ev) if (e.type === NET.CARS) { const was = want(); rate = clamp(e.payload.cars, 0, MOST); floor = clamp(e.payload.floor, 0, MOST); if (want() !== was) refill(e.payload.at.map(([x, z]) => ({ x, z }))); } // online the relay says how many, to everybody for the same moment
       base.step(ev); wrecks(); arrive(); let lead = -1;
       for (const i of row) { settle(i); drive(i, lead); pose(i); lead = i; }
       while (row.length && p[row[0]] >= end) on[row.shift()] = 0;

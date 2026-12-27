@@ -39,7 +39,7 @@ export const CREDITS = [
 ];
 
 /** The switches the San Francisco game has on beta, so a level rides and looks the same. */
-const BETA_SWITCHES = ['newskater', 'crowds', 'realspeed', 'clipcam', 'poses', 'tidy'];
+const BETA_SWITCHES = ['newskater', 'crowds', 'realspeed', 'clipcam', 'poses', 'tidy', 'friends'];
 
 /** Validate a track slug so query parameters can never inject path traversals. */
 export function isSafeTrackId(id) {

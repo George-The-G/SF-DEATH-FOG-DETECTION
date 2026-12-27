@@ -12,8 +12,9 @@ export function keepCrew(storage, code, at = 0) { try { if (code) storage().setI
 /// A new code: 80 random bits.
 export function newCrew(random = (a) => globalThis.crypto.getRandomValues(a)) { return Array.from(random(new Uint8Array(16)), (b) => (b & 31).toString(32)).join(''); }
 
-/// The link for a friend, from the address of this page. Of the address only ?beta stays: the rest is about this player's view.
-export function crewLink(href, code) { const u = new URL(href), q = new URLSearchParams(); if (u.searchParams.has('beta')) q.set('beta', u.searchParams.get('beta')); q.set('crew', code); return `${u.origin}${u.pathname}?${q}`; }
+/// The link for a friend, from the address of this page. Of the address only ?beta stays: the rest is about this player's view. On a level also which one, which run, and the switches it is opened with.
+const LEVEL = ['track', 'trackBase', 'mode', 'route', 'from', 'newskater', 'crowds', 'realspeed', 'clipcam', 'poses', 'tidy', 'friends'];
+export function crewLink(href, code) { const u = new URL(href), q = new URLSearchParams(); if (u.searchParams.has('track')) for (const k of LEVEL) if (u.searchParams.has(k)) q.set(k, u.searchParams.get(k)); if (u.searchParams.has('beta')) q.set('beta', u.searchParams.get('beta')); q.set('crew', code); return `${u.origin}${u.pathname}?${q}`; }
 
 /// An address with a crew in it: { code, search } with search the address without it, or null.
 export function takeLink(search) { const q = new URLSearchParams(search), code = q.get('crew'); if (!isParty(code)) return null; q.delete('crew'); const s = q.toString(); return { code, search: s ? `?${s}` : '' }; }

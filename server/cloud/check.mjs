@@ -6,7 +6,7 @@ import { cityFrom } from './parts.mjs';
 export class Checker extends DurableObject {
   town = null; cache = {};
   async check(job) {
-    this.town ||= cityFrom(this.env.FILES).catch((e) => { this.town = null; throw e; });
+    this.town ||= cityFrom(this.env.FILES, { level: job.level || '' }).catch((e) => { this.town = null; throw e; });
     const town = await this.town; try { return checkRun(town, job, this.cache); } catch (e) { return { ok: false, why: `replay failed: ${e.message}` }; }
   }
 }

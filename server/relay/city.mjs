@@ -1,14 +1,28 @@
 /* The city for whatever keeps a session or checks a run. No Node here: world.mjs hands in the disk, server/cloud hands in its own files. */
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { NIGHT, weatherIdOf, wetOf } from '../../site/v3/game/net/night.js';
+import { readyLevel } from '../../site/v3/game/world/level.js';
+import { fetcher, parse, wallsOf } from '../../site/v3/city/laser_parts.js';
 
 /// { F, data, world, weatherId, routes }: the factories, the map, and the routes as modes get them. read(url) gives an ArrayBuffer, base is site/v3/. town = the small made-up map, for tests.
+/// level = the id of a generated level (site/v3/game/tracks/) in place of San Francisco.
 /// walls: false saves 10 MB where nobody rides: traffic and NPC skaters never touch a wall.
-export async function buildCity({ F, base, read, town = false, walls = true }) {
+export async function buildCity({ F, base, read, town = false, walls = true, level = '' }) {
+  if (level) return buildLevel({ F, base, read, walls, level });
   const data = await F.loadWorld(town ? {} : { base, read }); if (!walls) data.walls = null; const world = F.createWorld(data);
   let night = null; if (!town) { night = await read(base + NIGHT.file).catch(() => null); if (night) world.setWet(wetOf(night)); }
   return { F, data, world, weatherId: weatherIdOf(night), routes: new Map((town ? F.stubRoutes : data.routes).map((r) => [r.id, makeRoute(r)])) };
 }
+/* as app.js loads a level: the walls of its measured buildings, where it has them */
+async function buildLevel({ F, base, read, walls, level }) {
+  const dir = `game/tracks/${level}/`, data = await F.loadWorld({ base, read, dataDir: dir, buildings: walls ? `${dir}buildings.bin` : null });
+  if (walls) { const m = JSON.parse(new TextDecoder().decode(await read(`${base}${dir}laser.json`).catch(() => new TextEncoder().encode('{}')))); if (m.city) data.walls = wallsOf(parse(await fetcher((f) => read(base + f))(dir + m.city.file, m.city.bytes)).squares); }
+  const L = readyLevel(F, data); return { F: L.F, data, world: L.world, level, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
+}
+/// The levels a session can be held on, from the catalog. Anything else a page asks for is not looked up as a file.
+export const levelIds = async ({ base, read }) => JSON.parse(new TextDecoder().decode(await read(`${base}game/tracks/catalog.json`))).tracks.map((t) => t.id);
+/// What a session on a level is like: the time of day, and that it ends 15 s after the last one has left, because every open session uses up the free hours of all.
+export const LEVEL_ROOM = Object.freeze({ todStartMin: 960, limit: Object.freeze({ emptyMs: 15000 }) });
 /// The moving parts of one session on this map.
 export function makeParts({ F, data, world }, session, net) {
   const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });

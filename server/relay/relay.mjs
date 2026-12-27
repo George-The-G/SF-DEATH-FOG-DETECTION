@@ -10,7 +10,8 @@ import { performance } from 'node:perf_hooks';
 import { WebSocketServer } from 'ws';
 import { createRoom } from './room.mjs';
 import { createChecker } from './validate.mjs';
-import { loadCity, SITE } from './world.mjs';
+import { loadCity, levels, SITE } from './world.mjs';
+import { LEVEL_ROOM } from './city.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
 
 const ROOT = await realpath(fileURLToPath(SITE)), zip = promisify(gzip);
@@ -41,20 +42,24 @@ async function file(req, res, status) {
 /// Start it. Returns { port, room, close() }. options as on the command line; town uses the small test map.
 export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1, players = 60, tod = 1290, check = true, town = false, limit = {}, seed, maxMemory = 0, log = console.log, quit = () => process.exit(1) } = {}) {
   const city = await loadCity({ town }), checker = check ? createChecker({ town }) : null, now = () => performance.now();
-  const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log });
+  const room = createRoom({ city, now, density, todStartMin: tod, checker, seed, limit: { players, ...limit }, log }), known = town ? [] : await levels();
+  /* a session for each level somebody is on (/relay?level=<id>), made when the first one asks for it */
+  const others = new Map(), roomOf = (id) => { if (!id) return room; if (!known.includes(id)) return null; let r = others.get(id); if (!r) others.set(id, r = loadCity({ level: id, walls: false }).then((c) => createRoom({ city: c, now, density, checker: checker && { get waiting() { return checker.waiting; }, check: (job) => checker.check({ ...job, level: id }) }, seed, ...LEVEL_ROOM, limit: { players, ...LEVEL_ROOM.limit, ...limit }, log })).then((o) => (r.room = o))); return r; };
   const http = createServer((q, s) => { file(q, s, () => ({ ...room.status(), memoryMB: Math.round(process.memoryUsage().rss / 1e6), upHours: +(process.uptime() / 3600).toFixed(2) })).catch(() => { s.destroy(); }); });
   const wss = new WebSocketServer({ server: http, path: '/relay', maxPayload: MAX_MESSAGE, perMessageDeflate: false }); let pending = 0;
-  wss.on('connection', (ws) => {
+  wss.on('connection', async (ws, req) => {
     if (pending >= MAX_PENDING) { ws.terminate(); return; } pending++;
+    const early = [], keep = (m, b) => early.push([m, b]); ws.on('message', keep); const room = await Promise.resolve(roomOf(new URL(req.url, 'http://x').searchParams.get('level'))).catch(() => null); if (!room) { pending--; ws.terminate(); return; }
     let me = null, waiting = true; const settle = () => { if (waiting) { waiting = false; pending--; clearTimeout(timer); } }, timer = setTimeout(() => ws.terminate(), HELLO_MS);
     const conn = { send(m) { if (ws.readyState === ws.OPEN) ws.send(m); }, waiting: () => ws.bufferedAmount, close() { ws.close(); setTimeout(() => ws.terminate(), 1000).unref(); } };
-    ws.on('message', (m, binary) => {
+    const hear = (m, binary) => {
       try { me = room.message(conn, me, binary ? new Uint8Array(m) : m.toString()); if (me) settle(); } catch (e) { log(`dropped a connection: ${e.message}`); ws.terminate(); }
-    });
+    };
+    ws.off('message', keep); ws.on('message', hear); for (const [m, b] of early) hear(m, b);
     ws.on('close', () => { settle(); room.drop(me); }); ws.on('error', () => ws.terminate());
   });
   await new Promise((ok, no) => { http.once('error', no); http.listen(port, host, ok); });
-  const round = setInterval(() => { try { room.tick(); } catch (e) { log(`round failed: ${e.stack}`); } }, ROUND_MS);
+  const round = setInterval(() => { for (const r of [room, ...[...others.values()].map((o) => o.room)]) try { r?.tick(); } catch (e) { log(`round failed: ${e.stack}`); } }, ROUND_MS);
   // stop rather than take memory from whatever else runs here: Raspberry Pi OS ships with systemd's own memory limits switched off
   const guard = maxMemory ? setInterval(() => { const mb = process.memoryUsage().rss / 1e6; if (mb > maxMemory) { log(`using ${Math.round(mb)} MB, over the limit of ${maxMemory}: stopping`); quit(); } }, 2000) : null;
   return { port: http.address().port, room, async close() { clearInterval(round); clearInterval(guard); for (const c of wss.clients) c.terminate(); wss.close(); if (checker) await checker.close(); http.closeAllConnections?.(); await new Promise((ok) => http.close(ok)); } };

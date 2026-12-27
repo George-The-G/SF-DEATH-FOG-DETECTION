@@ -16,10 +16,13 @@ import * as filmCrew from '../../site/v3/game/modes/film_crew.js';
 import * as filmFriend from '../../site/v3/game/modes/film_friend.js';
 import * as car from '../../site/v3/game/modes/car.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
-import { buildCity } from '../relay/city.mjs';
+import * as rideAlong from '../../site/v3/game/modes/ride_along.js';
+import { buildCity, levelIds } from '../relay/city.mjs';
 
-export const F = { loadWorld, createWorld, createBody, createScore, createTraffic, createNpc, modes: [roam, run, freeskate, race, group, busCrazy, busLine, film, filmCrew, filmFriend, car, driveUp].sort((a, b) => a.meta.order - b.meta.order) };
+export const F = { loadWorld, createWorld, createBody, createScore, createTraffic, createNpc, modes: [roam, run, freeskate, race, group, busCrazy, busLine, film, filmCrew, filmFriend, car, driveUp, rideAlong].sort((a, b) => a.meta.order - b.meta.order) };
 const BASE = 'https://files/';
 
 /// The city from the Worker's own static files (files.mjs puts them there).
-export const cityFrom = (files, more) => buildCity({ ...more, F, base: BASE, read: async (url) => { const r = await files.fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); } });
+const reader = (files) => async (url) => { const r = await files.fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
+export const cityFrom = (files, more) => buildCity({ ...more, F, base: BASE, read: reader(files) });
+export const levelsIn = (files) => levelIds({ base: BASE, read: reader(files) });

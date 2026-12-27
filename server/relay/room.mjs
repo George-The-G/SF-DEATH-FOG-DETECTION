@@ -20,6 +20,7 @@ export const LIMIT = Object.freeze({
   events: 15, burst: 40, asks: 1, askBurst: 5, // events a second and snapshots a second one player may cause
   names: 0.5, nameBurst: 5,                    // changes of name a second, and as many of clothes
   parties: 1, partyBurst: 10, invite: 60000, again: 20000, call: 10000, // crew messages a second; ms an invitation stands, and before the same person can be asked again; ms between two calls to regroup
+  cars: 0.5, carsBurst: 6,                     // changes of a level's traffic a second
   matches: 1, matchBurst: 10,                  // messages about events with friends a second
   runs: 0.2, runBurst: 2,                      // finished runs a second one player may hand in: the shortest hill takes over a minute
   reach: 120, crewReach: 400,                  // metres from their last pose at which a player, or their crew, can claim a junction
@@ -40,7 +41,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
   // @sec: session
   function open() {
     const session = makeSession({ seed: seed ?? randomInt(2 ** 32), epochMs: Date.now(), worldId: data.worldId, weatherId, density, todStartMin }), queue = createEventQueue(), parts = makeParts(city, session, { player: -1, send() {}, onOrdered: () => () => {} });
-    matches.clear(); S = { session, queue, parts, clock: createCityClock(parts, (t, fn) => queue.drain(t, fn)), t0: now(), seq: 0, ids: 0, events: [], snaps: [], hashes: new Map(), tokens: new Map(), emptyAt: 0 };
+    matches.clear(); S = { session, queue, parts, clock: createCityClock(parts, (t, fn) => queue.drain(t, fn)), t0: now(), seq: 0, ids: 0, events: [], snaps: [], hashes: new Map(), tokens: new Map(), emptyAt: 0, cars: 0, floor: 0 };
     snap(); log(`session ${session.seed} opened`);
   }
   const exact = () => (now() - S.t0) * TICK_HZ / 1000, tickNow = () => Math.floor(exact());
@@ -65,6 +66,11 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     if (S.events.length > 1024 && S.events[0].tick < e.tick - KEEP) S.events = S.events.filter((o) => o.tick >= e.tick - KEEP);
     all({ t: 'ev', ...e });
   }
+  /// How many cars come up the road of a level: what somebody chose for all (cars), and at least so many while somebody is at something that needs them (floor). None come or go in sight of a player.
+  function traffic(p, cars) {
+    if (!S.parts.traffic.set) return; let floor = 0; for (const o of players.values()) floor = Math.max(floor, o.floor || 0); if (cars === S.cars && floor === S.floor) return; const said = cars !== S.cars ? 1 : 0;
+    S.cars = cars; S.floor = floor; order(p.id, NET.CARS, { cars, floor, said, at: [...players.values()].filter((o) => o.pose).map((o) => [Math.round(o.pose.x), Math.round(o.pose.z)]) });
+  }
   /// A player is gone or silent: take them and their crew out of every junction, or a Waymo would wait for ever.
   function clear(p) { for (const [who, node] of p.at) order(p.id, NET.VACATE, { node, ...crew(p, who), away: 1 }); p.at.clear(); }
   const crew = (p, who) => (who === p.id ? {} : { player: who }); // traffic takes a crew number only from the player it belongs to
@@ -86,7 +92,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const id = back ? back.id : ++S.ids; if (id > 65535) return no('full', 'The session is full.');
     const token = back ? String(m.token) : randomBytes(12).toString('hex'), name = cleanName(m.name, `Skater ${id}`);
     S.tokens.delete(token); S.tokens.set(token, { id }); if (S.tokens.size > L.tokens) S.tokens.delete(S.tokens.keys().next().value);
-    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), map: false, calledAt: old ? old.calledAt : -1e9, checking: false, run: null, odd: 0 };
+    const look = m.look === undefined ? null : cleanLook(m.look), p = { id, name, look, conn, z: m.z === 1, raw: null, pose: null, poses: 0, poseAt: -1e9, fresh: false, at: new Map(), heardAt: now(), mayCars: bucket(L.cars, L.carsBurst), mayEvent: bucket(L.events, L.burst), mayAsk: bucket(L.asks, L.askBurst), mayRun: bucket(L.runs, L.runBurst), mayName: bucket(L.names, L.nameBurst), wants: null, mayDress: bucket(L.names, L.nameBurst), wear: null, mayParty: bucket(L.parties, L.partyBurst), mayMatch: bucket(L.matches, L.matchBurst), proved: null, party: old ? old.party : null, asked: new Map(), map: false, calledAt: old ? old.calledAt : -1e9, checking: false, run: null, odd: 0 };
     tell(p, { t: 'welcome', id, token, session: S.session, tick: exact(), players: [...players.values()].map((o) => [o.id, o.name, o.look]) }); players.set(id, p); all({ t: 'join', id, name, look }, p); log(`${name} joined, ${players.size} here`); return p;
   }
   function near(p, who, node) { if (!p.pose || tickNow() - p.poseAt > L.away) return false; const dx = g.nodeX[node] - p.pose.x, dz = g.nodeZ[node] - p.pose.z, r = who === p.id ? L.reach : L.crewReach; return dx * dx + dz * dz <= r * r; }
@@ -98,6 +104,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
       if (m.type === NET.VACATE) p.at.delete(who); else if (!near(p, who, payload.node)) { stats.dropped++; return; } else if (m.type === NET.OCCUPY || m.type === NET.BLOCK_ON) p.at.set(who, payload.node);
       order(p.id, m.type, { ...payload, ...crew(p, who) }); // `from` is always the connection, whatever the message says
     },
+    cars(p, m) { const ok = (n) => Number.isInteger(n) && n >= 0 && n <= 100; if (!p.mayCars()) return; if (ok(m.floor)) p.floor = m.floor; traffic(p, ok(m.cars) ? m.cars : S.cars); },
     name(p, m) { p.wants = cleanName(m.name, `Skater ${p.id}`); renamed(p); },
     look(p, m) { p.wear = cleanLook(m.look); dressed(p); },
     /// Into a crew by its code (from a link), by someone's invitation (yes: their id), or out of it (code: null). A crew exists as long as someone is in it, and anyone with the code opens it again.
@@ -123,7 +130,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     },
     run_start(p, m) {
       p.run = null; if (!Number.isInteger(m.tick) || Math.abs(m.tick - tickNow()) > RUN_SLACK) return;
-      let s = null; for (const o of S.snaps) if (o.tick <= m.tick) s = o; if (s) p.run = { from: m.tick, start: { tick: s.tick, due: [], traffic: s.traffic, npc: s.npc }, mode: String(m.mode), route: String(m.route), match: Number.isInteger(m.match) ? matches.seat(p, m.match, String(m.mode)) : undefined };
+      let s = null; for (const o of S.snaps) if (o.tick <= m.tick) s = o; if (s) p.run = { from: m.tick, start: { tick: s.tick, due: [], traffic: s.traffic, npc: s.npc }, mode: String(m.mode), route: String(m.route), real: city.level && m.real === 1 ? 1 : 0, match: Number.isInteger(m.match) ? matches.seat(p, m.match, String(m.mode)) : undefined };
     },
   };
   function intoParty(p, m) {
@@ -156,7 +163,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const runs = readInputs(body); let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });
     if (end > tickNow() + RELAY_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
-    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, match: run.match, stance: h.stance, skater: h.skater, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
+    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, real: city.level && run.match ? run.match.real : run.real, match: run.match, stance: h.stance, skater: h.skater, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
   }
   /// One message. Returns the player it belongs to, or null after a refusal. Throws on nonsense, and the caller then drops the connection.
   function message(conn, p, m) {
@@ -168,7 +175,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     return p;
   }
   function drop(p, say = true) {
-    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (say && p.party) { inParty(p.party).forEach((o) => tellParty(o)); matches.left(p, p.party, true); } if (!players.size) S.emptyAt = now();
+    if (!p || players.get(p.id) !== p) return; clear(p); players.delete(p.id); if (p.floor) traffic(p, S.cars); if (say) { all({ t: 'leave', id: p.id }); log(`${p.name} left, ${players.size} here`); } if (say && p.party) { inParty(p.party).forEach((o) => tellParty(o)); matches.left(p, p.party, true); } if (!players.size) S.emptyAt = now();
   }
 
   // @sec: the regular round, 20 times a second
