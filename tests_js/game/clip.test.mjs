@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReel, createFilm, bestOf, SELF, OTHERS, CAR, LEAST } from '../../site/v3/game/core/clip.js';
-import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, createLens } from '../../site/v3/game/render/lens.js';
+import { hoodOf, lensFor, LENS, CAM, camOf, fovOf, mmOf, mountOf, rigOf, createLens } from '../../site/v3/game/render/lens.js';
+import { createRideReel, openRide, closeRide, RIDE_LEAST } from '../../site/v3/game/core/reel.js';
+import { packTable, openTable } from '../../site/v3/game/core/table.js';
 import { muxMp4 } from '../../site/v3/game/ui/mp4.js';
 import { cropOf } from '../../site/v3/game/ui/video.js';
 import { createClipStore } from '../../site/v3/game/ui/clipstore.js';
@@ -62,7 +64,7 @@ test('in the hand: the lens is at arm’s length on the skater’s side, whoever
   ents.dispose();
 });
 test('camera choices: odd ones are made good, and millimetres go both ways', () => {
-  assert.deepEqual(camOf(undefined), CAM); assert.deepEqual(camOf({ zoom: 'x', size: NaN, mm: 9000, follow: false, free: -3 }), { zoom: 'auto', size: 1, mm: 120, follow: false, free: 0 });
+  assert.deepEqual(camOf(undefined), CAM); assert.deepEqual(camOf({ zoom: 'x', size: NaN, mm: 9000, follow: false, free: -3 }), { zoom: 'auto', size: 1, mm: 120, follow: false, free: 0, view: 'film', from: 'ahead' }); assert.equal(camOf({ view: 'third', from: 'behind' }).view, 'third');
   for (const up of [true, false]) for (const mm of [10, 24, 120]) near(mmOf(fovOf(mm, up), up), mm, 1e-9, `${mm} mm`);
 });
 test('fixed zoom, free movement and a camera that does not follow', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, () => {
@@ -101,4 +103,39 @@ test('the MP4 is one that other programs read, with pictures in any order', { sk
 test('an outfit is worn in the film, and its way of moving stays apart from the kind of slide', () => {
   const { clip } = take(400), style = { front: 40 }; let told = null; clip.outfit = { pants: 7, kit: { helmet: 'full' }, style }; const plain = createFilm({ ...clip, outfit: undefined }).at(100).me.style;
   clip.figure ||= new Float32Array(clip.n * 2); const me = createFilm(clip, (p, moves) => { told = moves; return p; }).at(100).me; assert.equal(me.pants, 7); assert.equal(me.kit.helmet, 'full'); assert.equal(me.style, plain); assert.equal(told, style);
+});
+
+// @sec: your own ride as a clip, and friends in it
+test('a table comes back within a millimetre, with its gaps', () => {
+  const n = 600, w = 6, rows = new Float32Array(n * w); for (let k = 0; k < n; k++) rows.set([7000 + k * 0.4, Math.sin(k / 50), 0x5ef2ff, k % 7 ? NaN : 3, k % 256, NaN], k * w);
+  const t = packTable(rows, n, w), back = openTable(t); for (let i = 0; i < rows.length; i++) assert.ok(rows[i] !== rows[i] ? back[i] !== back[i] : Math.abs(rows[i] - back[i]) <= 0.001, `${i}: ${back[i]}, not ${rows[i]}`);
+  assert.deepEqual([...t.how], [2, 1, 0, 1, 1, 0]);
+});
+function ridden(ticks, { during = () => {}, ...o } = {}) { const p = pretend(), reel = createRideReel(o); for (let i = 0; i < ticks; i++) { p.step(); const on = during(i, p); reel.tick(p.g, on !== false, () => `street ${Math.round(p.s.x)}`); } return { reel, ...p }; }
+test('a ride is kept while it is ridden, and plays back as it was', () => {
+  const { reel } = ridden(1500), clip = reel.take({ color: 5 }); assert.deepEqual([clip.n, clip.a, clip.b, clip.own, clip.color, clip.place], [1500, 0, 1499, true, 5, 'street 0']);
+  assert.equal(clip.me, undefined); const whole = openRide(clip), film = createFilm(whole); near(film.at(1200.5).me.x, 120.15, 2e-3, 'you'); const q = film.at(600.5); assert.equal(q.it, q.me); assert.equal(q.cars.length, 1); near(q.cars[0].x, 60 - 601.5 / 6, 0.2, 'car');
+  let was = film.at(590).cars[0].x; for (let r = 590.5; r < 615; r += 0.5) { const x = film.at(r).cars[0].x; near(was - x, 0.5 / 6, 3e-3, `the car rolls evenly over the seam at ${r}`); was = x; }
+  assert.deepEqual(Object.keys(closeRide(whole)).sort(), Object.keys(clip).sort());
+});
+test('another ride begins at the top, a car or a fall is only a cut, and a ride that has hardly begun gives way', () => {
+  const { reel, g, s } = ridden(1200, { during: (i, p) => { if (i === 500) p.s.x += 400; if (i === 800) p.s.x += 8; return i < 900 || i >= 960; } }), c = reel.take(); assert.equal(c.n, 1200 - 500 - 60); assert.equal(c.place, 'street 450');
+  const film = createFilm(openRide(c)); assert.deepEqual([film.scene(0), film.scene(299), film.scene(300), film.scene(400), film.scene(c.n - 1)], [0, 0, 1, 2, 2]);
+  s.x = -900; g.tick++; reel.tick(g, true); assert.equal(reel.take().n, c.n); for (let i = 0; i < RIDE_LEAST; i++) { g.tick++; s.x -= 0.1; reel.tick(g, true); } assert.equal(reel.take().n, RIDE_LEAST + 1); assert.equal(createRideReel().take(), null);
+});
+test('a very long ride keeps its end, and stays small', () => {
+  const { reel } = ridden(9000, { keep: 3600 }), c = reel.take(); assert.ok(c.n > 3000 && c.n <= 4200, `${c.n}`); near(createFilm(openRide(c)).at(c.n - 1).me.x, 900, 2e-3, 'the end');
+  const size = (o) => (ArrayBuffer.isView(o) ? o.byteLength : o && typeof o === 'object' ? Object.values(o).reduce((n, v) => n + size(v), 0) : 8); assert.ok(size(c.parts) / c.n < 200, `${size(c.parts) / c.n} bytes a tick`);
+});
+test('a friend in a ride has their own figure and clothes again', () => {
+  const look = { jacket: 'x' }, worn = [], { reel } = ridden(400, { during: (i, p) => { p.g.parts.net.peers = (t, out) => { out.length = 0; out.push({ id: 3000002, kind: 'skater', x: p.s.x + 3, y: 0, z: 0, h: 0, look, figure: Float32Array.of(i / 1000, 5) }, { id: 3000003, kind: 'bus', x: p.s.x, y: 0, z: 0 }); return out; }; } });
+  const q = createFilm(openRide(reel.take()), null, (p) => worn.push(p)).at(200); assert.equal(q.skaters.length, 1); assert.equal(q.skaters[0], worn[0]); assert.equal(q.skaters[0].look, look); near(q.skaters[0].figure[0], 0.2, 0.01, 'figure'); near(q.skaters[0].figure[1], 5, 1e-3, 'figure');
+});
+test('cameras nobody holds keep their distance along the way, also at the ends and standing still', () => {
+  const { reel } = ridden(900, { during: (i, p) => { if (i > 400 && i < 700) p.s.x -= 0.1; p.s.h = 0; } }), film = createFilm(openRide(reel.take())), cam = (o) => camOf(o), out = {}; let last = null;
+  for (const [o, d, side] of [[{ view: 'third' }, -6.2, 0], [{}, 4.6, 0.7], [{ from: 'behind' }, -3.6, 0.7]]) { last = null; for (let r = 0; r < film.n - 1; r += 0.5) { const x = film.at(r).me.x, c = rigOf(film, r, cam(o), out); near(c.x - x, d, 0.05, `${JSON.stringify(o)} at ${r}`); near(c.z, side, 0.01, 'side'); if (last !== null) assert.ok(Math.abs(c.x - last) < 0.12, `no jump at ${r}`); last = c.x; } }
+  assert.equal(rigOf(createFilm(take(400).clip), 5, cam({}), out), null); near(rigOf(createFilm(take(400).clip), 200, cam({ view: 'third' }), out).x, 25.1 - 6.2, 0.7, 'behind the filmed one');
+});
+test('clips and rides do not push each other out, and a store that fails says so', async () => {
+  const store = createClipStore({ most: 1 }); assert.equal(await store.add({ id: 1, made: 1, own: true, n: 1 }), false); assert.equal((await store.list()).length, 1);
 });

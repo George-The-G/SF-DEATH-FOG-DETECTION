@@ -97,7 +97,9 @@ if (LINK) {
   if (BUILT.laser) location.replace(withOthers(kept ? LINK.search : location.search, true) + location.hash); else if (kept) history.replaceState(history.state, '', (LINK.search || location.pathname) + location.hash);
 }
 const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
-let covered = GOBACK || INVITED;
+/* ?clip=<id>: a clip of the city, opened from a level (showClips in game/app.js). It is watched on the street */
+const SHOW = featOn('clipcam', true) && UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0; if (SHOW) { const u = new URL(location.href); u.searchParams.delete('clip'); history.replaceState(history.state, '', u); }
+let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
 function setStatus(msg, err) {
@@ -199,7 +201,7 @@ function cityHost() {
     realSpeed: MENUS && featOn('realspeed', true), // beta: the Physics switch in Settings, original or real speeds (world.real, REAL in game/sim/body.js), until George picks one; ?beta=1&feat=-realspeed leaves it out
     tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
-    clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
+    clipCam: featOn('clipcam', true), // beta: the Camera button and third person on the clip screen (game/render/lens.js CAM), and your own rides among the clips (game/core/reel.js); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
     poles: featOn('poles', true), // beta: the city's real utility poles and wires (city/poles.js) in place of the made-up ones; ?beta=1&feat=-poles shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-poles')`
     greens: featOn('greens', true), // beta: all measured trees as far as one can see them, in nine kinds (game/render/trees.js); ?beta=1&feat=-greens shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-greens')`
     THREE, scene, camera, controls, canvas, renderer, getJSON, invalidate, flyTo, meta: () => meta, runs: () => ROUTES.map((R) => R.def), selected: () => selRoute, select: (i) => selectRoute(i, true), flying: () => !!flight, crew: () => (fly ? fly.crew : aim ? aim.crew : null), seed: BENCH ? 20261224 : undefined,
@@ -258,8 +260,8 @@ if (OVERWORLD && UI2) {
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {
   let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
-  if (at || INVITED) $('status').textContent = INVITED ? 'Joining your friend…' : 'Back to your street…';
-  try { const c = await cityView(); if (!at && INVITED && c) at = c.first; if (at && c && (covered || INVITED)) { await c.back(at, INVITED ? 'Joining your friend' : backWords(how)); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  if (at || INVITED || SHOW) $('status').textContent = INVITED ? 'Joining your friend…' : SHOW ? 'Opening your clip…' : 'Back to your street…';
+  try { const c = await cityView(); if (!at && (INVITED || SHOW) && c) at = c.first; if (at && c && (covered || INVITED)) { const there = await c.back(at, INVITED ? 'Joining your friend' : SHOW ? '' : backWords(how)); if (there && SHOW) await c.app.watch(SHOW); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
   TRAIL.settled(); uncover();
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
