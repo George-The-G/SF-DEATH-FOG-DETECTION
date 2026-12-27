@@ -54,7 +54,7 @@ export function recordBest(storage, key, { score, timeMs, rank, failed }) {
   return { ...best, newScore: (score || 0) > (old?.score || 0), newTime: timeMs > 0 && !!old?.timeMs && timeMs < old.timeMs };
 }
 
-export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true, physics = null, level = false } = {}) { // level: on a road outside San Francisco, where Pause also goes back to the top
+export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MODES, routes = DEFAULT_ROUTES, onStart = () => {}, onResume = () => {}, onSaveRide = null, onRideFile = null, clips = null, lessons = null, online = null, nickname = null, wheels = null, steering = null, stance = () => 1, onRestart = () => {}, onQuit = () => {}, audio = null, input = null, newSkater = false, tidy = false, onPractise = null, onRespawn = null, camera = null, graphics = null, fps = null, onSkater = null, canSkater = () => true, level = false } = {}) { // level: on a road outside San Francisco, where Pause also goes back to the top
   const win = doc.defaultView;
   const el = doc.createElement('div'); el.className = 'df-menu'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   root.appendChild(el);
@@ -79,11 +79,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* nickname = { get(), set(v) -> as kept, max }: what other players online see over your head */
   const nameField = (label = true) => (nickname ? `<label class="df-nick">${label ? '<span>Your name</span>' : ''}<input type="text" data-name aria-label="Your name" maxlength="${nickname.max}" value="${esc(nickname.get())}" placeholder="Shown to others online" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>` : '');
   const keepName = () => { const f = el.querySelector('[data-name]'); if (!f || el.hidden) return; /* hidden: what an earlier screen left, saved when it was closed */ const kept = nickname.set(f.value); f.setAttribute('value', kept); f.value = kept; }; // the attribute too: openSub puts screens back from their HTML
-  /* physics (beta) = { get() -> real speeds chosen, set(v), locked() -> online, where all ride the original, used() -> this game was ridden with real speeds, if only for a while }. Bests with real speeds are kept apart, and they earn no goals: they would be easy */
-  const bestKey = (route, real) => `deathfog.best.${real ? 'real.' : ''}${modeId}.${route}`, used = () => !!physics?.used();
-  const physicsWord = () => `Physics: ${physics.locked() ? 'original while online' : physics.get() ? 'real speeds' : 'original'}`;
-  const physicsRow = () => (physics ? `<div class="df-row"><button type="button" class="df-btn" data-a="physics" aria-pressed="${physics.get() && !physics.locked()}">${physicsWord()}</button></div><p class="df-tag">Real speeds: the board rolls on for longer, and a low tuck is much faster.</p>` : '');
-  const bestOf = (route) => { try { return JSON.parse(storage.getItem(bestKey(route, physics?.get()))); } catch { return null; } };
+  /* skating bests are kept under `real.`: they were set with real speeds. Those from before stay where they were and still count for stars (open/me.js). Buses and cars drive as they did */
+  const bestKey = (route) => `deathfog.best.${kindOf() === 'skater' ? 'real.' : ''}${modeId}.${route}`;
+  const bestOf = (route) => { try { return JSON.parse(storage.getItem(bestKey(route))); } catch { return null; } };
   const stars = (route) => earned(storage, route).map((got) => (got ? '★' : '☆')).join('');
   /* a hill card also says what you have done there */
   const hillCards = (list) => cards(list.map((r) => {
@@ -139,7 +137,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const CAMERA = [['tilt', 'Camera angle', 'Low', 'High', 'Camera angle, from low behind the skater to high above'], ['lens', 'Field of view', 'Narrow', 'Wide', 'Field of view, from narrow to wide'], ['reach', 'Distance', 'Near', 'Far', 'How far behind the camera follows']];
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
-  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>${physicsRow()}` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
+  const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>Settings</button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
   let leaveSub = null;
   /* a screen of its own, from the pause or title screen; Back puts up the one it was opened from, as it was */
   const openSub = (name, from, html, focus) => {
@@ -157,7 +155,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const t = Date.now(); el.addEventListener('mousedown', (e) => { if (Date.now() - t < 600 && e.target.dataset?.name === undefined) e.preventDefault(); }, { once: true }); // the tap that led here ends in a mouse press on this screen, which would take the focus, and the keyboard, away again
   };
   /* Hints have a line to themselves */
-  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${physicsRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
+  const openSettings = (paused) => openSub('settings', 'settings', `<h2 class="df-head">Settings</h2>${performanceRow()}${cameraRows()}${paused ? `<div class="df-tune">${wheelRow()}</div>` : ''}<div class="df-row">${hintsBtn()}</div>${switches(false, !paused)}${paused && onRideFile ? '<div class="df-row"><button type="button" class="df-btn ghost" data-a="ride-file">Share ride file for a problem report</button></div>' : ''}`); // paused, Online is on the pause screen itself
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
@@ -186,10 +184,10 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const pauseScreen = () => open('pause', '<h2 class="df-head">Paused</h2><div class="df-acts"><button type="button" class="df-btn primary" data-a="resume">Resume</button>' + (onRespawn ? `<button type="button" class="df-btn" data-a="respawn">${level ? 'Back on the road' : 'Back on the street'}</button>` : '') +
     `<button type="button" class="df-btn" data-a="restart">${level ? 'Back to the top' : 'Restart'}</button>${teaches() ? '<button type="button" class="df-btn" data-a="tricks">Tricks</button>' : ''}${onSkater && kindOf() === 'skater' && canSkater() ? '<button type="button" class="df-btn" data-a="me">Your skater</button>' : ''}${rideBtn()}${tidy ? onlineBtn() + nameBtn() : ''}${quitLabel ? `<button type="button" class="df-btn" data-a="quit">${esc(quitLabel)}</button>` : ''}</div>${settings({ wheels: true, settings: true })}`);
   const finish = (r = {}) => {
-    const best = recordBest(storage, bestKey(routeId, used()), r);
+    const best = recordBest(storage, bestKey(routeId), r);
     const next = nextRank(r.ranks, r.score || 0);
     const chase = r.failed ? '' : next ? `${next.need.toLocaleString('en-US')} more points for rank ${next.letter}` : r.ranks ? 'Top rank. Beat your best score.' : r.next || '';
-    const hill = modeId === GOAL_MODE && r.stats && !used() ? goalList(recordGoals(storage, routeId, r)) : '';
+    const hill = modeId === GOAL_MODE && r.stats ? goalList(recordGoals(storage, routeId, r)) : '';
     const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
     const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
     open('finish', `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
@@ -208,7 +206,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const replace = () => { const lost = onLost; endPassing(); lost?.(); };
   /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself. lost(): other news took its place before it was answered */
   const notice = (title, words, label, go, stay = 12000, lost = null) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; replace(); onAgain = go; onLost = lost; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
-  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId, used()), r); if (modeId === GOAL_MODE && r.stats && !used()) recordGoals(storage, routeId, r); return best; };
+  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r); return best; };
   const passing = (r, again, label, watch = null) => {
     const best = keepBest(r), next = nextRank(r.ranks, r.score || 0);
     const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
@@ -242,7 +240,6 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'music') { audio.setMusicMuted(!audio.musicMuted()); b.textContent = `Music: ${audio.musicMuted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.musicMuted())); return; }
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
-    if (b.dataset.a === 'physics') { if (!physics.locked()) physics.set(!physics.get()); b.textContent = physicsWord(); b.setAttribute('aria-pressed', String(physics.get() && !physics.locked())); return; }
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
     if (b.dataset.a === 'cam-reset') { camera.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) i.value = 0; return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
