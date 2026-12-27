@@ -151,18 +151,29 @@ function fitPoints(points) {
   state.lat = clamp(y2lat(lat2y(midLat, state.zoom) - shiftY, state.zoom), -84, 84);
 }
 
-/** A place as the city map writes it: a small square in its own colour, its name in white with a thin line under it. */
+const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
+let pins = []; // the places of this frame; drawLabels() names them once all stand
+
+/** A place as the city map writes it: a small square in its own colour; its name follows in drawLabels(). */
 function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8) {
-  ctx.save();
   ctx.fillStyle = 'rgba(9, 15, 30, .85)'; ctx.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
   ctx.fillStyle = color; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-  if (label && showLabel) {
-    ctx.font = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
-    const wide = ctx.measureText(label).width, left = x + gap + wide > canvas.clientWidth - 8 ? x - gap - wide : x + gap; // on the other side where it would run off the screen
-    ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, left, y - 1); ctx.fillText(label, left, y - 1); ctx.fillRect(left, y + 10, wide, 1.5);
+  pins.push({ x, y, r, gap, label: showLabel ? label : '' });
+}
+
+/** The names in white with a thin line under them, the chosen road's first (it is drawn last). A name goes right of its square, else left, and stays away where it would cover another. */
+function drawLabels() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, taken = pins.map((p) => ({ p, x0: p.x - p.r, x1: p.x + p.r, y0: p.y - p.r, y1: p.y + p.r })), list = $('ow-panel').getBoundingClientRect();
+  taken.push({ x0: list.left, x1: list.right, y0: list.top, y1: list.bottom }); // no name behind the list
+  ctx.save(); ctx.font = LABEL_FONT; ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
+  for (const p of [...pins].reverse()) {
+    if (!p.label || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+    const wide = ctx.measureText(p.label).width, box = (left) => ({ x0: left, x1: left + wide, y0: p.y - 9, y1: p.y + 12 });
+    const at = [p.x + p.gap, p.x - p.gap - wide].map(box).find((b) => b.x0 >= 4 && b.x1 <= W - 4 && !taken.some((t) => t.p !== p && t.x0 < b.x1 + 4 && t.x1 > b.x0 - 4 && t.y0 < b.y1 && t.y1 > b.y0));
+    if (!at) continue;
+    ctx.fillText(p.label, at.x0, p.y - 1); ctx.fillText(p.label, at.x0, p.y - 1); ctx.fillRect(at.x0, p.y + 10, wide, 1.5); taken.push(at);
   }
-  ctx.restore();
+  ctx.restore(); pins = [];
 }
 
 function drawAreaCircle(cx, cy, rad, { sel, label, dotColor }) {
@@ -316,6 +327,7 @@ function drawMap() {
       drawPin(px, py, col, lbl, 7.5, true);
     }
   }
+  drawLabels();
 }
 
 // @sec: Track catalog loading & focused card rendering
@@ -742,8 +754,10 @@ function setTab(tab) {
 $('tab-tracks').onclick = () => { clearEditState(); setTab('tracks'); };
 $('tab-drop').onclick = () => setTab('drop');
 $('btn-cancel-edit').onclick = () => { clearEditState(); state.start = state.end = null; previewDrop(); };
-$('z-in').onclick = () => { state.zoom = clamp(state.zoom + 1, 2, 17); queueDraw(); };
-$('z-out').onclick = () => { state.zoom = clamp(state.zoom - 1, 2, 17); queueDraw(); };
+/** The buttons zoom around the middle of the map one can see: above the list on a phone, beside it elsewhere. */
+const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomAt(state.zoom + d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
+$('z-in').onclick = () => zoomStep(1);
+$('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
 $('btn-clear').onclick = () => { state.start = state.end = null; if (!state.editingId) state.userNamed = false; previewDrop(); };
 $('btn-generate').onclick = generateDrop;
