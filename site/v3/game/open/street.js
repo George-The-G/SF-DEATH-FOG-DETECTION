@@ -80,7 +80,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const titleOf = (q) => (q[0].kind === 'hill' ? hillsOf(q) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
 
   // @sec: the button for what is in reach
-  function offer(text, film = false, small = '', trip = false) {
+  function offer(text, film = false, trip = false, small = '') {
     ask.classList.toggle('film', film); ask.classList.toggle('trip', trip); if (text + small === shown) return; shown = text + small; ask.hidden = !text; if (!text) return;
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
     if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
@@ -183,10 +183,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if (mode) for (const o of decor) { const p = o.vehicle || o.skater; if ((p.x - s.x) ** 2 + (p.z - s.z) ** 2 < CROWD_SEEN * CROWD_SEEN) { if (o.vehicle) entities.vehicle(p); else entities.skater(p); } }
       if (!live) { offer(''); return; }
       if (!mode || mode.ride === 0) { if (s.kind !== 'bus' && s.kind !== 'car') me.add({ metres: s.speed * dt }); }
-      if (!mode) { offer(go.trip?.() ? 'Skip to the top' : '', false, '', true); chip.hidden = true; pollPad(); return; }
+      if (!mode) { offer(go.trip?.() ? 'Skip to the top' : '', false, true); chip.hidden = true; pollPad(); return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();
       if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
-      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here[0].kind === 'up' ? here[0].name : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : '', false, !up && here.length > 1 && here[0].kind === 'hill' && go.hilltop ? go.hilltop.label : ''); }
+      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here[0].kind === 'up' ? here[0].name : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : '', false, false, !up && here.length > 1 && here[0].kind === 'hill' && go.hilltop ? go.hilltop.label : ''); }
       filming(mode); if (go.match?.label) offer(go.match.label); guide(s, mode, dt); pollPad();
     },
     destroy() { win.removeEventListener('keydown', onKey); ask.remove(); chip.remove(); view.dispose(); },

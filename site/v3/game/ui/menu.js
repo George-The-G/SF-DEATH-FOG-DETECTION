@@ -99,7 +99,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const controlRows = () => (input?.schemes?.() && TOUCH_CONTROLS[input.scheme()] ? rows((newSkater ? newThumb : TOUCH_CONTROLS[input.scheme()]).flatMap((r) => (r === FLIP_ROWS ? FLIPS.map(flipRow) : [r]))) : rows([['', 'Keys', 'Gamepad', 'Touch'], ...(newSkater ? NEW_KEYS : CONTROLS).map((r) => (tidy && r[3] === '↻' ? [...r.slice(0, 3), 'In Pause'] : r))]));
   const controlsTable = () => '<details class="df-help"><summary>How to play</summary>' + MARKS + '<table>' + controlRows() + '</table></details>';
 
-  const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-name]')];
+  const focusables = () => [...el.querySelectorAll(tidy ? 'button, summary, a[href], input[type=range], [data-name]' : 'button, summary, a[href], [data-slide], [data-name]')];
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
@@ -262,7 +262,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const key = (e) => {
     if (el.hidden || e.defaultPrevented) return;
     if (e.target?.dataset?.name !== undefined) { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); keepName(); e.target.blur(); if (screen === 'name') acts.back(); } return; } // every other key is typing
-    if (tidy && e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
+    if ((tidy || e.target?.dataset?.slide) && e.target?.type === 'range' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { e.preventDefault(); step(-1); }
     else if ((screen === 'settings' || screen === 'how' || screen === 'name') && (e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { e.preventDefault(); acts.back(); }
@@ -291,7 +291,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   function poll() {
     const m = padMask(), down = m & ~prev; prev = m;
     raf = win.requestAnimationFrame(poll);
-    const bar = tidy && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
+    const bar = (tidy || doc.activeElement?.dataset.slide) && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
     if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
     else { if (down & 1) step(1); if (down & 2) step(-1); }
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();

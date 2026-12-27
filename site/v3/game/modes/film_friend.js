@@ -17,9 +17,10 @@ const RANKS = [[110, 'S'], [75, 'A'], [45, 'B'], [15, 'C'], [0, 'D']]; // points
 
 export function create(ctx) {
   const pack = createPack(ctx, { count: 1 }), { route } = ctx, friend = pack.riders[0]; let shot = 0, rolled = 0, film = null;
+  const down = () => H.made + H.cut; // where you are on the road: made alone leaves out what a short cut skipped
   const H = createHill(ctx, pack, {
     pack(tick, ghost, go) {
-      const s = H.p.body.s, gap = friend.s - H.made; // + when they are ahead
+      const s = H.p.body.s, gap = friend.s - down(); // + when they are ahead
       if (go && gap < -LEFT) pack.put(friend, H.s - BACK, RIGHT, s.speed);
       pack.step(tick, ghost, s, (r) => {
         r.lane = RIGHT; r.slide = 0;
@@ -30,9 +31,9 @@ export function create(ctx) {
       if (go && !H.m.done) { film.with(0); film.step(tick); rolled++; if (film.framed) shot++; }
     },
     after() {},
-    fill(st) { if (H.t >= 0 && !H.m.done) film.fill(st); if (H.t >= 0 && film.state !== FILM.ON && !H.m.done) st.goal = `${friend.name} is ${Math.round(Math.abs(friend.s - H.made))} m ${friend.s > H.made ? 'ahead' : 'behind'}`; },
+    fill(st) { if (H.t >= 0 && !H.m.done) film.fill(st); if (H.t >= 0 && film.state !== FILM.ON && !H.m.done) st.goal = `${friend.name} is ${Math.round(Math.abs(friend.s - down()))} m ${friend.s > down() ? 'ahead' : 'behind'}`; },
     finish() {
-      film.drop(); const near = Math.abs(friend.s - H.made) < WAIT; if (near) H.p.score.add(HOME); const score = H.p.score.total;
+      film.drop(); const near = Math.abs(friend.s - down()) < WAIT; if (near) H.p.score.add(HOME); const score = H.p.score.total;
       return { title: near ? 'You both got down' : 'You are down', timeMs: ms(H.endT), score, bestCombo: H.p.stats.best, rank: RANKS.find((r) => score >= r[0] * route.length)[1], ranks: RANKS.map(([perM, letter]) => [Math.ceil(perM * route.length), letter]),
         rows: [['In the shot', `${Math.round(shot * 100 / Math.max(1, rolled))}%`], ['Drifts', H.p.stats.drifts], ...(near ? [['Down together', HOME]] : [])] };
     },

@@ -52,7 +52,9 @@ test('a new number changes nothing the player can see; Off leaves the rest of th
   const L = LEVELS[0], t = climb(L, 60), at = L.route.at(L.route.length / 2), seen = () => t.near(at.x, at.z, SIGHT, []).map((i) => [i, t.view(i, 1, {}).x]), all = () => t.near(0, 0, 1e6, []).length;
   for (let i = 0; i < 300; i++) t.step([]); const before = seen(); assert.ok(before.length > 0);
   t.set(0, at); assert.deepEqual(seen(), before); assert.equal(all(), before.length); t.set(MOST, at); assert.deepEqual(seen(), before); assert.ok(all() > 100);
-  t.set(0); assert.equal(all(), 0); for (let i = 0; i < 600; i++) t.step([]); assert.equal(all(), 0, 'nobody comes'); t.floor(40); assert.ok(all() > 30); assert.equal(t.per5, 0, 'the setting is the player\'s'); t.floor(0); assert.equal(all(), 0);
+  t.set(0); assert.equal(all(), 0); for (let i = 0; i < 600; i++) t.step([]); assert.equal(all(), 0, 'nobody comes');
+  for (let k = 0; k < 60; k++) { t.set(MOST); const { row, p } = t.debug; for (let j = 1; j < row.length; j++) assert.ok(p[row[j - 1]] - p[row[j]] > 7, 'a fresh road has no two cars in one place'); t.set(0); }
+  t.floor(40); assert.ok(all() > 30); assert.equal(t.per5, 0, 'the setting is the player\'s'); t.floor(0); assert.equal(all(), 0);
 });
 
 test('the same on every device, from a saved ride too; a car that is taken off the road is gone', () => {
@@ -76,6 +78,7 @@ test('a smaller crowd is made far from the player, and a saved ride keeps the si
   const L = LEVELS[0], make = () => createCrowd({ graph: L.data.graph, session: session(5), world: L.world, traffic: climb(L, 0), size: CROWD.high, crowds: true, run: L.run }), c = make(), P = L.route.at(900), at = { x: P.x, z: P.z, vx: 0, vz: 0, h: 0 };
   for (let i = 0; i < 200; i++) c.step(at); const close = c.near(P.x, P.z, 60, []), all = c.near(P.x, P.z, 1e4, []).length; c.set('light'); const left = c.near(P.x, P.z, 1e4, []); for (const i of close) assert.ok(left.includes(i)); assert.ok(left.length < all);
   const d = make(); d.load(c.save()); assert.equal(d.full, 'light'); const old = c.save(); old.pop(); d.load(old); assert.equal(d.full, 'event', 'a ride saved before there was a choice');
+  const plain = () => createCrowd({ graph: L.data.graph, session: session(5), world: L.world, traffic: climb(L, 0), size: 24, run: L.run }), e = plain(), f = plain(); e.set('light'); e.step(at); f.load(e.save()); assert.equal(f.full, 'light'); assert.deepEqual(f.save(), e.save());
 });
 
 test('the choice: safe from anything stored, kept, put in place after the panel, and an event starts after that', () => {

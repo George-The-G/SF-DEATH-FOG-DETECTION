@@ -13,6 +13,7 @@ const OUT = 1.25;                                  // from the road's edge to th
 const LAST = 6, NEAR = 130, FAR = 600, STEP = 3;   // the row ends this far before the finish at the latest, and starts this far before it at the most; where there is no room, further up (m)
 const DROP = 1.2, LEVEL = 0.5;                     // the ground beside a car falls by less than this, or a guardrail stands there; a car is this near the height of its road (m)
 const SAME_END = 60, AROUND = 14, PAST = 60;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish (m)
+const LOW = 3.5, CROWN = 1.9;                       // a crown that starts lower than this (m) is in a car's way, and reaches so many times its radius at the most
 export const MY_CAR = 0xf2f4f7;                     // the paint of the one you drive
 const PAINT = [0.12, 0.83, 0.47, 0.29, 0.66], KINDS = [0, 3, 2, 0, 1]; // what the cars are (parking.js SHAPES) and their paint
 const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
@@ -61,11 +62,12 @@ export function offRoad(world, x, z, y) {
 }
 offRoad.at = {};
 
-/** A level's standing trees (render/trees.js readStand) without those that grow where a car stands: trunks within `room` metres of one. The same object where there are none. */
+/** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */
 export function clearTrees(S, zones, room = 1.2) {
   const cars = zones.flatMap((q) => q.cars); if (!S || !cars.length) return S;
-  const inCar = (x, z) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + room && Math.abs(dz * co - dx * si) < c.halfW + room; });
-  const keep = []; for (let i = 0; i < S.n; i++) if (!inCar(S.x[i], S.z[i])) keep.push(i); if (keep.length === S.n) return S;
+  const inCar = (x, z, by) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
+  const roomOf = (i) => (S.foot && S.foot[i] / 255 * S.h[i] < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts
+  const keep = []; for (let i = 0; i < S.n; i++) if (!inCar(S.x[i], S.z[i], roomOf(i))) keep.push(i); if (keep.length === S.n) return S;
   const out = { n: keep.length }; for (const k in S) { if (k === 'n') continue; const w = k === 'rgb' ? 3 : 1, a = out[k] = new S[k].constructor(keep.length * w); keep.forEach((i, j) => { for (let c = 0; c < w; c++) a[j * w + c] = S[k][i * w + c]; }); }
   return out;
 }

@@ -76,3 +76,11 @@ test('a game saved half way carries on the same', () => {
     for (let t = 0; t < 600; t++) { const i = next(a); sent.push(i); a.step(i); b.step(i); } assert.equal(b.hash(), a.hash(), `${mode.meta.id} after`);
   }
 });
+test('a friend to film comes along when you cut a corner', () => {
+  const g = make(LEVELS[0], friend), next = skate(g), R = g.route; go(g, next, 20); const b = g.mode.body, a = R.at(R.project(b.s.x, b.s.z, 0, R.length, {}).s + 300, {}); b.place(a.x, a.z, atan2(a.tz, a.tx), 8);
+  go(g, next, 20); let filming = 0; go(g, next, 20, () => { if (g.mode.film.filming) filming++; }); assert.ok(filming > 10 * TICK_HZ, `filmed ${filming} ticks after the cut`);
+});
+test('the film car goes back to the top when nobody comes, and the shoot ends', () => {
+  const g = make(LEVELS[0], film), R = g.route; g.parts.crowd.near = (x, z, r, out) => { out.length = 0; return out; }; const a = R.at(R.length - 100, {}); for (let t = 0; t < 200; t++) g.step({ steer: 0, thr: 0, btn: 0 }); g.mode.body.place(a.x, a.z, 0, 0);
+  const still = () => ({ steer: 0, thr: 0, btn: 0 }); go(g, still, 12); const b = g.mode.body.s; assert.ok(Math.hypot(b.x - R.start.x, b.z - R.start.z) < 60, 'back at the top'); assert.ok(go(g, still, 140), 'the shoot ends');
+});

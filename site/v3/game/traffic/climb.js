@@ -87,9 +87,9 @@ export function createClimb({ graph, session, world, run, per5 = 0 }) {
   /** The road as it would be had cars come like this all along, except where the player can see it. at = { x, z } or null. */
   function refill(at) {
     const stay = row.filter((i) => near2(x[i], z[i], at)); for (const i of row) on[i] = 0; for (const i of stay) on[i] = 1; row = stay.slice(); gap = waiting = 0; if (!want()) return;
-    const r = draw(); let t = 0, was = -9, k = 0;
+    const r = draw(); let t = 0, was = -9, k = 0, low = -9;
     for (;;) {
-      t += wait(r); const u = Math.max(t, was + HEADWAY, was + 8 / way.v[k]); if (u >= due[way.n - 1]) break; was = u; while (due[k + 1] < u) k++; const s = (k + (u - due[k]) / (due[k + 1] - due[k])) * STEP, a = Math.round(s / STEP);
+      t += wait(r); const u = Math.max(t, was + HEADWAY); if (u >= due[way.n - 1]) break; was = u; while (due[k + 1] < u) k++; let s = (k + (u - due[k]) / (due[k + 1] - due[k])) * STEP; if (s < low + 8) { s = low + 8; k = Math.floor(s / STEP); if (k >= way.n - 1) break; was = due[k]; } low = s; const a = Math.min(way.n - 1, Math.round(s / STEP)); // room for the car before it, also where they crawl
       if (near2(way.x[a], way.z[a], at) || stay.some((i) => Math.abs(p[i] - s) < 12)) continue; const i = add(r, s); if (i < 0) break; row.push(i);
     }
     row.sort((a, b) => p[b] - p[a]); gap = wait(r) / DT;

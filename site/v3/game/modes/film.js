@@ -10,6 +10,7 @@ import { frameShot, WORTH } from './shot.js';
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail' };
 
 export const SHOOT = 120 * TICK_HZ;   // length of the shoot
+const ALONE = 10 * TICK_HZ;           // on a level, this long with nobody to film takes the car back to the top; twice as long starts the clock again
 const COUNT_IN = 3 * TICK_HZ, CUT = TICK_HZ, GHOST = 2 * TICK_HZ; // count before the first take, count on a cut, and how long after it cars pass through
 const BEHIND = 10, MIN_LEFT = 90, ON_ROUTE = 14; // the car starts this far behind the skater; a skater needs this far to go to the bus stop; the route counts if this near (m)
 const FAR = 30, CLOSE = 8, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
@@ -31,7 +32,7 @@ export function create(ctx) {
   const lens = { target: { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0 }, from: p.body.s, framed: false };
   let t = -COUNT_IN, sub = -1, cut = 0, ghost = 0, held = 0, framed = false, shot = 0;
   let take = 0, run = 0, miss = 0, away = 0, inScene = 0, scene = 0, bumpT = 0, now = 0; // now = the last tick stepped
-  let scenes = 0, takes = 0, bestTake = 0, shotTicks = 0, bumps = 0, who = 0; // who: on a level, the skater's own number, as their place in the crowd may go to somebody else
+  let scenes = 0, takes = 0, bestTake = 0, shotTicks = 0, bumps = 0, who = 0, alone = 0; // alone: ticks on a level with nobody to film. who: on a level, the skater's own number, as their place in the crowd may go to somebody else
 
   const alpha = (tick) => (tick % SLOW_EVERY) / SLOW_EVERY;
   const mult = () => Math.min(MULT_MAX, 1 + Math.floor(run / STEP));
@@ -127,7 +128,8 @@ export function create(ctx) {
         if (t === 0) { ghost = GHOST; p.emit(EV.START); }
         fill(tick); return;
       }
-      if (sub >= 0 || !level) t++; // the film waits for its star
+      if (level) { alone = sub < 0 ? alone + 1 : 0; if (alone === ALONE) p.body.place(route.start.x, route.start.z, route.start.h, 0); } // they set off at the top
+      if (sub >= 0 || !level || alone > 2 * ALONE) t++; // the film waits for its star, but not for ever
       if (sub >= 0 && npcState(tick) !== NPC.SKATE) endScene();
       if (sub < 0) { const i = pick(tick); if (i >= 0) cutTo(i, tick); }
       else if (reset || away > LOST) { wrap(!!reset); cutTo(sub, tick); }
@@ -143,12 +145,12 @@ export function create(ctx) {
       if (t >= SHOOT) finish(tick);
       fill(tick);
     },
-    save: () => ({ ...p.save(), own: [t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, now, who], result: m.result }),
+    save: () => ({ ...p.save(), own: [t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, now, who, alone], result: m.result }),
     load(o) {
-      p.load(o); let f, d; [t, sub, cut, ghost, held, f, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, d, now, who = 0] = o.own;
+      p.load(o); let f, d; [t, sub, cut, ghost, held, f, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, d, now, who = 0, alone = 0] = o.own;
       framed = f === 1; m.done = d === 1; m.result = o.result; fill(now);
     },
-    hash: () => hashFields(p.hash(), t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, ...(level ? [who] : [])),
+    hash: () => hashFields(p.hash(), t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, ...(level ? [who, alone] : [])),
   };
   function npcState(tick) { npc.view(sub, alpha(tick), v); return level && v.id !== who ? NPC.FREE : v.npc; }
 
