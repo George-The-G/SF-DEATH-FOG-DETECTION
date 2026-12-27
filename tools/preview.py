@@ -93,7 +93,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             sys.path.insert(0, str(ROOT))
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
-            from batch import build_level, is_online, set_online, write_catalog
+            from batch import build_level, is_online, not_building, only_builder, set_online, write_catalog
             from catalog import dynamic_spec, slugify_track_id, validate_waypoints, write_dynamic_spec
             from microclimate.paths import data_dir
 
@@ -127,13 +127,12 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                     raise ValueError("Invalid track id")
                 if (ROOT / "tracks" / f"{tid}.toml").exists():
                     raise ValueError("Cannot delete built-in curated track")
-                tdir = tracks_dir / tid
-                if tdir.is_dir():
-                    shutil.rmtree(tdir)
-                toml_p = raw_tracks / f"{tid}.toml"
-                if toml_p.exists():
-                    toml_p.unlink()
-                write_catalog()
+                with only_builder():
+                    if (tracks_dir / tid).is_dir():
+                        shutil.rmtree(tracks_dir / tid)
+                    (raw_tracks / f"{tid}.toml").unlink(missing_ok=True)
+                    _batch().remove(tid)
+                    write_catalog()
                 self._send_json(200, {"ok": True, "deleted": tid})
                 return
 
@@ -160,6 +159,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
 
                 if not wps_changed and not body.get("rebuild"):
                     # Fast in-place rename across meta.json, routes.json, and .toml
+                    not_building(tid)
                     meta = json.loads((tdir / "meta.json").read_text(encoding="utf-8"))
                     meta["name"] = name
                     if meta.get("routes"):

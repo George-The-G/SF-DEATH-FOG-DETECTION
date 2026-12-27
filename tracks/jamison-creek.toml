@@ -1,6 +1,5 @@
 # Auto-generated Overworld track spec
 [track]
-online = true
 id = "jamison-creek"
 online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Jamison Creek Road"

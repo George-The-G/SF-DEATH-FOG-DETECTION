@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -44,6 +46,24 @@ from tools.tracks.lidar import compress_track_lidar, fetch_corridor_lidar  # noq
 
 class Refused(Exception):
     """This road does not become a level; the message says why."""
+
+
+def _end_with(pid: int) -> None:
+    """Stop this build when the server that started it is gone; it would go on writing into a folder that the next server puts back."""
+    def watch() -> None:
+        if sys.platform == "win32":
+            import ctypes
+            k = ctypes.windll.kernel32
+            k.OpenProcess.restype, k.WaitForSingleObject.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint32]
+            h = k.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+            if h:
+                k.WaitForSingleObject(h, 0xFFFFFFFF)
+        else:
+            while os.getppid() == pid:
+                time.sleep(1)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def _frame_changed(track_dir: Path, spec: dict) -> bool:
@@ -104,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--building-depth", type=int, default=10, help="EPT max depth for building squares")
     ap.add_argument("--solid-over", type=float, default=400.0, help="Tapered solid residual threshold")
     args = ap.parse_args(argv)
+    if os.environ.get("DEATHFOG_SERVER"):
+        _end_with(int(os.environ["DEATHFOG_SERVER"]))
 
     do_fetch = not args.offline
     do_build = not args.fetch_only

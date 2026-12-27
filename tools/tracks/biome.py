@@ -79,7 +79,7 @@ def _http_get(url: str, timeout: int = 45, retries: int = 3) -> bytes:
         except OSError:
             if k == retries - 1:
                 raise
-            time.sleep(1.5 * (k + 1))
+            time.sleep(1.5 * 2 ** k)
     raise RuntimeError(f"Failed to fetch {url}")
 
 
@@ -166,7 +166,7 @@ def _fetch_aerial_tile(
         "format": "jpg",
         "f": "image",
     })
-    raw = _http_get(f"{NAIP_IMAGE_URL}?{params}", timeout=60, retries=4)
+    raw = _http_get(f"{NAIP_IMAGE_URL}?{params}", timeout=60, retries=6)  # the photo server has bad minutes
     im = Image.open(io.BytesIO(raw)).convert("RGB")
     if np.asarray(im).std() <= 3.0:
         raise RuntimeError("USGS has no aerial photo here")
@@ -223,7 +223,7 @@ def fetch_naip_mosaic(
             tx_lo, tx_hi = x0 + w_m * (px0 / W), x0 + w_m * (px1 / W)
             jobs.append((px0, py0, tx_lo, ty_lo, tx_hi, ty_hi, px1 - px0, py1 - py0))
     canvas = Image.new("RGB", (W, H))
-    with cf.ThreadPoolExecutor(min(8, len(jobs))) as pool:
+    with cf.ThreadPoolExecutor(min(4, len(jobs))) as pool:
         tiles = list(pool.map(lambda j: (j[0], j[1], _fetch_aerial_tile(j[2], j[3], j[4], j[5], epsg, j[6], j[7])), jobs))
     for px0, py0, im in tiles:
         canvas.paste(im, (px0, py0))

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import threading
 import tomllib
 import unittest
 from pathlib import Path
@@ -115,16 +116,48 @@ class OneLevel(unittest.TestCase):
     def test_a_build_cut_off_is_undone(self):
         write_level(self.dir / "tracks" / "hill", online=True)
         kept = batch._kept(self.dir / "tracks" / "hill")
-        write_level(kept, online=True)
-        write_level(self.dir / "tracks" / "hill")
-        (self.dir / "tracks" / "hill" / batch.BUILDING).touch()
-        batch.recover(self.dir / "tracks")
+        raw = self.dir / "raw"
+        raw.mkdir()
+        for live_folder in (True, False):  # cut off while building, or while undoing it
+            (raw / "hill.toml").write_text("new")
+            write_level(kept, online=True)
+            kept.with_name("hill.toml").write_text("old")
+            batch._aside(self.dir / "tracks" / "hill")
+            if live_folder:
+                write_level(self.dir / "tracks" / "hill")
+                (self.dir / "tracks" / "hill" / batch.BUILDING).touch()
+            batch.recover(self.dir / "tracks", raw)
+            self.assertTrue(batch.is_online("hill", self.dir / "tracks"))
+            self.assertFalse((self.dir / "tracks" / "hill" / batch.BUILDING).exists())
+            self.assertEqual((raw / "hill.toml").read_text(), "old")
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows keeps open files in place")
+    def test_a_file_in_use_loses_nothing(self):
+        write_level(self.dir / "tracks" / "hill", online=True)
+        (self.dir / "raw").mkdir()
+        held = []
+
+        def run(*a):
+            held.append(open(self.dir / "tracks" / "hill" / "meta.json"))
+            return write_level(self.dir / "tracks" / "hill", DOWN[::-1]) or 0
+        with self.assertRaises(PermissionError):
+            self.build(run, force=True)
+        held[0].close()
+        batch.recover(self.dir / "tracks", self.dir / "raw")
         self.assertTrue(batch.is_online("hill", self.dir / "tracks"))
-        self.assertFalse((self.dir / "tracks" / "hill" / batch.BUILDING).exists())
 
     def test_one_build_at_a_time(self):
         with batch.only_builder(), self.assertRaisesRegex(RuntimeError, "Another level"):
             self.build(lambda *a: 0)
+
+    def test_the_batch_waits_for_another_build(self):
+        with batch.only_builder():
+            t = threading.Thread(target=lambda: self.build(lambda *a: write_level(self.dir / "tracks" / "hill") or 0, wait=True))
+            t.start()
+            t.join(0.3)
+            self.assertTrue(t.is_alive())
+        t.join(10)
+        self.assertTrue((self.dir / "tracks" / "hill" / "meta.json").exists())
 
 
 class Many(unittest.TestCase):

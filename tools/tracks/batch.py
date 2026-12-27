@@ -16,7 +16,6 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -90,22 +89,26 @@ def reason(log: str) -> str:
 
 # @sec: one level
 @contextlib.contextmanager
-def only_builder():
-    """One build at a time, also between two servers. The system frees the lock when a server is stopped."""
+def only_builder(wait: bool = False):
+    """One build at a time, also between two servers. The system frees the lock when a server is stopped. `wait` for the other one, or raise at once."""
     p = REPO_ROOT / "artifacts" / "level_build.lock"
     p.parent.mkdir(parents=True, exist_ok=True)
     f = open(p, "a+b")
     try:
-        try:
-            if os.name == "nt":
-                import msvcrt
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise RuntimeError("Another level is being built. Add this road to the batch, or wait.") from None
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if not wait:
+                    raise RuntimeError("Another level is being built or tested. Wait until it is done.") from None
+                time.sleep(2)
         yield
     finally:
         f.close()
@@ -132,39 +135,75 @@ def _kept(track_dir: Path) -> Path:
     return REPO_ROOT / "artifacts" / "levels_before" / track_dir.name
 
 
-def put_back(track_dir: Path) -> None:
-    """Undo a build: the level as it was before, or none."""
-    kept = _kept(track_dir)
-    if track_dir.exists():
-        shutil.rmtree(track_dir)
+def _aside(p: Path) -> None:
+    """Take a folder away in one step, then delete it. While one of its files is open elsewhere Windows refuses, and nothing is lost."""
+    if not p.exists():
+        return
+    bin_ = REPO_ROOT / "artifacts" / "levels_bin"
+    bin_.mkdir(parents=True, exist_ok=True)
+    to = bin_ / f"{p.name}-{time.time_ns()}"
+    for left in range(9, -1, -1):
+        try:
+            p.rename(to)
+            break
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.3)
+    shutil.rmtree(to, ignore_errors=True)
+
+
+def _unfinished(track_dir: Path) -> bool:
+    """Whether a build of this level was cut off, or undoing it was."""
+    return (track_dir / BUILDING).exists() or (_kept(track_dir).exists() and not track_dir.exists())
+
+
+def put_back(track_dir: Path, raw: Path) -> None:
+    """Undo a build: the level and its .toml as they were before, or none."""
+    kept, spec = _kept(track_dir), raw / f"{track_dir.name}.toml"
+    old = kept.with_name(f"{track_dir.name}.toml")
+    if old.exists():
+        shutil.copyfile(old, spec)
+    else:
+        spec.unlink(missing_ok=True)
+    _aside(track_dir)
     if kept.exists():
-        shutil.move(str(kept), str(track_dir))
+        kept.rename(track_dir)
 
 
-def recover(tracks_dir: Path = TRACKS_DIR) -> None:
+def recover(tracks_dir: Path = TRACKS_DIR, raw: Path | None = None) -> None:
     """Undo builds that were cut off, by closing the server for example."""
     with contextlib.suppress(RuntimeError), only_builder():
-        for mark in sorted(tracks_dir.glob(f"*/{BUILDING}")):
-            put_back(mark.parent)
+        names = {p.parent.name for p in tracks_dir.glob(f"*/{BUILDING}")} | {p.name for p in _kept(tracks_dir / "x").parent.glob("*") if p.is_dir()}
+        for d in (tracks_dir / n for n in sorted(names)):
+            try:
+                if _unfinished(d):
+                    put_back(d, raw or _raw())
+            except OSError as ex:
+                print(f"{d.name}: its cut-off build could not be undone yet, close what uses its files ({ex})")
 
 
 def run_build(spec: Path, lidar: bool, force: bool, log: Path) -> int:
     """Run build_all.py for one road; everything it prints goes to `log`."""
     cmd = [sys.executable, "-u", str(REPO_ROOT / "tools" / "tracks" / "build_all.py"), str(spec), *(["--force"] if force else []), *(["--maxdepth", "8"] if lidar else ["--sd"])]
     with open(log, "w", encoding="utf-8") as f:
-        return subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8"}).returncode
+        return subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8", "DEATHFOG_SERVER": str(os.getpid())}).returncode
 
 
-def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None, run=run_build, pause: float = 30) -> str:
+def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None, run=run_build, pause: float = 30, wait: bool = False) -> str:
     """Build one level and check it. Returns what it is in one line; raises RuntimeError with the reason, everything being as before."""
     raw = raw or _raw()
     raw.mkdir(parents=True, exist_ok=True)
     track_dir, spec, log, kept = tracks_dir / tid, raw / f"{tid}.toml", raw / f"{tid}_build.log", _kept(tracks_dir / tid)
-    with only_builder():
-        old_spec = spec.read_text(encoding="utf-8") if spec.exists() else None
-        if (track_dir / BUILDING).exists():
-            put_back(track_dir)
-        shutil.rmtree(kept, ignore_errors=True)
+    with only_builder(wait):
+        if _unfinished(track_dir):
+            put_back(track_dir, raw)
+        _aside(kept)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        old = kept.with_name(f"{tid}.toml")
+        old.unlink(missing_ok=True)
+        if spec.exists():
+            shutil.copyfile(spec, old)
         if track_dir.exists():
             shutil.copytree(track_dir, kept)
         track_dir.mkdir(parents=True, exist_ok=True)
@@ -182,14 +221,10 @@ def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, t
             if faults:
                 raise RuntimeError(" ".join(faults))
             (track_dir / "preview.jpg").unlink(missing_ok=True)
-            (track_dir / BUILDING).unlink()
             notes = level_notes(track_dir)
+            (track_dir / BUILDING).unlink()
         except BaseException:
-            put_back(track_dir)
-            if old_spec is None:
-                spec.unlink(missing_ok=True)
-            else:
-                spec.write_text(old_spec, encoding="utf-8")
+            put_back(track_dir, raw)
             raise
         shutil.rmtree(kept, ignore_errors=True)
         return notes
@@ -207,11 +242,18 @@ def spec_online(text: str, on: bool) -> str:
     return f"{head}{sep}{'online = true' + chr(10) if on else ''}{track}{after}"
 
 
+def not_building(tid: str, tracks_dir: Path = TRACKS_DIR) -> None:
+    """Raise while this level is being built: what is changed now would be lost."""
+    if (tracks_dir / tid / BUILDING).exists():
+        raise ValueError("This level is being built. Wait until it is done.")
+
+
 def set_online(tid: str, on: bool, *, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None, specs: Path = REPO_ROOT / "tracks") -> None:
     """Switch online play of one level on or off: in its .toml, so a new build keeps it, and in meta.json, which the game reads. The list of levels takes it from there."""
     meta_p = tracks_dir / tid / "meta.json"
     if not ID.fullmatch(tid) or not meta_p.exists():
         raise ValueError(f"There is no level {tid}")
+    not_building(tid, tracks_dir)
     for p in ((raw or _raw()) / f"{tid}.toml", specs / f"{tid}.toml"):
         if p.exists():
             p.write_text(spec_online(p.read_text(encoding="utf-8"), on), encoding="utf-8", newline="\n")
@@ -350,13 +392,14 @@ class Batch:
         while built := [j for j in self.jobs if j["state"] == "built"]:
             self.testing = True
             try:
-                bad = self.tests()
+                with only_builder(wait=True):
+                    bad = self.tests()
             finally:
                 self.testing = False
             blamed = {j["id"]: q for j in built for q in bad if re.search(rf"(?<![\w-]){re.escape(j['id'])}(?![\w-])", q)}
             for j in built:
                 if j["id"] in blamed:
-                    shutil.rmtree(self.tracks_dir / j["id"], ignore_errors=True)
+                    _aside(self.tracks_dir / j["id"])
                     self._set(j, "failed", f"It was built, but the game's test fails: {blamed[j['id']]}")
             if blamed:
                 self.finish()
@@ -372,12 +415,4 @@ def build_job(j: dict) -> str:
     """Build one road of the list."""
     sys.path.insert(0, str(REPO_ROOT / "tools" / "tracks"))
     from catalog import dynamic_spec, validate_waypoints
-    return build_level(dynamic_spec(track_id=j["id"], name=j["name"], waypoints=validate_waypoints(j["waypoints"])), j["id"], lidar=j["lidar"])
-
-
-def read_spec(tid: str) -> dict | None:
-    """The .toml of a level: George's own first, then the one in the repository."""
-    for p in (_raw() / f"{tid}.toml", REPO_ROOT / "tracks" / f"{tid}.toml"):
-        if p.exists():
-            return tomllib.loads(p.read_text(encoding="utf-8"))
-    return None
+    return build_level(dynamic_spec(track_id=j["id"], name=j["name"], waypoints=validate_waypoints(j["waypoints"])), j["id"], lidar=j["lidar"], wait=True)

@@ -499,7 +499,7 @@ function syncEditButtons() {
   const isEditing = !!state.editingId;
   $('drop-edit-banner').hidden = !isEditing;
   $('drop-presets').hidden = isEditing;
-  $('btn-delete').hidden = !(isEditing && state.localApi && state.editingId.startsWith('custom-'));
+  $('btn-delete').hidden = !(isEditing && state.localApi && state.tracks.find((t) => t.id === state.editingId)?.editable);
   $('btn-save-name').hidden = !(isEditing && state.localApi);
   $('btn-batch').hidden = isEditing || !state.localApi; $('btn-generate').classList.toggle('primary', $('btn-batch').hidden); // one solid button
   $('btn-generate').textContent = isEditing ? 'Rebuild World' : 'Generate & Skate';
@@ -757,13 +757,13 @@ async function post(url, body) {
   return res;
 }
 
-const STATES = { waiting: 'Waiting', building: 'Building…', built: 'Built, tests to come', ready: 'Ready', failed: 'Failed' };
+const STATES = { waiting: 'Waiting', building: 'Building', built: 'Built, tests to come', ready: 'Ready', failed: 'Failed' };
 let batchTimer = 0, batchReady = null;
 function showBatch(b) {
   const n = (s) => b.jobs.filter((j) => j.state === s).length, done = b.jobs.length > 0 && !b.running && !n('waiting') && !n('built');
   $('batch').hidden = !b.jobs.length;
-  $('batch-list').innerHTML = b.jobs.map((j) => `<li data-id="${esc(j.id)}"><b>${esc(j.name)}</b><span class="${j.state === 'failed' ? 'bad' : ''}">${b.testing && j.state === 'built' ? 'Testing…' : STATES[j.state]}${j.say ? `. ${esc(j.say)}` : ''}</span>
-    ${j.state === 'building' || j.state === 'built' ? '' : `<i>${j.state === 'failed' ? '<button type="button" class="ow-chip" data-do="retry">Try again</button>' : ''}<button type="button" class="ow-chip" data-do="remove">Off the list</button></i>`}</li>`).join('');
+  $('batch-list').innerHTML = b.jobs.map((j) => `<li data-id="${esc(j.id)}"><b>${esc(j.name)}</b><span class="${j.state === 'failed' ? 'bad' : ''}">${b.testing && j.state === 'built' ? 'Testing' : STATES[j.state]}${j.say ? `. ${esc(j.say)}` : ''}</span>
+    ${j.state === 'building' || (j.state === 'built' && b.running) ? '' : `<i>${j.state === 'failed' ? '<button type="button" class="ow-chip" data-do="retry">Try again</button>' : ''}<button type="button" class="ow-chip" data-do="remove">Off the list</button></i>`}</li>`).join('');
   $('batch-say').hidden = !(done || b.problem);
   $('batch-say').classList.toggle('bad', !!b.problem);
   $('batch-say').textContent = b.problem || `${n('ready')} ready for beta, ${n('failed')} failed.`;

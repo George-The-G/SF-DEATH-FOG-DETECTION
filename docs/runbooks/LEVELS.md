@@ -8,11 +8,13 @@ Players cannot order roads themselves. George takes requests and builds them in 
 
 ## Build
 
+In the folder of the checkout, with the Python that has the map packages (the `.venv` of the main checkout):
+
 ```bash
-python tools/preview.py --serve
+C:/Users/George/source/repos/SF-DEATH-FOG-DETECTION/.venv/Scripts/python.exe tools/preview.py --serve --port 8147
 ```
 
-Open http://localhost:8130/overworld.html. "New road" is there only on this computer.
+Open http://localhost:8147/overworld.html. "New road" is there only on this computer.
 
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
@@ -23,7 +25,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 ## Put it on beta
 
-A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Copy its spec from `data/raw/tracks/<id>.toml` to `tracks/<id>.toml`, commit these three, and release as in [RELEASE.md](RELEASE.md). Leave out levels that are not meant to be published: take them off with Edit > Delete first, or the list names folders that are not there.
+A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Copy its spec from `data/raw/tracks/<id>.toml` to `tracks/<id>.toml`, commit these three, and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Edit**, then **Delete**).
 
 A switch of "Online play" alone changes `meta.json`, `catalog.json` and `tracks/<id>.toml`. Release those.
 
