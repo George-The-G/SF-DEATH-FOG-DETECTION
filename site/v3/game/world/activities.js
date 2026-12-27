@@ -17,7 +17,7 @@ export const shortName = (name) => (String(name).startsWith('Potrero Hill') ? 'P
 /** routes = loadWorld().routes or the results of makeRoute. traffic may be left out: then there are no bus stops.
     level: a generated level (tracks/): no bus lines, and the two cars are offered at the top with everything else, as a mountain road has no kerb to park them at.
     Returns [{ id, modeId, name, kind, x, y, z, h, reach, near, route, level, place, line }].
-      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride'. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
+      kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride' | 'up'. up = the car at the bottom of a level that you drive back to the top. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
       place: activities with the same place stand on the same spot, so draw one marker for them. near: more spots that count as being there.
       level: the run's id. route: ready for the game's start(). */
 export function createActivities({ world, routes, traffic = null, level = false }) {
@@ -38,6 +38,7 @@ export function createActivities({ world, routes, traffic = null, level = false 
       cars.push(c); add(c);
     }
   }
+  for (const q of world.endZones || []) for (const r of runs) if (q.runs.includes(r.id)) add({ id: `drive_up:${r.id}`, modeId: 'drive_up', name: 'Drive back up', kind: 'up', x: q.x, z: q.z, h: q.h, reach: CAR_REACH, near: q.cars, route: r, level: r.id, place: `up:${q.route}`, line: -1 }); // a level's parked cars (endzone.js)
   lines.forEach((l, i) => {
     const r = runs.find((q) => q.id === l.id), low = l.stops.find((q) => q.end === 'low'); if (!r || !low) return;
     // runs that end at the same corner share one bus place, so the bottom is where you choose the next hill
