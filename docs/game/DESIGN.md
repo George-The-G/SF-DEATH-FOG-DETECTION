@@ -209,7 +209,7 @@ This gives the player's gear a real effect on the ride, beyond the colours that 
 
 ### Saved rides
 
-**(G asked, first step built)** "Save this ride" in the pause menu writes your inputs to a file that replays exactly. George's first saved ride did. Racing your own ghost and checked leaderboards can follow from it.
+**(G asked, first step built)** "Save this ride" in the pause menu puts your ride into Clips and shows it, in the same screen as what you filmed, from a filmer ahead or behind or in third person **(G)**. The ride kept is the one since you were last put on the street, up to ten minutes **(us)**. Settings still has the file with your inputs, which replays exactly. Racing your own ghost and checked leaderboards can follow from it.
 
 ### Scoring
 
@@ -257,7 +257,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 
 **Natural crowds (G, beta).** Groups are mostly 2 to 5, now and then about 10. A long parade of up to 30 is rare enough to feel lucky. At a bus stop people face the street, in one queue of at most 6 **(the queue size is ours, us)**.
 
-**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu **(us)**.
+**Filming from your board (G).** When you see another skater and they are up for it, you can film them while you ride. Three in four say yes, you only have to stay close, and a second bump ends the take **(us)**. Every take is really filmed: a camera in your hand, or on the hood of the film car, stays pointed at them **(G)**, and afterwards you can watch it, trim it, change the lens, zoom and how the camera follows, and share it as a video **(G)**. The last six takes are kept, under Clips in the pause menu, beside your last six rides **(us)**.
 
 **Buses.** Two simulated shuttles loop beside each level. The weather app separately shows the real live buses. How the two are told apart is undecided.
 
