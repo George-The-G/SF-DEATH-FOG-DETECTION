@@ -74,6 +74,12 @@ Players read them under (i) > What's new (`site/v3/notes.json`). Haiku writes th
 
 The "how it works" page (George, 2026-12-23): a fault in it may be reported, but it never blocks a live or beta update. So it lives in its own folder (not in `site/v3` itself, `city/`, `ui/` or `game/`, whose files every release checks), the app only links to it, `live_ci/` and `microclimate/` have no step for it, and its own check stays out of `tests/`, `tests_js/` and `tests_mc/`.
 
+## Undoing the release of 27 December 2026 (beta goes to everyone)
+
+`python tools/release.py undo --pr N` with the number of that release, then `publish` it (George's go first). It puts back the page and, through the old `server/cloud/publish.json`, the old online server: rehearsed, no file differs from before the release. Watch both the `release` and the `server` run. If `server` is red, press **Re-run jobs**: until page and server match, nobody can go online. Old code runs on the same stored objects.
+
+What an undo does to players: bests set at real speeds are hidden (kept). The old page lists "Your rides" clips but cannot open them, and keeps only six clips in all, so the next one filmed can push out an older one. Only one part back: `live: 'laser'` in `site/v3/city/cities.js` (streets).
+
 ## After an undo
 
 The undone work is still on the side branch, but git counts it as already merged, so the next release would leave it out without a word. `prepare` and the check on the release pull request stop when they see this. To bring the work back, on a branch cut from the side branch:
