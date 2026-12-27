@@ -388,6 +388,11 @@ body:has(.df-ward:not([hidden])) :is(.df-off, .df-hud, .df-touch, .df-ask, .df-w
 /* a level: who its map and weather come from. Above the menus, which cover the screen */
 .df-credit { position: fixed; left: 0; right: 0; bottom: max(4px, env(safe-area-inset-bottom, 0px)); z-index: 31; margin: 0; padding: 0 12px; text-align: center; font: 500 11px/1.5 var(--ui-font); pointer-events: none !important; }
 .df-credit[hidden] { display: none; }
+/* with a menu up it has a strip of its own under the menu, so no button ends up behind it: two lines on a narrow screen, else one */
+body:has(.df-credit:not([hidden])) { --df-strip: calc(40px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 560px) { body:has(.df-credit:not([hidden])) { --df-strip: calc(24px + env(safe-area-inset-bottom, 0px)); } }
+body:has(.df-credit:not([hidden])) .df-menu { bottom: var(--df-strip); }
+body:has(.df-menu:not([hidden]):not(.df-peek)) .df-credit { bottom: 0; box-sizing: border-box; height: var(--df-strip); padding-top: 3px; background: rgba(var(--ui-deep), .94); }
 .df-credit a { color: #fff; text-decoration: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: auto; margin: 0 5px; white-space: nowrap; }
 /* a slider of its own in a panel (menu.js, slide): the line with both ends in words, and under it what it stands at */
 .df-slide { border-top: 1px solid var(--ui-line); padding: 4px 0 6px; }
