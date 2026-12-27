@@ -3,7 +3,7 @@ id: widths
 name: Real street widths
 where: Beta since 2026-12-27, on Potrero Hill and around it
 date: 2026-12-26
-status: beta
+status: keep
 how: Every 4 m a line is drawn across a street to the city's own curb lines on both sides. The middle value of a block is its width, and the street is moved to the middle between its curbs. The rest of the city still has the widths guessed from the type of street.
 good: Streets are as wide as the city's plans say: 15.2 m on Vermont, De Haro or Missouri Street and 12.8 m on 18th or 20th, where all of them were 11.0 m. Poles and trees stand behind the real curb. Cars park on the road along the curb, not on the sidewalk.
 bad: To keep a clear way, cars park on one side of most streets, not on both. One width for each block, so curb bulges at corners are missing. The curb file is from 2016 and lacks Mission Bay's new streets, which keep the guessed width. A median in the middle of a street mapped as one line is paved over.
@@ -46,6 +46,6 @@ A check that does not use the curb file: utility poles, placed by the laser surv
 
 **What failed on the way.** With the curbs laid on the map instead of on the buildings, poles stood 1.2 m behind the north curbs and 0.1 m behind the east ones; that is how the second offset showed.
 
-**Open.** Not looked at on a phone.
+**Open.** Not looked at on a phone. A few widened streets have a house reaching in: closest to the middle on 21st Street (1.5 m, near x 11641, z -7562), 23rd and Shotwell Street (2 m).
 
 **Links.** Study that found the error: branch `claude/project-thread-rg8jn2`, `spikes/hidden-buildings/`.
