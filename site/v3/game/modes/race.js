@@ -18,6 +18,7 @@ const LANES = [0.6, 1.8, -0.2, 1.2, 2.2];       // metres right of the middle: t
 const EASE = [0.3, 0.36, 0.42, 0.5, 0.58], REACH = 90; // rivals 90 m ahead ease off by this share, so a slow skater still has someone to chase; those behind push up to 35% harder
 const STROLL = 10;                             // m/s
 const WAIT = 22, SLOWEST = 4.5;                 // the last two never get much further ahead of you than this (m), but do not stop for you (m/s)
+const LONG = 3000, HOLD = [200, 130, 70];       // on a run longer than any in the city (m) gaps would grow for ever: there the front three get no further ahead than this (m)
 export const ordinal = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 export function create(ctx) {
@@ -28,6 +29,7 @@ export function create(ctx) {
       pack.step(tick, ghost, H.p.body.s, (r, k) => {
         const gap = clamp((r.s - H.made) / REACH, -1, H.cut > 0 ? 0 : 1); // + ahead of the player. Nobody waits for one who cut a corner off
         r.want = !go || r.end ? 0 : PACE[k] * (1 - (gap > 0 ? EASE[k] : 0.35) * gap); if (k > 2 && !H.cut && r.want && r.s - H.made > WAIT) r.want = clamp(H.p.body.s.speed + 1 - (r.s - H.made - WAIT) * 0.15, SLOWEST, r.want);
+        const lead = r.s - H.made; if (k < 3 && route.length > LONG && !H.cut && r.want && lead > HOLD[k]) r.want = clamp(H.p.body.s.speed + 1 - (lead - HOLD[k]) * 0.05, SLOWEST, r.want);
         r.lane = LANES[k]; r.slide = 0;
         if (go && gap < -0.4) r.body.addBoost(0.0012);
       });

@@ -92,6 +92,8 @@ export function createFollow(ctx, p) {
       if (state !== FILM.NONE || near < 0 || p.body.s.state === STATE.BAIL) return false;
       state = FILM.ASKED; sub = near; near = -1; wait = REPLY; return true;
     },
+    /** Somebody who agreed beforehand: film them whenever they are near (film_friend.js). */
+    with(i) { if (state !== FILM.NONE || p.body.s.state === STATE.BAIL || !rolling(i)) return; const b = p.body.s; if ((v.x - b.x) * (v.x - b.x) + (v.z - b.z) * (v.z - b.z) > OFFER_FAR * OFFER_FAR) return; state = FILM.ON; sub = i; near = -1; },
     stop() { if (state === FILM.NONE) return false; end(0); return true; },
     /** Once a tick, after the body. */
     step(tick) {

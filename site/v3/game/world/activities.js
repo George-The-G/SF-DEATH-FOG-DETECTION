@@ -28,6 +28,7 @@ export function createActivities({ world, routes, traffic = null, level = false 
   for (const r of runs) {
     let top = tops.find((q) => d2(q, r.start) < HERE * HERE); if (!top) tops.push(top = { ...r.start, place: `top:${r.id}` });
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
+    if (level) add({ id: `film_friend:${r.id}`, modeId: 'film_friend', name: 'Film a friend', kind: 'film', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
       if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
