@@ -36,7 +36,7 @@ test('the uphill traffic is everybody’s: whoever changes it changes it for all
   a.begin(modeOf('car')); await L.run(1); assert.ok(cars(b).debug.row.length > 0, 'the bumper car needs some'); assert.equal(cars(b).per5, 0); const many = cars(b).debug.row.length; a.begin(modeOf('roam')); await L.run(1); assert.ok(cars(b).debug.row.length < many); assert.ok(await same(L, [a, b, c])); assert.equal(L.room.stats.resyncs, 0);
 });
 test('no car comes or goes in sight of anybody', async () => {
-  const L = room(), [a, b] = await crew(L, ['Ann', 'Bo']); b.game.mode.put(route.at(route.length / 2, {}).x, route.at(route.length / 2, {}).z, 0, 0); await L.run(1); a.online.cars(100); await L.run(0.6); const t = cars(a), near = (d) => t.near(d.game.mode.body.s.x, d.game.mode.body.s.z, 200, []).length; assert.ok(t.debug.row.length > 10); assert.equal(near(a), 0); assert.equal(near(b), 0);
+  const L = room(), [a, b] = await crew(L, ['Ann', 'Bo']); b.game.mode.put(route.at(route.length / 2, {}).x, route.at(route.length / 2, {}).z, 0, 0); await L.run(1); a.online.cars(100); for (let i = 0; i < 90 && cars(a).per5 !== 100; i++) await L.run(1 / 60); const t = cars(a), near = (d) => t.near(d.game.mode.body.s.x, d.game.mode.body.s.z, 200, []).length; assert.ok(t.debug.row.length > 10); assert.equal(near(a), 0); assert.equal(near(b), 0);
 });
 test('a level’s session is over soon after the last one has left', async () => {
   const L = room(), a = await L.join('Ann'), go = (d) => { d.online.leave(); L.devices.splice(L.devices.indexOf(d), 1); }; await L.run(30); go(a); await L.run(5); const b = await L.join('Bo'); assert.ok(b.online.tick > 1800, 'back after a moment: the same one'); go(b); await L.run(17); assert.ok((await L.join('Cy')).online.tick < 600);
