@@ -39,6 +39,6 @@ export function createGame({ parts, mode, route = null, match = null }) {
   };
   world.minute = wetMinute(world, session, 0);
   g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, match, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
-  g.mode.start(); if (match) { const b = g.mode.body, q = lineUp(world, b.s, b.kind || 'skater', match); b.place(q.x, q.z, b.s.h, 0); }
+  g.mode.start(); if (traffic.floor) traffic.floor(mode.meta.cars || 0, g.mode.body.s); if (match) { const b = g.mode.body, q = lineUp(world, b.s, b.kind || 'skater', match); b.place(q.x, q.z, b.s.h, 0); }
   return g;
 }
