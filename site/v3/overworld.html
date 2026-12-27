@@ -55,9 +55,9 @@
       <p class="ow-intro" id="drop-intro">Tap the map to place <b>Start (top)</b> and <b>Finish (bottom)</b>, or drag either pin to fine-tune the road.</p>
       <div class="ow-presets" id="drop-presets">
         <span class="ow-k">Jump to:</span>
-        <button type="button" class="ow-chip" data-jump="46.5287,10.4532,13">Stelvio Pass</button>
-        <button type="button" class="ow-chip" data-jump="35.1950,139.0250,13">Hakone Turnpike</button>
-        <button type="button" class="ow-chip" data-jump="62.4535,7.6625,13">Trollstigen</button>
+        <button type="button" class="ow-chip" data-jump="45.7290,-120.8230,13">Maryhill Loops</button>
+        <button type="button" class="ow-chip" data-jump="38.8600,-104.9500,12">Pikes Peak</button>
+        <button type="button" class="ow-chip" data-jump="44.2850,-71.2600,13">Mt Washington</button>
         <button type="button" class="ow-chip" data-jump="37.8680,-122.6150,13">Mt Tamalpais</button>
       </div>
 
@@ -82,11 +82,12 @@
         <svg id="drop-spark" viewBox="0 0 280 56" preserveAspectRatio="none" aria-label="Elevation profile"></svg>
         <div id="drop-verdict" class="ow-verdict"></div>
         <label class="ow-check" id="drop-lidar-row">
-          <input type="checkbox" id="drop-lidar">
-          <span><b>Include HD LiDAR trees &amp; roofs</b><small id="drop-lidar-note">US USGS 3DEP only · ~60s build (off = ~15s Global DEM)</small></span>
+          <input type="checkbox" id="drop-lidar" checked>
+          <span><b>Trees and roofs from laser scans</b><small id="drop-lidar-note"></small></span>
         </label>
         <div class="ow-build-actions">
-          <button type="button" class="ow-btn primary" id="btn-generate">Generate &amp; Skate</button>
+          <button type="button" class="ow-btn primary" id="btn-batch" hidden>Add to batch</button>
+          <button type="button" class="ow-btn" id="btn-generate">Generate &amp; Skate</button>
           <button type="button" class="ow-btn" id="btn-save-name" hidden>Save Name</button>
           <button type="button" class="ow-btn ghost" id="btn-dl-toml">.toml</button>
         </div>
@@ -95,6 +96,13 @@
           <summary>Build locally or via GitHub Action</summary>
           <pre id="drop-cmd"></pre>
         </details>
+      </div>
+
+      <div id="batch" class="ow-batch" hidden>
+        <h2>Batch</h2>
+        <ul id="batch-list"></ul>
+        <p id="batch-say" class="ow-status" hidden></p>
+        <button type="button" class="ow-btn primary" id="btn-batch-start">Build all</button>
       </div>
     </section>
   </aside>
