@@ -67,6 +67,22 @@ def give_way(edges, hard, log=print):
     log(f"streets that go round a wall: {moved}, narrower for one: {thin}")
 
 
+STEP = .3                       # m between two parts of one street that meet where it bends
+
+
+def no_steps(edges, height, today, log=print):
+    """On a tight bend a wide street reaches itself, higher up or further down the hill. It is only as wide as leaves no step there, but not narrower than today. height(e, share of its length), today(e): half its width."""
+    n = 0
+    for e in edges:
+        if not e.get("curb") or e.get("keep"): continue
+        line = shapely.LineString(e["xy"]); L = line.length; hw = first = e["w"] / 2; least = today(e)
+        if L < 8 or hw <= least: continue
+        x = np.linspace(0, L, max(3, int(L) + 1)); arc = R.arc_len(e["xy"]); p = R.at_arc(e["xy"], arc, x); t = R.at_arc(e["xy"], arc, np.minimum(x + .5, L)) - R.at_arc(e["xy"], arc, np.maximum(x - .5, 0)); t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; side = np.column_stack([-t[:, 1], t[:, 0]]); z = height(e, x / L)
+        while hw > least and max(np.abs(height(e, shapely.line_locate_point(line, shapely.points(p + k * hw * side)) / L) - z).max() for k in (-1, 1)) > STEP: hw = max(least, hw - .2)
+        if hw < first: e["w"] = float(2 * hw); n += 1
+    log(f"streets kept narrower on a tight bend: {n}")
+
+
 def main(work, box):
     was, now = work / "was", work / "now"; A, pts = read_roads(was / "roads.bin"); nx = A["nodeX"] * .01; nz = A["nodeZ"] * .01; tree = cKDTree(np.column_stack([nx, nz]))
     raw = np.fromfile(was / "heights.raw", "<f4"); x0, z0, cell, w, h = raw[:5]; w, h = int(w), int(h); H = raw[5:].reshape(h, w).astype(float); g = np.column_stack([A["nodeGx"], A["nodeGz"]]) * 1e-5
@@ -91,7 +107,10 @@ def main(work, box):
         for e in edges:
             c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
             twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
-        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+
+    def height_of(e, share):
+        q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2]); return np.interp(share * arc[-1], arc, q[:, 2])
 
     def wider(edges):
         """No street of a run gets narrower than it is."""

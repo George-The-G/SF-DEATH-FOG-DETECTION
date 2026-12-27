@@ -1,14 +1,16 @@
 /* Cut building parts back in the packed city (site/v3/city/laser.js, unpack): a part that reaches over a street without standing there ends at the kerb. Everything else stays as it is, to the byte.
-     trimCity(file, reach) -> { file, cut, gone, solids }      reach: number of a part -> how far over it the street lies, [u from, to, v from, to], each -1 to 1 (overroad.py)
-   Parts are counted as in wallsOf(). solids: numbers, in the new file, of round or tapered ones, which cannot be cut. */
-const ROUND = 7, FULL = .6, LEAST = 1; // share of a part that has to go before all of it goes; m that has to be left of one
+     trimCity(file, reach) -> { file, cut, gone, solids }      reach: number of a part -> { reach: how far over it the street lies, [u from, to, v from, to], each -1 to 1, on: share of its area } (overroad.py)
+   Parts are counted as in wallsOf(). solids: numbers, in the new file, of round or tapered ones, which cannot be cut, that lie mostly on the street. */
+const ROUND = 7, FULL = .6, LEAST = 1, NOTCH = 4; // share of a part on the street from which all of it goes; m that has to be left of one; m2 worth cutting out a corner for, instead of a strip
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
 
-/** Where to cut a leaf a0..a1 by b0..b1 (half metres): [side, at, keepFirst], or null when all of it goes. */
+/** Where to cut a leaf a0..a1 by b0..b1 (half metres), as few square metres as possible: [side, at, keepFirst, other side's at or null, keepFirst there]. The strip on the street goes, or only
+    its end where the street covers no more. null: nothing sensible is left to keep. */
 function place([u0, u1, v0, v1], a0, a1, b0, b1) {
-  const [lo, hi] = [-v1, -v0]; // a recipe counts its second side the other way round
-  const ways = [[0, a1 - a0, (u0 + 1) / 2, (1 - u1) / 2, a0], [1, b1 - b0, (lo + 1) / 2, (1 - hi) / 2, b0]].flatMap(([side, n, before, after, from]) => [[side, from + Math.floor(n * before - .5), true, n], [side, from + Math.ceil(n * (1 - after) + .5), false, n]].map(([s, at, first, len]) => { const left = first ? at - from : from + len - at; return { s, at, first, left, share: left / len }; }));
-  const best = ways.sort((p, q) => q.share - p.share)[0]; return best.share < 1 - FULL || best.left * .5 < LEAST ? null : [best.s, best.at, best.first];
+  const span = [[(u0 + 1) / 2, (u1 + 1) / 2, a0, a1 - a0], [(1 - v1) / 2, (1 - v0) / 2, b0, b1 - b0]]; // from, to as shares; a recipe counts its second side the other way round
+  const one = (s) => { const [f, t, from, n] = span[s], lo = Math.floor(n * f - .5), hi = Math.ceil(n * t + .5); return lo >= n - hi ? [from + lo, true, n - lo, lo] : [from + hi, false, hi, n - hi]; }; // at, keep the first piece, half metres lost, left
+  const ways = []; for (const s of [0, 1]) { const [at, first, lost, left] = one(s), [at2, first2, lost2, left2] = one(1 - s), n2 = span[1 - s][3]; if (left < 2 * LEAST) { if (left2 < 2 * LEAST) continue; ways.push([lost2 * span[s][3], [1 - s, at2, first2, null]]); continue; } const end = left2 >= 2 * LEAST && lost * left2 > 4 * NOTCH; ways.push([lost * (end ? lost2 : n2), [s, at, first, end ? at2 : null, first2]]); }
+  return ways.length ? ways.sort((p, q) => p[0] - q[0])[0][1] : null;
 }
 
 function square(buf, count, first, reach, say) {
@@ -23,10 +25,14 @@ function square(buf, count, first, reach, say) {
       if (!t) { ops2.push(0); return; }
       const h = hh[k] | hh[nh + k] << 8, r = t > 1 ? S.raw() : [], n = t === ROUND && h ? 2 : 1, over = reach.get(part) || reach.get(part + n - 1); part += n;
       const keep = () => { ops2.push(t); lo.push(hh[k]); hi.push(hh[nh + k]); rise2.push(...r); made += n; };
-      if (!over) keep(); else { const c = place(over, a0, a1, b0, b1); if (!c || c[1] <= (c[0] ? b0 : a0) || c[1] >= (c[0] ? b1 : a1)) { if (c) keep(); else { ops2.push(0); say.gone++; } } else { ops2.push(8 + c[0]); varint(c[1] - (c[0] ? b0 : a0)); if (c[2]) { keep(); ops2.push(0); } else { ops2.push(0); keep(); } say.cut++; } }
+      const c = over && over.on < FULL ? place(over.reach, a0, a1, b0, b1) : null;
+      if (!over || (over.on < FULL && !c)) keep(); else if (!c) { ops2.push(0); say.gone++; } else {
+        const [s, at, first, at2, first2] = c, from = [a0, b0], strip = () => { if (at2 === null) { ops2.push(0); return; } ops2.push(9 - s); varint(at2 - from[1 - s]); if (first2) { keep(); ops2.push(0); } else { ops2.push(0); keep(); } };
+        ops2.push(8 + s); varint(at - from[s]); if (first) { keep(); strip(); } else { strip(); keep(); } say.cut++;
+      }
       k++;
     };
-    walk(0, nu, 0, nv); for (let i = 0; i < (extra.get(id) || 0); i++, part++, made++) if (reach.has(part)) say.solids.push(made);
+    walk(0, nu, 0, nv); for (let i = 0; i < (extra.get(id) || 0); i++, part++, made++) if (reach.has(part) && reach.get(part).on >= FULL) say.solids.push(made);
   }
   say.made = made; const out = [head, Buffer.from(ops2), Buffer.from(cuts2), Buffer.from([...lo, ...hi]), Buffer.from(rise2), ...(more ? [more] : [])]; return [Buffer.concat(out.flatMap((b) => [u32(b.length), b])), part];
 }

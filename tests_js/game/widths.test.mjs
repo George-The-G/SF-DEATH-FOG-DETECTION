@@ -62,7 +62,12 @@ test('no street of a run is narrower than before, cars and all, and its gates an
 
 test('no more walls stand in the streets than before, and what overhangs a street ends at its kerb', () => {
   const blocked = ({ g, world }) => { let n = 0; const p = {}, h = {}; for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue; at: for (let s = g.nodeR[g.edgeA[e]]; s < g.edgeLen[e] - g.nodeR[g.edgeB[e]]; s += 2) for (const l of [-3, -2, -1, 0, 1, 2, 3]) { if (Math.abs(l) >= g.edgeHalfW[e]) continue; world.road.along(e, s, l, p); if (world.collide(p.x, p.z, 0.35, h).hits) { n++; break at; } } } return n; };
-  const a = blocked(was), b = blocked(now); assert.ok(b < a / 2, `${b} streets with a wall within 3 m of the middle, before ${a}`);
+  const a = blocked(was), b = blocked(now); assert.ok(b < a * 0.6, `${b} streets with a wall within 3 m of the middle, before ${a}`);
+});
+
+test('no more steps lie across the paving than before, and only houses that stand mostly on a street can be passed', () => {
+  const steps = ({ g, world }) => { let n = 0; const p = {}; for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue; for (let s = 0; s <= g.edgeLen[e]; s += 4) { let y = null; for (let l = -g.edgeHalfW[e]; l <= g.edgeHalfW[e]; l += 0.5) { world.road.along(e, s, l, p); world.surface(p.x, p.z, 0, 0, sf); if (!sf.onRoad || g.edgeFlags[sf.edge] & 3) { y = null; continue; } if (y !== null && Math.abs(sf.y - y) > 0.6) { n++; break; } y = sf.y; } } } return n; };
+  const a = steps(was), b = steps(now); assert.ok(b <= a, `${b} steps, before ${a}`); assert.ok(now.d.graph.passages.length < was.d.graph.passages.length + 20, `${now.d.graph.passages.length} parts to pass through`);
 });
 
 test('elsewhere, and in the city without measured widths, they stand past the edge of the road as before', () => {

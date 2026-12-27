@@ -56,7 +56,7 @@ def over(work):
     e, i = shapely.STRtree(P).query(S, predicate="intersects"); both = shapely.intersection(P[i], S[e]); k = shapely.area(both) > LEAST; out = defaultdict(list)
     for n, g in zip(i[k], both[k]): out[int(n)].append(g)
     out = {n: shapely.union_all(g) for n, g in out.items()}
-    return {int(ids[n]): g for n, g in out.items()}, {int(ids[n]): reach(P[n], g) for n, g in out.items()}
+    return {int(ids[n]): g for n, g in out.items()}, {int(ids[n]): (reach(P[n], g), round(float(shapely.area(g) / shapely.area(P[n])), 3)) for n, g in out.items()}
 
 
 def reach(P, g):
@@ -89,7 +89,7 @@ def main(work, city):
     with ThreadPoolExecutor(8) as pool:
         for r in pool.map(judge, [(root, p) for p in jobs.values()]): share.update(r)
     known.update(share); KNOWN.write_text(json.dumps({"city": city, "parts": {str(n): known[n] for n in sorted(known)}}, separators=(",", ":")) + "\n")
-    (work / "overroad.json").write_text(json.dumps({str(n): {"open": known[n] >= OPEN, "reach": how[n]} for n in sorted(on)})); v = np.array([known[n] for n in on]); print(f"parts of buildings on a street: {len(v)}, open road under {int((v >= OPEN).sum())}, a wall {int((v < OPEN).sum())}; share of ground, by tenths {np.histogram(v, np.linspace(0, 1, 11))[0].tolist()}; {time.time() - t0:.0f} s")
+    (work / "overroad.json").write_text(json.dumps({str(n): {"open": known[n] >= OPEN, "reach": how[n][0], "on": how[n][1]} for n in sorted(on)})); v = np.array([known[n] for n in on]); print(f"parts of buildings on a street: {len(v)}, open road under {int((v >= OPEN).sum())}, a wall {int((v < OPEN).sum())}; share of ground, by tenths {np.histogram(v, np.linspace(0, 1, 11))[0].tolist()}; {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__": main(Path(sys.argv[1]), sys.argv[2])

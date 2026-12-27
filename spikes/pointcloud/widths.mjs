@@ -34,15 +34,19 @@ const py = (f, ...a) => execFileSync('python3', [fileURLToPath(new URL(f, import
 py('widths.py', ...(box ? [box] : [])); py('overroad.py', own.FILE); py('widths.py', ...(box ? [box] : [])); // which parts of buildings on the new streets are real walls: those the streets then go round
 
 /* parts under which the laser saw the pavement end at the kerb: they are crowns and overhangs taken for houses */
-const verdict = JSON.parse(readFileSync(join(work, 'overroad.json'))), trimmed = trimCity(file, new Map(Object.entries(verdict).filter(([, v]) => v.open).map(([k, v]) => [+k, v.reach]))), city = parse(cut(trimmed.file)); console.log('parts cut back to the kerb', trimmed.cut, '| left out', trimmed.gone, '| solids, passable', trimmed.solids.length);
+const verdict = JSON.parse(readFileSync(join(work, 'overroad.json'))), trimmed = trimCity(file, new Map(Object.entries(verdict).filter(([, v]) => v.open).map(([k, v]) => [+k, v]))), city = parse(cut(trimmed.file)); console.log('parts cut back to the kerb', trimmed.cut, '| left out', trimmed.gone, '| solids, passable', trimmed.solids.length);
 
 /** The poles file (city/poles.js, parsePoles) with its poles at X, Z, without those in gone and what hangs on them. */
 function withPoles(v, X, Z, gone) {
   let o = 5; const table = (n, cols) => { const t = []; for (let c = 0; c < cols; c++, o += n) t.push([...v.subarray(o, o + n)]); return t; }, whole = (a) => { let s = 0; return a.map((x) => (s += x)); }, steps = (a) => a.map((x, i) => x - (i ? a[i - 1] : 0));
-  const P = table(v[1], 5), A = table(v[2], 3), S = table(v[3], 8), F = table(v[4], 8), at = []; let n = 0; for (let i = 0; i < v[1]; i++) at.push(gone.has(i) ? -1 : n++);
+  const P = table(v[1], 5), A = table(v[2], 3), S = table(v[3], 8), F = table(v[4], 8), at = []; F[0] = whole(F[0]); F[1] = whole(F[1]); F[2] = whole(F[2]); const was = new Map(), oldX = whole([...v.subarray(5, 5 + v[1])]), oldZ = whole([...v.subarray(5 + v[1], 5 + 2 * v[1])]);
+  X.forEach((_, i) => { const c = `${Math.floor(oldX[i] / 10)},${Math.floor(oldZ[i] / 10)}`; if (was.has(c)) was.get(c).push(i); else was.set(c, [i]); }); // Muni's wires hold places, not poles: an end at a pole goes where the pole goes
+  const poleAt = (x, z) => { let best = -1, d = 13; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const i of was.get(`${Math.floor(x / 10) + a},${Math.floor(z / 10) + b}`) || []) { const q = (oldX[i] - x) ** 2 + (oldZ[i] - z) ** 2; if (q < d) { d = q; best = i; } } return best; }, hangs = [];
+  for (let i = 0; i < v[4]; i++) { const x = F[0][i], z = F[1][i], a = poleAt(x, z), b = poleAt(x + F[3][i], z + F[4][i]), by = (k, t, old) => (k < 0 ? 0 : t[k] - old[k]), dx = by(a, X, oldX), dz = by(a, Z, oldZ); hangs.push(!gone.has(a) && !gone.has(b)); F[0][i] += dx; F[1][i] += dz; F[3][i] += by(b, X, oldX) - dx; F[4][i] += by(b, Z, oldZ) - dz; }
+  const f = F.map((c) => c.filter((_, i) => hangs[i])); let n = 0; for (let i = 0; i < v[1]; i++) at.push(gone.has(i) ? -1 : n++);
   const only = (t, keep) => t.map((c) => c.filter((_, i) => keep[i])); P[0] = X; P[1] = Z; P[2] = whole(P[2]); A[0] = whole(A[0]); S[0] = whole(S[0]); const end = S[0].map((a, i) => a + S[1][i]);
   const kept = S[0].map((a, i) => at[a] >= 0 && at[end[i]] >= 0), p = only(P, at.map((a) => a >= 0)), a = only(A, A[0].map((i) => at[i] >= 0)), s = only(S, kept); s[1] = end.filter((_, i) => kept[i]).map((b, i) => at[b] - at[s[0][i]]); a[0] = a[0].map((i) => at[i]); s[0] = s[0].map((i) => at[i]);
-  for (const t of [p[0], p[1], p[2], a[0], s[0]]) t.splice(0, t.length, ...steps(t)); return Buffer.from(Int32Array.from([v[0], p[0].length, a[0].length, s[0].length, v[4], ...[p, a, s, F].flat(2)]).buffer);
+  for (const t of [p[0], p[1], p[2], a[0], s[0], f[0], f[1], f[2]]) t.splice(0, t.length, ...steps(t)); return Buffer.from(Int32Array.from([v[0], p[0].length, a[0].length, s[0].length, f[0].length, ...[p, a, s, f].flat(2)]).buffer);
 }
 
 /* the new files in one, as to_game.mjs does it */
