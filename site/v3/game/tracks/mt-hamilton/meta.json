@@ -1,5 +1,6 @@
 {
  "id": "mt-hamilton",
+ "online": true,
  "name": "Mount Hamilton Road (CA-130)",
  "crs": "EPSG:32610",
  "x0": 616300.0,

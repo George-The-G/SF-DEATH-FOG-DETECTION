@@ -21,6 +21,6 @@ export function createChecker({ town = false } = {}) {
   };
 }
 if (!isMainThread && workerData && workerData.relayChecker) {
-  const town = loadCity({ town: workerData.town }), cache = {};
-  parentPort.on('message', async ({ id, job }) => { let res; try { res = checkRun(await town, job, cache); } catch (e) { res = { ok: false, why: `replay failed: ${e.message}` }; } parentPort.postMessage({ id, res }); });
+  const cities = new Map(), city = (level = '') => { let c = cities.get(level); if (!c) cities.set(level, c = { town: loadCity({ town: workerData.town, level }), cache: {} }); return c; };
+  parentPort.on('message', async ({ id, job }) => { let res; try { const c = city(job.level); res = checkRun(await c.town, job, c.cache); } catch (e) { res = { ok: false, why: `replay failed: ${e.message}` }; } parentPort.postMessage({ id, res }); });
 }

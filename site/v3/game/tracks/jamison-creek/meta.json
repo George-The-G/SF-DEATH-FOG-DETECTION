@@ -1,5 +1,6 @@
 {
  "id": "jamison-creek",
+ "online": true,
  "name": "Jamison Creek Road",
  "crs": "EPSG:32610",
  "x0": 570640.0,

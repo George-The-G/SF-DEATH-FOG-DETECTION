@@ -2,7 +2,7 @@
    Where: worked out from a street's number the first time anybody comes near, so it is the same on every device. Some neighbourhoods, streets and sides are full and others
      nearly empty; cars stand in uneven rows broken by driveways, and now and then one is in the driveway, nose to the house.
      Streets with their real width from the city's curb records (MEASURED) have the cars on the road along the kerb, on both sides, one or none: whatever leaves room for the
-     traffic and a clear way down the middle (kerbs). On the others, too narrow on our map, they stand past the road edge.
+     traffic and a clear way down the middle (kerbs). On the others they stand past the road edge.
    Knocked: a car somebody ran into is "loose". Loose cars slide, spin, hop, bounce off houses and set off the cars they hit. They come to rest where they end up; traffic waits
      behind them; and once nobody is near they are gone and the street is as it was. Only the loose ones are saved with a ride.
    world.parking exists where cars are solid (createParking); without it nothing here runs. */
@@ -23,14 +23,14 @@ const ROW = 17;                                         // numbers saved for eac
 
 export const MEASURED = 8;                              // graph.edgeFlags bit, from tools/game/build_roads.py --curbs
 const IN = 1.15, STRIP = 2.4;                           // m from the kerb to a car's middle on a measured street, and the width it takes there at most
-const CLEAR = 10.3, WIDE = 11;                          // m left free beside cars on one side; and between two rows, or on a run: as wide as such streets were before, cars and all
-const BUS = 1.5;                                        // m half a bus, and a hand's width
+const CLEAR = 9.7, WIDE = 11;                           // m left free beside cars on one side; and between two rows, or on a run
+const BUS = 1.45;                                       // m half a bus, and a hand's width
 
 const NONE = [];
 
-/** Which kerbs of a measured street have cars: { l, r } (left and right along the edge), or null where cars stand past the edge. run: a hill run goes down it. */
+/** Which kerbs of a measured street have cars: { l, r } (left and right along the edge) (none where there is no room), or null where they stand past the edge, for lack of a measured width. run: a hill run goes down it. */
 export function kerbs(g, e, run = false) {
-  if (!(g.edgeFlags[e] & MEASURED)) return null; const w = 2 * g.edgeHalfW[e], L = lanesOn(w, g.edgeLanesF[e], g.edgeLanesB[e]), traffic = (L.f + L.b - 1) * L.w / 2 + BUS;
+  if (!(g.edgeFlags[e] & MEASURED)) return null; const w = 2 * g.edgeHalfW[e], L = lanesOn(w, g.edgeLanesF[e], g.edgeLanesB[e], true), traffic = (L.f + L.b - 1) * L.w / 2 + BUS;
   const fits = w / 2 - STRIP >= traffic, n = !fits ? 0 : !run && w - 2 * STRIP >= WIDE ? 2 : w - STRIP >= (run ? WIDE : CLEAR) ? 1 : 0; if (n !== 1) return { l: n > 0, r: n > 0 };
   const a = g.polyOff[e], b = g.polyOff[e + 1] - 1, dx = g.px[b] - g.px[a], dz = g.pz[b] - g.pz[a], ahead = (Math.abs(dx) > Math.abs(dz) ? dx : dz) > 0, r = (hash(g.edgeStreet[e], 5, 60) < 0.5) === ahead; return { l: !r, r }; // the same side all along a street
 }
@@ -68,6 +68,7 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
   };
   const add = (x, z, y, h, k, i, own = false) => {
     const t = hash(e, i, k + 30), shape = t < SHARE[0] ? 0 : t < SHARE[1] ? 1 : t < SHARE[2] ? 2 : 3, hl = HALF_L * SHAPES[shape][0], hw = HALF_W * SHAPES[shape][2]; if (!fits(x, z, y, h, hl, hw, own)) return 0;
+    if (own) { world.surface(x, z, 0, 0, sf); if (Math.abs(sf.lat) - hw < half - STRIP) return 0; } // a street that curls back on itself
     const c = cos(h), n = sin(h), at = (dx, dz) => world.surface(x + dx, z + dz, 0, 0, y0, y).y, a = at(c * 1.7, n * 1.7), b = at(-c * 1.7, -n * 1.7), l = at(n * 0.8, -c * 0.8), r = at(-n * 0.8, c * 0.8), fy = (a - b) / 3.4, ry = (r - l) / 1.6, mid = (a + b) / 2;
     if (Math.abs(fy) > 0.4 || Math.abs(ry) > 0.4 || Math.abs((l + r) / 2 - mid) > 0.25) return 0; // broken ground
     const c1 = { x, y: mid, z, h, fy, ry, shape, paint: hash(e, i, k + 2), halfL: hl, halfW: hw }; if (cars.some((q) => clash(q, c1))) return 0; cars.push(c1); return hl;
@@ -148,7 +149,7 @@ export function createParking(world, routes = [], only = null) {
   /** The loose car that a car now is. */
   const free = (c) => { if (c.awake !== undefined) return c; c.gone = true; return put(outfit(row({ key: c.key, x: c.x, y: c.y, z: c.z, h: c.h }))); };
   /** Push car c: dvx, dvz m/s more, from a hit on its side facing (nx, nz). */
-  function hit(c, dvx, dvz, nx, nz, spin, hop) { c = free(c); c.vx += dvx; c.vz += dvz; c.w = clamp(c.w + spin, -7, 7); if (hop > c.vy) c.vy = hop; if (hop > 0) c.tipV = clamp(-spin * 0.5, -1.6, 1.6); c.awake = 1; c.rest = 0; return c; }
+  function hit(c, dvx, dvz, nx, nz, spin, hop) { if (api.fixed) return c; c = free(c); c.vx += dvx; c.vz += dvz; c.w = clamp(c.w + spin, -7, 7); if (hop > c.vy) c.vy = hop; if (hop > 0) c.tipV = clamp(-spin * 0.5, -1.6, 1.6); c.awake = 1; c.rest = 0; return c; }
 
   function slide(c) {
     c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.h0 = c.h; c.up0 = c.up; c.tip0 = c.tip; if (!c.awake) { c.rest++; return; }
@@ -167,16 +168,17 @@ export function createParking(world, routes = [], only = null) {
   }
 
   const api = {
+    /** With others online: solid, but nobody can move them, because a knocked car is only on one's own device. */ fixed: false,
     on, closest, get loose() { return loose; }, /** Goes up when a car leaves its place or is back in it. */ get version() { fresh(); return version; },
     /** What a driver runs into. body: { x, z, vx, vz, y } of the one who drives, (nx, nz) from car to driver, rel: how fast they met. through: it is knocked out of the way; otherwise only shoved, share of rel. */
     hit(c, body, nx, nz, rel, through, share) { // returns the loose car it now is
       const v = Math.sqrt(body.vx * body.vx + body.vz * body.vz) || 1, tx = body.vx / v, tz = body.vz / v, off = (c.x - body.x) * -tz + (c.z - body.z) * tx, side = off < 0 ? -1 : 1; // off: to the right of the driver's way
-      if (!through) return hit(c, -nx * rel * share, -nz * rel * share, nx, nz, side * Math.min(1.2, rel * 0.08), 0);
+      if (api.fixed) return c; if (!through) return hit(c, -nx * rel * share, -nz * rel * share, nx, nz, side * Math.min(1.2, rel * 0.08), 0);
       const k = Math.min(rel, 26); c = hit(c, 0, 0, nx, nz, side * (1 + k * 0.16), 1.6 + k * 0.13); c.side = side; c.vx = body.vx * 1.12 - tz * side * k * 0.42; c.vz = body.vz * 1.12 + tx * side * k * 0.42; // thrown ahead and to the side it was on
       return c;
     },
     /** Move a car out of a driver's way, d metres along (nx, nz). */
-    shift(c, nx, nz, d) { c = free(c); c.x += nx * d; c.z += nz * d; c.awake = 1; c.rest = 0; },
+    shift(c, nx, nz, d) { if (api.fixed) return; c = free(c); c.x += nx * d; c.z += nz * d; c.awake = 1; c.rest = 0; },
     /** A car of the traffic, just taken off its lane: { id, kind, x, y, z, h, speed }. */
     adopt: (q) => put(outfit(row({ id: q.id, kind: q.kind, x: q.x, y: q.y, z: q.z, h: q.h, vx: cos(q.h) * q.speed, vz: sin(q.h) * q.speed }))),
     /** One tick (60 Hz). at: where the player is. */

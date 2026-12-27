@@ -2,13 +2,13 @@
    One at a time for each crew. Nothing here knows a particular event: what is special about one is in site/v3/game/modes/together.js. */
 import { TICK_HZ } from '../../site/v3/game/core/const.js';
 import { MAX_RUN_TICKS } from '../../site/v3/game/net/protocol.js';
-import { WAIT, SOON, COUNT, RIDE, rulesOf, seatOf, isOver } from '../../site/v3/game/modes/together.js';
+import { WAIT, SOON, COUNT, RIDE, rulesOf, seatOf, isOver, forCrew } from '../../site/v3/game/modes/together.js';
 
 const TOLD = TICK_HZ / 2, STALE = TICK_HZ, SILENT = 60 * TICK_HZ, BACK = 10 * TICK_HZ, REST = 120 * TICK_HZ; // how often the judge's points go round; a pose older than this is not judged; without one for this long a rider is out, and so is one whose connection stays away this long; from the first one done, how long the others may take before a new event can end this one
 
 /** modes, routes, world: of the city. tickNow() -> the relay's tick, tell(player, message), inParty(code) -> players of a crew who are here. */
 export function createMatches({ modes, routes, world, tickNow, tell, inParty }) {
-  const all = new Map(), known = new Set([RIDE, ...modes.map((m) => m.meta).filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id)]); let count = 0; // all: by the crew's code
+  const all = new Map(), known = new Set([RIDE, ...modes.map((m) => m.meta).filter(forCrew).map((m) => m.id)]); let count = 0; // all: by the crew's code
   const list = (M) => [...M.who.values()], of = (p) => (p.party ? all.get(p.party) : undefined);
   const news = (M) => ({ t: 'match', n: M.n, mode: M.mode, route: M.route, by: M.by, at: M.at, state: M.state, why: M.why, team: M.judge ? M.judge.team : 0, who: list(M).map((q) => [q.id, q.name, q.state, q.score, q.timeMs, q.ok]) });
   const say = (M) => { const o = news(M); inParty(M.code).forEach((p) => tell(p, o)); };
@@ -56,7 +56,7 @@ export function createMatches({ modes, routes, world, tickNow, tell, inParty }) 
         if (M.state === 'wait') { if (t >= M.at) close(M); continue; } if (t < M.at) continue;
         if (M.mode === RIDE) { if (t > M.at + BACK) over(M); continue; } // time for a slow device to get aboard
         const here = inParty(M.code), riders = []; const late = t > M.at + MAX_RUN_TICKS; let gone = false;
-        for (const q of M.who.values()) if (q.state === 'ride') { const p = here.find((o) => o.id === q.id); q.seen = p ? t : q.seen || t; if (late || t - q.seen > BACK || (p && t - Math.max(p.poseAt, M.at) > SILENT)) { q.state = 'out'; gone = true; } else if (p && p.pose && t - p.poseAt < STALE) riders.push({ k: q.k, pose: p.pose }); }
+        for (const q of M.who.values()) if (q.state === 'ride') { const p = here.find((o) => o.id === q.id); q.seen = p ? t : q.seen || t; if (late || t - q.seen > BACK || (p && !(rulesOf(M.mode).lone && q.k) && t - Math.max(p.poseAt, M.at) > SILENT)) { q.state = 'out'; gone = true; } else if (p && p.pose && t - p.poseAt < STALE) riders.push({ k: q.k, pose: p.pose }); }
         if (gone) { settle(M); if (M.state !== 'on') continue; }
         if (!M.judge || t <= M.last) continue; M.judge.step(riders, Math.min(t - M.last, STALE)); M.last = t;
         if (t - M.told >= TOLD) { M.told = t; const o = { t: 'match_now', n: M.n, team: M.judge.team, now: M.judge.now }; for (const p of here) if (M.who.has(p.id)) tell(p, o); }

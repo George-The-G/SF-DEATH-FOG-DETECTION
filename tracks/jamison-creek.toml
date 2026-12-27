@@ -2,6 +2,7 @@
 [track]
 online = true
 id = "jamison-creek"
+online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Jamison Creek Road"
 corridor_m = 1600
 road_corridor_m = 450

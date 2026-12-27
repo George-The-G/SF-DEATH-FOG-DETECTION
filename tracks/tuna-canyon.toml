@@ -4,6 +4,7 @@
 [track]
 online = true
 id = "tuna-canyon"
+online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Tuna Canyon Road (Malibu)"
 corridor_m = 1600
 terrain_cell_m = 20

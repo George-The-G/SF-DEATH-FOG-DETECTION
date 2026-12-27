@@ -5,6 +5,7 @@
 [track]
 online = true
 id = "mt-hamilton"
+online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Mount Hamilton Road (CA-130)"
 corridor_m = 2000
 road_corridor_m = 450

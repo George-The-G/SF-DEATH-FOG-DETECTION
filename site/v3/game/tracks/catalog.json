@@ -4,6 +4,7 @@
  "tracks": [
   {
    "id": "jamison-creek",
+   "online": true,
    "name": "Jamison Creek Road",
    "lat": 37.14574,
    "lon": -122.1751,
@@ -200,6 +201,7 @@
   },
   {
    "id": "mt-hamilton",
+   "online": true,
    "name": "Mount Hamilton Road (CA-130)",
    "lat": 37.33263,
    "lon": -121.65541,
@@ -396,6 +398,7 @@
   },
   {
    "id": "old-san-marcos",
+   "online": true,
    "name": "Old San Marcos Road (Santa Barbara)",
    "lat": 34.46672,
    "lon": -119.79634,
@@ -592,6 +595,7 @@
   },
   {
    "id": "tuna-canyon",
+   "online": true,
    "name": "Tuna Canyon Road (Malibu)",
    "lat": 34.0584,
    "lon": -118.59986,
