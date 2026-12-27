@@ -1,5 +1,6 @@
 /* Death Fog Overworld: interactive global map for choosing worlds, flying over 3D previews, and dropping/editing custom roads.
    Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check + live Three.js flyover. */
+import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
   analyzeElevationProfile,
@@ -15,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in gray with its water in black on top. */
+/* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building and editing roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "+ New Road" and "Edit" are left out. */
@@ -81,15 +82,15 @@ const loadTile = (src) => new Promise((done) => {
   img.src = src;
 });
 
-/** Relief in gray, then the water, in the shape of its own tile, near black. */
+/** Relief in gray, then the water, in the shape of its own tile, in the night blue of the city map. */
 function darkTile([relief, water]) {
   if (!relief && !water) return null;
   const sheet = () => { const c = document.createElement('canvas'); c.width = c.height = TILE; return [c, c.getContext('2d')]; };
   const [out, g] = sheet(), [wet, w] = sheet();
-  g.fillStyle = '#46474c'; g.fillRect(0, 0, TILE, TILE);
+  g.fillStyle = '#26365a'; g.fillRect(0, 0, TILE, TILE);
   if (relief) { g.globalCompositeOperation = 'multiply'; g.drawImage(relief, 0, 0, TILE, TILE); g.globalCompositeOperation = 'source-over'; }
   if (water) {
-    w.drawImage(water, 0, 0, TILE, TILE); w.globalCompositeOperation = 'source-atop'; w.fillStyle = '#1a1b22'; w.fillRect(0, 0, TILE, TILE);
+    w.drawImage(water, 0, 0, TILE, TILE); w.globalCompositeOperation = 'source-atop'; w.fillStyle = '#0a1122'; w.fillRect(0, 0, TILE, TILE);
     g.drawImage(wet, 0, 0);
   }
   return out;
@@ -132,7 +133,7 @@ function fitPoints(points) {
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   const mobile = w <= 720;
-  const padL = mobile ? 40 : 420, padR = 60, padT = 90, padB = mobile ? h * 0.54 + 30 : 60;
+  const padL = mobile ? 40 : 420, padR = 60, padT = mobile ? 130 : 90, padB = mobile ? $('ow-panel').offsetHeight + 40 : 60;
   const availW = Math.max(180, w - padL - padR), availH = Math.max(140, h - padT - padB);
 
   let bestZ = 12.5;
@@ -150,35 +151,23 @@ function fitPoints(points) {
   state.lat = clamp(y2lat(lat2y(midLat, state.zoom) - shiftY, state.zoom), -84, 84);
 }
 
-function drawPin(sx, sy, col, lbl, r = 6, withLabel = true) {
-  ctx.beginPath();
-  ctx.arc(sx, sy, r, 0, Math.PI * 2);
-  ctx.fillStyle = col;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#090f1e';
-  ctx.stroke();
-  if (!withLabel || !lbl) return;
-  ctx.font = '600 11px "Barlow Semi Condensed", system-ui, sans-serif';
-  ctx.strokeStyle = 'rgba(9,15,30,0.95)';
-  ctx.lineWidth = 3;
-  ctx.strokeText(lbl, sx + r + 4, sy + 4);
-  ctx.fillStyle = col;
-  ctx.fillText(lbl, sx + r + 4, sy + 4);
+/** A place as the city map writes it: a small square in its own colour, its name in white with a thin line under it. */
+function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(9, 15, 30, .85)'; ctx.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
+  ctx.fillStyle = color; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  if (label && showLabel) {
+    ctx.font = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
+    const wide = ctx.measureText(label).width, left = x + gap + wide > canvas.clientWidth - 8 ? x - gap - wide : x + gap; // on the other side where it would run off the screen
+    ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, left, y - 1); ctx.fillText(label, left, y - 1); ctx.fillRect(left, y + 10, wide, 1.5);
+  }
+  ctx.restore();
 }
 
-function drawAreaCircle(cx, cy, rad, { fill, stroke, sel, label, dotColor }) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = sel ? 2.5 : 1.5;
-  ctx.strokeStyle = stroke;
-  ctx.setLineDash([6, 4]);
-  ctx.stroke();
-  ctx.restore();
-  drawPin(cx, cy, dotColor, label, sel ? 7 : 5, true);
+function drawAreaCircle(cx, cy, rad, { sel, label, dotColor }) {
+  if (sel) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255, 255, 255, .84)'; ctx.stroke(); ctx.restore(); }
+  drawPin(cx, cy, dotColor, label, 5, true, sel ? Math.min(rad, 40) + 7 : 13);
 }
 
 function trackScreenGeometry(t, w, h) {
@@ -265,8 +254,6 @@ function drawMap() {
 
     if (g.isArea) {
       drawAreaCircle(g.cx, g.cy, g.rad, {
-        fill: sel ? 'rgba(242, 194, 48, 0.14)' : 'rgba(242, 194, 48, 0.06)',
-        stroke: sel ? '#f2c230' : 'rgba(242, 194, 48, 0.55)',
         sel,
         label: 'San Francisco',
         dotColor: '#f2c230',
@@ -276,8 +263,6 @@ function drawMap() {
 
     if (g.spanPx < MERGE_PX) {
       drawAreaCircle(g.cx, g.cy, g.rad, {
-        fill: sel ? 'rgba(94, 242, 255, 0.16)' : 'rgba(94, 242, 255, 0.07)',
-        stroke: sel ? '#5ef2ff' : 'rgba(94, 242, 255, 0.55)',
         sel,
         label: shortTitle,
         dotColor: '#5ef2ff',
@@ -342,12 +327,6 @@ function primaryRoute(t) {
     || routes.reduce((a, b) => ((b.drop || 0) > (a.drop || 0) ? b : a), routes[0]);
 }
 
-function tierBadge(tier) {
-  if (tier === 'live-city') return ['live', 'Live City'];
-  if (tier === 'lidar-hd') return ['hd', 'LiDAR HD'];
-  return ['dem', 'Global DEM'];
-}
-
 function previewUrl(t) {
   if (!t.preview) return '';
   if (t.id === 'sf') return `game/tracks/${t.preview}`;
@@ -366,7 +345,7 @@ async function loadCatalog() {
     const r = await fetch('/api/catalog', { cache: 'no-store' });
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
-  $('tab-drop').hidden = !canBuild(); // one tab alone fills the row (overworld.css)
+  $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild(); // one list alone needs no tabs
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
@@ -405,20 +384,14 @@ function renderTrackList() {
     const card = document.createElement('div');
     card.className = `ow-card${sel ? ' sel' : ''}`;
     card.dataset.trackId = t.id;
-    const [badgeCls, badgeText] = tierBadge(t.tier);
     const r = t.id === 'sf' ? null : primaryRoute(t);
-    const km = r ? `${(r.length / 1000).toFixed(1)} km` : '';
-    const drop = r ? `${Math.round(r.drop || 0)} m drop` : '';
-    const mb = t.total_kb ? `${(t.total_kb / 1024).toFixed(1)} MB` : '';
-    const summary = t.id === 'sf'
-      ? ['Open-world city', '177k buildings', mb].filter(Boolean).join(' · ')
-      : [km, drop, t.dominant_biome?.replace(/_/g, ' '), mb].filter(Boolean).join(' · ');
+    const summary = r ? `${(r.length / 1609.344).toFixed(1)} mi · ${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft drop` : 'The whole city, live'; // as the list of runs says it
     const thumb = previewUrl(t);
 
     const headHtml = `<div class="ow-card-mini">
       ${thumb ? `<img class="ow-thumb" src="${esc(thumb)}" alt="" loading="lazy">` : '<div class="ow-thumb" aria-hidden="true"></div>'}
       <div class="ow-card-body">
-        <div class="ow-card-head"><h3>${esc(t.name)}</h3><span class="ow-badge ${badgeCls}">${badgeText}</span></div>
+        <div class="ow-card-head"><h3>${esc(t.name)}</h3></div>
         <div class="ow-meta">${esc(summary)}</div>
       </div>
     </div>`;
@@ -440,11 +413,10 @@ function renderTrackList() {
       <div class="ow-stage-wrap">
         ${thumb ? `<img class="ow-stage-img" src="${esc(thumb)}" alt="${esc(t.name)} preview">` : ''}
         <div class="ow-stage-fly"></div>
-        <span class="ow-stage-tag">${t.id === 'sf' ? 'Whole City Flyover' : '3D Flyover'}</span>
       </div>
       <div class="ow-card-foot">
         <div class="ow-card-actions">
-          <a class="ow-btn primary" href="${esc(playHref)}">Skate</a>
+          <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
           ${editBtn}
         </div>
       </div>`;
@@ -919,7 +891,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const [la, lo] = screenToLatLon(e.clientX, e.clientY, w, h);
-  $('ow-coords').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)} · z${state.zoom.toFixed(1)}`;
+  if (state.tab === 'drop') $('ow-coords').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)} · z${state.zoom.toFixed(1)}`;
   if (dragPin) {
     state[dragPin] = [clamp(la, -84, 84), clamp(lo, -179.9, 179.9)];
     $(dragPin === 'start' ? 'pin-start' : 'pin-end').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)}`;
@@ -988,5 +960,6 @@ function arrive() {
 }
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
 loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { frameMap: true }); else arrive(); });
+new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it
 window.__overworld = { state, setTab, previewDrop, selectTrack, openEditorForTrack, worldToScreen };
 window.__ready = true;

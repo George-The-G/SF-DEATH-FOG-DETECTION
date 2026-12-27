@@ -21,13 +21,13 @@
   <canvas id="ow-map" aria-label="Interactive world road map"></canvas>
 
   <header id="ow-top">
-    <a id="ow-back" class="ow-pill" href="index.html?beta=1">&#8592; SF Fog</a>
     <div class="ow-title">
-      <h1>Overworld <span class="ow-beta">Beta</span></h1>
-      <span class="ow-sub" id="ow-coords">Pick a road to skate</span>
+      <h1>Overworld</h1>
+      <span class="ow-sub" id="ow-coords">Pick a road</span>
     </div>
+    <a id="ow-back" class="ow-pill" href="index.html?beta=1">San Francisco</a>
     <form id="ow-search-form" class="ow-search" autocomplete="off">
-      <input id="ow-search" type="search" placeholder="Search mountain, city, or road…" aria-label="Search place">
+      <input id="ow-search" type="search" placeholder="Find a mountain, town or road" aria-label="Search place">
       <button type="submit" class="ow-pill">Go</button>
     </form>
     <div class="ow-layers" role="group" aria-label="Map layer">
@@ -38,9 +38,9 @@
   </header>
 
   <aside id="ow-panel" aria-label="World locations and road builder">
-    <div class="ow-tabs" role="tablist">
-      <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Worlds</button>
-      <button type="button" role="tab" id="tab-drop" aria-selected="false" hidden>+ New Road</button>
+    <div class="ow-tabs" id="ow-tabs" role="tablist" hidden>
+      <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Roads</button>
+      <button type="button" role="tab" id="tab-drop" aria-selected="false" hidden>New road</button>
     </div>
 
     <section id="pane-tracks" class="ow-pane">
