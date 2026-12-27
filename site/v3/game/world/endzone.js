@@ -12,7 +12,7 @@ const CARS = 5, FEWEST = 2, GAP = 6.6;             // cars in a row, the fewest 
 const OUT = 1.25;                                  // from the road's edge to the middle of a car: all of it is off the road
 const LAST = 6, NEAR = 130, FAR = 600, STEP = 3;   // the row ends this far before the finish at the latest, and starts this far before it at the most; where there is no room, further up (m)
 const DROP = 1.2, LEVEL = 0.5;                     // the ground beside a car falls by less than this, or a guardrail stands there; a car is this near the height of its road (m)
-const SAME_END = 30, AROUND = 14, PAST = 60;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish (m)
+const SAME_END = 60, AROUND = 14, PAST = 60;       // runs that finish this close together share their cars; what counts as the end zone, round a car and round the finish (m)
 export const MY_CAR = 0xf2f4f7;                     // the paint of the one you drive
 const PAINT = [0.12, 0.83, 0.47, 0.29, 0.66], KINDS = [0, 3, 2, 0, 1]; // what the cars are (parking.js SHAPES) and their paint
 const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);

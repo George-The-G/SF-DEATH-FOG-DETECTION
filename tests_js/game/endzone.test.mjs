@@ -46,6 +46,8 @@ test('the drive up reaches the top, can be skipped, and carries on after a save'
   let k = 0; for (; k < 600; k++) g.step(drive(g)); const kept = JSON.parse(JSON.stringify(g.save())), hash = g.hash(), inputs = []; for (let i = 0; i < 300; i++) { const q = drive(g); inputs.push(q); g.step(q); } const later = g.hash();
   g.load(kept); assert.equal(g.hash(), hash); for (const q of inputs) g.step(q); assert.equal(g.hash(), later);
   for (; !g.mode.done && k < 8 * 3600; k++) g.step(drive(g)); assert.ok(g.mode.done, 'never got there'); const b = g.mode.body.s; assert.ok(Math.hypot(b.x - r.start.x, b.z - r.start.z) < 25);
+  const cut = begin(), high = r.at(700, {}); for (let i = 0; i < 5; i++) cut.step({ steer: 0, thr: 0, btn: 0 }); cut.mode.load({ ...cut.mode.save(), own: [400, 1500, 0] }); cut.mode.body.place(high.x, high.z, Math.atan2(-high.tz, -high.tx), 5); cut.step({ steer: 0, thr: 0, btn: 0 });
+  assert.match(cut.mode.status.goal, /^7[01]0 m/, 'a short cut up the slope counts'); cut.mode.body.place(r.start.x, r.start.z, 0, 0); cut.step({ steer: 0, thr: 0, btn: 0 }); assert.ok(cut.mode.done, 'at the top it ends, whatever way one came');
   const q = begin(); q.step({ steer: 0, thr: 0, btn: 0 }); assert.equal(q.mode.done, false); assert.ok(q.mode.skip()); assert.ok(q.mode.done); assert.equal(q.mode.skip(), false);
 });
 

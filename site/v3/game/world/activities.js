@@ -24,11 +24,13 @@ export function createActivities({ world, routes, traffic = null, level = false 
   const out = [], runs = routes.map((r) => (r.at ? r : makeRoute(r))), spot = {}, sf = {};
   const add = (o) => { o.y = world.surface(o.x, o.z, 0, 0, sf).y; out.push(o); };
   const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
+  const lines0 = traffic && traffic.lines ? traffic.lines.length : 0; // skaters come with the bus lines (npc/skaters.js)
   const tops = [], cars = [], stops = [], lines = (!level && traffic && traffic.lines) || [];
   for (const r of runs) {
     let top = tops.find((q) => d2(q, r.start) < HERE * HERE); if (!top) tops.push(top = { ...r.start, place: `top:${r.id}` });
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
+      if (level && traffic && !(modeId === 'film' ? lines0 : traffic.homes ? traffic.homes.n : 1)) continue; // nobody to film, or nothing to hit, on this road
       if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
       const side = Math.max(0, freeHalf(world, sf) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb

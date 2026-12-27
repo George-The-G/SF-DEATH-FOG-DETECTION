@@ -9,7 +9,7 @@ import { wedged } from './bus_crazy.js';
 
 export const meta = { id: 'drive_up', name: 'Drive back up', blurb: 'Take the car back to the top. Skip when you like.', kind: 'car', needsRoute: true, order: 60, hidden: true };
 
-const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40; // ticks cars pass through at first; this near the start of the run is there; how far down and up the run progress is looked for, and how near its line it counts (m)
+const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40, HERE = 8; // ticks cars pass through at first; this near the start of the run is there; how far down and up the run progress is looked for, how near its line it counts, and how near after a short cut over the slope between two bends (m)
 
 export function create(ctx) {
   const p = createPlayer(ctx, 'car'), { route, world } = ctx, status = {}, inp = { steer: 0, thr: 0, btn: 0 }, pr = {}, jam = { t: 0, x: 0, z: 0 };
@@ -28,7 +28,8 @@ export function create(ctx) {
       if (m.done) return;
       t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(jam, p.body.s, input) ? BTN.RESPAWN : 0); p.step(tick, inp, t < GHOST);
       const b = p.body.s; route.project(b.x, b.z, Math.max(0, s - AHEAD), Math.min(route.length, s + BACK), pr); if (pr.d < ON) s = pr.s;
-      if (s < TOP && pr.d < ON) finish(); fill();
+      else if (b.onRoad) { route.project(b.x, b.z, 0, route.length, pr); if (pr.d < HERE) s = pr.s; } // on another part of the run than the one looked at
+      if ((s < TOP && pr.d < ON) || (b.x - route.start.x) * (b.x - route.start.x) + (b.z - route.start.z) * (b.z - route.start.z) < TOP * TOP) finish(); fill();
     },
     save: () => ({ ...p.save(), own: [t, s, m.done ? 1 : 0], jam: { ...jam } }),
     load(o) { p.load(o); let d; [t, s, d] = o.own; m.done = d === 1; Object.assign(jam, o.jam); fill(); },
