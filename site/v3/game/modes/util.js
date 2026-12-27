@@ -7,7 +7,7 @@ import { TRICKS } from '../sim/tricks.js';
 
 const HALF_L = [2.3, 2.4, 6, 2.8], HALF_W = [0.95, 1, 1.3, 1.05]; // by traffic kind: car, Waymo, bus, van
 
-const HORN_S = 2, HORN_AGAIN = 90, HORN_SAME = 240; // a driver honks this many seconds before a crash; ticks between horns, and between two from one car
+const HORN_S = 2, HORN_AGAIN = 90, HORN_SAME = 240, HORN_BEND = 300; // a driver honks this many seconds before a crash; ticks between horns, between two from one car, and before one from behind a bend (traffic/climb.js)
 
 export function createPlayer(ctx, kind) {
   const { world, traffic, net, session } = ctx;
@@ -18,7 +18,7 @@ export function createPlayer(ctx, kind) {
   const env = { tick: 0, wetMinute: 0, cars, take: world.parking && traffic.take ? (id) => traffic.take(id) : null }; // take: a car knocked off its lane (world/parking.js)
   const isDrift = (id) => !!TRICKS[id] && TRICKS[id].kind === 'drift';
   const emit = (type, a = 0, b = 0) => { if (type === EV.TRICK) { stats.last = a; if (isDrift(a)) stats.drifts++; else stats.tricks++; } score.on(type, a, b); ctx.emit(type, a, b); };
-  let hornAt = -HORN_SAME, hornId = -1;
+  let hornAt = -HORN_SAME, hornId = -1; const horn = (id, tick) => { hornAt = tick; hornId = id; emit(EV.HORN, id, 0); };
   /// A moving car about to hit the skater honks, so a crash never comes without a warning.
   function warn(s, tick) {
     if (s.air > 1 || tick - hornAt < HORN_AGAIN) return;
@@ -27,8 +27,9 @@ export function createPlayer(ctx, kind) {
       const c = cos(cars.h[k]), n = sin(cars.h[k]), dx = s.x - cars.x[k], dz = s.z - cars.z[k], gap = dx * c + dz * n - cars.halfL[k];
       if (gap < 0 || Math.abs(dz * c - dx * n) > cars.halfW[k] + 0.6) continue;
       const closing = cars.speed[k] - (s.vx * c + s.vz * n);
-      if (closing > 3 && gap < closing * HORN_S) { hornAt = tick; hornId = cars.id[k]; emit(EV.HORN, hornId, 0); return; }
+      if (closing > 3 && gap < closing * HORN_S) { horn(cars.id[k], tick); return; }
     }
+    if (traffic.unseen && tick - hornAt >= HORN_BEND) { const id = traffic.unseen(s.x, s.z, s.vx, s.vz); if (id >= 0) horn(id, tick); }
   }
   return {
     body, score, emit, env, stats,

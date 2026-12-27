@@ -1,7 +1,7 @@
 /* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
+   go = { changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null, hilltop (open/hilltop.js) on a level, else null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
 import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
@@ -75,10 +75,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   const titleOf = (q) => (q[0].kind === 'hill' ? hillsOf(q) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
 
   // @sec: the button for what is in reach
-  function offer(text, film = false) {
-    ask.classList.toggle('film', film); if (text === shown) return; shown = text; ask.hidden = !text; if (!text) return;
+  function offer(text, film = false, small = '') {
+    ask.classList.toggle('film', film); if (text + small === shown) return; shown = text + small; ask.hidden = !text; if (!text) return;
     ask.textContent = ''; const touch = doc.querySelector('.df-touch:not([hidden])');
-    if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text);
+    if (!touch) { const k = doc.createElement('kbd'); k.textContent = 'E'; ask.append(k); } ask.append(text); if (small) { const q = doc.createElement('small'); q.textContent = small; ask.append(q); }
   }
   /* at a stop on the way to somewhere: the bus that goes there, without asking which */
   const nextBus = () => (goal && way && way.line >= 0 && here.some((a) => a.kind === 'ride') ? busTo(way.line) : null);
@@ -103,6 +103,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   function choose(q) {
     const sections = []; for (const a of q) { const title = a.kind === 'hill' || go.away ? shortName(a.route.name) : a.kind === 'ride' ? 'Back to the top' : 'Take the wheel'; let s = sections.find((o) => o.title === title); if (!s) sections.push(s = { title, kind: 'act', cards: [] }); s.cards.push(cardOf(a)); }
     if (sections.length === 1) sections[0].title = ''; // the heading says it already
+    if (go.hilltop) { offer(''); go.hilltop.open({ head: titleOf(q), sections, onPick: (_, id) => begin(list.find((a) => a.id === id)) }); return; } // on a level the traffic and the crowd are chosen here too
     offer(''); go.hold();
     menu.showPanel({ head: titleOf(q), sections, buttons: [{ id: 'back', label: 'Keep skating' }], onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   }
@@ -179,7 +180,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if (!mode) { offer(''); chip.hidden = true; return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();
       if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
-      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : ''); }
+      else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : '', false, !up && here.length > 1 && here[0].kind === 'hill' && go.hilltop ? go.hilltop.label : ''); }
       filming(mode); if (go.match?.label) offer(go.match.label); guide(s, mode, dt); pollPad();
     },
     destroy() { win.removeEventListener('keydown', onKey); ask.remove(); chip.remove(); view.dispose(); },
