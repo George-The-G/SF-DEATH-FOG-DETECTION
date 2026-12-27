@@ -21,8 +21,8 @@ from microclimate.live.roadnet import RIDE_HIGHWAYS, X0, Y0, way_layer
 F_BRIDGE, F_TUNNEL, F_NOCAR = 1, 2, 4
 STUB_M = 6.0        # edges shorter than this between two junctions are collapsed
 LANE_M, PARK_M = 3.2, 2.3
-CLASS = {"living_street": 0, "residential": 0, "unclassified": 0, "tertiary": 1, "tertiary_link": 1, "secondary": 2,
-         "secondary_link": 2, "primary": 3, "primary_link": 3, "trunk": 4, "trunk_link": 4}
+CLASS = {"living_street": 0, "residential": 0, "unclassified": 0, "service": 0, "tertiary": 1, "tertiary_link": 1, "secondary": 2,
+         "secondary_link": 2, "primary": 3, "primary_link": 3, "trunk": 4, "trunk_link": 4, "motorway_link": 4}
 SPEED_MPH = {0: 25, 1: 25, 2: 25, 3: 30, 4: 35}
 ALLEY = re.compile(r"\b(Alley|Lane|Place|Row|Path|Walk)$")
 
@@ -73,7 +73,10 @@ def way_attrs(t: dict) -> dict:
             "flags": fl, "layer": lay, "name": t.get("name", "") or "(unnamed)"}
 
 
-def load_osm(path, land):
+UNPAVED_SURFACES = {"unpaved", "dirt", "gravel", "fine_gravel", "ground", "earth", "mud", "sand", "grass", "rock", "woodchips", "pebblestone"}
+
+
+def load_osm(path, land=None, *, x0=X0, y0=Y0, epsg=32610, include_highways=RIDE_HIGHWAYS, paved_only=False):
     """Read the OSM extract. -> (segments, node positions, set of OSM nodes that carry a signalled crossing)."""
     from pyproj import Transformer
 
@@ -82,16 +85,20 @@ def load_osm(path, land):
         t = e.get("tags", {})
         if e["type"] == "node":
             ll[e["id"]] = (e["lon"], e["lat"])
-        elif t.get("highway") in RIDE_HIGHWAYS and t.get("area") != "yes":
+        elif t.get("highway") in include_highways and t.get("area") != "yes":
+            if paved_only and (t.get("surface", "").lower() in UNPAVED_SURFACES or "tracktype" in t):
+                continue
             ways.append((e["id"], e["nodes"], t))
         elif t.get("footway") == "crossing" or t.get("highway") == "footway":
             if t.get("crossing:signals") in ("yes", "separate", "yes/no") or t.get("crossing") in ("traffic_signals", "pedestrian_signals"):
                 sig.extend(e["nodes"])
     ids = sorted({n for _, ns, _ in ways for n in ns if n in ll})
-    x, y = Transformer.from_crs(4326, 32610, always_xy=True).transform([ll[n][0] for n in ids], [ll[n][1] for n in ids])
+    if not ids:
+        return [], {}, set()
+    x, y = Transformer.from_crs(4326, epsg, always_xy=True).transform([ll[n][0] for n in ids], [ll[n][1] for n in ids])
     x, y = np.asarray(x), np.asarray(y)
-    ok = land(x, y)
-    pos = {n: (float(a - X0), float(-(b - Y0))) for n, a, b in zip(ids, x, y)}
+    ok = land(x, y) if land is not None else np.ones(len(x), dtype=bool)
+    pos = {n: (float(a - x0), float(-(b - y0))) for n, a, b in zip(ids, x, y)}
     dry = dict(zip(ids, ok.tolist()))
     segs, seen = [], set()
     for _, ns, t in sorted(ways):
@@ -292,12 +299,14 @@ ISLAND_M = 1000               # an unconnected piece this long is worth skating,
 BAY_E, BAY_N = 14000, -12000  # if it lies in the bay, east of this x and north of this z: Treasure Island and Yerba Buena Island
 
 
-def main_component(edges, pos):
-    """Keep the largest connected piece, and San Francisco's islands. -> (edges, pieces dropped, nodes dropped, pieces kept beside the city)."""
+def main_component(edges, pos, *, keep_bay_islands=True, keep_points=None):
+    """Keep the largest connected piece (or components touching keep_points), plus optional SF bay islands. -> (edges, pieces dropped, nodes dropped, extra pieces kept)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
     ids = {n: i for i, n in enumerate(incident(edges))}
+    if not ids:
+        return [], 0, 0, 0
     a = [ids[e["a"]] for e in edges]
     b = [ids[e["b"]] for e in edges]
     nc, lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(ids),) * 2), directed=False)
@@ -306,10 +315,15 @@ def main_component(edges, pos):
         long[lab[k]] += length(e["xy"])
     P = np.array([pos[n] for n in ids])
     keep = {int(size.argmax())}
-    for k in np.flatnonzero(long > ISLAND_M):
-        x, z = P[lab == k].mean(0)
-        if x > BAY_E and z < BAY_N:
-            keep.add(int(k))
+    if keep_points:
+        for px, pz in keep_points:
+            nearest = int(np.argmin((P[:, 0] - px) ** 2 + (P[:, 1] - pz) ** 2))
+            keep.add(int(lab[nearest]))
+    if keep_bay_islands:
+        for k in np.flatnonzero(long > ISLAND_M):
+            x, z = P[lab == k].mean(0)
+            if x > BAY_E and z < BAY_N:
+                keep.add(int(k))
     return [e for e, k in zip(edges, a) if lab[k] in keep], nc - len(keep), int(len(ids) - sum(size[k] for k in keep)), len(keep) - 1
 
 
@@ -319,6 +333,8 @@ def close_traps(edges):
     from scipy.sparse.csgraph import connected_components
 
     ids = {n: i for i, n in enumerate(incident(edges))}
+    if not ids:
+        return 0
     src, dst = [], []
     for e in edges:
         if e["flags"] & F_NOCAR:
@@ -327,6 +343,8 @@ def close_traps(edges):
             src.append(ids[e["a"]]); dst.append(ids[e["b"]])
         if e["lb"]:
             src.append(ids[e["b"]]); dst.append(ids[e["a"]])
+    if not src:
+        return 0
     _, lab = connected_components(coo_matrix((np.ones(len(src)), (src, dst)), shape=(len(ids),) * 2), directed=True, connection="strong")
     big = int(np.bincount(lab).argmax())
     n = 0
@@ -338,10 +356,10 @@ def close_traps(edges):
 
 
 # @sec: build
-def build_topology(osm_path, land, log=print):
+def build_topology(osm_path, land=None, log=print, *, x0=X0, y0=Y0, epsg=32610, include_highways=RIDE_HIGHWAYS, paved_only=False, keep_bay_islands=True, keep_points=None):
     """OSM extract to the clean edge list. -> (edges, positions, signalled OSM nodes, stats)."""
-    segs, pos, sig = load_osm(osm_path, land)
-    sig_xy = np.array([pos[n] for n in sorted(sig)])
+    segs, pos, sig = load_osm(osm_path, land, x0=x0, y0=y0, epsg=epsg, include_highways=include_highways, paved_only=paved_only)
+    sig_xy = np.array([pos[n] for n in sorted(sig)]) if sig else np.zeros((0, 2), dtype=float)
     edges = chain(segs)
     edges, n_cross = join_crossings(edges, pos)
     edges, n_dead = join_dead_ends(edges, pos)
@@ -352,7 +370,7 @@ def build_topology(osm_path, land, log=print):
         if not k:
             break
     edges = split_loops(chain(edges), pos)
-    edges, n_isl, n_isl_nodes, n_isl_kept = main_component(edges, pos)
+    edges, n_isl, n_isl_nodes, n_isl_kept = main_component(edges, pos, keep_bay_islands=keep_bay_islands, keep_points=keep_points)
     edges = [flip(e) if e["lf"] == 0 else e for e in edges]  # one-way always runs A to B
     n_trap = close_traps(edges)
     st = {"crossings_joined": n_cross, "dead_ends_joined": n_dead, "stubs_collapsed": n_stub, "islands_dropped": n_isl, "islands_kept": n_isl_kept,

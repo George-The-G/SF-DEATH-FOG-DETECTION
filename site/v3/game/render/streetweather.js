@@ -14,7 +14,9 @@ export const weatherGLSL = `
 /// Spots along every street, both ends included, and for each the columns around it with their shares (of 65535). Plain arrays, so tests can read them.
 export function weatherSpots(g) {
   const E = g.nEdges, off = new Uint32Array(E + 1); for (let e = 0; e < E; e++) off[e + 1] = off[e] + Math.max(2, g.wetOff[e + 1] - g.wetOff[e]);
-  const T = off[E], tx = new Float32Array(T), ty = new Float32Array(T), tz = new Float32Array(T), nC = g.wetCol.length, cx = new Float32Array(nC), cy = new Float32Array(nC), cz = new Float32Array(nC);
+  const T = off[E], tx = new Float32Array(T), ty = new Float32Array(T), tz = new Float32Array(T), nC = g.wetCol.length;
+  if (!nC) return { T, off, from: new Uint32Array(T + 1), cols: new Uint32Array(0), part: new Uint16Array(0) };
+  const cx = new Float32Array(nC), cy = new Float32Array(nC), cz = new Float32Array(nC);
   const walk = (e, n, put) => { // n places from end to end; a single one lies in the middle
     let p = g.polyOff[e]; const last = g.polyOff[e + 1] - 2;
     for (let i = 0; i < n; i++) { const s = g.edgeLen[e] * (n > 1 ? i / (n - 1) : 0.5); while (p < last && g.ps[p + 1] < s) p++; const u = Math.min(1, Math.max(0, (s - g.ps[p]) / (g.ps[p + 1] - g.ps[p] || 1))); put(i, g.px[p] + (g.px[p + 1] - g.px[p]) * u, g.py[p] + (g.py[p + 1] - g.py[p]) * u, g.pz[p] + (g.pz[p + 1] - g.pz[p]) * u); }

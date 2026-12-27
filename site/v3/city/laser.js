@@ -96,7 +96,8 @@ export function plantTrees(T, world) {
     let x = T.x[i], z = T.z[i]; street(x, z); const y = sf.y;
     if (sf.onRoad) { let ok = false; for (let d = 1; d <= 5 && !ok; d++) for (let q = 0; q < 8 && !ok; q++) { const a = q * Math.PI / 4, u = T.x[i] + d * Math.cos(a), v = T.z[i] + d * Math.sin(a); if (!street(u, v) && Math.abs(sf.y - y) < 2) { x = u; z = v; ok = true; } } if (!ok) return null; }
     if (world.collide && world.collide(x, z, .3, hit).hits) return null;
-    let r = T.r[i], h = T.h[i]; for (let d = 1; d < r - OVER; d += .5) { let over = false; for (let q = 0; q < 8 && !over; q++) over = street(x + d * Math.cos(q * Math.PI / 4), z + d * Math.sin(q * Math.PI / 4)); if (over) { r = Math.max(Math.min(r, SLIM), d + OVER - .25); h = Math.min(h, 4 * r + 2.5); break; } } // a slim crown on a tall tree looks like a spear
+    let r = T.r[i], h = T.h[i]; const highCrown = (T.kinds && T.kinds[i] === 12) || (T.foot && T.foot[i] >= 75);
+    for (let d = 1; d < r - OVER; d += .5) { let over = false; for (let q = 0; q < 8 && !over; q++) over = street(x + d * Math.cos(q * Math.PI / 4), z + d * Math.sin(q * Math.PI / 4)); if (over) { r = Math.max(Math.min(r, SLIM), d + OVER - .25); if (!highCrown) h = Math.min(h, 4 * r + 2.5); break; } } // a slim crown on a tall tree looks like a spear, except high-canopy redwoods whose crowns arch high overhead
     street(x, z); return [x, sf.y, z, h, r];
   }
   const home = (i) => key(Math.floor(T.x[i] / C), Math.floor(T.z[i] / C)), cell = (k) => { let l = done.get(k); if (!l) done.set(k, l = (cells.get(k) || []).map(spot).filter(Boolean)); return l; };
@@ -140,6 +141,25 @@ export async function filesOf(read, name = '') {
 }
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
 export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
+
+/** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
+export async function loadTrackLaser(read, manifest, prefix = '') {
+  const get = fetcher(read);
+  const city = manifest && manifest.city ? parse(await get(prefix + manifest.city.file, manifest.city.bytes)) : null;
+  let walls = null;
+  return {
+    manifest,
+    city,
+    walls: () => (city ? (walls || (walls = wallsOf(city.squares))) : null),
+    build: (o) => (city ? build(city.squares, o) : null),
+    trees: async (world) => {
+      if (world.greens && manifest && manifest.stand) {
+        try { return { stand: readStand(await get(prefix + manifest.stand.file, manifest.stand.bytes)) }; } catch (e) { console.warn('track standing trees fallback:', e); }
+      }
+      return manifest && manifest.trees ? plantTrees(parseTrees(await get(prefix + manifest.trees.file, manifest.trees.bytes)), world) : null;
+    },
+  };
+}
 
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
@@ -204,10 +224,10 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
-function build(squares, { THREE, far: lod = true, farTint = .92 }) {
+function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false }) {
   const G = shapes(THREE), group = new THREE.Group(), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
-  const lo = new THREE.Color(0x56647f), hi = new THREE.Color(0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
-  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0b1224 }), slope = wall, solid = wall.clone(); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
+  const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
+  let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
   solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
@@ -231,8 +251,8 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   }
 
   for (const q of squares) {
-    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0; for (let k = 0; k < plain.length; k += COLS) hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); for (const m of near) { m.visible = true; group.add(m); }
-    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
+    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
+    const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
     if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   }
@@ -241,7 +261,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92 }) {
   group.userData.refine = (c) => {
     let next = null, best = FINE, changed = false;
     for (const t of tiles) {
-      const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), c.y);
+      const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), tall ? Math.max(0, c.y - t.yBase * group.scale.y) : c.y) /* tall: a level may lie 1,300 m up */;
       if (t.fine && d > FINE * 1.3) { swap(t, t.plain); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
       else if (!t.fine && d < best) { best = d; next = t; }
     }

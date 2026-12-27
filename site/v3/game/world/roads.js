@@ -53,11 +53,14 @@ export function parseRoads(buffer) {
 }
 
 const loaded = new Map();
-/// The streets of the city: the graph with its street names and tiles, and the runs. Read once, however many ask for them. base is the URL of site/v3/.
-export function loadStreets({ base = './', read = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); } } = {}) {
-  const key = typeof location === 'object' ? new URL(base || './', location.href).href : String(base); if (loaded.has(key)) return loaded.get(key);
+/// The streets of the city (or a custom track at dataDir): graph, metadata, and runs. Read once per URL. base is the URL of site/v3/.
+export function loadStreets({ base = './', dataDir = 'game/data/', read = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); } } = {}) {
+  const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
+  const key = (typeof location === 'object' ? new URL(base || './', location.href).href : String(base)) + '|' + dir;
+  if (loaded.has(key)) return loaded.get(key);
   const get = (f) => read(typeof base === 'string' ? base + f : new URL(f, base).href), json = (f) => get(f).then((b) => JSON.parse(new TextDecoder().decode(b)));
-  const p = Promise.all([get('game/data/roads.bin'), json('game/data/roads.json'), json('game/data/routes.json')]).then(([bin, meta, runs]) => {
+  const names = dir === 'game/data/' ? ['game/data/roads.bin', 'game/data/roads.json', 'game/data/routes.json'] : [`${dir}roads.bin`, `${dir}roads.json`, `${dir}routes.json`]; // the city's in full, so that a release gives them their version (live_ci/stamp_version.py)
+  const p = Promise.all([get(names[0]), json(names[1]), json(names[2])]).then(([bin, meta, runs]) => {
     const graph = parseRoads(bin); graph.streets = meta.streets; graph.tiles = meta.tiles; return { graph, meta, routes: runs.routes };
   });
   loaded.set(key, p); p.catch(() => loaded.delete(key)); return p;

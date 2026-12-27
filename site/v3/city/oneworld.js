@@ -36,7 +36,7 @@ export function createOneWorld({ host, F, data, world, quality = 'med', base, me
     P.look.uMapKey.value.copy(appLight.key).multiplyScalar(appLight.keyI); P.look.uMapKeyDir.value.copy(appLight.dir);
     P.uMap.value = P.uMapGround.value = 1;
     roads = F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, far: host.streets, map: {
-      uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir },
+      uniforms: { uMap, uPlain: host.streets ? host.streets.uniforms.uPlain : { value: 0 }, uMapSky: P.look.uMapSky, uMapGnd: P.look.uMapGnd, uMapKey: P.look.uMapKey, uMapKeyDir: P.look.uMapKeyDir, uMaxElev: P.look.uMaxElev },
       glsl: { head: `${P.glsl}\nuniform float uPlain;\n${host.ramp}`, mix: `
   vec3 mapped = vA.z < 0. ? mapGround(vW.y / ${VIEW_EX.toFixed(1)}) * mapLit(vec3(0., 1., 0.)) : (vWet.y < .5 || uPlain > .5 ? vec3(.25, .28, .34) : ramp(vWet.x)) * .93;\n` },
     } });

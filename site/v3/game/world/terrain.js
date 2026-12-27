@@ -1,14 +1,16 @@
 /* Ground heights away from the streets, true metres. Files are written by tools/game/build_roads.py, already pressed below the pavement. No DOM, no three.js. */
 
-/// Parse a terrain_*.bin into { x0, z0, cell, nx, nz, h, at }. Cells split along (i+1, j) to (i, j+1). at() is NaN outside.
+/// Parse a terrain_*.bin (DFT1 or DFT2) into { x0, z0, cell, nx, nz, h, at }. Cells split along (i+1, j) to (i, j+1). at() is NaN outside.
 export function parseTerrain(buffer) {
   const dv = new DataView(buffer);
-  if (dv.getUint32(0, true) !== 0x31544644) throw new Error('bad terrain file');
+  const magic = dv.getUint32(0, true);
+  if (magic !== 0x31544644 && magic !== 0x32544644) throw new Error('bad terrain file');
   const nx = dv.getUint32(4, true), nz = dv.getUint32(8, true), x0 = dv.getFloat32(12, true), z0 = dv.getFloat32(16, true), cell = dv.getFloat32(20, true);
-  const d = new Int16Array(buffer, 24, nx * nz), h = new Float32Array(nx * nz);
+  const v2 = magic === 0x32544644, yBase = v2 ? dv.getFloat32(24, true) : 0, yScale = v2 ? dv.getFloat32(28, true) : 0, off = v2 ? 32 : 24, y = (v) => (v2 ? yBase + v * yScale : v / 100);
+  const d = new Int16Array(buffer, off, nx * nz), h = new Float32Array(nx * nz);
   for (let j = 0, first = 0; j < nz; j++) {
-    first += d[j * nx]; let v = first; h[j * nx] = v / 100;
-    for (let i = 1; i < nx; i++) { v += d[j * nx + i]; h[j * nx + i] = v / 100; }
+    first += d[j * nx]; let v = first; h[j * nx] = y(v);
+    for (let i = 1; i < nx; i++) { v += d[j * nx + i]; h[j * nx + i] = y(v); }
   }
   return makeTerrain({ x0, z0, cell, nx, nz, h });
 }

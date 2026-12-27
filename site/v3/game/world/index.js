@@ -5,16 +5,18 @@ import { parseWalls, createWalls, groundWalls } from './walls.js';
 
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
-/// Load the city. base is the URL of site/v3/. read(url) may replace fetch (Node). district picks the fine ground: 'all', 'potrero', 'ggh' or null.
-export async function loadWorld({ base = './', district = 'all', onProgress = null, read = fetchRead } = {}) {
+/// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
+export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead } = {}) {
+  const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
   let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 5)); return b; };
-  const streetsP = loadStreets({ base, read }), fineP = streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts).filter((k) => district === 'all' || k === district).map((k) => get('game/data/' + m.districts[k].terrain))));
-  const [{ graph, meta, routes }, city, fine, walls] = await Promise.all([streetsP, get('game/data/terrain_city.bin'), fineP, get('data/buildings.bin')]);
+  const streetsP = loadStreets({ base, dataDir: dir, read }), fineP = streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts || {}).filter((k) => district === 'all' || k === district).map((k) => get(dir + m.districts[k].terrain))));
+  const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
+  const [{ graph, meta, routes }, city, fine, walls] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), terrain = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   terrain.city = cityT;
-  return { graph, terrain, walls: parseWalls(walls), wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
