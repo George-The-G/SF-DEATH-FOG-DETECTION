@@ -25,7 +25,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null }) {
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const hit = walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
-  const world = { graph, terrain, minute: 0, road, hasWalls: !!hit };
+  const world = { graph, terrain, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
   /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
   world.wetAt = (edge, s, minute, none = 0) => {

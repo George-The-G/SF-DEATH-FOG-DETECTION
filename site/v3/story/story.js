@@ -126,6 +126,13 @@ async function live() {
 }
 
 // @sec:start
+/// "How it grew" goes on by itself: the fog lines of the patch notes (../notes.json) follow the ones written here.
+async function grown() {
+  try {
+    const log = page.chapters.flatMap((c) => c.steps).find((s) => s.log).log;
+    for (const n of (await json('../notes.json', { cache: 'no-cache' })).notes.slice().reverse()) if (n.fog) log.push([new Date(n.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), n.fog]);
+  } catch (e) { /* the written log stands on its own */ }
+}
 /// Go n steps on.
 const go = (n) => steps[Math.min(steps.length - 1, Math.max(0, at + n))].el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
 /// One turn of the wheel, or one swipe on a trackpad with its long tail, is one step. A step taller than the window scrolls to its end first.
@@ -149,7 +156,8 @@ function hands(cv) {
 function plain(why) { console.warn('story: no 3D model:', why); model = null; document.body.classList.add('plain'); document.querySelectorAll('.slot').forEach((s) => { s.innerHTML = ''; }); const m = $('#steps .card'), p = document.createElement('p'); p.className = 'note'; p.textContent = 'The 3D model could not start on this device. The text and pictures below work without it.'; m.append(p); }
 
 try {
-  [page, facts] = await Promise.all([json('content.json'), json('facts.json')]); build(); live();
+  [page, facts] = await Promise.all([json('content.json'), json('facts.json')]);
+  await grown(); build(); live();
   const msg = document.createElement('div'); msg.id = 'msg'; msg.textContent = 'Loading the city'; document.body.append(msg);
   try {
     if (query.has('no3d')) throw new Error('switched off in the address');

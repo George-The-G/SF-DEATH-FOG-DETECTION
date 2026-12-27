@@ -38,8 +38,8 @@ export const CREDITS = [
   ['Weather by Open-Meteo.com', 'https://open-meteo.com/'],
 ];
 
-/** The switches the San Francisco game has on beta, so a level rides and looks the same. */
-const BETA_SWITCHES = ['newskater', 'crowds', 'realspeed', 'clipcam', 'poses', 'tidy', 'friends'];
+/** The switches the San Francisco game has, so a level rides and looks the same. */
+const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy', 'friends'];
 
 /** Can this level be ridden with others? Off unless it is switched on, `online = true` in the level's .toml, from where it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
 export const isOnline = (level) => level?.online === true;
@@ -185,12 +185,12 @@ export function pointToPolylineDist(px, py, pts) {
 }
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
-export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = true, from = 'overworld' } = {}) {
+export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, from = 'overworld' } = {}) {
   if (!track || track.id === 'sf') return `index.html${beta ? '?beta=1' : ''}`;
   const p = new URLSearchParams();
   p.set('track', track.id);
   if (track.baseUrl) p.set('trackBase', track.baseUrl);
-  for (const k of beta ? BETA_SWITCHES : ['newskater']) p.set(k, '1');
+  for (const k of LEVEL_SWITCHES) p.set(k, '1');
   if (mode) p.set('mode', mode);
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);

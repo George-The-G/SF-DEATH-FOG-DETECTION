@@ -2,7 +2,7 @@
    finished runs are binary. Shared by the browser and the relay, so no DOM and no Node here. */
 import { NET } from '../core/const.js';
 
-export const PROTO = 3;
+export const PROTO = 4;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
 export const FIGURE = 43, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
