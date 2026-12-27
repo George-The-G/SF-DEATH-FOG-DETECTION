@@ -48,6 +48,7 @@ JSON text, except poses, snapshots and finished runs.
 | `match` mode, route | to the whole crew at every change: `match` n, mode, route, by, at (tick), state, why, team, who `[[id, name, state, score, timeMs, checked]...]`. state: `wait` (at = when it closes), `on` (at = the start; who is in order of place), `over`. `match_no` when the crew is in the middle of another, `match_none` when there is none (any more) for this player |
 | `match_in`, `match_go`, `match_out` n; `match_done` n, score, timeMs | the same `match` again |
 | | `match_now` n, team, now, twice a second while the relay counts points for doing it together |
+| `cars` cars, floor (levels only) | `ev` of type `CARS` to everyone, when that changes anything |
 | `ping` | `pong` with the tick |
 | `ev` type, payload | `ev` to everyone, with `seq`, `tick` and `from` |
 | pose, 24 bytes (114 with the new skater, whose feet, hands and board go along) at 10 Hz, or 2 Hz with nobody within 200 m | batches: the nearest 20 players at 10 Hz, the rest at 2 Hz |
@@ -59,6 +60,18 @@ JSON text, except poses, snapshots and finished runs.
 - A session opens with the first player and is forgotten a minute after the last one leaves. A device that comes back later gets a new session and starts its mode again.
 - Remote players are drawn at least 150 ms behind, more when their poses need longer to arrive.
 - Pausing does not stop the city. After 3 s without a pose the relay takes a player out of every junction (`VACATE` with `away: 1`) and others stop drawing them. The device claims its junction again when it returns.
+
+## Levels
+
+- A level (`game/tracks/`) can be ridden with others only where it is switched on: `online = true` in its .toml, from there `"online": true` in its `meta.json` (read by the page) and in its entry in `catalog.json` (read by the server). Without it the page offers neither Online nor a crew there. The page also needs the switch `friends`. Turning one on needs no work on the server: merging publishes it with that level's files.
+- Each level has a session of its own, at `/relay?level=<id>`; on Cloudflare one Durable Object `level:<id>` for it and one for checking its runs. It ends 15 s after the last player has left (the city's: 60 s), because every open session uses up the free hours of all. Page, relay and checker make the level in one place, `world/level.js`.
+- The uphill traffic is everybody's. The first one there brings the number they had chosen; after that whoever moves the slider at the top changes it for all, and the others are told who did. Something that needs cars (the bumper car) asks for at least so many while it lasts (`floor`). Only the relay can order `CARS`. No car comes or goes within 260 m of anybody. The crowd is each player's own.
+- Parked cars are solid and nobody can move them (`world.parking.fixed`), because a knocked car would be on one device only.
+- Everybody rides at real speeds on a level, and runs are checked that way.
+- The drive back up is one car for the crew (event `drive_up`, `lone` in `modes/together.js`): whoever took it drives, the others play `modes/ride_along.js`, see the driver's car from the seat and send no poses. When the driver is at the top or gone, so is everybody.
+- A link into a crew keeps the level, the run and the page's switches (`net/invite.js`).
+
+When the free hours of the day are used up, Cloudflare refuses the session. The Worker then answers itself with `refuse`, code `spent`, and the page says so and rides on alone until the player asks again.
 
 ## What the relay trusts
 

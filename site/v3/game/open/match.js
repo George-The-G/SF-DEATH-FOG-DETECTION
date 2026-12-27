@@ -32,7 +32,7 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
     if (solo) { const s = solo; if (!net() || net().target() > s.at + LATE) solo = null; else if (go.free()) { solo = null; if (s.mode === RIDE) go.ride(s.route); else go.start({ modeId: s.mode, route: s.route }); } return; }
     if (!M || M.state !== 'on' || begun === M.n || !net()) return; const q = mine(), t = net().target(); if (!q || q.state !== 'ride' || t < M.at) return; if (t > M.at + LATE) { begun = M.n; say({ t: 'match_out', n: M.n }); return; } if (!go.free()) return; // too late, also after a page that was out of sight: nobody starts long after the others
     begun = M.n; const route = routeOf(M.route), k = M.who.indexOf(q); menu.endPassing(); words = ''; along.clear(); own = null; wrapped = false;
-    if (M.mode === RIDE) { go.ride(route); return; } on = { id: M.n, k, n: M.who.length, mode: M.mode, route, line: !lone(M.mode), real: M.real }; go.start({ modeId: seatOf(M.mode, k), route, match: on });
+    if (M.mode === RIDE) { go.ride(route); return; } on = { id: M.n, k, n: M.who.length, mode: M.mode, route, line: !lone(M.mode) }; go.start({ modeId: seatOf(M.mode, k), route, match: on });
   }
   /* what the others are doing, in a few words under the score */
   function standing(s, peers) {
@@ -54,7 +54,7 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
     /// Is there a crew to do something with?
     get ready() { return !!(net() && net().up && net().party.who.size); },
     /// Which event of the relay's we are playing in, or 0. What the last one came to, in words.
-    get playing() { return on ? on.id : 0; }, /** the physics of the event we are in, 1 = real speeds: whoever offered it rides that way, and so does everybody. undefined: we are in none */ get real() { return on ? on.real || 0 : undefined; },
+    get playing() { return on ? on.id : 0; },
     /// Who sits in the car with us, as the ids they are drawn by, and the driver's when we are not driving; null when we are not in one.
     get aboard() { return on && M && lone(on.mode) ? { driver: on.k ? PEER_ID + (M.who[0] || {}).id : 0, all: M.who.filter((q) => q.state === 'ride').map((q) => PEER_ID + q.id) } : null; }, get last() { return last; }, offer,
     /// One about to begin, for the crew list under Pause and for the map: { name, words, note, act() }: join it, or take it back. Or null.

@@ -67,9 +67,9 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
   // @sec: runs, for the relay to replay
   function watch(g, mode, route, match) {
     const step = g.step, log = createInputLog(), inp = { steer: 0, thr: 0, btn: 0 }, r = run = { broken: stale, sent: false }, from = g.tick;
-    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(world.real ? { real: 1 } : {}), ...(match ? { match: match.id } : {}) });
+    if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(match ? { match: match.id } : {}) });
     g.step = (input) => {
-      const b = g.mode.body && g.mode.body.s; if (log.ticks === 0) { r.stance = b ? b.stance : undefined; r.real = !!world.real; } else if (!r.sent && !!world.real !== r.real) r.broken = true; if (b && log.ticks && !r.sent && b.stance !== r.stance) r.broken = true; // the relay replays a whole run in the stance it began in
+      const b = g.mode.body && g.mode.body.s; if (log.ticks === 0) r.stance = b ? b.stance : undefined; else if (b && !r.sent && b.stance !== r.stance) r.broken = true; // the relay replays a whole run in the stance it began in
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
         r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return;

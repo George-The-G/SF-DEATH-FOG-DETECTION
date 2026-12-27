@@ -10,7 +10,7 @@ const TOLD = TICK_HZ / 2, STALE = TICK_HZ, SILENT = 60 * TICK_HZ, BACK = 10 * TI
 export function createMatches({ modes, routes, world, tickNow, tell, inParty }) {
   const all = new Map(), known = new Set([RIDE, ...modes.map((m) => m.meta).filter(forCrew).map((m) => m.id)]); let count = 0; // all: by the crew's code
   const list = (M) => [...M.who.values()], of = (p) => (p.party ? all.get(p.party) : undefined);
-  const news = (M) => ({ t: 'match', n: M.n, mode: M.mode, route: M.route, by: M.by, at: M.at, state: M.state, why: M.why, team: M.judge ? M.judge.team : 0, real: M.real, who: list(M).map((q) => [q.id, q.name, q.state, q.score, q.timeMs, q.ok]) });
+  const news = (M) => ({ t: 'match', n: M.n, mode: M.mode, route: M.route, by: M.by, at: M.at, state: M.state, why: M.why, team: M.judge ? M.judge.team : 0, who: list(M).map((q) => [q.id, q.name, q.state, q.score, q.timeMs, q.ok]) });
   const say = (M) => { const o = news(M); inParty(M.code).forEach((p) => tell(p, o)); };
   function over(M, why) { if (M.judge) M.judge.end(); M.state = 'over'; M.why = why; say(M); }
   function join(M, p) { M.who.set(p.id, { id: p.id, name: p.name, k: 0, state: 'in', score: 0, timeMs: 0, ok: 0 }); if (inParty(M.code).every((o) => M.who.has(o.id))) close(M); else say(M); }
@@ -28,11 +28,11 @@ export function createMatches({ modes, routes, world, tickNow, tell, inParty }) 
   }
   return {
     clear() { all.clear(); },
-    /// p offers an event to their crew, by the physics they ride with (m.real); the same one from a second friend is a yes to the first.
+    /// p offers an event to their crew; the same one from a second friend is a yes to the first.
     offer(p, m) {
       if (!p.party || !known.has(m.mode) || !routes.has(m.route)) return; const M = of(p); if (M && canEnd(M, p)) over(M);
       if (M && M.state !== 'over') { if (M.state === 'wait' && M.mode === m.mode && M.route === m.route) { if (!M.who.has(p.id)) join(M, p); } else tell(p, { t: 'match_no' }); return; }
-      const N = { n: ++count, code: p.party, mode: m.mode, route: m.route, by: p.id, real: m.real === 1 ? 1 : 0, at: tickNow() + WAIT, state: 'wait', why: undefined, who: new Map(), judge: null, last: 0, told: 0, first: 0, before: M && M.mode === m.mode ? list(M).sort((a, b) => a.k - b.k).map((q) => q.id) : null }; all.set(p.party, N); join(N, p);
+      const N = { n: ++count, code: p.party, mode: m.mode, route: m.route, by: p.id, at: tickNow() + WAIT, state: 'wait', why: undefined, who: new Map(), judge: null, last: 0, told: 0, first: 0, before: M && M.mode === m.mode ? list(M).sort((a, b) => a.k - b.k).map((q) => q.id) : null }; all.set(p.party, N); join(N, p);
     },
     in(p, m) { const M = of(p); if (M && M.n === m.n && M.state === 'wait' && !M.who.has(p.id)) join(M, p); },
     go(p, m) { const M = of(p); if (M && M.n === m.n && M.state === 'wait' && M.by === p.id) close(M); },
@@ -46,7 +46,7 @@ export function createMatches({ modes, routes, world, tickNow, tell, inParty }) 
     /// A run of theirs in event n was played again and is right.
     proved(p, n, score, timeMs) { p.proved = { id: n, score, timeMs }; const M = of(p), q = M && M.n === n && M.who.get(p.id); if (q && q.state === 'done' && q.score === score && q.timeMs === timeMs && !q.ok) { q.ok = 1; say(M); } },
     /// Their place in event n, for a run that is played again: { id, k, n }, or undefined.
-    seat(p, n, mode) { const M = of(p), q = M && M.n === n && M.state === 'on' ? M.who.get(p.id) : null; return q && seatOf(M.mode, q.k) === mode ? { id: M.n, k: q.k, n: M.who.size, real: M.real } : undefined; },
+    seat(p, n, mode) { const M = of(p), q = M && M.n === n && M.state === 'on' ? M.who.get(p.id) : null; return q && seatOf(M.mode, q.k) === mode ? { id: M.n, k: q.k, n: M.who.size } : undefined; },
     /// What is going on in p's crew, or how it ended: for someone who has just come in, is back, or has left.
     hello(p) { const M = of(p); tell(p, M && (M.state !== 'over' || M.who.has(p.id)) ? news(M) : { t: 'match_none' }); },
     tick() {

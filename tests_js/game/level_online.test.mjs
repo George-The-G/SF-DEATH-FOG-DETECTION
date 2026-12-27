@@ -1,4 +1,4 @@
-/* Generated levels with others (docs/game/NETWORK.md, "Levels"): a session for each level, one traffic for everybody, events by the starter's physics, and all in one car on the way back up. */
+/* Generated levels with others (docs/game/NETWORK.md, "Levels"): a session for each level, one traffic for everybody, events with friends, and all in one car on the way back up. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -41,13 +41,11 @@ test('no car comes or goes in sight of anybody', async () => {
 test('a level’s session is over soon after the last one has left', async () => {
   const L = room(), a = await L.join('Ann'), go = (d) => { d.online.leave(); L.devices.splice(L.devices.indexOf(d), 1); }; await L.run(30); go(a); await L.run(5); const b = await L.join('Bo'); assert.ok(b.online.tick > 1800, 'back after a moment: the same one'); go(b); await L.run(17); assert.ok((await L.join('Cy')).online.tick < 600);
 });
-for (const real of [0, 1]) test(`a run with traffic is confirmed ${real ? 'with real speeds' : 'with the original physics'}`, { timeout: 600000 }, async () => {
-  const jobs = [], L = room({ checker: { check: async (job) => { jobs.push(structuredClone(job)); return checkRun(whole, structuredClone(job)); } } }), a = await L.join('Ann', { newSkater: true }); a.online.cars(20); await L.run(2);
-  a.drive = skate(); a.online.parts.world.real = !!real; a.begin(modeOf('run')); for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1);
-  assert.equal(jobs.length, 1); assert.equal(jobs[0].real, real); assert.equal(a.results[0].checked, true, a.results[0].why); assert.equal(checkRun(whole, { ...jobs[0], real: 1 - real }).ok, false, 'and not with the other one');
-});
-test('an event goes by the physics of whoever offered it', async () => {
-  const L = room(), [a, b] = await crew(L, ['Ann', 'Bo'], { newSkater: true }); a.online.net.say({ t: 'match', mode: 'race', route: route.id, real: 1 }); await L.run(1); b.online.net.say({ t: 'match_in', n: b.news[0].n }); await L.run(1.5); assert.deepEqual([a.news[0].real, b.news[0].real, b.news[0].state], [1, 1, 'on']);
+test('a run with traffic is confirmed, ridden at real speeds and not otherwise', { timeout: 600000 }, async () => {
+  for (const real of [true, false]) {
+    const L = room({ checker: { check: async (job) => checkRun(whole, structuredClone(job)) } }), a = await L.join('Ann', { newSkater: true }); a.online.cars(20); await L.run(2);
+    a.drive = skate(); a.online.parts.world.real = real; a.begin(modeOf('run')); for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, real, a.results[0].why);
+  }
 });
 test('filming a real friend from your own board: one films, the others ride, and points come only with them in the picture', async () => {
   const L = room(), [a, b] = await crew(L, ['Ann', 'Bo'], { newSkater: true }); a.online.net.say({ t: 'match', mode: 'film_friend', route: route.id }); await L.run(1); b.online.net.say({ t: 'match_in', n: b.news[0].n }); await L.run(1.5); const m = a.news[0]; assert.equal(m.state, 'on'); assert.equal(m.who[0][1], 'Ann');

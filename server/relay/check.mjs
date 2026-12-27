@@ -14,7 +14,7 @@ function playback(player, events) {
   return { player, online: true, send() {}, onOrdered(fn) { fns.push(fn); return () => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1); }; },
     step(t) { q.drain(t, (e) => { for (const f of fns) f(e); }); }, drain: (t, fn) => q.drain(t, fn), pose() {}, peers(t, out) { out.length = 0; return out; }, save: () => null, load() {} };
 }
-/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, match, stance, skater, runs, real, claim: { score, timeMs, hash } }. skater: 1 = ridden with the new skater, anything else today's. real: 1 = with real speeds (levels only). match: { k, n } when ridden with friends (match.mjs).
+/** job = { session, player, start: { tick, traffic, npc }, events, from, mode, route, match, stance, skater, runs, claim: { score, timeMs, hash } }. skater: 1 = ridden with the new skater, anything else today's. match: { k, n } when ridden with friends (match.mjs).
     Returns { ok, why, score, timeMs }. cache = an object kept between calls. */
 export function checkRun(town, job, cache = {}) {
   const mode = town.F.modes.find((m) => m.meta.id === job.mode), route = town.routes.get(job.route) || null;
@@ -22,7 +22,7 @@ export function checkRun(town, job, cache = {}) {
   if (cache.id !== job.session.seed + ':' + job.session.epochMs) { cache.parts = makeParts(town, job.session, null); cache.id = job.session.seed + ':' + job.session.epochMs; }
   const net = playback(job.player, job.events), parts = { ...cache.parts, net, ...(job.skater === 1 ? { createPlayerBody: createNewBody } : {}) }, log = createInputLog(job.runs), city = createCityClock(parts, net.drain);
   const stance = job.stance ?? 1; if (stance !== 1 && stance !== -1) return { ok: false, why: 'unknown stance' };
-  city.load(job.start); city.run(job.from); town.world.real = job.real === 1;
+  city.load(job.start); city.run(job.from); town.world.real = !!town.level; // with others everybody rides by one physics: on a level the real speeds, in the city the original
   const g = createGame({ parts, mode, route, match: job.match && !rulesOf(job.mode).lone ? job.match : null }), body = g.mode.body && g.mode.body.s; if (body && body.stance) body.stance = stance; city.enter(g); let n = 0;
   log.replay((i) => { if (g.mode.done) return false; g.step(i); g.events.length = 0; n++; return true; });
   const r = g.mode.result; if (!g.mode.done || !r || r.failed) return { ok: false, why: 'the inputs do not finish the run' };
