@@ -1,7 +1,9 @@
 /* The bottom of a level: parked cars on every generated road, the drive back up, and the note for whoever left the road (world/endzone.js, modes/drive_up.js, ui/offroad.js). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { endZones, parkedAt, inEndZone, offRoad, clearTrees } from '../../site/v3/game/world/endzone.js';
 import { createParking } from '../../site/v3/game/world/parking.js';
@@ -12,6 +14,8 @@ import { createScore } from '../../site/v3/game/sim/score.js';
 import { createTraffic } from '../../site/v3/game/traffic/cars.js';
 import { createNpc } from '../../site/v3/game/npc/skaters.js';
 import { createCitySession } from '../../site/v3/game/net/city.js';
+import { readStand } from '../../site/v3/game/render/trees.js';
+import { outline } from '../../tools/tracks/clear_road.mjs';
 import { createOffroad, WAIT } from '../../site/v3/game/ui/offroad.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
 
@@ -28,6 +32,16 @@ for (const id of ids) test(`${id}: every run ends at a row of cars that leaves t
     for (let s = own.length - 60; s < own.length; s += 1) { const p = own.at(s, {}); assert.equal(world.meet(p.x, p.z, 0.4, {}).hits, 0, 'something stands in the way of the finish'); }
     const other = z.cars[z.mine ? 0 : 1]; assert.ok(world.meet(other.x, other.z, 0.4, {}).hits > 0, 'the other cars are solid'); assert.equal(world.meet(z.x, z.z, 0.3, {}).hits, 0, 'yours is drawn by the page, which takes it away when you drive it');
     const here = activitiesAt(createActivities({ world, routes }), z.x, z.z); assert.ok(here.some((a) => a.modeId === 'drive_up' && a.level === r.id)); assert.ok(here.every((a) => a.kind === 'up'));
+  }
+});
+
+for (const id of ids) test(`${id}: no tree stands in the parked cars or hangs into them`, async (t) => {
+  const file = new URL(`game/tracks/${id}/stand.bin`, BASE); if (!existsSync(file)) return t.skip('no trees made ahead of time');
+  const { world } = await level(id), raw = Buffer.from(await read(file)), b = raw[0] === 0x1f ? gunzipSync(raw) : raw, S = clearTrees(readStand(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), world.endZones);
+  for (const c of world.endZones.flatMap((z) => z.cars)) for (let i = 0; i < S.n; i++) {
+    const dx = S.x[i] - c.x, dz = S.z[i] - c.z; if (dx * dx + dz * dz > 900) continue; const co = Math.cos(c.h), si = Math.sin(c.h);
+    const far = Math.hypot(Math.max(0, Math.abs(dx * co + dz * si) - c.halfL), Math.max(0, Math.abs(dz * co - dx * si) - c.halfW)), shape = outline({ kind: S.kind[i], h: S.h[i], r: S.r[i], wood: S.wood[i], foot: S.foot ? S.foot[i] : 0, taper: S.taper ? S.taper[i] : 128 });
+    shape.forEach((reach, q) => { const y = S.y[i] - 1 + q / 2; if (y + 0.5 > c.y && y < c.y + 1.7) assert.ok(reach <= far, `a tree at ${S.x[i]}, ${S.z[i]} reaches ${(reach - far).toFixed(1)} m into a car`); }); // outline: bands of 0.5 m from 1 m under its foot
   }
 });
 
@@ -54,6 +68,8 @@ test('the drive up reaches the top, can be skipped, and carries on after a save'
 test('trees make room for the cars, and only there', () => {
   const zones = [{ cars: [{ x: 0, z: 0, h: 0, halfL: 2.4, halfW: 1 }] }], S = { n: 3, x: new Float32Array([1, 9, 0]), z: new Float32Array([0.5, 0, 6]), rgb: new Uint8Array([1, 1, 1, 2, 2, 2, 3, 3, 3]) }, T = clearTrees(S, zones);
   assert.equal(T.n, 2); assert.deepEqual([...T.x], [9, 0]); assert.deepEqual([...T.rgb], [2, 2, 2, 3, 3, 3]); assert.equal(clearTrees(S, []), S); assert.equal(clearTrees(T, zones), T);
+  const near = (foot) => clearTrees({ n: 1, x: new Float32Array([0]), z: new Float32Array([3]), h: new Float32Array([8]), r: new Float32Array([2]), foot: new Uint8Array([foot]) }, zones).n; // its trunk is 2 m from the car
+  assert.equal(near(20), 0, 'low leaves in a car'); assert.equal(near(150), 1, 'a high crown may arch over');
 });
 
 test('the note waits, goes at once, and starts over after a menu', () => {
