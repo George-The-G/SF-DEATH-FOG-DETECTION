@@ -181,8 +181,8 @@ export function pointToPolylineDist(px, py, pts) {
   return best;
 }
 
-/** Build the playable game.html URL for a catalog entry or route (defaults to gate-free freeskate). */
-export function buildPlayUrl(track, { routeId = '', mode = 'freeskate', beta = true, from = 'overworld' } = {}) {
+/** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
+export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = true, from = 'overworld' } = {}) {
   if (!track || track.id === 'sf') return `index.html${beta ? '?beta=1' : ''}`;
   const p = new URLSearchParams();
   p.set('track', track.id);

@@ -19,7 +19,7 @@ async function boot() {
   const loop = (now) => { try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
   $('load').hidden = true; app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
-  else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'freeskate', routeId: Q.get('route') });
+  else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
 
   // @sec: test hook (?test=1): lets tools/game/playtest step the same tick as normal play
   if (testing) {

@@ -1,0 +1,44 @@
+/* Back up the hill: at the bottom of a level you get into a parked car (world/endzone.js) and drive to where the run begins. What the bus is to San Francisco, only
+   that you are at the wheel. No clock, no score; the page may skip() to the top at any time, because some of these roads are 10 km long.
+   It is a mode like any other, started from the street with the run as its route, so friends can do it together the way they do every event (open/match.js): each in a car of their own. */
+import { atan2 } from '../core/dmath.js';
+import { TICK_HZ, BTN } from '../core/const.js';
+import { endZone, MY_CAR } from '../world/endzone.js';
+import { createPlayer, fillStatus, hashFields } from './util.js';
+import { wedged } from './bus_crazy.js';
+
+export const meta = { id: 'drive_up', name: 'Drive back up', blurb: 'Take the car back to the top. Skip when you like.', kind: 'car', needsRoute: true, order: 60, hidden: true };
+
+const GHOST = 4 * TICK_HZ, TOP = 14, BACK = 60, AHEAD = 120, ON = 40, HERE = 8; // ticks cars pass through at first; this near the start of the run is there; how far down and up the run progress is looked for, how near its line it counts, and how near after a short cut over the slope between two bends (m)
+
+export function create(ctx) {
+  const p = createPlayer(ctx, 'car'), { route, world } = ctx, status = {}, inp = { steer: 0, thr: 0, btn: 0 }, pr = {}, jam = { t: 0, x: 0, z: 0 };
+  const from = (world.endZones || []).find((q) => q.runs.includes(route.id)) || endZone(world, route); // where the car stood
+  let t = 0, s = from && from.route === route.id ? from.s : Math.max(0, route.length - 30); const s0 = s; // s: metres of the run still above the car's place, falling to 0
+  p.body.s.color = MY_CAR; // for drawing: the car you got into
+  const m = {
+    body: p.body, score: p.score, actors: [], done: false, result: null, status,
+    /// Straight to the top. Called by the page between ticks, like roam's.
+    skip() { if (m.done) return false; s = 0; finish(); fill(); return true; },
+    start() {
+      const a = route.at(s, pr), f = world.surface(a.x, a.z, -a.tx, -a.tz, {}), lane = f.edge >= 0 && world.graph.edgeLanesB[f.edge] ? f.halfW / 2 : 0, to = lane - (f.lat || 0); // off the shoulder and into the lane that goes up
+      p.body.place(a.x + a.tz * to, a.z - a.tx * to, atan2(-a.tz, -a.tx), 0); fill();
+    },
+    step(tick, input) {
+      if (m.done) return;
+      t++; inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn | (wedged(jam, p.body.s, input) ? BTN.RESPAWN : 0); p.step(tick, inp, t < GHOST);
+      const b = p.body.s; route.project(b.x, b.z, Math.max(0, s - AHEAD), Math.min(route.length, s + BACK), pr); if (pr.d < ON) s = pr.s;
+      else if (b.onRoad) { route.project(b.x, b.z, 0, route.length, pr); if (pr.d < HERE) s = pr.s; } // on another part of the run than the one looked at
+      if ((s < TOP && pr.d < ON) || (b.x - route.start.x) * (b.x - route.start.x) + (b.z - route.start.z) * (b.z - route.start.z) < TOP * TOP) finish(); fill();
+    },
+    save: () => ({ ...p.save(), own: [t, s, m.done ? 1 : 0], jam: { ...jam } }),
+    load(o) { p.load(o); let d; [t, s, d] = o.own; m.done = d === 1; Object.assign(jam, o.jam); fill(); },
+    hash: () => hashFields(p.hash(), t, s, m.done ? 1 : 0),
+  };
+  function finish() { m.done = true; }
+  function fill() {
+    fillStatus(status, p); status.score = null; status.progress = s0 > 0 ? 1 - s / s0 : 1;
+    status.goal = m.done ? '' : s > 950 ? `${(s / 1000).toFixed(1)} km to the top` : `${Math.max(10, Math.round(s / 10) * 10)} m to the top`;
+  }
+  return m;
+}

@@ -219,7 +219,7 @@ body:has(.df-way:not([hidden])) .df-mid { padding-top: calc(env(safe-area-inset-
 body:has(.df-done:not([hidden])) :is(.df-way:not(.df-done), .df-nohints) { visibility: hidden; }
 
 /* a menu covers the run display and the touch controls */
-body:has(:is(.df-menu, .df-clip):not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back) { visibility: hidden; }
+body:has(:is(.df-menu, .df-clip):not([hidden])) :is(.df-off, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back) { visibility: hidden; }
 body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 
 /* ---------- watching a clip: only what is needed, over the picture (ui/clip.js) */
@@ -376,7 +376,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-foot .df-btn { width: 100%; }
 .df-ward .df-btn.primary { background: var(--ui-ink); color: rgb(var(--ui-deep)); }
 @media (min-width: 700px), (orientation: landscape) { .df-ward { flex-direction: row; } .df-ward-side { width: min(400px, 48%); height: auto; padding-top: env(safe-area-inset-top, 0px); } .df-ward-view { padding-right: 0; } .df-ward :is(.df-ward-tabs, .df-ward-rows, .df-ward-foot) { padding-left: 18px; } }
-body:has(.df-ward:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
+body:has(.df-ward:not([hidden])) :is(.df-off, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
 
 /* frame rate (ui/rate.js), and the menu thinned while a camera slider moves */
 .df-fps { position: fixed; z-index: 12; left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); bottom: max(8px, env(safe-area-inset-bottom, 0px)); color: var(--ui-ink); font: 600 var(--ui-t2)/1 var(--ui-font); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: none; }
@@ -387,3 +387,11 @@ body:has(.df-ward:not([hidden])) :is(.df-hud, .df-touch, .df-ask, .df-way, .df-t
 .df-credit { position: fixed; left: 0; right: 0; bottom: max(4px, env(safe-area-inset-bottom, 0px)); z-index: 31; margin: 0; padding: 0 12px; text-align: center; font: 500 11px/1.5 var(--ui-font); pointer-events: none !important; }
 .df-credit[hidden] { display: none; }
 .df-credit a { color: #fff; text-decoration: none; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: auto; margin: 0 5px; white-space: nowrap; }
+
+/* off the road of a level (ui/offroad.js): about an eighth of the screen, under the score and above the skater. Lettering on a soft shade that fades out to both sides, no box. Touches go through it */
+.df-off { position: fixed; z-index: 13; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 17vh); transform: translateX(-50%); box-sizing: border-box; width: 88vw; height: 14vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 6vw; text-align: center; pointer-events: none !important; color: var(--ui-ink); font: 500 clamp(17px, 2.3vh, 24px)/1.2 var(--ui-font); text-shadow: var(--ui-halo); background: linear-gradient(90deg, rgba(var(--ui-deep), 0), rgba(var(--ui-deep), .5) 22%, rgba(var(--ui-deep), .5) 78%, rgba(var(--ui-deep), 0)); }
+.df-off[hidden] { display: none; }
+.df-off b { font-size: clamp(28px, 4.4vh, 48px); line-height: 1.1; font-weight: 600; }
+.df-off span { text-wrap: balance; }
+@media (orientation: landscape) { .df-off { width: 54vw; height: 23vh; padding: 0 5vw; font-size: clamp(17px, 2.6vh, 26px); } }
+.df-ask.trip, body:has(.df-touch.thumb:not([hidden])) .df-ask.trip { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); transform: none; bottom: calc(var(--df-deck, 30vh) + 60px); } /* skip the drive: at the side, above the words Boost and Brake and clear of the car */
