@@ -142,7 +142,7 @@ export function createClient({ open, now, hello, later = (fn, ms) => setTimeout(
       out.length = 0;
       for (const o of peers.values()) {
         const L = o.list; if (!L.length || t - L[L.length - 1].tick > GONE) continue;
-        o.delay += Math.min(0.25, Math.max(-0.02, o.want - o.delay)); out.push(sample(o, t - o.delay)); // the delay drifts to what the connection needs, so nobody jumps
+        if (o.eased !== tick) { o.eased = tick; o.delay += Math.min(0.25, Math.max(-0.02, o.want - o.delay)); } out.push(sample(o, t - o.delay)); // the delay drifts to what the connection needs, so nobody jumps, a step a tick however often it is asked
       }
       return out;
     },

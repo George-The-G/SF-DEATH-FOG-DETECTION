@@ -1,7 +1,7 @@
 /* Events with friends: what is different about each one when a crew does it together. Everything else is the same for every event, and an event
    that is not named here works by itself: everyone plays it, each for their own score, and the best score wins.
      order: 'time' = the first one down wins. one: the crew earns one score together. seats(k): the mode friend number k plays, if not everyone plays the same.
-     lead: friend 0 films the others: over when they are gone, or nobody else is left; next time somebody else does it. lone: all in one car with friend 0 at the wheel; nobody lines up, nobody wins.
+     lead: friend 0 films the others: over when they are gone, or nobody else is left; next time somebody else does it. eye: what they film with (bestShot). lone: all in one car with friend 0 at the wheel; nobody lines up, nobody wins.
      judge(world): points for doing something with a friend. The relay counts them from everyone's poses, because no device knows for sure where the others were;
      a mode only ever counts what its own player did, so their run can still be checked by playing it again.
    Used by the page (open/match.js) and the relay (server/relay/match.mjs): no DOM, no three.js. */
@@ -69,8 +69,8 @@ const shoot = (eye) => (world) => {
 };
 
 // @sec: events
-const RULES = { race: { order: 'time' }, group: { one: true, judge: pack }, film: { one: true, judge: shoot(CAR), seats: (k) => (k ? 'run' : 'film_crew'), lead: true },
-  film_friend: { one: true, judge: shoot(BOARD), seats: () => 'run', lead: true }, drive_up: { seats: (k) => (k ? 'ride_along' : 'drive_up'), lone: true } }; // drive_up: a level's way back up, all in one car; whoever got in first drives
+const RULES = { race: { order: 'time' }, group: { one: true, judge: pack }, film: { one: true, eye: CAR, judge: shoot(CAR), seats: (k) => (k ? 'run' : 'film_crew'), lead: true },
+  film_friend: { one: true, eye: BOARD, judge: shoot(BOARD), seats: () => 'run', lead: true }, drive_up: { seats: (k) => (k ? 'ride_along' : 'drive_up'), lone: true } }; // drive_up: a level's way back up, all in one car; whoever got in first drives
 /// Can a crew do this together? hidden: it has no card in the menu, and is offered in the street.
 export const forCrew = (meta) => Object.hasOwn(RULES, meta.id) || (!meta.hidden && meta.id !== 'freeskate');
 export const rulesOf = (event) => RULES[event] || {};

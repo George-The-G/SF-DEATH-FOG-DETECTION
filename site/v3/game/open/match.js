@@ -14,7 +14,7 @@ const nth = (n) => ['', '1st', '2nd', '3rd'][n] || `${n}th`;
 
 /// routes: as the game has them. title(mode): what an event is called.
 export function createMatch({ menu, hud, world, routes, title, go }) {
-  let M = null, on = null, begun = 0, own = null, words = '', since = LOOK, last = '', wrapped = false, solo = null; const pr = {}, along = new Map(); // on: the event we are playing in, { id, k, n, mode, route }; begun: the last one we started; own: how we did, until the relay has it; solo: nobody joined, so { mode, route, at } to begin alone
+  let M = null, on = null, begun = 0, own = null, words = '', since = LOOK, last = '', wrapped = false, solo = null, star = null, framed = false; const others = [], pr = {}, along = new Map(); // on: the event we are playing in, { id, k, n, mode, route }; begun: the last one we started; own: how we did, until the relay has it; solo: nobody joined, so { mode, route, at } to begin alone
   const net = () => go.net(), me = () => net()?.player, say = (o) => net()?.say(o), mine = () => M && M.who.find((q) => q.id === me()), routeOf = (id) => routes.find((r) => r.id === id);
   const nameOf = (id) => (M && M.who.find((q) => q.id === id)?.name) || go.names(id), what = (m) => (m.mode === RIDE ? 'Bus ride up' : title(m.mode)), where = (m) => shortName(routeOf(m.route)?.name || '');
   const offer = (mode, route) => { if (net()) say({ t: 'match', mode, route }); };
@@ -46,8 +46,8 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
   }
   /* the driver sees at once whether a friend is in the picture; the points come from the relay */
   function lens(s, peers) {
-    const m = go.mode(), stars = []; for (const q of M.who) if (q.id !== me() && q.state === 'ride') { const p = peers.find((o) => o.id === PEER_ID + q.id); if (p) stars.push({ pose: p }); }
-    const o = stars.length ? bestShot(world, s, stars) : null, star = o && (o.who || stars[0]); m?.show?.(star ? star.pose : null, !!(o && o.shot)); words = o && o.shot ? `${SHOTS[o.shot]}${M.now && M.now[1] > 1 ? ` ×${M.now[1]}` : ''} · ${M.team.toLocaleString('en-US')}` : `Get them in the shot · ${M.team.toLocaleString('en-US')}`;
+    star = null; const m = go.mode(); const stars = []; for (const q of M.who) if (q.id !== me() && q.state === 'ride') { const p = peers.find((o) => o.id === PEER_ID + q.id); if (p) stars.push({ pose: p }); }
+    const o = stars.length ? bestShot(world, s, stars, rulesOf(on.mode).eye) : null, who = o && (o.who || stars[0]); m?.show?.(who ? who.pose : null, !!(o && o.shot)); star = who ? who.pose.id : null; framed = !!(o && o.shot); words = o && o.shot ? `${SHOTS[o.shot]}${M.now && M.now[1] > 1 ? ` ×${M.now[1]}` : ''} · ${M.team.toLocaleString('en-US')}` : `Get them in the shot · ${M.team.toLocaleString('en-US')}`;
   }
 
   return {
@@ -62,6 +62,11 @@ export function createMatch({ menu, hud, world, routes, title, go }) {
     /// For the button in the street while friends are joining: its words, or ''.
     get label() { if (!waiting()) return ''; return M.by === me() ? `Start now · ${M.who.length} in · ${left()} s` : `Not now · starts in ${left()} s`; },
     press() { if (waiting()) say({ t: M.by === me() ? 'match_go' : 'match_out', n: M.n }); },
+    /// Whoever films a friend, for the clip (core/clip.js): who is in the picture comes from lens(), where they are from the connection at every tick. Reading only.
+    camera: {
+      get filming() { return !!(on && on.k === 0 && rulesOf(on.mode).lead && !go.mode()?.done); }, get worth() { return framed ? 1 : 0; },
+      subject(out) { const n = net(); if (!n || star === null || n.target() < M?.at + COUNT) return false; const p = n.peers(go.tick(), others).find((q) => q.id === star); if (!p || (p.kind && p.kind !== 'skater')) return false; Object.assign(out, p); return true; },
+    },
     /// From the relay.
     news(kind, m) {
       if (kind === 'match_now') { if (M && M.n === m.n) { M.team = m.team; M.now = m.now; } return; }

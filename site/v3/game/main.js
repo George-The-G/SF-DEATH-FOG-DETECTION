@@ -27,6 +27,10 @@ async function boot() {
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
 
+  if (/^\d+$/.test(Q.get('clip') || '')) { // a clip of this road, opened from somewhere else (showClips in app.js)
+    const to = new URL(location.href); to.searchParams.delete('clip'); history.replaceState(history.state, '', to); if (app.phase === 'title') app.start({ modeId: 'roam', routeId: Q.get('route') }); app.watch(+Q.get('clip'));
+  }
+
   // @sec: test hook (?test=1): lets tools/game/playtest step the same tick as normal play
   if (testing) {
     let forced = null, auto = true; app.read((input) => forced || input.read());
@@ -34,7 +38,7 @@ async function boot() {
       ready: true, online: app.online, from: app.from, renderer: app.renderer, camera: app.camera, scene: app.scene, clouds: app.clouds, world: app.world, routes: app.routes, events: app.events,
       state: () => (app.phase === 'play' ? 'run' : app.phase), start: app.start, pause: app.pause, resume: app.resume,
       get session() { return app.game && app.game.parts.session; }, get game() { return app.game; }, get body() { return app.body; }, get route() { return app.game && app.game.route; }, get tick() { return app.game ? app.game.tick : 0; },
-      get score() { return app.game && app.game.mode.score; }, get status() { return app.game && app.game.mode.status; }, get result() { return app.game && app.game.mode.result; },
+      get score() { return app.game && app.game.mode.score; }, get app() { return app; }, get status() { return app.game && app.game.mode.status; }, get result() { return app.game && app.game.mode.result; },
       setInput(i) { forced = i; }, stepTicks: app.step, render() { app.draw(1 / 60); },
       autoLoop(v) { if (v && !auto) { auto = true; requestAnimationFrame(loop); } else auto = v; loopOn = v; },
       log: () => app.game && { session: app.game.parts.session, mode: app.choice.modeId, route: app.choice.routeId, runs: Array.from(app.log.rec.runs), hash: app.game.hash() },
