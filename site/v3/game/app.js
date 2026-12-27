@@ -240,10 +240,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const clipWords = (c) => `${clipTime(c.n)} on ${c.place}`;
   function filmed(clip, quiet = false) {
     if (!clip) return; if (game && game.modeId === 'film_friend') { if (!longest || clip.n > longest.n) longest = clip; return; } // it films by itself, so only the longest take of a ride is kept (handIn)
-    store(clip); if (!quiet && roaming()) menu.showNotice('Clip ready', clipWords(clip), 'Watch', () => watch(clip.id, () => pauseMenu()));
+    keepClip(clip); if (!quiet && roaming()) menu.showNotice('Clip ready', clipWords(clip), 'Watch', () => watch(clip.id, () => pauseMenu()));
   }
-  const handIn = () => { if (longest) store(longest); longest = null; };
-  function store(clip) {
+  const handIn = () => { if (longest) keepClip(longest); longest = null; };
+  function keepClip(clip) {
     clip.id = clip.made = Date.now(); fresh = clip; clips = [clip, ...clips]; setTimeout(() => store1.add(clip).then(listClips), 0); // not in the middle of a tick
   }
   const cinema = own(createCinema({ cams: !!setup.clipCam, THREE, camera, entities, groundAt, canvas: renderer.domElement, doc, root, store: store1, dress: F.dress, saveFile: createFileSaver({ win, doc, what: 'Video' }),
@@ -367,7 +367,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const pauseMenu = () => { if (roaming()) street.pause(); else menu.showPause(); };
   function pause() { if (phase !== 'play') return; hold(); pauseMenu(); }
   function title() { matchUp?.quit(''); if (Number.isFinite(trackFog)) fx.setFog?.(trackFog); else if (fx.setRun) fx.setRun(null); phase = 'title'; input.show(false); hud.show(false); offNote?.hide(); audio.suspend(); street.hide(); city1 = null; end(); cam.setMode(setup.cam || 'chase'); cam.reset(orbit); if (setup.classic || F.stubRoutes) menu.showTitle(); else street.home(); }
-  function finish() { if (choice.modeId === 'drive_up') { toTop(); return; } showCredit(); phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
+  function finish() { if (choice.modeId === 'drive_up') { toTop(); return; } handIn(); showCredit(); phase = 'finish'; input.show(false); audio.suspend(); menu.showFinish(game.mode.result); }
   /* out of sight and silent until the next start. A running city that was passed in carries on without the player. */
   /* with a crew the player stays connected while they look at the map, to see where everyone is; without one, leaving the street leaves the others */
   let aloft = 0, coming = 0, beat = 0; // since when on the map, when last on the way down, the timer
