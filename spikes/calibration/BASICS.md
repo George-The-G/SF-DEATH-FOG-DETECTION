@@ -40,3 +40,10 @@ Scores from before this change can't be compared with scores after it.
 - Recorded slide force falls with entry speed: 0.67 g at 40 km/h, 0.60 g at 57 (correlation -0.48, 26 slides). That fits a
   `speedHalfV` of about 31 m/s (17 to 61); the model has 43. Speed and heat rise together (0.84), so these runs can't split them.
 - Wheel `rebound` only sets rolling resistance. It changes neither sliding friction nor heating, which it should.
+
+## Do wheels lift? (George: all four most likely stayed down)
+- HWY 35: practically never. Metcalf: one wheel is down to the model's minimum load in 1 to 4 % of slide time, 0.33 s at the longest.
+- The road's shape is not the cause: under the board it twists less than 1 mm for 95 % of the samples, and taking that out does not stop the lifting.
+  A few spikes of up to 67 cm at joins in the map are cut to 2.5 cm by the model. The cause is side load moving weight across each truck.
+- Keeping at least about 10 % of a truck's load on its light wheel changes the speed lost in slides by at most 0.5 km/h.
+- Missing: how pressure is spread across one wheel's width and lip, and real bumps and cracks, which the 1 m survey can't show.
