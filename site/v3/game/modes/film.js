@@ -3,17 +3,20 @@
 import { atan2, cos, sin } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, EV, BTN } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
+import { together } from '../npc/crowd.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 import { frameShot, WORTH } from './shot.js';
 
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail' };
 
 export const SHOOT = 120 * TICK_HZ;   // length of the shoot
+const ALONE = 10 * TICK_HZ;           // on a level, this long with nobody to film takes the car back to the top; twice as long starts the clock again
 const COUNT_IN = 3 * TICK_HZ, CUT = TICK_HZ, GHOST = 2 * TICK_HZ; // count before the first take, count on a cut, and how long after it cars pass through
 const BEHIND = 10, MIN_LEFT = 90, ON_ROUTE = 14; // the car starts this far behind the skater; a skater needs this far to go to the bus stop; the route counts if this near (m)
 const FAR = 30, CLOSE = 8, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
 const GRACE = 1.5 * TICK_HZ, LOST = 4 * TICK_HZ, TOO_FAR = 45;       // a take survives a short break; a skater this far off for this long means a new cut
 const BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, MULT_MAX = 5, SCENE = 2000;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
+const REACH = 400;                    // on a level: how far from the car the next skater may be (m)
 const LENS = Object.freeze({ far: FAR, ahead: AHEAD, side: SIDE, sideFar: SIDE_FAR });
 const BUMP_A = 2.6, BUMP_B = 1.3;     // the car's half length and width, plus a little for the skater
 const RANKS = [[290000, 'S'], [220000, 'A'], [120000, 'B'], [40000, 'C'], [0, 'D']];
@@ -21,14 +24,15 @@ const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze
 
 export function create(ctx) {
   let crashed = false; // set by the body's own events while it steps
-  const p = createPlayer({ ...ctx, emit: (type, a, b) => { if (type === EV.CAR_HIT) crashed = true; ctx.emit(type, a, b); } }, 'car'), { route, npc, world } = ctx, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, v = {}, pr = {}, at = {}, found = [], seen = {};
+  const level = !!ctx.crowd && !((ctx.traffic && ctx.traffic.lines) || []).length; // a road without a bus line has no skaters of its own: there the crowd is filmed
+  const p = createPlayer({ ...ctx, emit: (type, a, b) => { if (type === EV.CAR_HIT) crashed = true; ctx.emit(type, a, b); } }, 'car'), { route, world } = ctx, npc = level ? together(ctx.npc, ctx.crowd) : ctx.npc, inp = { steer: 0, thr: 0, btn: 0 }, status = {}, v = {}, pr = {}, at = {}, found = [], seen = {};
   // two lights beside the skater being filmed, drawn like a drift gate: blue when out of the shot, pink when in it
   const mark = { n: 0, s: [0], x: [0], z: [0], h: [0], side: [1], state: [0] };
   // for a view through the lens: the integrator may point the film camera from `from` at `target`
   const lens = { target: { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: 0, air: 0 }, from: p.body.s, framed: false };
   let t = -COUNT_IN, sub = -1, cut = 0, ghost = 0, held = 0, framed = false, shot = 0;
   let take = 0, run = 0, miss = 0, away = 0, inScene = 0, scene = 0, bumpT = 0, now = 0; // now = the last tick stepped
-  let scenes = 0, takes = 0, bestTake = 0, shotTicks = 0, bumps = 0;
+  let scenes = 0, takes = 0, bestTake = 0, shotTicks = 0, bumps = 0, who = 0, alone = 0; // alone: ticks on a level with nobody to film. who: on a level, the skater's own number, as their place in the crowd may go to somebody else
 
   const alpha = (tick) => (tick % SLOW_EVERY) / SLOW_EVERY;
   const mult = () => Math.min(MULT_MAX, 1 + Math.floor(run / STEP));
@@ -37,6 +41,7 @@ export function create(ctx) {
   const stops = lines.map((l) => l.stops.find((q) => q.end === 'low'));
   /** A rolling skater with the most of their run left: on the chosen run if there is one, else anywhere (the film just cuts there). -1 if none. */
   function pick(tick) {
+    if (level) return pickNear(tick);
     let best = -1, bestScore = -1;
     npc.near(route.start.x, route.start.z, 1e5, found);
     for (let k = 0; k < found.length; k++) {
@@ -46,6 +51,17 @@ export function create(ctx) {
       const score = (lines[l].id === route.id ? 1e5 : 0) + left;
       if (score > bestScore) { best = found[k]; bestScore = score; }
     }
+    return best;
+  }
+  /** On a level: whoever is rolling down this run nearest the car, and rather a fast one. -1 if none. */
+  function pickNear(tick) {
+    const b = p.body.s; let best = -1, least = Infinity; npc.near(b.x, b.z, REACH, found);
+    for (let k = 0; k < found.length; k++) {
+      npc.view(found[k], alpha(tick), v); if (v.npc !== NPC.SKATE) continue;
+      route.project(v.x, v.z, 0, route.length, pr); if (pr.d > ON_ROUTE || route.length - pr.s < MIN_LEFT) continue;
+      const cost = Math.sqrt((v.x - b.x) * (v.x - b.x) + (v.z - b.z) * (v.z - b.z)) - 12 * v.speed; if (cost < least) { least = cost; best = found[k]; }
+    }
+    if (best >= 0) { npc.view(best, alpha(tick), v); who = v.id; }
     return best;
   }
   /** Put the car behind the skater, at their pace: on the chosen run's line, or on the street behind them elsewhere. */
@@ -99,7 +115,7 @@ export function create(ctx) {
     get filming() { return !m.done; }, get worth() { return framed ? WORTH[shot] : 0; },
     subject(out, a) { if (m.done || t < 0 || sub < 0 || cut > 0) return false; npc.view(sub, a, out); return true; },
     body: p.body, score: p.score, actors: [], gates: mark, lens, done: false, result: null, status,
-    start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); sub = pick(0); if (sub >= 0) follow(0); fill(0); },
+    start() { p.body.place(route.start.x, route.start.z, route.start.h, 0); sub = level ? -1 : pick(0); /* the crowd has yet to come to the top */ if (sub >= 0) follow(0); fill(0); },
     step(tick, input) {
       now = tick;
       if (m.done) { p.step(tick, idle()); fill(tick); return; }
@@ -112,7 +128,8 @@ export function create(ctx) {
         if (t === 0) { ghost = GHOST; p.emit(EV.START); }
         fill(tick); return;
       }
-      t++;
+      if (level) { alone = sub < 0 ? alone + 1 : 0; if (alone === ALONE) p.body.place(route.start.x, route.start.z, route.start.h, 0); } // they set off at the top
+      if (sub >= 0 || !level || alone > 2 * ALONE) t++; // the film waits for its star, but not for ever
       if (sub >= 0 && npcState(tick) !== NPC.SKATE) endScene();
       if (sub < 0) { const i = pick(tick); if (i >= 0) cutTo(i, tick); }
       else if (reset || away > LOST) { wrap(!!reset); cutTo(sub, tick); }
@@ -128,14 +145,14 @@ export function create(ctx) {
       if (t >= SHOOT) finish(tick);
       fill(tick);
     },
-    save: () => ({ ...p.save(), own: [t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, now], result: m.result }),
+    save: () => ({ ...p.save(), own: [t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, now, who, alone], result: m.result }),
     load(o) {
-      p.load(o); let f, d; [t, sub, cut, ghost, held, f, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, d, now] = o.own;
+      p.load(o); let f, d; [t, sub, cut, ghost, held, f, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, d, now, who = 0, alone = 0] = o.own;
       framed = f === 1; m.done = d === 1; m.result = o.result; fill(now);
     },
-    hash: () => hashFields(p.hash(), t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0),
+    hash: () => hashFields(p.hash(), t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, ...(level ? [who, alone] : [])),
   };
-  function npcState(tick) { npc.view(sub, alpha(tick), v); return v.npc; }
+  function npcState(tick) { npc.view(sub, alpha(tick), v); return level && v.id !== who ? NPC.FREE : v.npc; }
 
   function finish(tick) {
     m.done = true; endScene(); p.score.bank();
