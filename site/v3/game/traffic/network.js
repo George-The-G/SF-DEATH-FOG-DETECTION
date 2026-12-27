@@ -10,6 +10,12 @@ const LANE_WIDE = 4.6;      // plain two-way streets: cars keep right, just insi
 const STEP = 1.5;           // spacing of points on a curve through a box
 export const TURN = { STRAIGHT: 0, RIGHT: 1, LEFT: 2 };
 
+/// Lanes of a street w metres wide with f and b painted ones each way: { f, b, w: of one lane }.
+export function lanesOn(w, f, b) {
+  while (w / (f + b) < LANE_MIN && (f > 1 || b > 1)) { if (f >= b) f--; else b--; } // painted lanes too thin for a car
+  return { f, b, w: Math.min(f === 1 && b === 1 ? LANE_WIDE : LANE_W, w / Math.max(1, f + b)) };
+}
+
 export function createNetwork(g) {
   const { nNodes, nEdges, nodeX, nodeZ, nodeR, edgeA, edgeB, edgeLen, edgeHalfW, polyOff, px, py, pz, ps } = g, bank = g.pbank;
   const nRoads = nEdges * 2;
@@ -34,9 +40,7 @@ export function createNetwork(g) {
   // @sec: lanes
   const lanesF = new Uint8Array(nEdges), lanesB = new Uint8Array(nEdges), laneW = new Float64Array(nEdges), closed = new Uint8Array(nEdges);
   for (let e = 0; e < nEdges; e++) {
-    let f = g.edgeLanesF[e], b = g.edgeLanesB[e]; const w = 2 * edgeHalfW[e]; closed[e] = g.edgeFlags[e] & 4 ? 1 : 0;
-    while (w / (f + b) < LANE_MIN && (f > 1 || b > 1)) { if (f >= b) f--; else b--; } // painted lanes too thin for a car
-    lanesF[e] = f; lanesB[e] = b; laneW[e] = Math.min(f === 1 && b === 1 ? LANE_WIDE : LANE_W, w / Math.max(1, f + b));
+    const l = lanesOn(2 * edgeHalfW[e], g.edgeLanesF[e], g.edgeLanesB[e]); closed[e] = g.edgeFlags[e] & 4 ? 1 : 0; lanesF[e] = l.f; lanesB[e] = l.b; laneW[e] = l.w;
   }
   const lanesOf = (r) => (r & 1 ? lanesB[r >> 1] : lanesF[r >> 1]);
   /// Offset of a lane to the right of the centre line, looking along the road. Lane 0 is the leftmost.

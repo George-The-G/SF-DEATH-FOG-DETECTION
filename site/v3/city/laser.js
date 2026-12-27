@@ -9,6 +9,7 @@
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
+import { SETS } from './sets.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 
@@ -134,10 +135,11 @@ export function parseGround(buffer) {
   return new Map(list.map(([name, [o, n]]) => { if (at + o + n > buffer.byteLength) throw new Error('laser ground: cut short'); return [name, buffer.slice(at + o, at + o + n)]; }));
 }
 const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES };
-/** Which files the city is made of: its own, or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
+/** Which files the city is made of: its own, those of another city of cities.js (sets.js), or those of a named variant for trying things (spikes/pointcloud/variant.mjs). */
 export async function filesOf(read, name = '') {
-  if (!name) return OWN; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
-  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; } return out;
+  if (!name) return OWN; if (Object.hasOwn(SETS, name)) return SETS[name]; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
+  const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
+  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/try\/[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } return out; // on other streets trees and poles stand elsewhere
 }
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
 export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
@@ -165,8 +167,9 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
   const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
-  return { ...city, name, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
-    if (world.greens && STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join()) try { return { stand: readStand(await get(STAND, STAND_BYTES).catch(() => get(STAND, STAND_BYTES))) }; // tried twice: working it out here takes long
+  return { ...city, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+    const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
+    if (world.greens && stand) try { return { stand: readStand(await get(...stand).catch(() => get(...stand))) }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }

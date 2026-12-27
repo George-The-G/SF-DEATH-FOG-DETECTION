@@ -4,6 +4,7 @@
 import { angDiff, atan2 } from '../core/dmath.js';
 import { STATE, EV } from '../core/const.js';
 import { hashFields } from './util.js';
+import { freeHalf } from '../world/parking.js';
 
 export const GATE = Object.freeze({ PENDING: 0, HIT: 1, MISSED: 2 });
 export const GATE_HALF = 2;           // half the gap between the two lights, m
@@ -22,7 +23,7 @@ export function layGates(route, world) {
     const h = atan2(c.tz, c.tx);
     if (Math.abs(angDiff(atan2(a.tz, a.tx), h)) > 0.35 || Math.abs(angDiff(atan2(b.tz, b.tx), h)) > 0.35) { d += 5; continue; } // a turn is a drift already
     world.surface(c.x, c.z, c.tx, c.tz, sf);
-    const room = Math.max(0, (sf.halfW || 4) - GATE_HALF - 0.4), twoWay = !!lb && sf.edge >= 0 && lb[sf.edge] > 0 && lf[sf.edge] > 0, gold = twoWay && side < 0 && g.n % GOLD_EVERY === GOLD_EVERY - 1;
+    const room = Math.max(0, freeHalf(world, sf) - GATE_HALF - 0.4), twoWay = !!lb && sf.edge >= 0 && lb[sf.edge] > 0 && lf[sf.edge] > 0, gold = twoWay && side < 0 && g.n % GOLD_EVERY === GOLD_EVERY - 1;
     const off = !twoWay || gold ? side * Math.min(2.4, room) : Math.min(side > 0 ? 3.1 : GATE_HALF, room); // your own side: by the kerb, then by the centre line
     const x = c.x - c.tz * off, z = c.z + c.tx * off; // both lights stand on the street, or the gate moves on down the hill
     if (!paved(world, x - c.tz * GATE_HALF, z + c.tx * GATE_HALF, c, sf) || !paved(world, x + c.tz * GATE_HALF, z - c.tx * GATE_HALF, c, sf)) { d += 5; continue; }

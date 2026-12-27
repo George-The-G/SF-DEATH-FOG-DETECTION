@@ -63,7 +63,8 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   /** May a skater of this skill roll down edge e this way? */
   const down = (e, dir, skill) => quiet(e) && (dir > 0 || twoWay(e)) && drop(e, dir) > FALL && climb(e, dir) < RISE && (skill > SKILL.NEW || drop(e, dir) / g.edgeLen[e] < STEEP);
   /** The line they hold: between the two lanes of a plain street, which cars leave free, or by the right-hand kerb. */
-  const lineOf = (e, k) => (twoWay(e) ? 0.45 : Math.max(0.4, g.edgeHalfW[e] - 1)) + (k % 2 ? -0.35 : 0.15);
+  const openHalf = (e) => (g.edgeFree || g.edgeHalfW)[e]; // beside the parked cars
+  const lineOf = (e, k) => (twoWay(e) ? 0.45 : Math.max(0.4, openHalf(e) - 1)) + (k % 2 ? -0.35 : 0.15);
   /** Point on edge e at s, lat metres to the right of someone going dir. */
   function spot(e, dir, s, lat, out) { world.along(e, s, lat * dir, out); if (dir < 0) { out.tx = -out.tx; out.tz = -out.tz; out.grade = -out.grade; } return out; }
   /** The street a group takes at a corner: everyone of a group chooses alike. 0 = none goes down, else (edge + 1) * dir. */
@@ -174,7 +175,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
   const nextDown = (i) => choose(C.e[i], C.dir[i], C.group[i], C.skill[i]);
   function ground(i) { C.y[i] = world.surface(C.x[i], C.z[i], cos(C.h[i]), sin(C.h[i]), P, C.y[i]).y; }
   function roll(i) {
-    const T = KINDS[C.skill[i]], { v, want, lat } = C, e = C.e[i], L = g.edgeLen[e], hw = g.edgeHalfW[e], left = C.dir[i] > 0 ? L - C.s[i] : C.s[i];
+    const T = KINDS[C.skill[i]], { v, want, lat } = C, e = C.e[i], L = g.edgeLen[e], hw = openHalf(e), left = C.dir[i] > 0 ? L - C.s[i] : C.s[i];
     const last = left < 26 && !nextDown(i), tx = cos(C.h[i]), tz = sin(C.h[i]); spot(e, C.dir[i], C.s[i], 0, P); const grade = P.grade;
     const ends = last && left < 4 + v[i] * v[i] / 5; want[i] = ends ? hw - 0.7 : lineOf(e, C.mate[i]);
     const { cap: held, busy } = clear(i, tx, tz);
@@ -278,7 +279,7 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
         break;
       case ON.UP: { // off the sidewalk with the board, then on it
         if (timer[i]) { if (--timer[i] === 0) { st[i] = ON.ROLL; C.v[i] = 1.2; } break; }
-        spot(C.e[i], C.dir[i], C.s[i], g.edgeHalfW[C.e[i]] - 0.8, P); const h = atan2(P.tz, P.tx); if (step(i, P.x, P.z, C.pace[i])) { face(i, h); if (Math.abs(wrap(h - C.h[i])) < 0.05) { timer[i] = STEP_T; C.lat[i] = g.edgeHalfW[C.e[i]] - 0.8; } } break;
+        spot(C.e[i], C.dir[i], C.s[i], openHalf(C.e[i]) - 0.8, P); const h = atan2(P.tz, P.tx); if (step(i, P.x, P.z, C.pace[i])) { face(i, h); if (Math.abs(wrap(h - C.h[i])) < 0.05) { timer[i] = STEP_T; C.lat[i] = openHalf(C.e[i]) - 0.8; } } break;
       }
       default: break;
     }

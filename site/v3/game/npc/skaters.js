@@ -41,10 +41,10 @@ function makePath(graph, world, list) {
     const n = Math.max(1, Math.ceil(Math.abs(b - a) / STEP));
     for (let i = 0; i <= n; i++) { world.along(e, a + (b - a) * i / n, 0, q); const m = rx.length; if (m && (q.x - rx[m - 1]) * (q.x - rx[m - 1]) + (q.z - rz[m - 1]) * (q.z - rz[m - 1]) < 0.25) continue; rx.push(q.x); ry.push(q.y); rz.push(q.z); re.push(e); }
   }
-  const n = rx.length, s = new Float64Array(n), h = new Float64Array(n), w = new Float64Array(n);
+  const n = rx.length, s = new Float64Array(n), h = new Float64Array(n), w = new Float64Array(n), f = new Float64Array(n);
   const blur = (a) => { const o = new Float64Array(n); for (let i = 0; i < n; i++) { const k = Math.min(SMOOTH, i, n - 1 - i); let t = 0; for (let j = i - k; j <= i + k; j++) t += a[j]; o[i] = t / (2 * k + 1); } return o; };
   const x = blur(blur(rx)), y = blur(ry), z = blur(blur(rz));
-  for (let i = 0; i < n; i++) { w[i] = graph.edgeHalfW[re[i]]; if (i) s[i] = s[i - 1] + Math.sqrt((x[i] - x[i - 1]) * (x[i] - x[i - 1]) + (z[i] - z[i - 1]) * (z[i] - z[i - 1])); }
+  for (let i = 0; i < n; i++) { w[i] = graph.edgeHalfW[re[i]]; f[i] = (graph.edgeFree || graph.edgeHalfW)[re[i]]; if (i) s[i] = s[i - 1] + Math.sqrt((x[i] - x[i - 1]) * (x[i] - x[i - 1]) + (z[i] - z[i - 1]) * (z[i] - z[i - 1])); }
   for (let i = 0; i < n; i++) { const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3); h[i] = atan2(z[b] - z[a], x[b] - x[a]); } // the way it faces turns gently, so a skater off to one side does not hop at corners
   const tight = new Float64Array(n); for (let i = 0; i < n; i++) tight[i] = clamp(1 - Math.abs(wrap(h[Math.min(n - 1, i + 3)] - h[Math.max(0, i - 3)])), 0.2, 1);
   const k = blur(tight); // how much of their offset a skater keeps: in a hard bend they cut in toward the middle
@@ -56,7 +56,7 @@ function makePath(graph, world, list) {
     let seen = null; for (let j = juncs.length - 1; j >= 0 && j >= juncs.length - 4; j--) if (juncs[j].node === node && s[i] - juncs[j].out < 20) { seen = juncs[j]; break; } // close junctions overlap: one entry each
     if (seen) seen.out = s[i]; else juncs.push({ node, in: s[i], out: s[i] });
   }
-  return { n, x, y, z, s, h, w, k, e: re, juncs, len: s[n - 1] };
+  return { n, x, y, z, s, h, w, f, k, e: re, juncs, len: s[n - 1] };
 }
 /** Point at distance d, lat metres to the right. */
 function sample(P, d, lat, out) {
@@ -65,7 +65,7 @@ function sample(P, d, lat, out) {
   out.h = wrap(P.h[lo] + wrap(P.h[lo + 1] - P.h[lo]) * t);
   lat *= lerp(P.k[lo], P.k[lo + 1], t);
   out.x = lerp(P.x[lo], P.x[lo + 1], t) - tz * lat; out.z = lerp(P.z[lo], P.z[lo + 1], t) + tx * lat; out.y = lerp(P.y[lo], P.y[lo + 1], t);
-  out.tx = tx; out.tz = tz; out.grade = (P.y[lo + 1] - P.y[lo]) / L; out.halfW = P.w[lo]; out.edge = P.e[lo]; return out;
+  out.tx = tx; out.tz = tz; out.grade = (P.y[lo + 1] - P.y[lo]) / L; out.halfW = P.w[lo]; out.free = P.f[lo]; out.edge = P.e[lo]; return out;
 }
 
 // @sec: createNpc
@@ -102,7 +102,7 @@ export function createNpc({ graph, session, world, traffic, routes = null, crowd
   function spawn(i, at, rolling) {
     const run = runs[line[i]], r = rng(seed, STREAM.NPC, i * 4096 + (trips[i]++ & 4095));
     d[i] = at; top[i] = 9 + r.f() * 5; next[i] = 20 + r.int(40); side[i] = r.int(2) ? 1 : -1; drift[i] = burst[i] = lvl[i] = slow[i] = 0; held[i] = -1;
-    sample(run.path, at, 0, P); want[i] = P.halfW * (0.2 + 0.45 * r.f());
+    sample(run.path, at, 0, P); want[i] = P.free * (0.2 + 0.45 * r.f());
     lat[i] = rolling ? want[i] : P.halfW + 1.2; v[i] = rolling ? 5 + r.f() * 5 : 0; st[i] = rolling ? NPC.SKATE : NPC.OUT; timer[i] = rolling ? 0 : OUT_STEPS;
     junc[i] = 0; while (junc[i] < run.path.juncs.length && run.path.juncs[junc[i]].out < at) junc[i]++;
     sample(run.path, at, lat[i], P); x[i] = x0[i] = P.x; y[i] = y0[i] = P.y; z[i] = z0[i] = P.z; h[i] = h0[i] = P.h; slide[i] = slide0[i] = 0; node[i] = -1;
@@ -126,7 +126,7 @@ export function createNpc({ graph, session, world, traffic, routes = null, crowd
   function skate(i) {
     const run = runs[line[i]], path = run.path;
     sample(path, d[i], lat[i], P); sample(path, Math.min(path.len, d[i] + 8 + v[i]), 0, Q);
-    const bend = wrap(Q.h - P.h), corner = Math.abs(bend) > 0.45, hw = P.halfW;
+    const bend = wrap(Q.h - P.h), corner = Math.abs(bend) > 0.45, hw = P.free;
     let cap = corner ? Math.min(top[i], 7.5) : top[i];
     const block = traffics(i, hw); if (block < cap) cap = block;
 

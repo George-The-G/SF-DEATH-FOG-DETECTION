@@ -19,6 +19,7 @@ from microclimate.live.roadnet import RIDE_HIGHWAYS, X0, Y0, way_layer
 
 # @sec: constants
 F_BRIDGE, F_TUNNEL, F_NOCAR = 1, 2, 4
+F_MEASURED = 8  # in roads.bin only: its width comes from the city's curb records (curbs.py), so cars park on the road (site/v3/game/world/parking.js)
 STUB_M = 6.0        # edges shorter than this between two junctions are collapsed
 LANE_M, PARK_M = 3.2, 2.3
 CLASS = {"living_street": 0, "residential": 0, "unclassified": 0, "service": 0, "tertiary": 1, "tertiary_link": 1, "secondary": 2,
