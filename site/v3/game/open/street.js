@@ -40,6 +40,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     places.forEach((q, n) => {
       const a = q[0], c = Math.cos(a.h), s = Math.sin(a.h);
       if (CAR[a.kind]) decor.push({ vehicle: { id: CAR_ID + n, kind: KIND.CAR, color: CAR[a.kind], x: a.x, y: a.y, z: a.z, h: a.h, speed: 0 } });
+      if (a.kind === 'up') for (let k = 0; k < Math.min(3, a.near.length - 1); k++) { // friends by the parked cars, in the gaps between them, facing the road
+        const u = a.near[k], v = a.near[k + 1], side = world.surface(a.x, a.z, c, s, sf).lat < 0 ? 1 : -1, h = a.h + side * Math.PI / 2 + (k - 1) * 0.4, x = (u.x + v.x) / 2, z = (u.z + v.z) / 2;
+        decor.push({ skater: { id: CREW_ID + n * 8 + k, color: CREW[k], x, y: world.surface(x, z, 0, 0, sf).y, z, h, yaw: h, speed: 0, vx: 0, vz: 0, air: 0, state: STATE.STOPPED, slide: 0, kick: 0, tuck: 0, crouch: 0 } });
+      }
       if (a.kind === 'hill') for (let k = 0; k < 3; k++) { // people waiting at the top, on the sidewalk, facing the street
         world.surface(a.x, a.z, c, s, sf); const off = (sf.halfW || 4) + 1.1 - (sf.lat || 0), al = 1 + k * 1.5, x = a.x + c * al - s * off, z = a.z + s * al + c * off, h = a.h - Math.PI / 2 + (k - 1) * 0.5;
         world.surface(x, z, c, s, sf); decor.push({ skater: { id: CREW_ID + n * 8 + k, color: CREW[k], x, y: sf.y, z, h, yaw: h, speed: 0, vx: 0, vz: 0, air: 0, state: STATE.STOPPED, slide: 0, kick: 0, tuck: 0, crouch: 0 } });

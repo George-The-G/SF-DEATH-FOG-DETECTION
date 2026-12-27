@@ -1,0 +1,61 @@
+/* The bottom of a level: parked cars on every generated road, the drive back up, and the note for whoever left the road (world/endzone.js, modes/drive_up.js, ui/offroad.js). */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { endZones, parkedAt, inEndZone, offRoad, clearTrees } from '../../site/v3/game/world/endzone.js';
+import { createParking } from '../../site/v3/game/world/parking.js';
+import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
+import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { createBody } from '../../site/v3/game/sim/rider.js';
+import { createScore } from '../../site/v3/game/sim/score.js';
+import { createTraffic } from '../../site/v3/game/traffic/cars.js';
+import { createNpc } from '../../site/v3/game/npc/skaters.js';
+import { createCitySession } from '../../site/v3/game/net/city.js';
+import { createOffroad, WAIT } from '../../site/v3/game/ui/offroad.js';
+import * as driveUp from '../../site/v3/game/modes/drive_up.js';
+
+const BASE = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+const ids = (await readdir(new URL('game/tracks/', BASE), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name).sort(); // every level there is, also the ones made later
+const level = async (id) => { const dir = `game/tracks/${id}/`, data = await loadWorld({ base: BASE, dataDir: dir, buildings: `${dir}buildings.bin`, read }), world = createWorld(data); world.endZones = endZones(world, data.routes); return { data, world, routes: data.routes.map(makeRoute) }; };
+
+for (const id of ids) test(`${id}: every run ends at a row of cars that leaves the road free`, async () => {
+  const { data, world, routes } = await level(id), o = {}; createParking(world, data.routes, parkedAt(world.endZones));
+  for (const r of routes) {
+    const z = world.endZones.find((q) => q.runs.includes(r.id)); assert.ok(z, `${r.id} has no end zone`); assert.ok(z.cars.length >= 3, `${r.id}: ${z.cars.length} cars`);
+    const own = routes.find((q) => q.id === z.route); assert.ok(own.length - z.s < 200, `${r.id}: the cars are near the bottom`);
+    for (const c of z.cars) for (const a of [-1, 0, 1]) for (const b of [-1, 1]) { const co = Math.cos(c.h), si = Math.sin(c.h); assert.ok(!world.surface(c.x + co * a * c.halfL - si * b * c.halfW, c.z + si * a * c.halfL + co * b * c.halfW, 0, 0, o).onRoad, 'a car stands on the road'); }
+    for (let s = own.length - 60; s < own.length; s += 1) { const p = own.at(s, {}); assert.equal(world.meet(p.x, p.z, 0.4, {}).hits, 0, 'something stands in the way of the finish'); }
+    const other = z.cars[z.mine ? 0 : 1]; assert.ok(world.meet(other.x, other.z, 0.4, {}).hits > 0, 'the other cars are solid'); assert.equal(world.meet(z.x, z.z, 0.3, {}).hits, 0, 'yours is drawn by the page, which takes it away when you drive it');
+    const here = activitiesAt(createActivities({ world, routes }), z.x, z.z); assert.ok(here.some((a) => a.modeId === 'drive_up' && a.level === r.id)); assert.ok(here.every((a) => a.kind === 'up'));
+  }
+});
+
+test('how far off the road: 0 on road and curb, growing past them, and quiet in the end zone', async () => {
+  const { world, routes: [r] } = await level('mt-hamilton'), a = r.at(r.length * 0.3, {}), o = {}, half = world.surface(a.x, a.z, a.tx, a.tz, o).halfW, out = (d) => { const x = a.x - a.tz * d, z = a.z + a.tx * d; return offRoad(world, x, z, world.surface(x, z, 0, 0, o).y); };
+  assert.equal(out(0), 0); assert.equal(out(half + 2.5), 0); assert.ok(out(half + 5) > 1); assert.ok(out(half + 12) > out(half + 5));
+  for (let s = 0; s < r.length; s += 7) { const p = r.at(s, {}); assert.equal(offRoad(world, p.x, p.z, world.surface(p.x, p.z, p.tx, p.tz, o).y), 0, `on the road at ${s} m`); }
+  const z = world.endZones[0]; assert.ok(inEndZone(world.endZones, z.x, z.z)); assert.ok(inEndZone(world.endZones, r.end.x, r.end.z)); assert.ok(!inEndZone(world.endZones, a.x, a.z)); assert.ok(!inEndZone(undefined, 0, 0));
+});
+
+test('the drive up reaches the top, can be skipped, and carries on after a save', async () => {
+  const { data, world, routes: [r] } = await level('jamison-creek'); createParking(world, data.routes, parkedAt(world.endZones));
+  const begin = () => createCitySession({ F: { createTraffic, createNpc, createBody, createScore }, data, world, density: 0, seed: 3, weatherId: 'any', epochMs: 0 }).start({ mode: driveUp, route: r }), pr = {}, at = {};
+  const drive = (g) => { const b = g.mode.body.s; r.project(b.x, b.z, 0, r.length, pr); r.at(Math.max(0, pr.s - 8 - b.speed * 0.9), at); let e = Math.atan2(at.z - b.z, at.x - b.x) - b.h; e = Math.atan2(Math.sin(e), Math.cos(e)); return { steer: Math.max(-127, Math.min(127, Math.round(e * 317))), thr: b.speed < Math.max(7, 22 - 40 * Math.abs(e)) ? 110 : -60, btn: 0 }; };
+  const g = begin(); assert.ok(world.surface(g.mode.body.s.x, g.mode.body.s.z, 0, 0, {}).onRoad); assert.equal(world.meet(g.mode.body.s.x, g.mode.body.s.z, 1, {}).hits, 0, 'it starts clear of the parked cars'); assert.equal(g.mode.body.kind, 'car');
+  let k = 0; for (; k < 600; k++) g.step(drive(g)); const kept = JSON.parse(JSON.stringify(g.save())), hash = g.hash(), inputs = []; for (let i = 0; i < 300; i++) { const q = drive(g); inputs.push(q); g.step(q); } const later = g.hash();
+  g.load(kept); assert.equal(g.hash(), hash); for (const q of inputs) g.step(q); assert.equal(g.hash(), later);
+  for (; !g.mode.done && k < 8 * 3600; k++) g.step(drive(g)); assert.ok(g.mode.done, 'never got there'); const b = g.mode.body.s; assert.ok(Math.hypot(b.x - r.start.x, b.z - r.start.z) < 25);
+  const q = begin(); q.step({ steer: 0, thr: 0, btn: 0 }); assert.equal(q.mode.done, false); assert.ok(q.mode.skip()); assert.ok(q.mode.done); assert.equal(q.mode.skip(), false);
+});
+
+test('trees make room for the cars, and only there', () => {
+  const zones = [{ cars: [{ x: 0, z: 0, h: 0, halfL: 2.4, halfW: 1 }] }], S = { n: 3, x: new Float32Array([1, 9, 0]), z: new Float32Array([0.5, 0, 6]), rgb: new Uint8Array([1, 1, 1, 2, 2, 2, 3, 3, 3]) }, T = clearTrees(S, zones);
+  assert.equal(T.n, 2); assert.deepEqual([...T.x], [9, 0]); assert.deepEqual([...T.rgb], [2, 2, 2, 3, 3, 3]); assert.equal(clearTrees(S, []), S); assert.equal(clearTrees(T, zones), T);
+});
+
+test('the note waits, goes at once, and starts over after a menu', () => {
+  const el = { setAttribute() {}, remove() {} }, note = createOffroad({ doc: { createElement: () => el }, root: { appendChild() {} } }), run = (past, sec) => { for (let t = 0; t < sec; t += 0.1) note.frame(past, 0.1); };
+  run(2, WAIT - 0.5); assert.equal(note.on, false); run(2, 1); assert.equal(note.on, true); run(0, 0.1); assert.equal(note.on, false);
+  run(2, WAIT - 0.5); note.hide(); run(2, WAIT - 0.5); assert.equal(note.on, false);
+});
