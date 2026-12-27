@@ -333,10 +333,10 @@ export function createCrowd({ graph: g, session, world, traffic, size = CROWD.me
     },
     /// Skaters within r metres, lowest first: indices for view().
     near(x, z, r, out) { out.length = 0; for (let i = 0; i < n; i++) if (seen(i) && d2(i, x, z) <= r * r) out.push(i); return out; },
-    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); if (crowds) o.push(...pend, FULLS.indexOf(full)); return o; },
+    save() { const o = [n, steps, born, px === px ? px : null, pz === pz ? pz : null]; for (const k of F) o.push(...C[k]); for (const k of I) o.push(...C[k]); if (crowds) o.push(...pend); if (crowds || run) o.push(FULLS.indexOf(full)); return o; },
     /// null: nobody, and nobody comes. That is how a ride saved before there was a crowd plays back. One saved without crowds is
     /// shorter, and carries on without them.
-    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; crowds = o.length > 5 + n * (F.length + I.length); spare = crowds ? PARADE.most : 0; kerbs(); steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; full = FULLS[o[a]] || 'event'; },
+    load(o) { n = o ? o[0] : 0; make(); pend.fill(0); if (!o) return; crowds = o.length >= 5 + n * (F.length + I.length) + pend.length; spare = crowds ? PARADE.most : 0; kerbs(); steps = o[1]; born = o[2]; px = o[3] ?? NaN; pz = o[4] ?? NaN; let a = 5; for (const k of F) for (let i = 0; i < n; i++) C[k][i] = o[a++]; for (const k of I) for (let i = 0; i < n; i++) C[k][i] = o[a++]; if (crowds) for (let i = 0; i < pend.length; i++) pend[i] = o[a++] || 0; full = FULLS[o[a]] || 'event'; },
     /// For tests.
     debug: { get C() { return C; }, stops },
   };
