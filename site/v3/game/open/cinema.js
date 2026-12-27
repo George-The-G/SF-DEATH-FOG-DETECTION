@@ -74,7 +74,7 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
   }
   return {
     get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
-    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground && c.ground !== ground ? groundAt : null); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? said : (said ? `${said}${said.endsWith('.') ? '' : '.'} ` : '') + 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
+    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground !== ground ? groundAt : null); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? said : (said ? `${said}${said.endsWith('.') ? '' : '.'} ` : '') + 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
     close: () => close(false),
     frame(dt) {
       if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false); return; }
