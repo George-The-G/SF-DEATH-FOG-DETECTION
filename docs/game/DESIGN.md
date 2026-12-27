@@ -219,6 +219,8 @@ Drift gates **(us)** give straight hills a reason to slide. Two-way streets keep
 
 Skaters, cars and buses are close to life size **(us)**. Skaters are drawn 15% smaller than that, because George found them too big for the street. The weather app's older giant "Take control" skater is gone.
 
+**Levels outside San Francisco (G).** Near the bottom several cars stand at the side of the road, one with a marker: get in and drive back up. **(us)** You are at the wheel yourself, "Skip to the top" stays on screen, and every level gets its cars from the road's own data. Whoever is off the road and its curb for 3 seconds is told that Pause goes back to the road or to the top.
+
 ## 5. Modes
 
 Each mode is an activity in the open world, tied to a place where it makes sense. Every timed one ends with a score, a rank from D to S, and a reason to go again. You start one by riding up to its light.

@@ -44,7 +44,11 @@ const LOOK = [
   { leaf: [0.190, 0.230, 0.095], bark: [.10, .09, .05], shape: [0, .3, 1, .8, .6] },
   { leaf: [0.070, 0.150, 0.066], bark: [.52, .30, .40], shape: [0, .3, 1, .8, .6] },
 ];
+/// Where each kind's crown starts, a share of its height.
+export const FEET = LOOK.map((k) => k.shape[0]);
 const UNDER = ['fern', 'grass', 'shrub'], FERN = KINDS.length, GRASS = FERN + 1, SHRUB = FERN + 2, EACH = 12, KERB = 4.5; // EACH: plants under one tree. KERB: they keep this far from a street, or they stand on the sidewalk (m)
+/// How far a plant of the undergrowth is drawn from its middle, in shares of its radius (UNDER; a test compares it with the models), and what a level keeps free beside that, for the wind (m).
+export const SPREAD = [1, 1, 1.17], GAP = .25;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** 0..1 from two whole numbers. */
@@ -173,7 +177,7 @@ function builder(fine) {
 
 const FOOT = [0, -.04, 0]; // a trunk goes a little into the ground, which may slope
 /// The model of a kind made of lumps, fine or coarse.
-function modelOf(THREE, kind, fine) {
+export function modelOf(THREE, kind, fine) {
   const m = builder(fine), ball = (...a) => m.ball(THREE, ...a), boughs = (y0, from, wide, list, seed, rough) => list.forEach(([x, y, z, r, t], i) => { m.limb([from[0], y0 ?? y - from[2], from[1]], [x * .8, y - .02, z * .8], wide, .22, 3); ball(x, y, z, r, t, rough, seed + i); });
   if (kind === BROAD || kind === PLUM) { // one dense round head on a short trunk
     m.limb(FOOT, [0, .5, 0]); ball(0, .62, 0, .8, .3, .14, 3 + kind); ball(.4, .56, .24, .52, .2, .2, 5); ball(-.44, .6, -.2, .52, .21, .2, 7); ball(.05, .8, -.12, .52, .2, .2, 9);
@@ -372,7 +376,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     if (bu.bloom) barkColors[SHRUB].set(...bu.bloom);
   }
   const U = {
-    uShape: { value: LOOK.map(({ shape: s }) => new THREE.Vector4(s[1], s[2], s[3], s[4])) }, uFoot: { value: LOOK.map((k) => k.shape[0]) }, uLeaf: { value: leafColors }, uBark: { value: barkColors },
+    uShape: { value: LOOK.map(({ shape: s }) => new THREE.Vector4(s[1], s[2], s[3], s[4])) }, uFoot: { value: FEET }, uLeaf: { value: leafColors }, uBark: { value: barkColors },
     uRoom: { value: ROOM.map((m, k) => (k === ROOM.length - 1 ? 1e6 : m)) }, uHold: { value: Q.hold }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
   };
   const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN), flat: material(THREE, 'trees-flat', U, FLAT), low: material(THREE, 'trees-under', U, LOW) };
@@ -420,7 +424,10 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const isNatural = isDryCA || isRedwood || underStyle === 'coastal_moist';
   const kerbPad = isNatural ? 2.4 : KERB;
   /// What grows under one tree of a wood, worked out when somebody first comes near: { tree, more } like a square's.
-  const sf = {}, hit = {}, paved = (x, z) => { for (let q = 0; q < 6; q++) { world.surface(x + kerbPad * Math.cos(q * 1.0472), z + kerbPad * Math.sin(q * 1.0472), 0, 0, sf); if (sf.onRoad) return true; } world.surface(x, z, 0, 0, sf); return sf.onRoad; };
+  const sf = {}, hit = {}, paved = (x, z, pad = kerbPad) => { for (let q = 0; q < 6; q++) { world.surface(x + pad * Math.cos(q * 1.0472), z + pad * Math.sin(q * 1.0472), 0, 0, sf); if (sf.onRoad) return true; } world.surface(x, z, 0, 0, sf); return sf.onRoad; };
+  /// In a level: how much smaller a plant of that kind and radius must be here, so that no leaf of it lies on the road. 1: it has room. The six points of paved() let a road come as near as .866 of their distance.
+  const ROOMY = 1 / .866, free = kerbPad * .866 - GAP;
+  function fits(x, z, k, rad) { const far = rad * SPREAD[k - FERN]; if (far <= free) return 1; const tight = paved(x, z, (far + GAP) * ROOMY); world.surface(x, z, 0, 0, sf); return tight ? free / far : 1; }
   function under(c, j) {
     const key = c.under || (c.under = new Map()), old = key.get(j); if (old) return old; const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = [], M = [];
     const nEach = isRedwood ? 16 : EACH;
@@ -429,9 +436,10 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       if (paved(x, z) || (world.collide && world.collide(x, z, .4, hit).hits)) continue;
       const k = isRedwood ? (w < .64 ? FERN : w < .84 ? SHRUB : GRASS) : (w < .45 ? FERN : w < .8 ? GRASS : SHRUB);
       const big = (isRedwood ? .85 : .7) + (isNatural ? .7 : .6) * hash(b + i, a);
-      const h = (k === FERN ? (isRedwood ? 1.15 : .95) : k === GRASS ? .8 : (isRedwood ? 1.45 : 1.3)) * big;
-      const rad = (k === FERN ? (isRedwood ? 1.75 : 1.4) : k === GRASS ? (isNatural ? .85 : .8) : isNatural ? 1.55 : 1.5) * big;
-      T.push(x, (sf.y - (!isNatural ? 0 : k === SHRUB ? .22 : .06)) * VIEW_EX, z, h); M.push(Math.min(255, Math.round(rad * 25)), k, Math.floor(v * 256), 0);
+      let h = (k === FERN ? (isRedwood ? 1.15 : .95) : k === GRASS ? .8 : (isRedwood ? 1.45 : 1.3)) * big;
+      let rad = (k === FERN ? (isRedwood ? 1.75 : 1.4) : k === GRASS ? (isNatural ? .85 : .8) : isNatural ? 1.55 : 1.5) * big;
+      if (isNatural) { const s = fits(x, z, k, rad); h *= s; rad *= s; }
+      T.push(x, (sf.y - (!isNatural ? 0 : k === SHRUB ? .22 : .06)) * VIEW_EX, z, h); M.push(Math.min(255, (isNatural ? Math.floor : Math.round)(rad * 25)), k, Math.floor(v * 256), 0);
     }
     const out = { tree: T, more: M }; key.set(j, out); return out;
   }
@@ -451,10 +459,10 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       const knd = isRedwood
         ? (slopeSteep ? (w < .78 ? FERN : GRASS) : (w < .62 ? FERN : w < .84 ? SHRUB : GRASS))
         : (slopeSteep ? (w < .72 ? GRASS : FERN) : (w < .48 ? GRASS : w < .80 ? SHRUB : FERN));
-      const h = (knd === GRASS ? .72 : knd === SHRUB ? (isRedwood ? 1.35 : 1.15) : (isRedwood ? 1.10 : .85)) * big;
-      const r = (knd === GRASS ? .85 : knd === SHRUB ? (isRedwood ? 1.55 : 1.35) : (isRedwood ? 1.65 : 1.10)) * big;
+      let h = (knd === GRASS ? .72 : knd === SHRUB ? (isRedwood ? 1.35 : 1.15) : (isRedwood ? 1.10 : .85)) * big;
+      let r = (knd === GRASS ? .85 : knd === SHRUB ? (isRedwood ? 1.55 : 1.35) : (isRedwood ? 1.65 : 1.10)) * big; { const s = fits(x, z, knd, r); h *= s; r *= s; }
       const sink = knd === SHRUB ? 0.28 : 0.08; // root firmly into sloped hillsides so bushes never float
-      T.push(x, (sf.y - sink) * VIEW_EX, z, h); M.push(Math.min(255, Math.round(r * 25)), knd, Math.floor(v * 256), 0);
+      T.push(x, (sf.y - sink) * VIEW_EX, z, h); M.push(Math.min(255, Math.floor(r * 25)), knd, Math.floor(v * 256), 0);
     }
     if (slopeCache.size > 260) slopeCache.clear();
     const out = { tree: T, more: M }; slopeCache.set(k, out); return out;
