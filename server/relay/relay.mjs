@@ -49,14 +49,15 @@ export async function startRelay({ port = 8787, host = '127.0.0.1', density = 1,
   const wss = new WebSocketServer({ server: http, path: '/relay', maxPayload: MAX_MESSAGE, perMessageDeflate: false }); let pending = 0;
   wss.on('connection', async (ws, req) => {
     if (pending >= MAX_PENDING) { ws.terminate(); return; } pending++;
-    const early = [], keep = (m, b) => early.push([m, b]); ws.on('message', keep); const room = await Promise.resolve(roomOf(new URL(req.url, 'http://x').searchParams.get('level'))).catch(() => null); if (!room) { pending--; ws.terminate(); return; }
-    let me = null, waiting = true; const settle = () => { if (waiting) { waiting = false; pending--; clearTimeout(timer); } }, timer = setTimeout(() => ws.terminate(), HELLO_MS);
+    let me = null, waiting = true, room = null; const settle = () => { if (waiting) { waiting = false; pending--; clearTimeout(timer); } }, timer = setTimeout(() => ws.terminate(), HELLO_MS);
+    ws.on('error', () => ws.terminate()); ws.on('close', () => { settle(); if (room) room.drop(me); });
+    const early = [], keep = (m, b) => { if (early.push([m, b]) > 9) ws.terminate(); }; ws.on('message', keep); // a level somebody asks for first takes a moment to load
+    const r = await Promise.resolve(roomOf(new URL(req.url, 'http://x').searchParams.get('level'))).catch(() => null); if (!r || ws.readyState !== ws.OPEN) { ws.terminate(); return; } room = r;
     const conn = { send(m) { if (ws.readyState === ws.OPEN) ws.send(m); }, waiting: () => ws.bufferedAmount, close() { ws.close(); setTimeout(() => ws.terminate(), 1000).unref(); } };
     const hear = (m, binary) => {
       try { me = room.message(conn, me, binary ? new Uint8Array(m) : m.toString()); if (me) settle(); } catch (e) { log(`dropped a connection: ${e.message}`); ws.terminate(); }
     };
     ws.off('message', keep); ws.on('message', hear); for (const [m, b] of early) hear(m, b);
-    ws.on('close', () => { settle(); room.drop(me); }); ws.on('error', () => ws.terminate());
   });
   await new Promise((ok, no) => { http.once('error', no); http.listen(port, host, ok); });
   const round = setInterval(() => { for (const r of [room, ...[...others.values()].map((o) => o.room)]) try { r?.tick(); } catch (e) { log(`round failed: ${e.stack}`); } }, ROUND_MS);

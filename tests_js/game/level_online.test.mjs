@@ -47,6 +47,9 @@ test('a run with traffic is confirmed, ridden at real speeds and not otherwise',
     a.drive = skate(); a.online.parts.world.real = real; a.begin(modeOf('run')); for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, real, a.results[0].why);
   }
 });
+test('a film of the crowd is not handed in: the crowd is on this device only', { timeout: 300000 }, async () => {
+  const runs = [], L = room({ checker: { check: async (job) => { runs.push(job); return checkRun(whole, job); } } }), a = await L.join('Ann', { more: { crowd: 14, crowds: true } }); a.begin(modeOf('film')); for (let i = 0; i < 400 && !a.game.mode.done; i++) await L.run(1); await L.run(2); assert.equal(a.game.mode.result.unchecked, true); assert.equal(runs.length, 0); assert.equal(a.results.length, 0);
+});
 test('filming a real friend from your own board: one films, the others ride, and points come only with them in the picture', async () => {
   const L = room(), [a, b] = await crew(L, ['Ann', 'Bo'], { newSkater: true }); a.online.net.say({ t: 'match', mode: 'film_friend', route: route.id }); await L.run(1); b.online.net.say({ t: 'match_in', n: b.news[0].n }); await L.run(1.5); const m = a.news[0]; assert.equal(m.state, 'on'); assert.equal(m.who[0][1], 'Ann');
   for (const [d, k] of [[a, 0], [b, 1]]) { const bot = skate(), from = L.t + (k ? 0 : 5000); d.drive = (g) => (L.t < from ? IDLE : bot(g)); d.game.dispose(); d.game = d.online.start({ mode: modeOf(seatOf('film_friend', k)), route, match: { id: m.n, k, n: 2 } }); }

@@ -61,7 +61,7 @@ export default {
     const { pathname, searchParams } = new URL(request.url), level = searchParams.get('level') || '', live = pathname === '/relay' && request.headers.get('Upgrade') === 'websocket';
     if (!live && pathname !== '/status') return new Response('Not found', { status: 404 });
     if (live && !welcome(request.headers.get('Origin'), env)) return new Response('Not from here', { status: 403 });
-    if (level && !(await (known ||= levelsIn(env.FILES))).includes(level)) return new Response('No such level', { status: 404 });
-    try { return await env.ROOM.getByName(level ? `level:${level}` : 'city').fetch(request); } catch (e) { console.log(`room: ${e.message}`); if (live && /free tier|exceeded|limit/i.test(e.message)) return sorry(); throw e; }
+    if (level && !(await (known ||= levelsIn(env.FILES).catch((e) => { known = null; throw e; }))).includes(level)) return new Response('No such level', { status: 404 });
+    try { return await env.ROOM.getByName(level ? `level:${level}` : 'city').fetch(request); } catch (e) { console.log(`room: ${e.message}`); if (live && /free tier/i.test(e.message)) return sorry(); throw e; }
   },
 };
