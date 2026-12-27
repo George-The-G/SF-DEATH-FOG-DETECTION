@@ -35,6 +35,38 @@ def read_terrain(path):
     return np.cumsum(d, axis=1) / 100
 
 
+def wall_boxes(path):
+    """walls.raw of widths.mjs -> the numbers of the building parts, and their outlines (scene metres)."""
+    n, x, z, c, s, a, b = np.fromfile(path, "<f4").reshape(-1, 7).astype(float).T
+    return n.astype(int), shapely.polygons(np.stack([np.column_stack([x + u * a * c + v * b * s, z - u * a * s + v * b * c]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1))
+
+
+KEEP, SPOT, RAMP, SHIFT = .3, 4., 14., 2.   # m between a kerb and a wall; length looked at together; over which a street bends; furthest it does
+
+
+def give_way(edges, hard, log=print):
+    """Where a real wall stands in a street, the street goes round it, up to SHIFT, and is narrower for what is left. hard: outlines of those parts."""
+    if not len(hard): return
+    tree, moved, thin = shapely.STRtree(hard), 0, 0
+    for e in edges:
+        if not e.get("curb") or e.get("keep"): continue
+        line = shapely.LineString(e["xy"]); hit = tree.query(line, predicate="dwithin", distance=e["w"] / 2 + KEEP); L = line.length
+        if not len(hit) or L < 8: continue
+        q = np.vstack([shapely.get_coordinates(shapely.segmentize(hard[i], .5)) for i in hit]); s = shapely.line_locate_point(line, shapely.points(q)); arc = R.arc_len(e["xy"]); f, t = R.at_arc(e["xy"], arc, s), R.at_arc(e["xy"], arc, np.minimum(s + .5, L)) - R.at_arc(e["xy"], arc, np.maximum(s - .5, 0))
+        t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; lat = (q - f)[:, 1] * t[:, 0] - (q - f)[:, 0] * t[:, 1]; far = np.hypot(*(q - f).T); on = (np.abs(np.abs(lat) - far) < .3) & (far < 14); s, lat = s[on], lat[on]
+        n = max(1, int(np.ceil(L / SPOT))); k = np.minimum((s / L * n).astype(int), n - 1); mid = (np.arange(n) + .5) * L / n; right, left = np.full(n, 99.), np.full(n, 99.)
+        for j in np.unique(k):      # a wall across the middle belongs to the side it is mostly on
+            a = lat[k == j]; side = right if a.sum() > 0 else left; a = a if a.sum() > 0 else -a; side[j] = max(0., a.min())
+        most = np.minimum(SHIFT, .2 * np.minimum(mid, L - mid)); hw = e["w"] / 2; least = max(2.3, 1.35 * (e["lf"] + e["lb"]))
+        while hw > least and (np.minimum(right, 99) + np.minimum(left, 99) < 2 * (hw + KEEP)).any() | (hw + KEEP - np.minimum(right, left) > most).any(): hw -= .1
+        go = np.where(right < hw + KEEP, right - hw - KEEP, 0.) + np.where(left < hw + KEEP, hw + KEEP - left, 0.); go = np.clip(go, -most, most)
+        if hw < e["w"] / 2 - .05: thin += 1; e["w"] = float(2 * hw)
+        if np.abs(go).max() < .05: continue
+        x = np.linspace(0, L, max(3, int(L / 3) + 1)); d = np.abs(x[:, None] - mid); w = np.cos(np.clip(d / RAMP, 0, 1) * np.pi / 2) ** 2; up, down = (w * np.maximum(go, 0)).max(1), (w * np.maximum(-go, 0)).max(1); off = (up - down) * np.minimum(1, np.minimum(x, L - x) / 6)
+        p = R.at_arc(e["xy"], arc, x); t = R.at_arc(e["xy"], arc, np.minimum(x + .5, L)) - R.at_arc(e["xy"], arc, np.maximum(x - .5, 0)); t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]; e["xy"] = p + np.column_stack([-t[:, 1], t[:, 0]]) * off[:, None]; moved += 1
+    log(f"streets that go round a wall: {moved}, narrower for one: {thin}")
+
+
 def main(work, box):
     was, now = work / "was", work / "now"; A, pts = read_roads(was / "roads.bin"); nx = A["nodeX"] * .01; nz = A["nodeZ"] * .01; tree = cKDTree(np.column_stack([nx, nz]))
     raw = np.fromfile(was / "heights.raw", "<f4"); x0, z0, cell, w, h = raw[:5]; w, h = int(w), int(h); H = raw[5:].reshape(h, w).astype(float); g = np.column_stack([A["nodeGx"], A["nodeGz"]]) * 1e-5
@@ -48,8 +80,10 @@ def main(work, box):
         return (H[q, p] * (1 - u) + H[q, p + 1] * u) * (1 - v) + (H[q + 1, p] * (1 - u) + H[q + 1, p + 1] * u) * v
 
     widths, real, fit, line, shape, ribbon, press = B.fit_widths, B.real_widths, R.fit_pads, R.profile, B.shape_roads, B.ribbon_samples, B.press_terrain
-    F = np.fromfile(was / "walls.raw", "<f4").reshape(-1, 6).astype(float); x, z, c, s, a, b = F.T
-    walls = shapely.polygons(np.stack([np.column_stack([x + u * a * c + v * b * s, z - u * a * s + v * b * c]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1))
+    ids, walls = wall_boxes(was / "walls.raw"); seen = work / "overroad.json"; hard = np.zeros(0, object)
+    if seen.exists():       # what the laser says about the parts of buildings on a street (overroad.py): the ones it saw pavement under are no walls
+        seen = json.loads(seen.read_text()); is_open = np.array([seen.get(str(n), {}).get("open", False) for n in ids]); hard = walls[np.array([str(n) in seen for n in ids]) & ~is_open]; walls = walls[~is_open]
+    runs = {e for r in json.loads((was / "routes.json").read_text())["routes"] for e, _ in r["edges"]}
 
     def real_widths(edges, pos, path, today, box=None, **k):
         """Before anything moves: which street is which today."""
@@ -57,12 +91,21 @@ def main(work, box):
         for e in edges:
             c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
             twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
-        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+
+    def wider(edges):
+        """No street of a run gets narrower than it is."""
+        n = 0
+        for e in edges:
+            i = twin[id(e)]
+            if i in runs and e.get("curb") and e["w"] < A["edgeHalfW"][i] * .02: e["w"], e["keep"] = float(A["edgeHalfW"][i]) * .02, True; n += 1
+        print("streets of runs that stay as wide as today", n)
 
     def fit_widths(edges, today, **k):
         new = widths(edges, walls, **k)
         for e in edges:
             if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
+            elif e.get("keep"): e["hw"] = e["w"] / 2
         return new
 
     def fit_pads(edges, pos, rad, grp, arms, dem, **k):
@@ -82,6 +125,7 @@ def main(work, box):
     def shape_roads(edges, pos, dem, **k):
         for e in edges:     # the builder's rule for split-level streets has narrowed these already
             if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
+            elif e.get("keep"): e["hw"] = e["w"] / 2
         nodes, arms, *rest = shape(edges, pos, dem, **k); kept = 0
         for n, d in nodes.items():
             if n in touched: continue
