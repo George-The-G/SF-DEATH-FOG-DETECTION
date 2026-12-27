@@ -8,6 +8,11 @@ import { createClimb, inSight, SIGHT, MOST } from '../../site/v3/game/traffic/cl
 import { createCrowd, CROWD, FULL } from '../../site/v3/game/npc/crowd.js';
 import { createHilltop, hilltopOf, trafficWords, FIRST, CROWDS } from '../../site/v3/game/open/hilltop.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
+import { createCitySession } from '../../site/v3/game/net/city.js';
+import { createNpc } from '../../site/v3/game/npc/skaters.js';
+import { createBody } from '../../site/v3/game/sim/rider.js';
+import { createScore } from '../../site/v3/game/sim/score.js';
+import * as film from '../../site/v3/game/modes/film.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -65,7 +70,7 @@ test('the same on every device, from a saved ride too; a car that is taken off t
 
 test('each crowd is bigger than the one before, all the way down, and Skate event is a crowd as before', () => {
   for (const L of LEVELS) {
-    const per = CROWDS.map(([full]) => {
+    const per = CROWDS.filter((c) => c[0] !== 'none').map(([full]) => {
       const s = session(3), traffic = climb(L, 0, 3), crowd = createCrowd({ graph: L.data.graph, session: s, world: L.world, traffic, size: CROWD.low, crowds: true, run: L.run }), V = 20, met = new Set(), near = [], P = {}, v = {}, end = Math.min(L.route.length, 4000); crowd.set(full);
       for (let d = 0; d < end; d += V / 10) { L.route.at(d, P); crowd.step({ x: P.x, z: P.z, vx: P.tx * V, vz: P.tz * V, h: Math.atan2(P.tz, P.tx) }); for (const i of crowd.near(P.x, P.z, 12, near)) met.add(crowd.view(i, 1, v).id); }
       return met.size / (end / V / 60);
@@ -81,9 +86,23 @@ test('a smaller crowd is made far from the player, and a saved ride keeps the si
   const plain = () => createCrowd({ graph: L.data.graph, session: session(5), world: L.world, traffic: climb(L, 0), size: 24, run: L.run }), e = plain(), f = plain(); e.set('light'); e.step(at); f.load(e.save()); assert.equal(f.full, 'light'); assert.deepEqual(f.save(), e.save());
 });
 
+test('None is nobody at all, at once and all the way down, also from a saved ride; the film car still finds somebody', () => {
+  for (const L of LEVELS) {
+    const c = createCrowd({ graph: L.data.graph, session: session(5), world: L.world, traffic: climb(L, 0), size: CROWD.high, crowds: true, run: L.run }), P = {}, ride = (from, to) => { let most = 0; for (let d = from; d < to; d += 2) { L.route.at(d, P); c.step({ x: P.x, z: P.z, vx: P.tx * 20, vz: P.tz * 20, h: Math.atan2(P.tz, P.tx) }); most = Math.max(most, c.near(0, 0, 1e6, []).length); } return most; };
+    assert.ok(ride(0, 200) > 5); c.set('none'); assert.equal(c.near(0, 0, 1e6, []).length, 0); assert.equal(ride(200, 1500), 0, L.id); c.load(JSON.parse(JSON.stringify(c.save()))); assert.equal(c.full, 'none'); assert.equal(ride(1500, 1700), 0);
+    c.floor('light'); assert.equal(c.full, 'none'); assert.ok(ride(0, 20) > 1, `${L.id}: there from the start`); c.load(JSON.parse(JSON.stringify(c.save()))); assert.ok(ride(20, 300) > 1); c.floor(''); assert.equal(ride(300, 900), 0, 'and gone after the event');
+    c.set('light'); assert.ok(ride(900, 950) > 1); c.floor('light'); c.floor(''); assert.equal(c.full, 'light'); assert.ok(ride(950, 1000) > 1);
+  }
+});
+
+test('the film car films somebody on a road without a crowd', () => {
+  const L = LEVELS[0], g = createCitySession({ F: { createTraffic: (o) => createClimb({ ...o, run: L.run }), createNpc, createBody, createScore }, data: { ...L.data, run: L.run }, world: L.world, density: 0, seed: 3, weatherId: 'any', epochMs: 0, crowd: CROWD.med, crowds: true }).start({ mode: film, route: L.route });
+  g.parts.crowd.set('none'); let some = false; for (let i = 0; i < 1200 && !some; i++) { g.step({ steer: 0, thr: 0, btn: 0 }); some = g.mode.subject({}, 1); } assert.ok(some);
+});
+
 test('the choice: safe from anything stored, kept, put in place after the panel, and an event starts after that', () => {
   assert.deepEqual(hilltopOf(null), FIRST); assert.deepEqual(hilltopOf({ traffic: 1e9, crowd: 'constructor' }), { traffic: MOST, crowd: FIRST.crowd }); assert.deepEqual(hilltopOf({ traffic: 'x', crowd: 'large' }), { traffic: 0, crowd: 'large' });
-  assert.equal(trafficWords(0), 'Off'); assert.match(trafficWords(20), /^20 cars in 5 minutes, about one every 15 seconds$/); assert.match(trafficWords(1), /^1 car /); assert.deepEqual(CROWDS.map((c) => c[0]), Object.keys(FULL));
+  assert.equal(trafficWords(0), 'Off'); assert.match(trafficWords(20), /^20 cars in 5 minutes, about one every 15 seconds$/); assert.match(trafficWords(1), /^1 car /); assert.deepEqual(CROWDS.map((c) => c[0]).sort(), Object.keys(FULL).sort());
   const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }, log = [], traffic = { per5: 0, set(v) { this.per5 = v; log.push(`cars ${v}`); } }, crowd = { full: 'event', set(v) { this.full = v; log.push(v); } }; let panel;
   const h = createHilltop({ storage, menu: { showPanel: (p) => { panel = p; }, hide: () => log.push('hide') }, go: { parts: () => ({ traffic, crowd }), at: () => ({ x: 0, z: 0 }), hold: () => log.push('hold'), resume: () => log.push('resume'), changed: () => log.push('changed') } });
   h.apply(); assert.deepEqual(log.splice(0), ['medium', 'changed']); h.apply(); assert.deepEqual(log, []);
