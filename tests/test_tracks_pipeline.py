@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import struct
 import sys
+import unittest
 from pathlib import Path
 
-import numpy as np
-from shapely.geometry import Polygon
+try:
+    import numpy as np
+    from shapely.geometry import Polygon
+    import PIL  # noqa: F401  (tools/tracks/catalog.py)
+    import pyproj  # noqa: F401  (tools/tracks)
+except ImportError as e:  # the map packages are not installed everywhere the tests run
+    raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "game"), str(ROOT / "tools" / "tracks")]

@@ -285,6 +285,8 @@ html, body {
 }
 #ow-zoom .ow-pill { width: 38px; height: 38px; justify-content: center; font-size: 18px; padding: 0; }
 
+#ow-wrap { touch-action: manipulation; } /* two quick taps on a button do not magnify the page */
+.ow-pane { scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
 /* Bare view (docs/DESIGN_LANGUAGE.md), as on the city map: lettering and thin lines straight on the map, white controls, colour only for places, one solid button. */
 #ow-wrap::before { content: ""; position: absolute; inset: 0 0 auto; height: 190px; z-index: 1; pointer-events: none; background: linear-gradient(rgba(var(--ui-deep), .88), rgba(var(--ui-deep), .55) 90px, rgba(var(--ui-deep), 0)); }
 #ow-top { gap: 6px 14px; text-shadow: var(--ui-halo); }
@@ -299,8 +301,8 @@ html, body {
 .ow-search:focus-within { border-bottom-color: var(--ui-ink); }
 .ow-search input { min-height: var(--ui-tap); padding: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: 16px; text-shadow: var(--ui-halo); } /* under 16 px an iPhone zooms the page in when one types */
 .ow-search input::placeholder { color: var(--ui-soft); }
-#ow-panel { border: 0; bottom: auto; max-height: calc(100vh - 76px - var(--ui-edge)); }
-@view-transition { navigation: auto; } /* the city map fades into this one and back (app.js has the other half) */
+#ow-panel { border: 0; bottom: auto; max-height: calc(100vh - 76px - var(--ui-edge)); max-height: calc(100dvh - 76px - var(--ui-edge)); }
+@view-transition { navigation: auto; } /* the city map fades into this one; back it fades only where the browser kept the city page (app.js) */
 .ow-tabs[hidden] { display: none; }
 .ow-tabs { border-bottom: 1px solid var(--ui-hush); }
 .ow-pane { padding: 4px var(--ui-edge) 12px; }
