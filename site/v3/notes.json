@@ -1,0 +1,39 @@
+{
+ "notes": [
+  {
+   "date": "2026-12-25",
+   "upto": "ba834bdf0",
+   "everyone": [
+    "Filming is real now: a camera in your skater's hand or on the film car's hood, always on the skater you film.",
+    "After a take you can watch, trim, make a video file and share it; the last six stay under Clips in the pause menu.",
+    "Clouds now have weather haze and smooth motion; the weather line tells low and high cloud apart.",
+    "A new city built from a laser scan; if its files don't load, the old city still shows.",
+    "The Online button opens the old city on the same street; tap it again to come back.",
+    "Benchmark: on a phone, results can be shared as a file, or copied as text to paste into a chat."
+   ],
+   "fog": "Clouds drawn with weather haze and smooth motion"
+  },
+  {
+   "date": "2026-12-24",
+   "upto": "f985a476c",
+   "everyone": [
+    "Settings > Performance > Run benchmark: flies over Potrero Hill with skaters and traffic, and saves a results file.",
+    "New 'How the fog is made' button on the title and pause screens, and a picture card at the top of the info window.",
+    "On 'How the fog is made', one swipe or wheel turn moves one full step, so text no longer stops halfway.",
+    "On phones, the text on 'How the fog is made' sits higher off the bottom of the screen."
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "upto": "2dd976d3f",
+   "everyone": [
+    "The game is on the weather map: a Start skating button, free roam and all game modes.",
+    "Play together online: an Online switch under Pause, off until a player turns it on. Up to 20 at once.",
+    "New clouds: the wide sky and the city fog blend as one, with no repeating pattern.",
+    "Skaters on every street around you, and skaters on foot who walk to the bus, wait, talk and sit.",
+    "A switch shows plain roads without the weather colours.",
+    "Fixed false fog on the map: the map now waits for the satellite's cloud height."
+   ]
+  }
+ ]
+}
