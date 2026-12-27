@@ -281,7 +281,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function start(c = {}) {
     if (c.modeId === 'film_crew' && !c.match) c = { ...c, modeId: 'film' }; // there is nobody to drive for any more
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
-    const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? m.meta.density ?? 2) | 0));
+    const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? (trackDir ? 2 : m.meta.density) ?? 2) | 0)); // a level is one road, which takes more
     ground(); if (!c.match) matchUp?.quit(m.meta.id); end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street, crew: !!c.match };
     if (routes.includes(route)) run = route;
     if (using) game = using.start({ mode: m, route, match: c.match || null });
@@ -307,12 +307,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     runFog(open ? nearestRun(route.start) : route);
     if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality, wrecks: world.parking || null });
-    lead.set((open || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
+    lead.set(((open && !trackDir) || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
     seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
     cam.reset(game.mode.body.s); input.reset(); resume();
   }
-  const againText = (id, route) => (HILL_MODES.includes(id) ? `Take the ${busNumber(route)} back up` : 'Again');
+  const againText = (id, route) => (HILL_MODES.includes(id) ? (trackDir ? 'Again from the top' : `Take the ${busNumber(route)} back up`) : 'Again');
   const nearestRun = (q) => routes.reduce((a, r) => { const d = (r.start.x - q.x) ** 2 + (r.start.z - q.z) ** 2; return d < a.d ? { d, r } : a; }, { d: Infinity, r: routes[0] }).r;
   const runFog = (route) => {
     if (Number.isFinite(trackFog)) { if (fx.setFog) fx.setFog(trackFog); return; }

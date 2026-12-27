@@ -70,9 +70,9 @@ test('analyzeElevationProfile distinguishes downhill runs from uphill/flat spans
   assert.equal(uphill.gravityOk, false);
 });
 
-test('buildPlayUrl constructs Overworld-linked game URLs defaulting to gate-free freeskate', () => {
+test('buildPlayUrl constructs Overworld-linked game URLs defaulting to the open world', () => {
   const def = buildPlayUrl({ id: 'custom-hill-1' }, { routeId: 'custom-hill-1-run' });
-  assert.match(def, /mode=freeskate/);
+  assert.match(def, /mode=roam/);
   const u = buildPlayUrl({ id: 'stelvio-1234', baseUrl: 'https://r2.example.com/tracks/stelvio-1234/' }, { routeId: 'stelvio-1234-run', mode: 'run' });
   assert.match(u, /^game\.html\?/);
   assert.match(u, /track=stelvio-1234/);

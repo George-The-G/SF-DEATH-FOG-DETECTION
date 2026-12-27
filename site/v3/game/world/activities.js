@@ -15,19 +15,21 @@ export const busNumber = (route) => (String(route.zone || route.id).startsWith('
 export const shortName = (name) => (String(name).startsWith('Potrero Hill') ? 'Potrero Hill' : String(name).replace(/^[^:]*: (?=\S)/, ''));
 
 /** routes = loadWorld().routes or the results of makeRoute. traffic may be left out: then there are no bus stops.
+    level: a generated level (tracks/): no bus lines, and the two cars are offered at the top with everything else, as a mountain road has no kerb to park them at.
     Returns [{ id, modeId, name, kind, x, y, z, h, reach, near, route, level, place, line }].
       kind: 'hill' | 'bus' | 'film' | 'bumper' | 'ride' | 'up'. up = the car at the bottom of a level that you drive back to the top. ride = take the bus up as a passenger, with line = index in traffic.lines and modeId ''.
       place: activities with the same place stand on the same spot, so draw one marker for them. near: more spots that count as being there.
       level: the run's id. route: ready for the game's start(). */
-export function createActivities({ world, routes, traffic = null }) {
+export function createActivities({ world, routes, traffic = null, level = false }) {
   const out = [], runs = routes.map((r) => (r.at ? r : makeRoute(r))), spot = {}, sf = {};
   const add = (o) => { o.y = world.surface(o.x, o.z, 0, 0, sf).y; out.push(o); };
   const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
-  const tops = [], cars = [], stops = [], lines = (traffic && traffic.lines) || [];
+  const tops = [], cars = [], stops = [], lines = (!level && traffic && traffic.lines) || [];
   for (const r of runs) {
     let top = tops.find((q) => d2(q, r.start) < HERE * HERE); if (!top) tops.push(top = { ...r.start, place: `top:${r.id}` });
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
+      if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
       const side = Math.max(0, freeHalf(world, sf) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
       if (cars.some((q) => q.modeId === modeId && d2(q, { x, z }) < HERE * HERE)) continue;

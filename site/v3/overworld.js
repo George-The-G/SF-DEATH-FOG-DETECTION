@@ -417,7 +417,7 @@ function renderTrackList() {
 
     const playHref = t.id === 'sf'
       ? 'index.html?beta=1'
-      : buildPlayUrl(t, { routeId: r?.id || '', mode: 'freeskate' });
+      : buildPlayUrl(t, { routeId: r?.id || '' });
     const canEdit = canBuild() && (!!t.editable || (t.id !== 'sf' && Array.isArray(t.waypoints) && t.waypoints.length >= 2));
     const editBtn = canEdit ? '<button type="button" class="ow-btn ghost" data-action="edit">Edit</button>' : '';
 
@@ -710,7 +710,7 @@ async function generateDrop() {
       clearEditState();
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { mode: 'freeskate' });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -722,7 +722,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { mode: 'freeskate' });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' });
           return;
         }
       }
