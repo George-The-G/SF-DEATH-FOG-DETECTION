@@ -98,7 +98,7 @@ if (LINK) {
 }
 const INVITED = FRIENDS && !BUILT.laser && UI2 && (!!LINK || readCrew(() => sessionStorage).fresh);
 /* ?clip=<id>: a clip of the city, opened from a level (showClips in game/app.js). It is watched on the street */
-const SHOW = featOn('clipcam', true) && UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0; if (SHOW) { const u = new URL(location.href); u.searchParams.delete('clip'); history.replaceState(history.state, '', u); }
+const SHOW = featOn('clipcam', true) && UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip') : 0;
 let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
@@ -262,6 +262,7 @@ async function goBack() {
   let at = GOBACK && TRAIL.back; const how = TRAIL.exit;
   if (at || INVITED || SHOW) $('status').textContent = INVITED ? 'Joining your friend…' : SHOW ? 'Opening your clip…' : 'Back to your street…';
   try { const c = await cityView(); if (!at && (INVITED || SHOW) && c) at = c.first; if (at && c && (covered || INVITED)) { const there = await c.back(at, INVITED ? 'Joining your friend' : SHOW ? '' : backWords(how)); if (there && SHOW) await c.app.watch(SHOW); await new Promise((ok) => setTimeout(ok, 250)); } } catch (e) { console.error(e); }
+  if (SHOW) { const u = new URL(location.href); u.searchParams.delete('clip'); history.replaceState(history.state, '', u); } // only now: the page may load itself again on the way
   TRAIL.settled(); uncover();
   if (!at && TRAIL.isNew && CL && CL.guide) CL.guide.message('New version');
 }
