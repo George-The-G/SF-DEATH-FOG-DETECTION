@@ -1,0 +1,13 @@
+# Cloudflare Worker config for the Overworld on-demand track builder. NO secrets here.
+# Secret required: `npx wrangler secret put GH_DISPATCH_TOKEN` (fine-grained token with Actions: write on this repo).
+name = "deathfog-track-builder"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://george-the-g.github.io"
+REPO = "George-The-G/SF-DEATH-FOG-DETECTION"
+WORKFLOW = "build-track.yml"
+REF = "v3-dev"
+R2_PUBLIC_URL = ""

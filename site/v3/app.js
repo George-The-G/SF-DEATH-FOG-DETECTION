@@ -10,7 +10,7 @@ import { createFlyover, FLY, smooth } from './city/flyover.js';
 import { takeLink, keepCrew, readCrew } from './game/net/invite.js';
 import { keepWanted } from './game/net/switch.js';
 import { createTrail, backWords } from './city/trail.js';
-import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS } from './icons.js';
+import { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE, ICON_PLAY, ICON_PAUSE, ICON_SKATER, ICON_LAYERS, ICON_WORLD } from './icons.js';
 
 /* ------------------------------------------------------------------ config */
 const SRC_Q = new URLSearchParams(location.search).get('src');
@@ -33,6 +33,7 @@ function featOn(slug, defaultInBeta = false) {
 }
 window.__featOn = featOn;
 const MENUS = featOn('menus', true); // beta: shorter menus, on the map (menus.js) and while skating (game/ui/menu.js); ?beta=1&feat=-menus keeps the old ones. For everyone, once George says so: `!FEAT_TOKENS.includes('-menus')`
+const OVERWORLD = featOn('overworld', true); // beta: the Overworld (overworld.html), this map zoomed out until the roads elsewhere show: a button on the right, or zooming out past the end; ?beta=1&feat=-overworld leaves it out
 const NEWPB = BETA || QP.get('classic') !== '1'; // new playback for everyone: real time by default, chevron speed button, buses on the simulation clock; ?classic=1 brings back the old 1x/4x/16x control
 const FOGV = QP.get('fog') !== 'sheets'; // volumetric fog (and the sky that lights it) for everyone; ?fog=sheets gets the old sheets back
 /* The data layers UI (beta_ui.js) is on for everyone whose public live output says it was built with the promoted settings (status.json "promoted", written by `build --promoted`).
@@ -195,6 +196,7 @@ function cityHost() {
     parking: BUILT.id !== 'today' && featOn('parking', true), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?beta=1&feat=-parking shows them as on the public page. For everyone, once George says so: `!FEAT_TOKENS.includes('-parking')`
     crowds: featOn('crowds', true), // beta: groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?beta=1&feat=-crowds shows them as on the public page. Online has none of it. For everyone, once George says so: `!FEAT_TOKENS.includes('-crowds')`
     friends: FRIENDS && (LINK ? LINK.code : true), // beta: riding online with friends (game/open/crew.js); ?beta=1&feat=-friends leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-friends')`
+    realSpeed: MENUS && featOn('realspeed', true), // beta: the Physics switch in Settings, original or real speeds (world.real, REAL in game/sim/body.js), until George picks one; ?beta=1&feat=-realspeed leaves it out
     tidyMenus: MENUS, // beta: a shorter pause menu, with the settings behind one button
     graphics: { get: () => $('tm-picture')?.value ?? null, set: (v) => { const s = $('tm-picture'); if (s) { s.value = v; s.dispatchEvent(new Event('change')); } } }, // the map's own choice (menus.js), so the two cannot differ
     clipCam: featOn('clipcam', true), // beta: the Camera button on the clip screen (game/render/lens.js CAM); ?beta=1&feat=-clipcam leaves it out. For everyone, once George says so: `!FEAT_TOKENS.includes('-clipcam')`
@@ -240,6 +242,18 @@ if (UI2) {
 }
 if (UI2 && QP.get('street') !== '0') {
   const b = document.createElement('button'); b.id = 'lifebtn'; b.type = 'button'; b.hidden = true; b.innerHTML = `${ICON_SKATER}<span>Skaters</span>`; b.setAttribute('aria-label', 'Skaters, buses and traffic in the city'); b.onclick = streetLife; rail.appendChild(b);
+}
+/* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
+if (OVERWORLD && UI2) {
+  const go = () => { location.href = 'overworld.html?beta=1&from=sf'; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
+  const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
+  let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+  canvas.addEventListener('wheel', (e) => { const t = performance.now(); if (e.deltaY <= 0 || !far()) { pushed = 0; return; } if (t - last > 700) pushed = 0; last = t; pushed += Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1)); if (pushed > 600) { pushed = 0; go(); } }, { passive: true });
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, [e.clientX, e.clientY]); gap = touches.size === 2 && far() ? span() : 0; });
+  canvas.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size !== 2) return; if (!far()) gap = 0; else if (!gap) gap = span(); else if (span() < gap * .55) through = true; });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { touches.delete(e.pointerId); gap = 0; if (touches.size) return; const now = through && type === 'pointerup'; through = false; if (now) setTimeout(go, 0); }); // only once both fingers are up: a page left in the middle of a pinch still waits for them when one comes back to it
+  addEventListener('pageshow', () => { touches.clear(); gap = pushed = 0; through = false; });
 }
 /* after the page came back on its own: down to the same street, under the cover */
 async function goBack() {

@@ -4,11 +4,11 @@
    ephemeris recomputed only when the shown time moves by 30 s or more. Scene axes: x east, y up, z = -north (same as the rest of the viewer). */
 
 const R = Math.PI / 180;
-const LAT = 37.7749, LON = -122.4194;
+const SF = { lat: 37.7749, lon: -122.4194 };
 
 /* ------------------------------------------------------------------ ephemeris (low-precision Meeus: sun ~0.01 deg, moon ~0.3 deg + topocentric parallax) */
 const norm = (x) => ((x % 360) + 360) % 360;
-function eqToHor(ra, dec, lst) { // radians; returns altitude and azimuth (from north, clockwise) in degrees
+function eqToHor(ra, dec, lst, LAT) { // radians; returns altitude and azimuth (from north, clockwise) in degrees
   const H = lst - ra, sl = Math.sin(LAT * R), cl = Math.cos(LAT * R);
   const alt = Math.asin(sl * Math.sin(dec) + cl * Math.cos(dec) * Math.cos(H));
   const az = Math.atan2(-Math.cos(dec) * Math.sin(H), Math.sin(dec) * cl - Math.cos(dec) * Math.cos(H) * sl);
@@ -19,7 +19,7 @@ const mul3 = (A, B) => { const o = new Array(9); for (let r = 0; r < 3; r++) for
 const Rz = (a) => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
 const Ry = (a) => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
 
-export function ephemeris(ms) {
+export function ephemeris(ms, { lat: LAT, lon: LON } = SF) {
   const J = ms / 86400000 + 2440587.5, T = (J - 2451545) / 36525, n = J - 2451545;
   const gmst = norm(280.46061837 + 360.98564736629 * n + 0.000387933 * T * T);
   const lst = norm(gmst + LON) * R, eps = (23.439291 - 0.0130042 * T) * R;
@@ -28,7 +28,7 @@ export function ephemeris(ms) {
   const C = (1.914602 - 0.004817 * T) * Math.sin(M) + (0.019993 - 0.000101 * T) * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M);
   const sunLon = norm(L0 + C - 0.00569), sl = sunLon * R;
   const sra = Math.atan2(Math.cos(eps) * Math.sin(sl), Math.cos(sl)), sdec = Math.asin(Math.sin(eps) * Math.sin(sl));
-  const sun = eqToHor(sra, sdec, lst);
+  const sun = eqToHor(sra, sdec, lst, LAT);
   // moon
   const Lm = 218.3164477 + 481267.88123421 * T, D = (297.8501921 + 445267.1114034 * T) * R, Ms = (357.5291092 + 35999.0502909 * T) * R,
     Mm = (134.9633964 + 477198.8675055 * T) * R, F = (93.272095 + 483202.0175233 * T) * R, s = Math.sin;
@@ -36,7 +36,7 @@ export function ephemeris(ms) {
   const lat = 5.128122 * s(F) + 0.280602 * s(Mm + F) + 0.277693 * s(Mm - F) + 0.173237 * s(2 * D - F) + 0.055413 * s(2 * D - Mm + F) + 0.046271 * s(2 * D - Mm - F) + 0.032573 * s(2 * D + F);
   const ml = norm(lon) * R, mb = lat * R;
   const mra = Math.atan2(s(ml) * Math.cos(eps) - Math.tan(mb) * s(eps), Math.cos(ml)), mdec = Math.asin(s(mb) * Math.cos(eps) + Math.cos(mb) * s(eps) * s(ml));
-  const moon = eqToHor(mra, mdec, lst); moon.alt -= 0.95 * Math.cos(moon.alt * R); // topocentric parallax (~57')
+  const moon = eqToHor(mra, mdec, lst, LAT); moon.alt -= 0.95 * Math.cos(moon.alt * R); // topocentric parallax (~57')
   const elong = Math.acos(Math.cos(mb) * Math.cos(ml - sl)), illum = (1 - Math.cos(elong)) / 2, waxing = norm(lon - sunLon) < 180;
   // equatorial-of-date -> world, with precession from J2000 for the catalogue stars (about 0.4 deg by 2026)
   const zeta = 2306.2181 * T / 3600 * R, z = (2306.2181 * T + 0.30188 * T * T) / 3600 * R, theta = 2004.3109 * T / 3600 * R;
@@ -148,7 +148,7 @@ function makeHud(THREE, renderer) {
 }
 
 /* ------------------------------------------------------------------ the sky */
-export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky = true, hud = false }) {
+export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky = true, hud = false, place }) {
   const hudApi = hud ? makeHud(THREE, renderer) : null;
   if (!sky) { let ex = null; return { enabled: false, light: null, setTime() {}, setExtra(fn) { ex = fn; }, update(now) { hudApi.tick(now, ex ? ex() : ''); }, dispose() {} }; }
   const uni = {
@@ -182,7 +182,7 @@ export async function createSky({ THREE, scene, camera, renderer, starsUrl, sky 
   let lastMs = NaN, E = null, textra = '', L = null, extraFn = null;
   function setTime(ms) {
     if (!isFinite(ms) || Math.abs(ms - lastMs) < 30000) return;
-    lastMs = ms; E = ephemeris(ms);
+    lastMs = ms; E = ephemeris(ms, place);
     const [zen, hor] = skyKeys(E.sun.alt), sc = sunColour(E.sun.alt), el = E.sun.alt;
     uni.uSun.value.set(...E.sunDir); uni.uMoon.value.set(...E.moonDir); uni.uSunCol.value.set(...sc); uni.uZen.value.set(...zen); uni.uHor.value.set(...hor);
     uni.uMoonE.value = E.elong; uni.uSunEl.value = el; uni.uIllum.value = E.illum;

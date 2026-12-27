@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#090f1e">
+<meta name="robots" content="noindex">
+<title>Death Fog · Overworld</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23090f1e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2710%27 fill=%27none%27 stroke=%27%235ef2ff%27 stroke-width=%272%27/%3E%3Cpath d=%27M8 20c4-4 12-4 16 0%27 fill=%27none%27 stroke=%27%23f2c230%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="ui/tokens.css">
+<link rel="stylesheet" href="overworld.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ow-wrap">
+  <canvas id="ow-map" aria-label="Interactive world road map"></canvas>
+
+  <header id="ow-top">
+    <div class="ow-title">
+      <h1>Overworld</h1>
+      <span class="ow-sub" id="ow-coords">Pick a road</span>
+    </div>
+    <a id="ow-back" class="ow-pill" href="index.html?beta=1">San Francisco</a>
+    <form id="ow-search-form" class="ow-search" autocomplete="off">
+      <input id="ow-search" type="search" placeholder="Find a mountain, town or road" aria-label="Search place">
+      <button type="submit" class="ow-pill">Go</button>
+    </form>
+    <div class="ow-layers" role="group" aria-label="Map layer">
+      <button type="button" class="ow-pill on" data-layer="dark">Dark</button>
+      <button type="button" class="ow-pill" data-layer="aerial">Satellite</button>
+      <button type="button" class="ow-pill" data-layer="topo">Topo</button>
+    </div>
+  </header>
+
+  <aside id="ow-panel" aria-label="World locations and road builder">
+    <div class="ow-tabs" id="ow-tabs" role="tablist" hidden>
+      <button type="button" role="tab" id="tab-tracks" aria-selected="true" class="on">Roads</button>
+      <button type="button" role="tab" id="tab-drop" aria-selected="false" hidden>New road</button>
+    </div>
+
+    <section id="pane-tracks" class="ow-pane">
+      <div id="ow-list" class="ow-list"></div>
+    </section>
+
+    <section id="pane-drop" class="ow-pane" hidden>
+      <div class="ow-edit-head" id="drop-edit-banner" hidden>
+        <span>Editing <b id="drop-edit-label"></b></span>
+        <button type="button" class="ow-btn ghost" id="btn-cancel-edit">New road</button>
+      </div>
+      <p class="ow-intro" id="drop-intro">Tap the map to place <b>Start (top)</b> and <b>Finish (bottom)</b>, or drag either pin to fine-tune the road.</p>
+      <div class="ow-presets" id="drop-presets">
+        <span class="ow-k">Jump to:</span>
+        <button type="button" class="ow-chip" data-jump="46.5287,10.4532,13">Stelvio Pass</button>
+        <button type="button" class="ow-chip" data-jump="35.1950,139.0250,13">Hakone Turnpike</button>
+        <button type="button" class="ow-chip" data-jump="62.4535,7.6625,13">Trollstigen</button>
+        <button type="button" class="ow-chip" data-jump="37.8680,-122.6150,13">Mt Tamalpais</button>
+      </div>
+
+      <div class="ow-drop-box">
+        <label class="ow-field">
+          <span>World name</span>
+          <input id="drop-name" type="text" maxlength="64" placeholder="Auto-filled from road name…">
+        </label>
+        <div class="ow-pin-row">
+          <div class="ow-pin"><i class="dot start"></i><div><b>Start (top)</b><small id="pin-start">Tap map…</small></div></div>
+          <div class="ow-pin"><i class="dot end"></i><div><b>Finish (bottom)</b><small id="pin-end">Tap map…</small></div></div>
+        </div>
+        <div class="ow-pin-actions">
+          <button type="button" class="ow-btn ghost" id="btn-swap" disabled>Swap</button>
+          <button type="button" class="ow-btn ghost" id="btn-clear">Clear pins</button>
+          <button type="button" class="ow-btn danger" id="btn-delete" hidden>Delete</button>
+        </div>
+      </div>
+
+      <div id="drop-preview" class="ow-preview" hidden>
+        <div class="ow-stats" id="drop-stats"></div>
+        <svg id="drop-spark" viewBox="0 0 280 56" preserveAspectRatio="none" aria-label="Elevation profile"></svg>
+        <div id="drop-verdict" class="ow-verdict"></div>
+        <label class="ow-check" id="drop-lidar-row">
+          <input type="checkbox" id="drop-lidar">
+          <span><b>Include HD LiDAR trees &amp; roofs</b><small id="drop-lidar-note">US USGS 3DEP only · ~60s build (off = ~15s Global DEM)</small></span>
+        </label>
+        <div class="ow-build-actions">
+          <button type="button" class="ow-btn primary" id="btn-generate">Generate &amp; Skate</button>
+          <button type="button" class="ow-btn" id="btn-save-name" hidden>Save Name</button>
+          <button type="button" class="ow-btn ghost" id="btn-dl-toml">.toml</button>
+        </div>
+        <div id="drop-status" class="ow-status" hidden></div>
+        <details class="ow-cli" id="drop-cli">
+          <summary>Build locally or via GitHub Action</summary>
+          <pre id="drop-cmd"></pre>
+        </details>
+      </div>
+    </section>
+  </aside>
+
+  <p id="ow-credit"><a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener noreferrer">Map: USGS The National Map</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Roads and search: © OpenStreetMap contributors</a></p>
+
+  <div id="ow-zoom">
+    <button type="button" class="ow-pill" id="z-in" aria-label="Zoom in">+</button>
+    <button type="button" class="ow-pill" id="z-out" aria-label="Zoom out">&minus;</button>
+  </div>
+</div>
+<script type="module" src="overworld.js"></script>
+</body>
+</html>

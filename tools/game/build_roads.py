@@ -79,15 +79,19 @@ def junction_control(edges, pos, nodes, arms, sig_xy):
     from scipy.spatial import cKDTree
 
     names = [n for n in nodes if len(arms[n]) >= 3]
-    P = np.array([pos[n] for n in names])
-    r = np.array([nodes[n]["r"] for n in names])
     lit = set()
-    d, ix = cKDTree(P).query(sig_xy, k=6, distance_upper_bound=34)
-    for dd, ii in zip(d, ix):
-        ok = np.isfinite(dd)
-        if ok.any():
-            k = np.argmin(dd[ok] / r[ii[ok]])
-            lit.add(nodes[names[ii[ok][k]]]["grp"])
+    if names and sig_xy is not None and len(sig_xy):
+        P = np.array([pos[n] for n in names])
+        r = np.array([nodes[n]["r"] for n in names])
+        k_q = min(6, len(names))
+        d, ix = cKDTree(P).query(sig_xy, k=k_q, distance_upper_bound=34)
+        if k_q == 1:
+            d, ix = d[:, None], ix[:, None]
+        for dd, ii in zip(d, ix):
+            ok = np.isfinite(dd)
+            if ok.any():
+                k = np.argmin(dd[ok] / r[ii[ok]])
+                lit.add(nodes[names[ii[ok][k]]]["grp"])
     mem = defaultdict(list)
     for n in nodes:
         mem[nodes[n]["grp"]].append(n)
@@ -135,6 +139,8 @@ def junction_control(edges, pos, nodes, arms, sig_xy):
 def home_bases(edges, polys, height):
     """Where trips start and end: one kerb point per building front, at most every HOME_GAP_M on each side. -> per edge list of (s, side, kind)."""
     use = [i for i, e in enumerate(edges) if not e["flags"] & 7 and e["cls"] <= 3 and e["arc"][-1] > 30]
+    if not use or polys is None or len(polys) == 0:
+        return [[] for _ in edges]
     tree = shapely.STRtree([shapely.LineString(edges[i]["xy"]) for i in use])
     area = shapely.area(polys)
     ctr = shapely.centroid(polys)
@@ -186,15 +192,19 @@ def ribbon_samples(edges, nodes, pos, box=None):
             x, z = pos[n][0] + rr * np.cos(a), pos[n][1] + rr * np.sin(a)
             p = d["plane"]
             P.append(np.column_stack([x, z, p[2] + p[3] * (x - p[0]) + p[4] * (z - p[1])]))
-    return np.vstack(P)
+    return np.vstack(P) if P else np.zeros((0, 3), dtype=float)
 
 
-def press_terrain(h, x0, z0, cell, P):
+def press_terrain(h, x0, z0, cell, P, *, down_lim=8.0, up_lim=3.0, under_m=UNDER_M):
     """Move the ground to just under the streets. h[j, i] at x0 + i*cell, z0 + j*cell, cells split (i+1, j) to (i, j+1)."""
     nz, nx = h.shape
+    if P is None or len(P) == 0:
+        return h.astype(float).copy(), 0, 0
     fx, fz = (P[:, 0] - x0) / cell, (P[:, 1] - z0) / cell
     ok = (fx >= 0) & (fz >= 0) & (fx < nx - 1) & (fz < nz - 1)
-    fx, fz, y = fx[ok], fz[ok], P[ok, 2] - UNDER_M
+    if not ok.any():
+        return h.astype(float).copy(), 0, 0
+    fx, fz, y = fx[ok], fz[ok], P[ok, 2] - under_m
     i, j = fx.astype(int), fz.astype(int)
     u, v = fx - i, fz - j
     lo = u + v <= 1
@@ -211,7 +221,7 @@ def press_terrain(h, x0, z0, cell, P):
         for k in range(3):
             np.add.at(num, idx[k], w[k] * r)
             np.add.at(den, idx[k], w[k])
-        f = base + np.clip(f + num / den - base, -8, 3)
+        f = base + np.clip(f + num / den - base, -down_lim, up_lim)
     for k in range(60):  # then never above them
         over = (f[idx] * w).sum(0) - y
         bad = over > 0.004
@@ -221,16 +231,30 @@ def press_terrain(h, x0, z0, cell, P):
         for q in range(3):
             np.minimum.at(f, idx[q, bad], f[idx[q, bad]] - (over[bad] if full else over[bad] * w[q, bad] / sq[bad]))
     over = (f[idx] * w).sum(0) - y
-    return f.reshape(nz, nx), int((over > UNDER_M).sum()), len(y)
+    return f.reshape(nz, nx), int((over > under_m).sum()), len(y)
 
 
-def write_terrain(path, h, x0, z0, cell):
-    """Header (magic, nx, nz, x0, z0, cell) then int16 centimetres, stored as row-wise differences so it compresses well."""
-    q = np.round(np.clip(h, -300, 300) * 100).astype(np.int32)
-    d = np.diff(q, axis=1, prepend=0)
-    d[:, 0] = np.diff(q[:, 0], prepend=0)
-    assert np.abs(d).max() < 32768
-    path.write_bytes(struct.pack("<4sIIfff", b"DFT1", h.shape[1], h.shape[0], x0, z0, cell) + d.astype("<i2").tobytes())
+def write_terrain(path, h, x0, z0, cell, *, fmt="auto"):
+    """Write terrain binary: DFT1 (int16 cm deltas within +-300 m) or DFT2 (unlimited elevation with float32 y_base & y_scale)."""
+    h = np.asarray(h, dtype=np.float64)
+    use_dft1 = fmt == "DFT1" or (fmt == "auto" and float(h.min()) >= -300.0 and float(h.max()) <= 300.0 and abs(float(h[0, 0])) <= 300.0)
+    if use_dft1:
+        q = np.round(np.clip(h, -300, 300) * 100).astype(np.int32)
+        d = np.diff(q, axis=1, prepend=0)
+        d[:, 0] = np.diff(q[:, 0], prepend=0)
+        assert np.abs(d).max() < 32768
+        path.write_bytes(struct.pack("<4sIIfff", b"DFT1", h.shape[1], h.shape[0], x0, z0, cell) + d.astype("<i2").tobytes())
+        return
+    y_base = float(h[0, 0])
+    y_scale = 0.01
+    while True:
+        q = np.round((h - y_base) / y_scale).astype(np.int32)
+        d = np.diff(q, axis=1, prepend=0)
+        d[:, 0] = np.diff(q[:, 0], prepend=0)
+        if int(np.abs(d).max()) < 32767:
+            break
+        y_scale *= 2.0
+    path.write_bytes(struct.pack("<4sIIfffff", b"DFT2", h.shape[1], h.shape[0], x0, z0, cell, y_base, y_scale) + d.astype("<i2").tobytes())
 
 
 # @sec: routes
@@ -390,14 +414,21 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
     add("homeN", "u1", [len(h) for h in H])
     add("homeS", "u1", [round(255 * s / e["arc"][-1]) for h, e in zip(H, E) for s, _, _ in h])
     add("homeBits", "u1", [(1 if side > 0 else 0) | kind << 1 for h in H for _, side, kind in h])
-    Q = []
-    for e in E:
-        L = e["arc"][-1]
-        Q.append(at_arc(e["xy"], e["arc"], np.linspace(0, L, max(2, math.floor(L / WET_GAP_M + 0.5) + 1))))
-    add("wetN", "u1", [len(q) for q in Q])
-    _, w = cKDTree(wet_xy).query(np.vstack(Q))
-    for k, c in enumerate(("wet0", "wet1", "wet2")):
-        add(c, "u1", w >> 8 * k & 255)
+    if wet_xy is not None and len(wet_xy):
+        Q = []
+        for e in E:
+            L = e["arc"][-1]
+            Q.append(at_arc(e["xy"], e["arc"], np.linspace(0, L, max(2, math.floor(L / WET_GAP_M + 0.5) + 1))))
+        add("wetN", "u1", [len(q) for q in Q])
+        _, w = cKDTree(wet_xy).query(np.vstack(Q))
+        for k, c in enumerate(("wet0", "wet1", "wet2")):
+            add(c, "u1", w >> 8 * k & 255)
+        n_wet = len(wet_xy)
+    else:
+        add("wetN", "u1", [0] * len(E))
+        for c in ("wet0", "wet1", "wet2"):
+            add(c, "u1", np.zeros(0, dtype="u1"))
+        n_wet = 0
     add("passages", "<u4", passages)
     tiles = []
     for t, k in zip(map(tuple, tk[order].tolist()), range(len(E))):
@@ -405,7 +436,7 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
             tiles[-1][3] += 1
         else:
             tiles.append([*t, k, 1])
-    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": BANK_Q, "tileM": TILE_M, "nWet": len(wet_xy), "arrays": []}
+    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": BANK_Q, "tileM": TILE_M, "nWet": n_wet, "arrays": []}
     body = b""
     for name, dt, v in A:
         body += b"\0" * (-len(body) % 4)

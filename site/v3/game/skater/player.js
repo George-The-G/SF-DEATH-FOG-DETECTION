@@ -97,7 +97,7 @@ export function createBody(world, kind = 'skater') {
   function place(x, z, h, speed = 0) { const o = r.opt; o.stance = s.stance; r.place(x, z, wrap(h), speed); if (speed <= 0.3) { r.m.foot = FOOT.REST; r.m.ft = 1; r.m.off = 1; } d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(); }
 
   /** What others may choose about him, handed to the ride. */
-  const tune = () => { const o = r.opt; o.slick = s.slick; o.body = s.strength; o.trucks = s.trucks; o.rebound = s.rebound; o.board = RIDES[s.ride] || null; };
+  const tune = () => { const o = r.opt; o.slick = s.slick; o.body = s.strength; o.trucks = s.trucks; o.rebound = s.rebound; o.board = RIDES[s.ride] || null; o.real = world.real ? 1 : 0; };
 
   function step(input, env, emitFn = () => {}) {
     emit = emitFn; const was = r.m.move, stood = r.m.foot === FOOT.REST; r.opt.stance = s.stance; tune(); r.m.safe = s.safeT;

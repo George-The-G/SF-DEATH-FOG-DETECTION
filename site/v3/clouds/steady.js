@@ -2,7 +2,7 @@
    with the camera and the wind and takes the new ones in. So the work is the same on every frame, and a picture that stands still gets sharper until it is finished. */
 const RESOLVE = `precision highp float; varying vec2 vUv;
   layout(location = 1) out highp vec4 pc_depth;
-  uniform sampler2D uNew, uNewD, uHist, uHistD, uDepthR; uniform mat4 uInvProjR, uPrevVP; uniform mat3 uCamRotR; uniform vec3 uCamR, uMove; uniform float uNearR, uFarR, uW, uHas, uCam_; uniform vec2 uNewN, uFullN, uSpot, uAt; uniform float uExact;
+  uniform sampler2D uNew, uNewD, uHist, uHistD, uDepthR; uniform mat4 uInvProjR, uPrevVP; uniform mat3 uCamRotR; uniform vec3 uCamR, uMove; uniform float uNearR, uFarR, uEndR, uW, uHas, uCam_; uniform vec2 uNewN, uFullN, uSpot, uAt; uniform float uExact;
   const vec2 AROUND[8] = vec2[8](vec2(1., 0.), vec2(1.), vec2(0., 1.), vec2(-1., 1.), vec2(-1., 0.), vec2(-1.), vec2(0., -1.), vec2(1., -1.));
   vec4 hist(vec2 uv){ // Catmull-Rom: plain bilinear softens the picture a little more on every frame it is reused
     vec2 sz = uFullN, pos = uv * sz, c = floor(pos - .5) + .5, f = pos - c;
@@ -24,7 +24,7 @@ const RESOLVE = `precision highp float; varying vec2 vUv;
     if (uExact > .5 && nn < .5) dn = db;
     bool alone = nn < .5 && a0 < far; // a wire or a pole that no ray has met this time
     vec4 v = uInvProjR * vec4(vUv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRotR * dv);
-    float t0 = min(dn, 40000.), t = t0, ts = 1e6; if (dpx < .99999) { ts = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR) / dv.z; t = min(t, ts); } // ts: how far away the scene is
+    float t0 = min(dn, 40000.), t = t0, ts = 1e6; if (dpx < uEndR) { ts = uNearR * uFarR / ((uFarR - uNearR) * dpx - uFarR) / dv.z; t = min(t, ts); } // ts: how far away the scene is
     vec4 c = uPrevVP * vec4(uCamR + rd * t - uMove, 1.); vec2 p = c.xy / c.w * .5 + .5; pc_depth = vec4(t0 / 40000., a0, 0., 1.);
     bool other = false; // something else stood here a moment ago, or right beside it
     if (uExact > .5 && uExact < 1.5) for (int k = 0; k < 8; k++) { float b = texture2D(uHistD, p + (k % 2 == 0 ? 2. : 1.) * AROUND[k] / uFullN).g; other = other || abs(b - a0) > .3 * min(a0, b); }
@@ -54,7 +54,7 @@ const STRIDE = [0, 1, 3, 5, 7]; // visits all places of a coarse pixel, neighbor
 export function temporal({ THREE, quad, ortho, U, params }, { steps = null, start = false } = {}) {
   const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, type: THREE.HalfFloatType };
   const mrt = (w, h) => { const r = new THREE.WebGLMultipleRenderTargets(w, h, 2, o); r.texture[1].minFilter = r.texture[1].magFilter = THREE.NearestFilter; r.texture[1].type = THREE.UnsignedByteType; return r; };
-  const R = { uNew: { value: null }, uNewD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam, uMove: { value: new THREE.Vector3() }, uNearR: U.uNear, uFarR: U.uFar, uW: { value: 1 }, uHas: { value: 0 }, uCam_: { value: 1 }, uNewN: { value: new THREE.Vector2() }, uFullN: { value: new THREE.Vector2() }, uSpot: { value: new THREE.Vector2() }, uAt: { value: new THREE.Vector2() }, uExact: { value: 0 } };
+  const R = { uNew: { value: null }, uNewD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam, uMove: { value: new THREE.Vector3() }, uNearR: U.uNear, uFarR: U.uFar, uEndR: U.uEnd, uW: { value: 1 }, uHas: { value: 0 }, uCam_: { value: 1 }, uNewN: { value: new THREE.Vector2() }, uFullN: { value: new THREE.Vector2() }, uSpot: { value: new THREE.Vector2() }, uAt: { value: new THREE.Vector2() }, uExact: { value: 0 } };
   const resolve = quad(RESOLVE, R), VP = new THREE.Matrix4();
   let small = null, hist = null, cur = 0, n = 0, frame = 0, count = 0, stood = 0, held = 0, size = '', at = null, key = '';
   const drop = () => { if (small) small.dispose(); if (hist) hist.forEach((h) => h.dispose()); small = hist = null; size = ''; };

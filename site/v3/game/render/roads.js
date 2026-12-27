@@ -14,7 +14,7 @@ const VS_HEAD = `
   varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;${weatherGLSL}`;
 const FS_HEAD = `
   varying vec4 vA; varying vec4 vB; varying vec2 vPad; varying vec2 vWet; varying vec3 vW;
-  uniform float uPaint; uniform vec3 uSheen;
+  uniform float uPaint, uRural, uForest; uniform vec3 uSheen;
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
   float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }`;
@@ -34,17 +34,27 @@ const FS_PAINT = `
     float inner = step(.5, abs(k)) * step(k, F - .5) * step(-B + .5, k);
     white = inner * band(e, -.06, .06, wx) * mix(.25, band(mod(s, 12.), 0., 3., wy), 1. - smoothstep(1.5, 4., wy)) * past;
     if (cls < .5 && hw > 4.6) white = max(white, .35 * band(abs(lat), hw - 2.25, hw - 2.15, wx) * past);          // parking edge
+    if (uRural > .5 && hw > 2.2) white = max(white, .85 * band(abs(lat), hw - .26, hw - .12, wx) * past);          // mountain road fog lines
     float side = dA < dB ? (c - lat) : (lat - c), comes = dA < dB ? step(.5, B) : step(.5, F);                       // lanes that arrive at this end
     if (B < .5) side = 1.;
-    if (ctl > .5) white = max(white, run * comes * smoothstep(0., .1, side) * band(d, 4.1, 4.5, wy) * step(abs(lat), hw - .3));
-    if (ctl > 1.5) white = max(white, run * band(d, .4, 3.4, wy) * mix(.5, band(mod(lat + 60., 1.2), 0., .6, wx), 1. - smoothstep(.15, .45, wx)) * step(abs(lat), hw - .3));
-    else if (ctl > .5 && cls > .5) white = max(white, run * max(band(d, .4, .65, wy), band(d, 3.1, 3.35, wy)) * step(abs(lat), hw - .3));
+    if (ctl > .5 && uRural < .5) white = max(white, run * comes * smoothstep(0., .1, side) * band(d, 4.1, 4.5, wy) * step(abs(lat), hw - .3));
+    if (ctl > 1.5 && uRural < .5) white = max(white, run * band(d, .4, 3.4, wy) * mix(.5, band(mod(lat + 60., 1.2), 0., .6, wx), 1. - smoothstep(.15, .45, wx)) * step(abs(lat), hw - .3));
+    else if (ctl > .5 && cls > .5 && uRural < .5) white = max(white, run * max(band(d, .4, .65, wy), band(d, 3.1, 3.35, wy)) * step(abs(lat), hw - .3));
     float wear = (.62 + .38 * (g3 > 0. ? mix(.5, smoothstep(.25, .7, vn(vW.xz * 2.3)), g3) : .5)) * uPaint;
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
   if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
-  if (hw < -1.5) col = vec3(.22, .225, .235) * (.9 + .2 * grain);                                                      // skirts and bridge sides
-  else if (hw < 0.) { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
+  if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
+  else if (hw < -2.5) {
+    float rib = sin(vA.x * 9.4248);                                                                                      // corrugated W-beam horizontal groove across beam height (-1..1)
+    float shade = .84 + .24 * rib + .16 * grain;
+    col = vec3(.43, .46, .49) * shade;                                                                                   // weathered galvanized Caltrans W-beam steel
+  }
+  else if (hw < -1.5) col = uRural > .5 ? mix(vec3(.26, .21, .16), vec3(.14, .10, .068), uForest) * (.85 + .25 * grain) : vec3(.22, .225, .235) * (.9 + .2 * grain); // embankments / skirts
+  else if (hw < 0.) {
+    if (uRural > .5) { col = mix(vec3(.31, .25, .185), vec3(.17, .12, .082), uForest) * (.80 + .28 * grain + .16 * patchy); }                               // rural dirt vs damp redwood needle shoulder
+    else { float j = max(band(mod(vA.y, 1.5), 0., .04, wy) * (1. - smoothstep(.08, .3, wy)), band(mod(lat, 1.5), 0., .04, wx) * (1. - smoothstep(.08, .3, wx))); col = vec3(.37, .37, .375) * (.86 + .2 * grain) * (1. - .22 * j * uPaint); }
+  }
   float wet = vWet.y < .5 ? 0. : vWet.x * .01; col *= 1. - .42 * wet;
   diffuseColor.rgb = col;`;
 const FS_WET = `
@@ -88,10 +98,13 @@ function builder(at) {
 const ZERO4 = [0, 0, 0, 0], ZERO2 = [0, 0];
 
 /// Draw the streets near a point in detail. far (city/streets.js) draws the whole city: it is told which tiles are built here, so no street is drawn twice. world must come from world/index.js createWorld (its road surface is used directly).
-export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null, far = null }) {
+export function createRoads({ THREE, scene, graph: g, world, quality = 'med', map = null, far = null, dressing = {} }) {
   const road = world.road, { pads } = road, group = new THREE.Group(); group.name = 'roads'; scene.add(group);
+  const rural = dressing.sidewalks === false, wantRails = !!dressing.guardrails;
+  const bStyle = world && world.biome && world.biome.under ? world.biome.under.style : '';
+  const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.5 : 0.0;
   let Q = QUALITY[quality] || QUALITY.med;
-  const uniforms = { uPaint: { value: 1 }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map); let file = null;
+  const uniforms = { uPaint: { value: 1 }, uRural: { value: rural ? 1 : 0 }, uForest: { value: forestAmt }, uSheen: { value: new THREE.Color(0.34, 0.4, 0.52) } }, weather = far ? far.weather : createStreetWeather({ THREE, graph: g }), mat = makeMaterial(THREE, { ...uniforms, ...weather.uniforms }, map); let file = null;
   const P = {}, tiles = [];
   const height = (x, z, tx, tz, hint) => { const r = road.at(x, z, tx, tz, hint); return Math.abs(r.y - hint) < 1.2 && r.found ? r : null; };
 
@@ -131,12 +144,89 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   }
 
   function buildWalk(T) {
-    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], W = SIDEWALK_M;
-    /// One stretch of kerb face, sidewalk and skirt between two cross-sections of [inner x z y, outer x z y].
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? 1.85 : SIDEWALK_M;
+    const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
+    const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN);
+    /// Emit a solid 3D timber guardrail post (4-sided box + top cap) rooted into the shoulder behind the W-beam.
+    const emitPost = (x, yBase, z, tx, tz, ox, oz, e, s) => {
+      const r = 0.075, y0 = yBase - 0.42, y1 = yBase + 0.84;
+      const dx = tx * r, dz = tz * r, rx = ox * r, rz = oz * r;
+      const c = [
+        [x - dx - rx, z - dz - rz], [x + dx - rx, z + dz - rz],
+        [x + dx + rx, z + dz + rz], [x - dx + rx, z - dz + rz],
+      ];
+      const q = (p, yy, gx, gz) => M.vert(p[0], yy, p[1], gx, gz, POST, ZERO4, ZERO2, e, s);
+      for (let f = 0; f < 4; f++) {
+        const a = c[f], b = c[(f + 1) & 3], nx = -(b[1] - a[1]), nz = b[0] - a[0], L = Math.hypot(nx, nz) || 1;
+        const v0 = q(a, y0, -nx / L * 4, -nz / L * 4), v1 = q(a, y1, -nx / L * 4, -nz / L * 4);
+        const v2 = q(b, y0, -nx / L * 4, -nz / L * 4), v3 = q(b, y1, -nx / L * 4, -nz / L * 4);
+        M.idx.push(v0, v1, v2, v2, v1, v3);
+      }
+      const t0 = q(c[0], y1, 0, 0), t1 = q(c[1], y1, 0, 0), t2 = q(c[2], y1, 0, 0), t3 = q(c[3], y1, 0, 0);
+      M.idx.push(t0, t1, t2, t0, t2, t3);
+    };
+    /// Emit one continuous 3D W-beam guardrail run with flared ground-anchored end-terminals and 3D timber posts every ~3 m.
+    const emitGuardrailRun = (secs, ss, aIdx, bIdx, e) => {
+      const fBase = 0.24, beamW = 0.11, beamH = 0.34;
+      // Build smoothed rail centerline points [innerX, innerZ, yBot, yTop, outX, outZ, s] with sloped flared terminals at both ends
+      const pts = [];
+      for (let i = aIdx; i <= bIdx; i++) {
+        const c = secs[i], dx = c[3] - c[0], dz = c[4] - c[1], L = Math.hypot(dx, dz) || 1, ox = dx / L, oz = dz / L;
+        const px = c[0] + dx * fBase, pz = c[1] + dz * fBase, py = c[2] * VIEW_EX;
+        pts.push({ x: px, z: pz, y: py, ox, oz, s: ss[i], yBot: py + 0.45, yTop: py + 0.45 + beamH, flare: 0 });
+      }
+      if (pts.length < 2) return;
+      // Prepend & append 2.4 m flared buried end-terminals sloping cleanly down into the dirt shoulder
+      const addTerminal = (pA, pB, atStart) => {
+        const dx = pA.x - pB.x, dz = pA.z - pB.z, L = Math.hypot(dx, dz) || 1, ext = 2.4;
+        const tx = pA.x + (dx / L) * ext + pA.ox * 0.32, tz = pA.z + (dz / L) * ext + pA.oz * 0.32;
+        const ty = pA.y - 0.12;
+        const term = { x: tx, z: tz, y: ty, ox: pA.ox, oz: pA.oz, s: pA.s + (atStart ? -ext : ext), yBot: ty - 0.08, yTop: ty + 0.16, flare: 1 };
+        if (atStart) pts.unshift(term); else pts.push(term);
+      };
+      addTerminal(pts[0], pts[1], true);
+      addTerminal(pts[pts.length - 1], pts[pts.length - 2], false);
+
+      // Extrude 3D boxed W-beam (front road-facing, top sunlit cap, bottom shadow underside, back cliff-facing)
+      const rv = (p, outOff, yy, ribU, gx, gz) => M.vert(p.x + p.ox * outOff, yy, p.z + p.oz * outOff, gx, gz, [ribU, p.s, -3, 0], ZERO4, ZERO2, e, p.s);
+      let nextPost = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const A = pts[i], B = pts[i + 1];
+        // Front face (facing road, normal = -ox, -oz), with middle rib vertex for realistic corrugated W-beam profile
+        const aMidY = (A.yBot + A.yTop) * 0.5, bMidY = (B.yBot + B.yTop) * 0.5;
+        const f0 = rv(A, 0, A.yBot, -1, A.ox * 2, A.oz * 2), f1 = rv(A, -0.025, aMidY, 0, A.ox * 2, A.oz * 2), f2 = rv(A, 0, A.yTop, 1, A.ox * 2, A.oz * 2);
+        const f3 = rv(B, 0, B.yBot, -1, B.ox * 2, B.oz * 2), f4 = rv(B, -0.025, bMidY, 0, B.ox * 2, B.oz * 2), f5 = rv(B, 0, B.yTop, 1, B.ox * 2, B.oz * 2);
+        M.idx.push(f0, f1, f3, f3, f1, f4, f1, f2, f4, f4, f2, f5);
+        // Top cap (normal up)
+        const t0 = rv(A, 0, A.yTop, 1, 0, 0), t1 = rv(A, beamW, A.yTop, 1, 0, 0), t2 = rv(B, 0, B.yTop, 1, 0, 0), t3 = rv(B, beamW, B.yTop, 1, 0, 0);
+        M.idx.push(t0, t1, t2, t2, t1, t3);
+        // Back face (facing cliff)
+        const k0 = rv(A, beamW, A.yBot, -1, -A.ox * 2, -A.oz * 2), k1 = rv(A, beamW, A.yTop, 1, -A.ox * 2, -A.oz * 2);
+        const k2 = rv(B, beamW, B.yBot, -1, -B.ox * 2, -B.oz * 2), k3 = rv(B, beamW, B.yTop, 1, -B.ox * 2, -B.oz * 2);
+        M.idx.push(k0, k2, k1, k1, k2, k3);
+        // Bottom cap
+        const u0 = rv(A, 0, A.yBot, -1, 0, 0), u1 = rv(A, beamW, A.yBot, -1, 0, 0), u2 = rv(B, 0, B.yBot, -1, 0, 0), u3 = rv(B, beamW, B.yBot, -1, 0, 0);
+        M.idx.push(u0, u2, u1, u1, u2, u3);
+
+        // Emit 3D timber posts at uniform 3.2 m arc-length intervals (tucked behind the W-beam)
+        if (i >= 1 && i < pts.length - 2) {
+          const dx = B.x - A.x, dz = B.z - A.z, segL = Math.hypot(dx, dz) || 1, tx = dx / segL, tz = dz / segL;
+          if (i === 1) nextPost = A.s;
+          while (nextPost <= B.s + 1e-4) {
+            const u = Math.min(1, Math.max(0, (nextPost - A.s) / Math.max(B.s - A.s, 1e-6)));
+            const ox = A.ox + (B.ox - A.ox) * u, oz = A.oz + (B.oz - A.oz) * u;
+            emitPost(A.x + dx * u + ox * (beamW + 0.05), A.y + (B.y - A.y) * u, A.z + dz * u + oz * (beamW + 0.05), tx, tz, ox, oz, e, nextPost);
+            nextPost += 3.2;
+          }
+          if (i === pts.length - 3 && B.s - (nextPost - 3.2) > 1.0) emitPost(B.x + B.ox * (beamW + 0.05), B.y, B.z + B.oz * (beamW + 0.05), tx, tz, B.ox, B.oz, e, B.s);
+        }
+      }
+    };
+    /// One stretch of kerb face, sidewalk (or sloped rural dirt shoulder) and skirt between two cross-sections of [inner x z y, outer x z y].
     const strip = (c0, c1, e, s0, s1, flipSide) => {
       const v = [];
       for (const [c, s] of [[c0, s0], [c1, s1]]) {
-        const up = KERB * VIEW_EX, yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX;
+        const up = kerbH * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut) * VIEW_EX;
         A[1] = s; A[0] = 0; v.push(M.vert(c[0], yi - 0.05, c[1], 0, 0, A, ZERO4, ZERO2, e, s), M.vert(c[0], yi + up, c[1], 0, 0, A, ZERO4, ZERO2, e, s));
         A[0] = W; v.push(M.vert(c[3], yo + up, c[4], 0, 0, A, ZERO4, ZERO2, e, s));
         v.push(M.vert(c[3], yo + up, c[4], 0, 0, S, ZERO4, ZERO2, e, s), M.vert(c[3], yo - SKIRT * VIEW_EX, c[4], 0, 0, S, ZERO4, ZERO2, e, s));
@@ -145,7 +235,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     };
     /// Close the open end of a sidewalk.
     const cap = (c, e, s) => {
-      const up = KERB * VIEW_EX, yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
+      const up = kerbH * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut) * VIEW_EX, q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
       const a = q(c[0], yi - SKIRT * VIEW_EX, c[1]), b = q(c[0], yi + up, c[1]), d = q(c[3], yo + up, c[4]), f = q(c[3], yo - SKIRT * VIEW_EX, c[4]); M.idx.push(a, b, d, a, d, f);
     };
     const free = (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
@@ -156,7 +246,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         const st = s + dir * L; if (st < 0 || st > g.edgeLen[e]) continue;
         road.along(e, st, side * (hw + 0.4), P); if (!free(P.x, P.z, P.y)) continue;
         road.along(e, st, side * hw, P);
-        const up = KERB * VIEW_EX, yi = c[2] * VIEW_EX, yo = c[5] * VIEW_EX, y = P.y * VIEW_EX, x = P.x, z = P.z, v = (B, lat, x, y, z, s) => { B[0] = lat; B[1] = s; return M.vert(x, y, z, 0, 0, B, ZERO4, ZERO2, e, s); };
+        const up = kerbH * VIEW_EX, yi = c[2] * VIEW_EX, yo = (c[5] + dropOut) * VIEW_EX, y = P.y * VIEW_EX, x = P.x, z = P.z, v = (B, lat, x, y, z, s) => { B[0] = lat; B[1] = s; return M.vert(x, y, z, 0, 0, B, ZERO4, ZERO2, e, s); };
         const top = [v(A, 0, c[0], yi + up, c[1], s), v(A, W, c[3], yo + up, c[4], s), v(A, 0, x, y, z, st)];
         const kerb = [v(A, 0, c[0], yi - 0.05, c[1], s), v(A, 0, c[0], yi + up, c[1], s), v(A, 0, x, y, z, st)];
         S[0] = 0; S[1] = 0; const q = (x, y, z) => M.vert(x, y, z, 0, 0, S, ZERO4, ZERO2, e, s);
@@ -166,21 +256,60 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       cap(c, e, s);
     };
     for (let e = T.first; e < T.first + T.count; e++) {
-      const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, n = Math.max(1, Math.ceil(len / Q.step));
+      const hw = g.edgeHalfW[e], len = g.edgeLen[e], bridge = g.edgeFlags[e] & 1, p0 = g.polyOff[e], p1 = g.polyOff[e + 1];
       if (g.edgeFlags[e] & 2) continue;
+      // Follow the road spline's own dense curve vertices (subdividing long straights > Q.step) so shoulders & guardrails match curves seamlessly
+      const stations = [0];
+      if (!rural) { const n = Math.max(1, Math.ceil(len / Q.step)); for (let i = 1; i <= n; i++) stations.push(len * i / n); } // the city's sidewalks: even steps
+      else for (let p = p0 + 1; p < p1; p++) {
+        const sPrev = stations[stations.length - 1], sNext = g.ps[p], ds = sNext - sPrev;
+        if (ds < 0.25 && p < p1 - 1) continue;
+        if (ds > Q.step) { const k = Math.ceil(ds / Q.step); for (let q = 1; q < k; q++) stations.push(sPrev + ds * q / k); }
+        stations.push(sNext);
+      }
+      if (rural && stations[stations.length - 1] < len - 1e-3) stations.push(len);
       for (const side of [-1, 1]) {
+        const secs = [], ss = [], openSeg = [];
         let last = null, ls = 0, on = false;
-        for (let i = 0; i <= n; i++) {
-          const s = len * i / n, w = bridge ? 0.8 : W;
+        for (let i = 0; i < stations.length; i++) {
+          const s = stations[i], w = bridge ? 0.8 : W;
           road.along(e, s, side * hw, P); const c = [P.x, P.z, P.y, 0, 0, 0]; road.along(e, s, side * (hw + w), P); c[3] = P.x; c[4] = P.z; c[5] = P.y;
           if (!bridge) { const r = height(c[3], c[4], P.tx, P.tz, P.y); if (r) c[5] = r.y; }
+          secs.push(c); ss.push(s);
           if (last) {
             const mx = (last[0] + c[0]) / 2, mz = (last[1] + c[1]) / 2, ox = (last[3] + c[3]) / 2, oz = (last[4] + c[4]) / 2, my = (last[2] + c[2]) / 2;
-            if (free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my)) { if (!on) { if (i > 1) nose(last, e, ls, side, -1); else cap(last, e, ls); } strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) nose(last, e, ls, side, 1); on = false; }
+            const ok = free(mx + (ox - mx) * 0.12, mz + (oz - mz) * 0.12, my) && free(mx + (ox - mx) * 0.85, mz + (oz - mz) * 0.85, my);
+            openSeg.push(ok);
+            if (ok) { if (!on) { if (i > 1) nose(last, e, ls, side, -1); else cap(last, e, ls); } strip(last, c, e, ls, s, side < 0); on = true; } else { if (on) nose(last, e, ls, side, 1); on = false; }
           }
           last = c; ls = s;
         }
         if (on) cap(last, e, ls);
+        if (wantRails && openSeg.length >= 3) {
+          // Whole-edge continuous guardrail planner (arc-length aware since stations are dense on curves!)
+          const want = openSeg.map((ok, i) => {
+            if (!ok) return false;
+            const c0 = secs[i], c1 = secs[i + 1], mx = (c0[0] + c1[0]) * 0.5, mz = (c0[1] + c1[1]) * 0.5, my = (c0[2] + c1[2]) * 0.5;
+            const dx = (c0[3] + c1[3]) * 0.5 - mx, dz = (c0[4] + c1[4]) * 0.5 - mz;
+            const gy1 = gndAt(mx + dx * 2.2, mz + dz * 2.2), gy2 = gndAt(mx + dx * 3.8, mz + dz * 3.8);
+            return (Number.isFinite(gy1) && gy1 < my - 1.35) || (Number.isFinite(gy2) && gy2 < my - 2.6);
+          });
+          // Bridge short gaps up to 18 m of arc length where road shoulder is free
+          for (let i = 0; i < want.length; i++) if (!want[i] && openSeg[i]) {
+            let l = i - 1, r = i + 1;
+            while (r < want.length && !want[r] && openSeg[r] && ss[r] - ss[i] < 18.0) r++;
+            if (l >= 0 && want[l] && r < want.length && want[r]) for (let k = i; k < r; k++) want[k] = true;
+          }
+          // Emit only continuous runs >= 16 m of arc length so no floating short stubs appear
+          let i = 0;
+          while (i < want.length) {
+            if (!want[i]) { i++; continue; }
+            let j = i;
+            while (j < want.length && want[j]) j++;
+            if (ss[j] - ss[i] >= 16.0) emitGuardrailRun(secs, ss, i, j, e);
+            i = j;
+          }
+        }
       }
     }
     for (const n of T.nodes) { // corners: a ring round the open sides of each junction

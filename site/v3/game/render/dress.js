@@ -17,16 +17,17 @@ const PAINT = [0xd8d8dc, 0x23262e, 0x8a8f99, 0x8c2f2a, 0x2c4a73, 0x3f5e4b, 0xb09
 const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9e3779b9, 2246822519) ^ Math.imul(b + 1, 3266489917) ^ Math.imul(c + 7, 668265263); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 
 /** What stands on edge e: { cars: [x, y, z, tx, grade, tz, colour], trees: [x, y, z, size], wires: [ax, ay, az, bx, by, bz], stripes: [12 numbers] } in drawn space. */
-export function dressEdge(world, e) {
+export function dressEdge(world, e, dressing = {}) {
   const g = world.graph, len = g.edgeLen[e], half = g.edgeHalfW[e], out = { cars: [], trees: [], wires: [], stripes: [] };
   if (g.edgeFlags[e] & 3) return out; // bridges and tunnels stay bare
+  const wantCars = dressing.parked_cars !== false, wantTrees = dressing.trees !== false, wantWires = dressing.wires !== false;
   const a = g.edgeA[e], b = g.edgeB[e], s0 = g.nodeR[a] + 6, s1 = len - g.nodeR[b] - 6, p = {}, q = {}, sf = {}, hit = {};
   const point = (s, lat, o) => world.road.along(e, s, lat, o);
   /* nothing may stand in a junction or on another street */
   const own = (x, z, y) => { world.surface(x, z, 0, 0, sf); return !(sf.onRoad && Math.abs(sf.y - y) < 2 && (sf.node >= 0 || sf.edge !== e)); };
   for (const side of [-1, 1]) {
     const k = side < 0 ? 0 : 1;
-    if (!world.parking) for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
+    if (wantCars && !world.parking) for (let i = 0, s = s0 + 2; s <= s1 - 2; s += CAR_GAP, i++) {
       if (hash(e, i, k) > 0.55) continue;
       point(s, side * (half + CAR_OUT), p); // up on the sidewalk, as on many a steep San Francisco block
       // not through a wall either: try the middle and near both bumpers
@@ -34,7 +35,7 @@ export function dressEdge(world, e) {
       const bay = world.bays && world.bays.some((b) => (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < b.r * b.r); // a bus stop
       if (!walled && !bay && own(p.x, p.z, p.y)) out.cars.push([p.x, p.y * VIEW_EX + 0.08, p.z, p.tx * side, p.grade * side, p.tz * side, Math.floor(hash(e, i, k + 2) * PAINT.length)]);
     }
-    if (g.edgeClass[e] > 1) continue;
+    if (!wantTrees || (dressing.trees !== true && g.edgeClass[e] > 1)) continue;
     for (let i = 0, s = s0 + 5; s <= s1; s += TREE_GAP, i++) {
       if (hash(e, i, k + 4) > 0.45) continue;
       point(s, side * (half + 2.55), p);
@@ -52,12 +53,14 @@ export function dressEdge(world, e) {
       out.wires.push([p.x, p.y * VIEW_EX + h, p.z, ...m]); point(v, lat, p); out.wires.push([...m, p.x, p.y * VIEW_EX + h, p.z]);
     }
   };
-  const post = (hash(e, 0, 9) < 0.5 ? -1 : 1) * (half + LAMP_OUT);
-  run(post, 8.4, 0.45, 24); run(post, 7.7, 0.55, 24);
-  if (g.edgeClass[e] >= 2) { run(-1.6, 6.6, 0.08, 30); run(1.6, 6.6, 0.08, 30); }
-  for (let i = 0, s = s0 + 9; s <= s1; s += 27, i++) {
-    point(s, -half - LAMP_OUT, p); point(s + (hash(e, i, 10) - 0.5) * 8, half + LAMP_OUT, q);
-    out.wires.push([p.x, p.y * VIEW_EX + 7.4, p.z, q.x, q.y * VIEW_EX + 7.4, q.z]);
+  if (wantWires) {
+    const post = (hash(e, 0, 9) < 0.5 ? -1 : 1) * (half + LAMP_OUT);
+    run(post, 8.4, 0.45, 24); run(post, 7.7, 0.55, 24);
+    if (g.edgeClass[e] >= 2) { run(-1.6, 6.6, 0.08, 30); run(1.6, 6.6, 0.08, 30); }
+    for (let i = 0, s = s0 + 9; s <= s1; s += 27, i++) {
+      point(s, -half - LAMP_OUT, p); point(s + (hash(e, i, 10) - 0.5) * 8, half + LAMP_OUT, q);
+      out.wires.push([p.x, p.y * VIEW_EX + 7.4, p.z, q.x, q.y * VIEW_EX + 7.4, q.z]);
+    }
   }
   // crosswalks where there is a stop sign (roads.js paints the signalled ones)
   for (const [node, from, dir] of [[a, 0, 1], [b, len, -1]]) {
@@ -112,7 +115,7 @@ function treeGeometry(THREE, thick = 0.24) {
 }
 
 // @sec: factory
-export function createDressing({ THREE, parent, above = null, woods = null, world, quality = 'med' }) { // above: where the trees go that are seen from any height. woods: told once where all trees stand
+export function createDressing({ THREE, parent, above = null, woods = null, world, quality = 'med', dressing = {} }) { // above: where the trees go that are seen from any height. woods: told once where all trees stand
   const g = world.graph;
   let Q = QUALITY[quality] || QUALITY.med, level = quality;
   // where each street is, to find the near ones quickly
@@ -183,7 +186,7 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
     near.sort((a, b) => a[0] - b[0]); // nearest first: if a buffer fills, the far end goes without
     let c = 0, t = 0, w = 0; stripes = 0;
     for (const [, e] of near) {
-      let d = cache.get(e); if (!d) cache.set(e, d = dressEdge(world, e));
+      let d = cache.get(e); if (!d) cache.set(e, d = dressEdge(world, e, dressing));
       if (hung && !hung.network && d.hung === undefined) d.hung = hung.near(mid[e * 3], mid[e * 3 + 1], 30).wires.length > 4; // the laser misses many wires: a street without measured ones keeps these
       for (const [x, y, z, tx, grade, tz, paint] of d.cars) {
         if (c >= MAX_CARS) break;

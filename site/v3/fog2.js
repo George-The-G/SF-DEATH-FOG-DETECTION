@@ -102,7 +102,7 @@ const RAY_HEAD = `
     vec4 v = uInvProj * vec4(uvR * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w);
     vec3 rd = normalize(uCamRot * dv), ro = uCam;
     float tScene = 1e9;
-    if (dpx < .99999) { float vz = (uNear * uFar) / ((uFar - uNear) * dpx - uFar); tScene = -vz / -dv.z; }`;
+    if (dpx < uEnd) { float vz = (uNear * uFar) / ((uFar - uNear) * dpx - uFar); tScene = -vz / -dv.z; }`;
 const RAY_SLAB = `
     float t0, t1;
     if (abs(rd.y) < 1e-4) { if (ro.y < 0. || ro.y > uYmax) { gl_FragColor = vec4(0.); return; } t0 = 0.; t1 = 1e9; }
@@ -122,7 +122,7 @@ const COMMON_U = `
   precision highp sampler3D;
   uniform sampler2D uDepth, uTex, uHt; uniform sampler3D uNoise;
   uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam;
-  uniform vec2 uAA; uniform float uNear, uFar, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uDown, uSubOn; uniform vec2 uSub, uFull;
+  uniform vec2 uAA; uniform float uNear, uFar, uEnd, uTime, uDens, uH, uYmax, uHtMax, uFrame, uNT, uJit, uDown, uSubOn; uniform vec2 uSub, uFull;
   uniform vec4 uTiles; uniform vec2 uTexel, uGo, uGs;
   uniform vec3 uSun, uSunCol, uMoon, uAmb, uMoonCol, uOff;
   uniform float uSunI, uCity, uEX, uDbg, uFollow, uSoft, uDetail, uWarp, uDither;
@@ -322,7 +322,7 @@ const VOX_FS = COMMON_U + `
 const TAA_FS = `precision highp float; varying vec2 vUv;
   layout(location = 1) out highp vec4 pc_depth;
   uniform sampler2D uSmall, uSmallD, uHist, uHistD, uDepthR; uniform mat4 uInvProjR, uPrevVP; uniform mat3 uCamRotR; uniform vec3 uCamR;
-  uniform float uNearR, uFarR, uYmaxR, uHasD; uniform vec2 uSubR, uFullR, uSmallN;
+  uniform float uNearR, uFarR, uEndR, uYmaxR, uHasD; uniform vec2 uSubR, uFullR, uSmallN;
   // Catmull-Rom history read (9 bilinear taps -> 5): plain bilinear softens the fog a little more every frame it is reused
   vec4 histCR(vec2 uv){
     vec2 sz = uFullR, pos = uv * sz, c = floor(pos - .5) + .5, f = pos - c;
@@ -347,7 +347,7 @@ const TAA_FS = `precision highp float; varying vec2 vUv;
     vec4 v = uInvProjR * vec4(vUv * 2. - 1., 1., 1.); vec3 dv = normalize(v.xyz / v.w), rd = normalize(uCamRotR * dv);
     float t = 1e9, tf = -1.;
     if (uHasD > .5) { float dd = unpackD(texture2D(uHistD, vUv)); if (dd < .98) tf = dd * ${MAX_RAY_DIST_M.toFixed(1)}; } // last frame's fog depth at this pixel
-    if (dpx < .99999) { float vz = (uNearR * uFarR) / ((uFarR - uNearR) * dpx - uFarR); t = -vz / -dv.z; }
+    if (dpx < uEndR) { float vz = (uNearR * uFarR) / ((uFarR - uNearR) * dpx - uFarR); t = -vz / -dv.z; }
     if (tf > 0.) t = min(t, tf);
     else if (abs(rd.y) > 1e-4) { float a = -uCamR.y / rd.y, b = (uYmaxR - uCamR.y) / rd.y, t0 = max(min(a, b), 0.), t1 = min(max(a, b), t0 + ${MAX_RAY_DIST_M.toFixed(1)}); if (t1 > t0) t = min(t, t0 + .35 * (t1 - t0)); }
     t = min(t, ${MAX_RAY_DIST_M.toFixed(1)});
@@ -362,7 +362,7 @@ const ACC_FS = `precision highp float; varying vec2 vUv; uniform sampler2D uPrev
   void main(){ gl_FragColor = mix(texture2D(uPrev, vUv), texture2D(uNew, vUv), uW); }`;
 
 const COMP_FS = `
-  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uBlur, uMix, uStreet, uGlow;
+  precision highp float; varying vec2 vUv; uniform sampler2D uScene, uFog, uDepthC; uniform vec2 uFogTexel; uniform float uNearC, uFarC, uEndC, uBlur, uMix, uStreet, uGlow;
   uniform sampler2D uFogD; uniform float uUp; uniform vec2 uFogN, uFogAt;` + LAND_HAZE + `
   float lin(vec2 uv){ float d = texture2D(uDepthC, uv).r; return -(uNearC * uFarC) / ((uFarC - uNearC) * d - uFarC); }
   const vec2 AROUND[8] = vec2[8](vec2(1., 0.), vec2(1.), vec2(0., 1.), vec2(-1., 1.), vec2(-1., 0.), vec2(-1.), vec2(0., -1.), vec2(1., -1.));
@@ -386,7 +386,7 @@ const COMP_FS = `
     f.rgb = mix(f.rgb, vec3(dot(f.rgb, vec3(.2126, .7152, .0722))), .45 * uStreet) * (1. - .42 * uStreet);
     // bright things behind thin fog burn through it (city/lights.js sets how much); thick fog still hides them
     f *= 1. - uGlow * smoothstep(.05, .3, dot(c, vec3(.2126, .7152, .0722))) * (1. - smoothstep(.7, .98, f.a));
-    float land = step(texture2D(uDepthC, uv).r, .99999);
+    float land = step(texture2D(uDepthC, uv).r, uEndC);
     if (uSkyC.z > .5 && land + uAirC.a > 0.) c = landHaze(c, uv, lin(uv), land, uMix);
     return c * (1. - f.a) + f.rgb;
   }
@@ -481,7 +481,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const U = {
     uDepth: { value: null }, uTex: { value: null }, uHt: { value: null },
     uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix3() }, uCam: { value: V3() },
-    uNear: { value: 8 }, uFar: { value: 90000 }, uTime: { value: 0 }, uDens: { value: 1 }, uH: { value: 300 * EX }, uYmax: { value: 900 }, uHtMax: { value: 1 },
+    uNear: { value: 8 }, uFar: { value: 90000 }, uEnd: { value: .99999 } /* depth from which on it is sky */, uTime: { value: 0 }, uDens: { value: 1 }, uH: { value: 300 * EX }, uYmax: { value: 900 }, uHtMax: { value: 1 },
     uFrame: { value: 0 }, uNT: { value: 1 }, uJit: { value: 0 }, uDown: { value: 0 }, uTiles: { value: new THREE.Vector4() }, uTexel: { value: V2() },
     uGo: { value: V2() }, uGs: { value: new THREE.Vector2(1, 1) }, uOff: { value: V3() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: V3() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uAmb: { value: new THREE.Vector3(.3, .36, .5) }, uMoonCol: { value: V3() },
@@ -498,7 +498,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   Object.assign(U, deck.uniforms);
   let skyScene = null, skyMRTScene = null, sky3 = false; // sky3: this frame is drawn as one sky
   const skyScenes = () => { if (!skyScene) { const fs = skyShader(COMMON_U, RAY_HEAD, RAY_TAIL, MAX_RAY_DIST_M.toFixed(1), soft, tech); skyScene = quad(fs, U); skyMRTScene = quad(fs, U, { MRT: 1 }); } };
-  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 }, uFogD: { value: null }, uUp: { value: 0 }, uFogN: { value: V2() }, uFogAt: { value: V2() } };
+  const CU = { uScene: { value: null }, uFog: { value: null }, uDepthC: { value: null }, uFogTexel: { value: V2() }, uNearC: { value: 8 }, uFarC: { value: 90000 }, uEndC: { value: .99999 }, uBlur: { value: 1 }, uMix: { value: 1 }, uStreet: { value: 0 }, uGlow: { value: 0 }, uFogD: { value: null }, uUp: { value: 0 }, uFogN: { value: V2() }, uFogAt: { value: V2() } };
   if (tech) Object.assign(U, tech.uniforms(THREE, deck.uniforms));
   const even = soft && (!tech || tech.even); // no random start for the samples
   const own = tech ? tech.create({ THREE, quad, ortho, U, deck, params: () => P }) : null;
@@ -511,7 +511,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   const compScene = quad(COMP_FS, CU);
   const AU = { uPrev: { value: null }, uNew: { value: null }, uW: { value: 1 } };
   const TU = { uSmall: { value: null }, uSmallD: { value: null }, uHist: { value: null }, uHistD: { value: null }, uHasD: { value: 0 }, uDepthR: { value: null }, uInvProjR: U.uInvProj, uPrevVP: { value: new THREE.Matrix4() }, uCamRotR: U.uCamRot, uCamR: U.uCam,
-    uNearR: U.uNear, uFarR: U.uFar, uYmaxR: U.uYmax, uSubR: { value: V2() }, uFullR: { value: V2() }, uSmallN: { value: V2() } };
+    uNearR: U.uNear, uFarR: U.uFar, uEndR: U.uEnd, uYmaxR: U.uYmax, uSubR: { value: V2() }, uFullR: { value: V2() }, uSmallN: { value: V2() } };
   const taaScene = quad(TAA_FS, TU);
   const curVP = new THREE.Matrix4(), lastVP = new THREE.Matrix4();
   const BAYER = [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12].map((k) => [k & 3, k >> 2]); // 4x4 visiting order, spread out
@@ -525,7 +525,7 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
   BB.uSig = { value: deck.SIG_BAKE };
   const cityAScene = quad(CITY_A, BA), cityBScene = quad(CITY_B, BB);
 
-  let tier = isTouch ? 2 : 3, want = true, ready = false, last = null, lastNow = 0, tex = null, htTex = null, grid = null, lastL = null, wx = null, topM = 200;
+  let tier = isTouch ? 2 : 3, want = true, ready = false, last = null, lastNow = 0, tex = null, htTex = null, grid = null, lastL = null, wx = null, topM = 200, wide = false; // wide: a place without the city's fog files, only the wide clouds (openWide)
   const qs = new URLSearchParams(location.search); if (qs.has('tier')) tier = Math.max(0, Math.min(3, +qs.get('tier') || 0));
   const baseTier = tier || 3;
   const dts = []; let sceneRT = null, fogRT = null, motionRT = null, smallRT = null, histRT = [null, null], histCur = 0, lastFogTex = null, lastFogDepth = null, nextFogDepth = null, taaN = 0, accRT = [null, null], rtW = 0, rtH = 0, rtMs = -1, rtScale = -1;
@@ -915,9 +915,18 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     U.uSteps.value = steps; U.uJit.value = jit; passes++;
     renderer.setRenderTarget(target); renderer.render(P.mode === 'voxel' ? (target.isWebGLMultipleRenderTargets ? (sky3 ? skyMRTScene : voxMRTScene) : (sky3 ? skyScene : voxScene)) : marchScene, ortho);
   }
+  /* the same for a place without the city's fog: the wide clouds alone. The frame is hours since t0ms of setSky */
+  function prepWide(renderer) {
+    const L = lastL || { sunDir: [0, 1, 0], moonDir: [0, -1, 0] }, s = deck.prep(renderer, { ms: tv.t0ms + U.uFrame.value * 3600000, sunDir: L.sunDir, moonDir: L.moonDir, wind: null, city: null });
+    if (!s) return lastVsig;
+    U.uYmax.value = deck.maxTopM * EX; U.uCityOn.value = 0; U.uFlowOn.value = 0;
+    const px = P.redraw === 'always' || tech ? .01 : Math.max(Math.abs(U.uCam.value.y / EX - deck.maxTopM), 250) * U.uPix.value * .8, sh = deck.shift;
+    return (lastVsig = `wide|${s}|${Math.round(sh.x / px)},${Math.round(sh.y / px)}`);
+  }
   /* pick and (if needed) bake the hour volumes for the shown time; sets the voxel uniforms; returns a state signature */
   function prepVoxel(renderer) {
-    const one = !!(P.oneSky && deck.on && d3On()); if (one !== sky3) { sky3 = one; U.uDither.value = even && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
+    const one = !!(P.oneSky && deck.on && (wide || d3On())); if (one !== sky3) { sky3 = one; U.uDither.value = even && one ? -1 : P.dither; bakeVer++; lastVsig = null; occKey = ''; if (one) skyScenes(); }
+    if (wide) return one ? prepWide(renderer) : null;
     if (!ensureVolStore()) return null;
     frameNo++;
     const f = Math.max(0, Math.min(U.uNT.value - 1, U.uFrame.value)), now = performance.now();
@@ -1149,8 +1158,10 @@ export function createFogVol({ THREE, scene, EX, isTouch, getMeta, getTerrainH, 
     },
     get travel() { return tvOn(); },
     /* the one sky of the wide view and the city: src = { url: sky/index.json, t0ms } or null (live nights, beta) */
-    setSky(src) { tv.t0ms = src ? src.t0ms : 0; deck.setSource(src ? { url: src.url } : null, () => { lastVsig = null; }); lastVsig = null; bakeVer++; },
-    get oneSky() { return !!(P.oneSky && deck.on && d3On()); },
+    setSky(src) { tv.t0ms = src ? src.t0ms : 0; deck.setSource(src ? { url: src.url, index: src.index, frame: src.frame } : null, () => { lastVsig = null; }); lastVsig = null; bakeVer++; },
+    get oneSky() { return !!(P.oneSky && deck.on && (wide || d3On())); },
+    /// In place of build() for a place outside the city (clouds/anywhere.js): no fog files, only the wide clouds that setSky brings. Needs a soft technique. The ground under the city's box is moved out of sight.
+    openWide() { wide = ready = true; U.uEnd.value = CU.uEndC.value = .9999998; /* the near plane is at 0.3 m there, so .99999 is only 20 km away and far hills would count as sky */ U.uGo.value.set(1e7, 1e7); applyParams(); },
     skyInfo() { return deck.frame; },
     /* the kind (observed | interpolated | forecast) of the 5-minute fog frame at app time f (data hours), or null outside the 5-minute window or with the switch off */
     travelKind(f) { if (!tvOn()) return null; return kindAt(tvLine(), hoursOf(f)); },
