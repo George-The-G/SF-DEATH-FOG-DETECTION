@@ -36,7 +36,6 @@ jobs:
         with:
           python-version: "3.12"
       - uses: actions/setup-node@v4
-        if: ${{ inputs.lidar == true }}
         with:
           node-version: "22"
 

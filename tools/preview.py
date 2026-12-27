@@ -172,7 +172,11 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
                 write_dynamic_spec(spec_path, track_id=tid, name=name, waypoints=pts, has_ocean=bool(body.get("ocean")))
                 cmd = [sys.executable, str(ROOT / "tools" / "tracks" / "build_all.py"), str(spec_path)]
                 cmd.extend(["--maxdepth", "8"] if body.get("lidar") else ["--sd"])
-                subprocess.run(cmd, cwd=str(ROOT), check=True)
+                try:
+                    subprocess.run(cmd, cwd=str(ROOT), check=True)
+                except subprocess.CalledProcessError:
+                    (track_dir / "meta.json").unlink(missing_ok=True)  # a half-built level must not pass for a ready one next time
+                    raise
             cat = build_catalog(tracks_dir)
             (tracks_dir / "catalog.json").write_text(json.dumps(cat, indent=1), encoding="utf-8")
             self._send_json(200, {"ok": True, "status": "ready", "id": tid})
