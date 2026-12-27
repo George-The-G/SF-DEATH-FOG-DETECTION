@@ -7,7 +7,7 @@ import { together } from '../npc/crowd.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
 import { frameShot, WORTH } from './shot.js';
 
-export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail' };
+export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail', crowd: 'light' };
 
 export const SHOOT = 120 * TICK_HZ;   // length of the shoot
 const ALONE = 10 * TICK_HZ;           // on a level, this long with nobody to film takes the car back to the top; twice as long starts the clock again
