@@ -149,7 +149,7 @@ export function createParking(world, routes = [], only = null) {
   /** The loose car that a car now is. */
   const free = (c) => { if (c.awake !== undefined) return c; c.gone = true; return put(outfit(row({ key: c.key, x: c.x, y: c.y, z: c.z, h: c.h }))); };
   /** Push car c: dvx, dvz m/s more, from a hit on its side facing (nx, nz). */
-  function hit(c, dvx, dvz, nx, nz, spin, hop) { c = free(c); c.vx += dvx; c.vz += dvz; c.w = clamp(c.w + spin, -7, 7); if (hop > c.vy) c.vy = hop; if (hop > 0) c.tipV = clamp(-spin * 0.5, -1.6, 1.6); c.awake = 1; c.rest = 0; return c; }
+  function hit(c, dvx, dvz, nx, nz, spin, hop) { if (api.fixed) return c; c = free(c); c.vx += dvx; c.vz += dvz; c.w = clamp(c.w + spin, -7, 7); if (hop > c.vy) c.vy = hop; if (hop > 0) c.tipV = clamp(-spin * 0.5, -1.6, 1.6); c.awake = 1; c.rest = 0; return c; }
 
   function slide(c) {
     c.x0 = c.x; c.y0 = c.y; c.z0 = c.z; c.h0 = c.h; c.up0 = c.up; c.tip0 = c.tip; if (!c.awake) { c.rest++; return; }
@@ -168,16 +168,17 @@ export function createParking(world, routes = [], only = null) {
   }
 
   const api = {
+    /** With others online: solid, but nobody can move them, because a knocked car is only on one's own device. */ fixed: false,
     on, closest, get loose() { return loose; }, /** Goes up when a car leaves its place or is back in it. */ get version() { fresh(); return version; },
     /** What a driver runs into. body: { x, z, vx, vz, y } of the one who drives, (nx, nz) from car to driver, rel: how fast they met. through: it is knocked out of the way; otherwise only shoved, share of rel. */
     hit(c, body, nx, nz, rel, through, share) { // returns the loose car it now is
       const v = Math.sqrt(body.vx * body.vx + body.vz * body.vz) || 1, tx = body.vx / v, tz = body.vz / v, off = (c.x - body.x) * -tz + (c.z - body.z) * tx, side = off < 0 ? -1 : 1; // off: to the right of the driver's way
-      if (!through) return hit(c, -nx * rel * share, -nz * rel * share, nx, nz, side * Math.min(1.2, rel * 0.08), 0);
+      if (api.fixed) return c; if (!through) return hit(c, -nx * rel * share, -nz * rel * share, nx, nz, side * Math.min(1.2, rel * 0.08), 0);
       const k = Math.min(rel, 26); c = hit(c, 0, 0, nx, nz, side * (1 + k * 0.16), 1.6 + k * 0.13); c.side = side; c.vx = body.vx * 1.12 - tz * side * k * 0.42; c.vz = body.vz * 1.12 + tx * side * k * 0.42; // thrown ahead and to the side it was on
       return c;
     },
     /** Move a car out of a driver's way, d metres along (nx, nz). */
-    shift(c, nx, nz, d) { c = free(c); c.x += nx * d; c.z += nz * d; c.awake = 1; c.rest = 0; },
+    shift(c, nx, nz, d) { if (api.fixed) return; c = free(c); c.x += nx * d; c.z += nz * d; c.awake = 1; c.rest = 0; },
     /** A car of the traffic, just taken off its lane: { id, kind, x, y, z, h, speed }. */
     adopt: (q) => put(outfit(row({ id: q.id, kind: q.kind, x: q.x, y: q.y, z: q.z, h: q.h, vx: cos(q.h) * q.speed, vz: sin(q.h) * q.speed }))),
     /** One tick (60 Hz). at: where the player is. */

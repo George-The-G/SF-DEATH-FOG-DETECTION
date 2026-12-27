@@ -37,8 +37,8 @@ export function createGame({ parts, mode, route = null, match = null }) {
     },
     dispose() { if (off) off(); },
   };
-  world.minute = wetMinute(world, session, 0);
+  world.minute = wetMinute(world, session, 0); if (world.parking) { world.parking.fixed = !!net.online; if (net.online) world.parking.clear(); }
   g.mode = mode.create({ world, graph, session, net, traffic, npc, crowd, route, match, rng, emit, createBody: parts.createBody, createPlayerBody: parts.createPlayerBody, createScore: parts.createScore });
-  g.mode.start(); if (traffic.floor) traffic.floor(mode.meta.cars || 0, g.mode.body.s); if (crowd) crowd.floor(mode.meta.crowd || ''); if (match) { const b = g.mode.body, q = lineUp(world, b.s, b.kind || 'skater', match); b.place(q.x, q.z, b.s.h, 0); }
+  g.mode.start(); if (traffic.floor && !net.online) traffic.floor(mode.meta.cars || 0, g.mode.body.s); if (crowd) crowd.floor(mode.meta.crowd || ''); if (match) { const b = g.mode.body, q = lineUp(world, b.s, b.kind || 'skater', match); b.place(q.x, q.z, b.s.h, 0); }
   return g;
 }

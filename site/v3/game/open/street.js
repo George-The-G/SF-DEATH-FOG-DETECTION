@@ -116,7 +116,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   /* with friends online every event asks first: together, or alone. One question for all of them, so that new ones need nothing */
   function together(a) {
     offer(''); go.hold(); const on = () => { menu.hide(); go.resume(); };
-    menu.showPanel({ head: a.kind === 'ride' ? titleOf([a]) : a.name, tag: `${shortName(a.route.name)}. Your friends come to you, wherever they are.`, sections: [], buttons: [{ id: 'crew', label: 'With your crew', primary: true }, { id: 'alone', label: 'Alone' }, { id: 'back', label: 'Keep skating' }],
+    menu.showPanel({ head: a.kind === 'ride' ? titleOf([a]) : a.name, tag: `${shortName(a.route.name)}. ${a.modeId === 'drive_up' ? 'You drive, your friends sit with you, wherever they are now.' : 'Your friends come to you, wherever they are.'}`, sections: [], buttons: [{ id: 'crew', label: 'With your crew', primary: true }, { id: 'alone', label: 'Alone' }, { id: 'back', label: 'Keep skating' }],
       onBack: on, onButton: (id) => { on(); if (id === 'crew') go.match.offer(a.modeId || 'ride', a.route.id); else if (id === 'alone') begin(a, true); } });
   }
   function begin(a, alone = false) {

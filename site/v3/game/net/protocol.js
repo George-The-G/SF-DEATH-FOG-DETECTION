@@ -104,7 +104,7 @@ export function readInputs(bytes) {
 export const ownsWho = (id, who) => who === id || (Number.isInteger(who) && who >= CREW_ID + CREW_SPAN * id && who < CREW_ID + CREW_SPAN * (id + 1));
 /// The payload an event may carry, rebuilt field by field, or null if the event is not one players may send.
 export function cleanEvent(type, p, nNodes) {
-  if (!Object.hasOwn(NET, type) || !p || typeof p !== 'object') return null;
+  if (!Object.hasOwn(NET, type) || type === NET.CARS || !p || typeof p !== 'object') return null;
   const node = p.node; if (!Number.isInteger(node) || node < 0 || node >= nNodes) return null;
   const out = { node };
   if (type === NET.BLOCK_ON) { if (Number.isInteger(p.edge)) out.edge = p.edge; if (Number.isFinite(p.x) && Number.isFinite(p.z)) { out.x = p.x; out.z = p.z; } } // where the blocker stands

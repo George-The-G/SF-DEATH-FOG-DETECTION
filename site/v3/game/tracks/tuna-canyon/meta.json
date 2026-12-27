@@ -1,5 +1,6 @@
 {
  "id": "tuna-canyon",
+ "online": true,
  "name": "Tuna Canyon Road (Malibu)",
  "crs": "EPSG:32611",
  "x0": 349780.0,

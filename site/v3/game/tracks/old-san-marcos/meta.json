@@ -1,5 +1,6 @@
 {
  "id": "old-san-marcos",
+ "online": true,
  "name": "Old San Marcos Road (Santa Barbara)",
  "crs": "EPSG:32611",
  "x0": 241180.0,

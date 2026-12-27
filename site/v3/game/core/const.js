@@ -45,4 +45,4 @@ export const EV = Object.freeze({
 
 /* Ordered events that go through net.send and reach every device at the same tick. */
 export const NET = Object.freeze({ OCCUPY: 'OCCUPY', VACATE: 'VACATE', BLOCK_ON: 'BLOCK_ON', BLOCK_OFF: 'BLOCK_OFF',
-  PASS: 'PASS' }); // PASS: a skater rode through a blocked junction; traffic ignores it, modes/block.js scores it
+  PASS: 'PASS', CARS: 'CARS' }); // CARS: how much comes up the road of a level (traffic/climb.js), only ever said by the relay. // PASS: a skater rode through a blocked junction; traffic ignores it, modes/block.js scores it
