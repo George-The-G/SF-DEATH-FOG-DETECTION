@@ -1,9 +1,13 @@
 """tools/tracks/roadside.py: which steps run on which land, and a rebuilt level starts clean."""
 import json
+import unittest
 
-import pytest
+try:
+    import pytest
 
-from tools.tracks import roadside
+    from tools.tracks import roadside
+except ImportError as e:  # the release check has neither pytest nor the map packages
+    raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
 STEPS = ("add_near_ground", "add_near_color", "add_barriers", "add_brush", "add_overhead")
 
