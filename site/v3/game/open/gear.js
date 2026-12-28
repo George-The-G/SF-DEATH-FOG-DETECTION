@@ -49,6 +49,7 @@ export const TABS = [
   { id: 'skater', name: 'Skater', rows: [
     { key: 'stance', name: 'Stance', kind: 'pick', old: true },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
+    { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
     { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
     { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
@@ -74,8 +75,9 @@ export function wearOf(g) {
   return { pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
+const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, skill: g.skill, arms: g.arms });
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms });
 const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
 /** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
 export function hardwareForGear(g, wheelSlick = null) {
@@ -104,7 +106,7 @@ export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - M
 
 // @sec: seen by others online
 /* everything that can be seen on somebody else. Left out: what only the ride feels, which is the same for everybody online, and the stance, which every pose says already */
-const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength'].includes(r.key));
+const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength', 'push'].includes(r.key));
 /** A look as it travels: only what differs from what everybody starts with, each a word or a number this table knows. Whatever else is in o is left out, so the relay runs it on what strangers send. Stars are not checked: they are kept on the device. */
 export function cleanLook(o) {
   const out = {}; if (o && typeof o === 'object') for (const r of SEEN) { const v = r.kind === 'range' ? Math.round(allowed(r.key, o[r.key]) * 100) / 100 : allowed(r.key, o[r.key]); if (v !== r.from) out[r.key] = v; }

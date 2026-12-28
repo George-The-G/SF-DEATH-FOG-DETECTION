@@ -18,7 +18,7 @@ import { readyLevel } from './world/level.js';
 import { createOffroad } from './ui/offroad.js';
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
-import { wornOf } from './open/gear.js';
+import { wornOf, rideOf, FRESH } from './open/gear.js';
 import { createFileSaver } from './ui/savefile.js';
 import { createReel } from './core/clip.js';
 import { createRideReel } from './core/reel.js';
@@ -307,7 +307,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function showLook() { shared.session?.net.dress(street.me.look); } // what the others see you wear
   const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
     if (F.sim2) s.kit = me.outfit.kit;
-    const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0 } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
+    const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0, pushTop: rideOf(FRESH).pushTop } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
   /* for looking into a problem: the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const rideFile = () => {
     const f = rides.file({ made: new Date().toISOString(), physics: physicsId(F.createPlayerBody || F.createBody), screen: [innerWidth, innerHeight], controls: input.scheme ? input.scheme() : '', ...(notes ? { trail: notes() } : {}) });

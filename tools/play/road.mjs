@@ -18,7 +18,7 @@ const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${i
 for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true });
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
 writeFileSync(join(out, 'play', 'roads.json'), JSON.stringify({ [id]: [...list.map(({ id: i, name }) => ({ id: i, name, how: 'An earlier build of this road.' })),
-  { id, name: 'As rebuilt', how: 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py).' }] }));
+  { id, name: 'As rebuilt', how: 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py). Buildings: outlines moved onto the laser points, domes and tanks found first, the rest cut into boxes (tools/tracks/shapes.py).' }] }));
 
 const name = JSON.parse(readFileSync(join(V3, TRACKS, id, 'meta.json'))).name, html = readFileSync(join(V3, 'game.html'), 'utf8'), mark = '<script type="importmap">', title = /<title>[^<]*<\/title>/;
 if (!html.includes(mark) || !title.test(html)) throw new Error('game.html has changed: no import map or title');

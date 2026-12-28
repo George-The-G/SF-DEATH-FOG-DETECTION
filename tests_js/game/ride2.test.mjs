@@ -1,9 +1,11 @@
 // The moves of rider.js on the realistic skater (ride2.js, player2.js): pushing, tricks, walking, and saves in the middle of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBody } from '../../site/v3/game/skater/player2.js';
+import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { LEG, legPush } from '../../site/v3/game/skater/ride2.js';
 import { MOVE } from '../../site/v3/game/skater/rider.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { J } from '../../site/v3/game/render/rig.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
 
 /** A straight road along +X, 16 m wide. grade: minus is downhill. */
@@ -36,12 +38,12 @@ test('a push takes a foot off the deck, puts it on the road and back, and he rol
 });
 
 test('pushes get him going from a standstill, on the flat and up a hill', () => {
-  for (const [grade, least] of [[0, 4], [0.1, 1.5]]) { const body = createBody(road(grade)); body.place(0, 0, 0, 0); ride(body, 480, push(0.8, 60)); assert.ok(body.s.speed > least && body.s.speed < LEG.tired, `grade ${grade}: ${body.s.speed}`); }
+  for (const [grade, least] of [[0, 4], [0.1, 1.5]]) { const body = createBody(road(grade)); body.place(0, 0, 0, 0); ride(body, 480, push(0.8, 60)); assert.ok(body.s.speed > least && body.s.speed < LEG.top, `grade ${grade}: ${body.s.speed}`); }
 });
 
 test('a leg shoves less the faster the road goes by, never harder than the shoe grips', () => {
   for (const hard of [0, 0.5, 1]) {
-    let last = Infinity; for (let v = 0; v <= LEG.tired; v += 0.5) { const a = legPush(hard, v, 0.3, 75, 1); assert.ok(a <= last && a >= 0); last = a; } assert.equal(last, 0);
+    let last = Infinity; for (let v = 0; v <= LEG.top; v += 0.5) { const a = legPush(hard, v, 0.3, 75, 1); assert.ok(a <= last && a >= 0); last = a; } assert.equal(legPush(hard, LEG.top, 0.3, 75, 1), 0);
     assert.ok(legPush(hard, 0, 9, 75, 50) <= LEG.shoe * (LEG.share[0] + (LEG.share[1] - LEG.share[0]) * hard) * 9.81 + 1e-9);
   }
 });
@@ -79,5 +81,41 @@ test('a slide swipe during a push or an ollie waits until his feet and the wheel
       body.step({ steer, thr, btn, intent: k < from ? undefined : swipe(on ? 0.75 * side : 0, k < from + 8) }, {}); if (k === from) busy = !!(body.rider.m.foot || body.rider.m.move); if (body.s.on) slid = Math.max(slid, body.s.slide * side);
     }
     assert.ok(busy, name); assert.ok(held ? slid > 0.3 : slid < 0.22, `${name}, side ${side}, ${held ? 'held' : 'let go'}: ${slid} rad`);
+  }});
+
+test('in the air his arms come out to steady him, drop at the landing and settle, both stances alike', () => {
+  const tops = [];
+  for (const stance of [1, -1]) {
+    const body = createBody(road()), pose = createPose(), mem = { j: new Float32Array(51) }, up = []; body.s.stance = stance; body.place(0, 0, 0, 7);
+    ride(body, 170, trick(0, false), (b, k) => { pose(mem, b.s, 1 / 60, b.s.slide); const j = mem.j, at = (n) => j[n * 3 + 1]; up[k] = Math.max(at(J.HANDN) - at(J.SHN), at(J.HANDT) - at(J.SHT)); for (const v of j) assert.ok(Number.isFinite(v)); });
+    const top = Math.max(...up.slice(25, 75)); assert.ok(top > -0.25, `hands ${top} m from shoulder height`); assert.ok(up[19] < top - 0.1 && up[169] < top - 0.1, `before ${up[19]}, after ${up[169]}`); assert.ok(pose.flight.w < 0.01); tops.push(top);
   }
+  assert.ok(Math.abs(tops[0] - tops[1]) < 0.03, tops.join());
+});
+
+test('a foot that is out behind him when he pops comes onto the board without a jump', () => {
+  for (const at of [16, 24, 32, 40]) {
+    const body = createBody(road()), hand = (k) => (k >= at && k < at + 6 ? [0, 100, BTN.JUMP] : push(0.8)(k)); body.place(0, 0, 0, 4); let was = null, most = 0;
+    ride(body, 90, hand, (b) => { const now = b.s.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now; });
+    assert.ok(most < 0.34, `pop at ${at}: ${most.toFixed(2)} m in one tick`);
+  }
+});
+
+test('the page draws him from his figure: the arms in the air and the foot coming home are in there too', () => {
+  const body = createBody(road()), page = {}, mem = { j: new Float32Array(51) }, hand = (k) => (k >= 24 && k < 30 ? [0, 100, BTN.JUMP] : push(0.8)(k)); body.place(0, 0, 0, 4); let was = null, most = 0, arms = 0, flew = false;
+  ride(body, 90, hand, (b) => {
+    Object.assign(page, b.s); page.figure = Float32Array.from(b.s.figure); dress(page); page.ownBody(mem, page, 1 / 60, page.slide); arms = Math.max(arms, page.ownBody.flight.w); flew ||= b.s.air > 0;
+    const now = page.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now;
+  });
+  assert.ok(flew); assert.ok(arms > 0.8, `arms ${arms}`); assert.ok(most < 0.34, `${most.toFixed(2)} m in one tick`);
+});
+
+test('pushing takes him nearly up to the top push speed he is set to, and never past it', () => {
+  for (const mph of [10, 20, 30]) { const top = mph * 0.44704, body = createBody(road()); body.s.pushTop = top; body.place(0, 0, 0, 0); let most = 0; ride(body, 1500, push(0.8, 45), (b) => { most = Math.max(most, b.s.speed); }); assert.ok(most < top + 0.05 && most > top * 0.85, `${mph} mph: ${most / 0.44704}`); }
+});
+
+test('bent far forward and to the side at once, his back keeps its length, so a hand on the road cannot run away', () => {
+  const body = createBody(road()), pose = createPose(), mem = { j: new Float32Array(51) }; body.place(0, 0, 0, 4); ride(body, 5, () => [0, 0, 0], (b) => pose(mem, b.s, 1 / 60, b.s.slide));
+  const back = () => Math.hypot(...[0, 1, 2].map((n) => pose.joints[J.CHEST * 3 + n] - pose.joints[J.HIPS * 3 + n])), straight = back();
+  for (const side of [0.5, -0.5]) { pose.at[5] = 1.45; pose.at[6] = side; pose(mem, body.s, 1e-6, 0); /* 5 and 6: how far the back is bent forward and to the side */ assert.ok(Math.abs(back() - straight) < 0.005, `${back()} m, standing ${straight} m`); }
 });

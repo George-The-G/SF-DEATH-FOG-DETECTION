@@ -11,15 +11,20 @@ import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js'
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, isSlide } from './sim2.js';
-import { createRide } from './ride2.js';
+import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
-import { MORE, dress, blend } from './player.js';
+import { MORE, dress as putOn, blend, packPhysics } from './player.js';
 
-export { MORE, dress, blend };
+export { MORE, blend };
+
+/** dress() of player.js. The page draws everybody from the figure, never from body.s, and a figure does not say whose it is: here they all steady themselves with their arms in the air (pose.js, feelAir). */
+export function dress(p, style = null) {
+  putOn(p, style); if (p.free) p.free.steady = true; return p;
+}
 
 // @sec: hardware preset bridge & figure packing
 const BOARD_PRESETS = [PRESETS.cruiser, PRESETS.freeride, PRESETS.ryan_zm1]; // by s.ride (0 plain, 1 kick, 2 race)
@@ -73,7 +78,7 @@ export function createBody(world, kind = 'skater') {
     onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0,
     get boost() { return null; }, set boost(v) {},
     thumbs: 0, // what a swipe asks for: 0 an angle, 1 how his body moves (slide_sense.js)
-    burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0,
+    burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0, pushTop: LEG.top,
     trucks: 0.45, rebound: 0.7, ride: 2, // default to Race (Ryan ZM-1) for sim2 playground; Wardrobe sliders override live!
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
     bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false,
@@ -93,6 +98,7 @@ export function createBody(world, kind = 'skater') {
   function tune() {
     sim.bio.cfg.stance = r.opt.stance = s.stance === -1 ? -1 : 1;
     sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2);
+    r.opt.top = clamp(s.pushTop || LEG.top, 3, 15);
     sim.bio.cfg.skill = clamp(s.skill, 0, 1);
     sim.bio.cfg.arms = clamp(s.arms, 0, 1);
     if (s.kit) {
@@ -195,10 +201,10 @@ export function createBody(world, kind = 'skater') {
   }
 
   /** Fill body.s from the ride. */
-  function show() {
+  function show(still = false) {
     const bs = sim.s, b = sim.bio.s, m = r.m, u = course.look(ride.s.x, ride.s.z, ride.s.h), air = m.move === MOVE.AIR, riding = m.move === MOVE.RIDE && m.foot !== FOOT.REST;
-    r.show(s); s.on = d.on;
-    if (m.move !== MOVE.RIDE) s.bio = null; // nobody is on the wheels, so the simulation says nothing about his body: the drawing goes by where rider.js has his feet and weight
+    r.show(s); s.on = d.on; s.free.steady = true; // his arms steady him in the air (pose.js, feelAir)
+    const phys = s.bio; if (m.move !== MOVE.RIDE) s.bio = null; // nobody is on the wheels, so the simulation says nothing about his body: the drawing goes by where rider.js has his feet and weight
     else { // with a foot off the deck his height counts from standing easy, as rider.js means it, and his weight is where rider.js puts it; reaching for the tail he sits back over it
       const w = s.free.off, back = Math.max(w, s.grab === T.TAIL ? 1 : 0); s.deep += (clamp(ride.s.low, 0, 1) - s.deep) * w; s.low += (ride.s.low - s.low) * w; s.bio.xCop -= (s.bio.xCop + 0.15 * (1 - w)) * back;
     }
@@ -218,18 +224,29 @@ export function createBody(world, kind = 'skater') {
     s.popped = air && m.popped; s.letGo = false; s.boosting = s.burst > 0; s.safeT = m.safe; s.downT = 0; s.next = null; s.btn = m.btn; s.mongo = m.foot ? m.mongo : 0;
     s.peak = d.on ? d.peak : 0;
     d.vx = s.vx = ride.s.vx; d.vz = s.vz = ride.s.vz;
-    packFigure(s, s.figure);
+    feet(still); packFigure(s, s.figure); packPhysics(phys, !!s.bio, s.figure);
+  }
+
+  /** rider.js has a foot on the board at once when he pops or steps off in the middle of a push. Here it comes there in a few ticks. Drawing only, so no save holds it.
+      still: he was put there, nothing is behind. */
+  const seen = [0, 1].map(() => ({ at: [0, 0, 0], late: [0, 0, 0] })), long = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+  function feet(still) {
+    s.free.feet.forEach((f, i) => {
+      const w = f[5], o = seen[i].late, p = seen[i].at, at = [f[0] * w + (i ? -0.26 : 0.26) * (1 - w), f[1] * w, f[2] * w]; // off the board or not, from the same place
+      const far = long(at[0] - p[0], at[1] - p[1], at[2] - p[2]) > 0.25 + long(...o); for (let n = 0; n < 3; n++) { o[n] = still ? 0 : far ? (p[n] - at[n]) * 0.8 : Math.abs(o[n]) < 0.002 ? 0 : o[n] * 0.8; p[n] = at[n] + o[n]; }
+      if (o[0] || o[1] || o[2]) { f[0] = p[0]; f[1] = p[1]; f[2] = p[2]; f[5] = 1; }
+    });
   }
 
   function place(x, z, h, speed = 0) {
     tune(); r.place(x, z, wrap(h), speed); if (speed <= 0.3) stand();
-    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show();
+    r.m.safe = 0; d.on = false; d.holdT = d.driftPts = d.linkT = d.manT = d.gesture = d.foot = 0; s.burst = 0; show(true);
   }
 
   function step(input, env, emitFn = () => {}) {
     emit = emitFn; tune(); ride.refresh();
     const bs = sim.s, m = r.m, q = ride.s, btn = input.btn || 0, pressed = btn & ~m.btn, was = m.move;
-    if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(); emit = () => {}; return; }
+    if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(true); emit = () => {}; return; }
     // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more. The new swipes only, the old ones have no body to do it with.
     if (s.thumbs && pressed & BTN.TRICK && btn & BTN.SLIDE && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
     if (s.vx !== d.vx || s.vz !== d.vz) { q.vx = s.vx; q.vz = s.vz; } // a slipstream pulled at him
@@ -263,7 +280,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   // Bit-exact save / load / hash over the ride + adapter state + tunable fields
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs'];
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs', 'pushTop'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
@@ -281,7 +298,7 @@ export function createBody(world, kind = 'skater') {
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const own = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
     own(); d.hwRide = -1; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(); own();
+    course.tell(ride.s.y, r.m.lift); show(true); own();
   }
 
   function hash() {
