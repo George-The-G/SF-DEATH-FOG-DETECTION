@@ -1,0 +1,11 @@
+/* 180 thumb swipes through the game's own thumb: today's live skater, sim2, sim2 with a simple hand-made fix, sim2 with the learned controller. */
+const R=new URL('../../site/v3/game/',import.meta.url).href;const N=(await import(R+'skater/player2.js')).createBody,O=(await import(R+'skater/player.js')).createBody,{createThumb}=await import(R+'ui/thumb.js');
+const g=-.08,ny=1/Math.sqrt(1+g*g),W=()=>({minute:0,surface(x,z,a,b,o){o.y=x*g;o.nx=-g*ny;o.ny=ny;o.nz=0;o.wet=0;o.onRoad=true;o.edge=0;o.node=0;return o},collide(x,z,r,o){o.x=x;o.z=z;o.nx=o.nz=o.hits=0;o.wedged=false;return o},nearestRoad:(x,z)=>({x,z:0,tx:1,tz:0,edge:0})});
+import {readFileSync} from 'fs';const {createWish,createPolicy}=await import('./policy.mjs');const {byHand}=await import('./practice.mjs');const WT=JSON.parse(readFileSync(process.argv[2]||new URL('weights.json',import.meta.url))).weights;
+for(const [name,mk] of [['live',O],['sim2',N],['sim2 by hand',N],['sim2 learned',N]]){let tot=0,slid=0,over=0,stuck=0,peaks=[];const by={};
+for(const v of [9,11,13,15,17])for(const dx of [60,90,120])for(const up of [0,-60,60])for(const ms of [70,120])for(const dir of [1,-1]){const b=mk(W(),'skater');b.place(0,0,0,v);if(name.length>5){const act=name.endsWith('hand')?byHand():createPolicy(WT),w=createWish(),so=b.sim.stepIntent;b.sim.stepIntent=(i,e)=>so(act(i,w.read(i,b.sim.s.speed),b.sim.bio.s,b.sim.s),e)}const th=createThumb({rise:true});th.size(400,800,560,1);let peak=0,sl=0,end=0;
+th.down(1,200,680,0);for(let k=0;k<200;k++){const t=k*16.667;let f=0;if(t<250)f=-.25*Math.min(1,t/150);else f=-.25+1.25*Math.min(1,(t-250)/ms);const hold=t<1250;if(hold)th.move(1,200+dir*dx*f,680+(t<250?0:up*Math.min(1,(t-250)/ms)),t);else if(k===75)th.up(1,t);
+const i=th.read(t);b.step({steer:i.steer,thr:i.thr,btn:i.btn,...(name[0]==='s'?{intent:th.intent(t,b.s.speed)}:{})},{});
+let a=Math.abs(b.s.slide||0)*57.3;if(a>90)a=180-a;const raw=Math.abs(b.s.slide||0)*57.3;if(k>15){peak=Math.max(peak,raw);if(raw>18)sl++;end=raw}}
+tot++;const ok=sl>18;by[v]=(by[v]||0)+(ok?1:0);if(ok){slid++;peaks.push(peak)}if(peak>95)over++;if(end>18&&end<162)stuck++}
+peaks.sort((a,b)=>a-b);console.log(name,'swipes',tot,'slid',slid,'by speed',JSON.stringify(by),'of',tot/5,'peak median',peaks[peaks.length>>1]?.toFixed(0),'past 95:',over,'still sideways after 2 s off the thumb:',stuck)}

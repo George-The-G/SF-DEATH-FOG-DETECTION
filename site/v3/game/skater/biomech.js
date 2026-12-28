@@ -64,6 +64,7 @@ export const ZERO_INTENT = Object.freeze({
   grabIntent: 0,       // 0..1 rail grab intent during low slide
   kickUrgency: 0,      // 0..1 dynamic unweight + lateral board push-out kick intensity (zero shoulder spin needed!)
   slideTarget: 0,      // rad, slide angle he means to hold (+ nose right); 0 = go by how hard he leans and kicks
+  press: 0,            // -1..1 extra shove on one foot, + towards the leading end; a learned controller uses it
   push: 0,             // 0..1 foot push effort at low speed
   footBrake: 0,        // 0..1 trailing-shoe asphalt footbrake (upright & straight)
 });
@@ -300,7 +301,7 @@ export function createBiomech(opts = {}) {
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0)), tip = gEff / Math.max(0.42, s.hCom);
     const chestOff = clamp(slide + s.psiUpper, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
-    const shove = -clamp(Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (chestOff * HOLD.turned + chestSpin * HOLD.spin), -0.3, 0.3) * clamp(tyreFy / 200, -1, 1);
+    const shove = clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3, 0.3);
     // Each shove tips him towards the other end, so in the last third of the way to that end he can shove less and less.
     const room = shove < 0 ? (xMaxF - s.xCom) / (xMaxF - xCopDes + 0.01) : (s.xCom - xMaxR) / (xCopDes - xMaxR + 0.01);
     const pressAt = clamp(s.xCom + (BALANCE.pull * (s.xCom - xCopDes) + BALANCE.damp * s.xComV) / tip + shove * clamp(3 * room, 0, 1), -hw.lr * 0.9, hw.lf * 0.9);
