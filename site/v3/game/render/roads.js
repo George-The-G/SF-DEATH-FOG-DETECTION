@@ -111,10 +111,15 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   // each junction belongs to the tile of its first street
   const nodeTile = new Int32Array(g.nNodes).fill(-1);
   g.tiles.forEach(([tx, tz, first, count], t) => {
-    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, i: t, first, count, nodes: [], road: null, walk: null }; tiles.push(T);
+    const T = { x: (tx + 0.5) * 500, z: (tz + 0.5) * 500, w: 250, d: 250, i: t, first, count, nodes: [], road: null, walk: null }; tiles.push(T);
     for (let e = first; e < first + count; e++) for (const n of [g.edgeA[e], g.edgeB[e]]) if (nodeTile[n] < 0) { nodeTile[n] = t; T.nodes.push(n); }
+    if (far) return; // on a level one street can be kilometres long and leave its square: the tile is then as large as its streets, or the road would go out under the skater
+    let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
+    T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
+
+  const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
 
   /// Outline radius of a junction in one direction.
   function rim(n, c, s) { let lo = 0, hi = g.nodeR[n]; if (pads.inside(n, c * hi * 0.999, s * hi * 0.999) >= 0) return hi; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (pads.inside(n, c * m, s * m) >= 0) lo = m; else hi = m; } return lo; }
@@ -337,7 +342,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     lastAt.x = focus.x; lastAt.z = focus.z;
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
-    const near = tiles.map((T) => [Math.hypot(Math.max(0, Math.abs(focus.x - T.x) - 250), Math.max(0, Math.abs(focus.z - T.z) - 250)), T]).sort((a, b) => a[0] - b[0]);
+    const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
     const alone = !!far && far.mode > 0 && map.uniforms.uMap.value > 0.5; // sunshine and road temperature are colours only the far streets have
     for (const [d, T] of near) {
       const want = d < Q.road, walk = d < Q.walk;
@@ -350,8 +355,9 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     started = true;
   }
   /// Are all the streets within r metres of a point built?
-  const covers = (x, z, r) => tiles.every((T) => T.road || Math.hypot(Math.max(0, Math.abs(x - T.x) - 250), Math.max(0, Math.abs(z - T.z) - 250)) >= r);
+  const covers = (x, z, r) => tiles.every((T) => T.road || away(T, x, z) >= r);
   return {
+    /** Is a tile on show, road and curbs? */ drawn: (t) => !!(tiles[t].road && tiles[t].road.visible && tiles[t].walk && tiles[t].walk.visible),
     covers, group, material: mat, uniforms, update, wholeCity: !!far,
     setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
