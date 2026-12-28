@@ -17,7 +17,7 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "game"), str(ROOT / "tools" / "tracks")]
 
-from build_roads import write_terrain  # noqa: E402
+from build_roads import press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from catalog import build_catalog, merge_catalogs_dict, slugify_track_id, validate_waypoints, write_dynamic_spec  # noqa: E402
 from dem import needed_tiles, terrarium_decode, tile_name, utm_epsg  # noqa: E402
 from osm import pack_scene_buildings  # noqa: E402
@@ -167,3 +167,25 @@ def test_multitile_dem_ignores_misaligned_lidar_ground(tmp_path):
     assert dem_bad._lidar is None
     dem_ok = MultiTileDEM([tif], (37.31, -121.68, 37.36, -121.62), 32610, 600000.0, 4120000.0, lidar_ground=stale_gnd)
     assert dem_ok._lidar is not None
+
+
+def test_ground_is_kept_under_a_bridge_but_not_pulled_up_to_it():
+    """A mapped bridge has no street samples of its own: the ground is only held below its deck, a creek under it stays, and streets are met as without it."""
+    def street(x0, x1, flags):
+        x = np.linspace(x0, x1, 9)
+        return {"flags": flags, "a": x0, "b": x1, "hw": 3.5, "pts": np.column_stack([x, np.full(9, 104.0), np.full(9, 50.0), np.zeros(9)])}
+
+    edges, nodes = [street(20, 80, 0), street(120, 180, 1)], {}
+    P, B = ribbon_samples(edges, nodes, {}), ribbon_samples(edges, nodes, {}, bridges=True)
+    assert P[:, 0].max() < 90 and B[:, 0].min() > 110
+
+    hump, creek = np.full((21, 21), 50.5), np.full((21, 21), 44.0)
+    at = lambda f: f[9:12, 13:17]  # the grid points around the bridge
+    old, bad, _ = press_terrain(hump, 0.0, 0.0, 10.0, P)
+    assert bad == 0 and at(old).max() > 50  # the fault: above the deck, and not counted
+    new, bad, n = press_terrain(hump, 0.0, 0.0, 10.0, P, below=B)
+    assert bad == 0 and n == len(P) + len(B) and at(new)[1].max() < 50
+    assert at(new).min() > 50 - 0.15 - 1e-6  # and dug no deeper than that
+    assert np.array_equal(new[:, :10], old[:, :10])
+    low, bad, _ = press_terrain(creek, 0.0, 0.0, 10.0, P, below=B)
+    assert bad == 0 and np.array_equal(at(low), at(creek))

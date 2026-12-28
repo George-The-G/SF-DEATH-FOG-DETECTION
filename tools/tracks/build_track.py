@@ -626,7 +626,7 @@ def build_track(
         dn["span"] = all(edges[i]["flags"] & 3 for i in arms[n])
     press_kw = {"down_lim": float(shp["press_down_m"]), "up_lim": float(shp["press_up_m"]), "under_m": float(shp["under_m"])}
     P_all = ribbon_samples(edges, nodes, pos)
-    H_outer, bad_o, tot_o = press_terrain(h_outer, 0.0, z0_outer, cell, P_all, **press_kw)
+    H_outer, bad_o, tot_o = press_terrain(h_outer, 0.0, z0_outer, cell, P_all, below=ribbon_samples(edges, nodes, pos, bridges=True), **press_kw)
     write_terrain(out / "terrain_city.bin", H_outer, 0.0, z0_outer, cell)
     log(f"[{tid}] terrain_city.bin ({nx}x{ny}@{cell:.0f}m): {bad_o}/{tot_o} points above pavement")
 
@@ -647,12 +647,13 @@ def build_track(
         old_p.unlink(missing_ok=True)
     districts = {}
     for pname, px0, pz0, psize in patches:
-        P_loc = ribbon_samples(edges, nodes, pos, (px0 - 30, pz0 - 30, px0 + psize + 30, pz0 + psize + 30))
+        box = (px0 - 30, pz0 - 30, px0 + psize + 30, pz0 + psize + 30)
+        P_loc = ribbon_samples(edges, nodes, pos, box)
         if len(P_loc) == 0:
             continue
         pn = int(round(psize / fine_cell)) + 1
         f_raw = dem_obj.sample_grid(px0, pz0, pn, pn, fine_cell)
-        F, bad_f, tot_f = press_terrain(f_raw, px0, pz0, fine_cell, P_loc, **press_kw)
+        F, bad_f, tot_f = press_terrain(f_raw, px0, pz0, fine_cell, P_loc, below=ribbon_samples(edges, nodes, pos, box, bridges=True), **press_kw)
         if tot_f == 0:
             continue
         fname = f"terrain_{pname}.bin"

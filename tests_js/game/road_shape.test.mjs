@@ -35,6 +35,21 @@ for (const [id, most, up] of [['mt-hamilton', .03, 1.5], ['jamison-creek', .05, 
   assert.ok(s.steepest <= up, `steepest climb ${s.steepest}`); assert.ok(P.some((p) => Math.abs(p.bank) > 7), 'the camber is not cut off at 5.5 % any more');
 });
 
+test('the ground stays under every run and every bridge, looked at each metre along and half metre across', async () => {
+  for (const id of (await readdir(new URL('game/tracks/', base), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    const dir = `game/tracks/${id}/`, data = await loadWorld({ base, dataDir: dir, buildings: `${dir}buildings.bin`, district: 'all', read }), world = createWorld(data), g = data.graph, o = {}; let n = 0;
+    const lines = data.routes.map((r) => ({ name: r.id, line: r.poly.map(([x, , z]) => [x, z]) }));
+    for (let e = 0; e < g.nEdges; e++) if (g.edgeFlags[e] & 1) lines.push({ name: `bridge ${e}`, only: e, line: Array.from({ length: g.polyOff[e + 1] - g.polyOff[e] }, (_, i) => [g.px[g.polyOff[e] + i], g.pz[g.polyOff[e] + i]]) });
+    for (const { name, only, line } of lines) for (let i = 1, s = 0; i < line.length; i++) {
+      const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, L = Math.hypot(dx, dz); if (L < .01) continue;
+      for (let q = 0; q < L; q++) for (let c = -4; c <= 4; c += .5) { const x = ax + (dx * q - dz * c) / L, z = az + (dz * q + dx * c) / L; world.surface(x, z, dx / L, dz / L, o); if (!o.onRoad || (only !== undefined && o.edge !== only)) continue; n++;
+        const up = data.terrain.at(x, z) - o.y; assert.ok(!(up > 0), `${id}, ${name} at ${Math.round(s + q)} m: the ground stands ${up.toFixed(2)} m above the road`); }
+      s += L;
+    }
+    assert.ok(n > 10000, `${id}: only ${n} places looked at`);
+  }
+});
+
 let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
 test('the road and its curbs are drawn wherever a level is ridden, also on a phone and far from where a long street begins', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, async () => {
   for (const id of (await readdir(new URL('game/tracks/', base), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)) {

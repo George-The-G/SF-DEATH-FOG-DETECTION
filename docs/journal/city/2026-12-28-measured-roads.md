@@ -38,9 +38,14 @@
 - **`tracks/mt-hamilton.toml`** was not the spec the level shipped from; now it is.
 
 **Known faults after the rebuild.**
-- Old San Marcos, 4.87 km, at a junction: over about 6 m the ground stands up to 0.27 m above the road and shows as a green patch on it. New: before, one place in this stretch was slightly above.
 - Three hairpins on Mount Hamilton (about 1.65, 6.28 and 7.69 km) and two on Old San Marcos (0.87 and 1.13 km) still cut to the inside edge of the asphalt, as before. Probably because the finder looks only 5 m beside the map's line; the table cannot show it, since the check uses the same finder. Mount Hamilton's 44 m uphill (at most 1.2 %) may be there too.
-- Both need a change in the generator, not in one road.
+- They need a change in the generator, not in one road.
+
+**Fixed: ground through a bridge.** Old San Marcos showed a green patch 6 m long on the road at 4.87 km, up to 0.3 m high. That piece is a bridge on the map, and the generator did not hold the ground down under bridges, nor count them in "points above pavement".
+- Now `press_terrain` in `tools/game/build_roads.py` also keeps the ground under a bridge's deck. It lowers only what stands above the deck and no farther, and pulls nothing up, so a creek stays. A first version lowered the whole ground triangle, as under streets, and dug a pit 7 to 11 m deep beside a driveway on a slope.
+- All six generated roads were looked at each metre along and half metre across, on every run and bridge. Two had the fault and are rebuilt: Old San Marcos (also a driveway bridge off the run, 1.2 m) and Jamison Creek (a side street's bridge, 0.07 m). Their roads are the same byte for byte; seven points of the 10 m ground moved by over 2 cm.
+- Mount Hamilton, Tuna Canyon, HWY 35 and Metcalf do not have it and are not rebuilt. Built again, only one ground file of Mount Hamilton (`terrain_p1.bin`) would change, by 2 cm at most. HWY 35 has no bridge; for Metcalf this was compared with and without the rule on other inputs than it shipped from.
+- The test for this looked at 80 places a run and missed it; `road_shape.test.mjs` now looks at them all. San Francisco's own ground is built without this rule and was not checked.
 
 **Online play.** The world id covers the roads and the ground, so it changes for all four: the page and the server must carry the same files.
 - `server.yml` publishes the server again on a merge that changes `site/v3/game/tracks/**`: a merge into the side branch switches beta's page and beta's server, a release switches the live pair. The server is ready a few minutes before the page. In between, a player whose files differ is told to reload and rides alone. An undo puts both back. No server code changes.
