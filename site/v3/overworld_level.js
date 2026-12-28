@@ -80,7 +80,7 @@ export function createLevelTool(go) {
 
   // @sec: runs
   function runs() {
-    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${Math.round(r.drop)} m down${r.pushed_m > 60 ? `, about ${Math.round(r.pushed_m)} m to push` : ''}</small><a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></li>`;
+    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${Math.round(r.drop)} m down${r.pushed_m > 60 ? `, about ${Math.round(r.pushed_m)} m to push` : ''}</small><span class="lv-go">${r.of ? '' : `<a class="ow-chip" href="${esc(go.look(r.id))}">View</a> `}<a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></span></li>`;
     return `<section><h2>Runs</h2><ul class="lv-rows">${all.map(row).join('')}</ul>${L.without.length ? `<p class="lv-note">Not possible: ${L.without.map(esc).join('; ')}</p>` : ''}</section>`;
   }
 
