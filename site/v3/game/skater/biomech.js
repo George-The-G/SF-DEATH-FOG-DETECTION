@@ -68,7 +68,8 @@ export const CATCH = { reach: [0.07, 0.21], pull: 500, trust: [5, 5] };
 // Bringing the board the whole way round (a slide into switch, or back out of it): he presses the end that turns it on, straightens up early enough to
 // have his weight on the other side when the other end leads, and past square holds the board back while he still leans the old way.
 // shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
-const ROUND = { shove: 0.4, look: 1.4, wait: 0.15 };
+export const ROUND = { brake: [0.35, 0], shove: 0.4, look: 1.4, wait: 0.15 };
+const ARC = 0.5;         // share of the way his legs take up the push of that arc each tick, about 30 ms [ASSUMED]
 const PUSH_OUT = 0.14;    // m he shoves the board out from under himself with a full kick [ASSUMED]
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
@@ -143,7 +144,7 @@ export const ZERO_INTENT = Object.freeze({
 
 const fresh = () => ({
   // Vertical COM dynamics
-  hCom: 0.78, hComV: 0,
+  hCom: 0.78, hComV: 0, arc: 0, // arc: m/s2 his middle goes up (+) or down because his lean changes
   // Lateral inverted-pendulum body lean relative to road normal (+ right of travel)
   thetaLat: 0, thetaLatV: 0,
   // Lean along the way he travels, relative to the road's normal (+ downhill, - back into the hill), the balance point as he feels it, how far he
@@ -334,7 +335,10 @@ export function createBiomech(opts = {}) {
       azCmd = Math.min(azCmd, -gEff * clamp(0.28 + 0.30 * kickIn, 0, 0.60));
     }
     const minLoadFrac = 0.78 - 0.50 * clamp(kickIn * 1.4, 0, 1);
-    const fUpReq = Math.max(m * gEff * minLoadFrac, m * (gEff + azCmd));
+    // His middle swings on an arc over the board. Coming up out of a lean and over to the other side it goes over the top, and at the top he is light, the
+    // lighter the quicker he crosses; caught on the other side he is heavy. That is what a short carve the other way does for a slide.
+    const swung = s.arc;
+    const fUpReq = Math.max(m * gEff * minLoadFrac, m * (gEff + azCmd)) + m * swung;
 
     // 2. Slide glove contact & variable tripod load sharing (EARLY reach at corner entry — no artificial 22 deg lean lockout!)
     const lowEnough = clamp((0.76 - s.hCom * cos(s.thetaLat)) / 0.24, 0, 1);
@@ -366,7 +370,7 @@ export function createBiomech(opts = {}) {
     s.legF0 = Math.min(both * s.share, oneMost); s.legF1 = Math.min(both * (1 - s.share), oneMost);
     const fLeg = s.legF0 + s.legF1;
     s.legForceN = fLeg;
-    const azActual = (fLeg + s.gloveLoad) / m - gEff;
+    const azActual = (fLeg + s.gloveLoad) / m - gEff - swung;
     s.hComV = clamp(s.hComV + azActual * DT, -3.5, 3.5);
     s.hCom = clamp(s.hCom + s.hComV * DT, RIDER_BODY.hMin, RIDER_BODY.hMax);
     if ((s.hCom <= RIDER_BODY.hMin && s.hComV < 0) || (s.hCom >= RIDER_BODY.hMax && s.hComV > 0)) s.hComV = 0;
@@ -405,7 +409,7 @@ export function createBiomech(opts = {}) {
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0));
     const chestOff = clamp(slide + s.psiUpper, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
-    const shove = round ? round * ROUND.shove * clamp(1 - (s.thetaLat * round - ROUND.wait) * clamp((turned - 1) * 2, 0, 1) / 0.2, -1, 1) * clamp(tyreFy / 200, -1, 1) : clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
+    const shove = round ? round * ROUND.shove * clamp(((intent.turnTo - slide) * round - ROUND.brake[intent.more ? 1 : 0] * slideRate * round) / 0.6, -1, 1) * clamp(1 - (s.thetaLat * round - ROUND.wait) * clamp((turned - 1) * 2, 0, 1) / 0.2, -1, 1) * clamp(tyreFy / 200, -1, 1) : clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
     // 3b. Where he balances, across his path and along it: the lean at which the push of the road goes through his middle.
     const hEff = Math.max(0.42, s.hCom), weightT = m * gEff * hEff;
     const gloveRestT = -s.gloveSide * s.gloveLoad * Math.abs(s.gloveY);
@@ -539,6 +543,7 @@ export function createBiomech(opts = {}) {
     s.thetaLonV = clamp(s.thetaLonV + (lonFree + gotLon / iPend) * DT, -5.5, 5.5);
     s.thetaLon = clamp(s.thetaLon + s.thetaLonV * DT, -1.2, 1.2);
     if (Math.abs(s.thetaLon) >= 1.2 - 1e-4) s.thetaLonV = 0;
+    s.arc += ARC * (clamp(-hEff * (s.thetaLatV * s.thetaLatV * cos(s.thetaLat) + thetaDD * sin(s.thetaLat) + s.thetaLonV * s.thetaLonV * cos(s.thetaLon) + (lonFree + gotLon / iPend) * sin(s.thetaLon)), -0.8 * G, 0.8 * G) - s.arc);
     // Where his middle is heading (lean plus speed over the pendulum's own rate) against the farthest he can still push from, along the board and across it.
     const fall = Math.sqrt(hEff / gEff), goLat = s.thetaLat - thetaBalNow + s.thetaLatV * fall, goLon = s.thetaLon - lonBal + s.thetaLonV * fall;
     const gone = weightT * Math.max(Math.abs(goLon * alongLon + goLat * alongLat) / alongT, Math.abs(goLat * alongLon - goLon * alongLat) / acrossT) / Math.max(1e-6, Math.abs(goLat), Math.abs(goLon));

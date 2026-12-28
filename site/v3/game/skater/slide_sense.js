@@ -11,8 +11,8 @@ const squash = (x) => x / (1 + (x < 0 ? -x : x));
 
 /** The slide the player asks for: side 0 none, 1 right, -1 left; angle in rad; since in ticks; last the side it was mirrored to;
     kick how hard the thumb swiped (0..1) and left how many ticks of that kick his legs still have.
-    round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. */
-export const freshWish = () => ({ side: 0, angle: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0 });
+    round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. */
+export const freshWish = () => ({ side: 0, angle: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0 });
 export const KICK = 14; // ticks one swipe is worth [ASSUMED]
 // On the way across his rail follows his lean instead of leading it, so the board carves out from under him; the faster he is moving, the more he
 // lets it lead again (share of a full lean per rad/s), or he throws himself past his balance [ASSUMED, the best of ten tried]
@@ -33,9 +33,11 @@ export function readWish(w, intent, speed) {
   return w;
 }
 /** He is to straighten out. */
-export function endWish(w) { if (w.side) { w.side = 0; w.angle = 0; w.since = 0; w.kick = 0; w.left = 0; w.round = 0; } }
+export function endWish(w) { if (w.side) { w.side = 0; w.angle = 0; w.since = 0; w.kick = 0; w.left = 0; w.round = w.more = 0; } }
 /** Out of a slide he is to bring the board the rest of the way round: a slide into switch, or back out of it. */
-export function goRound(w, side, slide, fakie) { if (!w.round && (w.side === side || slide * side > ROUND.from)) { w.side = w.round = w.last = side; w.since = 0; w.end = fakie ? 1 : -1; } }
+export function goRound(w, side, slide, fakie, whole = false) {
+  if (w.round === side) { if (whole && !w.more) w.more = 1; } else if (!w.round && (w.side === side || slide * side > ROUND.from)) { w.side = w.round = w.last = side; w.since = 0; w.end = fakie ? 1 : -1; w.more = whole ? 1 : 0; }
+}
 
 const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(OUT); // scratch, filled anew on every call
 /** The intent for the body: `intent` from the thumb, the wish `w`, body `r` (sim.bio.s), board `b` (sim.s). `p` other weights, for training.
@@ -48,9 +50,9 @@ export function sense(intent, w, r, b, p = WEIGHTS, thumb = 'angle') {
   if (!w.side && Math.abs(b.slide) <= 0.2 && !(w.since < 60 && Math.abs(r.balanceErr) > 0.3)) return intent;
   if (w.round) { // half of the way with the end that led, the other half with the other one in front
     const past = (b.fakie ? 1 : -1) !== w.end, way = w.round, lean = ROUND.lean * (past ? -0.5 : clamp(1.4 - way * b.slide, 0, 1)), kick = w.left > 0 && !past ? w.kick : 0;
-    if (past && way * b.slide > -ROUND.done) { endWish(w); w.last = -way; }
+    if (past && way * b.slide > -ROUND.done) { if (w.more) { w.more = 0; w.since = 0; w.end = b.fakie ? 1 : -1; } else { endWish(w); w.last = -way; } }
     w.left = Math.max(0, w.left - 1);
-    return { ...intent, looks: 1, wish: way, round: way, turnTo: past ? way * 0.01 : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: kick, slideTarget: 0 };
+    return { ...intent, looks: 1, wish: way, round: way, more: w.more, turnTo: past ? (w.more ? way * 1.5 : way * 0.01) : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: kick, slideTarget: 0 };
   }
   const d = w.last, rate = b.r - b.latA / Math.max(3, b.speed);
   const own = thumb === 'body';

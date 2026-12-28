@@ -230,8 +230,8 @@ export function createBody(world, kind = 'skater') {
     emit = emitFn; tune(); ride.refresh();
     const bs = sim.s, m = r.m, q = ride.s, btn = input.btn || 0, pressed = btn & ~m.btn, was = m.move;
     if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(); emit = () => {}; return; }
-    // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. The new swipes only, the old ones have no body to do it with.
-    if (s.thumbs && pressed & BTN.TRICK && btn & BTN.SLIDE && !(btn & BTN.BOOST) && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie);
+    // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more. The new swipes only, the old ones have no body to do it with.
+    if (s.thumbs && pressed & BTN.TRICK && btn & BTN.SLIDE && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
     if (s.vx !== d.vx || s.vz !== d.vz) { q.vx = s.vx; q.vz = s.vz; } // a slipstream pulled at him
     m.safe = s.safeT;
     if (env && env.wetMinute != null) world.minute = env.wetMinute;

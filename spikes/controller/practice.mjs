@@ -30,6 +30,9 @@ export function makeSlide(seed) {
   q.grip = r() < 0.35 ? pick(0.85, 1.25) : 1;  // the road holds this much of what he is used to
   // the knock: when (share of the ride after the swipe began), what, how hard, which way
   q.knock = { at: pick(0, 1), what: KNOCKS[Math.floor(r() * 4)], hard: pick(0.5, 1), a: side(), b: side() };
+  // Real riders slide out of a carve: a swing the other way, then carving into the slide's side for most of a second, and only then the board comes round
+  // (George, 2026-12-28; 51 recorded slides agree). ticks out the other way, ticks carving in, and how far he leans into that carve
+  q.carve = r() < 0.45 ? { out: pick(15, 45), into: pick(25, 60), lean: Math.min(q.lean, pick(0.25, 0.6)) } : null;
   return q;
 }
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k), clampUp = (x) => (x > 1 ? 1 : x);
@@ -50,14 +53,14 @@ function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would
 export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true } = {}) {
   const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights, thumb) : null, wish = createWish();
   road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
-  const T0 = 18, T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
+  const C = q.carve, T0 = 18 + (C ? Math.round(C.out + C.into) : 0), T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
   const T2 = slides[slides.length - 1].to, END = T2 + 100, TK = Math.round(mix(T0 + 2, T2 + 10, q.knock.at)), path = [];
-  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null, lost = 0, fell = 0, fellTo = 0;
+  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null; const tilts = [0, 0]; let lost = 0, fell = 0, fellTo = 0;
   function tick(t, main) {
     while (n + 1 < slides.length && t >= slides[n + 1].from) n++;
-    const now = slides[n], was = n ? -slides[n - 1].lean : -q.setUp; let L = 0, k = 0; // L: lean towards the side of this slide
-    if (t < T0) L = -q.setUp * Math.min(1, t / 9); else if (t < now.held) { L = mix(was, now.lean, (t - now.from + 1) / (now.held - now.from)); k = Math.abs(L) > 0.22 ? now.kick * clampUp((Math.abs(L) - 0.22) / 0.45) : 0; } else if (t < T2) L = now.lean; else L = now.lean * (1 - Math.min(1, (t - T2) / q.away));
+    const now = slides[n], was = n ? -slides[n - 1].lean : C ? C.lean : -q.setUp; let L = 0, k = 0; // L: lean towards the side of this slide
+    if (t < T0) L = C && t > 18 + C.out ? mix(-q.setUp, C.lean, (t - 18 - C.out) / 15) : -q.setUp * Math.min(1, t / 9); else if (t < now.held) { L = mix(was, now.lean, (t - now.from + 1) / (now.held - now.from)); k = Math.abs(L) > 0.22 ? now.kick * clampUp((Math.abs(L) - 0.22) / 0.45) : 0; } else if (t < T2) L = now.lean; else L = now.lean * (1 - Math.min(1, (t - T2) / q.away));
     const h = mix(q.height, q.late, (t - T1) / 40), low = Math.min(1, Math.max(0, (0.4 - h) / 0.34));
     const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: low * (0.4 + 0.6 * Math.abs(L)) };
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
@@ -82,6 +85,7 @@ export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true }
     if (abs > 20) { slid++; if (Math.min(s.nFL, s.nFR, s.nRL, s.nRR) < 10) { light++; cost += 0.4; } }
     watts += b.powerW; cost += b.powerW / 20000 + bal * risk + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0); // effort only breaks ties
     if (prev) cost += 0.25 * (Math.abs(u.leanTarget - prev.leanTarget) + Math.abs(u.twistTarget - prev.twistTarget) + Math.abs((u.press || 0) - (prev.press || 0)) + Math.abs((u.leanBack || 0) - (prev.leanBack || 0)) + Math.abs(u.kickUrgency - prev.kickUrgency));
+    { const d = s.tilt - tilts[0]; cost += 12 * Math.abs(d - tilts[1]); tilts[0] = s.tilt; tilts[1] = d; } // and the deck doesn't tremble under his feet
     prev = u; if (moving) { tip = Math.max(tip, Math.abs(b.balanceErr) * DEG); if (t > T0) down = Math.max(down, b.lonErr * DEG, -now.side * b.balanceErr * DEG); }
     return 0;
   }
