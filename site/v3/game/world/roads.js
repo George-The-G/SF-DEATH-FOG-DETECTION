@@ -153,8 +153,9 @@ export function createPads(g) {
 
 // @sec: surface
 const MAXC = 64;
-/// Street queries over a parsed graph.
-export function createRoadSurface(graph) {
+/// Street queries over a parsed graph. side: width at the street's height beside it, fade: the blend down to the ground after that (at most SIDE and FADE).
+export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
+  const reach = side + fade;
   const g = graph, { polyOff, px, py, pz, ps, pbank, edgeHalfW, edgeLen, edgeA, edgeB, nodeX, nodeY, nodeZ, nodeR, nodeGx, nodeGz } = g;
   const { mx, mz } = miters(g), grid = buildGrid(g), pads = createPads(g), { x0, z0, nx, nz, off, items, nP, segEdge } = grid;
   // candidates of the current query: edge or -1 - node, position, height, its slope, distance inside the kerb, end taper
@@ -172,11 +173,11 @@ export function createRoadSurface(graph) {
       const p = items[k];
       if (p >= nP) {
         const v = p - nP, dx = x - nodeX[v], dz = z - nodeZ[v], q = pads.inside(v, dx, dz);
-        if (q <= -REACH || n >= MAXC) continue;
+        if (q <= -reach || n >= MAXC) continue;
         cE[n] = -1 - v; cY[n] = nodeY[v] + nodeGx[v] * dx + nodeGz[v] * dz; cGx[n] = nodeGx[v]; cGz[n] = nodeGz[v]; cQ[n] = q; cT[n] = 1; n++;
         continue;
       }
-      const e = segEdge[p], lim = edgeHalfW[e] + REACH, ax = px[p], az = pz[p], dx = px[p + 1] - ax, dz = pz[p + 1] - az, wx = x - ax, wz = z - az;
+      const e = segEdge[p], lim = edgeHalfW[e] + reach, ax = px[p], az = pz[p], dx = px[p + 1] - ax, dz = pz[p + 1] - az, wx = x - ax, wz = z - az;
       const ex = mx[p + 1] - mx[p], ez = mz[p + 1] - mz[p];
       // the point lies on the kerb-to-kerb line at u: cross(w - u d, m + u e) = 0
       const A = dz * ex - dx * ez, B = wx * ez - wz * ex - (dx * mz[p] - dz * mx[p]), C = wx * mz[p] - wz * mx[p];
@@ -208,7 +209,7 @@ export function createRoadSurface(graph) {
   }
 
   const O = { found: false, w: 0, y: 0, gx: 0, gz: 0, edge: -1, node: -1, s: 0, lat: 0, tx: 1, tz: 0, grade: 0, onRoad: false };
-  /// Mixed street height at a point. w is 1 on the street and its sidewalk and falls to 0 over the next 2 m.
+  /// Mixed street height at a point. w is 1 on the street and its sidewalk and falls to 0 over the next metres (fade).
   function at(x, z, hx, hz, yHint) {
     collect(x, z);
     O.found = false; O.w = 0; O.edge = -1; O.node = -1; O.onRoad = false; O.y = 0; O.gx = 0; O.gz = 0; O.s = 0; O.lat = 0; O.tx = 1; O.tz = 0; O.grade = 0;
@@ -230,7 +231,7 @@ export function createRoadSurface(graph) {
       const lv = Math.abs(cY[i] - y0); if (lv >= LEVEL) continue;
       const lf = Math.min(1, (LEVEL - lv) * 2), t = Math.max(0, cT[i]), q = cQ[i], k = Math.min(1, Math.max(0, q)) * t * lf;
       if (k > 0) { cw += k; cy += k * cY[i]; cgx += k * cGx[i]; cgz += k * cGz[i]; if (k > cover) cover = k; }
-      const o = Math.min(1, Math.max(0, (q + REACH) / FADE)), m = Math.min(1, Math.max(0, (q + REACH) / REACH)) * t * lf;
+      const o = Math.min(1, Math.max(0, (q + reach) / fade)), m = Math.min(1, Math.max(0, (q + reach) / reach)) * t * lf;
       if (m > 0) { sw += m; sy += m * cY[i]; sgx += m * cGx[i]; sgz += m * cGz[i]; }
       if (o * lf * t > w) w = o * lf * t;
       if (q > 0 && cE[i] < 0 && (node < 0 || q > nq)) { node = -1 - cE[i]; nq = q; }
@@ -287,5 +288,5 @@ export function createRoadSurface(graph) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { at, nearest, along, mx, mz, grid, pads };
+  return { side, at, nearest, along, mx, mz, grid, pads };
 }

@@ -2,6 +2,7 @@
    tools/play/build.mjs, names them: { <level id>: [{ id: <folder>, name, how }, ...] }, the old one first; without it there is only the level itself. Each version has a ground of its own,
    so the page starts again with the other one, at the same camera. The chart shows slope and camber of both along the road, and the views are the places where they differ most. */
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
+import { createWorld, loadWorld } from '../game/world/index.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -39,6 +40,16 @@ export function differences(A, B, n = 5) {
   for (const c of all) { if (out.length === n || c.d < 4) break; if (out.every((o) => Math.abs(o.p.s - c.p.s) > 150)) out.push(c); }
   return out.sort((a, b) => a.p.s - b.p.s);
 }
+/// Up to n places where the ground beside the road differs most between two worlds, at least 300 m apart, down the road: { p, d: metres, side }. P in A's metres; ox, oz: from those to B's.
+export function besides(A, B, P, ox = 0, oz = 0, n = 6) {
+  const all = P.map((p, i) => {
+    const q = P[Math.min(P.length - 1, i + 1)], o = P[Math.max(0, i - 1)], l = Math.hypot(q.x - o.x, q.z - o.z) || 1, rx = -(q.z - o.z) / l, rz = (q.x - o.x) / l; let d = 0, side = 1;
+    for (const r of [-10, -8, -6, 6, 8, 10]) { const x = p.x + rx * r, z = p.z + rz * r, e = Math.abs(A.surface(x, z, 0, 0, {}).y - B.surface(x + ox, z + oz, 0, 0, {}).y); if (e > d) { d = e; side = Math.sign(r); } }
+    return { p, d, side };
+  }).sort((a, b) => b.d - a.d), out = [];
+  for (const c of all) { if (out.length === n || c.d < 2) break; if (out.every((o) => Math.abs(o.p.s - c.p.s) > 300)) out.push(c); }
+  return out.sort((a, b) => a.p.s - b.p.s);
+}
 
 /// The same places in another version's metres. A level's zero point (meta.json) is the corner of its land, so two versions with more and less land around the road have different ones.
 export const moved = (P, from, to) => P.map((p) => ({ ...p, x: p.x + from.x0 - to.x0, z: p.z + to.y0 - from.y0 }));
@@ -54,6 +65,10 @@ export default async function road(host) {
   const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
   const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
   const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
+  if (!views.length && sides.A !== sides.B) { // the same road on another ground
+    const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
+    for (const [k, { p, d, side }] of besides(a, b, moved(PA, zero.get(id), za), za.x0 - zb.x0, zb.y0 - za.y0).entries()) views.push({ id: `g${k}`, name: `${Math.round(p.s)} m: ground ${side < 0 ? 'left' : 'right'} off by ${Math.round(d)} m`, ...see(spot(moved([p], za, zero.get(id))[0])) });
+  }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.

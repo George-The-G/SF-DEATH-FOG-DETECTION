@@ -149,7 +149,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   }
 
   function buildWalk(T) {
-    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? 1.85 : SIDEWALK_M;
+    const M = builder(weather.at), A = [0, 0, -1, 0], S = [0, 0, -2, 0], RAIL = [0, 0, -3, 0], POST = [0, 0, -4, 0], W = rural ? Math.min(1.85, road.side) : SIDEWALK_M; // no wider than the ground beside it leaves free
     const kerbH = rural ? -0.02 : KERB, dropOut = rural ? -0.20 : 0;
     const gndAt = (x, z) => (world.terrain && world.terrain.at ? world.terrain.at(x, z) : NaN);
     /// Emit a solid 3D timber guardrail post (4-sided box + top cap) rooted into the shoulder behind the W-beam.

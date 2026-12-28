@@ -40,11 +40,11 @@ FADE_M = 8.0          # over the last of it the ground turns into the level's ow
 SURVEY_M = 34.0       # points kept to each side
 SPACING_M = 0.3       # the survey is read down to this distance between points
 GAP_M = 7.0           # further than this from a ground point the level's own ground stays
-ERROR_M = 0.15        # a cell beside the road is divided until it is this close to the survey
-FAR_ERROR_M = 0.45    # and one at NEAR_M until it is this close; in between the limit grows with the distance
+ERROR_M = 0.15        # a cell is divided until it is this close to the survey
 QUANT_M = 0.04        # heights are stored in steps of this
 UNDER_M = 0.15        # the ground lies this far under the pavement
 EDGE_M = 1.0          # shoulder: from here outward the ground may leave the road's height (SHOULDER in site/v3/game/world/roads.js)
+RISE_M = 1.3          # and from here it may rise: a little further out, as the ground runs straight between points up to 1.8 m apart
 WALL, BANK = 3.0, 1.3  # steepest rise and fall beside the shoulder, where the game's road is wider than the real one (height per metre)
 
 
@@ -119,7 +119,7 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             d = np.where(far, np.inf, dist - s["hw"]).reshape(X.shape)
             bridge = s["bridge"]
         out = np.maximum(d - EDGE_M, 0.0)
-        cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * out, np.inf))
+        cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * np.maximum(d - RISE_M, 0.0), np.inf))
         if not bridge:
             floor = np.maximum(floor, np.where(d < 14, top - UNDER_M - BANK * out, -np.inf))
     return np.minimum(np.maximum(H, floor), cap), cap
@@ -153,7 +153,12 @@ def build_ground(pts: np.ndarray, runs: list[np.ndarray], streets: list[dict], o
     use = np.isfinite(r) & (r < NEAR_M)
     fitted = np.where(use, fitted, base)
     mid = (np.minimum.reduceat(np.minimum.reduceat(np.where(use, r, np.inf)[:-1, :-1], np.arange(0, n[1] - 1, PARTS), axis=0), np.arange(0, n[0] - 1, PARTS), axis=1))
-    return {"x": x, "z": z, "H": fitted, "cap": np.where(use, cap, np.inf), "near": mid < NEAR_M - 1.0, "survey": np.where(gap <= STEP_M, H, np.nan), "r": np.where(np.isfinite(r), r, NEAR_M)}
+    near = mid < NEAR_M - 1.0
+    # a corner that an undivided cell outside also stands on stays where it was, or that cell would rise over a side road in it
+    inside = nd.minimum_filter(np.pad(near, 1), 2, origin=0)[1:, 1:]
+    corner = fitted[::PARTS, ::PARTS]
+    corner[~inside] = base[::PARTS, ::PARTS][~inside]
+    return {"x": x, "z": z, "H": fitted, "cap": np.where(use, cap, np.inf), "near": near, "moved": inside, "survey": np.where(gap <= STEP_M, H, np.nan)}
 
 
 # @sec: as fine as needed
@@ -178,12 +183,10 @@ def choose_parts(G: dict, error: float = ERROR_M) -> np.ndarray:
     jj, ii = np.nonzero(G["near"])
     rows, cols = (J[jj, ii][:, None, None] + g[None, :, None]), (I[jj, ii][:, None, None] + g[None, None, :])
     B, C = H[rows, cols], cap[rows, cols]
-    r = G["r"][rows, cols].min((1, 2))
-    limit = error + (FAR_ERROR_M - ERROR_M) * np.clip((r - 10) / (NEAR_M - 10), 0, 1)
     got = np.zeros(len(jj), int)
     for n in (8, 4, 2, 1):
         D = drawn(B, n)
-        good = (np.abs(D - B).max((1, 2)) <= limit) & ((D - C).max((1, 2)) <= UNDER_M * 0.6)
+        good = (np.abs(D - B).max((1, 2)) <= error) & ((D - C).max((1, 2)) <= UNDER_M * 0.6)
         got[good | (n == 8)] = n  # from fine to coarse, so the coarsest good one stays
     out = np.zeros((nz, nx), int)
     out[jj, ii] = got
@@ -241,7 +244,8 @@ def add_near_ground(level: Path, lidar_dir: Path, *, out: Path | None = None, er
     to = out or level
     if out is not None:
         shutil.copytree(level, out, dirs_exist_ok=True)
-    corner = G["H"][::PARTS, ::PARTS].copy()
+    # (only those that may have moved: where two patches meet, each has its own height on the shared line)
+    corner = np.where(G["moved"], G["H"][::PARTS, ::PARTS], np.nan)
     for k, (x0, z0, cell, h) in patches.items():
         if cell != CELL_M:
             raise ValueError(f"ground cells of {cell} m, not {CELL_M}")

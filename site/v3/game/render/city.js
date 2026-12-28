@@ -658,7 +658,11 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
     const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
     const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
-    const count = m * m + m * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
+    // measured ground (world/near.js): its cells are divided, each with points of its own; the flat ones keep the grid's
+    const near = pressed && pressed.near, split = [];
+    if (near) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = near.parts(ox + i * size + (a + 0.5) * cell, oz + j * size + (b + 0.5) * cell); if (k > 1) split.push([a, b, k]); }
+    const divided = new Set(split.map(([a, b]) => b * n + a)), extra = split.reduce((t, [, , k]) => t + (k + 1) * (k + 1), 0);
+    const count = m * m + m * 4 + extra, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
     // heights with one more row all round, so that slopes agree with the chunk next door
     const M = m + 2, H = new Float32Array(M * M), E = new Float32Array(M * M);
     for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
@@ -672,14 +676,27 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       if (farAt) farAt(x, z, fo); else { fo[0] = H[w]; fo.set(nor.subarray(v * 3, v * 3 + 3), 1); }
       low.set(fo, v * 4);
     }
-    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { if (divided.has(b * n + a)) continue; const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
     // skirt: a short wall down each side, for the pixel that rounding may leave open
     let w = m * m;
-    for (const [start, step] of [[0, 1], [m * n, 1], [0, m], [n, m]]) {
+    for (const [start, step, cell0, along] of [[0, 1, 0, 1], [m * n, 1, (n - 1) * n, 1], [0, m, 0, n], [n, m, n - 1, n]]) {
       for (let a = 0; a < m; a++, w++) {
         const v = start + a * step;
         pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v]; nor.copyWithin(w * 3, v * 3, v * 3 + 3); low.copyWithin(w * 4, v * 4, v * 4 + 4); low[w * 4] -= 9;
-        if (a) idx.push(v - step, v, w, v - step, w, w - 1);
+        if (a && !divided.has(cell0 + (a - 1) * along)) idx.push(v - step, v, w, v - step, w, w - 1); // not under a divided cell: the straight line between its corners can be far above its ground
+      }
+    }
+    // the slope at a point is taken over the same distance in every cell that shares it, so the light has no seams
+    const e = near ? near.step : 0, slope = (x, z, v) => { const nx = (hAt(x - e, z) - hAt(x + e, z)) * VIEW_EX, nz = (hAt(x, z - e) - hAt(x, z + e)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); nor[v * 3] = nx / l; nor[v * 3 + 1] = 2 * e / l; nor[v * 3 + 2] = nz / l; };
+    for (const [a, b, k] of split) {
+      const x0 = ox + i * size + a * cell, z0 = oz + j * size + b * cell;
+      for (const [c, d] of [[0, 0], [1, 0], [0, 1], [1, 1]]) slope(x0 + c * cell, z0 + d * cell, (b + d) * m + a + c);
+      for (let q = 0; q <= k; q++) for (let p = 0; p <= k; p++, w++) {
+        const x = x0 + p * cell / k, z = z0 + q * cell / k, y = hAt(x, z) * VIEW_EX;
+        pos[w * 3] = x; pos[w * 3 + 1] = y; pos[w * 3 + 2] = z; road[w] = 99; slope(x, z, w);
+        if (farAt) farAt(x, z, fo); else { fo[0] = y; fo.set(nor.subarray(w * 3, w * 3 + 3), 1); }
+        low.set(fo, w * 4);
+        if (p < k && q < k) idx.push(w, w + k + 1, w + 1, w + 1, w + k + 1, w + k + 2);
       }
     }
     const g = new THREE.BufferGeometry();
