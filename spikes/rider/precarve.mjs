@@ -18,7 +18,7 @@ process.argv.slice(2).forEach((file, k) => {
       let i = Math.max(0, z.i0 - 5); while (i < z.i1 && Math.abs(P[i].slipDeg) < 15) i++; if (Math.abs(P[i].slipDeg) < 15) continue;
       const way = Math.sign(P[i].slipDeg), T = P[i].t, before = P.filter((p) => p.t > Math.max(T - 3, end) && p.t <= T), other = before.filter((p) => p.sideG * way < 0), low = other.reduce((m, p) => (p.sideG * way < m.sideG * way ? p : m), other[0] || P[i]);
       let a = P.indexOf(low), b = a; while (a > 0 && P[a - 1].sideG * way < -0.1) a--; while (b < i && P[b + 1].sideG * way < -0.1) b++;
-      const cross = before.findLast((p) => p.sideG * way < 0), carve = before.filter((p) => p.t > (cross?.t ?? T)), h = road[Math.max(0, Math.min(road.length - 1, Math.round(P[i].s)))].h, now = P.slice(i), top = Math.max(...now.filter((p) => p.t < T + 1).map((p) => p.slipDeg * way));
+      const cross = before.findLast((p) => p.sideG * way < 0), carve = before.filter((p) => p.t > (cross?.t ?? -Infinity)), h = road[Math.max(0, Math.min(road.length - 1, Math.round(P[i].s)))].h, now = P.slice(i), top = Math.max(...now.filter((p) => p.t < T + 1).map((p) => p.slipDeg * way));
       end = P[z.i1].t;
       list.push({ force: Math.max(0, -low.sideG * way), asked: Math.max(0, -low.need * way), early: T - low.t, long: P[b].t - P[a].t, carveFor: T - (cross?.t ?? T - 3), carveG: Math.max(...carve.map((p) => p.sideG * way), 0), swingV: (P[i].sideG - low.sideG) * way / Math.max(0.1, T - low.t),
         aim: wrap(P[i].dir - h) * way * 57.3, out: -low.lat * way, latAt: -P[i].lat * way, turnedOut: wrap(P[a].dir - P[b].dir) * way * 57.3, round: (now.find((p) => p.slipDeg * way > 0.9 * top)?.t ?? T) - T, top, v: P[i].speed * 3.6, need: P[i].need * way });
