@@ -143,7 +143,7 @@ export function createLevelTool(go) {
   }
 
   // @sec: what the pointer does on the map
-  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? L.top || 'Top' : i === all.length - 1 ? L.bottom || 'Bottom' : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
+  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
   let held = null; // { key, at } while a pin is dragged
   const placeAt = (at) => {
     const q = onLine(L.line, at); if (q.off > ON_ROAD) { say('That is not on the road. Drag the top or the bottom of the road first to make it longer.', true); return; }
