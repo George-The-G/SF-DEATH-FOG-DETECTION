@@ -4,15 +4,19 @@ from __future__ import annotations
 import json
 import struct
 import sys
+import unittest
 from pathlib import Path
-
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "game")]
 
-from build_roads import BANK_Q, pack  # noqa: E402
-from roadshape import shape_roads  # noqa: E402
+try:
+    import numpy as np
+
+    from build_roads import BANK_Q, pack
+    from roadshape import shape_roads
+except ImportError as e:
+    raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
 
 def _make_curved_edge():
@@ -92,3 +96,8 @@ def test_pack_autoscales_bankq_above_9deg_and_keeps_default_below():
     q_steep, b_steep = _pack_with_bank(0.21)
     assert q_steep > BANK_Q
     assert np.allclose(b_steep, 0.21, atol=0.003)
+
+
+def load_tests(loader, tests, pattern):
+    """Lets `python -m unittest` run the plain functions above too."""
+    return unittest.TestSuite(unittest.FunctionTestCase(f) for name, f in sorted(globals().items()) if name.startswith("test_"))
