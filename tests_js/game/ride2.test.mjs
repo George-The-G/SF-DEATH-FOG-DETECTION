@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { LEG, legPush } from '../../site/v3/game/skater/ride2.js';
 import { MOVE } from '../../site/v3/game/skater/rider.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { J } from '../../site/v3/game/render/rig.js';
 import { BTN, EV } from '../../site/v3/game/core/const.js';
 
 /** A straight road along +X, 16 m wide. grade: minus is downhill. */
@@ -79,5 +81,22 @@ test('a slide swipe during a push or an ollie waits until his feet and the wheel
       body.step({ steer, thr, btn, intent: k < from ? undefined : swipe(on ? 0.75 * side : 0, k < from + 8) }, {}); if (k === from) busy = !!(body.rider.m.foot || body.rider.m.move); if (body.s.on) slid = Math.max(slid, body.s.slide * side);
     }
     assert.ok(busy, name); assert.ok(held ? slid > 0.3 : slid < 0.22, `${name}, side ${side}, ${held ? 'held' : 'let go'}: ${slid} rad`);
+  }});
+
+test('in the air his arms come out to steady him, drop at the landing and settle, both stances alike', () => {
+  const tops = [];
+  for (const stance of [1, -1]) {
+    const body = createBody(road()), pose = createPose(), mem = { j: new Float32Array(51) }, up = []; body.s.stance = stance; body.place(0, 0, 0, 7);
+    ride(body, 170, trick(0, false), (b, k) => { pose(mem, b.s, 1 / 60, b.s.slide); const j = mem.j, at = (n) => j[n * 3 + 1]; up[k] = Math.max(at(J.HANDN) - at(J.SHN), at(J.HANDT) - at(J.SHT)); for (const v of j) assert.ok(Number.isFinite(v)); });
+    const top = Math.max(...up.slice(25, 75)); assert.ok(top > -0.25, `hands ${top} m from shoulder height`); assert.ok(up[19] < top - 0.1 && up[169] < top - 0.1, `before ${up[19]}, after ${up[169]}`); assert.ok(pose.flight.w < 0.01); tops.push(top);
+  }
+  assert.ok(Math.abs(tops[0] - tops[1]) < 0.03, tops.join());
+});
+
+test('a foot that is out behind him when he pops comes onto the board without a jump', () => {
+  for (const at of [16, 24, 32, 40]) {
+    const body = createBody(road()), hand = (k) => (k >= at && k < at + 6 ? [0, 100, BTN.JUMP] : push(0.8)(k)); body.place(0, 0, 0, 4); let was = null, most = 0;
+    ride(body, 90, hand, (b) => { const now = b.s.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now; });
+    assert.ok(most < 0.34, `pop at ${at}: ${most.toFixed(2)} m in one tick`);
   }
 });
