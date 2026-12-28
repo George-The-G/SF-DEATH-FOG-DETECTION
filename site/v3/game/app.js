@@ -211,13 +211,13 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let gas = 0; const at0 = { x: 0, z: 0 }, RESCUED = new Set(['car', 'bus_line', 'bus_crazy', 'drive_up']);
   const warning = (s) => {
     const g = game.mode, kind = g.body.kind || 'skater'; if (g.done || menu.passing || g.ride || g.aboard) return null;
-    if (kind !== 'skater') { const moved = (s.x - at0.x) ** 2 + (s.z - at0.z) ** 2 > 1; if (moved || Math.abs(gas) < 40 || !g.status.timeMs) { at0.x = s.x; at0.z = s.z; if (!goingUp()) return null; } else return RESCUED.has(game.modeId) ? FREED : STUCK; }
+    if (kind !== 'skater') { const moved = (s.x - at0.x) ** 2 + (s.z - at0.z) ** 2 > 1; if (moved || Math.abs(gas) < 40 || (!g.status.timeMs && !goingUp())) { at0.x = s.x; at0.z = s.z; if (!goingUp()) return null; } else return RESCUED.has(game.modeId) ? FREED : STUCK; }
     return trackDir && (kind === 'skater' || goingUp()) && !inEndZone(world.endZones, s.x, s.z) && offRoad(world, s.x, s.z, s.y) > 0 ? OFF : null;
   };
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, top: trackDir ? () => toTop() : null, run: () => run?.id, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, top: trackDir ? () => toTop() : null, run: () => run?.id, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
@@ -332,7 +332,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* c.on = { body, kind }: the game before this one ended here, so ride on from it without a cut */
   function start(c = {}) {
     if (c.modeId === 'film_crew' && !c.match) c = { ...c, modeId: 'film' }; // there is nobody to drive for any more
-    if (c.modeId === 'ride_along' && !c.match) c = { ...c, modeId: 'roam' }; // nor to drive with
+    message.hide(); if (c.modeId === 'ride_along' && !c.match) c = { ...c, modeId: 'roam' }; // nor to drive with
     const m = F.modes.find((x) => x.meta.id === c.modeId) || F.modes[0], route = c.route || routes.find((r) => r.id === c.routeId) || routes[0];
     const open = m.meta.id === 'roam', density = Math.min(3, Math.max(0, (setup.density ?? (trackDir ? 2 : m.meta.density) ?? 2) | 0)); // a level is one road, which takes more
     ground(); if (!c.match) matchUp?.quit(m.meta.id); end(); fresh = null; if (using === host && host && shared.session) host.leave(); if (city1 && shared.session) city1.leave(); using = cityNow(); shared.open(); choice = { modeId: m.meta.id, routeId: route.id, route, street: !!c.street, crew: !!c.match, event: c.match?.mode };

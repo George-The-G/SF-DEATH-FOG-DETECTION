@@ -38,6 +38,8 @@ const DRIVING = [
   ['Gas', 'Thumb up', 'W', 'Right trigger'], ['Brake, reverse', 'Thumb back', 'S', 'Left trigger'], ['Steer', 'Thumb left and right', 'A D', 'Left stick'], ['Drift', 'Flick to a side', 'Space', 'RB or A'],
   ['Boost', 'Swipe up, above the line', 'Shift', 'LB'], ['Doors', 'Swipe sideways, above the line', 'L', 'Y', 'bus'], ['Horn', 'Horn button', 'H', 'Left stick in'], ['Stuck', 'Pause, then Reset', 'R', 'Back'], ['Get out', 'Top right', 'F', 'Pause, then Get out'],
 ];
+/* where the stick and the buttons say it differently from one thumb */
+const DRIVING_STICK = { Gas: 'Stick up', 'Brake, reverse': 'Stick back', Steer: 'Stick left and right', Drift: 'Drift button', Boost: 'Boost button' }; // and it has no button for the doors
 const TOUCH_CONTROLS = { thumb: THUMB_CONTROLS, sticks: STICK_CONTROLS }; // by scheme; the stick and buttons are in the table with keys and gamepad
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -172,7 +174,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   /* one thumb: the basics, and on to Tricks for the rest; any other controls: their table */
   const openHow = () => {
     const short = newSkater && teaches(), tricksToo = short && !!el.querySelector('[data-a="tricks"], [data-custom="tricks"]');
-    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || r[4] === kindOf()).map((r) => (input?.schemes?.() ? [r[0], r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
+    openSub('how', 'how', `<h2 class="df-head">Help</h2><div class="df-help"><table>${short ? rows(BASICS) : kindOf() !== 'skater' ? rows(DRIVING.filter((r) => !r[4] || (r[4] === kindOf() && !(input?.schemes?.() && input.scheme() !== 'thumb'))).map((r) => (input?.schemes?.() ? [r[0], input.scheme() === 'thumb' ? r[1] : DRIVING_STICK[r[0]] || r[1]] : [r[0], r[2], r[3]]))) : controlRows()}</table></div>` +
       (short ? '<p class="df-tag">Flips, spins and slides are taught one at a time under Tricks, where you can practise each.</p>' : '') +
       (tricksToo ? '<div class="df-row"><button type="button" class="df-btn" data-a="how-tricks">Tricks</button></div>' : ''));
   };
@@ -205,7 +207,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const sheet = (r, best) => {
     const next = nextRank(r.ranks, r.score || 0);
     const chase = r.failed ? '' : next ? `${next.need.toLocaleString('en-US')} more points for rank ${next.letter}` : r.ranks ? 'Top rank. Beat your best score.' : r.next || '';
-    const hill = modeId === GOAL_MODE && r.stats ? goalList(recordGoals(storage, routeId, r)) : '';
+    const hill = modeId === GOAL_MODE && r.stats ? goalList(best.goals || recordGoals(storage, routeId, r)) : '';
     const stat = (label, value, isNew) => `<div class="df-stat"><span>${label}</span><b>${value}</b>${isNew ? '<em>New best</em>' : ''}</div>`;
     const tricks = (r.tricks || []).slice(-8).map((t) => `<li>${esc(t.name ?? t)}${t.points ? ` <b>${Math.round(t.points)}</b>` : ''}</li>`).join('');
     return `<h2 class="df-head">${esc(r.title || 'Finished')}</h2><div class="df-stats">` +
@@ -223,7 +225,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const replace = () => { const lost = onLost; endPassing(); lost?.(); };
   /* a line of news with one thing to do about it: { title, words, label }, or nothing without a label. stay: ms until it goes by itself. lost(): other news took its place before it was answered */
   const notice = (title, words, label, go, stay = 12000, lost = null) => { done.innerHTML = `<span><b>${esc(title)}</b><small>${esc(words)}</small></span>${label ? `<button type="button" class="df-again">${esc(label)}</button>` : ''}<button type="button" aria-label="Close">×</button>`; replace(); onAgain = go; onLost = lost; done.hidden = false; doneTimer = setTimeout(endPassing, stay); };
-  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); if (modeId === GOAL_MODE && r.stats) recordGoals(storage, routeId, r); return best; };
+  const keepBest = (r) => { const best = recordBest(storage, bestKey(routeId), r); return modeId === GOAL_MODE && r.stats ? { ...best, goals: recordGoals(storage, routeId, r) } : best; };
   const passing = (r, again, label, watch = null) => {
     const best = keepBest(r), full = onHold && (r.rows || r.stats) ? sheet(r, best) : '', next = nextRank(r.ranks, r.score || 0);
     const facts = [r.timeMs > 0 ? formatTime(r.timeMs) : '', `${Math.round(r.score || 0).toLocaleString('en-US')} points`, best.newScore || best.newTime ? 'New best' : next && !r.failed ? `${next.need.toLocaleString('en-US')} more for ${next.letter}` : ''];
