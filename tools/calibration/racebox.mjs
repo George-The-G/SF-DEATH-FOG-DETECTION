@@ -122,15 +122,24 @@ export function slip(e, { sure = 5 } = {}) {
 /** A line [[x, y, z], ...] with its running length and the nearest point on it. */
 export function line(poly) {
   const arc = [0]; for (let i = 1; i < poly.length; i++) arc.push(arc[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][2] - poly[i - 1][2]));
-  const near = (x, z) => {
+  // segments by 20 m squares, each filed wherever it comes within 20 m; further off, all are tried
+  const cells = new Map(), key = (x, z) => `${Math.floor(x / 20)},${Math.floor(z / 20)}`, every = poly.slice(1).map((_, i) => i);
+  for (const i of every) {
+    const [ax, , az] = poly[i], [bx, , bz] = poly[i + 1];
+    for (let x = Math.floor((Math.min(ax, bx) - 20) / 20); x <= Math.floor((Math.max(ax, bx) + 20) / 20); x++) for (let z = Math.floor((Math.min(az, bz) - 20) / 20); z <= Math.floor((Math.max(az, bz) + 20) / 20); z++) {
+      const k = `${x},${z}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i);
+    }
+  }
+  const search = (x, z, list) => {
     let best = null;
-    for (let i = 0; i + 1 < poly.length; i++) {
+    for (const i of list) {
       const [ax, , az] = poly[i], dx = poly[i + 1][0] - ax, dz = poly[i + 1][2] - az, L = Math.hypot(dx, dz) || 1e-9, f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (L * L)));
       const ex = x - ax - f * dx, ez = z - az - f * dz, d = Math.hypot(ex, ez);
       if (!best || d < best.d) best = { d, i, f, s: arc[i] + f * L, lat: (-ex * dz + ez * dx) / L, y: poly[i][1] + f * (poly[i + 1][1] - poly[i][1]), slope: (poly[i + 1][1] - poly[i][1]) / L, tx: dx / L, tz: dz / L };
     }
     return best;
   };
+  const near = (x, z) => { const hit = search(x, z, cells.get(key(x, z)) || []); return hit && hit.d < 20 ? hit : search(x, z, every); };
   return { poly, arc, length: arc[arc.length - 1], near };
 }
 
