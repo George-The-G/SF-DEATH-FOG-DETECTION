@@ -6,6 +6,7 @@ import { sin, cos, PI } from '../core/dmath.js';
 import { thin } from './endzone.js';
 
 const PIECE = 14; // m of wire taken as one straight piece
+const ROUND = 20, SLIM = 8; // m round a tower in which a tree at least half as high as the tower, and more than SLIM times as high as its crown's radius, is a false one
 const BASE = 6, BESIDE = 4, UNDER = 2.5; // m round a tower, beside a wire and below it in which a treetop is a mistake: the ground under real lines is kept clear, and the tree finder takes wires for crowns
 
 const STEEL = [0.42, 0.45, 0.47], DARK = [0.27, 0.29, 0.3], WOOD = [0.24, 0.18, 0.13], HANG = 1.4; // m a wire hangs below its arm
@@ -61,8 +62,9 @@ export function clearLines(S, world, file) {
   const grid = new Map(), key = (i, j) => i * 65536 + j, C = 8, sf = {}, put = (x, z, o) => { const k = key(Math.floor(x / C), Math.floor(z / C)), l = grid.get(k); if (l) l.push(o); else grid.set(k, [o]); };
   for (const s of strands(file)) for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i]; for (let k = 0; k < 4; k++) { const u = k / 4; put(a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u, [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, BESIDE]); } }
   for (const [x, z, foot] of file.towers) put(x, z, [x, foot + 4, z, BASE]);
+  const needle = (x, z, h, r) => h > SLIM * r && file.towers.some((t) => h >= (t[3] - t[2]) / 2 && (x - t[0]) * (x - t[0]) + (z - t[1]) * (z - t[1]) < ROUND * ROUND); // a needle about as high as the tower: a piece of the tower or its wires, taken for a tree
   return thin(S, (i) => {
-    const x = S.x[i], z = S.z[i], a = Math.floor(x / C), b = Math.floor(z / C); let top = null;
+    const x = S.x[i], z = S.z[i]; if (needle(x, z, S.h[i], S.r ? S.r[i] : Infinity)) return false; const a = Math.floor(x / C), b = Math.floor(z / C); let top = null;
     for (let p = a - 1; p <= a + 1; p++) for (let q = b - 1; q <= b + 1; q++) for (const [u, y, v, r] of grid.get(key(p, q)) || []) { if ((x - u) * (x - u) + (z - v) * (z - v) > r * r) continue; if (top === null) top = world.surface(x, z, 0, 0, sf).y + S.h[i]; if (top > y - UNDER) return false; }
     return true;
   });
