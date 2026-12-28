@@ -267,6 +267,8 @@ def add_near_ground(level: Path, lidar_dir: Path, *, out: Path | None = None, er
         hh.update((to / fn).read_bytes())
     head["worldId"] = hh.hexdigest()[:16]
     (to / "roads.json").write_text(json.dumps(head, separators=(",", ":")), encoding="utf-8")
+    if (to / "stand.bin").exists():  # the trees stood on the old ground
+        log(subprocess.run(["node", str(ROOT / "tools/tracks/clear_road.mjs"), str(to.resolve()), "--seat"], check=True, capture_output=True, text=True).stdout.strip())
     n = {k: int((parts == k).sum()) for k in (1, 2, 4, 8)}
     tri = 2 * sum(k * k * v for k, v in n.items())
     log(f"near ground: {len(pts):,} points, cells by parts {n}, {tri:,} triangles, {len(blob) / 1024:.0f} KB")

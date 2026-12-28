@@ -71,6 +71,11 @@ export default async function road(host) {
     const [z, list_] = b.barriers ? [zb, b.barriers] : [za, a.barriers || []], what = { stone: 'stone wall', krail: 'concrete barrier', parapet: 'concrete parapet' }; // the longest of each kind of wall found beside it
     const long = list_.map((w) => ({ w, n: w.pts.length })).sort((u, v) => v.n - u.n), some = ['stone', 'krail', 'parapet', 'stone', 'krail'].map((kind) => { const i = long.findIndex((l) => l.w.kind === kind); return i < 0 ? null : long.splice(i, 1)[0].w; }).filter(Boolean);
     for (const [k, w] of some.entries()) { const m = w.pts[w.pts.length >> 1], i = spot(moved([{ x: m[0], y: m[2], z: m[1] }], z, zero.get(id))[0]); views.push({ id: `w${k}`, name: `${Math.round(mine[i].s)} m: ${what[w.kind]}`, ...see(Math.max(0, i - 3)) }); }
+    const wired = b.poles ? [zb, b.poles] : a.poles ? [za, a.poles] : null, seen = []; // poles that the survey shows, nearest to the road first, 400 m apart
+    if (wired) for (const { i } of wired[1].poles.map((o) => { const [m] = moved([{ x: o[0], y: 0, z: o[1] }], wired[0], zero.get(id)), i = spot(m); return { i, d: Math.hypot(mine[i].x - m.x, mine[i].z - m.z) }; }).filter((o) => o.d < 25).sort((u, v) => u.d - v.d)) {
+      if (seen.length === 3) break; if (seen.some((k) => Math.abs(mine[k].s - mine[i].s) < 400)) continue; seen.push(i);
+    }
+    for (const [k, i] of seen.sort((u, v) => u - v).entries()) views.push({ id: `o${k}`, name: `${Math.round(mine[i].s)} m: poles and wires`, ...see(Math.max(0, i - 7)) });
   }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 

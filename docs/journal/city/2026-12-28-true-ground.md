@@ -23,8 +23,14 @@
 
 - `tools/tracks/brush.py`: one bush on each top of the low plants in the survey, as high as measured and as wide as the way to the next one: 69,000 on both runs, 489 KB, up to 30 m from the road. `render/brush.js` draws them as cards of leaves up to 280 m from the camera. First tried as lumpy balls: they looked like boulders.
 
-**Open.** Only Tuna Canyon has all this, and `build_all.py` does not call the steps yet; the order is near, `build_stand.mjs` (seats the trees), near_color, barriers, brush. The colors are Tuna Canyon's; damp forest needs its own photos. Beyond 30 m the hills are still the blurred aerial photo without brush. The tints of the bushes were set by eye next to the photos. The game's road is 7.4 m wide where the real one is narrower, so walls are moved out to its edge. Steel rails are still placed by rule. Speed on a phone: not measured.
+**A second road, poles and wires (same day).** The same steps on Old San Marcos, with nothing set for that road: 503 squares of color, 46,000 bushes, no low wall found. What did not carry over: `build_stand.mjs` can't place a level's trees again without files that only exist where the level was built. Now `near.py` puts the trees it finds in `stand.bin` on the new ground itself (`clear_road.mjs --seat`).
 
-**Reaction and decision.** None yet.
+- `tools/tracks/overhead.py`: thin lines of points 4 to 60 m above the ground, joined into spans that hang in a shallow curve; poles where spans meet or where a post stands in the points; lines that hang above 20 m belong to steel towers and are left out. Old San Marcos: 48 poles, 22 of them seen as posts, the others where the wires say one must be; 2.5 km of wire. Loose ends up to 130 m apart that point at each other are joined by rule. `overhead.json`, 5 KB, drawn by the city's `render/wires.js`.
+- Checked by eye against nine street photos of 2018 along the run (m2marsh on Mapillary, CC BY-SA 4.0): the poles looked for in four of them stand there in the game. Often only the thick lowest cable is in the points, so the thinner wires above and their crossarms are missing.
+- Tuna Canyon and Mount Hamilton: no wires found; Jamison Creek a few under trees. Whether that is true there has not been checked.
+
+**Open.** Only Tuna Canyon and Old San Marcos have this, and `build_all.py` does not call the steps yet; the order is near, near_color, barriers, brush, overhead. The colors are Tuna Canyon's; damp forest needs its own photos. In the photos the upper part of Old San Marcos has no lane paint and gray, cracked asphalt, where the game paints lines on every road. Beyond 30 m the hills are still the blurred aerial photo without brush. The tints of the bushes were set by eye next to the photos. The game's road is 7.4 m wide where the real one is narrower, so walls and poles are moved out to its edge. Steel rails are still placed by rule. Speed on a phone: not measured.
+
+**Reaction and decision.** George, 2026-12-28, on Tuna Canyon: "Tuna is looking better. There is still more work being done but we are on the right track." Everything must be general, not made for one road.
 
 **Links.** Compare: `node tools/play/road.mjs <out dir> tuna-canyon "On beta now"=<folder of the older build>`.

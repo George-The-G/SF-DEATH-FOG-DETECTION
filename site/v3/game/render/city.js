@@ -5,6 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
 import { parseTerrain } from '../world/terrain.js';
 
@@ -928,6 +929,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     }
     for (let i = 0; i < full.length; i++) if (full[i] > 0) data[i * 2] = Math.max(data[i * 2], Math.min(255, full[i] * 255)); landTex.needsUpdate = true;
   }
+  if (world && world.poles && !world.overhead) world.overhead = plantPoles(world.poles, world); // a level's poles, as tools/tracks/overhead.py found them; the city hangs its own (city/join.js)
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
 
   return {

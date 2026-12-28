@@ -16,5 +16,5 @@ for (const id of levels) test(`${id}: bushes stand on the ground and off the asp
   for (let i = 0; i < b.n; i += step) { if (Math.abs(world.terrain.at(b.x[i], b.z[i]) - b.y[i]) > 1) off++; const r = world.road.at(b.x[i], b.z[i], 0, 0, b.y[i]); if (r.onRoad && Math.abs(r.y - b.y[i]) < 1.5) on++; }
   assert.equal(on, 0); assert.ok(off / (b.n / step) < 0.08, `${off} of ${Math.round(b.n / step)} bushes are over 1 m off the drawn ground`);
   for (const w of data.barriers || []) for (const [x, z, y] of w.pts) { const r = world.road.at(x, z, 0, 0, y); assert.ok(!(r.onRoad && Math.abs(r.y - y) < 1.5), `a ${w.kind} stands on the road at ${x}, ${z}`); }
-  if (data.barriers) assert.ok(nearBarrier(data.barriers)(data.barriers[0].pts[0][0], data.barriers[0].pts[0][1]));
+  if (data.barriers && data.barriers.length) assert.ok(nearBarrier(data.barriers)(data.barriers[0].pts[0][0], data.barriers[0].pts[0][1]));
 });

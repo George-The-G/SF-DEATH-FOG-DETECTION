@@ -19,7 +19,7 @@ for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true 
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
 const near = !!JSON.parse(readFileSync(join(V3, TRACKS, id, 'roads.json'))).near; // the measured ground beside the road, if this level has it
 writeFileSync(join(out, 'play', 'roads.json'), JSON.stringify({ [id]: [...list.map(({ id: i, name }) => ({ id: i, name, how: 'An earlier build of this road.' })),
-  { id, name: near ? 'True ground' : 'As rebuilt', how: near ? 'The same road, with the ground up to 30 m beside it measured in the laser survey, down to 1.25 m, its color from street photos, brush from the laser, and the low walls that stand there (tools/tracks/near.py, near_color.py, barriers.py).'
+  { id, name: near ? 'True ground' : 'As rebuilt', how: near ? 'The same road, with the ground up to 30 m beside it measured in the laser survey, down to 1.25 m, its color from street photos, brush, poles and wires from the laser, and the low walls that stand there (tools/tracks/near.py, near_color.py, barriers.py).'
     : 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py).' }] }));
 
 const name = JSON.parse(readFileSync(join(V3, TRACKS, id, 'meta.json'))).name, html = readFileSync(join(V3, 'game.html'), 'utf8'), mark = '<script type="importmap">', title = /<title>[^<]*<\/title>/;
