@@ -43,6 +43,7 @@ export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5 } = {})
   const surf = createRoadSurface(graph);
   const routes = JSON.parse(readFileSync(resolve(tdir, 'routes.json'), 'utf8')).routes;
   const poly = routes[0].poly; // [[x, y, z], ...]
+  const { x0, y0 } = JSON.parse(readFileSync(resolve(tdir, 'meta.json'), 'utf8')); // the level's zero point, UTM metres
 
   // Precompute arc lengths & unit tangents along route polyline for fast off-road fallback & projection
   const n = poly.length;
@@ -94,16 +95,34 @@ export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5 } = {})
     return projectRoute(x, z).y;
   }
 
-  const course = { trackId, graph, surf, poly, arc, lengthM: arc[n - 1], at, y, projectRoute };
+  const course = { trackId, zero: [x0, y0], graph, surf, poly, arc, lengthM: arc[n - 1], at, y, projectRoute };
   return smooth > 0 ? smoothCourse(course, smooth) : course;
+}
+
+/** The runs of a recordings file (import_r4w.py) with their positions in `course`'s metres. A level's zero point is the corner
+    of its land, so it moves when a rebuild changes how much land it has; the file says which zero point it was made with. */
+export function placeRuns(course, file) {
+  const dx = file.origin[0] - course.zero[0], dz = course.zero[1] - file.origin[1];
+  return file.runs.map((run) => ({ ...run, samples: run.samples.map((p) => ({ ...p, x: p.x + dx, z: p.z + dz })) }));
+}
+
+/** Load data/calibration/<name>, placed on `course` and aligned to its road. */
+export function loadRuns(course, name) {
+  return placeRuns(course, JSON.parse(readFileSync(resolve(MAIN_ROOT, 'data', 'calibration', name), 'utf8'))).map((r) => alignRunToRoad(course, r));
 }
 
 /** Prepare a real r4wrun activity for simulation on `course`:
     Removes constant consumer-GPS lateral bias (~2-3m vs OSM centerline) onto the paved asphalt corridor
-    while preserving 100% of cornering trajectories, curvature, speeds, and IMU channels. */
+    while preserving 100% of cornering trajectories, curvature, speeds, and IMU channels.
+    How far a sample is from the road is measured here: the `s` and `lat` in the file belong to the road of the day it was made. */
 export function alignRunToRoad(course, run, { maxHalfW = 3.3 } = {}) {
   const [i0, i1] = run.activeWindow;
-  const raw = run.samples.slice(i0, i1 + 1);
+  const raw = run.samples.slice(i0, i1 + 1).map((p) => {
+    const pr = course.projectRoute(p.x, p.z);
+    return { ...p, s: pr.s, lat: pr.lat, dist: pr.dist };
+  });
+  const away = raw.map((p) => p.dist).sort((a, b) => a - b)[raw.length >> 1];
+  if (!(away < 15)) throw new Error(`run ${run.id} is not on ${course.trackId}: the middle sample is ${Math.round(away)} m from the road`);
   // Compute median lateral offset of active GPS samples vs OSM route centerline
   const lats = raw.map((p) => p.lat).sort((a, b) => a - b);
   const medLat = lats[lats.length >> 1] || 0;
@@ -113,7 +132,6 @@ export function alignRunToRoad(course, run, { maxHalfW = 3.3 } = {}) {
   // Precompute aligned (x, z, s, lat, h, speed, lonG, latG, slipDeg, tiltDeg, bankDeg) samples
   const samples = raw.map((p) => {
     // Shift point perpendicular to road by -gpsLatBias (keeping arc s & true corner lines intact!)
-    const pr = course.projectRoute(p.x, p.z);
     // Reconstruct right normal from heading or local route segment
     const ch = Math.cos(p.h), sh = Math.sin(p.h);
     const rx = -sh, rz = ch;
@@ -127,7 +145,7 @@ export function alignRunToRoad(course, run, { maxHalfW = 3.3 } = {}) {
       x: xAdj,
       z: zAdj,
       y: q.y,
-      s: pr.s,
+      s: p.s,
       lat: p.lat - gpsLatBias,
       h: p.h,
       speed: p.speed,

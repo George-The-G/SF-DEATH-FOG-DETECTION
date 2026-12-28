@@ -1,17 +1,21 @@
 {
  "id": "old-san-marcos",
- "online": true,
  "name": "Old San Marcos Road (Santa Barbara)",
+ "online": true,
  "crs": "EPSG:32611",
- "x0": 241180.0,
- "y0": 3812920.0,
+ "x0": 241380.0,
+ "y0": 3813120.0,
+ "first_zero": [
+  241180.0,
+  3812920.0
+ ],
  "cell_m": 20.0,
- "nx": 198,
- "ny": 454,
+ "nx": 178,
+ "ny": 434,
  "lat": 34.46672,
  "lon": -119.79634,
- "min_elev_m": 5.3,
- "max_elev_m": 992.9,
+ "min_elev_m": 6.4,
+ "max_elev_m": 919.0,
  "view_ex": 1.0,
  "has_ocean": true,
  "has_buildings": true,
@@ -25,53 +29,56 @@
   "guardrails": true
  },
  "shaping": {
-  "max_grade": 0.2,
+  "max_grade": 0.24,
   "max_bank": 0.055,
   "pad_grade": 0.12,
   "smooth_m": 14.0,
   "bend_extra_r": 3.5,
   "press_down_m": 18.0,
   "press_up_m": 8.0,
-  "under_m": 0.15
+  "under_m": 0.15,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
+  "survey": true
  },
  "buildings": {
-  "boxes": 1152,
-  "polygons": 189,
-  "polygon_vertices": 1992,
+  "boxes": 1119,
+  "polygons": 184,
+  "polygon_vertices": 1940,
   "min_area_m2": 15.0,
   "xy_q": 0.3,
-  "bytes": 21620
+  "bytes": 21028
  },
  "routes": [
   {
    "id": "old-san-marcos-run",
    "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
-   "length": 6798.7,
-   "drop": 395.2,
-   "climb_m": 2.8,
-   "pushed_m": 67.4
+   "length": 6900.9,
+   "drop": 395.1,
+   "climb_m": 2.7,
+   "pushed_m": 87.2
   }
  ],
- "seconds": 3.3,
+ "seconds": 23.3,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
-  "width": 448,
+  "width": 416,
   "height": 1024,
-  "bytes": 119063,
+  "bytes": 111170,
   "x0": 0.0,
-  "z0": -9060.0,
-  "width_m": 3940.0,
-  "depth_m": 9060.0,
+  "z0": -8660.0,
+  "width_m": 3540.0,
+  "depth_m": 8660.0,
   "source": "USGS NAIP Plus"
  },
  "biome": {
   "families": {
-   "urban": 0.461,
-   "chaparral": 0.264,
-   "grassland": 0.087,
-   "oak": 0.079,
-   "coastal_scrub": 0.054,
-   "mixed_evergreen": 0.046,
+   "urban": 0.454,
+   "chaparral": 0.265,
+   "grassland": 0.093,
+   "oak": 0.082,
+   "coastal_scrub": 0.056,
+   "mixed_evergreen": 0.041,
    "riparian": 0.008,
    "barren": 0.0
   },
@@ -100,53 +107,54 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.587,
-   "coastal_scrub": 0.165,
-   "grassland": 0.119,
-   "oak": 0.113,
-   "mixed_evergreen": 0.016,
-   "barren": 0.001
+   "chaparral": 0.599,
+   "coastal_scrub": 0.179,
+   "grassland": 0.107,
+   "oak": 0.102,
+   "mixed_evergreen": 0.012,
+   "barren": 0.001,
+   "riparian": 0.001
   },
   "observed_species": [
    {
     "name": "canyon sunflower",
     "scientific": "Venegasia carpesioides",
-    "count": 131
+    "count": 129
    },
    {
     "name": "Pacific poison oak",
     "scientific": "Toxicodendron diversilobum",
-    "count": 128
+    "count": 125
    },
    {
     "name": "coast live oak",
     "scientific": "Quercus agrifolia",
-    "count": 115
+    "count": 94
    },
    {
     "name": "blue elder",
     "scientific": "Sambucus cerulea",
-    "count": 97
+    "count": 94
    },
    {
     "name": "castor bean",
     "scientific": "Ricinus communis",
-    "count": 96
+    "count": 93
    },
    {
     "name": "Fiesta Flower",
     "scientific": "Pholistoma auritum",
-    "count": 87
-   },
-   {
-    "name": "deerweed",
-    "scientific": "Acmispon glaber",
     "count": 82
    },
    {
     "name": "southern bush monkeyflower",
     "scientific": "Diplacus longiflorus",
-    "count": 80
+    "count": 70
+   },
+   {
+    "name": "Large-flowered Phacelia",
+    "scientific": "Phacelia grandiflora",
+    "count": 69
    }
   ]
  }

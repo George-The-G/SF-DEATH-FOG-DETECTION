@@ -11,13 +11,14 @@
      - Stage 3 (Full-Run + Blind Held-Out + 100% Open-Loop CEM): Validate across all 5 full descents (including blind held-out
        Metcalf 564e3f38) with historic ERA5 wind, generate 100% open-loop CEM replays, & verify every Metcalf slide episode!
    Usage: node tools/calibration/report.mjs */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+// @sec: imports and setup
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRESETS, ASSUMED_PARAMS } from '../../site/v3/game/skater/hardware.js';
 import {
   loadTrackCourse,
-  alignRunToRoad,
+  loadRuns,
   evalRollout,
   loadHistoricWind,
   envForRun,
@@ -38,7 +39,6 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const MAIN_ROOT = ROOT.includes('_worktrees') ? resolve(ROOT, '..', '..') : ROOT;
-const METCALF_PATH = resolve(MAIN_ROOT, 'data', 'calibration', 'metcalf_runs.json');
 const HWY35_PATH = resolve(MAIN_ROOT, 'data', 'calibration', 'hwy35_runs.json');
 
 const WARMUP_S = 1.5;
@@ -47,7 +47,7 @@ const windMap = loadHistoricWind();
 
 console.log('Loading 1m USGS LiDAR tracks, ERA5 historic wind, & Ryan Murata r4wrun telemetry...');
 const metcalfCourse = loadTrackCourse('san-jose-r4w');
-const metcalf = JSON.parse(readFileSync(METCALF_PATH, 'utf8')).runs.map((r) => alignRunToRoad(metcalfCourse, r));
+const metcalf = loadRuns(metcalfCourse, 'metcalf_runs.json');
 for (const a of metcalf) {
   const w = windMap[a.id];
   const wStr = w ? `wind=${w.wind10mMs}m/s (tail=${w.avgTailwindMs}, cross=${w.avgCrosswindMs}), rho=${w.rhoAir}` : 'still air';
@@ -56,7 +56,7 @@ for (const a of metcalf) {
 
 const hwyCourse = loadTrackCourse('hwy35-skyline-r4w');
 const hwy = existsSync(HWY35_PATH)
-  ? JSON.parse(readFileSync(HWY35_PATH, 'utf8')).runs.map((r) => alignRunToRoad(hwyCourse, r))
+  ? loadRuns(hwyCourse, 'hwy35_runs.json')
   : [];
 for (const a of hwy) {
   const w = windMap[a.id];

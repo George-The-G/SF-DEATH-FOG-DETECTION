@@ -1,45 +1,45 @@
 {
  "source": "USGS_LPC_CA_SoCal_Wildfires_B4_2018_LAS_2019",
  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/USGS_LPC_CA_SoCal_Wildfires_B4_2018_LAS_2019",
- "squares": 30,
- "points_processed": 45205421,
+ "squares": 37,
+ "points_processed": 54986442,
  "ground": {
   "cell_m": 5,
-  "valid_cells": 294879
+  "valid_cells": 363811
  },
  "trees": {
   "file": "trees.bin",
-  "bytes": 448183,
-  "gz_bytes": 220294,
-  "count": 89563,
-  "squares": 30
+  "bytes": 533587,
+  "gz_bytes": 263270,
+  "count": 106627,
+  "squares": 37
  },
  "tree_kinds": {
-  "broad": 9645,
-  "airy": 2139,
-  "gum": 1821,
-  "conifer": 1165,
-  "column": 1024,
-  "palm": 608,
-  "oak": 28142,
-  "foothill_pine": 1489,
-  "chaparral": 43530
+  "broad": 11320,
+  "airy": 2486,
+  "gum": 2603,
+  "conifer": 1149,
+  "column": 1843,
+  "palm": 430,
+  "oak": 33541,
+  "foothill_pine": 1732,
+  "chaparral": 51523
  },
  "city": {
   "file": "city.bin",
-  "bytes": 31565,
-  "gz_bytes": 21276,
-  "buildings": 1176,
-  "solids": 6,
-  "squares": 22
+  "bytes": 39361,
+  "gz_bytes": 26269,
+  "buildings": 1445,
+  "solids": 16,
+  "squares": 30
  },
- "seconds": 48.8,
+ "seconds": 29.2,
  "stand": {
   "file": "stand.bin",
-  "bytes": 1253738,
-  "gz_bytes": 727200,
-  "count": 89551,
-  "woods": 89109,
+  "bytes": 1492564,
+  "gz_bytes": 865889,
+  "count": 106610,
+  "woods": 105997,
   "parametric": true
  }
 }

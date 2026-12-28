@@ -24,6 +24,7 @@
    For the new skater (rise): while one thumb holds a slide, another finger anywhere on the screen is a hand on the board, for as long as it stays. */
 const B = { JUMP: 1, TRICK: 2, SLIDE: 4, KICK: 8, GRAB: 16, HOLD: 128 }; // on the ground GRAB is a push
 
+// @sec: settings
 export const THUMB = {
   reach: 78, rise: 62,          // px of travel for a full lean, and for a full crouch or lean back
   dead: 0.07, curve: 1.35,      // nothing near the middle, and finer control there than at the edge

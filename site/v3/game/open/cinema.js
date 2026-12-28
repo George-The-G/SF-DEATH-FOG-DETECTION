@@ -1,7 +1,7 @@
 /* Watching what you filmed, and your own saved rides: plays a clip (core/clip.js) in the city itself, through the camera in the filmer's hand or on the hood, or one that follows the skater (render/lens.js), and makes a video of the chosen stretch.
      cinema = createCinema({ ... }); cinema.open(clip, back, said); every frame: cinema.frame(dt); back() is called when the player is done.
    paint(focus, dt) draws the city around a spot; canvas is what it ends up on. sharp(ratio) sets how finely it is drawn, 0 for as usual. cams: the player may change how the camera films (clip.cam); without it every clip is locked on, with auto zoom, whatever it has kept. */
-import { createFilm } from '../core/clip.js';
+import { createFilm, movedBy } from '../core/clip.js';
 import { createLens, camOf, mountOf, rigOf } from '../render/lens.js';
 import { createClipView, VIDEO_MOST } from '../ui/clip.js';
 import { createVideo, sizeFor, FPS } from '../ui/video.js';
@@ -9,7 +9,7 @@ import { drawY } from '../render/scale.js';
 
 const TICK = 60, WARM = 24, SEEK = 20, NEAREST = 1.6; // pictures drawn before the first one that counts, while the streets there are built; a bigger step along the clip than SEEK rows is a cut; metres from a camera nobody holds within which somebody would fill the picture
 
-export function createCinema({ cams = false, THREE, camera, entities, groundAt, canvas, doc, root, paint, sharp = () => {}, store, saveFile, dress = null, wear = null, ground = '', win = doc.defaultView, make = createVideo }) {
+export function createCinema({ cams = false, THREE, camera, entities, groundAt, canvas, doc, root, paint, sharp = () => {}, store, saveFile, dress = null, wear = null, ground = '', meta = null, win = doc.defaultView, make = createVideo }) {
   let clip = null, film = null, row = 0, playing = false, back = null, job = null, file = null, was = 0, made = 0; const focus = { x: 0, y: 0, z: 0 }, filming = {}, rig = {}, seen = {};
   const lens = createLens({ THREE, camera, entities, groundAt });
   const view = createClipView({ doc, root, cams, on: {
@@ -74,7 +74,7 @@ export function createCinema({ cams = false, THREE, camera, entities, groundAt, 
   }
   return {
     get clip() { return clip; }, get file() { return file; }, get row() { return row; }, get making() { return !!job; }, get count() { return made; }, focus, view,
-    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground !== ground ? groundAt : null); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? said : (said ? `${said}${said.endsWith('.') ? '' : '.'} ` : '') + 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
+    open(c, done, said = '') { close(false); clip = c; film = createFilm(c, dress, wear, c.ground !== ground ? groundAt : null, movedBy(c, meta)); back = done; cam = camOf(cams ? c.cam : null); mounted = ''; row = was = c.a; playing = true; lens.cut(); view.show(c); view.camera(cam); view.state('idle', { can: !!win.VideoEncoder, said: win.VideoEncoder ? said : (said ? `${said}${said.endsWith('.') ? '' : '.'} ` : '') + 'This browser cannot make videos. On an iPhone it takes iOS 16.4 or later.' }); },
     close: () => close(false),
     frame(dt) {
       if (!clip) return; if (job && !job.busy) { shoot(); view.frame(row, false); return; }

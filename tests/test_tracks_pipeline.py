@@ -1,6 +1,7 @@
 """Unit tests for the generalized California track pipeline (DEM tile math, UTM zone, DFT2 encoding, BLD1 packing)."""
 from __future__ import annotations
 
+import json
 import struct
 import sys
 import unittest
@@ -17,7 +18,8 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "game"), str(ROOT / "tools" / "tracks")]
 
-from build_roads import write_terrain  # noqa: E402
+import build_track  # noqa: E402
+from build_roads import press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from catalog import build_catalog, merge_catalogs_dict, slugify_track_id, validate_waypoints, write_dynamic_spec  # noqa: E402
 from dem import needed_tiles, terrarium_decode, tile_name, utm_epsg  # noqa: E402
 from osm import pack_scene_buildings  # noqa: E402
@@ -167,3 +169,174 @@ def test_multitile_dem_ignores_misaligned_lidar_ground(tmp_path):
     assert dem_bad._lidar is None
     dem_ok = MultiTileDEM([tif], (37.31, -121.68, 37.36, -121.62), 32610, 600000.0, 4120000.0, lidar_ground=stale_gnd)
     assert dem_ok._lidar is not None
+
+
+def test_ground_is_kept_under_a_bridge_but_not_pulled_up_to_it():
+    """A mapped bridge has no street samples of its own: the ground is only held below its deck, a creek under it stays, and streets are met as without it."""
+    def street(x0, x1, flags):
+        x = np.linspace(x0, x1, 9)
+        return {"flags": flags, "a": x0, "b": x1, "hw": 3.5, "pts": np.column_stack([x, np.full(9, 104.0), np.full(9, 50.0), np.zeros(9)])}
+
+    edges, nodes = [street(20, 80, 0), street(120, 180, 1)], {}
+    P, B = ribbon_samples(edges, nodes, {}), ribbon_samples(edges, nodes, {}, bridges=True)
+    assert P[:, 0].max() < 90 and B[:, 0].min() > 110
+
+    hump, creek = np.full((21, 21), 50.5), np.full((21, 21), 44.0)
+    at = lambda f: f[9:12, 13:17]  # the grid points around the bridge
+    old, bad, _ = press_terrain(hump, 0.0, 0.0, 10.0, P)
+    assert bad == 0 and at(old).max() > 50  # the fault: above the deck, and not counted
+    new, bad, n = press_terrain(hump, 0.0, 0.0, 10.0, P, below=B)
+    assert bad == 0 and n == len(P) + len(B) and at(new)[1].max() < 50
+    assert at(new).min() > 50 - 0.15 - 1e-6  # and dug no deeper than that
+    assert np.array_equal(new[:, :10], old[:, :10])
+    low, bad, _ = press_terrain(creek, 0.0, 0.0, 10.0, P, below=B)
+    assert bad == 0 and np.array_equal(at(low), at(creek))
+
+
+def test_no_level_has_settings_of_its_own(tmp_path):
+    """George, 2026-12-28: one generator for the levels, no hand-made exceptions. A level's file says which road it is, nothing else."""
+    import tomllib
+
+    import pytest
+    from build_track import DEFAULT_DRESSING, DEFAULT_SHAPING, DEFAULT_TRACK, load_track_spec
+
+    files = sorted((ROOT / "tracks").glob("*.toml"))
+    assert files
+    fresh = write_dynamic_spec(tmp_path / "x.toml", track_id="x", name="X", waypoints=[(37.0, -122.0), (37.01, -122.01)])
+    for f in [*files, fresh]:
+        spec = load_track_spec(f)
+        assert spec["shaping"] == DEFAULT_SHAPING and spec["dressing"] == DEFAULT_DRESSING
+        assert {k: spec["track"][k] for k in DEFAULT_TRACK if k != "has_ocean"} == {k: v for k, v in DEFAULT_TRACK.items() if k != "has_ocean"}
+    for f in files:  # and what is built is that
+        meta = json.loads((ROOT / "site" / "v3" / "game" / "tracks" / tomllib.loads(f.read_text(encoding="utf-8"))["track"]["id"] / "meta.json").read_text(encoding="utf-8"))
+        assert (meta["shaping"], meta["dressing"], meta["cell_m"]) == (DEFAULT_SHAPING, DEFAULT_DRESSING, DEFAULT_TRACK["terrain_cell_m"]), f"{f.name}: built with other settings"
+    for extra in ("[shaping]\nmax_grade = 0.2\n", "[dressing]\nlamps = true\n"):
+        fresh.write_text(fresh.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        with pytest.raises(ValueError, match="no settings of its own"):
+            load_track_spec(fresh)
+
+
+def test_only_the_tiles_of_the_last_fetch_are_used(tmp_path):
+    """A finer build's tiles, left in the folder, gave Metcalf half as many trees again."""
+    import pytest
+
+    from tools.tracks.lidar import compress_track_lidar
+
+    lid, trk = tmp_path / "lidar", tmp_path / "track"
+    (lid / "tiles").mkdir(parents=True), trk.mkdir()
+    (lid / "tiles" / "9-0-0-0.laz").write_bytes(b"left over")
+    for p, d in ((trk / "meta.json", {"crs": "EPSG:32610", "x0": 0, "y0": 0}), (trk / "routes.json", {"routes": [{"poly": [[0, 0, 0], [9, 0, 9]]}]}), (lid / "source.json", {"name": "x"}), (lid / "ept.json", {"bounds": [0, 0, 0, 1, 1, 1]}), (lid / "nodes.json", {"1-0-0-0": 5})):
+        p.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="listed in"):
+        compress_track_lidar(trk, lid, workers=1, log=lambda *_: None)
+
+
+def test_a_level_remembers_its_first_zero_point(tmp_path):
+    """Saved rides from before clips named their zero point count from the first one, however often the level is built again."""
+    meta = tmp_path / "meta.json"
+    assert build_track.first_zero(meta, 1000, 5000) == {}  # a new level
+    meta.write_text(json.dumps({"x0": 1000.0, "y0": 5000.0}), encoding="utf-8")
+    assert build_track.first_zero(meta, 1000, 5000) == {}
+    moved = build_track.first_zero(meta, 600, 4600)
+    assert moved == {"first_zero": [1000.0, 5000.0]}
+    meta.write_text(json.dumps({"x0": 600.0, "y0": 4600.0, **moved}), encoding="utf-8")
+    assert build_track.first_zero(meta, 600, 4600) == moved
+    assert build_track.first_zero(meta, 200, 4200) == moved
+    assert build_track.first_zero(meta, 1000, 5000) == {}
+
+
+def _street(name, a, b, xy):
+    return {"name": name, "a": a, "b": b, "xy": np.array(xy, dtype=float), "cls": 1, "flags": 0}
+
+
+def test_a_run_does_not_start_on_a_stub_of_another_road():
+    """A start snapped a few metres up a side street moves to the junction; a longer first piece, or one that goes straight on, stays."""
+    pos = {0: (0, 100), 1: (0, 0), 2: (500, 0)}
+    solve = lambda side, start, xy: build_track.solve_route_on_graph([_street(side, 0, 1, xy), _street("Main", 1, 2, [(0, 0), (500, 0)])], pos, [start, (400, 2)])
+    north, west = [(0, 100), (0, 0)], [(-100, 0), (0, 0)]
+    assert solve("Side", (1, 7), north) == ([[1, 1]], 0.0, 400.0)
+    assert solve("", (1, 7), north)[0] == [[1, 1]]
+    assert solve("Side", (1, 60), north) == ([[0, 1], [1, 1]], 40.0, 400.0)  # 60 m of it are part of the ride
+    assert solve("Main", (1, 9), north)[0] == [[0, 1], [1, 1]]  # the same road, round a corner
+    pos[0] = (-100, 0)
+    assert solve("Side", (-7, 1), west)[0] == [[0, 1], [1, 1]]  # no turn
+
+
+def test_a_via_point_past_the_end_keeps_the_road():
+    """The last road stays in the route when the junction nearest to a point on the way lies past the end; the same behind the start."""
+    pos = {0: (0, 100), 1: (0, 0), 2: (500, 0)}
+    edges = [_street("Side", 0, 1, [(0, 100), (0, 0)]), _street("Main", 1, 2, [(0, 0), (500, 0)])]
+    assert build_track.solve_route_on_graph(edges, pos, [(1, 80), (300, 2), (400, 2)]) == ([[0, 1], [1, 1]], 20.0, 400.0)
+    assert build_track.solve_route_on_graph(edges, pos, [(100, 2), (10, 0), (400, 2)]) == ([[1, 1]], 100.0, 400.0)
+
+
+def test_palms_only_where_palms_were_recorded(tmp_path, monkeypatch):
+    """Slim trees on built-up land become palms near a recorded palm and nowhere else."""
+    import biome
+
+    s = object.__new__(biome.BiomeSampler)
+    s.x0, s.y0, s.crs = 585000.0, 4116000.0, "EPSG:32610"
+    monkeypatch.setattr(s, "family_at", lambda x, y: ["urban"] * len(x))
+    monkeypatch.setattr(s, "sample_canopy_srgb", lambda x, y, r, f: np.zeros((len(x), 3)))
+    x = np.concatenate([np.arange(0, 400.0, 2), np.arange(3000, 3400.0, 2)])
+    n = len(x)
+    lon, lat = biome.transform_coords("EPSG:32610", "EPSG:4326", [585200.0], [4116000.0])
+    palms = lambda at: s.classify_trees(x, np.zeros(n), np.full(n, 12.0), np.full(n, 2.0), np.zeros(n), np.zeros(n), inat_signals=biome.parse_inat_signals({"species": [{"count": 9, "scientific": "Petasites palmatus", "common": "palmate coltsfoot"}], "palms": at}))[0] == biome.KIND_ID["palm"]
+    near = palms([[lat[0], lon[0]]])
+    assert near[: n // 2].sum() > 20 and not near[n // 2 :].any()
+    assert not palms([]).any()
+
+    # palms are asked for by themselves, also for a report downloaded before that; hidden and rough places do not count
+    asked = []
+
+    def get(url, **_):
+        asked.append(url)
+        rows = [{"location": "37.2,-122.0", "positional_accuracy": 8}, {"location": "37.2,-122.1", "obscured": True}, {"location": "37.2,-122.2", "positional_accuracy": 9000}, {"location": "37.3,-122.0"}]
+        return json.dumps({"results": rows}).encode()
+
+    monkeypatch.setattr(biome, "_http_get", get)
+    old = tmp_path / "x_inat.json"
+    old.write_text(json.dumps({"bbox": [37, -122, 37.1, -121.9], "species": []}))
+    for _ in range(2):
+        assert biome.fetch_inat_species((37, -122, 37.1, -121.9), old, log=lambda *_: None)["palms"] == [[37.2, -122.0], [37.3, -122.0]]
+    assert len(asked) == 1 and "taxon_id=48867" in asked[0]
+
+
+def test_the_overworld_page_writes_the_file_and_command_the_generator_takes(tmp_path, monkeypatch):
+    """The page's .toml button and the command it shows (site/v3/game/tracks/registry.js) agree with dynamic_spec and build_all.py."""
+    import shutil
+    import subprocess
+
+    import build_all
+    import pytest
+
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    ways = [(37.2081, -122.0156), (-3.000004, 100.0)]
+    names = ["Montevina Road", ' Say "hi"\\\n there ', "x" * 100, "Ünïcode 🛹 " * 12, '"', ""]
+    js = f"""import {{ trackSpec, buildCommand }} from {json.dumps((ROOT / "site/v3/game/tracks/registry.js").as_uri())};
+console.log(JSON.stringify([{json.dumps(names)}.map((name) => trackSpec({{ id: "a-road", name, waypoints: {json.dumps(ways)} }})), [true, false].map((l) => buildCommand("a-road", l))]));"""
+    out = subprocess.run(["node", "--input-type=module", "-"], input=js, capture_output=True, encoding="utf-8", check=True).stdout
+    specs, commands = json.loads(out)
+    for name, text in zip(names, specs):
+        assert text == write_dynamic_spec(tmp_path / "y.toml", track_id="a-road", name=name, waypoints=ways).read_text(encoding="utf-8")
+
+    (tmp_path / "tracks").mkdir()
+    (tmp_path / "tracks" / "a-road.toml").write_text(specs[0], encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    seen = []
+
+    class Enough(Exception):
+        """Stops before anything is downloaded."""
+
+    def stop(track_dir, spec):
+        seen.append(spec["track"]["name"])
+        raise Enough
+
+    monkeypatch.setattr(build_all, "_frame_changed", stop)
+    for command in commands:
+        build, catalog = command.split("\n")
+        assert (ROOT / build.split()[1]).is_file() and (ROOT / catalog.split()[1]).is_file()
+        with pytest.raises(Enough):
+            build_all.main(build.split()[2:])
+    assert seen == ["Montevina Road"] * 2 and ["--sd" in c for c in commands] == [False, True]

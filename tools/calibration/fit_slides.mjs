@@ -1,15 +1,11 @@
 /* How well sim2 loses speed in Ryan's braking slides on Metcalf. The recorded slide angle reads too small, so the pilot is
    told to hold at least `aim` degrees wherever he brakes. The aim is picked on two runs and judged on the third.
    Usage: node tools/calibration/fit_slides.mjs */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { loadTrackCourse, alignRunToRoad, evalRollout, loadHistoricWind, envForRun } from './loss.mjs';
+import { loadTrackCourse, loadRuns, evalRollout, loadHistoricWind, envForRun } from './loss.mjs';
 import { applyCalibrationParams, makeTrackingPilot } from './fit_run.mjs';
 import { stretches } from './validity.mjs';
 
-const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const FIT = { crr: 0.0022, muPeak: 1.26, muSlideBase: 0.82, speedHalfV: 43.3742 }; // fit_basics.mjs
 const RIDER = { mass: 90.7, tuckCdA: 0.33, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 };
 const AIMS = [30, 35, 40, 45, 50, 60];
@@ -54,7 +50,7 @@ function rideSlides(course, run, wind, aim) {
 
 const wind = loadHistoricWind();
 const course = loadTrackCourse('san-jose-r4w');
-const runs = JSON.parse(readFileSync(resolve(ROOT, 'data/calibration/metcalf_runs.json'), 'utf8')).runs.map((r) => alignRunToRoad(course, r));
+const runs = loadRuns(course, 'metcalf_runs.json');
 const table = new Map(AIMS.map((aim) => [aim, runs.map((r) => rideSlides(course, r, wind, aim))]));
 
 console.log('aim  error  bias  held  peak(mid/85%)  force  a wheel under 10 N');

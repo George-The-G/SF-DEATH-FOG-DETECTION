@@ -75,35 +75,7 @@ def dynamic_spec(
 [track]
 {"online = true" + chr(10) if online else ""}id = "{track_id}"
 name = "{safe_name}"
-corridor_m = 1600
-road_corridor_m = 450
-fine_corridor_m = 400
-fine_patch_m = 2000
-terrain_cell_m = 20.0
-fine_cell_m = 10.0
-view_ex = 1.0
-min_elev_m = -100.0
 has_ocean = {"true" if has_ocean else "false"}
-include_buildings = true
-paved_only = true
-
-[shaping]
-max_grade = 0.24
-max_bank = 0.055
-pad_grade = 0.12
-smooth_m = 14.0
-bend_extra_r = 3.5
-press_down_m = 18.0
-press_up_m = 8.0
-under_m = 0.15
-
-[dressing]
-lamps = false
-parked_cars = false
-wires = false
-trees = true
-sidewalks = false
-guardrails = true
 
 [[route]]
 id = "{track_id}-run"
