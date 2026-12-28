@@ -3,6 +3,7 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
+import { createBarriers, nearBarrier } from './barriers.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
@@ -117,6 +118,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     let x0 = tx * 500, x1 = x0 + 500, z0 = tz * 500, z1 = z0 + 500; for (let p = g.polyOff[first]; p < g.polyOff[first + count]; p++) { x0 = Math.min(x0, g.px[p]); x1 = Math.max(x1, g.px[p]); z0 = Math.min(z0, g.pz[p]); z1 = Math.max(z1, g.pz[p]); }
     T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
+  const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.terrain && world.terrain.at }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -295,6 +297,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
           const want = openSeg.map((ok, i) => {
             if (!ok) return false;
             const c0 = secs[i], c1 = secs[i + 1], mx = (c0[0] + c1[0]) * 0.5, mz = (c0[1] + c1[1]) * 0.5, my = (c0[2] + c1[2]) * 0.5;
+            if (walled && walled(mx, mz)) return openSeg[i] = false; // a real wall or barrier stands here
             const dx = (c0[3] + c1[3]) * 0.5 - mx, dz = (c0[4] + c1[4]) * 0.5 - mz;
             const gy1 = gndAt(mx + dx * 2.2, mz + dz * 2.2), gy2 = gndAt(mx + dx * 3.8, mz + dz * 3.8);
             return (Number.isFinite(gy1) && gy1 < my - 1.35) || (Number.isFinite(gy2) && gy2 < my - 2.6);
@@ -362,6 +365,6 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     setVisible(v) { if (group.visible === v) return; group.visible = v; if (far && !v) for (const T of tiles) far.setTile(T.i, false); },
     setQuality(q) { Q = QUALITY[q] || Q; uniforms.uPaint.value = 1; for (const T of tiles) drop(T, 'walk'); started = false; },
     stats() { let draws = 0, tris = 0; for (const T of tiles) for (const m of [T.road, T.walk]) if (m && m.visible) { draws++; tris += m.geometry.index.count / 3; } return { draws, tris }; },
-    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } scene.remove(group); mat.dispose(); if (!far) weather.dispose(); },
+    dispose() { for (const T of tiles) { if (far) far.setTile(T.i, false); drop(T, 'road'); drop(T, 'walk'); } if (walls) walls.dispose(); scene.remove(group); mat.dispose(); if (!far) weather.dispose(); },
   };
 }

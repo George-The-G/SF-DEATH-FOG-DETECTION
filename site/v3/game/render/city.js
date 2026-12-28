@@ -362,7 +362,14 @@ const GND_FS = `#include <common>
   #ifdef ALBEDO
   uniform sampler2D uAlbedo; uniform vec4 uAlbedoBox; // x0, z0, 1 / width, 1 / depth
   #endif
+  #ifdef NEAR_COLOR
+  uniform sampler2D uNearColor, uNearAt; uniform vec4 uNearBox, uNearTile; uniform vec2 uNearSheet; // first square's x and z, squares across and down; m per square, pixels inside, pixels of edge, squares per row of the sheet
+  #endif
   varying vec3 vN, vW; varying float vRoad;
+  #ifdef NEAR_COLOR
+  float h12(vec2 p); float vns(vec2 p);
+  float sides(vec3 p, vec3 w){ return vns(p.zy) * w.x + vns(p.xz) * w.y + vns(p.xy + 31.) * w.z; } // a pattern seen from the side the ground faces, so a wall does not smear it
+  #endif
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h12(i), h12(i + vec2(1., 0.)), f.x), mix(h12(i + vec2(0., 1.)), h12(i + vec2(1., 1.)), f.x), f.y); }
   vec3 vistaTone(vec2 xz, float h, float ny){
@@ -413,6 +420,22 @@ const GND_FS = `#include <common>
     base = mix(mix(alb, dryGrass, dryMix), forestFloor, duffMix) * clamp(1. + micro, .58, 1.44);
     float rockMask = smoothstep(.14, .44, slope + (nMed - .5) * .12);
     base = mix(base, rock, rockMask * mix(.86, .68, uForest));
+    float seen = 0., relief = 0.;
+    #ifdef NEAR_COLOR // beside a level's own road the color of the ground is measured (tools/tracks/near_color.py)
+    vec2 sq = (vW.xz - uNearBox.xy) / uNearTile.x, cell = floor(sq);
+    if (all(greaterThanEqual(cell, vec2(0.))) && all(lessThan(cell, uNearBox.zw))) {
+      vec2 k = floor(texture2D(uNearAt, (cell + .5) / uNearBox.zw).rg * 255. + .5); float no = k.x + k.y * 256. - 1.;
+      if (no >= 0.) {
+        float side = uNearTile.y + 2. * uNearTile.z, row = uNearTile.w; vec2 at = vec2(mod(no, row), floor(no / row)) * side + uNearTile.z + (sq - cell) * uNearTile.y;
+        vec4 m = texture2D(uNearColor, at / uNearSheet);
+        vec3 w = n * n; w *= w; w /= w.x + w.y + w.z; vec3 q = vW * vec3(1., 2.2, 1.);                       // rock lies in beds: flatter than wide
+        float bold = smoothstep(.12, .42, slope) * fMed, a1 = sides(q * .55, w), a2 = sides(q * 1.7 + 9., w), a3 = fFine > 0. ? mix(.5, sides(vW * 6.3, w), fFine) : .5;
+        relief = (abs(a1 - .5) * 1.1 + abs(a2 - .5) * .55 + a3 * .12) * bold * m.a;                            // creased, as broken rock is
+        float shade = mix(1. + (nFin - .5) * .4 + (nGrn - .5) * .25, .52 + 1.5 * abs(a1 - .5) + .75 * a2 + .3 * a3, bold); // photos: the middle half of a cliff's points runs from half to twice the usual
+        seen = m.a; base = mix(base, m.rgb * clamp(shade, .45, 1.8), seen);
+      }
+    }
+    #endif
     #ifdef HAS_VISTA
     // Feather outer 700 m of terrain-far smoothly into distant vista tone so no rectangular border shows
     vec2 boxSize = 1. / max(uAlbedoBox.zw, vec2(1e-6));
@@ -421,7 +444,13 @@ const GND_FS = `#include <common>
     base = mix(base, vistaTone(vW.xz, h, n.y), rimFade);
     #endif
     // Subtle micro-bump lighting relief on close hillsides & stratified rock ledges
-    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42, 0., (nGrn - .5) * .35) * max(fMed, .15));
+    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42 * (1. - seen), 0., (nGrn - .5) * .35) * max(fMed, .15));
+    #ifdef NEAR_COLOR
+    if (seen > 0.) { // light on the creases: the slope of the relief across the screen
+      vec3 px_ = dFdx(vW), py_ = dFdy(vW), r1 = cross(py_, n), r2 = cross(n, px_); float det = dot(px_, r1), rx = dFdx(relief), ry = dFdy(relief);
+      vec3 g = sign(det) * (rx * r1 + ry * r2); if (abs(det) > 1e-9) nBump = normalize(mix(nBump, normalize(abs(det) * n - g * .55), step(1e-4, relief)));
+    }
+    #endif
     #else
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
     vec3 nBump = n;
@@ -597,9 +626,18 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     groundLook.uAlbedo = { value: albedoTex };
     groundLook.uAlbedoBox = { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) };
   }
+  let nearTex = null, nearAt = null;
+  if (albedoTex && meta.near_color) {
+    const m = meta.near_color, sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
+    const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
+    nearAt = new THREE.DataTexture(no, w, d, THREE.RGFormat); nearAt.unpackAlignment = 1; nearAt.needsUpdate = true; // which square lies where; none = 0
+    nearTex = new THREE.TextureLoader().load(new URL(trackDir + m.file, base).href);
+    nearTex.colorSpace = THREE.SRGBColorSpace; nearTex.flipY = false; nearTex.generateMipmaps = false; nearTex.minFilter = nearTex.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
+    Object.assign(groundLook, { uNearColor: { value: nearTex }, uNearAt: { value: nearAt }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
+  }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
@@ -910,7 +948,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
       if (landTex) landTex.dispose();
-      if (albedoTex) albedoTex.dispose();
+      if (albedoTex) albedoTex.dispose(); if (nearTex) { nearTex.dispose(); nearAt.dispose(); }
     },
   };
 }

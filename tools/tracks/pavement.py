@@ -63,14 +63,15 @@ def resample(xy: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
     return s, np.column_stack([np.interp(s, a, xy[:, 0]), np.interp(s, a, xy[:, 1])])
 
 
-def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, reach: float = REACH_M, spacing: float = SPACING_M, cache: str = "road_points.npz", download: bool = True, log: Callable[[str], None] = print) -> np.ndarray | None:
-    """Ground points near the lines at full density, cached in lidar_dir. -> rows of x, z, height, brightness; None without a survey."""
+def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, reach: float = REACH_M, spacing: float = SPACING_M, cache: str = "road_points.npz", download: bool = True, every: bool = False, log: Callable[[str], None] = print) -> np.ndarray | None:
+    """Ground points near the lines at full density, cached in lidar_dir. -> rows of x, z, height, brightness; None without a survey.
+    every: all points but noise, plants and roofs too, with their class as a fifth column."""
     src_p = lidar_dir / "source.json"
     if not src_p.exists():
         return None
     base = json.loads(src_p.read_text(encoding="utf-8"))["base"]
     dense = np.concatenate([resample(xy, 3.0)[1] for xy in lines])
-    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, reach, spacing]).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
+    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, reach, spacing] + ["every"] * every).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
     kept = lidar_dir / cache
     if kept.exists():
         with np.load(kept) as z:
@@ -95,16 +96,17 @@ def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_
 
     def grab(k: str) -> np.ndarray:
         las = laspy.read(io.BytesIO(_get(f"{base}/ept-data/{k}.laz")))
-        g = np.asarray(las.classification) == 2
+        cls = np.asarray(las.classification)
+        g = ~np.isin(cls, (7, 18)) if every else cls == 2
         ux, uy = back.transform(np.asarray(las.x)[g], np.asarray(las.y)[g])
         x, z = ux - x0, y0 - uy
         near = np.isfinite(tree.query(np.column_stack([x, z]), distance_upper_bound=reach)[0]) if len(x) else np.zeros(0, bool)
-        return np.column_stack([x, z, np.asarray(las.z)[g], np.asarray(las.intensity)[g]])[near]
+        return np.column_stack([x, z, np.asarray(las.z)[g], np.asarray(las.intensity)[g], *([cls[g]] if every else [])])[near]
 
     with cf.ThreadPoolExecutor(8) as pool:
-        pts = np.concatenate(list(pool.map(grab, keys)) or [np.zeros((0, 4))])
+        pts = np.concatenate(list(pool.map(grab, keys)) or [np.zeros((0, 5 if every else 4))])
     np.savez_compressed(kept, key=key, pts=pts)
-    log(f"road survey: {len(pts):,} ground points within {reach:.0f} m of the road ({len(keys)} files, depth {depth})")
+    log(f"road survey: {len(pts):,} {"" if every else "ground "}points within {reach:.0f} m of the road ({len(keys)} files, depth {depth})")
     return pts
 
 

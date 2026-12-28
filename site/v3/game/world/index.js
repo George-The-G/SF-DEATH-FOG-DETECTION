@@ -14,21 +14,22 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const streetsP = loadStreets({ base, dataDir: dir, read }), fineP = streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts || {}).filter((k) => district === 'all' || k === district).map((k) => get(dir + m.districts[k].terrain))));
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
-  const [{ graph, meta, routes }, city, fine, walls, near] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP]);
+  const barriersP = streetsP.then(({ meta: m }) => (m.barriers ? get(dir + m.barriers).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its low walls and concrete barriers, drawn only
+  const [{ graph, meta, routes }, city, fine, walls, near, barriers] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   const terrain = near ? await withNear(ground, near) : ground;
   terrain.city = cityT;
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
-export function createWorld({ graph, terrain, walls = null, wet = null }) {
+export function createWorld({ graph, terrain, walls = null, wet = null, barriers = null }) {
   const road = createRoadSurface(graph, terrain && terrain.near ? { side: 1, fade: 1.5 } : {}), g = graph; // the measured ground begins 1 m beside the asphalt (EDGE_M in tools/tracks/near.py)
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const hit = walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
-  const world = { graph, terrain, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
+  const world = { graph, terrain, barriers, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
   /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
   world.wetAt = (edge, s, minute, none = 0) => {

@@ -68,6 +68,9 @@ export default async function road(host) {
   if (!views.length && sides.A !== sides.B) { // the same road on another ground
     const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
     for (const [k, { p, d, side }] of besides(a, b, moved(PA, zero.get(id), za), za.x0 - zb.x0, zb.y0 - za.y0).entries()) views.push({ id: `g${k}`, name: `${Math.round(p.s)} m: ground ${side < 0 ? 'left' : 'right'} off by ${Math.round(d)} m`, ...see(spot(moved([p], za, zero.get(id))[0])) });
+    const [z, list_] = b.barriers ? [zb, b.barriers] : [za, a.barriers || []], what = { stone: 'stone wall', krail: 'concrete barrier', parapet: 'concrete parapet' }; // the longest of each kind of wall found beside it
+    const long = list_.map((w) => ({ w, n: w.pts.length })).sort((u, v) => v.n - u.n), some = ['stone', 'krail', 'parapet', 'stone', 'krail'].map((kind) => { const i = long.findIndex((l) => l.w.kind === kind); return i < 0 ? null : long.splice(i, 1)[0].w; }).filter(Boolean);
+    for (const [k, w] of some.entries()) { const m = w.pts[w.pts.length >> 1], i = spot(moved([{ x: m[0], y: m[2], z: m[1] }], z, zero.get(id))[0]); views.push({ id: `w${k}`, name: `${Math.round(mine[i].s)} m: ${what[w.kind]}`, ...see(Math.max(0, i - 3)) }); }
   }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 

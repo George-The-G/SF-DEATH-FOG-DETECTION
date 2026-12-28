@@ -16,7 +16,12 @@
 
 `terrain_near.bin` is 245 KB, with 670,000 triangles over the whole road; the chunks near the player are drawn. No place on the asphalt has ground above it. Speed on a phone: not measured.
 
-**Open.** The aerial photo is stretched down the cliffs. Only Tuna Canyon has the new ground, and `build_all.py` does not call the step yet; when it does, it must come before `build_stand.mjs`, which seats the trees. Bushes stand upright on steep faces and can reach out into the air.
+**Color, brush and walls (same day).** Phone photos of the lower canyon from Mapillary (August 2016) were matched to the survey: the height of trees, hills and rock against the sky, taken from the photo and from the points, gives the camera's place and direction. Of 287 photos 258 could be fitted, 200 of them with more than 60 % of the skyline within 1.5 degrees; four of them, put beside the game from the same camera, line up. The photos look up the canyon, against the run; assuming otherwise spoiled the first try.
+
+- `tools/tracks/near_color.py`: 400,000 survey points seen in 142 of these photos say what ground of a given steepness and brush cover looks like, with the asphalt in each photo as its grey card. Bare earth is the same tan on every slope. The survey's plants say where the brush is, on half a metre. `near_color.webp`, 775 KB, 30 m to each side; drawn by `render/city.js`, which adds creases to steep rock.
+- `tools/tracks/barriers.py`: finds narrow ridges beside the asphalt that keep their height and throw the laser back brighter than plants. 27 on both runs of Tuna Canyon. Twelve found on the lower run were looked at in photos that show the place; the rules were set on the same stretch, so other roads are the real test. `barriers.json`, drawn by `render/barriers.js`; no steel rail stands there. They are drawn only: one rides through them, as through the rails.
+
+**Open.** Only Tuna Canyon has all this, and `build_all.py` does not call the steps yet; the order is near, near_color, barriers, then `build_stand.mjs`, which seats the trees. The colors are Tuna Canyon's; damp forest needs its own photos. The slopes are too bare: the brush is painted on, not standing there. The game's road is 7.4 m wide where the real one is narrower, so walls are moved out to its edge. Steel rails are still placed by rule. Speed on a phone: not measured.
 
 **Reaction and decision.** None yet.
 
