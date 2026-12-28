@@ -62,6 +62,7 @@ const CARVE = {
   feet: [0.1, 0.3], // share of the way his feet ease the rail, and press it again, each tick, so they don't chase every flicker of the road
   felt: 0.1,    // s the least skilled rider feels his balance point late; 0.15 in a slide
   quick: [2, 6], // rad/s quicker with his body, and how much more so with full skill, than in a slide, where the board leaves him less to push against
+  hand: 0.25,   // share of the weight he would put on his hand in a slide that he puts on it in a carve
   reach: 0.12,  // how much more of his weight hips and waist can use to balance (see maxBodyBalT)
 };
 
@@ -74,6 +75,7 @@ export const ZERO_INTENT = Object.freeze({
   gloveIntent: 0,      // 0..1 variable slide-glove hand pressure (0=off, 0.2=feather touch, 1=full tripod offload)
   grabIntent: 0,       // 0..1 rail grab intent during low slide
   kickUrgency: 0,      // 0..1 dynamic unweight + lateral board push-out kick intensity (zero shoulder spin needed!)
+  wish: 0,             // side of the slide the player asked for, 0 none
   slideTarget: 0,      // rad, slide angle he means to hold (+ nose right); 0 = go by how hard he leans and kicks
   press: 0,            // -1..1 extra shove on one foot, + towards the leading end; a learned controller uses it
   push: 0,             // 0..1 foot push effort at low speed
@@ -268,7 +270,9 @@ export function createBiomech(opts = {}) {
     const pressCurve = gloveIn * (0.28 + 0.72 * gloveIn);
     // Only weight that hangs over the hand can rest on it: while he is still falling away from it, pushing would throw him over.
     const over = clamp(1 + (gloveSide * s.balanceErr) / 0.4, 0, 1);
-    const gloveTargetN = reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
+    // In a carve the hand only skims the road: weight on it is taken off the wheels just when they need all their grip.
+    const rest = intent.wish ? 1 : CARVE.hand + (1 - CARVE.hand) * Math.max(s.will, clamp((absSlide - 0.25) / 0.2, 0, 1));
+    const gloveTargetN = rest * reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
     // Asymmetric human arm press: smooth press-in (+1200 N/s), crisp release back onto wheels (-1800 N/s)
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
     s.gloveLoad = Math.max(0, s.gloveLoad);
@@ -292,7 +296,8 @@ export function createBiomech(opts = {}) {
     const tuckFwd = (1 - heightIn) * 0.075;
     // How far round he means to hold the board, and how far off it is about to be. A better rider sees it coming sooner.
     // A slide he started he goes on holding for as long as he leans into it; one he did not ask for he tries to straighten out.
-    const asked = clamp(Math.max(kickIn, gloveWanted), 0, 1);
+    // Low in a carve he has a hand on the road too, so the hand alone doesn't mean he wants a slide.
+    const asked = clamp(Math.max(kickIn, intent.wish ? gloveWanted : 0), 0, 1);
     s.will = asked > s.will ? asked : absSlide < 0.12 || Math.abs(leanIn) < 0.12 ? Math.max(asked, s.will - 0.08) : s.will;
     const wantsSlide = s.will;
     const drift = sliding * Math.max(wantsSlide, clamp((absSlide - 0.17) / 0.20, 0, 1)); // 0 in a clean carve, however hard the wheels work
@@ -339,12 +344,14 @@ export function createBiomech(opts = {}) {
     // 5. Inverted-Pendulum Lateral Balance (coupled to ACTUAL board latA, road bank, glove tripod & push-out!)
     // Real skaters lean in step with the turn's true centrifugal support `thetaBalNow` plus a bounded lead-in lean
     // (you cannot lean 45 deg before the trucks actually build lateral G, or gravity instantly drops you!).
-    const maxLatG = (1.05 + 0.35 * gloveWanted) * clamp(hw.wheel.muPeak / 1.25, 0.72, 1.25);
+    // The hand lets him lean further and ask for more in a slide. In a carve the wheels must carry the turn: leaning past that only tips him in.
+    const carving = intent.wish ? 0 : 1 - drift, hand = gloveWanted * (1 - carving);
+    const maxLatG = (1.05 + 0.35 * hand) * clamp(hw.wheel.muPeak / 1.25, 0.72, 1.25);
     const maxTurnLatG = clamp((sp * sp * hw.turnGain * 0.30) / G, 0.14, maxLatG);
     const targetLatA = leanIn * Math.min(maxLatG, maxTurnLatG) * G;
     s.latDes = targetLatA;
 
-    const maxLeanLim = s.gloveLoad > 10 ? RIDER_BODY.maxLeanGlove : RIDER_BODY.maxLeanNoGlove;
+    const maxLeanLim = s.gloveLoad > 10 && carving === 0 ? RIDER_BODY.maxLeanGlove : RIDER_BODY.maxLeanNoGlove;
     const hEff = Math.max(0.42, s.hCom);
     const gloveRestT = -s.gloveSide * s.gloveLoad * Math.abs(s.gloveY);
     const gloveTerm = -gloveRestT / (m * hEff);
@@ -357,7 +364,7 @@ export function createBiomech(opts = {}) {
 
     // Lead-in lean target: rider's body dynamically tracks the true centrifugal+bank+glove equilibrium `thetaBalNow`
     // plus a small physical hip-initiation lean (never runs away ahead of the board's real bushing grip!)
-    const leadInRad = clamp(leanIn * 0.10 + kickIn * steerDir * 0.14 + gloveWanted * steerDir * 0.16, -0.32, 0.32);
+    const leadInRad = clamp(leanIn * 0.10 + kickIn * steerDir * 0.14 + gloveWanted * steerDir * 0.16 * (intent.slideTarget ? 1 : drift), -0.32, 0.32);
     // He feels where his balance point is a moment late; the less skilled he is, the later (up to 150 ms in a slide) [ASSUMED].
     const grip = intent.slideTarget ? 0 : 1 - drift; // 1 in a clean carve, 0 in a slide and from the moment he is asked for one
     s.balFelt += (thetaBalNow - s.balFelt) / (1 + (0.15 + (CARVE.felt - 0.15) * grip) * (1 - cfg.skill) / DT);
