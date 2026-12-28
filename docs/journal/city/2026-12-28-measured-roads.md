@@ -28,6 +28,8 @@
 | Old San Marcos | 27 % | 3 % | 12 points | 0.3 m |
 | Tuna Canyon | 38 % | 22 % (few points on the road, uncertain) | 13 points | 1.0 m |
 
+**Hairpins (later the same day).** Five hairpins of the rebuilt roads lay on the inner edge of the asphalt or beside it: Mount Hamilton at 1.65, 6.28 and 7.69 km, Old San Marcos at 0.87 and 1.13 km. The map's line cuts them by up to 8 m, and the finder could not follow: it looked for a strip as wide as the straight road, moved sideways too slowly, took the road's own grade on the outside of the bend for roughness, and stopped after two rounds. In bends under 30 m radius it now tries wider strips, may move further and faster, measures roughness against a plane, and goes on until it stays. Against the first version from the same start the line moves 4.5 to 7.9 m at those five; elsewhere under 0.5 m for 95 % of the way on all six roads, and nowhere over 0.5 m on HWY 35 and Jamison Creek. Tried and dropped: counting roughness less in bends (the line slips to the inside).
+
 **Also changed.** HWY 35 has 32,769 trees instead of 180: the thinned points had hidden the woods. Metcalf keeps its trees.
 
 **Found in the review.** On a phone the asphalt and curbs of a level went out where its street, filed under the 500 m square it begins in, had run more than 1,100 m (curbs 350 m) away: the last 26 m of HWY 35, 390 m of Tuna Canyon, 128 m of Old San Marcos, 18 m of Mount Hamilton. `render/roads.js` now goes by the ground a level's streets cover.
