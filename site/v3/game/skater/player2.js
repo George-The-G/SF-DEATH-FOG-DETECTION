@@ -249,7 +249,7 @@ export function createBody(world, kind = 'skater') {
     d.foot = m.foot; if (m.foot !== FOOT.REST) d.gesture = 0;
     if (was === MOVE.MANUAL && m.move !== MOVE.MANUAL && !down(m.move)) trick(T.MANUAL, heldPoints(T.MANUAL, manual, q.speed));
     nearMiss(cars); show(); updateDrifts();
-    s.on = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
+    s.on = s.edging = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
     s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT;
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost;
     emit = () => {};
