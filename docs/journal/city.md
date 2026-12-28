@@ -54,7 +54,8 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Join touching ribbons into one road surface | not tried |
 | Real widths from the city's curb lines | for beta since 2026-12-27, Potrero Hill only, with cars parked on the road: 54 % of its measured streets were over 2 m off ([real street widths](city/widths.md)) |
 | Generated levels: line, height and camber of the road measured on its asphalt in the full laser survey | HWY 35 and Metcalf rebuilt 2026-12-28, HWY 35 liked by George; Mount Hamilton, Jamison Creek, Old San Marcos and Tuna Canyon rebuilt the same way, waiting for George ([measured roads](city/2026-12-28-measured-roads.md)) |
-| Generated levels: the ground up to 30 m beside the road from the full laser survey, as fine as 1.25 m ([true ground](city/2026-12-28-true-ground.md)) | Tuna Canyon only, in the road playground 2026-12-28, not judged by George |
+| Generated levels: the ground up to 30 m beside the road from the full laser survey, as fine as 1.25 m ([true ground](city/2026-12-28-true-ground.md)) | part of every build; Tuna Canyon, Old San Marcos and Mount Hamilton in the road playground 2026-12-28, George on Tuna and Mount Hamilton: better, on the right track; the final state not judged |
+| Generated levels: no flat haze sheet 600 m ahead (haze grows with distance), and coarse ground 4 m under the edge of the fine ground against dotted cracks | works on all seven roads, waiting for George ([ground edge](city/2026-12-28-ground-edge.md)) |
 | Rules for crossings: freeways pass below street bridges, the ground gives way, streets get room | on beta since 2026-12-24: 32 → 7, 248 → 14 and 8 → 3 places, slabs on a street 5 → 1 ([joined freeways](city/roads.md)) |
 | Neighborhood rules (cellular automata) where the points are noisy or missing | freeway heights: on beta since 2026-12-24 ([joined freeways](city/roads.md)). Roofs: not tried |
 
