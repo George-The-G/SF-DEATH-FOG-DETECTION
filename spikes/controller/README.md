@@ -37,5 +37,14 @@ Found in the review before beta (2026-12-28), made-up thumbs riding `player2.js`
   taking the new side did not help enough (40 of 150, balance a little worse), so it was left out.
 - The U (180) and circle (360) hardly turned him before (past 90 degrees in 21 and 17 of 200) and now never really do (2 and 4).
 
-## Practice with linked slides (2026-12-28, not adopted)
-`practice.mjs` now also gives rides with up to four slides from side to side, and the cruiser board. A first training on it brought turns past 95 degrees in linked slides from 24 to 8 %, but the game keeps the old weights: it has to be trained again on the changed carving first.
+## Second training, with linked slides (2026-12-28, the weights in the game now)
+Practice now also has rides with up to four slides from side to side, the cruiser board and more starts from a deep tuck, and it is stricter on holding the asked angle. About 25 minutes of training on, from the first weights. A fourth round got better at practice and worse in the game and on Ryan's slides, so it was dropped: the game rides on 80 % of round three and 20 % of the weights it started from.
+
+| made-up thumb rides in the game, 150 each | first weights | these |
+| --- | --- | --- |
+| linked slides that turn past 95 degrees, race / freeride / cruiser | 49 / 77 / 73 | 10 / 22 / 32 |
+| linked slides that come off, of 450 | 311 / 383 / 395 | 350 / 418 / 405 |
+| single slides past 95 degrees | 0 / 2 / 19 | 0 / 0 / 2 |
+| Ryan's 28 slides, speed lost off by (Ryan against himself 5.7) | 5.6 km/h | 6.1 km/h |
+
+Every one of 540 simulated swipes (thumb, switch, keys) still slides and ends. Still weak: in linked slides he is far off balance at some moment in 67 to 79 % of the rides, and a swipe from an already deep tuck on the race board throws him off balance in 304 of 480. The weights were chosen among several with Ryan's slides in view, so his 6.1 is no longer an untouched check. Real thumbs have not been tried.

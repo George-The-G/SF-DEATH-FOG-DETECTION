@@ -62,6 +62,7 @@ const CARVE = {
   feet: [0.1, 0.3], // share of the way his feet ease the rail, and press it again, each tick, so they don't chase every flicker of the road
   felt: 0.1,    // s the least skilled rider feels his balance point late; 0.15 in a slide
   quick: [2, 6], // rad/s quicker with his body, and how much more so with full skill, than in a slide, where the board leaves him less to push against
+  hand: 0.25,   // share of the weight he would put on his hand in a slide that he puts on it in a carve
   reach: 0.12,  // how much more of his weight hips and waist can use to balance (see maxBodyBalT)
 };
 
@@ -269,7 +270,9 @@ export function createBiomech(opts = {}) {
     const pressCurve = gloveIn * (0.28 + 0.72 * gloveIn);
     // Only weight that hangs over the hand can rest on it: while he is still falling away from it, pushing would throw him over.
     const over = clamp(1 + (gloveSide * s.balanceErr) / 0.4, 0, 1);
-    const gloveTargetN = reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
+    // In a carve the hand only skims the road: weight on it is taken off the wheels just when they need all their grip.
+    const rest = intent.wish ? 1 : CARVE.hand + (1 - CARVE.hand) * Math.max(s.will, clamp((absSlide - 0.25) / 0.2, 0, 1));
+    const gloveTargetN = rest * reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
     // Asymmetric human arm press: smooth press-in (+1200 N/s), crisp release back onto wheels (-1800 N/s)
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
     s.gloveLoad = Math.max(0, s.gloveLoad);

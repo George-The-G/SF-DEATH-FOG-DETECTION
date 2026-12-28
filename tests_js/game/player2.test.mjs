@@ -201,10 +201,10 @@ test('carving from side to side is no swipe: he crosses over with the thumb and 
 });
 
 test('turning in while dropping into a tuck, he puts a hand down and carves: no slide, no more than a flash of wobble', () => {
-  for (const board of ['ryan_zm1', 'freeride']) for (const v of [9.8, 14, 19]) for (const ms of [290, 500]) for (const dir of [1, -1]) {
-    const seen = thumbRide([[300, 90 * dir, ms]], { up: 100, board, v, ms: 2700, grade: 0.03 }); let run = 0, longest = 0;
+  for (const board of ['ryan_zm1', 'freeride']) for (const skill of [0.1, 0.55, 1]) for (const v of [9.8, 14, 19]) for (const ms of [200, 290, 500]) for (const dir of [1, -1]) {
+    const seen = thumbRide([[300, 90 * dir, ms]], { up: 100, board, skill, v, ms: 3200, grade: 0.03 }); let run = 0, longest = 0;
     for (const p of seen) longest = Math.max(longest, run = p.wobble > 0.4 ? run + 1 : 0);
     const worst = Math.max(...seen.map((p) => p.slide));
-    assert.ok(longest <= 12 && worst < 0.45, `${board}, ${v} m/s, ${ms} ms, to ${dir}: wobbles ${longest} ticks, ${(worst * 57).toFixed(0)} degrees off his way`);
+    assert.ok(longest <= 12 && worst < 0.36, `${board}, skill ${skill}, ${v} m/s, ${ms} ms, to ${dir}: wobbles ${longest} ticks, ${(worst * 57).toFixed(0)} degrees off his way`);
   }
 });
