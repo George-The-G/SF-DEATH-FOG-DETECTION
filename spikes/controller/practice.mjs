@@ -16,6 +16,7 @@ export function makeSlide(seed) {
   // each entry: ticks of the swipe over, ticks held, how far he leans, how hard he swipes
   q.linked = r() < 0.5 ? [] : Array.from({ length: 1 + Math.floor(r() * 3) }, () => [pick(4, 12), pick(18, 90), pick(0.45, 1), pick(0.45, 1)]);
   if (q.linked.length) q.v = pick(9, 21);
+  if (r() < 0.25) q.height = pick(0.04, 0.15); // from a deep tuck
   return q;
 }
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k);
@@ -38,7 +39,7 @@ export function ride(q, weights, see, bal = 3) {
     sim.stepIntent(u);
     const s = sim.s, a = now.side * s.slide * DEG, want = w.side ? w.angle * DEG : 0; see?.(t, s, sim.bio.s, u, want);
     const abs = Math.abs(a); if (t > T0) peak = Math.max(peak, abs);
-    if (t >= now.held && t < now.to) { const ready = n ? 44 : 30, soon = Math.min(1, (t - now.held) / (ready + 4)), e = Math.min(60, Math.abs(a - want)); cost += 1.6 * soon * (e / 30) ** 1.5; if (t > now.held + ready) { asked++; if (e < 15) good++; } }
+    if (t >= now.held && t < now.to) { const ready = n ? 44 : 30, soon = Math.min(1, (t - now.held) / (ready + 4)), e = Math.min(60, Math.abs(a - want)); cost += 2.4 * soon * (e / 30) ** 1.5; if (t > now.held + ready) { asked++; if (e < 15) good++; } }
     if (t >= T2) { const soon = Math.min(1, (t - T2) / 42); cost += 1.5 * soon * (Math.min(90, abs) / 30); if (abs > 12) back = END - T2; else if (back === END - T2 && t > T2) back = t - T2; }
     if (abs > 90) cost += 1.5;
     if (abs > 20) { slid++; if (Math.min(s.nFL, s.nFR, s.nRL, s.nRR) < 10) { light++; cost += 0.4; } }
