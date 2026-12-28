@@ -18,6 +18,7 @@ import { createStreet } from './street.js';
 import { createSim2, inputToIntent, isSlide } from './sim2.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { freshWish, readWish, endWish, sense } from './slide_sense.js';
+import { WEIGHTS as BODY_WEIGHTS } from './slide_weights_body.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
 import { MORE, dress, blend } from './player.js';
@@ -80,6 +81,7 @@ export function createBody(world, kind = 'skater') {
     lean: 0, pitch: 0, bank: 0, tilt: 0, yaw: 0, slide: 0, fakie: false,
     onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0,
     get boost() { return null; }, set boost(v) {},
+    thumbs: 0, // what a swipe asks for: 0 an angle, 1 how his body moves (slide_sense.js)
     burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0,
     trucks: 0.45, rebound: 0.7, ride: 2, // default to Race (Ryan ZM-1) for sim2 playground; Wardrobe sliders override live!
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
@@ -155,7 +157,7 @@ export function createBody(world, kind = 'skater') {
     // The slide he is asked for. A thumb starts it with a swipe; on the keys it lasts as long as the slide key is held.
     readWish(wish, intent, bs.speed);
     if (byKeys && !(d.prevBtn & BTN.SLIDE)) endWish(wish);
-    sim.stepIntent(sense(intent, wish, sim.bio.s, bs), envSim);
+    sim.stepIntent(s.thumbs ? sense(intent, wish, sim.bio.s, bs, BODY_WEIGHTS, 'body') : sense(intent, wish, sim.bio.s, bs), envSim);
   }
 
   /** (Nearly) standing he puts a foot down: the thumb turns him and the board on the spot, and a board left sideways comes round.
@@ -432,7 +434,7 @@ export function createBody(world, kind = 'skater') {
   function block() { return false; }
 
   // Bit-exact save / load / hash over sim2 + adapter state + tunable fields
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride'];
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const simLen = sim.save().length;
   const LEN = simLen + D_KEYS.length + OWN.length + WISH.length;
@@ -473,6 +475,8 @@ export function createBody(world, kind = 'skater') {
     tune();
     show();
   }
+  /** 'body': the thumb sets his body and kick; else it asks for an angle. */
+  function setSwipes(how) { s.thumbs = how === 'body' ? 1 : 0; }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, setPreset };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, setPreset, setSwipes };
 }

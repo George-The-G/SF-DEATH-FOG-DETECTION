@@ -66,6 +66,15 @@ const CARVE = {
   reach: 0.12,  // how much more of his weight hips and waist can use to balance (see maxBodyBalT)
 };
 
+/** Leaning into the hill. When the board slides sideways its wheels brake, which tips him downhill over it; he leans back as far as they brake [ASSUMED]. */
+const HILL = {
+  mu: 0.62,     // g the wheels brake with when the board stands square to its path (measured: 0.60 to 0.65 g, spikes/calibration/BASICS.md)
+  ready: 0.55,  // share of the lean he takes up before the braking comes, with full skill; a new rider only reacts
+  kick: 14,     // rad/s2 at a full kick: with the board unweighted his legs swing it out ahead of him, which can take him that much faster into the lean he wants
+  stance: 0.26, // m, half the distance between his feet: what he can shift his weight by when the board points where he goes
+  quick: [4, 3], // rad/s, how fast he brings himself back, and how much more so with full skill
+};
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -76,6 +85,8 @@ export const ZERO_INTENT = Object.freeze({
   grabIntent: 0,       // 0..1 rail grab intent during low slide
   kickUrgency: 0,      // 0..1 dynamic unweight + lateral board push-out kick intensity (zero shoulder spin needed!)
   wish: 0,             // side of the slide the player asked for, 0 none
+  // lead: how far the rail may run ahead of his lean, as CARVE.lead; 0 is right along with it
+  leanBack: 0,         // -1..1, further back into the hill (-) or over it (+) than the braking asks for
   slideTarget: 0,      // rad, slide angle he means to hold (+ nose right); 0 = go by how hard he leans and kicks
   press: 0,            // -1..1 extra shove on one foot, + towards the leading end; a learned controller uses it
   push: 0,             // 0..1 foot push effort at low speed
@@ -87,6 +98,10 @@ const fresh = () => ({
   hCom: 0.78, hComV: 0,
   // Lateral inverted-pendulum body lean relative to road normal (+ right of travel)
   thetaLat: 0, thetaLatV: 0,
+  // Lean along the way he travels, relative to the road's normal (+ downhill, - back into the hill), the balance point as he feels it, how far he
+  // is from it, and how near to tipping past what he can catch: beyond 1 he goes over the front (high side), beyond -1 back into the hill
+  thetaLon: 0, thetaLonV: 0, lonFelt: 0, lonErr: 0, tipLon: 0,
+  tipLat: 0, // the same across his path: beyond 1 or -1 nothing he can do brings him back over the board
   // Lateral board push-out relative to COM (+ board pushed right of COM; in a right slide, board kicks LEFT -> yOut < 0!)
   yOut: 0, yOutV: 0,
   // Longitudinal foot Center of Pressure along board (+ toward nose)
@@ -401,6 +416,28 @@ export function createBiomech(opts = {}) {
     s.thetaLatV = clamp(s.thetaLatV + thetaDD * DT, -5.5, 5.5);
     s.thetaLat = clamp(s.thetaLat + s.thetaLatV * DT, -maxLeanLim, maxLeanLim);
     if (Math.abs(s.thetaLat) >= maxLeanLim - 1e-4) s.thetaLatV *= 0.5;
+    s.tipLat = clamp((s.thetaLat - thetaBalNow + s.thetaLatV * Math.sqrt(hEff / G)) / (maxBodyBalT / (m * G * hEff)), -9, 9);
+
+    // 5b. The same pendulum along his path. Only forces at the road tip him (the wind pushes on his middle); one on the hand has its own arm.
+    const cr = cos(bs.psi - bs.h), sr = sin(bs.psi - bs.h);
+    const brakeA = (bs.fxBoard * cr - bs.fyBoard * sr) / (m + (hw.mass || 0)); // m/s2 along his path, + forward
+    const handAt = (s.gloveX * fSign) * cr - (s.gloveY * fSign) * sr; // m the hand is ahead of his feet, along his path
+    const handLonT = -s.gloveLoad * handAt;
+    const lonBal = atan(brakeA / gEff) - clamp(handLonT / (m * gEff * hEff), -0.5, 0.5);
+    s.lonFelt += (lonBal - s.lonFelt) / (1 + (0.03 + 0.12 * (1 - cfg.skill)) / DT);
+    const soonLon = -atan(HILL.mu * Math.abs(sin(slideWant))) * clamp(Math.max(wantsSlide, intent.slideTarget ? 1 : 0), 0, 1);
+    const lonDes = clamp(s.lonFelt + HILL.ready * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1), -maxLeanLim, 0.35);
+    const across = Math.abs(sr), hold = fLeg * (across * deckHalfW + Math.abs(cr) * HILL.stance) + across * RIDER_BODY.tauAnkleMax * str + m * G * hEff * 0.32 * str;
+    const wnLon = HILL.quick[0] + HILL.quick[1] * cfg.skill;
+    const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT) / iPend;
+    const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - 1.9 * wnLon * s.thetaLonV, -14, 14);
+    const lonAcc = lonFree + clamp(lonWant - lonFree, -hold / iPend - HILL.kick * kickIn * clamp(sp / 5, 0, 1), hold / iPend);
+    s.thetaLonV = clamp(s.thetaLonV + lonAcc * DT, -5.5, 5.5);
+    s.thetaLon = clamp(s.thetaLon + s.thetaLonV * DT, -1.2, 1.2);
+    if (Math.abs(s.thetaLon) >= 1.2 - 1e-4) s.thetaLonV = 0;
+    s.lonErr = s.thetaLon - lonBal;
+    // Where his middle is heading (lean plus speed over the pendulum's own rate) against the farthest he can still push from.
+    s.tipLon = clamp((s.lonErr + s.thetaLonV * Math.sqrt(hEff / gEff)) / (hold / (m * gEff * hEff)), -9, 9);
 
     // 6. DIRECT PHYSICAL WEIGHT-DISTRIBUTION RAIL TORQUES (front & rear independent! ZERO inverse kBush cancellation!)
     // Exact Newtonian statics: in steady balanced cornering (theta == thetaBalNow), gravity and centrifugal force cancel
@@ -413,7 +450,9 @@ export function createBiomech(opts = {}) {
     const speedSens = clamp(11.8 / (vSafe + 10.2), 0.50, 0.80);
     // Nobody turns in, or out again, faster than his body gets there: the rail only runs a little ahead of how far he leans.
     const leans = clamp((s.thetaLat - roadBank) / Math.max(0.15, atan(Math.min(maxLatG, maxTurnLatG))), -1, 1);
-    const rail = leanIn + (clamp(leanIn, leans - CARVE.lead, leans + CARVE.lead) - leanIn) * grip;
+    // Crossing over for a slide he holds the rail back: the board carves out from under him and takes his body across.
+    const lead = intent.lead ?? CARVE.lead, first = leanIn > leans ? Math.min(leanIn, leans + lead) : Math.max(leanIn, leans - lead);
+    const rail = leanIn + (first - leanIn) * grip;
     // When the board starts to drift though nobody asked for a slide, he lets go of it.
     const easeTo = 1 - clamp((absSlide - CARVE.slip[0]) / CARVE.slip[1], 0, 1);
     s.ease += (easeTo - s.ease) * (grip > 0 ? CARVE.feet[easeTo > s.ease ? 1 : 0] : 1);
@@ -552,6 +591,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.windX = env.windX ?? 0;
     wrenchOut.windZ = env.windZ ?? 0;
     wrenchOut.wet = env.wet ?? 0;
+    wrenchOut.grip = env.grip ?? 1;
     wrenchOut.offRoad = !!env.offRoad;
     wrenchOut.pushAx = pushAx + brakeAx;
     return wrenchOut;

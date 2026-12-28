@@ -170,6 +170,7 @@ export const ZERO_WRENCH = Object.freeze({
   windX: 0,                // m/s ambient wind vector east (+x)
   windZ: 0,                // m/s ambient wind vector south (+z)
   wet: 0,                  // 0..1 road wetness
+  grip: 1,                 // times the road's usual grip (practice only: a road that holds more or less than he expects)
   offRoad: false,          // extra rolling drag off paved asphalt
   airC: 20,                // deg C, air temperature; wheels start the run at it
   pushAx: 0,               // m/s^2 external push/footbrake accel along travel
@@ -220,7 +221,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const rhoAir = clamp(wrench.rhoAir ?? RHO_AIR, 0.90, 1.40);
     const windX = wrench.windX ?? 0;
     const windZ = wrench.windZ ?? 0;
-    const wetMult = 1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1);
+    const wetMult = (1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1)) * (wrench.grip ?? 1);
     const offRoad = !!wrench.offRoad;
     const pushAx = wrench.pushAx ?? 0;
 

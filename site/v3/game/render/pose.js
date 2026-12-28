@@ -194,6 +194,22 @@ export function createPose(style = {}) {
 
   const begin = () => goal.set([want.tilt * 0.02, want.hip, Math.sin(want.tilt) * (want.hip - FOOT), 1.05, 0.8, 0.3, 0, 0, 0, ...handAt([], 0.5, 0.4, 0.8), ...handAt([], 0.5, 0.4, 1), feet[0], feet[1], -0.14, -0.17]), total = (l) => { let c = 0; for (let i = 0; i < count; i++) c += l[i] * l[i]; return c; };
 
+  /* sim2 only: leaning far back into a low slide a leg lies almost level, and then which way its knee points can change from one frame to the next. The knee swings round the line from hip to ankle instead, no
+     faster than a knee can. Remembered for the end of the board it is on: the way it points out from that line */
+  const kneeWay = new Float64Array(6), KNEES = 14; // rad/s [ASSUMED]
+  function swingKnees(o, still, dt) {
+    for (let s = 0; s < 2; s++) {
+      const h = (J.HIPN + s) * 3, k = (J.KNEEN + s) * 3, a = (J.ANKN + s) * 3, m = s * 3; let ex = o[a] - o[h], eu = o[a + 1] - o[h + 1], et = o[a + 2] - o[h + 2]; const l = hyp(ex, eu, et) || 1e-6; ex /= l; eu /= l; et /= l;
+      let nx = o[k] - o[h], nu = o[k + 1] - o[h + 1], nt = o[k + 2] - o[h + 2]; const along = nx * ex + nu * eu + nt * et; nx -= along * ex; nu -= along * eu; nt -= along * et; const r = hyp(nx, nu, nt); if (r < 1e-4) continue; nx /= r; nu /= r; nt /= r;
+      let px = kneeWay[m], pu = kneeWay[m + 1], pt = kneeWay[m + 2]; const q = px * ex + pu * eu + pt * et; px -= q * ex; pu -= q * eu; pt -= q * et; const pl = hyp(px, pu, pt);
+      if (!still && pl > 1e-3) {
+        px /= pl; pu /= pl; pt /= pl; const turn = Math.atan2(ex * (pu * nt - pt * nu) + eu * (pt * nx - px * nt) + et * (px * nu - pu * nx), px * nx + pu * nu + pt * nt), most = KNEES * dt;
+        if (Math.abs(turn) > most) { const c = Math.cos(most), n = Math.sin(most) * Math.sign(turn), wx = eu * pt - et * pu, wu = et * px - ex * pt, wt = ex * pu - eu * px; nx = px * c + wx * n; nu = pu * c + wu * n; nt = pt * c + wt * n; o[k] = o[h] + ex * along + nx * r; o[k + 1] = o[h + 1] + eu * along + nu * r; o[k + 2] = o[h + 2] + et * along + nt * r; }
+      }
+      kneeWay[m] = nx; kneeWay[m + 1] = nu; kneeWay[m + 2] = nt;
+    }
+  }
+
   function body(mem, p, dt, slide) {
     const st = p.stance === -1 ? -1 : 1, lead = p.fakie ? -1 : 1, on = p.state === 2 || Math.abs(slide) > 0.2, s = Math.sin(slide), wide = Math.abs(s);
     free = p.free || NOFREE; want.walk = free.arms ? free.off : 0; want.sway = want.walk * 17 * (free.feet[0][0] - free.feet[1][0]); /* on foot the chest faces ahead, and the shoulders turn against the legs */ /* turn everything to a rider with the front foot at +x and the toes at +t: x = lead * X, z = zs * t, with zs the side the toes are on */
@@ -212,8 +228,10 @@ export function createPose(style = {}) {
        arm spread (tuck vs upright airbrake), and glove contact drive the pose directly! */
     const bio = p.bio || null;
     const f = 1 - Math.exp(-dt * 9), lead1 = next ? seen * S.throwIn : 0, low = clamp(p.deep ?? (p.low || 0) / 0.95, -1, 1), deep = Math.max(0, low), k = ease(0, 0.5, wide), ahead = 1 - ease(0.1, 0.7, wide), spin1 = Math.abs(p.slideV || 0);
-    want.tilt = bio ? clamp(bio.thetaLat * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
-    want.xCop = bio ? clamp(bio.xCop * lead, -0.22, 0.22) : null;
+    // sim2 leans him across his path and along it (back into the hill while the wheels brake); a board turned sideways shares both out differently
+    const c1 = Math.cos(slide), over1 = bio ? bio.thetaLat * c1 - (bio.thetaLon || 0) * s : 0, along = bio ? (bio.thetaLon || 0) * c1 + bio.thetaLat * s : 0;
+    want.tilt = bio ? clamp(over1 * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
+    want.xCop = bio ? clamp(bio.xCop + k * bio.hCom * Math.sin(along), -0.22, 0.22) : null;
     want.bioPelvis = bio ? clamp(-bio.psiPelvis * zs, -0.5, 0.5) : 0;
     const airT = bio ? clamp((bio.armSpread - 0.55) / 0.45, 0, 1) * clamp((bio.hCom - 0.78) / 0.16, 0, 1) * (1 - k) : 0;
     want.bioWaist = bio ? clamp(-bio.psiUpper * zs - 0.36 * airT, -0.8, 0.8) : 0;
@@ -306,6 +324,7 @@ export function createPose(style = {}) {
     put(J.HIPS, J.HIPS); put(J.CHEST, J.CHEST); put(J.HEAD, J.HEAD); for (const a of [J.HIPN, J.SHN, J.KNEEN, J.ANKN, J.TOEN, J.ELBN, J.HANDN]) { put(a, lead > 0 ? a : a + 1); put(a + 1, lead > 0 ? a + 1 : a); }
     tameWaist(o); for (let i = 0; i < 12; i++) raw[i] = o[ARM[i]];
     tameArms(o, st); { const f = still ? 1 : 1 - Math.exp(-dt * 14); for (let i = 0; i < 12; i++) { eased[i] += (o[ARM[i]] - raw[i] - eased[i]) * f; o[ARM[i]] = raw[i] + eased[i]; } } // a shoulder at its limit lets go gradually, not from one frame to the next
+    if (bio && free.off < 0.5) swingKnees(o, still, dt); else kneeWay.fill(0);
     const face = clamp(want.look - x[CY], -1.35, 1.35) + x[CY]; mem.face = Math.atan2(Math.sin(face) * zs, Math.cos(face) * lead);
   }
   body.facts = facts; body.counter = counter; body.hold = hold; body.seen = () => seen; body.want = want; body.at = x; body.style = S; body.goal = goal; body.joints = j; body.res = res1; body.from = (list, steps = 40) => { goal.set(list); search(steps); return total(res); }; return body;

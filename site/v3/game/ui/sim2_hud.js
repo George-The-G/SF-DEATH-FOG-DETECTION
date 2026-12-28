@@ -13,7 +13,7 @@ const PRESET_BTNS = [
 const RAD_TO_DEG = 180 / Math.PI;
 
 /** createSim2Hud({ doc, root, defaultPreset, onPreset }): collapsible 4-wheel + biomech telemetry overlay. */
-export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset = () => {} }) {
+export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset = () => {}, onSwipes = () => {} }) {
   const touch = !!doc.defaultView?.matchMedia?.('(pointer: coarse)').matches; // on a phone: folded, small, under the speed: the score has the middle of the top
   const el = doc.createElement('div');
   el.className = 'df-sim2-hud';
@@ -72,6 +72,16 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
   }
   paintBtns();
 
+  // Two ways a swipe can work, to compare by feel (skater/slide_sense.js)
+  const swipeBtn = doc.createElement('button');
+  let bodySwipes = false;
+  const paintSwipe = () => { swipeBtn.textContent = bodySwipes ? 'Swipes: move his body (new)' : 'Swipes: ask for an angle'; swipeBtn.style.color = bodySwipes ? '#ffffff' : '#b7c7d9'; swipeBtn.style.background = bodySwipes ? 'rgba(94,242,255,0.22)' : 'rgba(255,255,255,0.06)'; };
+  swipeBtn.type = 'button';
+  swipeBtn.style.cssText = 'font:inherit;font-size:10px;padding:4px 6px;border-radius:5px;border:1px solid rgba(255,255,255,0.16);cursor:pointer;';
+  swipeBtn.addEventListener('mousedown', (e) => e.preventDefault());
+  swipeBtn.addEventListener('click', (e) => { e.stopPropagation(); bodySwipes = !bodySwipes; paintSwipe(); onSwipes(bodySwipes ? 'body' : 'angle'); swipeBtn.blur(); });
+  paintSwipe();
+
   const hwLine = doc.createElement('div');
   hwLine.style.cssText = 'font-size:10px;color:#9cb4cb;';
 
@@ -101,7 +111,7 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
   hint.hidden = touch;
   hint.textContent = 'W push/tuck · A/D carve · S brake · Space slide · J ollie · R reset';
 
-  body.append(rowBtns, hwLine, metrics, wheelBox, hint);
+  body.append(rowBtns, swipeBtn, hwLine, metrics, wheelBox, hint);
   el.append(head, body);
   root.appendChild(el);
 
