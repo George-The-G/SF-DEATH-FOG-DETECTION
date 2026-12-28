@@ -17,7 +17,7 @@ import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, inputToIntent, isSlide } from './sim2.js';
 import { PRESETS, applySliders } from './hardware.js';
-import { freshWish, readWish, endWish, sense } from './slide_sense.js';
+import { freshWish, readWish, endWish, goRound, sense } from './slide_sense.js';
 import { WEIGHTS as BODY_WEIGHTS } from './slide_weights_body.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -326,6 +326,8 @@ export function createBody(world, kind = 'skater') {
     const pressed = btn & ~d.prevBtn;
     const released = d.prevBtn & ~btn;
     d.prevBtn = btn;
+    // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. The new swipes only, the old ones have no body to do it with.
+    if (s.thumbs && pressed & BTN.TRICK && btn & BTN.SLIDE && !(btn & BTN.BOOST) && d.air <= 0.02) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie);
 
     if (pressed & BTN.RESPAWN) { respawn(); show(); emit = () => {}; return; }
     if (s.vx !== d.vx || s.vz !== d.vz) { bs.vx = s.vx; bs.vz = s.vz; bs.speed = Math.sqrt(bs.vx * bs.vx + bs.vz * bs.vz); }

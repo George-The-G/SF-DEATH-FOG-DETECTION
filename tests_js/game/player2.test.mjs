@@ -1,4 +1,4 @@
-import { CHECK } from '../../site/v3/game/skater/biomech.js';
+import { CHECK, ZERO_INTENT } from '../../site/v3/game/skater/biomech.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -272,4 +272,54 @@ test('counter-rotating holds a stand-up check: the board stays across without sp
   for (let i = 0; i < now.length; i += 2) assert.ok(Math.abs(now[i].path - now[i + 1].path) < 1, `${now[i].at}: the same on the toes as on the heels`);
   assert.ok(limp.every((p) => p.most > 95), `holding it as far round without turning against it, it spins on past square, least ${Math.min(...limp.map((p) => p.most)).toFixed(0)}`);
   assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
+});
+
+/* a body on an even hill, with the new swipes */
+function onHill({ grade = 0.06, board = 'ryan_zm1', v = 12, skill = 0.55, back = false } = {}) {
+  const ny = 1 / Math.sqrt(1 + grade * grade);
+  const hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * grade; o.nx = grade * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+  const b = createBody(hill, 'skater'); b.setPreset(board); b.setSwipes('body'); b.s.skill = skill; b.place(0, 0, 0, v); if (back) { b.sim.s.psi = Math.PI; b.sim.s.fakie = true; }
+  return b;
+}
+
+test('speed wobble: a board with a steep truck in front rides steadier than the same board backwards, one with two alike the same both ways, and skill calms it', () => {
+  const left = (opt) => { // of a small knock, two seconds later, at a held speed
+    const b = onHill({ grade: 0, ...opt }), s = b.sim.s; let early = 0, late = 0;
+    for (let k = 1; k < 180; k++) {
+      const f = opt.v / Math.max(1, s.speed); s.vx *= f; s.vz *= f; s.speed = opt.v; if (k === 40) s.r += 0.5;
+      b.step({ steer: 0, thr: 0, btn: 0, intent: { ...ZERO_INTENT, heightTarget: 0.64 } }, {});
+      if (k > 40 && k <= 70) early = Math.max(early, Math.abs(s.r)); if (k >= 150) late = Math.max(late, Math.abs(s.r));
+    }
+    return late / early;
+  };
+  assert.ok(left({ v: 14 }) < 0.05 && left({ v: 14, back: true }) > 1, `forwards ${left({ v: 14 }).toFixed(2)}, backwards ${left({ v: 14, back: true }).toFixed(2)}`);
+  const a = left({ v: 14, board: 'freeride' }), z = left({ v: 14, board: 'freeride', back: true }); assert.ok(Math.abs(a - z) < 0.05, `both ways alike: ${a.toFixed(2)}, ${z.toFixed(2)}`);
+  const by = [0, 0.55, 1].map((skill) => left({ v: 20, skill })); assert.ok(by[0] > 1 && by[1] < 0.5 && by[2] < 0.1, `skill 0, middle, 1: ${by.map((x) => x.toFixed(2))}`);
+});
+
+test('a U in a slide brings the board all the way round, back to his own stance and into switch, on every board; a plain lift does not; saved half way it goes on the same', () => {
+  for (const back of [true, false]) for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const dir of [1, -1]) for (const drawn of [true, false]) {
+    const b = onHill({ board, back }), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), name = `${board}, ${back ? 'switch' : 'normal'}, to ${dir}, ${drawn ? 'U' : 'lift'}`;
+    let copy = null, up = false; th.size(390, 844, 590, 1); th.down(1, 195, 640, 0);
+    for (let k = 1; k < 230; k++) {
+      const t = k * 1000 / 60, x = t > 600 ? 125 * dir * Math.min(1, (t - 600) / 80) : t > 200 ? -30 * dir : 0;
+      if (t < 1180) th.move(1, 195 + x, drawn && t > 1030 ? 640 - 80 * Math.min(1, (t - 1030) / 130) : 640, t); else if (!up) { up = true; th.up(1, t); }
+      th.feel(false, b.s.on); const i = th.read(t), input = { steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }; b.step(input, {}); if (copy) copy.step(input, {});
+      if (k === 78) { copy = onHill({ board }); copy.load(b.save()); }
+    }
+    assert.equal(b.sim.s.fakie, drawn ? !back : back, `${name}: which end leads`); assert.ok(Math.abs(b.s.slide) < 0.3 && b.s.speed > 4, `${name}: rides on, ${(b.s.slide * 57.3).toFixed(0)} degrees off at ${b.s.speed.toFixed(1)} m/s`);
+    assert.equal(copy.sim.s.psi, b.sim.s.psi, `${name}: the saved ride`);
+  }
+});
+
+test('at walking pace a full lean does not throw him over: he leans only as far as he can still catch', () => {
+  for (const board of ['ryan_zm1', 'cruiser']) for (const first of [1, -1]) {
+    const b = onHill({ grade: 0, board, v: 1.8 }), s = b.sim.s; let over = 0, long = 0;
+    for (let k = 1; k < 300; k++) {
+      const f = 1.8 / Math.max(0.5, s.speed); s.vx *= f; s.vz *= f; s.speed = 1.8;
+      b.step({ steer: 0, thr: 0, btn: 0, intent: { ...ZERO_INTENT, heightTarget: 0.64, leanTarget: k < 20 ? 0 : first * (Math.floor(k / 60) % 2 ? -1 : 1) } }, {});
+      over = Math.abs(b.sim.bio.s.tipLat) > 1 ? over + 1 : 0; long = Math.max(long, over);
+    }
+    assert.ok(long <= 12, `${board}: past what he can catch for ${long} ticks`);
+  }
 });

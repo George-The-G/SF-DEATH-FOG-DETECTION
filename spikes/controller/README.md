@@ -125,3 +125,23 @@ the same as the shallow hold. No training; same weights.
 | shoulders wound against the board | 40 to 52 degrees | 60 to 67 |
 | Ryan's 28 slides, speed lost off by | 5.3 km/h | 5.2 km/h |
 | bolt upright, hard lean, past catching himself | 2 % | 4 % |
+
+### Wobbles, walking pace, sliding round (same day)
+George asked for a better skater. Sorting the falls first: about two thirds of those after a low slide came from riding switch on the split race board, which is
+truly unstable backwards (docs/game/SKATING.md), and nearly all in linked slides came after he had slowed to walking pace, where he leaned over further than he
+could catch. So three rules in `biomech.js` first (`WOBBLE`, `CATCH`, `ROUND`), then seven minutes of practice from the old weights, without switch on split
+trucks: George does not want that learned. Two rounds were trained, the better one kept.
+
+| Falls counted down to walking pace, wide range of settings | before | rules | rules and practice |
+| --- | --- | --- | --- |
+| linked rides (450) | 101 | 42 | 39 |
+| the same, 3600 rides of six other draws | | 433 | 402 |
+| low slides without switch on the race board, 3600 rides | | 120 | 75 |
+| linked rides past 95 degrees, 3600 rides | | 43 | 69 |
+| practice nobody trained on: one slide would have fallen | | 3.5 % | 1.3 % |
+| Ryan's 28 slides, speed lost off by | 5.2 km/h | 4.9 km/h | 5.1 km/h |
+
+So the practice helps low slides (more than chance) and costs a few more overturned linked slides (1.2 to 1.9 %). The U brings the board round in 81 to 99 % of
+432 tries a board and way, all speeds from 6 to 18 m/s; with the race board into switch 27 % of them end in a fall, mostly from the wobble once he rides switch.
+Before, a swipe never brought it round on purpose. In a wobble test (small knock, thumb still, 20 m/s, race board) a beginner loses it, skill 0.55 has 8 % of it left after two
+seconds and full skill 1 %.

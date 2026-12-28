@@ -8,6 +8,7 @@ import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createWish, createPolicy } from './policy.mjs';
 
 const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser];
+const SPLIT = BOARDS.map((b) => Math.abs(b.front.angleDeg - b.rear.angleDeg) > 5);
 const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, sim: createSim2(road, { hardware }) }; });
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -20,6 +21,7 @@ export function makeSlide(seed) {
   const r = rng(seed * 7919 + 13), pick = (a, b) => a + (b - a) * r(), side = () => (r() < 0.5 ? 1 : -1);
   const form = Object.keys(FORMS)[Math.floor(r() * 4)], q = { board: Math.floor(r() * 5), form, v: pick(8, 19), grade: pick(0.03, 0.12), side: side(), lean: pick(0.35, 1), late: FORMS[form], swipe: pick(3, 12), hold: pick(20, 150), setUp: pick(0, 0.4), skill: Math.sqrt(pick(0.02, 1)), strength: pick(0.7, 1.3), // everyone from a beginner to the best, the good ones more often
      kick: pick(0.45, 1), away: pick(3, 12), switched: r() < 0.25 };
+  if (SPLIT[q.board]) q.switched = false; // George, 2026-12-28: nobody rides switch on split trucks for more than a few seconds, so he need not learn it
   q.height = r() < 0.2 ? 0.06 : q.late; // some start from a deep tuck
   // each entry: ticks of the swipe over, ticks held, how far he leans, how hard he swipes
   q.linked = r() < 0.5 ? [] : Array.from({ length: 1 + Math.floor(r() * 3) }, () => [pick(4, 12), pick(18, 90), pick(0.45, 1), pick(0.45, 1)]);
