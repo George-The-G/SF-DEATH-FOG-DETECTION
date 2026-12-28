@@ -138,7 +138,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const read = () => {
     if (!on) return { steer: 0, thr: 0, btn: 0 };
     const pad = firstPad(win); if (state.gamepad(pad)) pause(); if (walks) { const b = pressed(pad?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; }
-    const i = slides && !sim2 && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
+    const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
     const now = win.performance.now(), t = g.read(now); // in a slide, thumb down only stands taller: -32 is short of the braking check
     if (sim2 && g === thumb && g.active?.()) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn, intent: g.intent(now, pace) };
     if (slides && g === thumb) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn };
