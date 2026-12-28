@@ -27,6 +27,10 @@ Settings > Performance > Run benchmark flies the same way in the same recorded w
     node tools/play/build.mjs clouds <out dir> --weather <dir> --at 27 --hours 21-43
 Publish the folder as a private page. The app's files are copied unchanged; `index.html` gets a few lines that open the playground and stop the clock at the saved weather. Variants that are data files (`--with a,b`) can come along without being in git.
 
+## A level to ride, without a release
+    node tools/play/ride.mjs <out dir> <level id>
+A private page with one level as beta would have it, for trying how riding feels, and a button for the camera before (`site/v3/game/render/feel.js`: the follow cam at speed, the blur over the picture and their sliders; beta switch `fastcam`).
+
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
 - "clouds n/s" beside the frame rate is how often the clouds were drawn anew. The column march draws only after they have moved about a pixel, roughly 10 to 15 times a second: that is what looked choppy. Film and the ones with smooth motion draw on every frame.
