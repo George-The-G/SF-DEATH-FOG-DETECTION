@@ -4,12 +4,14 @@
      object: { parts: [{ a: [x, y, z], b: [x, y, z], w, w2?, c }], holds: { name: [x, y, z] } }     metres; a part is a square bar from a to b, w wide (w2 at b), c its colour
      link:   { from: [object, name], to: [object, name], ... }                                       a wire, chain or rail between two holds. It has no coordinates of its own. */
 
+import { hypot } from '../core/dmath.js';
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], clamp = (v) => Math.min(1, Math.max(0, v));
 
 /// Least distance between the segments a-b and c-d.
 export function gap(a, b, c, d) {
   const u = sub(b, a), v = sub(d, c), w = sub(a, c), A = dot(u, u), B = dot(u, v), C = dot(v, v), D = dot(u, w), E = dot(v, w), den = A * C - B * B;
-  const at = (s, t) => Math.hypot(w[0] + u[0] * s - v[0] * t, w[1] + u[1] * s - v[1] * t, w[2] + u[2] * s - v[2] * t), t0 = (s) => (C > 1e-12 ? clamp((B * s + E) / C) : 0), s0 = (t) => (A > 1e-12 ? clamp((B * t - D) / A) : 0);
+  const at = (s, t) => hypot(w[0] + u[0] * s - v[0] * t, w[1] + u[1] * s - v[1] * t, w[2] + u[2] * s - v[2] * t), t0 = (s) => (C > 1e-12 ? clamp((B * s + E) / C) : 0), s0 = (t) => (A > 1e-12 ? clamp((B * t - D) / A) : 0);
   let best = Infinity; for (const s of [den > 1e-9 ? clamp((B * E - C * D) / den) : 0, 0, 1]) { const t = t0(s); best = Math.min(best, at(s0(t), t)); } return best;
 }
 
@@ -43,7 +45,7 @@ export function stripFaults(line, ground, step) {
   const out = []; if (line.length < 2) out.push('it is a single point');
   line.forEach((p, i) => {
     const up = p.y - ground(p.x, p.z, p.y); if (!(Math.abs(up) < 0.25)) out.push(`point ${i} is ${up.toFixed(2)} m off the ground`); if (!(p.h > 0)) out.push(`point ${i} has no height`);
-    if (i && Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) > step * 1.5) out.push(`a hole after point ${i - 1}`);
+    if (i && hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) > step * 1.5) out.push(`a hole after point ${i - 1}`);
   });
   return out;
 }

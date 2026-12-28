@@ -2,6 +2,7 @@
    between them. No DOM, no three.js. Drawn by render/power.js; nothing collides with them.
      towers: [x, z, foot, top, way in degrees, design], designs: { kind, hold: [[across, above top], ...], peak }, wires: [tower, place, tower, place, sag], metres; place -1 is the tip */
 
+import { sin, cos, PI } from '../core/dmath.js';
 import { thin } from './endzone.js';
 
 const PIECE = 14; // m of wire taken as one straight piece
@@ -11,7 +12,7 @@ const STEEL = [0.42, 0.45, 0.47], DARK = [0.27, 0.29, 0.3], WOOD = [0.24, 0.18, 
 
 /// One tower as an object of the build rules. Its holds are the places of its design, by number, and -1 the tip. ground(x, z, y): height of the ground there, looked for from y.
 export function tower([x, z, foot, top, deg], { kind, hold, peak }, ground) {
-  const a = deg * Math.PI / 180, lx = Math.cos(a), lz = Math.sin(a), at = (al, side, y) => [x + lx * al - lz * side, y, z + lz * al + lx * side], down = (al, side) => { const p = at(al, side, 0); return at(al, side, Math.min(foot, ground(p[0], p[2], foot)) - 0.4); };
+  const a = deg * PI / 180, lx = cos(a), lz = sin(a), at = (al, side, y) => [x + lx * al - lz * side, y, z + lz * al + lx * side], down = (al, side) => { const p = at(al, side, 0); return at(al, side, Math.min(foot, ground(p[0], p[2], foot)) - 0.4); };
   const parts = [], bar = (p, q, w, c, w2 = w) => parts.push({ a: p, b: q, w, w2, c }), holds = {}, levels = [...new Set(hold.map(([, up]) => up).filter((up) => up <= 0))].sort((p, q) => q - p), arm = top + HANG, tip = Math.max(arm + (peak || 0.3), ...hold.map(([, up]) => top + up)); // a place above the arms is the tip of a single pole
   hold.forEach(([side, up], k) => { holds[k] = at(0, side, top + up); });
   if (kind === 'lattice') {
@@ -48,7 +49,7 @@ export function lines(file, ground) {
 /// The wires in the level's metres: [[x, y, z], ...] each, from the hold of one tower to that of the other.
 export function strands(file, { objects, links } = lines(file, (x, z, y) => y)) {
   return links.map(({ from, to, sag }) => {
-    const a = objects[from[0]].holds[from[1]], b = objects[to[0]].holds[to[1]], n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / PIECE)), out = [];
+    const a = objects[from[0]].holds[from[1]], b = objects[to[0]].holds[to[1]], n = Math.max(2, Math.ceil(Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[2] - a[2]) * (b[2] - a[2])) / PIECE)), out = [];
     for (let k = 0; k <= n; k++) { const u = k / n; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 4 * sag * u * (1 - u), a[2] + (b[2] - a[2]) * u]); }
     return out;
   });
@@ -62,7 +63,7 @@ export function clearLines(S, world, file) {
   for (const [x, z, foot] of file.towers) put(x, z, [x, foot + 4, z, BASE]);
   return thin(S, (i) => {
     const x = S.x[i], z = S.z[i], a = Math.floor(x / C), b = Math.floor(z / C); let top = null;
-    for (let p = a - 1; p <= a + 1; p++) for (let q = b - 1; q <= b + 1; q++) for (const [u, y, v, r] of grid.get(key(p, q)) || []) { if ((x - u) ** 2 + (z - v) ** 2 > r * r) continue; if (top === null) top = world.surface(x, z, 0, 0, sf).y + S.h[i]; if (top > y - UNDER) return false; }
+    for (let p = a - 1; p <= a + 1; p++) for (let q = b - 1; q <= b + 1; q++) for (const [u, y, v, r] of grid.get(key(p, q)) || []) { if ((x - u) * (x - u) + (z - v) * (z - v) > r * r) continue; if (top === null) top = world.surface(x, z, 0, 0, sf).y + S.h[i]; if (top > y - UNDER) return false; }
     return true;
   });
 }
