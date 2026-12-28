@@ -16,8 +16,10 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
   const edgeP = streetsP.then(({ meta: m }) => (m.edge ? get(dir + m.edge).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its curbs, posts and turnouts (edge.js)
-  const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (b) => b && JSON.parse(new TextDecoder().decode(b));
-  const barriersP = picture('barriers').then(text), overheadP = picture('overhead').then(text), paintP = picture('paint').then(text), brushP = picture('brush'), powerP = picture('power').then(text); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js)
+  const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {
+    if (!b) return null; try { const o = JSON.parse(new TextDecoder().decode(b)); if (!o || (v !== null && o.v !== v)) throw new Error(`version ${o && o.v}`); return o; } catch (e) { console.warn(`${key} left out:`, e); return null; } // damaged, or of a version this game does not know
+  });
+  const barriersP = text('barriers'), overheadP = text('overhead'), paintP = text('paint'), brushP = picture('brush'), powerP = text('power', 2); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js)
   const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power, paint] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP, paintP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
