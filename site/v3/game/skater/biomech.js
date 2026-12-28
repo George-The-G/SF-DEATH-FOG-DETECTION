@@ -254,7 +254,9 @@ export function createBiomech(opts = {}) {
     const reachGate = lowEnough * entryGate * clamp((sp - 1.8) / 2.2, 0, 1);
     const gloveSide = (leanIn !== 0 && leanMag < 0.18) ? (leanIn > 0 ? 1 : -1) : (s.thetaLat >= 0 ? 1 : -1);
     const pressCurve = gloveIn * (0.28 + 0.72 * gloveIn);
-    const gloveTargetN = reachGate * pressCurve * m * gEff * cfg.gloveMaxFrac;
+    // Only weight that hangs over the hand can rest on it: while he is still falling away from it, pushing would throw him over.
+    const over = clamp(1 + (gloveSide * s.balanceErr) / 0.4, 0, 1);
+    const gloveTargetN = reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
     // Asymmetric human arm press: smooth press-in (+1200 N/s), crisp release back onto wheels (-1800 N/s)
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
     s.gloveLoad = Math.max(0, s.gloveLoad);

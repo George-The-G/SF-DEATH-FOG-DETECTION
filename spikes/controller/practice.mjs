@@ -16,7 +16,7 @@ export function makeSlide(seed) {
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k);
 
 /** Rides it. weights null = today's reflexes. Returns the cost to bring down and what happened. */
-export function ride(q, weights, see) {
+export function ride(q, weights, see, bal = 3) {
   const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights() : weights ? createPolicy(weights) : null, wish = createWish();
   road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.place(0, 0, 0, q.v);
   const T0 = 18, T1 = T0 + Math.round(q.swipe), T2 = T1 + Math.round(q.hold), END = T2 + 100;
@@ -30,13 +30,13 @@ export function ride(q, weights, see) {
     sim.stepIntent(u);
     const s = sim.s, a = q.side * s.slide * DEG, want = w.side ? w.angle * DEG : 0; see?.(t, s, sim.bio.s, u, want);
     const abs = Math.abs(a); if (t > T0) peak = Math.max(peak, abs);
-    if (t >= T1 && t < T2) { const soon = Math.min(1, (t - T1) / 24), e = Math.min(60, Math.abs(a - want)); cost += soon * (e / 30) ** 1.5; if (t > T1 + 20) { asked++; if (e < 15) good++; } }
-    if (t >= T2) { const soon = Math.min(1, (t - T2) / 30); cost += 1.5 * soon * (Math.min(90, abs) / 30); if (abs > 12) back = END - T2; else if (back === END - T2 && t > T2) back = t - T2; }
+    if (t >= T1 && t < T2) { const soon = Math.min(1, (t - T1) / 34), e = Math.min(60, Math.abs(a - want)); cost += 1.6 * soon * (e / 30) ** 1.5; if (t > T1 + 30) { asked++; if (e < 15) good++; } }
+    if (t >= T2) { const soon = Math.min(1, (t - T2) / 42); cost += 1.5 * soon * (Math.min(90, abs) / 30); if (abs > 12) back = END - T2; else if (back === END - T2 && t > T2) back = t - T2; }
     if (abs > 90) cost += 1.5;
     if (abs > 20) { slid++; if (Math.min(s.nFL, s.nFR, s.nRL, s.nRR) < 10) { light++; cost += 0.4; } }
-    watts += sim.bio.s.powerW; cost += sim.bio.s.powerW / 6000 + 1.2 * Math.max(0, Math.abs(sim.bio.s.balanceErr) - 0.65) + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0);
+    watts += sim.bio.s.powerW; cost += sim.bio.s.powerW / 6000 + bal * (sim.s.speed > 2.8 ? Math.max(0, Math.abs(sim.bio.s.balanceErr) - 0.45) : 0) + (abs > 20 && w.side ? 0.15 * u.kickUrgency : 0);
     if (prev) cost += 0.25 * (Math.abs(u.leanTarget - prev.leanTarget) + Math.abs(u.twistTarget - prev.twistTarget) + Math.abs((u.press || 0) - (prev.press || 0)) + Math.abs(u.kickUrgency - prev.kickUrgency));
-    prev = u; tip = Math.max(tip, Math.abs(sim.bio.s.balanceErr) * DEG);
+    prev = u; if (sim.s.speed > 2.8) tip = Math.max(tip, Math.abs(sim.bio.s.balanceErr) * DEG);
   }
   const end = Math.abs(sim.s.slide) * DEG;
   return { cost: cost / (END / 100) / 10, peak, good: asked ? good / asked : 1, back, stuck: end > 18, over: peak > 95, light, slid, tip, watts: watts / END };
