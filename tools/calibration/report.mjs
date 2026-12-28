@@ -11,6 +11,7 @@
      - Stage 3 (Full-Run + Blind Held-Out + 100% Open-Loop CEM): Validate across all 5 full descents (including blind held-out
        Metcalf 564e3f38) with historic ERA5 wind, generate 100% open-loop CEM replays, & verify every Metcalf slide episode!
    Usage: node tools/calibration/report.mjs */
+// @sec: imports and setup
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
