@@ -42,7 +42,7 @@ def publish_track(
 
         if lidar:
             subprocess.run(
-                [sys.executable, str(REPO_ROOT / "tools" / "tracks" / "build_all.py"), str(spec_path), "--spacing", "2.4"],
+                [sys.executable, str(REPO_ROOT / "tools" / "tracks" / "build_all.py"), str(spec_path)],
                 cwd=str(REPO_ROOT),
                 check=True,
             )

@@ -153,6 +153,7 @@ def needed_tiles(bbox: tuple[float, float, float, float]) -> list[str]:
     return sorted(set(tiles))
 
 
+# @sec: download and sample elevation tiles
 def ensure_dem_tiles(
     bbox: tuple[float, float, float, float],
     raw_dir: Path,

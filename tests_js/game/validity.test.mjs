@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadTrackCourse } from '../../tools/calibration/loss.mjs';
+import { loadTrackCourse, placeRuns, alignRunToRoad } from '../../tools/calibration/loss.mjs';
 import { addForces, labelPhases, canScore, dragWindows, stretches } from '../../tools/calibration/validity.mjs';
 
 // A straight road falling 6 %, 2 km long.
@@ -63,4 +63,15 @@ test('smoothing the road takes out its joints and keeps its height', () => {
     return worst;
   };
   assert.ok(kicks(smooth) < 0.5 * kicks(flat), `${kicks(smooth)} v ${kicks(flat)}`);
+});
+
+test('a recording made with another zero point, and on an older line of the road, lies on the road of today', () => {
+  const course = loadTrackCourse('san-jose-r4w'), { poly, arc, zero } = course;
+  const made = { origin: [zero[0] + 380, zero[1] + 420], runs: [{ id: 'made-up', activeWindow: [0, poly.length - 1], samples: poly.map(([x, , z], i) => {
+    const b = poly[Math.min(i + 1, poly.length - 1)], a = poly[Math.max(i - 1, 0)];
+    return { t: i * 0.2, x: x - 380, z: z + 420, s: 5 * arc[i], lat: 40, h: Math.atan2(b[2] - a[2], b[0] - a[0]), speed: 12, lonG: 0, latG: 0, slipDeg: 0, tiltDeg: 0 };
+  }) }] };
+  const run = alignRunToRoad(course, placeRuns(course, made)[0]);
+  for (const [i, p] of run.samples.entries()) assert.ok(Math.abs(p.lat) < 0.01 && Math.abs(p.s - arc[i]) < 0.01 && course.at(p.x, p.z).onRoad, `sample ${i}: ${p.lat} m beside, ${p.s} m along`);
+  assert.throws(() => alignRunToRoad(course, made.runs[0]), /m from the road/);
 });

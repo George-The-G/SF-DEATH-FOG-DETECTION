@@ -29,7 +29,9 @@ import numpy as np
 import rasterio
 from PIL import Image, ImageEnhance, ImageFilter
 from rasterio.transform import from_bounds
+from rasterio.warp import transform as transform_coords
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -42,6 +44,9 @@ EVT_CSV_URL = "https://landfire.gov/sites/default/files/CSV/LF2025/LF2025_EVT.cs
 EVT_IMAGE_URL = "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVT_CONUS/ImageServer/exportImage"
 NAIP_IMAGE_URL = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage"
 INAT_SPECIES_URL = "https://api.inaturalist.org/v1/observations/species_counts"
+INAT_SIGHTINGS_URL = "https://api.inaturalist.org/v1/observations"
+PALMS_TAXON = 48867  # Arecaceae, the palm family
+PALM_NEAR = 500.0  # m: a tree may be a palm only this near to where somebody recorded one
 UA = {"User-Agent": "deathfog-biome/0.3 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
 
 # Matches KINDS in site/v3/game/render/trees.js (0..8 SF-compatible, 9..12 California native grammars)
@@ -236,6 +241,24 @@ def fetch_naip_mosaic(
     return dst_jpg
 
 
+def fetch_palms(area: dict, *, log: Callable[[str], None] = print) -> list[list[float]]:
+    """Where palms were recorded in an area: [[lat, lon], ...]. The species report names only the 35 plants seen most, so they are asked for by themselves.
+    Records whose place is hidden or known only roughly are left out."""
+    out: list[list[float]] = []
+    for page in range(1, 6):
+        q = urllib.parse.urlencode({**area, "taxon_id": PALMS_TAXON, "per_page": 200, "page": page})
+        data = json.loads(_http_get(f"{INAT_SIGHTINGS_URL}?{q}", timeout=20, retries=2).decode("utf-8"))
+        rows = data.get("results", [])
+        for o in rows:
+            if o.get("location") and not o.get("obscured") and (o.get("positional_accuracy") or 0) <= PALM_NEAR:
+                la, lo = o["location"].split(",")
+                out.append([float(la), float(lo)])
+        if len(rows) < 200:
+            break
+    log(f"iNaturalist: {len(out)} palms recorded")
+    return out
+
+
 def fetch_inat_species(
     bbox: tuple[float, float, float, float],
     dst_json: Path,
@@ -244,18 +267,22 @@ def fetch_inat_species(
     log: Callable[[str], None] = print,
 ) -> dict:
     """Fetch top georeferenced plant species counts from iNaturalist for global botanical ground-truth."""
-    if dst_json.exists() and not force:
-        return json.loads(dst_json.read_text(encoding="utf-8"))
+    old = json.loads(dst_json.read_text(encoding="utf-8")) if dst_json.exists() and not force else None
+    if old is not None and "palms" in old:
+        return old
     s, w, n, e = bbox
     # Pad tiny bboxes slightly so rural canyons capture nearby botanical observations
-    q = urllib.parse.urlencode({
+    area = {
         "swlat": f"{s - 0.008:.5f}",
         "swlng": f"{w - 0.008:.5f}",
         "nelat": f"{n + 0.008:.5f}",
         "nelng": f"{e + 0.008:.5f}",
-        "iconic_taxa": "Plantae",
-        "per_page": 35,
-    })
+    }
+    if old is not None:  # a report from before palms were asked for
+        old["palms"] = fetch_palms(area, log=log)
+        dst_json.write_text(json.dumps(old, indent=1), encoding="utf-8")
+        return old
+    q = urllib.parse.urlencode({**area, "iconic_taxa": "Plantae", "per_page": 35})
     log(f"fetching iNaturalist botanical species report for bbox {tuple(round(v, 3) for v in bbox)} ...")
     raw = _http_get(f"{INAT_SPECIES_URL}?{q}", timeout=20, retries=2)
     data = json.loads(raw.decode("utf-8"))
@@ -267,7 +294,7 @@ def fetch_inat_species(
             "scientific": tx.get("name", ""),
             "common": tx.get("preferred_common_name") or "",
         })
-    out = {"bbox": list(bbox), "species": species}
+    out = {"bbox": list(bbox), "species": species, "palms": fetch_palms(area, log=log)}
     dst_json.parent.mkdir(parents=True, exist_ok=True)
     dst_json.write_text(json.dumps(out, indent=1), encoding="utf-8")
     return out
@@ -278,7 +305,8 @@ def parse_inat_signals(inat_data: dict | None) -> dict:
     species = (inat_data or {}).get("species") or []
     sig = {
         "redwood": 0, "conifer": 0, "oak": 0, "madrone_tanoak": 0,
-        "chaparral": 0, "fern": 0, "palm": 0, "eucalyptus": 0,
+        "chaparral": 0, "fern": 0, "eucalyptus": 0,
+        "palms": (inat_data or {}).get("palms") or [],  # [[lat, lon], ...]
         "top": [],
     }
     for sp in species:
@@ -298,8 +326,6 @@ def parse_inat_signals(inat_data: dict | None) -> dict:
             sig["chaparral"] += cnt
         if any(k in text for k in ("polystichum", "pteridium", "woodwardia", "oxalis", "fern", "redwood sorrel")):
             sig["fern"] += cnt
-        if any(k in text for k in ("washingtonia", "phoenix ", "palm")):
-            sig["palm"] += cnt
         if "eucalyptus" in text:
             sig["eucalyptus"] += cnt
     sig["top"] = [
@@ -372,6 +398,7 @@ class BiomeSampler:
         self.table = load_evt_table(evt_csv)
         with rasterio.open(evt_tif) as ds:
             self.evt = ds.read(1)
+            self.crs = ds.crs
             self.evt_h, self.evt_w = self.evt.shape
         im = Image.open(naip_jpg).convert("RGB")
         self.rgb = np.asarray(im, dtype=np.float32) / 255.0
@@ -442,6 +469,14 @@ class BiomeSampler:
             out[i] = np.clip(c, 0.04, 0.85)
         return out
 
+    def near_palms(self, lx: np.ndarray, ly: np.ndarray, palms: list[list[float]]) -> np.ndarray:
+        """Whether a palm was recorded within PALM_NEAR of each place (local east, north)."""
+        if not palms:
+            return np.zeros(len(lx), dtype=bool)
+        ex, ny = transform_coords("EPSG:4326", self.crs, [p[1] for p in palms], [p[0] for p in palms])
+        at = np.column_stack([np.asarray(ex) - self.x0, np.asarray(ny) - self.y0])
+        return cKDTree(at).query(np.column_stack([lx, ly]))[0] <= PALM_NEAR
+
     def classify_trees(
         self,
         lx: np.ndarray,
@@ -457,6 +492,7 @@ class BiomeSampler:
         fams = self.family_at(lx, ly)
         srgb = self.sample_canopy_srgb(lx, ly, r, fams)
         has_rw = bool((inat_signals or {}).get("redwood", 0) >= 3)
+        palm_ok = self.near_palms(lx, ly, (inat_signals or {}).get("palms") or [])
         n = len(lx)
         kinds = np.zeros(n, dtype=np.uint8)
         for i in range(n):
@@ -539,7 +575,7 @@ class BiomeSampler:
             elif fam == "urban":
                 if has_rw and hi >= 18.0 and hv < 0.45:
                     kinds[i] = KIND_ID["redwood"]
-                elif slim > 4.8 and hi > 8.0 and hv < 0.30:
+                elif palm_ok[i] and slim > 4.8 and hi > 8.0 and hv < 0.30:
                     kinds[i] = KIND_ID["palm"]
                 elif slim > 4.2:
                     kinds[i] = KIND_ID["column"] if hv < 0.5 else KIND_ID["gum"]

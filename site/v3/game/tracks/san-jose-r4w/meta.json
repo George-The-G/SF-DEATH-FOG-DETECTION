@@ -3,15 +3,19 @@
  "name": "Metcalf Road (San Jose)",
  "online": false,
  "crs": "EPSG:32610",
- "x0": 609960.0,
- "y0": 4120080.0,
+ "x0": 609580.0,
+ "y0": 4119660.0,
+ "first_zero": [
+  609960.0,
+  4120080.0
+ ],
  "cell_m": 20.0,
- "nx": 164,
- "ny": 143,
+ "nx": 203,
+ "ny": 184,
  "lat": 37.23327,
  "lon": -121.7419,
- "min_elev_m": 68.5,
- "max_elev_m": 406.6,
+ "min_elev_m": 64.5,
+ "max_elev_m": 438.4,
  "view_ex": 1.0,
  "has_ocean": false,
  "has_buildings": true,
@@ -25,57 +29,57 @@
   "guardrails": true
  },
  "shaping": {
-  "max_grade": 0.25,
-  "max_bank": 0.22,
+  "max_grade": 0.24,
+  "max_bank": 0.055,
   "pad_grade": 0.12,
-  "smooth_m": 8.0,
-  "bend_extra_r": 2.0,
-  "press_down_m": 16.0,
+  "smooth_m": 14.0,
+  "bend_extra_r": 3.5,
+  "press_down_m": 18.0,
   "press_up_m": 8.0,
   "under_m": 0.15,
-  "true_bank": true,
-  "bank_smooth_m": 12.0,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
   "survey": true
  },
  "buildings": {
-  "boxes": 5,
+  "boxes": 10,
   "polygons": 0,
   "polygon_vertices": 0,
   "min_area_m2": 15.0,
   "xy_q": 0.3,
-  "bytes": 100
+  "bytes": 144
  },
  "routes": [
   {
    "id": "san-jose-r4w-run",
    "name": "Metcalf Road (r4wrun 8630e531)",
-   "length": 1170.8,
-   "drop": 128.2,
+   "length": 1173.7,
+   "drop": 128.3,
    "climb_m": 0.7,
    "pushed_m": 0.0
   }
  ],
- "seconds": 6.0,
+ "seconds": 4.4,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
-  "height": 893,
-  "bytes": 177736,
+  "height": 926,
+  "bytes": 191601,
   "x0": 0.0,
-  "z0": -2840.0,
-  "width_m": 3260.0,
-  "depth_m": 2840.0,
+  "z0": -3660.0,
+  "width_m": 4040.0,
+  "depth_m": 3660.0,
   "source": "USGS NAIP Plus"
  },
  "biome": {
   "families": {
-   "grassland": 0.556,
-   "urban": 0.235,
-   "chaparral": 0.143,
-   "oak": 0.028,
-   "riparian": 0.023,
+   "grassland": 0.52,
+   "urban": 0.267,
+   "chaparral": 0.142,
+   "oak": 0.024,
+   "riparian": 0.022,
+   "barren": 0.013,
    "conifer": 0.006,
-   "barren": 0.005,
    "conifer_hardwood": 0.004,
    "coastal_scrub": 0.001,
    "mixed_evergreen": 0.0
@@ -105,53 +109,53 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.404,
-   "grassland": 0.318,
-   "oak": 0.219,
-   "coastal_scrub": 0.036,
-   "barren": 0.013,
-   "conifer": 0.009
+   "chaparral": 0.397,
+   "grassland": 0.309,
+   "oak": 0.218,
+   "coastal_scrub": 0.059,
+   "conifer": 0.012,
+   "barren": 0.006
   },
   "observed_species": [
    {
-    "name": "seep monkeyflower",
-    "scientific": "Erythranthe guttata",
-    "count": 176
-   },
-   {
     "name": "California poppy",
     "scientific": "Eschscholzia californica",
-    "count": 151
+    "count": 264
    },
    {
-    "name": "valley oak",
-    "scientific": "Quercus lobata",
-    "count": 124
+    "name": "seep monkeyflower",
+    "scientific": "Erythranthe guttata",
+    "count": 213
    },
    {
     "name": "common yarrow",
     "scientific": "Achillea millefolium",
-    "count": 104
+    "count": 181
    },
    {
-    "name": "coyote brush",
-    "scientific": "Baccharis pilularis",
-    "count": 95
+    "name": "jeweled onion",
+    "scientific": "Allium serra",
+    "count": 177
    },
    {
-    "name": "Stinkwort",
-    "scientific": "Dittrichia graveolens",
-    "count": 88
+    "name": "Purple Sanicle",
+    "scientific": "Sanicula bipinnatifida",
+    "count": 169
+   },
+   {
+    "name": "western blue-eyed grass",
+    "scientific": "Sisyrinchium bellum",
+    "count": 151
+   },
+   {
+    "name": "dot-seed plantain",
+    "scientific": "Plantago erecta",
+    "count": 148
    },
    {
     "name": "flaccid cryptantha",
     "scientific": "Cryptantha flaccida",
-    "count": 85
-   },
-   {
-    "name": "coffeeberry",
-    "scientific": "Frangula californica",
-    "count": 84
+    "count": 145
    }
   ]
  }
