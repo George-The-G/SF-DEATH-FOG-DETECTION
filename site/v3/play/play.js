@@ -1,4 +1,4 @@
-/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded. Over a level play/level.js does the same.
+/* Playgrounds: the real app with a panel on top, to compare ways of doing one thing and pick one. ?beta=1&play=<name> loads this file and play/<name>.js; without play= neither is loaded. Over a level play/level.js does the same, and 'world' is play/road.js there.
    This part knows nothing about clouds or buildings. play/<name>.js has a default export (host) => playground, or a promise of one:
      title, intro, param     param = the name in the address that picks a technique without the playground (?clouds=, ?city=)
      list                    the techniques, or a function or promise that gives them: { id, name, where, how, good, bad, controls, presets: { phone, strong }, reload }
@@ -13,7 +13,7 @@
                              extra(element, side) adds to the panel of side 'A' or 'B', or, with side undefined, to the one panel a phone has. One that takes no side is shown once.
    play/notes.json, when it is there, brings the explanations and results from the research journal (tools/play/journal.mjs), instead of texts in the list: { <name>: { <technique id>: { name, how, good, bad, where, score, looks, decision, file } } }.
    Published as a private page by tools/play/build.mjs. */
-const GROUNDS = { clouds: () => import('./clouds.js'), world: () => import('./world.js') }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
+const GROUNDS = { clouds: () => import('./clouds.js'), world: (host) => (host.level ? import('./road.js') : import('./world.js')) }; // plain quoted paths, so that a release gives them their version (live_ci/stamp_version.py)
 const LAST = 'deathfog.play', WIDE = 1000 /* px: room for two panels */, JOURNAL = 'https://github.com/George-The-G/SF-DEATH-FOG-DETECTION/blob/claude/project-thread-3tee9c/';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const SPEEDS = [['Pause', -1], ['Real time', 0], ['1 min/s', 1], ['10 min/s', 2]];
@@ -70,7 +70,7 @@ body.play-wide:not(.play-hide) #rail{right:calc(320px + 2*var(--ui-edge))}
 
 export async function start(name, host) {
   if (!GROUNDS[name]) throw new Error('no such playground');
-  const G = await (await GROUNDS[name]()).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
+  const G = await (await GROUNDS[name](host)).default(host), list = await (typeof G.list === 'function' ? G.list() : G.list);
   const by = (id) => list.find((x) => x.id === id), q = host.q; let wide = innerWidth >= WIDE;
   let chose = false, mode = ['A', 'B', G.both && 'both'].find((m) => m && m === q.get('side')) || (G.both && wide && !host.isTouch ? 'both' : 'A'), cut = .5, edit = 'A', busy = '', speed = -1; const rows = {}, failed = {};
   const pick = { A: by(q.get('a')) ? q.get('a') : G.start.A, B: by(q.get('b')) ? q.get('b') : G.start.B }, level = host.isTouch ? 'phone' : 'strong';
