@@ -23,4 +23,4 @@
 
 Half of the far ground is within 0.7 m of the real one, 99 % within 3.5 m (setting for phones). Building it takes 0.1 to 0.2 s there. **Not measured:** the frame rate on a real phone.
 
-**Reaction and decision.** In the road playground, waiting for George. "Before" there is the old far ground only (`"far": "grid"` in a level's `meta.json`); the old way of popping is not kept.
+**Reaction and decision.** For beta, where George judges it. It can also be compared in the road playground. "Before" there is the old far ground only (`"far": "grid"` in a level's `meta.json`); the old way of popping is not kept.
