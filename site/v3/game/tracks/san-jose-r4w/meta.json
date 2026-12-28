@@ -49,13 +49,13 @@
   {
    "id": "san-jose-r4w-run",
    "name": "Metcalf Road (r4wrun 8630e531)",
-   "length": 1170.8,
-   "drop": 128.2,
+   "length": 1175.5,
+   "drop": 128.3,
    "climb_m": 0.7,
    "pushed_m": 0.0
   }
  ],
- "seconds": 6.0,
+ "seconds": 27.0,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -105,11 +105,11 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.404,
-   "grassland": 0.318,
-   "oak": 0.219,
-   "coastal_scrub": 0.036,
-   "barren": 0.013,
+   "chaparral": 0.405,
+   "grassland": 0.313,
+   "oak": 0.222,
+   "coastal_scrub": 0.037,
+   "barren": 0.014,
    "conifer": 0.009
   },
   "observed_species": [

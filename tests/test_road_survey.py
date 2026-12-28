@@ -61,10 +61,9 @@ def test_road_is_moved_onto_the_asphalt_with_its_own_height_and_camber():
     assert np.abs(q[:, 3] + BANK).max() < 0.012, f"camber {q[:, 3].min():.3f}..{q[:, 3].max():.3f}, expected {-BANK}"
 
 
-def test_a_hairpin_is_followed_where_the_map_cuts_it():
-    """The asphalt of a hairpin is wider and lies up to 6 m outside the map's line, on ground that slopes along the bend."""
+def _hairpin(r, leg=60.0, n=90000):
+    """Laser points of a hairpin of radius r, wider at its top, on ground that slopes along the bend. -> (bend(s, out), points)."""
     rng = np.random.default_rng(5)
-    r, leg, n = 9.0, 60.0, 90000
 
     def bend(s, out):
         """Place at s along the middle (legs, then half a circle between them) and out metres to its outside."""
@@ -77,12 +76,33 @@ def test_a_hairpin_is_followed_where_the_map_cuts_it():
     road = np.abs(out) < half
     h = 100 - 0.05 * s + 0.08 * out + np.where(road, 0, rng.normal(0, 0.15, n)) + rng.normal(0, 0.015, n)
     shade = np.where(road, 20.0, rng.uniform(20, 70, n)) + np.where(np.abs(out) < 0.2, 40, 0) + rng.normal(0, 2, n)
-    pts = np.column_stack([bend(s, out), h, shade])
+    return bend, np.column_stack([bend(s, out), h, shade])
+
+
+def test_a_hairpin_is_followed_where_the_map_cuts_it():
+    """The asphalt lies up to 6 m outside the map's line."""
+    r, leg = 9.0, 60.0
+    bend, pts = _hairpin(r, leg)
     along = np.arange(0, 2 * leg + np.pi * r, 1.0)
     cut = 6.0 * np.exp(-(((along - leg - np.pi * r / 2) / 9) ** 2))
     p = settle(resample(bend(along, -cut), 2.0)[1], pts, 3.5)
     off = np.where(p[:, 0] > leg, np.hypot(p[:, 0] - leg, p[:, 1]) - r, np.abs(p[:, 1]) - r)
     assert np.abs(off).max() < 1.0, f"line {np.abs(off).max():.1f} m beside the middle"
+
+
+def test_the_finished_road_keeps_a_measured_hairpin():
+    """The whole way from the map's line to the road that is drawn: shaping rounds a coarse map's bends, not measured ones."""
+    r, leg = 7.0, 60.0
+    bend, pts = _hairpin(r, leg)
+    line = bend(np.concatenate([[0, 20, 40], np.linspace(leg, leg + np.pi * r, 7), leg + np.pi * r + np.array([20, 40, leg])]), 0.0)
+    edges, pos, _ = _scene()
+    edges[0]["xy"], pos = line, {0: line[0].copy(), 1: line[-1].copy()}
+    road = survey_roads(edges, pos, {0}, pts, log=lambda *_: None)
+    shape_roads(edges, pos, road.wrap(lambda x, z: 100.0 + 0.0 * np.asarray(x, float)), log=lambda *_: None, smooth_m=8.0, smooth_plan=True)
+    q = edges[0]["pts"]
+    q = q[q[:, 0] > leg]
+    off = np.hypot(q[:, 0] - leg, q[:, 1]) - r
+    assert np.abs(off).max() < 1.0, f"road {np.abs(off).max():.1f} m beside the middle"
 
 
 def test_without_points_the_road_stays_as_the_map_has_it():

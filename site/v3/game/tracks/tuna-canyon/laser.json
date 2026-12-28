@@ -33,11 +33,11 @@
   "solids": 0,
   "squares": 18
  },
- "seconds": 30.5,
+ "seconds": 31.5,
  "stand": {
   "file": "stand.bin",
   "bytes": 173834,
-  "gz_bytes": 107524,
+  "gz_bytes": 107510,
   "count": 12415,
   "woods": 9656,
   "parametric": true

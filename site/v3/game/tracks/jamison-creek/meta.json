@@ -49,13 +49,13 @@
   {
    "id": "jamison-creek-run",
    "name": "Jamison Creek Road",
-   "length": 4152.7,
+   "length": 4153.1,
    "drop": 417.9,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 3.5,
+ "seconds": 6.0,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -105,13 +105,13 @@
    ]
   },
   "corridor_families": {
-   "redwood": 0.648,
-   "mixed_evergreen": 0.196,
-   "coastal_scrub": 0.115,
-   "chaparral": 0.023,
+   "redwood": 0.647,
+   "mixed_evergreen": 0.199,
+   "coastal_scrub": 0.113,
+   "chaparral": 0.024,
    "oak": 0.009,
-   "grassland": 0.007,
-   "conifer": 0.002
+   "grassland": 0.008,
+   "conifer": 0.001
   },
   "observed_species": [
    {

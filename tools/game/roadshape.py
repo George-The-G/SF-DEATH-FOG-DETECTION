@@ -163,12 +163,13 @@ def _centripetal_catmull_rom(xy, *, step_m=1.5):
     return np.asarray(out, dtype=np.float64)
 
 
-def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max_off=1.6):
+def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max_off=1.6, measured=False):
     """Scale-aware C2 highway spline: centripetal Catmull-Rom + turn-scale curvature regularization + hairpin relief."""
     xy = np.asarray(xy, dtype=np.float64)
     if len(xy) < 3:
         return xy
-    r_min = max(hw * 2.15, hw + 3.8)
+    # A measured road keeps its real bends: only what would fold the asphalt over itself is opened
+    r_min = hw + 1.0 if measured else max(hw * 2.15, hw + 3.8)
 
     # 1. Interpolate raw OSM vertices directly with a centripetal Catmull-Rom spline (turns whole curves, not just joints!)
     base = _centripetal_catmull_rom(xy, step_m=step_m)
@@ -222,7 +223,7 @@ def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max
         i = j
 
     # Gentle global micro-polish (4.5 m) to erase any residual stitch seam between turn windows
-    lam_g = (4.5 / h) ** 4
+    lam_g = ((2.0 if measured else 4.5) / h) ** 4  # 4.5 m pulls a hairpin of 7 m radius 1 m inward
     out[2:-2, 0] = _smooth(out[2:-2, 0], p[0, 0], p[1, 0], p[-2, 0], p[-1, 0], h, lam_g)
     out[2:-2, 1] = _smooth(out[2:-2, 1], p[0, 1], p[1, 1], p[-2, 1], p[-1, 1], h, lam_g)
 
@@ -256,7 +257,7 @@ def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max
                 spans[-1] = (spans[-1][0], max(spans[-1][1], b))
             else:
                 spans.append((a, b))
-        lam = (9.5 * (1.25 ** it) / h) ** 4
+        lam = ((2.0 * 1.3 ** it if measured else 9.5 * 1.25 ** it) / h) ** 4
         for a, b in spans:
             if b - a < 2:
                 continue
@@ -619,7 +620,7 @@ def find_spans(edges):
 def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, true_bank=False, bank_smooth_m=38.0):
     """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats)."""
     for e in edges:
-        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
+        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6, measured=bool(e.get("true_line"))) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
     R, arms = pad_radii(edges, pos)
     grp = group_nodes(edges, pos, R)
     for e in edges:

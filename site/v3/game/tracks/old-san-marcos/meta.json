@@ -49,13 +49,13 @@
   {
    "id": "old-san-marcos-run",
    "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
-   "length": 6860.0,
+   "length": 6896.2,
    "drop": 395.1,
    "climb_m": 2.7,
-   "pushed_m": 87.7
+   "pushed_m": 87.2
   }
  ],
- "seconds": 23.8,
+ "seconds": 45.0,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 448,
@@ -103,10 +103,10 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.584,
-   "coastal_scrub": 0.167,
-   "grassland": 0.123,
-   "oak": 0.106,
+   "chaparral": 0.586,
+   "coastal_scrub": 0.172,
+   "grassland": 0.12,
+   "oak": 0.104,
    "mixed_evergreen": 0.018,
    "barren": 0.001
   },

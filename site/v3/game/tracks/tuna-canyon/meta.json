@@ -49,7 +49,7 @@
   {
    "id": "tuna-canyon-drop",
    "name": "Tuna Canyon: One-Way Drop to PCH",
-   "length": 4548.4,
+   "length": 4562.3,
    "drop": 424.6,
    "climb_m": 0.2,
    "pushed_m": 0.0
@@ -57,13 +57,13 @@
   {
    "id": "tuna-canyon-full",
    "name": "Tuna Canyon: Ridge to Ocean",
-   "length": 8928.9,
+   "length": 8947.9,
    "drop": 399.3,
-   "climb_m": 162.8,
-   "pushed_m": 2093.9
+   "climb_m": 162.9,
+   "pushed_m": 2094.7
   }
  ],
- "seconds": 81.2,
+ "seconds": 63.9,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 704,
@@ -111,13 +111,13 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.591,
-   "coastal_scrub": 0.159,
-   "oak": 0.131,
-   "mixed_evergreen": 0.065,
-   "riparian": 0.041,
-   "grassland": 0.011,
-   "barren": 0.002
+   "chaparral": 0.589,
+   "coastal_scrub": 0.16,
+   "oak": 0.133,
+   "mixed_evergreen": 0.063,
+   "riparian": 0.044,
+   "grassland": 0.009,
+   "barren": 0.003
   },
   "observed_species": [
    {

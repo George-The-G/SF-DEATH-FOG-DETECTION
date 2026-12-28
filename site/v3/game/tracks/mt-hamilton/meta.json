@@ -49,13 +49,13 @@
   {
    "id": "mt-hamilton-run",
    "name": "Mount Hamilton Road (CA-130)",
-   "length": 10122.0,
+   "length": 10168.0,
    "drop": 604.3,
    "climb_m": 0.4,
    "pushed_m": 0.0
   }
  ],
- "seconds": 55.1,
+ "seconds": 133.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -106,12 +106,12 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.503,
-   "grassland": 0.245,
-   "conifer": 0.112,
-   "oak": 0.091,
-   "mixed_evergreen": 0.024,
-   "conifer_hardwood": 0.022,
+   "chaparral": 0.504,
+   "grassland": 0.242,
+   "conifer": 0.115,
+   "oak": 0.089,
+   "mixed_evergreen": 0.023,
+   "conifer_hardwood": 0.023,
    "riparian": 0.003
   },
   "observed_species": [
