@@ -38,12 +38,12 @@ test('a push takes a foot off the deck, puts it on the road and back, and he rol
 });
 
 test('pushes get him going from a standstill, on the flat and up a hill', () => {
-  for (const [grade, least] of [[0, 4], [0.1, 1.5]]) { const body = createBody(road(grade)); body.place(0, 0, 0, 0); ride(body, 480, push(0.8, 60)); assert.ok(body.s.speed > least && body.s.speed < LEG.tired, `grade ${grade}: ${body.s.speed}`); }
+  for (const [grade, least] of [[0, 4], [0.1, 1.5]]) { const body = createBody(road(grade)); body.place(0, 0, 0, 0); ride(body, 480, push(0.8, 60)); assert.ok(body.s.speed > least && body.s.speed < LEG.top, `grade ${grade}: ${body.s.speed}`); }
 });
 
 test('a leg shoves less the faster the road goes by, never harder than the shoe grips', () => {
   for (const hard of [0, 0.5, 1]) {
-    let last = Infinity; for (let v = 0; v <= LEG.tired; v += 0.5) { const a = legPush(hard, v, 0.3, 75, 1); assert.ok(a <= last && a >= 0); last = a; } assert.equal(last, 0);
+    let last = Infinity; for (let v = 0; v <= LEG.top; v += 0.5) { const a = legPush(hard, v, 0.3, 75, 1); assert.ok(a <= last && a >= 0); last = a; } assert.equal(legPush(hard, LEG.top, 0.3, 75, 1), 0);
     assert.ok(legPush(hard, 0, 9, 75, 50) <= LEG.shoe * (LEG.share[0] + (LEG.share[1] - LEG.share[0]) * hard) * 9.81 + 1e-9);
   }
 });
@@ -108,4 +108,8 @@ test('the page draws him from his figure: the arms in the air and the foot comin
     const now = page.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now;
   });
   assert.ok(flew); assert.ok(arms > 0.8, `arms ${arms}`); assert.ok(most < 0.34, `${most.toFixed(2)} m in one tick`);
+});
+
+test('pushing takes him nearly up to the top push speed he is set to, and never past it', () => {
+  for (const mph of [10, 20, 30]) { const top = mph * 0.44704, body = createBody(road()); body.s.pushTop = top; body.place(0, 0, 0, 0); let most = 0; ride(body, 1500, push(0.8, 45), (b) => { most = Math.max(most, b.s.speed); }); assert.ok(most < top + 0.05 && most > top * 0.85, `${mph} mph: ${most / 0.44704}`); }
 });

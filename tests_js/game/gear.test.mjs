@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf } from '../../site/v3/game/open/gear.js';
+import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf, cleanLook } from '../../site/v3/game/open/gear.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player.js';
 import { STYLE } from '../../site/v3/game/render/pose.js';
@@ -37,7 +37,7 @@ test('choices are kept, a board brings its own trucks, and stars still count', (
   const s = store(), me = createMe({ storage: s, levels: [], modes: [] }), style = me.style; assert.equal(me.style, style, 'the same object until something changes');
   assert.ok(me.choose('board', 'race')); assert.equal(me.chosen('trucks'), SETUPS.race.trucks); me.choose('trucks', 0.9); me.choose('strength', 1); me.choose('helmet', 'full'); me.choose('stance', 'regular'); me.choose('wheels', 0.8);
   assert.equal(me.choose('jacket', 'gold'), false); assert.equal(me.chosen('jacket'), 'orange'); assert.notEqual(me.style, style);
-  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2, skill: 0.55, arms: 0.5 }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
+  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2, pushTop: rideOf(FRESH).pushTop, skill: 0.55, arms: 0.5 }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
   assert.deepEqual([0, 0.5, 1].map((v) => rideOf({ ...FRESH, strength: v }).strength), [0.5, 1, 2]);
 });
 
@@ -76,3 +76,7 @@ test('everything there is to wear can be drawn, and others cost nothing more', {
 });
 
 test('the picture has a figure of its own, also in the city, which lends the game the one in the street', () => { const code = readFileSync(new URL('../../site/v3/game/open/studio.js', import.meta.url), 'utf8'); assert.ok(!/F\.createEntities/.test(code.replace(/\/\/.*$/gm, ''))); });
+
+test('the top push speed starts at 20 mph, goes from 10 to 30, and the others online are not told', () => {
+  assert.deepEqual([0, 0.5, 1].map((push) => Math.round(rideOf({ ...FRESH, push }).pushTop / 0.44704)), [10, 20, 30]); assert.ok(rows.find((r) => r.key === 'push').only === 'sim2'); assert.ok(!('push' in cleanLook({ push: 1 })));
+});
