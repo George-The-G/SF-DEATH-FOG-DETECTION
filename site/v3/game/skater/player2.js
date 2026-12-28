@@ -1,5 +1,5 @@
 /* In-game playable adapter for the 4-wheel + 10-DOF biomechanical simulation (sim2.js) in the exact shape
-   of docs/game/CONTRACTS.md section 6 (drop-in replacement for skater/player.js behind ?sim2=1 / ?beta=1&feat=sim2).
+   of docs/game/CONTRACTS.md section 6 (drop-in replacement for skater/player.js, on by itself on beta, off with ?feat=-sim2).
    No DOM, no three.js, deterministic (core/dmath.js only).
 
    Bridges:
@@ -27,6 +27,8 @@ export { MORE, dress, blend };
 const BOARD_PRESETS = [PRESETS.cruiser, PRESETS.freeride, PRESETS.ryan_zm1]; // by s.ride (0 plain, 1 kick, 2 race)
 const G = 9.81;
 const WIDE_R = 0.42; // collision radius (m)
+const SLOW = 1.6, TURN = 2.4; // m/s below which he turns the board with a foot on the road, and rad/s he does it with, standing
+const SHOVE = 3, SHOVE_TO = 4; // m/s2 the first pushes give on top of the ones at speed, fading out at so many m/s: about 1.5 m/s for one push from a standstill, enough for a 10 % climb [ASSUMED]
 
 /** Pack drawing fields into s.figure identically to skater/player.js so dress(), clips, and interpolation work seamlessly. */
 function packFigure(p, o) {
@@ -136,6 +138,32 @@ export function createBody(world, kind = 'skater') {
       s.safeT = 90;
       emit(EV.RESPAWN, 0, 0);
     }
+  }
+
+  /** One tick on the ground. The first pushes from a standstill are the strong ones, and while his foot is on the road the grass hardly holds him. */
+  function ride(intent, envSim) {
+    const bs = sim.s, k = clamp(intent.push || 0, 0, 1) * clamp(1 - bs.speed / SHOVE_TO, 0, 1);
+    if (k > 0) {
+      const a = k * SHOVE * clamp(s.strength, 0.6, 1.4) * DT;
+      bs.vx += cos(bs.h) * a;
+      bs.vz += sin(bs.h) * a;
+      bs.speed = Math.sqrt(bs.vx * bs.vx + bs.vz * bs.vz);
+      envSim.offRoad = false;
+    }
+    sim.stepIntent(intent, envSim);
+  }
+
+  /** (Nearly) standing he puts a foot down: the thumb turns him and the board on the spot, and a board left sideways comes round.
+      Without it nobody gets away from a wall, because the trucks only steer a rolling board and he only pushes a straight one. */
+  function turnSlow(steer) {
+    const bs = sim.s, k = 1 - bs.speed / SLOW;
+    if (k <= 0) return;
+    const a = steer * TURN * k * DT, c = cos(a), n = sin(a), vx = bs.vx;
+    bs.vx = vx * c - bs.vz * n;
+    bs.vz = vx * n + bs.vz * c;
+    bs.h = wrap(bs.h + a);
+    bs.slide *= 1 - 0.12 * k;
+    bs.psi = wrap(bs.h + (bs.fakie ? PI : 0) + bs.slide);
   }
 
   function walls(ox, oz) {
@@ -351,8 +379,9 @@ export function createBody(world, kind = 'skater') {
       // Grounded pure 4-wheel + biomechanical step!
       // Accept continuous PoseIntent directly if supplied by phone thumb.intent(), otherwise convert {steer, thr, btn} smoothly!
       const envSim = { wet, offRoad };
+      turnSlow(clamp(input.intent ? input.intent.leanTarget || 0 : (input.steer || 0) / 127, -1, 1));
       if (input.intent) {
-        sim.stepIntent(input.intent, envSim);
+        ride(input.intent, envSim);
         d.prevSteer += (clamp(input.intent.leanTarget || 0, -1, 1) - d.prevSteer) * 0.35;
       } else {
         const steerNorm = clamp((input.steer || 0) / 127, -1, 1);
@@ -366,7 +395,7 @@ export function createBody(world, kind = 'skater') {
         if ((input.thr || 0) < -95 && Math.abs(input.steer || 0) < 40 && bs.speed < 6.0) {
           intent.footBrake = 0.85;
         }
-        sim.stepIntent(intent, envSim);
+        ride(intent, envSim);
       }
       // Track road vertical velocity & curvature normal acceleration (bears / lift)
       const vyNew = (bs.y - y0) / DT;

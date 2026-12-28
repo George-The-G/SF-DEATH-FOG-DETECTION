@@ -80,6 +80,7 @@ test('buildPlayUrl constructs Overworld-linked game URLs defaulting to the open 
   assert.match(u, /mode=run/);
   assert.match(u, /from=overworld/);
   assert.equal(buildPlayUrl({ id: 'sf' }), 'index.html'); assert.equal(buildPlayUrl({ id: 'sf' }, { beta: true }), 'index.html?beta=1');
+  assert.equal(buildPlayUrl({ id: 'sf' }, { beta: true, sim2: false }), 'index.html?beta=1&feat=-sim2'); assert.match(buildPlayUrl({ id: 'a-b' }, { beta: true, sim2: false }), /feat=-sim2/); assert.doesNotMatch(buildPlayUrl({ id: 'a-b' }, { beta: true }), /sim2/); // the realistic skater stays off on the way through the Overworld
 });
 
 test('pointToPolylineDist measures generous distance to road segments', () => {

@@ -131,7 +131,7 @@ export function createPose(style = {}) {
     // balance. The feet can move the push a few centimetres, heel to toe, and that costs little; past the edge of the shoe there is nothing
     const off = free.off, down = free.down, hold1 = free.hold, tan = Math.tan(want.tilt), foot = (com[2] - 0.02 - free.at[1] - tan * (com[1] - DECK)) * hold1; const in1 = 0.36 * want.road[1], in2 = 0.36 * want.road[0]; // a hand on the road holds some of it too
     like(foot - (in1 - in2) * 0.6, 0.07 + 0.05 * want.hand); over(foot - 0.085 - in1, 0.01); over(-foot - 0.055 - in2, 0.01); over(facts.far[0], 0.008); over(facts.far[1], 0.008);
-    like((com[0] - (want.xCop != null ? want.xCop : 0.035 * (1 - off) + S.heavy * want.slid - 0.17 * want.tail) - free.at[0]) * hold1, 0.04); over(facts.short, 0.004);
+    like((want.xCop != null ? com[0] - want.xCop - free.at[0] : com[0] - 0.035 * (1 - off) - free.at[0] - S.heavy * want.slid + 0.17 * want.tail) * hold1, 0.04); over(facts.short, 0.004);
     // the height asked for. It pulls hard: every bit of the way the thumb goes has to be seen, leaning or not, and a softer pull lost the lower half of it to what is comfortable
     like(hyp(q[HU] - FOOT, q[HT] - free.at[1], q[HX] - free.at[0]) * (1 - down) + q[HU] * down - (want.hip - FOOT * (1 - down)), 0.027 + 0.028 * Math.max(want.grab[0], want.grab[1])); over(0.42 - 0.08 * Math.max(want.hand, want.grab[1]) - 0.3 * down - q[HU], 0.01); like(q[HT] - want.sit - free.at[1], 0.13); like(q[HX] - free.at[0] + 0.22 * ease(0.1, 0.75, want.legs) * (1 - 0.7 * want.slid), 0.12); // measured along the legs: leaning off the board is not standing up
     for (let s = 0; s < 2; s++) {
@@ -254,7 +254,7 @@ export function createPose(style = {}) {
     } else {
       const top = S.ride + 0.02 * k + (S.stand - S.ride) * Math.max(0, -low), fold = 1 - (1 - want.legs) ** 1.3, hip = top + (S.down + S.folded * (1 - k) * (1 - want.lean) - top) * fold - S.sinkIn * want.lean * want.flat * (1 - 0.8 * want.toe) - 0.07 * want.ready * (1 - deep); want.hip = clamp(hip + (S.crouch + 0.03 * want.heel + want.toe * (0.13 - 0.07 * k) - hip) * want.hand * ease(0.5, 1, deep) + 0.06 * want.shove + 0.05 * (p.light || 0) + 0.07 * want.tail - load, 0.36, 0.98); if (free.hip != null) want.hip += (free.hip - want.hip) * free.off;
     }
-    { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; const pushShift = bio ? clamp(-(bio.yOut || 0) * lead * zs * 0.65, -0.22, 0.22) : 0; want.sit = clamp(0.8 * Math.sin(want.tilt) * (want.hip - FOOT) + pushShift, -0.58, 0.58); } // how bent legs of that length are, and how far over (plus lateral Coleman/check push-out!) that puts the hips
+    { const l = clamp(want.hip - FOOT + 0.02, 0.2, BONE.thigh + BONE.shin - 0.005), c = (l * l - BONE.thigh * BONE.thigh - BONE.shin * BONE.shin) / (2 * BONE.thigh * BONE.shin); want.knee = hyp(Math.acos(clamp(c, -1, 1)), S.knee * R * 0.5) + 10 * R * want.ready; want.sit = 0.8 * Math.sin(want.tilt) * (want.hip - FOOT); if (bio) want.sit = clamp(want.sit + clamp(-(bio.yOut || 0) * lead * zs * 0.65, -0.22, 0.22), -0.58, 0.58); } // how bent legs of that length are, and how far over (plus lateral Coleman/check push-out!) that puts the hips
     want.busy = Math.max(ease(0.08, 0.5, bend) * ease(1, 7, p.speed), 0.7 * (p.light || 0), 0.5 * ease(3, 8, spin1), ease(0.06, 0.25, Math.abs(over)));
     { // how the feet would like to stand; the search has the last word. The front one hardly moves. The back one works the rail: round toward the nose and up on its toes when the rider is low or on his toes, flat and across the board on the heels and in a slide on them. In a fast spin both are nearly square
       const spin = ease(2.5, 6, spin1), g = fresh ? 1 : 1 - Math.exp(-dt * 9), T = want.flat * want.lean, heel = ease(0.08, 0.42, -want.tilt), bent = ease(0, 0.75, deep) * (1 - k) * (1 - 0.8 * heel), round = Math.max(bent * (S.back - S.tuckBack), want.toe * (S.back - S.toeBack)) + 6 * bent * want.toe, to = [S.front + T * (4 - 12 * want.toe), S.back - round - 4 * want.open];
@@ -288,9 +288,9 @@ export function createPose(style = {}) {
     }
     const still = fresh; if (fresh) { begin(); search(30); x.set(goal); v.fill(0); fresh = false; } else { search(S.tries || 2); if (stuck > 0) stuck--; else if (total(res) > S.lost) { const c = total(res); keep.set(goal); begin(); search(12); if (total(res) > c * 0.9) goal.set(keep); stuck = 12; facts.again = (facts.again || 0) + 1; } } // in a corner of its own making: look again from standing easy
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps; for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { const w = RATE[i] * S.quick * (i < AF ? 1 : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
-    // Constraint-preserving post-spring projection: eliminates uncoupled-spring knee hyper-extension / leg reach strain!
+    // sim2 only: after the springs, lower the hips until the legs reach the feet without over-stretching the knees
     judge(x, res1);
-    if (facts.short > 0.002 && free.off < 0.5) {
+    if (bio && facts.short > 0.002 && free.off < 0.5) {
       for (let fix = 0; fix < 3 && facts.short > 0.002; fix++) {
         const drop = Math.min(0.08, facts.short * 0.65);
         x[HU] = Math.max(0.36, x[HU] - drop);

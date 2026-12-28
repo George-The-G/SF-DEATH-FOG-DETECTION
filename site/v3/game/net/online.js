@@ -64,7 +64,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
     if (stale || tick % HASH_EVERY !== 1 || tick === hashAt) return; hashAt = tick; net.say({ t: 'hash', tick, h: cityHash(parts) });
   }
 
-  // @sec: runs, for the relay to replay
+  // @sec: runs, for the relay to replay. With sim2 (skater/player2.js) it can't: those are handed in as not whole, and stand unchecked
   function watch(g, mode, route, match) {
     const step = g.step, log = createInputLog(), inp = { steer: 0, thr: 0, btn: 0 }, r = run = { broken: stale, sent: false }, from = g.tick;
     if (!stale) net.say({ t: 'run_start', tick: from, mode: mode.meta.id, route: route ? route.id : '', ...(match ? { match: match.id } : {}) });
@@ -73,7 +73,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
         r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return;
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.createPlayerBody ? 1 : 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !r.broken && !net.late }, packInputs(log.runs));
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.createPlayerBody ? 1 : 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: !F.sim2 && !r.broken && !net.late }, packInputs(log.runs));
       }
     };
   }

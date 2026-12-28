@@ -168,3 +168,10 @@ The new skater on beta still falls from bad landings, walls, cars and being far 
 ## 10. Changing this document
 
 A change to how skating works or looks goes here in the same pull request. Add what George says, mark it **(G)**, and replace what it overrides.
+
+## The realistic skater on beta (sim2, since 2026-12-28)
+George, 2026-12-28: on beta it is the skater everybody rides, the live page is the comparison. `sim2: featOn('sim2', true)` in `site/v3/app.js`; `?feat=-sim2` brings today's back, also through the Overworld into the levels. The live page never loads it.
+- `site/v3/game/skater/player2.js` (the game's side) on `sim2.js` (`board_sim.js` four wheels, `biomech.js` his body, `hardware.js` real parts). How it compares with recorded runs: `spikes/calibration/`.
+- Not in it yet: walking (no Walk button), flips, falling, a checked score online (riding together works; `net/online.js` hands its runs in as not whole). A ride file or a clip keeps no thumb intent and no `bio`: a saved ride does not replay exactly, a clip draws a slightly simpler body.
+- The Board panel picks the parts. "Sliders" takes the board, trucks and wheels of the skater page; the others ignore them.
+- Slow or standing he turns on the spot and his first pushes are strong (`TURN`, `SHOVE` in `player2.js`, assumed values), or nobody gets away from a wall.
