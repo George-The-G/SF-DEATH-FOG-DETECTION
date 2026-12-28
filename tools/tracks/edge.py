@@ -18,6 +18,7 @@ import concurrent.futures as cf
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -152,6 +153,7 @@ def fetch_photos(track_dir: Path, cache: Path, log: Callable[[str], None] = prin
         photos = [q for some in pool.map(look, places) for q in some]
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(photos), encoding="utf-8")
+    subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "check_build.mjs"), str(track_dir)], check=True)  # the build rules: no floating post, no broken curb
     log(f"road edge: {len(photos)} recognized photos at {len(places)} places")
     return photos
 

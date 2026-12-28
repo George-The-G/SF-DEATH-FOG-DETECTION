@@ -5,7 +5,11 @@ import { thin } from './endzone.js';
 
 export const CURB_LAT = 0.05, CURB_W = 0.3; // m: a curb's road side beyond the edge of the asphalt, and its width at the foot
 export const POST_OUT = 0.9, POST_H = 1.1, POST_R = 0.06; // m: a post beyond the edge, its height and half its width
-const STEP = 3, CELL = 16, HOP = 0.15; // m: between the points of a curb, of the lookup grid, and how far off the ground a rider clears a curb
+export const STEP = 3;
+const CELL = 16, HOP = 0.15; // m: between the points of a curb, of the lookup grid, and how far off the ground a rider clears a curb
+const WHITE = [0.82, 0.82, 0.78], RED = [0.68, 0.06, 0.02];
+/// A marker post as an object of the build rules (build.js), standing at x, y, z: a flat white paddle with a red reflector.
+export const post = ({ x, y, z }) => ({ parts: [{ a: [x, y - 0.05, z], b: [x, y + POST_H - 0.05, z], w: 0.09, c: WHITE }, { a: [x, y + POST_H - 0.27, z], b: [x, y + POST_H - 0.13, z], w: 0.1, c: RED }], holds: {} });
 const EDGE_ID = '-edge1'; // part of the world's id: everyone online must have the same edges
 
 /** Give the world its edges: world.edge = { curbs: [{ x, y, z, tx, tz, side, h }][], posts: [{ x, y, z, tx, tz, side }], turnouts }, and world.meet() that knows them. file: edge.json, or null.

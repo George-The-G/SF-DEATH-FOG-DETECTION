@@ -15,6 +15,7 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.tracks.frames import fit  # noqa: E402
 from tools.tracks.towers import _apart, find_lines, find_wires, in_air  # noqa: E402
 
 
@@ -34,13 +35,16 @@ def _with_height(p: np.ndarray) -> np.ndarray:
 
 
 def test_three_towers_and_six_wires():
-    got = find_lines(find_wires(_with_height(_line(np.random.default_rng(2))), workers=1), lambda x, z: 100.0)
-    assert len(got["towers"]) == 3 and len(got["wires"]) == 6
+    raw = find_lines(find_wires(_with_height(_line(np.random.default_rng(2))), workers=1), lambda x, z: 100.0)
+    got = fit(raw, lambda x, z: 100.0)
+    assert len(got["towers"]) == 3 and sum(w[1] >= 0 for w in got["wires"]) == 6
     assert sorted(round(t[0] / 300) * 300 for t in got["towers"]) == [0, 300, 600]
     for t in got["towers"]:
-        assert min(abs(t[0] - x) for x in (0, 300, 600)) < 8 and abs(t[1]) < 2 and 28 < t[3] - t[2] < 31 and t[6] == 1
+        assert min(abs(t[0] - x) for x in (0, 300, 600)) < 8 and abs(t[1]) < 2 and 28 < t[3] - t[2] < 31 and t[5] == 0
+    assert got["designs"][0]["hold"] == [[-5.0, 0.0], [0.0, 0.0], [5.0, 0.0]] and got["designs"][0]["kind"] == "lattice"
     for w in got["wires"]:
-        assert 10 < w[6] < 12.5  # 0.0005 * 150^2
+        if min(w[1], w[3]) >= 0:
+            assert 10 < w[4] < 12.5  # 0.0005 * 150^2
 
 
 def test_leaves_are_no_wires():
@@ -64,3 +68,19 @@ def test_two_lines_side_by_side_have_a_tower_each():
     stacked = [(-10, 20), (-10, 24), (-10, 28), (8, 20), (8, 24), (12, 24)]
     assert _apart(stacked) == [(-10, -10), (8, 12)]
     assert _apart([(-15, 30), (0, 30.5), (15, 30)]) == [(-15, 15)]  # one tower with long arms
+
+
+def test_wires_seen_in_part_get_a_whole_line_on_attachment_points():
+    """Two circuits of three wires; each span shows only some of them, half a metre off, and the towers were guessed a little beside the line."""
+    rng, true = np.random.default_rng(5), [(s, y) for s in (-3, 3) for y in (30, 27, 24)]
+    raw = {"towers": [[300 * k, rng.uniform(-1, 1), 100, 130, 0.0, 3, 1] for k in range(4)], "wires": []}
+    for k in range(3):
+        for n in rng.permutation(6)[:4]:
+            s, y = true[n]
+            e = rng.normal(0, 0.3, 4)
+            raw["wires"].append([k, k + 1, s - raw["towers"][k][1] + e[0], 100 + y + e[1], s - raw["towers"][k + 1][1] + e[2], 100 + y + e[3], 11.0, 1])
+    got = fit(raw, lambda x, z: 100.0)
+    assert len(got["designs"]) == 1 and got["designs"][0]["hold"] == [[s, -d] for s in (-3.0, 3.0) for d in (0.0, 3.0, 6.0)]
+    assert all(abs(t[1]) < 0.7 and abs(t[3] - 130) < 0.7 for t in got["towers"])
+    for k in range(3):  # all six and the earth wire, each on its own place and straight across
+        assert sorted((w[1], w[3]) for w in got["wires"] if w[0] == k) == [(n, n) for n in range(-1, 6)]

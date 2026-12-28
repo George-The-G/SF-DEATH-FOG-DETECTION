@@ -1,9 +1,10 @@
 /* Draws what edges a level's road (world/edge.js): curbs and turnouts as one mesh each for a stretch of the level, marker posts as copies of one. Scenery only. */
 import { VIEW_EX } from './scale.js';
-import { CURB_W, POST_H } from '../world/edge.js';
+import { partsMesh } from './parts.js';
+import { CURB_W, post } from '../world/edge.js';
 
 const TILE = 400, SHOW = 700, POSTS = 260; // m: stretches drawn together, how far they are drawn, and posts at once
-const ASPHALT = [0.1, 0.1, 0.105], WORN = [0.2, 0.19, 0.18], GRAVEL = [0.26, 0.21, 0.145], WHITE = 0xe9e9e4, RED = 0xd8481f;
+const ASPHALT = [0.1, 0.1, 0.105], WORN = [0.2, 0.19, 0.18], GRAVEL = [0.26, 0.21, 0.145];
 const noise = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 export function createEdgeView({ THREE, scene, world }) {
@@ -39,10 +40,8 @@ export function createEdgeView({ THREE, scene, world }) {
     const m = new THREE.Mesh(geo, T.kind === 'curb' ? mat : flat); m.name = `edge-${T.kind}`; m.receiveShadow = true; group.add(m); return { m, x: T.x / T.n, z: T.z / T.n };
   });
 
-  // a post: a flat white paddle with a red reflector
-  const body = new THREE.BoxGeometry(0.1, POST_H, 0.035).translate(0, POST_H / 2 - 0.05, 0), eye = new THREE.BoxGeometry(0.075, 0.13, 0.045).translate(0, POST_H - 0.2, 0);
-  const B = new THREE.InstancedMesh(body, new THREE.MeshLambertMaterial({ color: WHITE }), POSTS), R = new THREE.InstancedMesh(eye, new THREE.MeshLambertMaterial({ color: RED, emissive: 0x3a0c02 }), POSTS), o = new THREE.Object3D();
-  for (const m of [B, R]) { m.count = 0; m.frustumCulled = false; group.add(m); } B.name = 'edge-posts';
+  const { geometry, material } = partsMesh(THREE, [post({ x: 0, y: 0, z: 0 })]), B = new THREE.InstancedMesh(geometry, material, POSTS), o = new THREE.Object3D();
+  B.name = 'edge-posts'; B.count = 0; B.frustumCulled = false; group.add(B);
   let ax = Infinity, az = Infinity;
   return {
     group,
@@ -51,9 +50,9 @@ export function createEdgeView({ THREE, scene, world }) {
       if (Math.hypot(focus.x - ax, focus.z - az) < 20) return; ax = focus.x; az = focus.z;
       for (const t of meshes) t.m.visible = Math.hypot(t.x - ax, t.z - az) < SHOW + TILE;
       const near = E.posts.map((p) => [Math.hypot(p.x - ax, p.z - az), p]).filter(([d]) => d < SHOW).sort((a, b) => a[0] - b[0]).slice(0, POSTS);
-      near.forEach(([, p], i) => { o.position.set(p.x, p.y * VIEW_EX, p.z); o.rotation.set(0, Math.atan2(p.tx, p.tz), 0); o.updateMatrix(); B.setMatrixAt(i, o.matrix); R.setMatrixAt(i, o.matrix); });
-      for (const m of [B, R]) { m.count = near.length; m.instanceMatrix.needsUpdate = true; }
+      near.forEach(([, p], i) => { o.position.set(p.x, p.y * VIEW_EX, p.z); o.rotation.set(0, Math.atan2(p.tx, p.tz), 0); o.updateMatrix(); B.setMatrixAt(i, o.matrix); });
+      B.count = near.length; B.instanceMatrix.needsUpdate = true;
     },
-    dispose() { scene.remove(group); for (const { m } of meshes) m.geometry.dispose(); for (const m of [B, R]) { m.dispose(); m.geometry.dispose(); m.material.dispose(); } mat.dispose(); flat.dispose(); },
+    dispose() { scene.remove(group); for (const { m } of meshes) m.geometry.dispose(); B.dispose(); geometry.dispose(); material.dispose(); mat.dispose(); flat.dispose(); },
   };
 }

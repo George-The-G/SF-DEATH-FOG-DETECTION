@@ -9,6 +9,7 @@ The same rules for every road, no settings for single ones, and no labels needed
 3. Pieces that continue each other are one wire. Wires side by side with the same slope hang between the same two towers: at a tower the slope jumps.
 4. Spans in a row are a line; a short span the laser missed between two of its towers is filled in. Only long lines are kept. Street wires on wooden poles have spans
    under LEAST_M and are not looked for here.
+5. Each line gets one design of tower, and every wire runs between attachment points of two towers (frames.py).
 Coordinates are the level's metres: x east, z south, heights as in its roads.
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ import concurrent.futures as cf
 import json
 import math
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -29,6 +31,9 @@ from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+from tools.tracks.frames import fit  # noqa: E402
+
 AROUND = 1500.0  # m beyond the runs that are looked at
 HIGH, AIR = 12.0, 5.0  # m: least height of a wire above the ground, and of the open air under it
 
@@ -39,7 +44,7 @@ BENT = (1.2e-4, 1.5e-3)  # 1/m: y = a t^2 of a real span; flatter or rounder is 
 LEAST_M, ROUGH = 90.0, 0.13  # m: least length of a wire, and scatter round its curve; real wires stay under 0.12, chance rows of leaves lie over 0.15
 
 HOLE = 60.0  # m: a wire goes on across a hole this long
-MEET = 40.0  # m: spans that end this near each other share a tower
+MEET, PAST = 40.0, 90.0  # m: spans that end this near each other share a tower; so do two in a row that overlap by up to PAST
 SLOPE = 0.035  # wires of one span differ less than this in slope
 BUNDLE = 32.0  # m: wires of one span are at most this far apart
 LINE_M, HANGS = 400.0, 12.0  # m: least length of a line, and how high its wires hang on their towers at least (middle value)
@@ -314,7 +319,7 @@ def _apart(held: list[tuple[float, float]]) -> list[tuple[float, float]]:
 
 
 def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> dict:
-    """Towers where wires end together, and the spans between them. -> { v, towers: [[x, z, foot, top, way in degrees, half its width, lattice]], wires: [[tower, tower, across, y, across, y, sag]] }"""
+    """Towers where wires end together, and the spans between them. -> { v, towers: [[x, z, foot, top, way in degrees, half its width, lattice]], wires: [[tower, tower, across, y, across, y, sag, seen or filled in]] }"""
     none = {"v": 1, "towers": [], "wires": []}
     if not wires:
         return none
@@ -322,7 +327,13 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
     if not found:
         return none
     ends = np.concatenate([e for _, e in found])
-    group = _groups(len(ends), sorted(cKDTree(ends).query_pairs(MEET)))
+    out = [(e[k] - e[1 - k]) / max(1e-6, np.linalg.norm(e[k] - e[1 - k])) for _, e in found for k in (0, 1)]
+    pairs = sorted(cKDTree(ends).query_pairs(MEET))
+    for i, j in sorted(cKDTree(ends).query_pairs(PAST)):  # both were followed past the tower between them: they run into each other
+        d = ends[j] - ends[i]
+        if i // 2 != j // 2 and out[i] @ out[j] < -0.97 and d @ out[i] < 0 and abs(d @ [-out[i][1], out[i][0]]) < 12:
+            pairs.append((i, j))
+    group = _groups(len(ends), pairs)
     of = {i: g for g, some in enumerate(group) for i in some}
     span: dict[tuple[int, int], list[int]] = {}
     for k, (g, _) in enumerate(found):
@@ -374,7 +385,7 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
             seen.append(hold[0][:2])
             for g, h in zip((a, b), hold):
                 held[g].append(h[:2])
-            rows.append([*row, round(float(w["P"][0]) * (hold[0][2] - hold[1][2]) ** 2 / 4, 2)])
+            rows.append([*row, round(float(w["P"][0]) * (hold[0][2] - hold[1][2]) ** 2 / 4, 2), 1])
     bend = float(np.median([w["P"][0] for w in wires]))
     for a, b in (ab for ab in kept if not span[ab]):  # filled in: the wires of the one with fewer go on to the nearest of the other
         d, near = mid[b] - mid[a], []
@@ -384,7 +395,7 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
             sb, yb = min(two, key=lambda q: (q[0] * turn - sa) ** 2 + 0.2 * (q[1] - ya) ** 2)
             if not any(abs(sa - u) < 0.8 and abs(ya - v) < 0.8 for u, v in near):
                 near.append((sa, ya))
-                rows.append([at[a], at[b], sa, ya, sb, yb, round(bend * float(d @ d) / 4, 2)])
+                rows.append([at[a], at[b], sa, ya, sb, yb, round(bend * float(d @ d) / 4, 2), 0])
     towers, place = [], {}
     for g in use:
         d = np.array([-math.sin(way[g]), math.cos(way[g])])
@@ -404,9 +415,9 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
         return k, round((side - middle) * (-1 if k in turned else 1), 1)
 
     done = []
-    for i, j, sa, ya, sb, yb, sag in rows:
+    for i, j, sa, ya, sb, yb, sag, seen in rows:
         (a, u), (b, v) = on(i, sa), on(j, sb)
-        done.append([a, b, u, ya, v, yb, sag])
+        done.append([a, b, u, ya, v, yb, sag, seen])
     return {"v": 1, "towers": towers, "wires": done}
 
 
@@ -416,7 +427,11 @@ def build_power(track_dir: Path, tiles: Path, log: Callable[[str], None] = print
     P, floor = read_tiles(track_dir, tiles)
     low = cKDTree(P[floor][:, :2])
     y = P[floor][:, 2]
-    got = find_lines(find_wires(in_air(P, floor)), lambda x, z: float(np.median(y[low.query((x, z), 9)[1]])))
+
+    def ground(x: float, z: float) -> float:
+        return float(np.median(y[low.query((x, z), 9)[1]]))
+
+    got = fit(find_lines(find_wires(in_air(P, floor)), ground), ground)
     rj = track_dir / "roads.json"
     roads = json.loads(rj.read_text(encoding="utf-8"))
     had = roads.pop("power", None)
@@ -425,6 +440,7 @@ def build_power(track_dir: Path, tiles: Path, log: Callable[[str], None] = print
         roads["power"] = "power.json"
     if got["towers"] or had:
         rj.write_text(json.dumps(roads, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    subprocess.run(["node", str(REPO_ROOT / "tools" / "tracks" / "check_build.mjs"), str(track_dir)], check=True)  # the build rules: no loose wire, no floating part
     log(f"power lines: {len(got['towers'])} towers, {len(got['wires'])} wires")
     return got
 

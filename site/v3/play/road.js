@@ -111,13 +111,14 @@ export default async function road(host) {
   try { // high-voltage lines of the newest version (game/render/power.js): the towers nearest to the road, seen from it, and where the wires cross it
     const last = list.at(-1).id, f = await get(`../game/tracks/${last}/roads.json`), W = f && f.power && await get(`../game/tracks/${last}/${f.power}`), here = (x, y, z) => { const [q] = moved([{ x, y, z }], zero.get(last), zero.get(id)); return [q.x, q.y, q.z]; };
     if (W) {
-      const T = W.towers.map(([x, z, foot, top]) => { const [a, , b] = here(x, 0, z), d = (r) => Math.hypot(r.x - a, r.z - b), r = mine.reduce((m, q) => (d(q) < d(m) ? q : m)); return { x: a, z: b, foot, top, d: d(r), r }; }).sort((a, b) => a.d - b.d), seen = [];
+      const T = W.towers.map(([x, z, foot, top, deg]) => { const [a, , b] = here(x, 0, z), d = (r) => Math.hypot(r.x - a, r.z - b), r = mine.reduce((m, q) => (d(q) < d(m) ? q : m)); return { x: a, z: b, foot, top, deg, d: d(r), r }; }).sort((a, b) => a.d - b.d), seen = [];
       for (const t of T) {
         if (seen.length === 4 || t.d > 700) break; if (seen.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 100)) continue; seen.push(t);
         const high = t.top - t.foot, to = (q) => Math.hypot(t.x - q.x, t.z - q.z); let r = t.r, best = Infinity; // seen from where the road runs towards it, far enough away to see all of it
         for (let i = 0; i + 3 < mine.length; i++) { const q = mine[i], n = mine[i + 3], d = to(q), l = Math.hypot(n.x - q.x, n.z - q.z) || 1; if (d < high * 1.6 || d > high * 12) continue; const turn = Math.acos(Math.min(1, Math.abs((n.x - q.x) * (t.x - q.x) + (n.z - q.z) * (t.z - q.z)) / l / d)), c = turn + d / high * 0.05; if (c < best) { best = c; r = q; } }
         views.push({ id: `w${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
       }
+      for (const [k, t] of seen.slice(0, 3).entries()) { const a = (t.deg + 40) * Math.PI / 180; views.push({ id: `h${k}`, name: `Tower ${k + 1}: where its wires hang`, p: [t.x + Math.cos(a) * 24, t.top + 1, t.z + Math.sin(a) * 24], t: [t.x, t.top - 2.5, t.z] }); }
       const over = strands(W).flatMap((s) => s.map((p) => here(...p))).map((p) => { const i = spot({ x: p[0], z: p[2] }); return [Math.hypot(mine[i].x - p[0], mine[i].z - p[2]), i, p]; }).sort((a, b) => a[0] - b[0])[0];
       if (over && over[0] < 15) { const a = mine[Math.max(0, over[1] - 22)]; views.push({ id: 'x0', name: `${Math.round(mine[over[1]].s)} m: wires over the road`, p: [a.x, a.y + 2.2, a.z], t: [over[2][0], (over[2][1] + a.y) / 2 + 4, over[2][2]] }); }
     }
