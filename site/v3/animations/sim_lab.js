@@ -79,12 +79,14 @@ export function createSimLab() {
     lab.loadingReplay = true;
     try {
       const r = await fetch(entry[2]);
+      if (r.status === 404) throw new Error('recorded runs are private and not part of this site'); // git ignores them, see .gitignore
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
       lab.replayCache[id] = data;
       lab.replay = data;
       lab.replayErr = null;
     } catch (e) {
+      lab.replay = null;
       lab.replayErr = String(e.message || e);
     } finally {
       lab.loadingReplay = false;
