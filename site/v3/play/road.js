@@ -5,6 +5,7 @@ import { loadStreets, createRoadSurface } from '../game/world/roads.js';
 import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
 import { createWorld, loadWorld } from '../game/world/index.js';
 import { POST_OUT } from '../game/world/edge.js';
+import { strands } from '../game/world/power.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -99,6 +100,20 @@ export default async function road(host) {
       for (const [k, [, [e, side, s2]]] of big(E.posts, (o) => E.posts.filter((r) => r[0] === o[0] && r[1] === o[1] && Math.abs(r[2] - o[2]) < 30).length, 200).filter((o, i) => i % 66 === 0).slice(0, 3).entries()) look(`p${k}`, 'Marker posts in a bend', e, side, s2, POST_OUT);
     }
   } catch (e) { console.warn('no views of the road edge:', e); }
+  try { // high-voltage lines of the newest version (game/render/power.js): the towers nearest to the road, seen from it, and where the wires cross it
+    const last = list.at(-1).id, f = await get(`../game/tracks/${last}/roads.json`), W = f && f.power && await get(`../game/tracks/${last}/${f.power}`), here = (x, y, z) => { const [q] = moved([{ x, y, z }], zero.get(last), zero.get(id)); return [q.x, q.y, q.z]; };
+    if (W) {
+      const T = W.towers.map(([x, z, foot, top]) => { const [a, , b] = here(x, 0, z), d = (r) => Math.hypot(r.x - a, r.z - b), r = mine.reduce((m, q) => (d(q) < d(m) ? q : m)); return { x: a, z: b, foot, top, d: d(r), r }; }).sort((a, b) => a.d - b.d), seen = [];
+      for (const t of T) {
+        if (seen.length === 4 || t.d > 700) break; if (seen.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 100)) continue; seen.push(t);
+        const high = t.top - t.foot, to = (q) => Math.hypot(t.x - q.x, t.z - q.z); let r = t.r, best = Infinity; // seen from where the road runs towards it, far enough away to see all of it
+        for (let i = 0; i + 3 < mine.length; i++) { const q = mine[i], n = mine[i + 3], d = to(q), l = Math.hypot(n.x - q.x, n.z - q.z) || 1; if (d < high * 1.6 || d > high * 12) continue; const turn = Math.acos(Math.min(1, Math.abs((n.x - q.x) * (t.x - q.x) + (n.z - q.z) * (t.z - q.z)) / l / d)), c = turn + d / high * 0.05; if (c < best) { best = c; r = q; } }
+        views.push({ id: `w${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
+      }
+      const over = strands(W).flatMap((s) => s.map((p) => here(...p))).map((p) => { const i = spot({ x: p[0], z: p[2] }); return [Math.hypot(mine[i].x - p[0], mine[i].z - p[2]), i, p]; }).sort((a, b) => a[0] - b[0])[0];
+      if (over && over[0] < 15) { const a = mine[Math.max(0, over[1] - 22)]; views.push({ id: 'x0', name: `${Math.round(mine[over[1]].s)} m: wires over the road`, p: [a.x, a.y + 2.2, a.z], t: [over[2][0], (over[2][1] + a.y) / 2 + 4, over[2][2]] }); }
+    }
+  } catch (e) { console.warn('no views of the power lines:', e); }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.

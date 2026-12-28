@@ -17,6 +17,8 @@ import { inEndZone, offRoad, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
 import { clearTurnouts } from './world/edge.js';
 import { createEdgeView } from './render/edge.js';
+import { clearLines } from './world/power.js';
+import { createPowerView } from './render/power.js';
 import { createOffroad } from './ui/offroad.js';
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
@@ -116,7 +118,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (meta && meta.biome) world.biome = meta.biome;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
-    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world);
+    world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power);
   }
   const routes = (F.stubRoutes || data.routes).map(makeRoute);
   routes.sort((a, b) => (b.id === FIRST_HILL) - (a.id === FIRST_HILL)); // the rest keep their order
@@ -156,6 +158,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   }
   const roads = own(F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, dressing: (meta && meta.dressing) || {} }));
   const edgeView = world.edge ? own(createEdgeView({ THREE, scene, world })) : null; // curbs, marker posts and turnouts of a level
+  if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
