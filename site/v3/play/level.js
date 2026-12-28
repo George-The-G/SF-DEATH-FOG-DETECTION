@@ -47,6 +47,11 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
     fly(p, t) { eye.position.set(...p); controls.target.set(...t); controls.update(); },
     ride(id) { const to = buildPlayUrl({ id }, { routeId: app.routes[0].id, beta: true, from: '' }); if (window.__playq) { try { sessionStorage.setItem('deathfog.play', to.split('?')[1]); } catch (e) { /* storage blocked: it stays here */ } window.__ready = false; /* or play.js keeps the playground for the next start */ location.reload(); } else location.href = to; },
     extra(box) {
+      const lap = app.scene.getObjectByName('terrain-far')?.material.uniforms.uLap; // game/render/city.js LAP
+      if (lap) {
+        const on = lap.value, tick = document.createElement('input'), label = document.createElement('label'), h2 = document.createElement('h3'); h2.textContent = 'Edge of the fine ground'; tick.type = 'checkbox'; tick.checked = true;
+        tick.onchange = () => { lap.value = tick.checked ? on : 0; host.invalidate(); }; label.append(tick, ' Close the cracks (the white line that moves with the camera)'); box.append(h2, label);
+      }
       const day1 = document.createElement('select'), hour = document.createElement('input'), said = document.createElement('p'), h = document.createElement('h3'); h.textContent = 'Weather and hour';
       for (const [id, name] of [['now', 'The real forecast'], ...Object.entries(DAYS).map(([k, d]) => [k, `Made up: ${d.name.toLowerCase()}`])]) day1.append(new Option(name, id, false, id === day));
       day1.setAttribute('aria-label', 'Weather'); day1.onchange = () => choose(day1.value);
