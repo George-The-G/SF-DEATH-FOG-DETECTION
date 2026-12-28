@@ -8,7 +8,7 @@
        independent boardside (BS) & roadside (RS) bushing durometer/shape/washer/rebound + kingpin preload
      - Wheels: diameter, contact patch, Shore A durometer, core offset %, lip profile, rebound, mass
      - Simple UI sliders (trucks 0..1, rebound 0..1, slick 0..1) cleanly map onto full physical parameters. */
-import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
+import { PI, sin, cos, atan, log, clamp } from '../core/dmath.js';
 
 const DEG = PI / 180;
 const IN = 0.0254;
@@ -163,8 +163,20 @@ export function truckSteer(mTruck, phi) {
   return { delta, diveY, latShift, sinG, cosG };
 }
 
+/** How load sits across a wheel's width on a flat road: inner edge, middle, outer edge [ASSUMED]. Thin lips flex and carry less. */
+const LIP_SPREAD = {
+  square: [0.333, 0.334, 0.333],
+  thin_square: [0.30, 0.40, 0.30],
+  beveled: [0.27, 0.46, 0.27],
+  round: [0.22, 0.56, 0.22],
+};
+/** Share of energy urethane loses each cycle (tan delta), from its rebound: a ball gives back exp(-pi tan delta). */
+export const lossOf = (rebound) => -log(clamp(rebound, 0.2, 0.98)) / PI;
+const LOSS_REF = lossOf(0.80); // the rebound the grip table was written for
+const GRIP_PER_LOSS = 0.8;     // sliding friction per unit of loss on rough pavement, about pi/4 (rubber friction theory) [ASSUMED]
+
 /** Derive full physical urethane tire parameters from wheel dimensions + durometer + lip profile (or explicit overrides).
-    Returns { muPeak, muSlideBase, alphaPeakRad, cornerStiff, falloffExp, loadExp, speedHalfV, crr, patch, diameter, massEach }. */
+    Returns { muPeak, muSlideBase, alphaPeakRad, cornerStiff, falloffExp, loadExp, speedHalfV, crr, loss, spread, patch, diameter, massEach }. */
 export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignment: 1.0 }) {
   const D = wheel.diameter ?? 0.072;
   const patch = wheel.contactPatch ?? 0.052;
@@ -176,10 +188,12 @@ export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignmen
   // Softer durometer + wider contact patch + square lip increase peak lateral grip (realistic asphalt urethane ~0.95..1.45g at reference load)
   const duroGrip = clamp(1.18 - (duroA - 75) * 0.022, 0.72, 1.32);
   const patchGrip = clamp(0.88 + (patch / 0.065) * 0.16, 0.86, 1.10);
-  const muPeak = ov.muPeak ?? clamp(duroGrip * patchGrip * lip[0], 0.65, 1.48);
+  // Livelier urethane loses less energy over the pavement's bumps, so that part of its grip is smaller
+  const loss = lossOf(reb), lossGrip = GRIP_PER_LOSS * (loss - LOSS_REF);
+  const muPeak = ov.muPeak ?? clamp(duroGrip * patchGrip * lip[0] + lossGrip, 0.65, 1.48);
 
   // Sliding friction (kinetic urethane) is ~58-72% of peak at low speed and softens with speed/heating
-  const muSlideBase = ov.muSlideBase ?? clamp(muPeak * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3], 0.35, 0.98);
+  const muSlideBase = ov.muSlideBase ?? clamp((muPeak - lossGrip) * (0.64 + 0.08 * (1 - (duroA - 73) / 20)) * lip[3] + lossGrip, 0.35, 0.98);
   // Peak slip angle (rad): softer/wider wheels deform more before breaking free (~7.5..10 deg)
   const alphaPeakRad = ov.alphaPeakRad ?? clamp((lip[1] + (78 - duroA) * 0.14) * DEG, 5.5 * DEG, 12.5 * DEG);
   // Initial cornering stiffness slope (dimensionless d(mu)/d(alpha) at alpha=0)
@@ -196,7 +210,8 @@ export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignmen
   // Breakaway-to-hookup stick-slip hysteresis drop (fraction of peak grip lost while boundary layer is actively sheared)
   const hystDrop = ov.hystDrop ?? clamp(0.10 + (82 - duroA) * 0.005 + (lip[2] - 1.2) * 0.04, 0.08, 0.24);
   // Thermal softening sensitivity: max friction drop at +40 C urethane surface heating mid-run
-  const thermalSoft = ov.thermalSoft ?? clamp(0.14 + (82 - duroA) * 0.004, 0.10, 0.24);
+  // Only the loss part fades much with heat, so lively urethane fades less
+  const thermalSoft = ov.thermalSoft ?? clamp((0.14 + (82 - duroA) * 0.004) * (0.6 + 0.4 * loss / LOSS_REF), 0.08, 0.34);
   // Rolling resistance coefficient: inversely proportional to wheel diameter + hysteresis loss (1 - rebound)
   const hyst = (1 - reb) * (0.0045 + Math.max(0, 82 - duroA) * 0.00025);
   const crr = ov.crr ?? (bearings.crrBase ?? 0.0012) + hyst * (0.072 / D) * (0.85 + 0.15 * (patch / 0.06));
@@ -218,6 +233,8 @@ export function compileWheel(wheel, bearings = { crrBase: 0.0012, spacerAlignmen
     radius: D * 0.5,
     duroA,
     rebound: reb,
+    loss,
+    spread: LIP_SPREAD[wheel.lipProfile] || LIP_SPREAD.beveled,
     lipProfile: wheel.lipProfile || 'beveled',
     massEach: wheel.massEach ?? 0.18,
   };

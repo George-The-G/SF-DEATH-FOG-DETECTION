@@ -43,7 +43,33 @@ Scores from before this change can't be compared with scores after it.
 
 ## Do wheels lift? (George: all four most likely stayed down)
 - HWY 35: practically never. Metcalf: one wheel is down to the model's minimum load in 1 to 4 % of slide time, 0.33 s at the longest.
-- The road's shape is not the cause: under the board it twists less than 1 mm for 95 % of the samples, and taking that out does not stop the lifting.
+- (Partly wrong, see the last section: on a smoothed road short lifts fell from 14 to 10 and from 17 to 12 in two of the three runs.)
+  The road's shape is not the main cause: under the board it twists less than 1 mm for 95 % of the samples, and taking that out does not stop the lifting.
   A few spikes of up to 67 cm at joins in the map are cut to 2.5 cm by the model. The cause is side load moving weight across each truck.
 - Keeping at least about 10 % of a truck's load on its light wheel changes the speed lost in slides by at most 0.5 km/h.
 - Missing: how pressure is spread across one wheel's width and lip, and real bumps and cracks, which the 1 m survey can't show.
+
+## Three fixes to the simulation, and a smoothed road (2026-12-28)
+- The two scripted limits on slide angle are gone. He now holds a slide with his body: his feet turn the board against his hips and
+  chest, he presses harder on one foot when his own body starts to turn along, moves the hand he has down, and presses the rail of a
+  wheel that goes light. A slide he didn't ask for he straightens. The strengths of these reflexes (`HOLD`, `BALANCE`) are assumed.
+- Each wheel carries its load over three strips, inner edge to outer edge, and a strip never pulls on the road.
+- Livelier urethane slides with less friction and fades less with heat; the day's air temperature counts. Heat sits in a thin skin
+  first and then the core. For Ryan's wheel the sliding friction itself is still the fitted 0.82, so rebound only acts there through heat.
+- `smooth_road.mjs`: the game's road is flat pieces of 2.5 to 3 m as a rule, up to 45 m. At 15 m/s the joints give false up-down
+  kicks of over 0.2 g in about 5 % of ticks on Metcalf, 1.8 g at worst; smoothed over 1.5 m the worst is 0.18 g. Calibration now
+  rides the smoothed road. The game doesn't. Calibration never fed those kicks to the rider, only slope and twist.
+- `fit_slides.mjs`, 28 braking slides, the least angle he aims for picked on two runs and judged on the third (40 degrees every time):
+  speed lost is off by 6.0 km/h rms, against 11.6 before these fixes. Guessing the mean every time gives 8.2.
+  Two of Ryan's own runs differ by 5.7 km/h rms at the same place (25 pairs).
+- Held near 42 degrees when 40 is asked, 50 for 50, 60 for 60; peaks 48, 58 and 68. Slide force 0.60 to 0.61 g there, against about 0.65.
+- Tuck drag and sliding friction refitted: 0.33 m^2 and 0.82 again.
+
+Read these with care:
+- The reflex strengths were chosen by looking at these same slides, so only the angle is held out. Metcalf runs from another day, or
+  Jamison, are the real test.
+- Every slide starts from the recording 1.5 s before it, and the pilot is told where he brakes and to which side.
+- With the recorded angles instead of 40 degrees many slides don't break loose, and too little speed is lost, as before.
+- A wheel is under 10 N in 8 % of slide time at 40 degrees. Over whole runs with the recorded angles it is under 5 N in 1 to 30 % of
+  slide time, 1.15 s at the longest, which is worse than before the fixes and longer than George thinks is real.
+- Some slides still go too far: 15 % peak above 69 degrees when 40 is asked.

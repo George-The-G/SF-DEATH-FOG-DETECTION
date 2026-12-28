@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadTrackCourse } from '../../tools/calibration/loss.mjs';
 import { addForces, labelPhases, canScore, dragWindows, stretches } from '../../tools/calibration/validity.mjs';
 
 // A straight road falling 6 %, 2 km long.
@@ -45,4 +46,21 @@ test('drag windows recover a known drag area', () => {
   const wins = dragWindows(road, { id: 'x', samples }, { env: { windX: 0, windZ: 0, rhoAir }, mass, crr });
   assert.ok(wins.length >= 4);
   for (const w of wins) assert.ok(Math.abs(w.cda - cda) < 0.02, `got ${w.cda}`);
+});
+
+test('smoothing the road takes out its joints and keeps its height', () => {
+  const flat = loadTrackCourse('san-jose-r4w', { smooth: 0 }), smooth = loadTrackCourse('san-jose-r4w');
+  const kicks = (course) => {
+    let worst = 0, before = null;
+    for (let s = 200; s < 400; s += 0.25) {
+      const i = flat.arc.findIndex((a) => a > s) - 1, f = (s - flat.arc[i]) / (flat.arc[i + 1] - flat.arc[i]);
+      const [x, z] = [0, 2].map((k) => flat.poly[i][k] + f * (flat.poly[i + 1][k] - flat.poly[i][k]));
+      const q = course.at(x, z), slope = Math.hypot(q.gx, q.gz);
+      assert.ok(Math.abs(q.y - flat.at(x, z).y) < 0.05, `height kept at ${s} m`);
+      if (before !== null) worst = Math.max(worst, Math.abs(slope - before));
+      before = slope;
+    }
+    return worst;
+  };
+  assert.ok(kicks(smooth) < 0.5 * kicks(flat), `${kicks(smooth)} v ${kicks(flat)}`);
 });

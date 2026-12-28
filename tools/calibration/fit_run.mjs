@@ -9,11 +9,12 @@ import { sampleAtTime, evalRollout, DEFAULT_WEIGHTS } from './loss.mjs';
 import { cmaes, cem } from './optimizers.mjs';
 
 // @sec: PoseIntent spline & tape providers
-const CHANNELS = ['leanTarget', 'heightTarget', 'foreAftTarget', 'twistTarget', 'gloveIntent', 'kickUrgency', 'footBrake', 'push'];
-const BOUNDS = [[-1, 1], [0.02, 1.0], [-0.85, 0.85], [-1, 1], [0, 1], [0, 1], [0, 1], [0, 1]];
-const NC = 8;
+const CHANNELS = ['leanTarget', 'heightTarget', 'foreAftTarget', 'twistTarget', 'gloveIntent', 'kickUrgency', 'footBrake', 'push', 'slideTarget'];
+const BOUNDS = [[-1, 1], [0.02, 1.0], [-0.85, 0.85], [-1, 1], [0, 1], [0, 1], [0, 1], [0, 1], [-1.6, 1.6]];
+const NC = 9;
+const DT = 1 / 60, KICK_S = 0.30, REST_S = 0.15; // s, one shove of the board into a slide, and the breath before the next [ASSUMED]
 
-/** Piecewise-linear spline intent provider from knot array `{ dt, values: Float64Array(nKnots * 8) }`. */
+/** Piecewise-linear spline intent provider from knot array `{ dt, values: Float64Array(nKnots * 9) }`. */
 export function splineProvider(knots) {
   const { dt, values, nKnots } = knots;
   return (t) => {
@@ -31,6 +32,7 @@ export function splineProvider(knots) {
       kickUrgency: values[o0 + 5] + (values[o1 + 5] - values[o0 + 5]) * a,
       footBrake: values[o0 + 6] + (values[o1 + 6] - values[o0 + 6]) * a,
       push: values[o0 + 7] + (values[o1 + 7] - values[o0 + 7]) * a,
+      slideTarget: values[o0 + 8] + (values[o1 + 8] - values[o0 + 8]) * a,
       grabIntent: 0,
     };
   };
@@ -73,7 +75,7 @@ export function makeTrackingPilot(course, alignedRun, {
 } = {}) {
   const samples = alignedRun.samples;
   let prevLean = 0, prevH = 0.45, prevTwist = 0, prevKick = 0, prevGlove = 0, prevBrake = 0;
-  let arcHint = 0;
+  let arcHint = 0, kickT = 0;
 
   return (t, sim, refTime) => {
     const s = sim.s;
@@ -142,17 +144,18 @@ export function makeTrackingPilot(course, alignedRun, {
 
       // Proportional kick ONLY while breaking traction below 65% of target angle & yaw rate hasn't already swung!
       const needMoreSlip = magSlip * 0.72 - slipInDir;
-      if (needMoreSlip > 3 && yawRateInDir < 1.5) {
+      // A kick is one shove: once the board has broken loose he holds it, and a shove that failed is tried again after a breath.
+      const stuck = slipInDir < Math.min(15, magSlip * 0.5);
+      kickT = stuck ? (kickT > KICK_S + REST_S ? 0 : kickT + DT) : 0;
+      if (needMoreSlip > 3 && yawRateInDir < 1.5 && stuck && kickT < KICK_S) {
         const kickMag = clamp((magSlip - 14) / 55 + clamp(needMoreSlip / 42, 0, 0.35), 0.20, 0.84);
         rawKick = clamp(kickMag * kKick, 0, 0.90);
-        slideWeightShift = 0.28; // shift weight forward onto front pivot during breakaway kick
       } else {
         rawKick = 0;
-        slideWeightShift = -clamp((slipInDir - magSlip * 0.55) / 30, 0, 0.45); // center/rear weight stabilizes held drift!
       }
 
       // PD hip/shoulder trim to hold the exact target drift angle & catch yaw rate before washout!
-      rawTwist = clamp(-slipErr / 16 + (s.r || 0) * 0.36, -0.98, 0.98);
+      rawTwist = 0; // he holds `slideTarget` himself, with his feet, weight and hips
 
       // Variable 3-phase glove pressure profile:
       //   1) Entry (slip building ahead): progressive transition into hand pressure to unload rear & initiate slide
@@ -195,6 +198,7 @@ export function makeTrackingPilot(course, alignedRun, {
       footBrake: prevBrake,
       grabIntent: 0,
       push,
+      slideTarget: realSliding ? slipTarget * (Math.PI / 180) : 0,
     };
   };
 }
@@ -231,6 +235,7 @@ export function tapeProvider(tape, deltaKnots = null) {
       kickUrgency: clamp(values[o + 5] + d5, 0, 1),
       footBrake: clamp(values[o + 6] + d6, 0, 1),
       push: clamp(values[o + 7] + d7, 0, 1),
+      slideTarget: values[o + 8],
       grabIntent: 0,
     };
   };
@@ -266,6 +271,7 @@ export function seedKnotsFromPilot(course, alignedRun, {
       tapeValues[o + 5] = u.kickUrgency;
       tapeValues[o + 6] = u.footBrake || 0;
       tapeValues[o + 7] = u.push || 0;
+      tapeValues[o + 8] = u.slideTarget || 0;
       idx++;
     }
     return u;

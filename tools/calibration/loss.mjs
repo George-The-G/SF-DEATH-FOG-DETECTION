@@ -4,6 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { smoothCourse } from './smooth_road.mjs';
 import { parseRoads, createRoadSurface } from '../../site/v3/game/world/roads.js';
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
@@ -25,15 +26,16 @@ export function loadHistoricWind() {
   }
 }
 
-/** Extract board_sim envOpts `{ windX, windZ, rhoAir }` for a given run ID (falls back cleanly to still ISA air). */
+/** Extract board_sim envOpts `{ windX, windZ, rhoAir, airC }` for a given run ID (falls back cleanly to still ISA air). */
 export function envForRun(windMap, runId) {
   const w = windMap && windMap[runId];
-  if (!w) return { windX: 0, windZ: 0, rhoAir: 1.225 };
-  return { windX: w.windX ?? 0, windZ: w.windZ ?? 0, rhoAir: w.rhoAir ?? 1.225 };
+  if (!w) return { windX: 0, windZ: 0, rhoAir: 1.225, airC: 20 };
+  return { windX: w.windX ?? 0, windZ: w.windZ ?? 0, rhoAir: w.rhoAir ?? 1.225, airC: w.tempC ?? 20 };
 }
 
-/** Load a Death Fog track's road surface & route polyline for headless Node simulation. */
-export function loadTrackCourse(trackId = 'san-jose-r4w') {
+/** Load a Death Fog track's road surface & route polyline for headless Node simulation. `smooth` is how many metres its
+    joints are smoothed over (smooth_road.mjs); 0 leaves the flat pieces the game rides on. */
+export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5 } = {}) {
   const tdir = resolve(ROOT, 'site', 'v3', 'game', 'tracks', trackId);
   const bin = readFileSync(resolve(tdir, 'roads.bin'));
   const ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
@@ -92,7 +94,8 @@ export function loadTrackCourse(trackId = 'san-jose-r4w') {
     return projectRoute(x, z).y;
   }
 
-  return { trackId, graph, surf, poly, arc, lengthM: arc[n - 1], at, y, projectRoute };
+  const course = { trackId, graph, surf, poly, arc, lengthM: arc[n - 1], at, y, projectRoute };
+  return smooth > 0 ? smoothCourse(course, smooth) : course;
 }
 
 /** Prepare a real r4wrun activity for simulation on `course`:

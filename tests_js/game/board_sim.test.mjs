@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBoardSim, ZERO_WRENCH, G, urethaneMu } from '../../site/v3/game/skater/board_sim.js';
+import { createBoardSim, ZERO_WRENCH, G, urethaneMu, spreadLoad } from '../../site/v3/game/skater/board_sim.js';
 import { PRESETS, mountBoard, applySliders } from '../../site/v3/game/skater/hardware.js';
 
 const flatHill = (grade = -0.08, bank = 0) => ({
@@ -119,4 +119,23 @@ test('urethane load sensitivity lowers mu per Newton on overloaded outer wheels'
   const muLight = Math.abs(urethaneMu(hw.wheel, 0.12, 12, 120, hw.refWheelLoad));
   const muHeavy = Math.abs(urethaneMu(hw.wheel, 0.12, 12, 340, hw.refWheelLoad));
   assert.ok(muLight > muHeavy * 1.05, `load sensitivity: muLight=${muLight.toFixed(3)} > muHeavy=${muHeavy.toFixed(3)}`);
+});
+
+test('spreadLoad shares an axle load over both wheels without losing any or pulling on the road', () => {
+  const hw = mountBoard(PRESETS.ryan_zm1), out = [0, 0, 0, 0, 0, 0];
+  for (const moment of [-200, -60, -15, 0, 15, 60, 200]) {
+    spreadLoad(hw.wheel, hw.front.trackWidth, 450, moment, hw.refWheelLoad, out);
+    assert.ok(Math.abs(out[0] + out[1] - 450) < 1, `load kept at ${moment} Nm, got ${(out[0] + out[1]).toFixed(1)}`);
+    assert.ok(out[0] >= 0 && out[1] >= 0, `no wheel pulls on the road at ${moment} Nm`);
+  }
+  spreadLoad(hw.wheel, hw.front.trackWidth, 450, 0, hw.refWheelLoad, out);
+  assert.ok(Math.abs(out[0] - out[1]) < 1, 'even without a moment');
+});
+
+test('livelier urethane slides with less friction and fades less with heat', () => {
+  const at = (rebound) => { const spec = structuredClone(PRESETS.ryan_zm1); spec.wheels.rebound = rebound; delete spec.wheels.urethane; return mountBoard(spec).wheel; };
+  const dead = at(0.6), lively = at(0.9);
+  assert.ok(lively.muSlideBase < dead.muSlideBase);
+  assert.ok(lively.thermalSoft < dead.thermalSoft);
+  assert.ok(lively.crr < dead.crr);
 });

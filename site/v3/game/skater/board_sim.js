@@ -5,7 +5,8 @@
      - 4-wheel 3D ground contact (FL, FR, RL, RR sampled at exact world contact positions -> real 3D plane + uneven-pavement load warp)
      - Dynamic urethane tire model per wheel:
          * 1st-order carcass relaxation length (L_relax ~ 0.055 m) — eliminates unphysical instant force spikes
-         * Per-wheel surface heating & convective/road cooling (wheels warm up mid-run and slide smoother!)
+         * Per-wheel thin hot skin over a slow core, starting at the day's air temperature
+         * Load spread over three strips of each wheel (inner edge, middle, outer edge), which only push, never pull
          * Breakaway-to-hookup stick-slip hysteresis memory (sheared urethane boundary layer)
          * Load sensitivity (N / N_ref)^(-loadExp) + speed-dependent viscoelastic softening
      - Independent front & rear foot roll torques (exact linear superposition into phiF/phiR across split-duro bushings + torsional deck!)
@@ -21,6 +22,10 @@ export const RHO_AIR = 1.225;
 const SUB = 4;
 const H = 1 / 60 / SUB; // 240 Hz deterministic integration substep
 const RAD_TO_DEG = 180 / PI;
+const GRIP_AIR_C = 20;       // air temperature the grip numbers stand for (deg C) [ASSUMED]
+const SKIN_J = 1240;         // heat to warm 1 m^2 of the 0.6 mm of urethane that a slide reaches by 1 deg C (J)
+const SKIN_SHARE = 0.20;     // share of the sliding heat that stays in the wheel; the road takes the rest [ASSUMED]
+const SKIN_TO_CORE = 0.35;   // 1/s, heat soaking in from the skin; the core holds about ten times as much
 const K_VERT_WARP = 18000; // N/m combined 4-wheel urethane+deck diagonal vertical warp stiffness [ASSUMED]
 
 const fresh = () => ({
@@ -43,12 +48,13 @@ const fresh = () => ({
   uFL: 0, uFR: 0, uRL: 0, uRR: 0,       // traction utilization (|alphaEff| / alphaPeak, >1 = sliding)
   aFL: 0, aFR: 0, aRL: 0, aRR: 0,       // geometric wheel slip angles (rad)
   eFL: 0, eFR: 0, eRL: 0, eRR: 0,       // 1st-order relaxed effective slip angles (rad)
-  tFL: 0, tFR: 0, tRL: 0, tRR: 0,       // wheel surface temperature rise above ambient (deg C)
+  tFL: 0, tFR: 0, tRL: 0, tRR: 0,       // wheel skin temperature rise above ambient (deg C)
   mFL: 0, mFR: 0, mRL: 0, mRR: 0,       // breakaway/hookup stick-slip hysteresis memory (0..1)
   fxBoard: 0, fyBoard: 0, tauYaw: 0,    // net road+glove forces in board frame (N, Nm)
   fyFront: 0, fyRear: 0,                // per-truck lateral tire forces from last substep (N)
   gloveFx: 0, gloveFy: 0,               // glove puck drag force in board frame (N)
   turned: 0,                            // cumulative signed half-turns since last straight tracking
+  cFL: 0, cFR: 0, cRL: 0, cRR: 0,       // urethane under each wheel's skin, rise above ambient (deg C)
 });
 
 /** Deterministic smooth hyperbolic tangent using dmath exp(). */
@@ -72,18 +78,54 @@ function dpow(a, p) {
   return exp(clamp(p * dln(a), -20, 20));
 }
 
+/** Share a truck's load `N` (N) and roll moment `M` (Nm, + presses the right wheel) over the three strips of both wheels.
+    Pressure runs in a straight line across the truck and is never negative, so a wheel lifts only when the moment asks for it.
+    Fills `out`: [left N, right N, left load factor, right load factor, left centre shift, right centre shift]. */
+export function spreadLoad(wheel, track, N, M, refLoad, out) {
+  const sh = wheel.spread, step = wheel.patch / 3, half = track * 0.5;
+  const yAt = (i) => (i < 3 ? -half + (1 - i) * step : half + (i - 4) * step); // strips 0..2 left wheel, inner edge first; 3..5 right
+  const m = clamp(M, -N * half * 0.98, N * half * 0.98);
+  let on = 63, a = 0, b = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    let s0 = 0, s1 = 0, s2 = 0;
+    for (let i = 0; i < 6; i++) if (on & (1 << i)) { const w = sh[i % 3], y = yAt(i); s0 += w; s1 += w * y; s2 += w * y * y; }
+    const det = s0 * s2 - s1 * s1;
+    if (det < 1e-9) break;
+    a = (N * s2 - m * s1) / det; b = (m * s0 - N * s1) / det;
+    let next = on;
+    for (let i = 0; i < 6; i++) if ((on & (1 << i)) && a + b * yAt(i) < 0) next &= ~(1 << i);
+    if (next === on) break;
+    on = next;
+  }
+  for (let side = 0; side < 2; side++) {
+    let n = 0, grip = 0, arm = 0;
+    for (let k = 0; k < 3; k++) {
+      const i = side * 3 + k;
+      const p = on & (1 << i) ? Math.max(0, sh[k] * (a + b * yAt(i))) : 0;
+      n += p;
+      grip += p * dpow(clamp(p / (sh[k] * Math.max(20, refLoad)), 0.12, 4.0), -wheel.loadExp);
+      arm += p * (yAt(i) - (side ? half : -half));
+    }
+    out[side] = Math.max(1, n);
+    out[2 + side] = n > 1 ? grip / n : 1;
+    out[4 + side] = n > 1 ? arm / n : 0;
+  }
+  return out;
+}
+
 /** Dynamic urethane lateral friction coefficient mu(alphaEff, speed, normalN, refLoad, tempRiseC, slipMem) for one wheel.
+    `tempRiseC` is counted from GRIP_AIR_C; `spreadMult` is the load factor from spreadLoad, 0 to take the wheel as one piece.
     Includes load sensitivity, viscoelastic speed softening, mid-run thermal softening, and breakaway/hookup hysteresis. */
-export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0, slipMem = 0) {
+export function urethaneMu(wheel, alpha, speed, normalN, refLoad, tempRiseC = 0, slipMem = 0, spreadMult = 0) {
   const aAbs = Math.abs(alpha);
   if (aAbs < 1e-6 || normalN <= 0.5) return 0;
 
   // Tire load sensitivity: overloaded outer wheel loses friction coefficient slightly
   const loadRatio = clamp(normalN / Math.max(20, refLoad), 0.12, 4.0);
-  const loadMult = dpow(loadRatio, -wheel.loadExp);
+  const loadMult = spreadMult || dpow(loadRatio, -wheel.loadExp);
 
   // Mid-run urethane thermal softening (warm wheels slide noticeably smoother/easier than cold corner-1 wheels!)
-  const tempFrac = clamp(tempRiseC / 40.0, 0, 1.15);
+  const tempFrac = clamp(tempRiseC / 40.0, -0.75, 2.5);
   const thermPeak = 1 - (wheel.thermalSoft ?? 0.16) * 0.45 * tempFrac;
   const thermSlide = 1 - (wheel.thermalSoft ?? 0.16) * tempFrac;
 
@@ -129,6 +171,7 @@ export const ZERO_WRENCH = Object.freeze({
   windZ: 0,                // m/s ambient wind vector south (+z)
   wet: 0,                  // 0..1 road wetness
   offRoad: false,          // extra rolling drag off paved asphalt
+  airC: 20,                // deg C, air temperature; wheels start the run at it
   pushAx: 0,               // m/s^2 external push/footbrake accel along travel
 });
 
@@ -191,12 +234,15 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const casterArmF = hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
     const casterArmR = hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
-    const patchArea = Math.max(0.0008, hw.wheel.patch * 0.022); // contact patch footprint ~patch * 22 mm length
+    const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
+    const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
 
     let lastLatA = 0, lastLonA = 0;
     const eSlip = [s.eFL, s.eFR, s.eRL, s.eRR];
     const tWheel = [s.tFL, s.tFR, s.tRL, s.tRR];
     const mHyst = [s.mFL, s.mFR, s.mRL, s.mRR];
+    const tCore = [s.cFL, s.cFR, s.cRL, s.cRR];
+    const front = [0, 0, 1, 1, 0, 0], rear = [0, 0, 1, 1, 0, 0];
 
     for (let sub = 0; sub < SUB; sub++) {
       // 1. Board axes: +x along nose (c, n), +y right of nose (-n, c)
@@ -267,14 +313,10 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const prevCasterR = -s.fyRear * casterArmR;
       const tauHangerF = tauBushF - prevCasterF;
       const tauHangerR = tauBushR - prevCasterR;
-      const dNlatF = clamp((tauHangerF - s.fyFront * hRollF) / hw.front.trackWidth, -Nf * 0.48, Nf * 0.48);
-      const dNlatR = clamp((tauHangerR - s.fyRear * hRollR) / hw.rear.trackWidth, -Nr * 0.48, Nr * 0.48);
       const dWarp = clamp(warpN, -totalDeckN * 0.15, totalDeckN * 0.15);
-
-      const nFL = Math.max(2, Nf * 0.5 - dNlatF + dWarp);
-      const nFR = Math.max(2, Nf * 0.5 + dNlatF - dWarp);
-      const nRL = Math.max(2, Nr * 0.5 - dNlatR - dWarp);
-      const nRR = Math.max(2, Nr * 0.5 + dNlatR + dWarp);
+      spreadLoad(hw.wheel, hw.front.trackWidth, Nf, tauHangerF - s.fyFront * hRollF - dWarp * hw.front.trackWidth, hw.refWheelLoad, front);
+      spreadLoad(hw.wheel, hw.rear.trackWidth, Nr, tauHangerR - s.fyRear * hRollR + dWarp * hw.rear.trackWidth, hw.refWheelLoad, rear);
+      const nFL = front[0], nFR = front[1], nRL = rear[0], nRR = rear[1];
       s.nFL = nFL; s.nFR = nFR; s.nRL = nRL; s.nRR = nRR;
 
       // 5. Evaluate all 4 wheel contact patches with relaxation length, thermal heating, & breakaway/hookup hysteresis!
@@ -283,7 +325,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       let fxSum = 0, fySum = 0, tauSum = 0;
       let fyFrontTruck = 0, fyRearTruck = 0;
 
-      const evalWheel = (wx, wy, cw, sw, Nw, idx) => {
+      const evalWheel = (wx, wy, cw, sw, Nw, idx, spreadMult) => {
         const rx = wx - xCop;
         const vwx = vBx - s.r * wy;
         const vwy = vBy + s.r * rx;
@@ -308,15 +350,17 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
           mHyst[idx] = Math.max(0, mHyst[idx] * exp(-9 * H));
         }
 
-        const muLat = urethaneMu(hw.wheel, alphaEff, vWheel, Nw, hw.refWheelLoad, tWheel[idx], mHyst[idx]) * wetMult;
+        const muLat = urethaneMu(hw.wheel, alphaEff, vWheel, Nw, hw.refWheelLoad, tWheel[idx] + airC - GRIP_AIR_C, mHyst[idx], spreadMult) * wetMult;
         const fLat = -muLat * Nw;
         const fRoll = vWheel > 0.02 ? -crr * Nw * clamp(vRoll / 0.3, -1, 1) : 0;
 
-        // Per-wheel thermal heating from sliding friction power + convective & road-contact cooling
+        // Sliding heats a thin skin. A rolling wheel spreads that around its tread; one held square to its path burns a single spot.
         const pSlide = aAbs > peakA * 0.65 ? Math.abs(fLat * vLat) : 0;
-        const heatRate = (pSlide / (patchArea * 185000)); // ~+10..35 C over sustained downhill slides!
-        const coolRate = (0.08 + 0.032 * vWheel) * tWheel[idx];
-        tWheel[idx] = clamp(tWheel[idx] + (heatRate - coolRate) * H, 0, 55);
+        const heated = hw.wheel.patch * (patchLen + Math.min(around - patchLen, Math.abs(vRoll) * 0.25));
+        const soak = SKIN_TO_CORE * (tWheel[idx] - tCore[idx]);
+        const cool = (0.08 + 0.032 * vWheel) * tWheel[idx];
+        tWheel[idx] = clamp(tWheel[idx] + (SKIN_SHARE * pSlide / (heated * SKIN_J) - soak - cool) * H, 0, 130);
+        tCore[idx] = clamp(tCore[idx] + (0.1 * soak - 0.004 * tCore[idx]) * H, 0, 80);
 
         const fx = fRoll * cw - fLat * sw;
         const fy = fRoll * sw + fLat * cw;
@@ -331,13 +375,13 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         else { s.aRR = alphaGeom; s.uRR = util; fyRearTruck += fy; }
       };
 
-      evalWheel(lf, -hf, cF, sF, nFL, 0);
-      evalWheel(lf, +hf, cF, sF, nFR, 1);
-      evalWheel(-lr, -hr, cR, sR, nRL, 2);
-      evalWheel(-lr, +hr, cR, sR, nRR, 3);
+      evalWheel(lf, -hf + front[4], cF, sF, nFL, 0, front[2]);
+      evalWheel(lf, +hf + front[5], cF, sF, nFR, 1, front[3]);
+      evalWheel(-lr, -hr + rear[4], cR, sR, nRL, 2, rear[2]);
+      evalWheel(-lr, +hr + rear[5], cR, sR, nRR, 3, rear[3]);
 
       // 6. Optional slide glove puck contact on asphalt
-      let gFx = 0, gFy = 0, gTau = 0;
+      let gFx = 0, gFy = 0;
       if (gloveN > 0.5 && sp > 0.1) {
         const gxP = (wrench.gloveX ?? 0) - xCop, gyP = wrench.gloveY ?? 0;
         const vgx = vBx - s.r * gyP;
@@ -346,8 +390,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         const fGlove = gloveMu * wetMult * gloveN;
         gFx = -fGlove * (vgx / vg);
         gFy = -fGlove * (vgy / vg);
-        gTau = gxP * gFy - gyP * gFx;
-        fxSum += gFx; fySum += gFy; tauSum += gTau;
+        fxSum += gFx; fySum += gFy; // its turning force goes into his shoulders (biomech.js) and reaches the board through his feet
       }
       s.gloveFx = gFx; s.gloveFy = gFy;
       s.fxBoard = fxSum; s.fyBoard = fySum; s.tauYaw = tauSum;
@@ -443,6 +486,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     s.eFL = eSlip[0]; s.eFR = eSlip[1]; s.eRL = eSlip[2]; s.eRR = eSlip[3];
     s.tFL = tWheel[0]; s.tFR = tWheel[1]; s.tRL = tWheel[2]; s.tRR = tWheel[3];
     s.mFL = mHyst[0]; s.mFR = mHyst[1]; s.mRL = mHyst[2]; s.mRR = mHyst[3];
+    s.cFL = tCore[0]; s.cFR = tCore[1]; s.cRL = tCore[2]; s.cRR = tCore[3];
     s.latA = lastLatA;
     s.lonA = lastLonA;
   }
