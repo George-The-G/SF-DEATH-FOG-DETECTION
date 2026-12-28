@@ -9,7 +9,7 @@ id = "montevina-road-road2"
 name = "Montevina Road"
 color = "#5ef2ff"
 start_label = "Dirt road"
-end_label = "By Highway 17"
+end_label = "El Corto"
 waypoints = [
   "37.21353,-122.02384",
   "37.20588,-122.01370",
@@ -17,7 +17,7 @@ waypoints = [
   "37.20310,-122.00285",
   "37.20108,-121.99687",
   "37.19865,-121.99605",
-  "37.19613,-121.99380",
+  "37.19798,-121.99386",
 ]
 
 [[start]]
