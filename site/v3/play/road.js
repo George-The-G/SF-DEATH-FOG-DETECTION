@@ -1,0 +1,84 @@
+/* The world geometry playground over a level (game.html?track=<id>&beta=1&play=world): versions of its road to compare, each a folder of a built level in game/tracks/. play/roads.json, written by
+   tools/play/build.mjs, names them: { <level id>: [{ id: <folder>, name, how }, ...] }, the old one first; without it there is only the level itself. Each version has a ground of its own,
+   so the page starts again with the other one, at the same camera. The chart shows slope and camber of both along the road, and the views are the places where they differ most. */
+import { loadStreets, createRoadSurface } from '../game/world/roads.js';
+
+const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
+const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
+const COLORS = { A: '#ff9a62', B: '#5ef2ff' };
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+/// Slope and camber along a level's first route: rows { s, x, y, z, slope %, bank % (right side up), bend 1/m (right is positive) }.
+export function profile({ graph, routes }) {
+  const surf = createRoadSurface(graph), r = routes[0], out = [], a = {}, b = {}, m = {}; let s = 0;
+  r.edges.forEach(([e, d], k) => {
+    const L = graph.edgeLen[e]; let from = d > 0 ? 0 : L, to = d > 0 ? L : 0; if (k === 0) from = r.s0; if (k === r.edges.length - 1) to = r.s1;
+    for (let q = 0, n = Math.max(1, Math.round(Math.abs(to - from) / STEP)); q < n; q++, s += Math.abs(to - from) / n) {
+      const at = from + (to - from) * q / n; surf.along(e, at, 0, m); surf.along(e, at, HALF, a); surf.along(e, at, -HALF, b);
+      out.push({ s, x: m.x, y: m.y, z: m.z, slope: 0, bank: d * (a.y - b.y) / (2 * HALF) * 100, bend: 0 });
+    }
+  });
+  const N = 3, H = (i, j) => Math.hypot(out[j].x - out[i].x, out[j].z - out[i].z) || 1; // over 12 m to each side
+  for (let i = 0; i < out.length; i++) {
+    const p = Math.max(0, i - N), n = Math.min(out.length - 1, i + N), P = out[p], M = out[i], Q = out[n]; M.slope = (Q.y - P.y) / (H(p, i) + H(i, n)) * 100; if (p === i || n === i) continue;
+    const ax = M.x - P.x, az = M.z - P.z, bx = Q.x - M.x, bz = Q.z - M.z; M.bend = 2 * (ax * bz - az * bx) / (H(p, i) * H(i, n) * H(p, n));
+  }
+  return out;
+}
+/// Camber as a rider feels it in a bend: above 0 it leans into the turn, below 0 away from it. null on a straight.
+export const lean = (p) => (Math.abs(p.bend) < TURN ? null : -Math.sign(p.bend) * p.bank);
+/// What to say of a road in numbers.
+export function sums(P) {
+  const bends = P.filter((p) => lean(p) !== null), wrong = bends.filter((p) => lean(p) < -OFF), up = P.filter((p) => p.slope > .3), m = (l) => Math.round(l.length * STEP);
+  return { up: m(up), steepest: Math.max(...P.map((p) => p.slope)), bends: m(bends), wrong: m(wrong), worst: Math.min(0, ...wrong.map(lean)) };
+}
+/// Up to n places where two versions differ most in slope and camber, at least 150 m apart, down the road.
+export function differences(A, B, n = 5) {
+  const near = (p) => B.reduce((m, q) => { const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; return d < m[0] ? [d, q] : m; }, [Infinity, null])[1];
+  const all = A.map((p) => { const q = near(p), up = p.slope > .3 && q.slope < .3; return { p, q, up, d: Math.abs(p.slope - q.slope) * (up ? 4 : 1.5) + Math.abs(p.bank - q.bank) * (Math.abs(q.bend) > TURN ? 1 : .5) }; }).sort((a, b) => b.d - a.d), out = [];
+  for (const c of all) { if (out.length === n || c.d < 4) break; if (out.every((o) => Math.abs(o.p.s - c.p.s) > 150)) out.push(c); }
+  return out.sort((a, b) => a.p.s - b.p.s);
+}
+
+export default async function road(host) {
+  const id = host.level, get = (u) => fetch(new URL(u, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null), named = await get('./roads.json') || {};
+  const family = Object.values(named).find((l) => l.some((v) => v.id === id)) || [{ id, name: 'As it is now' }], list = family.map((v) => ({ ...v, reload: true }));
+  const roads = new Map(await Promise.all(list.map(async (v) => [v.id, profile(await loadStreets({ dataDir: `game/tracks/${v.id}/` }))])));
+  const other = list.find((v) => v.id !== id) || list[0], q = host.q, known = (k) => list.some((v) => v.id === q.get(k)) && q.get(k);
+  const sides = { A: known('a') || list[0].id, B: known('b') || (list.length > 1 ? list.at(-1) : other).id };
+  const mine = roads.get(id), PA = roads.get(sides.A), PB = roads.get(sides.B), say = (v, d = 0) => v.toFixed(d);
+  const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
+  const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
+  const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
+  if (!views.length) views.push({ id: 'top', name: 'At the top', ...see(0) });
+
+  /// Slope above, camber in the bends below. A tap goes there.
+  function chart() {
+    const W = 600, H = 300, c = el('canvas', { width: W, height: H }), g = c.getContext('2d'), end = Math.max(PA.at(-1).s, PB.at(-1).s), X = (s) => s / end * W, two = [[-14, 10, 0, 140], [-22, 18, 160, 140]];
+    c.style.cssText = 'width:100%;display:block;cursor:pointer;margin:6px 0'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Slope and camber along the road, both versions');
+    const Y = ([lo, hi, top, h], v) => top + h - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * h; g.font = '600 17px system-ui';
+    for (const [k, r] of two.entries()) {
+      g.fillStyle = 'rgba(255,90,90,.16)'; if (k) g.fillRect(0, Y(r, 0), W, r[2] + r[3] - Y(r, 0)); else g.fillRect(0, r[2], W, Y(r, 0) - r[2]);
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, Y(r, 0), W, 1); g.fillStyle = '#fff'; g.fillText(k ? 'leans away from the bend' : 'uphill', 6, k ? r[2] + r[3] - 6 : r[2] + 18); g.fillText(k ? 'camber into the bend' : 'downhill', 6, k ? r[2] + 16 : r[2] + r[3] - 6);
+    }
+    for (const [P, col] of [[PA, COLORS.A], [PB, COLORS.B]]) for (const [k, r] of two.entries()) {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); let on = false; for (const p of P) { const v = k ? lean(p) : p.slope; if (v === null) { on = false; continue; } if (on) g.lineTo(X(p.s), Y(r, v)); else g.moveTo(X(p.s), Y(r, v)); on = true; } g.stroke();
+    }
+    c.onclick = (e) => { const b = c.getBoundingClientRect(), v = see(Math.min(mine.length - 1, Math.round((e.clientX - b.left) / b.width * end / STEP))); host.fly(v.p, v.t); };
+    return c;
+  }
+  const row = (k, P) => { const n = sums(P), t = el('tr', {}, ...[list.find((v) => v.id === sides[k]).name, `${n.up} m`, `${n.wrong} of ${n.bends} m`, n.worst ? `${say(-n.worst)} %` : 'none'].map((s) => el('td', { textContent: s }))); t.firstChild.style.color = COLORS[k]; return t; };
+  const api = {
+    title: 'Road playground', intro: 'The same road, built two ways. Flip between them, or tap the chart to go to a place.', param: 'track', list, start: { ...sides }, both: false, views,
+    use() {}, id: (k) => sides[k], set() {}, values: () => ({}),
+    show(m) { // another road is another ground: the page starts again, with the camera as high over that road as it was over this one
+      const to = sides[m]; if (!to || to === id) return; const c = host.camera.position, t = host.controls.target, near = (P, p) => P.reduce((n, r) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < n[0] ? [d, r.y] : n; }, [Infinity, 0])[1];
+      const up = (p) => near(roads.get(to), p) - near(mine, p); api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [c.x, c.y + up(c), c.z, t.x, t.y + up(t), t.z].map((v) => v.toFixed(1)).join() } : {}) });
+    },
+    extra(box) {
+      const head = el('tr', {}, ...['', 'Uphill', 'Bends leaning away', 'Worst'].map((s) => el('td', { textContent: s })));
+      const ride = el('button', { type: 'button', textContent: 'Ride this one', onclick: () => host.ride(id) }); box.append(el('h3', { textContent: 'Along the road' }), el('table', {}, head, row('A', PA), row('B', PB)), chart(), ride); if (host.extra) host.extra(box);
+    },
+  };
+  return api;
+}

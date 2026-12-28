@@ -163,7 +163,7 @@ def _centripetal_catmull_rom(xy, *, step_m=1.5):
     return np.asarray(out, dtype=np.float64)
 
 
-def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0):
+def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0, max_off=1.6):
     """Scale-aware C2 highway spline: centripetal Catmull-Rom + turn-scale curvature regularization + hairpin relief."""
     xy = np.asarray(xy, dtype=np.float64)
     if len(xy) < 3:
@@ -213,10 +213,10 @@ def smooth_plan_spline(xy, hw, bend_extra_r=3.5, *, step_m=1.5, max_deg=2.0):
             lam = (sm_len / h) ** 4
             sx = _smooth(out[a:b, 0], out[a - 2, 0], out[a - 1, 0], out[b, 0], out[b + 1, 0], h, lam)
             sy = _smooth(out[a:b, 1], out[a - 2, 1], out[a - 1, 1], out[b, 1], out[b + 1, 1], h, lam)
-            # Keep lateral deviation from raw OSM centerline bounded (<= 1.6 m) so the road stays on its real LiDAR bed
+            # Keep lateral deviation from raw OSM centerline bounded (<= max_off) so the road stays on its real LiDAR bed
             dx, dy = sx - p[a:b, 0], sy - p[a:b, 1]
             dev = np.hypot(dx, dy)
-            cap = np.where(dev > 1.6, 1.6 / np.maximum(dev, 1e-6), 1.0)
+            cap = np.where(dev > max_off, max_off / np.maximum(dev, 1e-6), 1.0)
             out[a:b, 0] = p[a:b, 0] + dx * cap
             out[a:b, 1] = p[a:b, 1] + dy * cap
         i = j
@@ -619,7 +619,7 @@ def find_spans(edges):
 def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, true_bank=False, bank_smooth_m=38.0):
     """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats)."""
     for e in edges:
-        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
+        e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r, max_off=0.2 if e.get("true_line") else 1.6) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
     R, arms = pad_radii(edges, pos)
     grp = group_nodes(edges, pos, R)
     for e in edges:
@@ -736,9 +736,11 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             y[in_a] = plane_y(pa, p[in_a, 0], p[in_a, 1])
             y[in_b] = plane_y(pb, p[in_b, 0], p[in_b, 1])
             hw = e["hw"]
+            measured = bool(e.get("true_line"))  # the survey's own camber: kept up to what roads are built with, and hardly smoothed
+            bank_cap, bank_sm = (max(max_bank, 0.18), min(float(bank_smooth_m), 6.0)) if measured else (max_bank, float(bank_smooth_m))
             if e["flags"] & 3:
                 raw = np.zeros(len(s))
-            elif true_bank:
+            elif true_bank or measured:
                 # Sample cross-slope across multiple interior stencils strictly inside [-0.6*hw, +0.6*hw] and take the
                 # elementwise median so an uphill roadcut cliff or culvert grazing one edge never contaminates asphalt camber.
                 d_step = max(0.8, 0.28 * hw)
@@ -748,15 +750,15 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
                      - dem(p[:, 0] + m[:, 0] * (c - 0.5 * d_step), p[:, 1] + m[:, 1] * (c - 0.5 * d_step))) / d_step
                     for c in offs
                 ], axis=0)
-                raw = np.clip(np.median(stencils, axis=0), -max_bank, max_bank)
+                raw = np.clip(np.median(stencils, axis=0), -bank_cap, bank_cap)
                 if len(s) >= 6:
                     s_uni = np.linspace(s[0], s[-1], max(6, int(math.ceil(L / 2.0)) + 1))
                     h_b = s_uni[1] - s_uni[0]
                     r_uni = np.interp(s_uni, s, raw)
-                    lam_b = (max(4.0, float(bank_smooth_m)) / h_b) ** 4
+                    lam_b = (max(4.0, bank_sm) / h_b) ** 4
                     b_sm = r_uni.copy()
                     b_sm[1:-1] = _smooth(r_uni[1:-1], r_uni[0], r_uni[0], r_uni[-1], r_uni[-1], h_b, lam_b)
-                    raw = np.clip(np.interp(s, s_uni, b_sm), -max_bank, max_bank)
+                    raw = np.clip(np.interp(s, s_uni, b_sm), -bank_cap, bank_cap)
             else:
                 raw = np.clip((dem(p[:, 0] + m[:, 0] * hw, p[:, 1] + m[:, 1] * hw) - dem(p[:, 0] - m[:, 0] * hw, p[:, 1] - m[:, 1] * hw)) / (2 * hw), -max_bank, max_bank)
                 if smooth_plan and len(s) >= 6:

@@ -1,8 +1,9 @@
-/* The clouds playground over a level (game.html?track=<id>&beta=1&play=clouds): the panel of play.js and the techniques of clouds.js on the level's own scene, clouds and weather.
+/* The playgrounds over a level (game.html?track=<id>&beta=1&play=clouds, or play=world for its road, road.js): the panel of play.js and the techniques of clouds.js on the level's own scene, clouds and weather.
    The ride stands still; the camera is free. Besides the real forecast there are days made up to try the sky with. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { start } from './play.js';
+import { buildPlayUrl } from '../game/tracks/registry.js';
 import { placeSky } from '../clouds/anywhere.js';
 
 const HOUR = 3600000, M_S = 1000 / 60000; // M_S: a minute in milliseconds, as milliseconds of the page
@@ -26,7 +27,7 @@ export function madeUp(day, place) {
 }
 
 /// app: the running game page with a level in it.
-export async function levelGround(app, q, isTouch) {
+export async function levelGround(app, q, isTouch, name = 'clouds') {
   const { clouds, camera, renderer, world } = app; if (!clouds) throw new Error('this level has no clouds');
   const eye = new THREE.PerspectiveCamera(60, 1, 1, 200000), controls = new OrbitControls(eye, renderer.domElement); controls.enableDamping = false; controls.zoomToCursor = true;
   const { px, pz } = app.routes[0], up = (x, z) => world.surface(x, z, 0, 0, {}).y, at = (f) => { const i = Math.round(f * (px.length - 1)); return [px[i], up(px[i], pz[i]), pz[i]]; }, mid = at(.5), top = at(0);
@@ -41,9 +42,10 @@ export async function levelGround(app, q, isTouch) {
   const day0 = new Date(); day0.setHours(0, 0, 0, 0); let ms = Date.now(), playing = false, speed = 0, last = performance.now(), day = DAYS[q.get('day')] ? q.get('day') : 'now';
   const real = clouds.source, choose = (d) => { day = d; clouds.swap(d === 'now' ? real : madeUp(d, clouds.place)); };
   const host = {
-    THREE, scene: app.scene, camera: eye, controls, renderer, EX: 1, isTouch, q, fog: clouds.fog, fogCtx: clouds.ctx, cloud: clouds.id, heightAt: up, views, start: { A: clouds.id, B: 'column-even' },
+    THREE, scene: app.scene, camera: eye, controls, renderer, EX: 1, isTouch, q, fog: clouds.fog, fogCtx: clouds.ctx, cloud: clouds.id, heightAt: up, views, level: name === 'world' ? q.get('track') : null, start: { A: clouds.id, B: 'column-even' },
     invalidate() {}, setPlaying: (v) => { playing = v; }, setSpeed: (i) => { speed = i; }, get hour() { return (ms - day0) / HOUR; }, set hour(h) { ms = +day0 + h * HOUR; },
     fly(p, t) { eye.position.set(...p); controls.target.set(...t); controls.update(); },
+    ride(id) { const to = buildPlayUrl({ id }, { routeId: app.routes[0].id, beta: true, from: '' }); if (window.__playq) { try { sessionStorage.setItem('deathfog.play', to.split('?')[1]); } catch (e) { /* storage blocked: it stays here */ } window.__ready = false; /* or play.js keeps the playground for the next start */ location.reload(); } else location.href = to; },
     extra(box) {
       const day1 = document.createElement('select'), hour = document.createElement('input'), said = document.createElement('p'), h = document.createElement('h3'); h.textContent = 'Weather and hour';
       for (const [id, name] of [['now', 'The real forecast'], ...Object.entries(DAYS).map(([k, d]) => [k, `Made up: ${d.name.toLowerCase()}`])]) day1.append(new Option(name, id, false, id === day));
@@ -57,5 +59,5 @@ export async function levelGround(app, q, isTouch) {
     controls.update(); eye.position.y = Math.max(eye.position.y, up(eye.position.x, eye.position.z) + 1.5); cam.position.copy(eye.position); cam.quaternion.copy(eye.quaternion); if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
   });
   app.hold(); document.getElementById('ui').style.visibility = 'hidden'; window.__liveFull = true;
-  await start('clouds', host); await real.index().catch(() => {}); choose(day); // told again, so that both sides know the place, and after the forecast, which would otherwise arrive on top of a made-up day
+  await start(name, host); await real.index().catch(() => {}); choose(day); // told again, so that both sides know the place, and after the forecast, which would otherwise arrive on top of a made-up day
 }

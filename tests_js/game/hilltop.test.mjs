@@ -41,16 +41,19 @@ test('as many cars come up as the slider says, never through one another, with u
 });
 
 test('somebody coming down at 55 mph sees or hears every first car in time', () => {
-  for (const L of LEVELS) {
-    const t = climb(L, 30, 4), w = t.way, V = 24.6, warned = new Map(), first = new Map(), near = []; let met = 0, late = 0, k = w.n - 170;
+  for (const L of LEVELS) { const all = [], SEEDS = [4, 5, 6]; let n = 0; // how many cars one meets is chance: the mean of three rides
+   for (const seed of SEEDS) {
+    const t = climb(L, 30, seed), w = t.way, V = 24.6, warned = new Map(), first = new Map(), near = []; let met = 0, late = 0, k = w.n - 170;
     for (let i = 0, s = k * 2; s > 340; i++, s -= V / 10) {
       t.step([]); k = Math.round(s / 2); const c = Math.cos(w.h[k]), z = Math.sin(w.h[k]), row = t.debug.row, u = t.unseen(w.x[k], w.z[k], -c * V, -z * V); if (u >= 0 && !warned.has(u)) warned.set(u, i);
       for (const q of row) { const m = s - t.debug.p[q]; if (m > 0 && m < 150 && !first.has(q) && inSight(w, Math.floor(t.debug.p[q] / 2), k)) first.set(q, i); }
       const q = row.find((j) => t.debug.p[j] <= s && t.debug.p[j] > s - 4); if (q === undefined || near.includes(q)) continue; near.push(q); const at = Math.min(first.get(q) ?? i, warned.get(q) ?? i);
       if (near.length > 1 && i - near.at < 30) { near.at = i; continue; } near.at = i; met++; if (i > 20 && i - at < 13) late++; // not a car right behind another one, nor one that was there from the start
     }
-    const need = Math.min(10, Math.max(3, Math.floor((w.n * 2 - 680) / 250)));
-    assert.ok(met >= need, `${L.id}: met ${met} (< ${need})`); assert.equal(late, 0, `${L.id}: ${late} of ${met} without 1.3 s`);
+    all.push(met); if (seed === SEEDS[0]) assert.equal(late, 0, `${L.id}: ${late} of ${met} without 1.3 s`); n = w.n;
+   }
+    const met = all.reduce((a, m) => a + m) / SEEDS.length, need = Math.min(10, Math.max(3, Math.floor((n * 2 - 680) / 250)));
+    assert.ok(met >= need, `${L.id}: met ${met} (< ${need})`);
   }
 });
 
@@ -71,11 +74,11 @@ test('the same on every device, from a saved ride too; a car that is taken off t
 
 test('each crowd is bigger than the one before, all the way down, and Skate event is a crowd as before', () => {
   for (const L of LEVELS) {
-    const per = CROWDS.filter((c) => c[0] !== 'none').map(([full]) => {
-      const s = session(3), traffic = climb(L, 0, 3), crowd = createCrowd({ graph: L.data.graph, session: s, world: L.world, traffic, size: CROWD.low, crowds: true, run: L.run }), V = 20, met = new Set(), near = [], P = {}, v = {}, end = Math.min(L.route.length, 4000); crowd.set(full);
+    const per = CROWDS.filter((c) => c[0] !== 'none').map(([full]) => [3, 4, 5].reduce((sum, seed) => { // the mean of three rides: whom one meets is chance
+      const s = session(seed), traffic = climb(L, 0, seed), crowd = createCrowd({ graph: L.data.graph, session: s, world: L.world, traffic, size: CROWD.low, crowds: true, run: L.run }), V = 20, met = new Set(), near = [], P = {}, v = {}, end = Math.min(L.route.length, 4000); crowd.set(full);
       for (let d = 0; d < end; d += V / 10) { L.route.at(d, P); crowd.step({ x: P.x, z: P.z, vx: P.tx * V, vz: P.tz * V, h: Math.atan2(P.tz, P.tx) }); for (const i of crowd.near(P.x, P.z, 12, near)) met.add(crowd.view(i, 1, v).id); }
-      return met.size / (end / V / 60);
-    });
+      return sum + met.size / (end / V / 60) / 3;
+    }, 0));
     assert.ok(per[0] >= 3 && per[0] < 18 && per[3] > 30, `${L.id}: ${per.map(Math.round)}`); for (let k = 1; k < 4; k++) assert.ok(per[k] > per[k - 1] * 1.15, `${L.id}: ${per.map(Math.round)}`);
   }
 });
