@@ -272,6 +272,7 @@ def one(b, fine=True):
     base = float(gnd[inside].min())
     H = np.where(inside, z - base, 0).astype("f4")
     W = np.where(inside, np.where((leaf > .35) | under, .1, 1), .5).astype("f4")
+    if b.get("round") is not None: W[shapely.contains_xy(b["round"], X, Y)] = 0  # already built as domes and drums (tools/tracks/shapes.py): these cells say nothing about the rest
     core = nd.binary_erosion(inside, iterations=2)
     if core.sum() < 20: core = inside
     if np.median((z - gnd)[core]) < 2: return {"id": b["id"], "gone": True}
