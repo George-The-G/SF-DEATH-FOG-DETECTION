@@ -23,7 +23,7 @@ const CAR = { film: 0x20242c, bumper: 0xff8a3c, up: MY_CAR }, CREW = [0x39c6ff, 
 export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go }) {
   const win = doc.defaultView; let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
   const ranked = modes.filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id), blurbs = Object.fromEntries(modes.map((m) => [m.id, m.blurb]));
-  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away }), view = createPlaceView({ THREE, scene });
+  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away, real: !!go.real }), view = createPlaceView({ THREE, scene });
   const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'df-ask'; ask.hidden = true; root.appendChild(ask);
   const chip = doc.createElement('div'); chip.className = 'df-way'; chip.hidden = true; chip.innerHTML = '<i>▲</i><span><b></b><small></small></span><button type="button" aria-label="Stop guiding me">×</button>';
   root.appendChild(chip); const [needle, goalName, goalWay] = ['i', 'b', 'small'].map((q) => chip.querySelector(q));

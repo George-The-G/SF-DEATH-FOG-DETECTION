@@ -87,3 +87,10 @@ test('the realistic board and how swipes are read: on the page only with that sk
   assert.deepEqual(setupOf(gearOf(null)), { preset: 'ryan_zm1', swipes: 'angle' }); assert.deepEqual(setupOf(gearOf({ setup: 'own', swipes: 'body' })), { preset: null, swipes: 'body' });
   for (const [id] of own[0].list) if (id !== 'own') assert.ok(PRESETS[id], id); assert.deepEqual(cleanLook({ setup: 'cruiser', swipes: 'body' }), {});
 });
+
+test('trying a realistic board leaves his own as it was: only the drawing shows the one he tries', () => {
+  const s = store(), me = createMe({ storage: s, real: true }); me.choose('board', 'kick'); me.choose('trucks', 0.9); const ride = me.ride.ride;
+  me.choose('setup', 'cruiser'); assert.equal(me.dressUp({}).kit.board, 'plain'); assert.equal(me.chosen('board'), 'kick'); assert.equal(me.ride.ride, ride);
+  me.choose('setup', 'own'); assert.equal(me.dressUp({}).kit.board, 'kick'); assert.equal(me.chosen('trucks'), 0.9);
+  me.choose('setup', 'cruiser'); assert.equal(createMe({ storage: s }).dressUp({}).kit.board, 'kick', 'the page without that skater');
+});

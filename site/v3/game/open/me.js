@@ -21,11 +21,12 @@ export const VIEW_KEYS = ['tilt', 'lens', 'reach'];
 const num = (v, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or), count = (v) => Math.max(0, num(v));
 const known = (list, id) => (list.some((q) => q[0] === id) ? id : list[0][0]);
 
-/// away: on a road outside San Francisco, so the place in the city is neither used nor changed. storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank.
-export function createMe({ storage = null, levels = [], modes = [], away = false }) {
+/// away: on a road outside San Francisco, so the place in the city is neither used nor changed. storage: localStorage or null. levels: the ids of the runs. modes: the ids of everything with a rank. real: he rides the realistic boards, so the one chosen is drawn; his own stays as he left it.
+export function createMe({ storage = null, levels = [], modes = [], away = false, real = false }) {
   const read = (k) => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
   const o = read(KEY) || {}, at = o.at && [o.at.x, o.at.z, o.at.h].every(Number.isFinite) ? { x: o.at.x, z: o.at.z, h: o.at.h } : null;
   const me = { v: 1, view: Object.fromEntries(VIEW_KEYS.map((k) => [k, Math.min(1, Math.max(-1, num(o.view?.[k])))])), look: { jacket: known(JACKETS, o.look?.jacket), deck: known(DECKS, o.look?.deck), stance: known(STANCES, o.look?.stance), wheels: Math.min(1, count(o.look?.wheels ?? WHEELS)) }, board: { steer: Math.min(STEER[1], Math.max(STEER[0], num(o.board?.steer, BOARD.steer))) }, gear: gearOf(o.gear), metres: count(o.metres), drifts: count(o.drifts), bestCombo: count(o.bestCombo), rides: count(o.rides), finished: count(o.finished), at };
+  const seen = () => (real && DRAWN[me.gear.setup] ? { ...me.gear, board: DRAWN[me.gear.setup] } : me.gear);
   let wears = null, moves = null; // worked out when first asked for, and again after a change: the drawing asks every frame
   const api = {
     get data() { return me; },
@@ -61,15 +62,15 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     /// Set it. False when it still needs stars.
     choose(key, v) {
       if (key === 'stance') api.setStance(v); else if (key === 'wheels') api.setWheels(v); else if (key === 'jacket' || key === 'deck') return api.wear(key, v);
-      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'setup' && DRAWN[v]) me.gear.board = DRAWN[v]; if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
+      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
       return true;
     },
     /// Everything the drawing of this skater needs, put on p: colours and kit.
-    dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= wearOf(me.gear)); },
+    dressUp(p) { p.color = api.color; p.deck = api.deck; return Object.assign(p, wears ||= wearOf(seen())); },
     /// The same, to be kept with a clip.
-    get outfit() { return { ...(wears ||= wearOf(me.gear)), style: api.style }; },
+    get outfit() { return { ...(wears ||= wearOf(seen())), style: api.style }; },
     /// How they look, for the others online (lookOf in gear.js).
-    get look() { return lookOf({ ...me.gear, ...me.look }); },
+    get look() { return lookOf({ ...seen(), ...me.look }); },
     /// How they move, for createPose. The same object until something changes.
     get style() { return moves ||= styleOf(me.gear); },
     /// The realistic skater's board and swipes, { preset, swipes }.
