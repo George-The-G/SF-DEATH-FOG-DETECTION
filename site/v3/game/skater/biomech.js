@@ -37,6 +37,8 @@ export const RIDER_BODY = Object.freeze({
   pWaistMax: 320,      // W peak torso rotational power
   tauLegsMax: 120,     // Nm yaw couple of both feet pushing opposite ways, before the griptape lets go (strength=1) [ASSUMED]
   tauAnkleMax: 38,     // Nm direct ankle inversion/eversion torque beyond foot COP leverage
+  armShare: 0.10,      // of his weight is in both arms (body segment tables)
+  armReach: 0.36,      // m both arms together can carry their middle to one side when held out wide [ASSUMED]
   maxPelvisYaw: 0.54,  // rad anatomical pelvis-to-board twist limit (~31 deg)
   maxWaistYaw: 0.94,   // rad anatomical torso-to-pelvis twist limit (~54 deg)
   maxLeanNoGlove: 0.80,// rad (~46 deg) max stable lean without hand support
@@ -80,6 +82,8 @@ const fresh = () => ({
   psiUpper: 0, wUpper: 0,
   // Arm spread (0 tucked behind back, 1 wide balance pole / T-pose airbrake)
   armSpread: 0.22, armSpreadV: 0,
+  // Middle of both arms' weight to one side of him (m, + right), and the balance point as he feels it (rad)
+  armSide: 0, armSideV: 0, balFelt: 0,
   // Slide glove variable normal support force (N) & board-frame puck position
   gloveLoad: 0, gloveSide: 0, gloveX: 0.12, gloveY: 0, holdErr: 0, will: 0,
   // Short-term anaerobic muscle reserve (0..1) & mechanical power (W)
@@ -154,7 +158,8 @@ export function createBiomech(opts = {}) {
   const cfg = {
     mass: opts.mass ?? RIDER_BODY.mass,
     strength: opts.strength ?? 1.0,
-    skill: opts.skill ?? 1.0,
+    skill: clamp(opts.skill ?? 1.0, 0, 1),
+    arms: clamp(opts.arms ?? 0.5, 0, 1), // how much he moves his arms about, 0 quiet to 1 wild
     stance: opts.stance ?? 1,
     gloveMaxFrac: clamp(opts.gloveMaxFrac ?? 0.24, 0.06, 0.45), // max tripod weight share through slide glove
     gloveMu: clamp(opts.gloveMu ?? 0.18, 0.08, 0.42),           // oil-infused / plain UHMW puck kinetic friction [ASSUMED]
@@ -296,7 +301,9 @@ export function createBiomech(opts = {}) {
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0)), tip = gEff / Math.max(0.42, s.hCom);
     const chestOff = clamp(slide + s.psiUpper, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
     const shove = -clamp(Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (chestOff * HOLD.turned + chestSpin * HOLD.spin), -0.3, 0.3) * clamp(tyreFy / 200, -1, 1);
-    const pressAt = clamp(s.xCom + (BALANCE.pull * (s.xCom - xCopDes) + BALANCE.damp * s.xComV) / tip + shove, -hw.lr * 0.9, hw.lf * 0.9);
+    // Each shove tips him towards the other end, so in the last third of the way to that end he can shove less and less.
+    const room = shove < 0 ? (xMaxF - s.xCom) / (xMaxF - xCopDes + 0.01) : (s.xCom - xMaxR) / (xCopDes - xMaxR + 0.01);
+    const pressAt = clamp(s.xCom + (BALANCE.pull * (s.xCom - xCopDes) + BALANCE.damp * s.xComV) / tip + shove * clamp(3 * room, 0, 1), -hw.lr * 0.9, hw.lf * 0.9);
     s.xCop += (pressAt - s.xCop) * PRESS_LAG;
     s.xComV = clamp(s.xComV + tip * (s.xCom - s.xCop) * DT, -2.2, 2.2);
     s.xCom = clamp(s.xCom + s.xComV * DT, xMaxR, xMaxF);
@@ -336,7 +343,9 @@ export function createBiomech(opts = {}) {
     // Lead-in lean target: rider's body dynamically tracks the true centrifugal+bank+glove equilibrium `thetaBalNow`
     // plus a small physical hip-initiation lean (never runs away ahead of the board's real bushing grip!)
     const leadInRad = clamp(leanIn * 0.10 + kickIn * steerDir * 0.14 + gloveWanted * steerDir * 0.16, -0.32, 0.32);
-    const thetaDes = clamp(thetaBalNow + leadInRad, -maxLeanLim, maxLeanLim);
+    // He feels where his balance point is a moment late; the less skilled he is, the later (up to 150 ms) [ASSUMED].
+    s.balFelt += (thetaBalNow - s.balFelt) / (1 + 0.15 * (1 - cfg.skill) / DT);
+    const thetaDes = clamp(s.balFelt + leadInRad, -maxLeanLim, maxLeanLim);
 
     const iPend = m * hEff * hEff * 1.08;
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
@@ -345,15 +354,23 @@ export function createBiomech(opts = {}) {
     const pushReactT = -m * yOutAcc * 0.12 * hEff;
     const deckHalfW = (hw.deck.widthMid || 0.22) * 0.48;
     const maxFootRollT = fLeg * deckHalfW + RIDER_BODY.tauAnkleMax * str;
-    // Multi-segment human hip-hinge + arm-roll balance authority (tightrope reflex beyond pure ankle leverage,
+    // Multi-segment human hip-hinge + waist balance authority (tightrope reflex beyond pure ankle leverage,
     // bounded by rider strength so extreme slide/bump errors still create genuine balance risk!)
-    const maxBodyBalT = maxFootRollT + m * G * hEff * 0.36 * str;
+    const maxBodyBalT = maxFootRollT + m * G * hEff * 0.32 * str;
 
-    const wnBal = 5.2 + 0.8 * cfg.skill;
+    const wnBal = 4.0 + 2.0 * cfg.skill;
     const zetaBal = 0.96;
     const thetaDDDes = clamp(wnBal * wnBal * (thetaDes - s.thetaLat) - 2 * zetaBal * wnBal * s.thetaLatV, -14, 14);
     const tauNeed = iPend * thetaDDDes - (gravLeanT + centripT + gloveRestT + pushReactT);
-    const tauLeanCtrl = clamp(tauNeed, -maxBodyBalT, maxBodyBalT);
+    // His arms help: held to one side their weight pulls him that way, and throwing them there pushes the rest of him the other way.
+    // Close to the body they can do little of either. A new rider moves them later and slower.
+    const armM = m * RIDER_BODY.armShare, reach = RIDER_BODY.armReach * (0.2 + 0.8 * s.armSpread), wnArm = 6 + 8 * cfg.skill;
+    const armWant = reach * clamp((thetaDes - s.thetaLat) / 0.25, -1, 1);
+    const armAcc = clamp(wnArm * wnArm * (armWant - s.armSide) - 1.8 * wnArm * s.armSideV, -12, 12);
+    s.armSideV += armAcc * DT;
+    s.armSide = clamp(s.armSide + s.armSideV * DT, -RIDER_BODY.armReach, RIDER_BODY.armReach);
+    const armT = armM * (G * s.armSide - armAcc * hEff);
+    const tauBody = clamp(tauNeed - armT, -maxBodyBalT, maxBodyBalT), tauLeanCtrl = tauBody + armT;
 
     const thetaDD = (gravLeanT + centripT + gloveRestT + pushReactT + tauLeanCtrl) / iPend;
     s.thetaLatV = clamp(s.thetaLatV + thetaDD * DT, -5.5, 5.5);
@@ -422,7 +439,8 @@ export function createBiomech(opts = {}) {
     const airbrakeSpread = clamp((heightIn - 0.72) / 0.28, 0, 1) * clamp((sp - 5) / 8, 0, 1);
     const balSpread = clamp(Math.abs(s.balanceErr) / 0.28 + sliding * 0.72 + kickIn * 0.70, 0, 1);
     const tuckCalm = clamp((0.35 - heightIn) / 0.35, 0, 1) * (1 - balSpread);
-    const armDes = clamp(Math.max(airbrakeSpread, balSpread * 0.85, 0.22 * heightIn) * (1 - 0.85 * tuckCalm), 0.04, 1.0);
+    const unsure = 0.45 * (1 - cfg.skill) * clamp(sp / 10, 0, 1); // a new rider keeps his arms out at speed, even in a tuck
+    const armDes = clamp(Math.max(airbrakeSpread, balSpread * 0.85 * (0.6 + 0.8 * cfg.arms), 0.22 * heightIn, unsure) * (1 - 0.85 * tuckCalm * cfg.skill), 0.04, 1.0);
     const armA = 42 * (armDes - s.armSpread) - 10 * s.armSpreadV;
     s.armSpreadV = clamp(s.armSpreadV + armA * DT, -5, 5);
     s.armSpread = clamp(s.armSpread + s.armSpreadV * DT, 0, 1);
@@ -465,7 +483,10 @@ export function createBiomech(opts = {}) {
     const squatHoldW = Math.max(0, 0.72 - s.hCom) * fLeg * 0.32;
     const waistWorkW = Math.abs(tauWaist * wRel);
     const pushWorkW = pushIn * 400;
-    s.powerW = legWorkW + squatHoldW + waistWorkW + pushWorkW;
+    const armWorkW = 40 * massScale * s.armSpread + Math.abs(armM * armAcc * s.armSideV); // holding them out, and throwing them [ASSUMED]
+    const balanceW = Math.abs(tauBody * s.thetaLatV); // feet, legs and waist keeping him over the board
+    const tenseW = 80 * massScale * (1 - cfg.skill) * clamp(sp / 10, 0, 1); // muscles working against each other [ASSUMED]
+    s.powerW = legWorkW + squatHoldW + waistWorkW + pushWorkW + armWorkW + balanceW + tenseW;
     const dEnergy = ((290 * cfg.strength * massScale - s.powerW) / (7200 * massScale)) * DT;
     s.energy = clamp(s.energy + dEnergy, 0.12, 1.0);
     s.risk = clamp(Math.abs(s.balanceErr) / 0.34 + Math.max(0, wheelUtil - 1.6) * 0.10, 0, 1.5);

@@ -52,6 +52,7 @@ export function createSim2(course, opts = {}) {
     mass: opts.mass ?? baseSpec.riderMass ?? RIDER_BODY.mass,
     strength: opts.strength ?? 1.0,
     skill: opts.skill ?? 1.0,
+    arms: opts.arms ?? 0.5,
     stance: opts.stance ?? 1,
     gloveMaxFrac: opts.gloveMaxFrac,
     gloveMu: opts.gloveMu,

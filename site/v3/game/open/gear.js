@@ -75,7 +75,7 @@ export function wearOf(g) {
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength });
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, skill: g.skill, arms: g.arms });
 const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
 /** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
 export function hardwareForGear(g, wheelSlick = null) {

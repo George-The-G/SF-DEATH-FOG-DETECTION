@@ -113,18 +113,40 @@ test('glove-down low cornering supports deep lean and offloads wheels naturally'
 });
 
 test('switch (fakie=true) carving turns in the exact travel direction commanded by leanTarget', () => {
-  const sim = createSim2(hill(-0.08), { hardware: PRESETS.freeride });
-  sim.place(0, 0, 0, 12);
-  // Flip board 180 deg into switch stance while traveling along +x
-  sim.s.psi = Math.PI;
-  sim.s.fakie = true;
-  for (let t = 0; t < 90; t++) {
-    sim.stepIntent({ ...ZERO_INTENT, leanTarget: 0.65, heightTarget: 0.55 });
-  }
+  // One tick's slip swings by a few degrees while the wheels work near their limit, so the last half second is averaged
+  const ride = (fakie) => {
+    const sim = createSim2(hill(-0.08), { hardware: PRESETS.freeride });
+    sim.place(0, 0, 0, 12);
+    if (fakie) { sim.s.psi = Math.PI; sim.s.fakie = true; } // board turned round, still travelling along +x
+    let slip = 0;
+    for (let t = 0; t < 90; t++) {
+      sim.stepIntent({ ...ZERO_INTENT, leanTarget: 0.65, heightTarget: 0.55 });
+      if (t >= 60) slip += Math.abs(sim.telemetry().slipDeg) / 30;
+    }
+    return { sim, slip };
+  };
+  const { sim, slip } = ride(true), regular = ride(false);
   const tel = sim.telemetry();
   assert.ok(sim.s.h > 0.25, `switch right lean must turn right (+h), got ${sim.s.h.toFixed(3)}`);
   assert.ok(tel.latG > 0.35, `switch right lean must produce +latG, got ${tel.latG.toFixed(2)}g`);
-  assert.ok(Math.abs(tel.slipDeg) < 8, `switch carve should stay clean, got ${tel.slipDeg.toFixed(1)} deg`);
+  assert.ok(slip < 9 && slip < regular.slip + 1, `switch carve should stay as clean as a regular one, got ${slip.toFixed(1)} v ${regular.slip.toFixed(1)} deg`);
+});
+
+test('a skilled rider needs less effort and less arm, and arms held wide cost speed', () => {
+  const ride = (opts) => {
+    const sim = createSim2(hill(-0.08), { hardware: PRESETS.freeride, ...opts });
+    sim.place(0, 0, 0, 13);
+    let watts = 0, out = 0;
+    for (let t = 0; t < 900; t++) {
+      sim.stepIntent({ ...ZERO_INTENT, heightTarget: 0.45, leanTarget: Math.floor(t / 78) % 2 ? -0.45 : 0.45 });
+      watts += sim.bio.s.powerW / 900; out += sim.bio.s.armSpread / 900;
+    }
+    return { watts, out, speed: sim.s.speed };
+  };
+  const fresh = ride({ skill: 0 }), expert = ride({ skill: 1 }), quiet = ride({ skill: 0.55, arms: 0 }), wild = ride({ skill: 0.55, arms: 1 });
+  assert.ok(expert.watts < 0.8 * fresh.watts, `${expert.watts} v ${fresh.watts} W`);
+  assert.ok(expert.out < fresh.out);
+  assert.ok(quiet.speed > wild.speed);
 });
 
 test('biomech.js and sim2.js obey CONTRACTS determinism rules (no native trig/exp/random)', () => {

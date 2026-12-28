@@ -76,7 +76,7 @@ export function createBody(world, kind = 'skater') {
     lean: 0, pitch: 0, bank: 0, tilt: 0, yaw: 0, slide: 0, fakie: false,
     onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0,
     get boost() { return null; }, set boost(v) {},
-    burst: 0, stance: 1, slick: 0.25, strength: 1, safeT: 0, btn: 0,
+    burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0,
     trucks: 0.45, rebound: 0.7, ride: 2, // default to Race (Ryan ZM-1) for sim2 playground; Wardrobe sliders override live!
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
     bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false,
@@ -96,6 +96,8 @@ export function createBody(world, kind = 'skater') {
   function tune() {
     sim.bio.cfg.stance = s.stance === -1 ? -1 : 1;
     sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2);
+    sim.bio.cfg.skill = clamp(s.skill, 0, 1);
+    sim.bio.cfg.arms = clamp(s.arms, 0, 1);
     if (s.kit) {
       const aero = aeroForOutfit(s.kit);
       sim.bio.cfg.tuckCdA = aero.tuckCdA;
@@ -396,7 +398,7 @@ export function createBody(world, kind = 'skater') {
   function block() { return false; }
 
   // Bit-exact save / load / hash over sim2 + adapter state + tunable fields
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'trucks', 'rebound', 'ride'];
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const simLen = sim.save().length;
   const LEN = simLen + D_KEYS.length + OWN.length;

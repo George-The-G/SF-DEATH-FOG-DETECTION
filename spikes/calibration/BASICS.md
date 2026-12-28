@@ -73,3 +73,18 @@ Read these with care:
 - A wheel is under 10 N in 8 % of slide time at 40 degrees. Over whole runs with the recorded angles it is under 5 N in 1 to 30 % of
   slide time, 1.15 s at the longest, which is worse than before the fixes and longer than George thinks is real.
 - Some slides still go too far: 15 % peak above 69 degrees when 40 is asked.
+
+## Wheel lift, skill and arms (2026-12-28, later)
+- Wheel lift: he kept shoving one foot until his body hung at the end of his stance, and the far wheels stayed light. In the last third
+  of the way to that end he now shoves less and less. Whole Metcalf runs: a wheel under 5 N in 3.5 % of slide time, 0.25 s at the
+  longest (13.6 % and 1.15 s before).
+- Arms are 10 % of his mass and move sideways up to 0.36 m at most. Swinging them over pushes the body back, and holding them
+  out costs drag and energy. The Arms slider sets how wide he holds them.
+- Skill: a new rider feels his balance up to 150 ms late, corrects more slowly, holds his arms wider and tenses up. Slalom at 13 m/s, skill
+  0, 0.55 and 1: 181, 142 and 116 W, arms out 0.70, 0.63 and 0.59. The balance error hardly moves (28.1, 27.8, 26.3 degrees).
+- Arms 0 against 1 at skill 0.55: drag area 0.49 against 0.58 m^2, 14.1 against 13.2 m/s at the end.
+- The price: speed lost per braking slide is off by 6.9 km/h rms on the run left out, against 6.0 for the version above. Guessing the
+  mean gives 8.2. The angle picked is 40 or 45 degrees, no longer 40 every time.
+- All strengths of skill and arms are assumed; no recording shows them. Calibration rides with skill 1 and arms 0.5.
+- The switch carve test now averages slip over the last half second and compares it with a regular carve (under 9 degrees and within
+  1 degree of regular). Before, one tick had to be under 8 degrees, and it read 8.2 to 8.4 with the arms in.
