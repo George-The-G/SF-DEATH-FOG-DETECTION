@@ -23,12 +23,13 @@ export const STYLE = {
   peak: [56, 14],      // deg, usual peak angle and its spread
   reach: [0.92, 0.1], swipeMs: [96, 25], height: [36, 50], held: [0.9, 0.25], creep: [-0.1, 0.2], // his strokes, as in thumb_strokes.mjs
   // the pre-carve: before the kick he swings the other way, then carves into the corner. How far out the thumb goes (1 is a full lean), and for how long, s
-  swing: [0.75, 0.15], swingFor: [0.6, 0.2], carve: [0.7, 0.15], carveFor: [0.75, 0.2],
+  swing: [0.75, 0.15], swingFor: [0.5, 0.2], carve: [0.7, 0.15], carveFor: [0.95, 0.2],
   kickAt: 0.55, minCarve: 12, // the side force (g) he wants before he kicks, and how much he minds having less
-  swingAt: 0.6, minSwing: 12, // the same for the swing the other way
-  hurry: 20,           // how much he minds a kick without a pre-carve, unless he comes out of another slide
+  swingAt: 0.5, minSwing: 12, // the same for the swing the other way
+  hurry: 12,           // how much he minds a kick without a pre-carve, unless he comes out of another slide
+  quit: 6,             // how much better rolling on has to look before he gives up a slide he is setting up
   ahead: 3.2, see: 4,  // s: how far he looks for a corner that is too fast, and how far he imagines a plan
-  edge: 2.6, fear: 30, // m from the middle where he gets worried, and how much
+  edge: 2.6, fear: 80, // m from the middle where he gets worried, and how much
 };
 
 /** Speed he wants at every metre: corners by `corner`, slowing down before them by `brake`. */
@@ -89,7 +90,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     let cost = 0, peak = 0, was = me.force, force = null, away = 0; const n = Math.round(seconds * 60);
     for (let i = 0; i < n; i++) {
       const dir = Math.atan2(mind.s.vz, mind.s.vx); tick(c); was += 0.15 * (wrap(Math.atan2(mind.s.vz, mind.s.vx) - dir) * 60 * mind.s.speed / G - was); // side force, + to the right
-      if (plan && force === null) away = Math.max(away, -was * plan.side);
+      if (plan && force === null) { away = Math.max(away, -was * plan.side); if (-mind.s.slide * plan.side > 0.2) cost += 30; } // the swing itself must not break him loose
       if (plan && force === null && c.k * DT - plan.t0 >= plan.lead) force = was * plan.side;
       const b = mind.s, v = b.speed - vRef[row(c.s)], off = Math.abs(c.lat - line[row(c.s)]); peak = Math.max(peak, Math.abs(b.slide) * 57.3);
       cost += (v > 0 ? 1.6 : style.slow) * v * v + 0.25 * off * off + (Math.abs(c.lat) > style.edge ? style.fear * (Math.abs(c.lat) - style.edge) : 0);
@@ -112,6 +113,8 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
       if (u < -0.1) { // still setting it up: a little sooner, later, harder or shorter?
         nextThought = t + 0.12; let best = { cost: Infinity };
         for (const d of [{}, { lead: -0.1 }, { lead: 0.1 }, { setUp: -0.15 }, { setUp: 0.15 }, { reach: -0.06 }, { reach: 0.06 }, { held: -0.2 }, { held: 0.2 }]) { const q = { ...p }; for (const k in d) q[k] += d[k]; if (q.setUp > 1.1 || q.held < 0.25 || t - p.t0 - q.lead > -0.05) continue; const r = think(q, 3.4, best.cost); stats.thoughts++; if (r.cost < best.cost) best = { ...r, q }; }
+        const now = { ...p, lead: t - p.t0 + 0.08 }, r = think(now, 3.4, best.cost); stats.thoughts++; if (r.cost < best.cost) best = { ...r, q: now }; // or kick at once
+        const plain = think(null, 3.4, best.cost - style.quit); if (plain.cost < best.cost - style.quit) { me.plan = null; stats.slides.pop(); stats.dropped = (stats.dropped || 0) + 1; return; } // or give it up
         if (best.q) me.plan = best.q; return;
       }
       if (u < 0.2 || u > p.held) return; nextThought = t + 0.12; let best = { cost: Infinity };
