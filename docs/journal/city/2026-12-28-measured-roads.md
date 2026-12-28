@@ -96,3 +96,8 @@
 **Reaction and decision.** George, 2026-12-28, after riding both in the road playground: "Yes this road looks a lot better." HWY 35 and Metcalf are on beta as first rebuilt. All six levels at the standard settings wait for George in the road playground.
 
 **Links.** `tools/play/road.mjs` (private page), `site/v3/play/road.js`, `tests/test_road_survey.py`, `tests_js/game/road_shape.test.mjs`.
+
+**A seventh road: Montevina Road.** 2.58 km, 223 m down, built with the standard settings. George, 2026-12-28, after seeing its playground page: "It looks fine for testing."
+- Rebuilt from the same downloads with the generator as it is now: the same level. Only build times and time stamps differ.
+- Open, on all seven roads: a few trees are classed as palms (0.4 to 2.4 %; 646 of 58,119 on Montevina, 863 on Old San Marcos), though none of the plant records loaded for these roads names a palm. `biome.py` makes slim trees over 8 m on land mapped as developed into palms, 3 in 10 of them, and never looks at its own count of palm sightings. None stands within 50 m of a run.
+- Open: Montevina's run begins with 7 m on another road and then turns about 95 degrees. A rider who tucks and does not steer leaves the asphalt after 10 m; on the other six after 15 to 157 m.
