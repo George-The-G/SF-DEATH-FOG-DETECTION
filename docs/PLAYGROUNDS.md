@@ -55,6 +55,8 @@ Every playground moves like the San Francisco map: drag turns, two fingers or th
 
 ## How the panel works
 
+Made objects (towers, posts, curbs) also follow [BUILD_RULES.md](BUILD_RULES.md).
+
 Every variant has an entry with the same id in the [research journal](journal/README.md); read it before you add one.
 
 - Open: `?beta=1&play=clouds` or `?beta=1&play=world`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.

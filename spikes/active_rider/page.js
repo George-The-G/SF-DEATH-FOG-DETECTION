@@ -19,7 +19,7 @@ import { createEntities } from '../../site/v3/game/render/entities.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { SKATER_SCALE as K, VIEW_EX, ENTITY_SCALE } from '../../site/v3/game/render/scale.js';
 
-const BUILD = 'dev'; // build.mjs puts the fingerprint of the files here, so that a kept attempt says which physics it was ridden on
+const BUILD = 'dev'; // playground.mjs build puts the fingerprint of the files here, so that a kept attempt says which physics it was ridden on
 const $ = (id) => document.getElementById(id), MPH = 2.237, SL = 4, HOOK = 2, KICK = 8;
 let who = 'new', side = false, slow = false, speed = 24 / MPH, slick = 0.4, grade = 0.08, board = 'plain', mode = 'slides', demo = null, demoT = 0, script = null, view = 0; // view: 0 behind, 1 from the side, 2 from the front
 const sliding = () => mode !== 'bumps', oldOnly = () => who === 'old' && mode !== 'poses';

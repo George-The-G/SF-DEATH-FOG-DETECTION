@@ -4,6 +4,8 @@ Purpose: How to build roads into levels on George's computer, manage each one (i
 Status: current
 Last verified: 2026-12-28
 
+**George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
+
 Players cannot order roads themselves. George takes requests and builds them in batches (his decision, 2026-12-26).
 
 ## Build
@@ -29,6 +31,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 
 - **Drop-ins and ends.** "Add a drop-in" or "Add an end", then tap the road on the map or in the picture of its heights. Drag them later. Every drop-in goes with every end below it, and each pair is a run with best scores of its own. A pickup car stands at every end. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
 - **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into a drop-in and an end, and its best scores stay.
+- **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
 - **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has drop-ins and ends of its own. Traffic, other skaters and so the events are on the longest road only.
 - **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
 

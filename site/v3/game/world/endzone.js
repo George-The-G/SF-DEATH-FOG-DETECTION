@@ -80,7 +80,11 @@ export function clearTrees(S, zones, room = 1.2) {
   const cars = zones.flatMap((q) => q.cars); if (!S || !cars.length) return S;
   const inCar = (x, z, by) => cars.some((c) => { const dx = x - c.x, dz = z - c.z, co = cos(c.h), si = sin(c.h); return Math.abs(dx * co + dz * si) < c.halfL + by && Math.abs(dz * co - dx * si) < c.halfW + by; });
   const roomOf = (i) => (S.foot && S.foot[i] / 255 * S.h[i] < LOW ? Math.max(room, S.r[i] * CROWN) : room); // foot: the share of its height at which the crown starts
-  const keep = []; for (let i = 0; i < S.n; i++) if (!inCar(S.x[i], S.z[i], roomOf(i))) keep.push(i); if (keep.length === S.n) return S;
+  return thin(S, (i) => !inCar(S.x[i], S.z[i], roomOf(i)));
+}
+/// The trees that stay: those for which stays(i) is true.
+export function thin(S, stays) {
+  const keep = []; for (let i = 0; i < S.n; i++) if (stays(i)) keep.push(i); if (keep.length === S.n) return S;
   const out = { n: keep.length }; for (const k in S) { if (k === 'n') continue; const w = k === 'rgb' ? 3 : 1, a = out[k] = new S[k].constructor(keep.length * w); keep.forEach((i, j) => { for (let c = 0; c < w; c++) a[j * w + c] = S[k][i * w + c]; }); }
   return out;
 }

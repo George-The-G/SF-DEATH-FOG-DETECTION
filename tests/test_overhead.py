@@ -1,11 +1,15 @@
 """Poles and wires out of laser points (tools/tracks/overhead.py)."""
 import json
+import unittest
 from pathlib import Path
 
-import numpy as np
-import pytest
+try:
+    import numpy as np
+    import pytest
 
-from tools.tracks import overhead as O
+    from tools.tracks import overhead as O
+except ImportError as e:  # the release check has neither pytest nor the map packages
+    raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
 TRACKS = Path(__file__).resolve().parents[1] / "site/v3/game/tracks"
 
@@ -104,3 +108,13 @@ def test_poles_of_a_level_stand_beside_the_road(level):
             e, k = tree.query(xz)
             over = e < s["hw"]
             assert (y[over] - q[k[over], 2] > 3.5).all(), (w, y[over] - q[k[over], 2])
+
+
+def test_a_street_wire_that_is_a_piece_of_a_long_line_goes_with_its_poles():
+    from tools.tracks.overhead import without
+    wire = [0, 20, 0, 100, 20, 0, 2.0]
+    net = {"poles": [[0, 0, 0], [100, 0, 0], [0, 50, 0], [100, 50, 0]], "wires": [wire, [0, 20, 50, 100, 20, 50, 2.0]]}
+    line = np.array([[x, 1.0, 18.5] for x in range(0, 101, 5)], float)
+    got = without(net, line)
+    assert got["wires"] == [net["wires"][1]] and got["poles"] == net["poles"][2:]
+    assert without(net, np.zeros((0, 3))) == net

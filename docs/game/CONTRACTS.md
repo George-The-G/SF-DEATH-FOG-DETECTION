@@ -95,7 +95,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
 - Buildings stand on the drawn ground: `createWorld` sets each base to the mean of `terrain.at` under its corners and moves the roof with it, the same rule as `render/city.js`. Change both together. `walls.base` and `walls.top` from `loadWorld` stay as surveyed.
 - `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
-- `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
+- `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, `paint`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
 - `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
 Graph (typed arrays, identical in browser and Node):
@@ -120,7 +120,9 @@ Rebuild with `DEATHFOG_DATA=<folder> python tools/game/build_roads.py` (about 35
 
 ### New levels
 
-Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every level must:
+Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). There are two kinds of level.
+
+**In San Francisco** a level is a run in `site/v3/data/routes.json`, matched to the roads by `tools/game/build_roads.py`. Every one must:
 
 - finish lower than it starts;
 - never rise more than 4 m above its start, and finish within 4 m of its lowest point;
@@ -129,6 +131,13 @@ Gravity first is George's rule ([DESIGN.md](DESIGN.md) section 1). A level is a 
 - have a bus that brings skaters from the finish back to the start.
 
 `tests_js/game/levels.test.mjs` checks the first three on both the map line and the game's own roads. It reads every run in the file, so a new level is covered without editing it. The cue and the bus are checked by hand. George chose to keep the two runs from the weather app that need some pushing (`PUSHED` in the test). Do not add new levels to that list.
+
+**Outside San Francisco** a level is a folder, `site/v3/game/tracks/<id>/`, built from real data by `tools/tracks/build_all.py` ([LEVELS.md](../runbooks/LEVELS.md)). No bus is needed: the way back up is a car (section 12).
+
+- **One generator (George).** `source/level.toml` says where the road is, its drop-ins, ends and named runs. Any other setting stops the build, and nothing in the code is written for one road.
+- Every run goes down: it climbs at most 4 m above its start and ends within 4 m of its lowest point (`tools/tracks/levels.py`, `tests_js/game/beyond.test.mjs`).
+- After a build the level tool runs `beyond`, `endzone`, `hilltop` and `level_events` from `tests_js/game/` over every level, and takes a new one that fails out.
+- Made objects follow rules that hold on any road (George).
 
 ## 5. Input
 
