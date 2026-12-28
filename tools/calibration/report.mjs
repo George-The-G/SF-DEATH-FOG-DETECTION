@@ -281,7 +281,7 @@ const optMetcalf = optimizeOpenLoopCEM(metcalfCourse, metcalf[0], seedMetcalf, {
 });
 console.log(`  [Metcalf OPEN-LOOP CEM ${metcalf[0].durationS.toFixed(1)}s]: loss=${optMetcalf.result.loss.toFixed(3)} (seed=${optMetcalf.baseOpenLoss.toFixed(3)}) |`, optMetcalf.result.metrics);
 
-const replayMetcalfPath = resolve(ROOT, 'site', 'v3', 'game', 'tracks', 'san-jose-r4w', 'replay_8630e531.json');
+const replayMetcalfPath = resolve(ROOT, 'data', 'calibration', 'replay_8630e531.json') /* recordings stay out of the repository */;
 writeFileSync(replayMetcalfPath, JSON.stringify({
   track: 'san-jose-r4w',
   runId: metcalf[0].id,
@@ -317,7 +317,7 @@ if (hwy.length > 0) {
   });
   console.log(`  [HWY 35  OPEN-LOOP CEM ${hwy[0].durationS.toFixed(1)}s]: loss=${optHwy.result.loss.toFixed(3)} (seed=${optHwy.baseOpenLoss.toFixed(3)}) |`, optHwy.result.metrics);
 
-  const replayHwyPath = resolve(ROOT, 'site', 'v3', 'game', 'tracks', 'hwy35-skyline-r4w', 'replay_dfaf23e0.json');
+  const replayHwyPath = resolve(ROOT, 'data', 'calibration', 'replay_dfaf23e0.json');
   writeFileSync(replayHwyPath, JSON.stringify({
     track: 'hwy35-skyline-r4w',
     runId: hwy[0].id,

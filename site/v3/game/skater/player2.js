@@ -17,6 +17,7 @@ import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, inputToIntent } from './sim2.js';
 import { PRESETS, applySliders } from './hardware.js';
+import { freshWish, readWish, endWish, sense } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
 import { MORE, dress, blend } from './player.js';
@@ -67,6 +68,7 @@ export function createBody(world, kind = 'skater') {
     hwRide: -1, hwTrucks: -1, hwReb: -1, hwSlick: -1, hwPreset: 0,
   };
   const D_KEYS = Object.keys(d);
+  const wish = freshWish(), WISH = Object.keys(wish); // the slide he is asked for
   const PRESET_LIST = [null, 'ryan_zm1', 'adrien_ap1', 'freeride', 'cruiser'];
 
   const deckAt = new Float32Array(7);
@@ -141,7 +143,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   /** One tick on the ground. The first pushes from a standstill are the strong ones, and while his foot is on the road the grass hardly holds him. */
-  function ride(intent, envSim) {
+  function ride(intent, envSim, byKeys = false) {
     const bs = sim.s, k = clamp(intent.push || 0, 0, 1) * clamp(1 - bs.speed / SHOVE_TO, 0, 1);
     if (k > 0) {
       const a = k * SHOVE * clamp(s.strength, 0.6, 1.4) * DT;
@@ -150,7 +152,10 @@ export function createBody(world, kind = 'skater') {
       bs.speed = Math.sqrt(bs.vx * bs.vx + bs.vz * bs.vz);
       envSim.offRoad = false;
     }
-    sim.stepIntent(intent, envSim);
+    // The slide he is asked for. A thumb starts it with a swipe; on the keys it lasts as long as the slide key is held.
+    readWish(wish, intent, bs.speed);
+    if (byKeys && !(d.prevBtn & BTN.SLIDE)) endWish(wish);
+    sim.stepIntent(sense(intent, wish, sim.bio.s, bs), envSim);
   }
 
   /** (Nearly) standing he puts a foot down: the thumb turns him and the board on the spot, and a board left sideways comes round.
@@ -304,6 +309,7 @@ export function createBody(world, kind = 'skater') {
     sim.place(x, z, wrap(h), speed, 0.74);
     d.air = d.vAir = d.vy = d.gvy = d.lift = d.fly = d.heldJump = d.prevSteer = 0;
     d.popped = false;
+    Object.assign(wish, freshWish());
     d.on = false; d.holdT = d.driftPts = d.linkT = d.gesture = 0;
     s.burst = 0;
     show();
@@ -395,7 +401,7 @@ export function createBody(world, kind = 'skater') {
         if ((input.thr || 0) < -95 && Math.abs(input.steer || 0) < 40 && bs.speed < 6.0) {
           intent.footBrake = 0.85;
         }
-        ride(intent, envSim);
+        ride(intent, envSim, true);
       }
       // Track road vertical velocity & curvature normal acceleration (bears / lift)
       const vyNew = (bs.y - y0) / DT;
@@ -430,13 +436,14 @@ export function createBody(world, kind = 'skater') {
   const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const simLen = sim.save().length;
-  const LEN = simLen + D_KEYS.length + OWN.length;
+  const LEN = simLen + D_KEYS.length + OWN.length + WISH.length;
 
   function save(out = new Float64Array(LEN)) {
     sim.save(out.subarray(0, simLen));
     let k = simLen;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
+    for (const f of WISH) out[k++] = wish[f];
     return out;
   }
 
@@ -446,6 +453,7 @@ export function createBody(world, kind = 'skater') {
     let k = simLen;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
     const kOwn = k;
+    WISH.forEach((f, i) => { wish[f] = a[kOwn + OWN.length + i]; });
     OWN.forEach((f, i) => { s[f] = a[kOwn + i]; });
     d.hwRide = -1; // force hardware re-sync on load
     tune();

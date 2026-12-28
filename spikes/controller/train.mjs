@@ -28,5 +28,10 @@ if (!isMainThread) {
     for (let i = 0; i < SIZE; i++) { const gr = grad[i] / PAIRS / SIGMA * 0.1 + 0.0005 * p[i]; m[i] = 0.9 * m[i] + 0.1 * gr; v[i] = 0.99 * v[i] + 0.01 * gr * gr; p[i] -= lr * (m[i] / (1 - 0.9 ** g)) / (Math.sqrt(v[i] / (1 - 0.99 ** g)) + 1e-8); }
     if (g % 40 === 0) console.log(g, ((Date.now() - t0) / 1000).toFixed(0) + 's', 'balance weight', bal.toFixed(1), 'mean cost', (all.reduce((a, b) => a + b, 0) / all.length).toFixed(3));
   }
-  writeFileSync(out, JSON.stringify({ weights: Array.from(p, (x) => +x.toFixed(5)) })); console.log('slides practised', slidesRidden, 'rounds', g); console.log('learned', judge(p)); pool.forEach((w) => w.terminate());
+  const done = Array.from(p, (x) => +x.toFixed(5));
+  writeFileSync(out, JSON.stringify({ weights: done }));
+  // The same numbers as the game reads them. Copy the file over site/v3/game/skater/slide_weights.js to ride with them.
+  const rows = []; for (let i = 0; i < SIZE; i += 20) rows.push(`  ${done.slice(i, i + 20).join(', ')},`);
+  writeFileSync(`${out}.js`, `/* Written by spikes/controller/train.mjs, not by hand: the trained numbers of slide_sense.js. */\nexport const WEIGHTS = [\n${rows.join('\n')}\n];\n`);
+  console.log('slides practised', slidesRidden, 'rounds', g); console.log('learned', judge(p)); pool.forEach((w) => w.terminate());
 }

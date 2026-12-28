@@ -88,3 +88,8 @@ Read these with care:
 - All strengths of skill and arms are assumed; no recording shows them. Calibration rides with skill 1 and arms 0.5.
 - The switch carve test now averages slip over the last half second and compares it with a regular carve (under 9 degrees and within
   1 degree of regular). Before, one tick had to be under 8 degrees, and it read 8.2 to 8.4 with the arms in.
+
+## The hand and the learned controller (2026-12-28, last)
+- The hand on the road only takes weight that hangs over it. Speed lost per braking slide, run left out: 6.6 km/h with the reflexes alone.
+- With the learned controller holding the slides: 5.8 km/h. See `spikes/controller/README.md`.
+- `report.mjs` writes its replays to `data/calibration/`. Recordings and replays made from them never go into the repository.

@@ -11,14 +11,14 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79
 /** One made-up thumb: set up the other way, swipe, hold, let go. */
 export function makeSlide(seed) {
   const r = rng(seed * 7919 + 13), pick = (a, b) => a + (b - a) * r();
-  return { board: Math.floor(r() * 4), v: pick(8, 19), grade: pick(0.03, 0.12), side: r() < 0.5 ? 1 : -1, lean: pick(0.35, 1), height: pick(0.05, 0.9), late: pick(0.05, 0.9), swipe: pick(3, 12), hold: pick(20, 150), setUp: pick(0, 0.4), skill: pick(0.4, 1), kick: pick(0.45, 1), away: pick(3, 12) };
+  return { board: Math.floor(r() * 4), v: pick(8, 19), grade: pick(0.03, 0.12), side: r() < 0.5 ? 1 : -1, lean: pick(0.35, 1), height: pick(0.05, 0.9), late: pick(0.05, 0.9), swipe: pick(3, 12), hold: pick(20, 150), setUp: pick(0, 0.4), skill: pick(0.4, 1), kick: pick(0.45, 1), away: pick(3, 12), switched: r() < 0.25 };
 }
 const mix = (a, b, k) => a + (b - a) * (k < 0 ? 0 : k > 1 ? 1 : k);
 
 /** Rides it. weights null = today's reflexes. Returns the cost to bring down and what happened. */
 export function ride(q, weights, see, bal = 3) {
   const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights() : weights ? createPolicy(weights) : null, wish = createWish();
-  road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.place(0, 0, 0, q.v);
+  road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
   const T0 = 18, T1 = T0 + Math.round(q.swipe), T2 = T1 + Math.round(q.hold), END = T2 + 100;
   let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, light = 0, slid = 0, watts = 0;
   for (let t = 0; t < END; t++) {

@@ -131,7 +131,7 @@ test('player2 save/load/hash is bit-exact deterministic across mid-run restore',
 });
 
 test('player2 obeys CONTRACTS determinism rules (no banned native Math trig/exp/random)', () => {
-  const src = readFileSync('site/v3/game/skater/player2.js', 'utf8');
+  const src = readFileSync('site/v3/game/skater/player2.js', 'utf8') + readFileSync('site/v3/game/skater/slide_sense.js', 'utf8');
   assert.equal(/Math\.(sin|cos|tan|atan|atan2|asin|acos|exp|log|pow|random|hypot)\b/.test(src), false);
 });
 
@@ -144,4 +144,25 @@ test('at a wall, on the grass, uphill: he turns on the spot and pushes himself a
   assert.ok(body.s.x > 18, `he is at the wall, x=${body.s.x}`);
   for (let k = 0; k < 900; k++) { const e = Math.atan2(Math.sin(Math.PI - body.s.h), Math.cos(Math.PI - body.s.h)), go = Math.abs(e) < 0.5 && k % 60 < 18; body.step({ steer: Math.round(Math.max(-1, Math.min(1, e * 2)) * 110), thr: go ? 76 : 0, btn: go ? BTN.GRAB : 0 }, {}); }
   assert.ok(body.s.x < 17, `he got away, x=${body.s.x}`);
+});
+
+test('a swipe always starts a slide, on the thumb or the keys and riding switch, and letting go ends it', () => {
+  for (const v of [9, 13, 17]) for (const dir of [1, -1]) for (const how of ['thumb', 'switch', 'keys']) {
+    const body = createBody(downhillWorld(-0.08), 'skater'), thumb = createThumb({ rise: true });
+    body.place(0, 0, 0, v);
+    if (how === 'switch') { body.sim.s.psi = Math.PI; body.sim.s.fakie = true; }
+    thumb.size(400, 800, 560, 1); thumb.down(1, 200, 680, 0);
+    let slid = 0, peak = 0;
+    for (let k = 0; k < 200; k++) {
+      const t = k * 16.667, hold = t < 1250;
+      if (hold) thumb.move(1, 200 + dir * 90 * (t < 250 ? -0.2 : Math.min(1, -0.2 + 1.2 * (t - 250) / 100)), 680, t); else if (k === 75) thumb.up(1, t);
+      const i = thumb.read(t);
+      body.step(how === 'keys' ? { steer: t >= 250 && hold ? dir * 127 : 0, thr: 0, btn: t >= 250 && hold ? BTN.SLIDE : 0 } : { ...i, intent: thumb.intent(t, body.s.speed) }, {});
+      const a = Math.abs(body.s.slide) * 57.3; peak = Math.max(peak, a); if (a > 18) slid++;
+    }
+    const at = `${how} ${v} m/s ${dir}`;
+    assert.ok(slid > 18, `${at}: slid for ${slid} ticks`);
+    assert.ok(peak < 95, `${at}: turned to ${peak.toFixed(0)}`);
+    assert.ok(Math.abs(body.s.slide) < 0.3, `${at}: still sideways`);
+  }
 });
