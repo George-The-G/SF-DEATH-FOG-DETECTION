@@ -5,6 +5,7 @@ import { createPack } from '../npc/pack.js';
 import { NPC } from '../npc/skaters.js';
 import { createFollow, FILM } from './follow.js';
 import { createHill, ms } from './hill.js';
+import { MODE, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'film_friend', name: 'Film a friend', blurb: 'Skate down behind a friend and keep them in the shot. Get close, get beside them.', kind: 'skater', needsRoute: true, order: 42, density: 1, hidden: true }; // hidden: offered at the top of a level (world/activities.js), not in the mode menu
 
@@ -12,8 +13,8 @@ const LEAD = 8, PULL = 0.35;      // they like to be this far ahead of you (m), 
 const ROLL = 7, WAIT = 35;        // they set off at this speed (m/s), and stand still once you are this far behind (m)
 const LEFT = 70, BACK = 30;       // one who fell and is left this far behind comes back this far behind you, out of the picture (m)
 const RIGHT = 1.4;                // their line, right of the middle (m)
-const HOME = 3000;                // points for coming down together
-const RANKS = [[110, 'S'], [75, 'A'], [45, 'B'], [15, 'C'], [0, 'D']]; // points per metre of route
+const HOME = MODE.film_friend.home;                // points for coming down together
+const RANKS = ranksOf('film_friend'); // points per metre of route
 
 export function create(ctx) {
   const pack = createPack(ctx, { count: 1 }), { route } = ctx, friend = pack.riders[0]; let shot = 0, rolled = 0, film = null;

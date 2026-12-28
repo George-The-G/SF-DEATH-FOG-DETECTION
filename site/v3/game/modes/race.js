@@ -4,10 +4,11 @@ import { TICK_HZ, EV } from '../core/const.js';
 import { clamp } from '../core/dmath.js';
 import { createPack } from '../npc/pack.js';
 import { createHill, ms } from './hill.js';
+import { MODE } from '../sim/points.js';
 
 export const meta = { id: 'race', name: 'Race', blurb: 'Six skaters, one hill. Slide for boost, tuck in for a tow, and be first down.', kind: 'skater', needsRoute: true, order: 14, density: 1 };
 
-const RIVALS = 5, PRIZE = [10000, 6000, 4000, 2500, 1200, 500], RANKS = 'SABCDD'; // points and rank by place
+const RIVALS = 5, { prize: PRIZE, rankByPlace: RANKS } = MODE.race; // points and rank by place
 /* the first place above this one that earns a better rank: 6th and 5th share a D */
 export const nextPlace = (place) => {
   let p = place - 1; while (p > 0 && RANKS[p - 1] === RANKS[place - 1]) p--;

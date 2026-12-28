@@ -2,7 +2,7 @@
    Bests and goals stay where ui/menu.js and ui/goals.js keep them; stars are counted from those, so earlier runs count too.
    No DOM. Storage may be missing, blocked or damaged; then you simply start fresh. */
 import { earned } from '../ui/goals.js';
-import { JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, BOARDS } from './gear.js';
+import { JACKETS, DECKS, gearOf, allowed, wearOf, rideOf, styleOf, lookOf, setupOf, DRAWN, BOARDS } from './gear.js';
 export { JACKETS, DECKS };
 
 const KEY = 'deathfog.me', RANK_STARS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
@@ -61,7 +61,7 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     /// Set it. False when it still needs stars.
     choose(key, v) {
       if (key === 'stance') api.setStance(v); else if (key === 'wheels') api.setWheels(v); else if (key === 'jacket' || key === 'deck') return api.wear(key, v);
-      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
+      else if (key in me.gear) { me.gear[key] = allowed(key, v); if (key === 'setup' && DRAWN[v]) me.gear.board = DRAWN[v]; if (key === 'board') me.gear.trucks = BOARDS.find((b) => b[0] === me.gear.board)[2]; wears = moves = null; api.save(); }
       return true;
     },
     /// Everything the drawing of this skater needs, put on p: colours and kit.
@@ -72,6 +72,8 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     get look() { return lookOf({ ...me.gear, ...me.look }); },
     /// How they move, for createPose. The same object until something changes.
     get style() { return moves ||= styleOf(me.gear); },
+    /// The realistic skater's board and swipes, { preset, swipes }.
+    get setup() { return setupOf(me.gear); },
     /// What the ride has to know, as fields of body.s.
     get ride() { return { stance: api.stance, slick: me.look.wheels, ...rideOf(me.gear) }; },
   };

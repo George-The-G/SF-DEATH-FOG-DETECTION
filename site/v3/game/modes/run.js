@@ -6,13 +6,14 @@ import { createSkater } from './skater.js';
 import { createGates } from './gates.js';
 import { layClimbs, climbCue } from './climbs.js';
 import { createAlong } from './along.js';
+import { MODE, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'run', name: 'Hill run', blurb: 'Top to bottom. Drift through the gates, link slides for boost, and beat the clock.', kind: 'skater', needsRoute: true, order: 10, density: 1 };
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ, // cars cannot hit you while you wait and for the first 4 s
-  PAR_SPEED = 8, TIME_PTS = 200; // par is the time at 8 m/s; each second under it is worth 200 points
+  { parSpeed: PAR_SPEED, timePts: TIME_PTS } = MODE.run; // par is the time at that speed; each second under it pays
 const END_R = 14;
-const RANKS = [[129, 'S'], [64, 'A'], [21, 'B'], [5, 'C'], [0, 'D']]; // points per metre of route: about 120,000 for an S on the 930 m Potrero run
+const RANKS = ranksOf('run'); // points per metre of route: about 120,000 for an S on the 930 m Potrero run
 const IDLE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {

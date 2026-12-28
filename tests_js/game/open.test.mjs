@@ -141,3 +141,9 @@ test('a generated level: every event is offered at the top of each run, and no b
     for (const r of d.routes) { const p = makeRoute(r).start, here = activitiesAt(list, p.x, p.z); for (const m of ['run', 'race', 'group', 'film', 'car']) assert.ok(here.some((a) => a.modeId === m && a.route.id === r.id), `${id}: ${m} on ${r.id}`); }
   }
 });
+
+test('one can get off the bus on the way, and stop waiting for one', () => {
+  const g = city().start({ mode: roam, route: spot(routes[0]) }); assert.equal(g.mode.off(), false); let n = 0;
+  assert.ok(g.mode.board(0)); while (g.mode.ride !== roam.ABOARD && n++ < 60 * 600) run(g, 1); run(g, 60); const { x, z } = g.mode.body.s; assert.equal(g.mode.ride, roam.ABOARD);
+  assert.equal(g.mode.off(), true); assert.equal(g.mode.ride, roam.FOOT); const s = g.mode.body.s; assert.ok(Math.hypot(s.x - x, s.z - z) < 1 && s.speed === 0); run(g, 120, push); assert.ok(g.mode.body.s.speed > 1, 'free to skate');
+});

@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf, cleanLook } from '../../site/v3/game/open/gear.js';
+import { TABS, FRESH, BOARDS, allowed, gearOf, wearOf, rideOf, styleOf, cleanLook, setupOf } from '../../site/v3/game/open/gear.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player.js';
 import { STYLE } from '../../site/v3/game/render/pose.js';
 import { strain } from '../../site/v3/game/render/human.js';
 import { BTN } from '../../site/v3/game/core/const.js';
 import { SETUPS } from '../../site/v3/game/skater/setups.js';
+import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 
 let THREE = null;
 for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
@@ -20,7 +21,7 @@ test('every row can be read, and every choice reaches the drawing', () => {
   for (const r of rows) { assert.ok(r.name && ['pick', 'color', 'range'].includes(r.kind), r.key); if (r.kind === 'range') assert.equal(r.ends.length, 2); if (!r.old) assert.equal(allowed(r.key, r.from), r.from, r.key); if (r.list) assert.equal(new Set(r.list.map((q) => q[0])).size, r.list.length, r.key); }
   assert.equal(new Set(rows.map((r) => r.key)).size, rows.length);
   const wear = JSON.stringify(wearOf({ ...FRESH, helmet: 'none' })), wear2 = JSON.stringify(wearOf(FRESH)); // hair shows without a helmet, its colour with one
-  for (const r of TABS[0].rows.concat(TABS[1].rows)) if (!r.old && r.list) for (const [id] of r.list) if (id !== FRESH[r.key] && id !== 'none') { const g = { ...FRESH, [r.key]: id }; assert.ok(JSON.stringify(wearOf(g)) !== wear2 && JSON.stringify(wearOf({ ...g, helmet: 'none' })) !== (r.key === 'hat' || r.key === 'helmet' ? '' : wear), `${r.key} ${id}`); }
+  for (const r of TABS[0].rows.concat(TABS[1].rows)) if (!r.old && !r.only && r.list) for (const [id] of r.list) if (id !== FRESH[r.key] && id !== 'none') { const g = { ...FRESH, [r.key]: id }; assert.ok(JSON.stringify(wearOf(g)) !== wear2 && JSON.stringify(wearOf({ ...g, helmet: 'none' })) !== (r.key === 'hat' || r.key === 'helmet' ? '' : wear), `${r.key} ${id}`); }
 });
 
 test('a damaged or older save becomes a whole skater', () => {
@@ -79,4 +80,10 @@ test('the picture has a figure of its own, also in the city, which lends the gam
 
 test('the top push speed starts at 20 mph, goes from 10 to 30, and the others online are not told', () => {
   assert.deepEqual([0, 0.5, 1].map((push) => Math.round(rideOf({ ...FRESH, push }).pushTop / 0.44704)), [10, 20, 30]); assert.ok(rows.find((r) => r.key === 'push').only === 'sim2'); assert.ok(!('push' in cleanLook({ push: 1 })));
+});
+
+test('the realistic board and how swipes are read: on the page only with that skater, kept, and nobody else is told', () => {
+  const own = TABS.flatMap((t) => t.rows).filter((r) => ['setup', 'swipes'].includes(r.key)); assert.equal(own.length, 2); assert.ok(own.every((r) => r.only === 'sim2'));
+  assert.deepEqual(setupOf(gearOf(null)), { preset: 'ryan_zm1', swipes: 'angle' }); assert.deepEqual(setupOf(gearOf({ setup: 'own', swipes: 'body' })), { preset: null, swipes: 'body' });
+  for (const [id] of own[0].list) if (id !== 'own') assert.ok(PRESETS[id], id); assert.deepEqual(cleanLook({ setup: 'cruiser', swipes: 'body' }), {});
 });

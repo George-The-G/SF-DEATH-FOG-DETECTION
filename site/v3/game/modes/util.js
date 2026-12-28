@@ -49,6 +49,8 @@ export function createPlayer(ctx, kind) {
     hash: () => hashFields(hashInt(body.hash(), score.hash()), stats.tricks, stats.drifts, stats.best, stats.last, hornAt, hornId),
   };
 }
+/// The result of somebody who got out early: the points count, the time does not. With others online nobody can play it again, for the way out is not in the controls.
+export function gotOut(r) { r.title = 'Got out'; r.timeMs = 0; r.unchecked = true; delete r.next; }
 /// The HUD fields every skating mode shows. Reuses its drift object.
 export function fillStatus(status, p) {
   const s = p.body.s, c = p.score, t = TRICKS[p.stats.last];
