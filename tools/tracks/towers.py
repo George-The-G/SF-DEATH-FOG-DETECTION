@@ -32,7 +32,7 @@ from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
-from tools.tracks.frames import fit  # noqa: E402
+from tools.tracks.frames import fit, within  # noqa: E402
 
 AROUND = 1500.0  # m beyond the runs that are looked at
 HIGH, AIR = 12.0, 5.0  # m: least height of a wire above the ground, and of the open air under it
@@ -424,6 +424,12 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
 
 
 # @sec: the file
+def ground_box(meta: dict) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The part of a level that has ground, less one cell of it at each side: (least x, least z), (most x, most z)."""
+    c = float(meta["cell_m"])
+    return (c, -(int(meta["ny"]) - 2) * c), ((int(meta["nx"]) - 2) * c, -c)
+
+
 def add_power(track_dir: Path, lidar_dir: Path, *, log: Callable[[str], None] = print) -> dict:
     """Write power.json of a finished level and name it in roads.json; a level without a line gets no file."""
     tiles = lidar_dir / "tiles"
@@ -434,7 +440,7 @@ def add_power(track_dir: Path, lidar_dir: Path, *, log: Callable[[str], None] = 
     def ground(x: float, z: float) -> float:
         return float(np.median(y[low.query((x, z), 9)[1]]))
 
-    got = fit(find_lines(find_wires(in_air(P, floor)), ground), ground)
+    got = within(fit(find_lines(find_wires(in_air(P, floor)), ground), ground), *ground_box(json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))))
     rj = track_dir / "roads.json"
     roads = json.loads(rj.read_text(encoding="utf-8"))
     had = roads.pop("power", None)

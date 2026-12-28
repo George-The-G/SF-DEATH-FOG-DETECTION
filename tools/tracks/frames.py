@@ -114,6 +114,16 @@ def strands(file: dict) -> np.ndarray:
     return np.concatenate(out)
 
 
+def within(file: dict, lo: tuple[float, float], hi: tuple[float, float]) -> dict:
+    """Leave out towers that do not stand between lo and hi (x, z), their wires, and towers that then hold none: a line ends at its last tower on the level's ground."""
+    on = [lo[0] <= t[0] <= hi[0] and lo[1] <= t[1] <= hi[1] for t in file["towers"]]
+    wires = [w for w in file["wires"] if on[w[0]] and on[w[2]]]
+    number = {t: n for n, t in enumerate(sorted({t for w in wires for t in (w[0], w[2])}))}
+    used = {d: n for n, d in enumerate(sorted({file["towers"][t][5] for t in number}))}
+    towers = [[*file["towers"][t][:5], used[file["towers"][t][5]]] for t in number]
+    return {**file, "towers": towers, "designs": [file["designs"][d] for d in used], "wires": [[number[i], p, number[j], q, sag] for i, p, j, q, sag in wires]}
+
+
 def fit(raw: dict, ground: Callable[[float, float], float]) -> dict:
     """Towers and wires as measured (find_lines in towers.py) -> the file, by the rule above."""
     T = raw["towers"]

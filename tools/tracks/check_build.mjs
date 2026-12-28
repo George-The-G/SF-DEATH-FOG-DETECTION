@@ -9,6 +9,7 @@ import { faults, linkFaults, stripFaults } from '../../site/v3/game/world/build.
 import { createEdge, post, STEP } from '../../site/v3/game/world/edge.js';
 import { lines, strands } from '../../site/v3/game/world/power.js';
 
+const OFF = 12; // m a tower's measured foot may lie above or below the game's ground, which is coarse away from the road
 const UNDER = 4; // m of air every wire keeps above the ground
 
 /// -> { checked: { kind: number }, wrong: [sentence] }. data: loadWorld() of the level.
@@ -18,6 +19,7 @@ export function checkBuild(data) {
   if (data.power) {
     const all = lines(data.power, ground);
     look('tower', all.objects, (o) => [...faults(o, (x, z) => ground(x, z, o.parts[0].a[1])), ...(o.parts.some(({ a: [x, y, z] }) => { const s = world.surface(x, z, 0, 0, sf, y); return s.onRoad && y < s.y + 1; }) ? ['it stands on a street'] : [])]);
+    data.power.towers.forEach(([x, z, foot], i) => { const y = data.terrain.at(x, z); if (!Number.isFinite(y)) wrong.push(`tower ${i}: it stands outside the level's ground`); else if (Math.abs(y - foot) > OFF) wrong.push(`tower ${i}: its foot is ${(foot - y).toFixed(1)} m off the ground`); });
     checked.wire = all.links.length; for (const f of linkFaults(all.links, all.objects)) wrong.push(f);
     strands(data.power, all).forEach((s, i) => { const least = Math.min(...s.map(([x, y, z]) => y - ground(x, z, y))); if (!(least > UNDER)) wrong.push(`wire ${i}: ${least.toFixed(1)} m above the ground`); });
   }

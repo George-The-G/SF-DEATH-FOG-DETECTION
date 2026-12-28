@@ -8,6 +8,7 @@ An object is a tower, a pole, a post, a sign: anything the generator makes rathe
 | --- | --- |
 | It stands on the ground. | `faults` in `site/v3/game/world/build.js` |
 | No tower or pole stands on a street. | `check_build.mjs` |
+| It stands inside the level's ground, and its measured foot is within 12 m of the game's ground. | `check_build.mjs` |
 | Every part touches another part that leads to the ground. Nothing floats. | `faults` |
 | Every place that holds something is on a part. | `faults` |
 | A wire, chain or rail names two holds, of two different objects. It has no coordinates of its own. | `linkFaults` |

@@ -41,4 +41,5 @@ const read = async (u) => { const b = await readFile(new URL(u)); return b.buffe
 for (const [id, kinds] of [['old-san-marcos', ['tower', 'wire']], ['tuna-canyon', ['post', 'curb']]]) test(`${id} keeps the build rules`, async () => {
   const data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, drawn: true, read }); if (id === 'tuna-canyon') data.edge = JSON.parse(await readFile(new URL('../../site/v3/game/tracks/tuna-canyon/edge.json', import.meta.url))); const { checked, wrong } = checkBuild(data); assert.deepEqual(wrong, []); for (const k of kinds) assert.ok(checked[k] > 20, k);
   if (data.power) { data.power.towers[3][3] -= 25; assert.match(checkBuild(data).wrong.join(), /above the ground|floats/); } // and it notices a tower that sank
+  if (id === 'old-san-marcos') { const T = data.power.towers; T[3][3] += 25; const [x] = T[5], [, , foot] = T[6]; T[5][0] = -50; T[6][2] += 20; const out = checkBuild(data).wrong.join('\n'); assert.match(out, /tower 5: it stands outside/); assert.match(out, /tower 6: its foot is/); T[5][0] = x; T[6][2] = foot; assert.deepEqual(checkBuild(data).wrong, []); }
 });

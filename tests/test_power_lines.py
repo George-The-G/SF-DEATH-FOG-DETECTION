@@ -15,8 +15,8 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.tracks.frames import fit  # noqa: E402
-from tools.tracks.towers import _apart, find_lines, find_wires, in_air  # noqa: E402
+from tools.tracks.frames import fit, within  # noqa: E402
+from tools.tracks.towers import _apart, find_lines, find_wires, ground_box, in_air  # noqa: E402
 
 
 def _line(rng: np.random.Generator, across=(-5.0, 0.0, 5.0)) -> np.ndarray:
@@ -84,3 +84,14 @@ def test_wires_seen_in_part_get_a_whole_line_on_attachment_points():
     assert all(abs(t[1]) < 0.7 and abs(t[3] - 130) < 0.7 for t in got["towers"])
     for k in range(3):  # all six and the earth wire, each on its own place and straight across
         assert sorted((w[1], w[3]) for w in got["wires"] if w[0] == k) == [(n, n) for n in range(-1, 6)]
+
+
+def test_a_line_ends_at_its_last_tower_on_the_levels_ground():
+    lo, hi = ground_box({"cell_m": 20, "nx": 51, "ny": 11})
+    assert (lo, hi) == ((20.0, -180.0), (980.0, -20.0))
+    towers = [[x, -100, 0, 30, 0.0, d] for x, d in ((-73, 0), (200, 1), (500, 1), (800, 1), (1100, 1))]
+    file = {"v": 2, "towers": towers, "designs": [{"hold": "a"}, {"hold": "b"}], "wires": [[k, 0, k + 1, 0, 5.0] for k in range(4)]}
+    got = within(file, lo, hi)
+    assert [t[0] for t in got["towers"]] == [200, 500, 800] and got["designs"] == [{"hold": "b"}] and {t[5] for t in got["towers"]} == {0}
+    assert got["wires"] == [[0, 0, 1, 0, 5.0], [1, 0, 2, 0, 5.0]]
+    assert within({**file, "towers": [[-9, 0, 0, 30, 0, 0], *towers[1:]], "wires": file["wires"][:1]}, lo, hi)["towers"] == []  # one tower alone is no line
