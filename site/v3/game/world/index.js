@@ -15,14 +15,15 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const streetsP = loadStreets({ base, dataDir: dir, read }), fineP = streetsP.then(({ meta: m }) => Promise.all(Object.keys(m.districts || {}).filter((k) => district === 'all' || k === district).map((k) => get(dir + m.districts[k].terrain))));
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
+  const edgeP = streetsP.then(({ meta: m }) => (m.edge ? get(dir + m.edge).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its curbs, posts and turnouts (edge.js)
   const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (b) => b && JSON.parse(new TextDecoder().decode(b));
-  const barriersP = picture('barriers').then(text), overheadP = picture('overhead').then(text), brushP = picture('brush'); // low walls and concrete barriers; wooden poles and wires; bushes (render/brush.js)
-  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP]);
+  const barriersP = picture('barriers').then(text), overheadP = picture('overhead').then(text), brushP = picture('brush'), powerP = picture('power').then(text); // low walls and concrete barriers; wooden poles and wires; bushes (render/brush.js); high-voltage lines (render/power.js)
+  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   const terrain = near ? await withNear(ground, near) : ground;
   terrain.city = cityT;
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).

@@ -22,9 +22,11 @@ for (const [id, ...others] of groups) {
   const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${id}-v${k + 1}`, name: o.slice(0, at), from: o.slice(at + 1) }; });
   for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true });
   cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
-  const near = !!JSON.parse(readFileSync(join(V3, TRACKS, id, 'roads.json'))).near; // the measured ground beside the road, if this level has it
+  const built = JSON.parse(readFileSync(join(V3, TRACKS, id, 'roads.json'))), near = !!built.near, edge = !!built.edge, power = !!built.power; // the measured ground beside the road, if this level has it
   named[id] = [...list.map(({ id: i, name }) => ({ id: i, name, how: 'An earlier build of this road.' })),
-    { id, name: near ? 'True ground' : 'As rebuilt', how: near ? 'The same road, with the ground up to 30 m beside it measured in the laser survey, down to 1.25 m, its color from street photos, brush, poles and wires from the laser, and the low walls that stand there (tools/tracks/near.py, near_color.py, barriers.py, brush.py, overhead.py).'
+    { id, name: power ? 'With power lines' : edge ? 'With road edge' : near ? 'True ground' : 'As rebuilt', how: power ? 'The same road with the high-voltage lines round it, from the laser survey: each line gets one design of tower, and every wire runs between attachment points of two towers, with its real sag (tools/tracks/towers.py, frames.py).'
+      : edge ? 'The same road with what stands at its edge: curbs where street photos show them, marker posts along the outside of tight bends, and gravel turnouts where the laser survey shows flat ground (tools/tracks/edge.py).'
+      : near ? 'The same road, with the ground up to 30 m beside it measured in the laser survey, down to 1.25 m, its color from street photos, brush, poles and wires from the laser, and the low walls that stand there (tools/tracks/near.py, near_color.py, barriers.py, brush.py, overhead.py).'
       : 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py). Buildings: outlines moved onto the laser points, domes and tanks found first, the rest cut into boxes (tools/tracks/shapes.py).' }];
 }
 writeFileSync(join(out, 'play', 'roads.json'), JSON.stringify(named));
