@@ -4,8 +4,9 @@ import { atan2, cos, sin } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, EV, BTN } from '../core/const.js';
 import { NPC } from '../npc/skaters.js';
 import { together } from '../npc/crowd.js';
-import { createPlayer, fillStatus, hashFields } from './util.js';
+import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
 import { frameShot, WORTH } from './shot.js';
+import { FILM, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'film', name: 'Film car', blurb: 'Drive with the skaters and keep one in the shot. Get close, get sideways, never touch them.', kind: 'car', needsRoute: true, order: 40, camera: 'tail', crowd: 'light' };
 
@@ -15,11 +16,11 @@ const COUNT_IN = 3 * TICK_HZ, CUT = TICK_HZ, GHOST = 2 * TICK_HZ; // count befor
 const BEHIND = 10, MIN_LEFT = 90, ON_ROUTE = 14; // the car starts this far behind the skater; a skater needs this far to go to the bus stop; the route counts if this near (m)
 const FAR = 30, CLOSE = 8, SIDE_FAR = 9, AHEAD = 0.75, SIDE = 1.75; // shot limits: metres, and radians off the car's nose
 const GRACE = 1.5 * TICK_HZ, LOST = 4 * TICK_HZ, TOO_FAR = 45;       // a take survives a short break; a skater this far off for this long means a new cut
-const BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, MULT_MAX = 5, SCENE = 2000;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
+const STEP = 3 * TICK_HZ, TAKE_MAX = 15 * TICK_HZ, { base: BASE, most: MULT_MAX, sceneCar: SCENE } = FILM;      // points per tick, ticks per multiplier step, bonus for a scene mostly in the shot
 const REACH = 400;                    // on a level: how far from the car the next skater may be (m)
 const LENS = Object.freeze({ far: FAR, ahead: AHEAD, side: SIDE, sideFar: SIDE_FAR });
 const BUMP_A = 2.6, BUMP_B = 1.3;     // the car's half length and width, plus a little for the skater
-const RANKS = [[290000, 'S'], [220000, 'A'], [120000, 'B'], [40000, 'C'], [0, 'D']];
+const RANKS = ranksOf('film');
 const STILL = Object.freeze({ steer: 0, thr: 0, btn: 0 }), BRAKE = Object.freeze({ steer: 0, thr: -127, btn: 0 });
 
 export function create(ctx) {
@@ -102,11 +103,11 @@ export function create(ctx) {
     if (!framed) { shot = 0; if (++miss >= GRACE) wrap(false); return; }
     const close = d < CLOSE, sliding = v.state === STATE.SLIDE, mine = b.state === STATE.SLIDE;
     shot = sliding ? 1 : side ? 2 : close ? 3 : mine ? 4 : 5;
-    take += Math.round(BASE * (close ? 2 : 1) * (side ? 1.5 : 1) * (sliding ? 2 : 1) * (mine ? 1.5 : 1));
+    take += Math.round(BASE * (close ? FILM.close : 1) * (side ? FILM.side : 1) * (sliding ? FILM.sliding : 1) * (mine ? FILM.mine : 1));
     run++; inScene++; shotTicks++; miss = 0;
     if (run >= TAKE_MAX) wrap(false); // a take is printed after 15 s, so the score is never all on one mistake
   }
-  const SHOTS = ['', 'DRIFT SHOT', 'SIDE SHOT', 'CLOSE UP', 'ACTION CAM', 'ROLLING'];
+  const SHOTS = ['', 'Drift shot', 'Side shot', 'Close up', 'Action shot', 'Rolling'];
 
   /* brake while rolling forwards, then leave the pedals alone: held back, a car reverses */
   const idle = () => (p.body.s.along > 0.5 ? BRAKE : STILL);
@@ -145,6 +146,8 @@ export function create(ctx) {
       if (t >= SHOOT) finish(tick);
       fill(tick);
     },
+    /// Out of the car before the end: what was earned so far is the result. False when it has hardly begun or is over. Called by the page between ticks.
+    leave() { if (m.done || t <= 0) return false; finish(now); gotOut(m.result); fill(now); return true; },
     save: () => ({ ...p.save(), own: [t, sub, cut, ghost, held, framed ? 1 : 0, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, m.done ? 1 : 0, now, who, alone], result: m.result }),
     load(o) {
       p.load(o); let f, d; [t, sub, cut, ghost, held, f, shot, take, run, miss, away, inScene, scene, bumpT, scenes, takes, bestTake, shotTicks, bumps, d, now, who = 0, alone = 0] = o.own;
@@ -158,7 +161,7 @@ export function create(ctx) {
     m.done = true; endScene(); p.score.bank();
     const score = p.score.total, ms = Math.round(t * 1000 / TICK_HZ);
     m.result = { title: 'That is a wrap', timeMs: ms, score, ...(level && ctx.net.online ? { unchecked: true } : {}), /* the crowd is on this device only, so nobody can play it again */ bestCombo: bestTake, rank: RANKS.find((r) => score >= r[0])[1], ranks: RANKS,
-      rows: [['In the shot', `${Math.round(shotTicks * 100 / SHOOT)}%`], ['Takes', takes], ['Full scenes', scenes], ['Skaters bumped', bumps]] };
+      rows: [['In the shot', `${Math.round(shotTicks * 100 / Math.max(1, t))}%`], ['Takes', takes], ['Full scenes', scenes], ['Skaters bumped', bumps]] };
     ctx.emit(EV.FINISH, score, ms);
   }
   function fill(tick) {
@@ -166,14 +169,14 @@ export function create(ctx) {
     const left = Math.max(0, SHOOT - Math.max(0, t));
     status.timeMs = Math.round((SHOOT - left) * 1000 / TICK_HZ); status.limitMs = Math.round(SHOOT * 1000 / TICK_HZ); status.progress = 1 - left / SHOOT;
     if (m.done) status.score = m.result.score;
-    if (take > 0) { status.pot = take; status.combo = mult(); status.trick = framed ? SHOTS[shot] : 'KEEP THEM IN SHOT'; }
+    if (take > 0) { status.pot = take; status.combo = mult(); status.trick = framed ? SHOTS[shot] : 'Out of shot'; }
     mark.n = sub >= 0 && !m.done ? 1 : 0; lens.framed = framed;
     if (mark.n) {
       npc.view(sub, alpha(tick), v); mark.x[0] = v.x; mark.z[0] = v.z; mark.h[0] = v.h; mark.state[0] = framed ? 1 : 0;
       const q = lens.target; q.x = v.x; q.y = v.y; q.z = v.z; q.h = v.h; q.vx = v.vx; q.vz = v.vz; q.speed = v.speed;
     }
     const b = p.body.s, far = mark.n ? Math.sqrt((v.x - b.x) * (v.x - b.x) + (v.z - b.z) * (v.z - b.z)) : 0;
-    status.goal = m.done ? '' : t < 0 ? (sub < 0 ? 'Waiting for a skater' : String(Math.ceil(-t / TICK_HZ))) : sub < 0 ? 'Waiting for a skater' : cut > 0 ? 'Next take' : t < TICK_HZ ? 'Action' : framed ? '' : `Find your skater: ${Math.round(far)} m`;
+    status.goal = m.done ? '' : t < 0 ? (sub < 0 ? 'Waiting for a skater' : String(Math.ceil(-t / TICK_HZ))) : sub < 0 ? 'Waiting for a skater' : cut > 0 ? 'Next take' : t < TICK_HZ ? 'Action' : framed ? '' : `Skater ${Math.round(far)} m away`;
   }
   return m;
 }

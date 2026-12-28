@@ -85,3 +85,8 @@ test('a scripted driver reaches stops on both lines', () => {
     assert.ok(g.mode.status.progress >= 0.2, id);
   }
 });
+
+test('getting out half way keeps the points of the stops made', () => {
+  const g = newGame(), m = g.mode; assert.equal(m.leave(), false); step(g, 400); for (const k of [1, 2]) { park(g, k); step(g, 300); } const had = m.score.total; assert.ok(had > 0); assert.equal(m.leave(), true);
+  assert.equal(m.result.score, had); assert.ok(m.result.unchecked && m.result.rank);
+});

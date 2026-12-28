@@ -20,6 +20,7 @@ import {
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, edgeDrift, recoverDrift, burstPush, endDrift } from './drift.js';
 import { SWING, swingState, windUp, noteSwing, catchSpin, pulledBack, swungBack, throwBack, stored, spinAir, lateFlick, inSwing, letGo, stick, throwBoard } from './swing.js';
 import { T, TRICKS, pickFlip, pickGrab, spinTrick, heldPoints, speedPoints, slidePoints } from './tricks.js';
+import { HELD } from './points.js';
 import { createVehicle } from './vehicle.js';
 
 export { STATE, BTN, EV };
@@ -171,7 +172,7 @@ export function createBody(world, kind = 'skater') {
   /** Close a grab: its points wait for the landing. */
   function endGrab() {
     if (!s.grab) return;
-    if (s.grabT >= 8) { s.doneGrab = s.grab; s.grabPts += TRICKS[s.grab].pts + s.grabT * 6; }
+    if (s.grabT >= 8) { s.doneGrab = s.grab; s.grabPts += TRICKS[s.grab].pts + s.grabT * HELD.grab; }
     s.grab = 0; s.grabT = 0;
   }
 
@@ -194,7 +195,7 @@ export function createBody(world, kind = 'skater') {
     if (s.doneGrab) { trick(s.doneGrab, speedPoints(s.grabPts * k, v)); any = true; }
     const sp = spinTrick(halves);
     if (sp) { trick(sp, speedPoints(TRICKS[sp].pts * k, v)); any = true; }
-    if (!s.popped && s.airT >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + s.airT * 4) * k, v));
+    if (!s.popped && s.airT >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + s.airT * HELD.air) * k, v));
     else if (s.popped && !any) trick(T.OLLIE, speedPoints(TRICKS[T.OLLIE].pts * k, v));
     s.doneFlip = s.doneGrab = s.grabPts = 0;
     if (crooked) dab(s.slide < 0 ? -1 : 1); else if (drifting && v > DRIFT.vMin) landInDrift();

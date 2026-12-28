@@ -31,6 +31,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 |---|---|
 | Recipes: straight cuts and simple roofs | on beta (1, 17) |
 | Tapered and rounded solids | on beta above a loss of 400 (21); at 100 for the whole city since 2026-12-24 (22, [more shapes](city/shapes.md)) |
+| Generated levels: outlines moved onto the points; domes, drums and round towers found before the straight cuts | in the playground since 2026-12-28, waiting for George: roof cells within 0.5 m 78 → 85 % on Mount Hamilton, 60 → 75 % on Tuna Canyon ([round buildings](city/2026-12-28-round-buildings.md)) |
 | Simplified triangle meshes | dropped: 263 bytes a building against 18 (2) |
 | Wavelets on roof heights; 3D wavelets on landmarks; sparse voxels | dropped: many times the bytes (3, 4, Landmarks) |
 | Dictionary of whole houses | dropped: saves at most 0.03 of 2.44 MB (18) |

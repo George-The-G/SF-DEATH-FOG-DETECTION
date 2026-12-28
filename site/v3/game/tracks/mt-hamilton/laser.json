@@ -26,10 +26,10 @@
  },
  "city": {
   "file": "city.bin",
-  "bytes": 1638,
-  "gz_bytes": 1218,
-  "buildings": 37,
-  "solids": 0,
+  "bytes": 1673,
+  "gz_bytes": 1294,
+  "buildings": 42,
+  "solids": 31,
   "squares": 6
  },
  "seconds": 10.6,

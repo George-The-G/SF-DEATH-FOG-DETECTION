@@ -38,3 +38,7 @@
 **Reaction and decision.** George, 2026-12-28, on Tuna Canyon: "Tuna is looking better. There is still more work being done but we are on the right track." Everything must be general, not made for one road.
 
 **Links.** Compare: `node tools/play/road.mjs <out dir> tuna-canyon "On beta now"=<folder of the older build> [--also <another level> ...]`.
+
+**Part of every build (same day).** `tools/tracks/roadside.py` runs all of it after a level is built (last step of `build_all.py`), or alone on a level that was just built. Color and brush run only where the level's own biome is dry California hills, because they were measured there; ground, walls, poles and wires run everywhere. All three levels in this change came from that one command. It needs about 8 GB of memory on Mount Hamilton, so build one road at a time on a small computer. An `--offline` build without the full survey says so and keeps the coarse ground.
+
+**What it does to riding.** On the road nothing changes: a race without traffic is the same to the second or two. Beside the road the ground now falls away as in real life: on Mount Hamilton a rider who is knocked off went up to 10 m down (5 to 6 m before) and took up to 24 s to climb back (14 s before). The race test's rider now presses Reset 5 s after leaving the road, as the game tells players to; its limits are unchanged.

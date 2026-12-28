@@ -16,7 +16,7 @@ import { createNpc } from '../../site/v3/game/npc/skaters.js';
 import { createCitySession } from '../../site/v3/game/net/city.js';
 import { readStand } from '../../site/v3/game/render/trees.js';
 import { outline } from '../../tools/tracks/clear_road.mjs';
-import { createOffroad, WAIT } from '../../site/v3/game/ui/offroad.js';
+import { createMessage, driveHint, OFF, WAIT, HINT } from '../../site/v3/game/ui/message.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
 
 const BASE = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -72,8 +72,9 @@ test('trees make room for the cars, and only there', () => {
   assert.equal(near(20), 0, 'low leaves in a car'); assert.equal(near(150), 1, 'a high crown may arch over');
 });
 
-test('the note waits, goes at once, and starts over after a menu', () => {
-  const el = { setAttribute() {}, remove() {} }, note = createOffroad({ doc: { createElement: () => el }, root: { appendChild() {} } }), run = (past, sec) => { for (let t = 0; t < sec; t += 0.1) note.frame(past, 0.1); };
+test('a warning waits, goes at once, and starts over after a menu; a hint goes by itself and gives way to a warning', () => {
+  const make = () => ({ setAttribute() {}, append() {}, remove() {}, textContent: '' }), note = createMessage({ doc: { createElement: make }, root: { appendChild() {} } }), run = (past, sec) => { for (let t = 0; t < sec; t += 0.1) note.frame(past ? OFF : null, 0.1); };
+  note.hint(...driveHint('car', true)); run(0, HINT - 0.5); assert.equal(note.on, true); run(0, 1); assert.equal(note.on, false); assert.equal(driveHint('run', true), null);
   run(2, WAIT - 0.5); assert.equal(note.on, false); run(2, 1); assert.equal(note.on, true); run(0, 0.1); assert.equal(note.on, false);
   run(2, WAIT - 0.5); note.hide(); run(2, WAIT - 0.5); assert.equal(note.on, false);
 });

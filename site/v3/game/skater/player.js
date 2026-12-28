@@ -9,6 +9,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { announce, nearestCar, BAIL } from '../sim/body.js';
 import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
 import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js';
+import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { createStreet } from './street.js';
@@ -65,7 +66,7 @@ export function createBody(world, kind = 'skater') {
     else if (what === 'land') {
       emit(EV.LAND, a, b); const k = b ? 1 : 0.5, sp = r.m.popped ? spinTrick(r.m.half) : 0; let any = false;
       if (r.m.did > 0) { trick(r.m.did, speedPoints(TRICKS[r.m.did].pts * k, v)); any = true; } if (sp) { trick(sp, speedPoints(TRICKS[sp].pts * k, v)); any = true; }
-      if (!r.m.popped) { if (r.m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + r.m.fly * 4) * k, v)); } else if (!any) trick(T.OLLIE, speedPoints(TRICKS[T.OLLIE].pts * k, v));
+      if (!r.m.popped) { if (r.m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + r.m.fly * PAID.air) * k, v)); } else if (!any) trick(T.OLLIE, speedPoints(TRICKS[T.OLLIE].pts * k, v));
     }
   }
 
@@ -75,7 +76,7 @@ export function createBody(world, kind = 'skater') {
     if (on && !d.on) { d.low = q.low; d.stance = s.stance; d.fakie = q.fakie; startDrift(d, q.dir, true); d.on = true; d.h = q.h; }
     if (on) {
       const a = Math.abs(q.slide); d.holdT++; d.peak = Math.max(d.peak, a * WIDE); d.turned = q.turned; d.late = !!q.hung; d.fakie = q.fakie; d.style = s.style; d.driftTurn += wrap(q.h - d.h); if (d.node >= 0) { let paid = false; for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true; if (!paid) d.driftNode = d.node + 1; }
-      if (a > 0.2 && q.open <= Math.abs(q.turned)) d.driftPts += Math.min(a, 1) * q.speed * q.speed * 0.1;
+      if (a > 0.2 && q.open <= Math.abs(q.turned)) d.driftPts += Math.min(a, 1) * q.speed * q.speed * DRIFT.rate;
     } else { if (r.m.move === MOVE.RIDE) d.turned = q.turned; endDrift(d, false, trick); d.on = false; }
     d.h = q.h;
   }
