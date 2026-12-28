@@ -103,7 +103,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   setViewEx(wantEx);
   const useLaserCity = !!(trackLaser && trackLaser.city);
   [data, meta, buildings, night] = await Promise.all([
-    data || F.loadWorld({ base, ...(trackDir ? { dataDir: trackDir, buildings: bldPath } : {}), district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
+    data || F.loadWorld({ base, drawn: true, ...(trackDir ? { dataDir: trackDir, buildings: bldPath } : {}), district: setup.district || 'all', onProgress: (f) => say(`Loading the streets ${Math.round(f * 100)}%`) }),
     metaP, buildings || (realCity && !hostScene && !useLaserCity ? optional(getData(bldPath, 'arrayBuffer')) : null),
     !ownWorld || F.stubRoutes || trackDir ? null : optional(getData(NIGHT.file, 'arrayBuffer')),
   ]);
