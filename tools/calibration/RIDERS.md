@@ -97,5 +97,25 @@ about 28 strokes in a second copy of the simulation and plays the best. During t
 | 0.2 s | 0.68 g | 0.31 g | 0.57 g |
 | length of the carve | 0.96 s | 0.35 s | 0.68 s |
 
-The swing the other way is still mostly missing. The rest of the comparison hardly moved: 5.6, 9.6 and 3.6 km/h apart, all 14 rides to the bottom; one ride
-on road A spent 9 s past the edge of the asphalt.
+The swing the other way was still mostly missing in that version.
+
+**The pre-carve** (45ea3a04, `precarve.mjs`). In the recordings 46 of 50 slides have a carve the other way in the 3 s before, 44 of them clearly more than the
+road asks for. Medians: 0.64 g (the road asks for 0.14 g), strongest 1.5 s before 15 degrees, then 1.0 s of carving in that reaches 0.98 g. When the board lets
+go he is 2.0 m to the outside and his path points 7.7 degrees into the corner. Only 4 slides have none, so the recordings can't show whether it makes sliding easier.
+
+- **The simulated board does not slide more easily after one.** On a uniform 8 % slope at 39 and 54 km/h the weakest kick that slides is about the same.
+- The rider skipped it because he already rode at the outside edge, with no road left to swing out on. Now his line stays nearer the middle (`room`), he
+  minds a kick without a pre-carve (`hurry`), and each plan has its own swing and carve times.
+- That first sent 3 of 16 rides off the road (8cb4f764). Causes: a quick swing could itself break the board loose the wrong way, and he couldn't give up a bad set-up (`quit`).
+
+Side force into the slide, medians, recorded / rider:
+
+| before 15 degrees | road A | road B | road C |
+| --- | --- | --- | --- |
+| 1.5 s | -0.34 / -0.07 g | -0.38 / -0.37 g | -0.39 / -0.24 g |
+| 0.9 s | 0.28 / -0.18 g | 0.14 / -0.14 g | 0.33 / 0.21 g |
+| 0.2 s | 0.68 / 0.51 g | 0.89 / 0.55 g | 0.73 / 0.58 g |
+| length of the carve | 0.96 / 0.62 s | 0.72 / 0.68 s | 1.00 / 0.93 s |
+
+All 20 rides finish: 5.1, 9.1 and 3.4 km/h apart, at most 5.3, 2.9 and 1.6 s of a ride past the edge. Still off: he swings back later and carves softer than the
+recorded rider, slides more often on roads A and C, is too fast on road B, and one ride on road B went past his balance 20 times (not looked into).
