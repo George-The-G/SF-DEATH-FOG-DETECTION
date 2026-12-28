@@ -113,3 +113,9 @@ test('the page draws him from his figure: the arms in the air and the foot comin
 test('pushing takes him nearly up to the top push speed he is set to, and never past it', () => {
   for (const mph of [10, 20, 30]) { const top = mph * 0.44704, body = createBody(road()); body.s.pushTop = top; body.place(0, 0, 0, 0); let most = 0; ride(body, 1500, push(0.8, 45), (b) => { most = Math.max(most, b.s.speed); }); assert.ok(most < top + 0.05 && most > top * 0.85, `${mph} mph: ${most / 0.44704}`); }
 });
+
+test('bent far forward and to the side at once, his back keeps its length, so a hand on the road cannot run away', () => {
+  const body = createBody(road()), pose = createPose(), mem = { j: new Float32Array(51) }; body.place(0, 0, 0, 4); ride(body, 5, () => [0, 0, 0], (b) => pose(mem, b.s, 1 / 60, b.s.slide));
+  const back = () => Math.hypot(...[0, 1, 2].map((n) => pose.joints[J.CHEST * 3 + n] - pose.joints[J.HIPS * 3 + n])), straight = back();
+  for (const side of [0.5, -0.5]) { pose.at[5] = 1.45; pose.at[6] = side; pose(mem, body.s, 1e-6, 0); /* 5 and 6: how far the back is bent forward and to the side */ assert.ok(Math.abs(back() - straight) < 0.005, `${back()} m, standing ${straight} m`); }
+});
