@@ -108,13 +108,14 @@ function standIn(layer, z, x, y, sx, sy, size) {
   return any;
 }
 
-function getTile(layer, z, x, y) {
+/** A tile, asked for if it isn't here yet; with ask false only what is here or on its way. */
+function getTile(layer, z, x, y, ask = true) {
   const n = 1 << z;
   const wx = ((x % n) + n) % n;
   if (y < 0 || y >= n) return null;
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
-  if (cached) return cached;
+  if (cached || !ask) return cached || { ok: false };
   for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
   Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
@@ -124,6 +125,12 @@ function getTile(layer, z, x, y) {
   });
   tileCache.set(key, entry);
   return entry;
+}
+
+/** Ask for the tiles of a view before it shows, `coarser` levels below its own. */
+function askTiles(v, coarser = 0) {
+  const z = clamp(Math.round(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) getTile(state.layer, z, x, y);
 }
 
 function worldToScreen(lat, lon, w, h) {
@@ -140,12 +147,13 @@ function screenToLatLon(sx, sy, w, h) {
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
-const halt = () => { move.id++; move.zoom = null; move.until = 0; };
+const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
 /** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
 function flyTo(to, wait = 0) {
   halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
   if (still.matches || !f.ms) { Object.assign(state, to); queueDraw(); return; }
-  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (t < t0 + f.ms) requestAnimationFrame(step); }; requestAnimationFrame(step);
+  for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
+  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); }; requestAnimationFrame(step);
 }
 /** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
 function zoomBy(d, px, py, then) {
@@ -259,10 +267,11 @@ function drawMap() {
   const cx = lon2x(state.lon, state.zoom), cy = lat2y(state.lat, state.zoom);
   const xStart = Math.floor((cx - w / 2) / tilePx), xEnd = Math.floor((cx + w / 2) / tilePx);
   const yStart = Math.floor((cy - h / 2) / tilePx), yEnd = Math.floor((cy + h / 2) / tilePx);
+  const flying = performance.now() < move.until; // what only passes by is not asked for: flyTo has asked for what the way needs
   let anyTile = false;
   for (let ty = yStart; ty <= yEnd; ty++) {
     for (let tx = xStart; tx <= xEnd; tx++) {
-      const t = getTile(state.layer, tz, tx, ty);
+      const t = getTile(state.layer, tz, tx, ty, !flying);
       const sx = w / 2 + tx * tilePx - cx;
       const sy = h / 2 + ty * tilePx - cy;
       if (t && t.ok) {
@@ -404,6 +413,8 @@ async function loadCatalog() {
   queueDraw();
 }
 
+/** The whole region of the roads, coarse: a few tiles, so that no flight passes over an empty map. */
+function askRegion() { const v = viewOf(state.tracks.flatMap((t) => pointsOf(t).slice(0, 1))); if (v) { askTiles(v); askTiles(v, 2); } }
 const pointsOf = (t) => (t.id === 'sf' && Array.isArray(t.areaBounds)
   ? t.areaBounds
   : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]))).filter((p) => p && Number.isFinite(p[0]));
@@ -766,7 +777,7 @@ $('btn-dl-toml').onclick = () => {
 
 document.querySelectorAll('[data-layer]').forEach((b) => {
   b.onclick = () => {
-    state.layer = b.dataset.layer;
+    state.layer = b.dataset.layer; askRegion();
     document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b));
     queueDraw();
   };
@@ -959,7 +970,7 @@ function arrive() {
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) { const at = state.tracks.find((t) => t.id === asked); Object.assign(state, viewOf(pointsOf(at))); selectTrack(asked, { frameMap: false }); } else arrive(); });
+loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) { const at = state.tracks.find((t) => t.id === asked); Object.assign(state, viewOf(pointsOf(at))); selectTrack(asked, { frameMap: false }); } else arrive(); setTimeout(askRegion, 600); });
 new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it
 window.__overworld = { state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;
