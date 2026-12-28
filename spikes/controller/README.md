@@ -49,7 +49,7 @@ Practice now also has rides with up to four slides from side to side, the cruise
 
 Every one of 540 simulated swipes (thumb, switch, keys) still slides and ends. Still weak: in linked slides he is far off balance at some moment in 67 to 79 % of the rides, and a swipe from an already deep tuck on the race board throws him off balance in 304 of 480. The weights were chosen among several with Ryan's slides in view, so his 6.1 is no longer an untouched check. Real thumbs have not been tried.
 
-## Third training: the thumb sets his body (2026-12-28, side branch, not on beta)
+## Third training: the thumb sets his body (2026-12-28, on beta behind the "Swipes" button, off at first)
 George: the thumb should control the skater's body, the board turns from that, and whatever traction is lost is lost. And a good slide is one where a small
 bump settles instead of spiralling, and where a fall would go into the hill, never downhill. So there are now two ways a swipe can work, `sense(..., thumb)`:
 - `angle`, on beta: the thumb asks for an angle and the controller does what it takes to get there.

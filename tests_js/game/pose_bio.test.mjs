@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
+import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { freshWish, readWish, sense } from '../../site/v3/game/skater/slide_sense.js';
 import { ZERO_INTENT } from '../../site/v3/game/skater/biomech.js';
@@ -113,5 +114,20 @@ test('the drawn body sits over the uphill edge in a slide, on either side and ri
       up.push(-(x * Math.cos(a) - z * Math.sin(a)));
     } });
     assert.ok(up.length > 10 && mean(up) > 0.08, `side ${side}${switched ? ' switch' : ''}: chest ${mean(up).toFixed(2)} m uphill of the board (${up.length} ticks)`);
+  }
+});
+
+test('low slides: no knee or other joint jumps from one frame to the next, though a leg lies almost level', () => {
+  const g = 0.07, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+  for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const swipes of ['angle', 'body']) for (const up of [50, 75]) for (const dir of [1, -1]) {
+    const b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }; let was = null, far = 0;
+    b.setPreset(board); b.setSwipes(swipes); b.place(0, 0, 0, 13); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+    for (let t = 1000 / 60; t < 2800; t += 1000 / 60) {
+      if (t < 2000) th.move(1, 195 + 100 * dir * Math.min(1, Math.max(0, (t - 600) / 90)), 700 - up * Math.min(1, Math.max(0, (t - 100) / 300)), t); else th.up(1, t);
+      th.feel(false, b.s.state === 2); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
+      if (was && t > 400) for (let k = 0; k < 51; k += 3) far = Math.max(far, Math.hypot(mem.j[k] - was[k], mem.j[k + 1] - was[k + 1], mem.j[k + 2] - was[k + 2]));
+      was = Float32Array.from(mem.j);
+    }
+    assert.ok(far < 0.2, `${board}, ${swipes}, thumb ${up}, to ${dir}: a joint moves ${far.toFixed(2)} m in one frame`);
   }
 });
