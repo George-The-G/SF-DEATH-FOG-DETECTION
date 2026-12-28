@@ -78,3 +78,60 @@ console.log(JSON.stringify({ off, crack, triangles: T.near.triangles }));""" % (
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_ground_color_follows_rock_and_brush():
+    from tools.tracks.near_color import GUTTER, PIXEL_M, paint, shape_and_cover
+
+    rng = np.random.default_rng(1)
+    x, z = rng.uniform(0, 40, 60000), rng.uniform(0, 40, 60000)
+    ground = np.column_stack([x, z, np.where(x > 20, (x - 20) * 1.8, 0.0), np.full(len(x), 100.0), np.full(len(x), 2.0)])
+    bush = ground[(z > 20)].copy()
+    bush[:, 2] += rng.uniform(0.5, 2, len(bush))
+    bush[:, 4] = 1
+    n = int(40 / PIXEL_M)
+    up, share, echo, known = shape_and_cover(np.concatenate([ground, bush]), (0.0, 0.0, n, n))
+    mid = np.s_[n // 8:3 * n // 8]
+    far = np.s_[5 * n // 8:7 * n // 8]
+    assert up[:, mid].min() > 0.95 and np.median(up[:, far]) < 0.6
+    assert share[mid].max() < 0.1 and np.median(share[far]) > 0.45
+    assert known[n // 2, n // 2] == 1 and GUTTER % 8 == 0
+    col = paint(up, share, echo, np.full((n, n, 3), 0.2, np.float32))
+    rock, brush = col[mid][:, far].mean((0, 1)), col[far][:, far].mean((0, 1))
+    assert rock[0] > 1.8 * rock[2] and rock.mean() > 1.2 * brush.mean()  # tan rock, darker brush
+
+
+def test_barrier_is_found_and_a_hedge_is_not():
+    from tools.tracks.barriers import find_barriers
+
+    rng = np.random.default_rng(2)
+    s = np.arange(0, 60, 0.5)
+    line = np.column_stack([s, np.zeros_like(s), np.zeros_like(s)])
+    n = 90000
+    x, z = rng.uniform(0, 60, n), rng.uniform(-8, 8, n)
+    h = np.where(np.abs(z) < 3.6, 0.0, -0.8 * (np.abs(z) - 3.6))  # falls away on both sides
+    bright = np.full(n, 150.0)
+    wall = (z > 3.0) & (z < 3.4) & (x > 15) & (x < 45)
+    hedge = (z < -3.0) & (z > -3.4) & (x > 15) & (x < 45)
+    h[wall], bright[wall] = 0.5, 185.0
+    h[hedge], bright[hedge] = rng.uniform(0.3, 1.1, hedge.sum()), 120.0
+    found = find_barriers(line, np.column_stack([x, z, h, bright, np.ones(n)]))
+    assert [(b["kind"], b["side"]) for b in found] == [("stone", 1)]
+    assert abs(found[0]["h"] - 0.5) < 0.05 and abs((found[0]["at"][1] - found[0]["at"][0]) * 0.5 - 30) < 3
+
+
+def test_bushes_stand_where_the_points_are_and_off_the_road():
+    from tools.tracks.brush import CLEAR_M, clear_of, find_brush, pack
+
+    rng = np.random.default_rng(3)
+    x, z = rng.uniform(0, 40, 40000), rng.uniform(-20, 20, 40000)
+    flat = np.column_stack([x, z, np.zeros(len(x)), np.full(len(x), 100.0), np.full(len(x), 2.0)])
+    a = rng.uniform(0, 2 * np.pi, 400)
+    d = np.sqrt(rng.uniform(0, 1, 400))
+    bush = np.column_stack([20 + d * np.cos(a), 10 + d * np.sin(a), rng.uniform(0.5, 1.6, 400), np.full(400, 80.0), np.ones(400)])
+    b = find_brush(np.concatenate([flat, bush]), np.column_stack([np.arange(0, 40, 2.0), np.zeros(20)]))
+    assert 1 <= len(b) <= 8 and np.hypot(b[:, 0] - 20, b[:, 1] - 10).max() < 2 and 1.0 < b[:, 4].max() < 1.8
+    road = [{"pts": [[0, 0, 0, 0], [40, 0, 0, 0]], "hw": 3.7, "bridge": False, "tunnel": False}]
+    c = clear_of(np.array([[10, 4.0, 0, 1.0, 1.0], [10, 5.2, 0, 1.5, 1.0], [10, 12.0, 0, 1.5, 1.0]]), road, np.zeros((0, 3)))
+    assert len(c) == 2 and (c[:, 1] - c[:, 3] * 1.15 - 3.7 >= CLEAR_M - 1e-6).all()
+    assert len(pack(c)) == 20 + 8 * len(np.unique(np.floor(c[:, :2] / 40), axis=0)) + 10 * len(c)
