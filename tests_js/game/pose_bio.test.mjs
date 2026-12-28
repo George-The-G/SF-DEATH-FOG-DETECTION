@@ -165,3 +165,12 @@ test('standing up or half crouched in a slide he keeps his shoulders near level:
     const off = Math.asin((mem.j[J.SHN * 3 + 1] - mem.j[J.SHT * 3 + 1]) / 0.38) * 57.3; assert.ok(b.s.state === 2 && Math.abs(off) < 38, `${board}, ${v} m/s, thumb ${up}, wound ${lead}, to ${dir}: shoulders ${off.toFixed(0)} degrees off level`);
   }
 });
+
+test('what only the simulated body needs (tipped, wound, cock) leaves the normal page’s skater as he was drawn', () => {
+  const ride = (style) => { // a rider without `bio`, leaning far over and into a slide
+    const pose = createPose(style), mem = { j: new Float32Array(51) }, out = [];
+    for (let k = 0; k < 90; k++) { const s = Math.min(1, k / 40); pose(mem, { state: 2, stance: 1, speed: 12, push: 0.7 * s, lean: 0.7 * s, deep: 0.3, low: 0.3, turn: 0.6 * s, slide: 1.1 * s }, 1 / 60, 1.1 * s); out.push(...mem.j); }
+    return out;
+  };
+  assert.deepEqual(ride({ tipped: 5, wound: 1, cock: 60 }), ride({}));
+});
