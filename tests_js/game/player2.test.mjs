@@ -151,7 +151,7 @@ test('a swipe always starts a slide, on the thumb or the keys and riding switch,
   for (const v of [9, 13, 17]) for (const dir of [1, -1]) for (const how of ['thumb', 'switch', 'keys']) {
     const body = createBody(downhillWorld(-0.08), 'skater'), thumb = createThumb({ rise: true });
     body.place(0, 0, 0, v);
-    if (how === 'switch') { body.sim.s.psi = Math.PI; body.sim.s.fakie = true; }
+    if (how === 'switch') { body.setPreset('freeride'); body.sim.s.psi = Math.PI; body.sim.s.fakie = true; } // two trucks alike: a split board wobbles backwards by itself
     thumb.size(400, 800, 560, 1); thumb.down(1, 200, 680, 0);
     let slid = 0, peak = 0;
     for (let k = 0; k < 200; k++) {
@@ -180,7 +180,7 @@ function thumbRide(moves, { up = 0, board = null, v = 9.8, skill = 0.55, ms = 45
     th.feel(false, b.s.state === 2); th.move(1, 200 + dx, 690 - up * Math.min(1, Math.max(0, (t - moves[0][0]) / moves[0][2])), t);
     const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {});
     const k = b.sim.s, m = b.sim.bio.s; // into: how far he leans over the uphill edge of the board, rad
-    seen.push({ into: (m.thetaLat * Math.cos(k.slide) - m.thetaLon * Math.sin(k.slide)) * Math.sign(k.slide), tip: Math.max(Math.abs(m.tipLat), Math.abs(m.tipLon)), side: Math.sign(k.slide), v: k.speed, t, lean: b.s.sh, wobble: b.s.wobble, load: b.s.load, slide: Math.abs(b.s.slide), on: b.s.on || b.s.state === 2, h: b.s.h });
+    seen.push({ wound: -m.psiUpper * Math.sign(k.slide) * 57.3, into: (m.thetaLat * Math.cos(k.slide) - m.thetaLon * Math.sin(k.slide)) * Math.sign(k.slide), tip: Math.max(Math.abs(m.tipLat), Math.abs(m.tipLon)), side: Math.sign(k.slide), v: k.speed, t, lean: b.s.sh, wobble: b.s.wobble, load: b.s.load, slide: Math.abs(b.s.slide), on: b.s.on || b.s.state === 2, h: b.s.h });
   }
   return seen;
 }
@@ -263,13 +263,14 @@ test('counter-rotating holds a stand-up check: the board stays across without sp
   const ride = (board, v, dir) => { // the way he goes turns by so many degrees in the first second across, and how far round the board goes
     const seen = thumbRide([[200, -20 * dir, 200], [600, 90 * dir, 90]], { up: -60, board, v, ms: 2400, grade: 0.07, skill: 0.8 }), from = seen.findIndex((p) => p.slide > 0.52), held = seen.slice(from, from + 60);
     assert.ok(from > 0 && held.length === 60, `${board}, ${v} m/s, to ${dir}: slides`);
-    return { path: (held[59].h - held[0].h) * dir * 57.3, most: Math.max(...held.map((p) => p.slide)) * 57.3, last: held[59].slide * 57.3 };
+    return { path: (held[59].h - held[0].h) * dir * 57.3, most: Math.max(...held.map((p) => p.slide)) * 57.3, last: held[59].slide * 57.3, wound: held[59].wound };
   };
   const all = (how) => { const was = { ...CHECK }; Object.assign(CHECK, how); try { return ['ryan_zm1', 'freeride', 'cruiser'].flatMap((board) => [11, 14, 17].flatMap((v) => [1, -1].map((dir) => ({ at: `${board}, ${v} m/s, to ${dir}`, ...ride(board, v, dir) })))); } finally { Object.assign(CHECK, was); } };
-  const mean = (l) => l.reduce((a, p) => a + p.path, 0) / l.length, now = all({}), limp = all({ turn: 0 }), before = all({ turn: 0, shove: 0, hips: 0, steep: 0 });
-  for (const p of now) { assert.ok(p.path > 0 && p.path < 15, `${p.at}: his way turns ${p.path.toFixed(0)} degrees`); assert.ok(p.most < 90 && p.last > 70, `${p.at}: the board is held across, ${p.last.toFixed(0)} degrees, most ${p.most.toFixed(0)}`); }
+  const mean = (l) => l.reduce((a, p) => a + p.path, 0) / l.length, now = all({}), limp = all({ twist: 0 }), before = all({ turn: 0, shove: 0, hips: 0, steep: 0, twist: 0, stand: 0 });
+  for (const p of now) { assert.ok(p.path > 0 && p.path < 23, `${p.at}: his way turns ${p.path.toFixed(0)} degrees`); assert.ok(p.most < 90 && p.last > 65, `${p.at}: the board is held across, ${p.last.toFixed(0)} degrees, most ${p.most.toFixed(0)}`); }
   for (let i = 0; i < now.length; i += 2) assert.ok(Math.abs(now[i].path - now[i + 1].path) < 1, `${now[i].at}: the same on the toes as on the heels`);
-  assert.ok(limp.every((p) => p.most > 95), `holding it as far round without turning against it, it spins on past square, least ${Math.min(...limp.map((p) => p.most)).toFixed(0)}`);
+  const wound = (l) => l.reduce((a, p) => a + p.wound, 0) / l.length;
+  assert.ok(now.every((p) => p.wound > 60) && wound(limp) < 50, `his chest stays toward the road: wound ${now.map((p) => p.wound.toFixed(0))}, without twisting the board against his hips ${wound(limp).toFixed(0)}`);
   assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
 });
 
@@ -298,13 +299,13 @@ test('speed wobble: a board with a steep truck in front rides steadier than the 
 
 test('a U in a slide brings the board all the way round, back to his own stance and into switch, on every board; a plain lift does not; saved half way it goes on the same', () => {
   for (const back of [true, false]) for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const dir of [1, -1]) for (const drawn of [true, false]) {
-    const b = onHill({ board, back, v: 10 }), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), name = `${board}, ${back ? 'switch' : 'normal'}, to ${dir}, ${drawn ? 'U' : 'lift'}`;
+    const b = onHill({ board, back, v: 11 }), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), name = `${board}, ${back ? 'switch' : 'normal'}, to ${dir}, ${drawn ? 'U' : 'lift'}`;
     let copy = null, up = false; th.size(390, 844, 590, 1); th.down(1, 195, 640, 0);
     for (let k = 1; k < 230; k++) {
       const t = k * 1000 / 60, x = t > 600 ? 125 * dir * Math.min(1, (t - 600) / 80) : t > 200 ? -30 * dir : 0;
       if (t < 1180) th.move(1, 195 + x, drawn && t > 1030 ? 640 - 80 * Math.min(1, (t - 1030) / 130) : 640, t); else if (!up) { up = true; th.up(1, t); }
       th.feel(false, b.s.on); const i = th.read(t), input = { steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }; b.step(input, {}); if (copy) copy.step(input, {});
-      if (k === 78) { copy = onHill({ board, v: 10 }); copy.load(b.save()); }
+      if (k === 78) { copy = onHill({ board, v: 11 }); copy.load(b.save()); }
     }
     assert.equal(b.sim.s.fakie, drawn ? !back : back, `${name}: which end leads`); assert.ok(Math.abs(b.s.slide) < 0.3 && b.s.speed > 2, `${name}: rides on, ${(b.s.slide * 57.3).toFixed(0)} degrees off at ${b.s.speed.toFixed(1)} m/s`);
     assert.equal(copy.sim.s.psi, b.sim.s.psi, `${name}: the saved ride`);

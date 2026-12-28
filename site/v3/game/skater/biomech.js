@@ -118,9 +118,12 @@ export const AHEAD = {
 /** A stand-up check, when the thumb sets his body. Wound up against the board he can hold it nearly square to his way without it spinning on, and a square board
     pushes him less to the side, so he drifts straighter; unwinding brings the board back [ASSUMED, the best of about twenty tried]. */
 export const CHECK = {
-  steep: 0.8,  // rad further round he means to hold the board than he leans for
-  stand: 1,    // more of his weight he puts on the foot in front for it than in another slide, as a share (TURN.stand)
-  hips: 0.5,   // share of his ordinary strength he keeps in his hips to turn them along with his shoulders, on top of what they have in any slide
+  steep: 1.6,  // rad further round he means to hold the board than he leans for
+  most: 1.6,   // rad: and never further than that; the road holds the board some 15 degrees short of it
+  calm: 5,     // rad/s: he means less of that, the faster the board is still coming round, or it runs on past square
+  twist: 400,  // Nm for each rad short of that his feet turn the board, against his hips: it comes across and his shoulders wind up, instead of all of him swinging round
+  stand: 0.5,  // more of his weight he puts on the foot in front for it than in another slide, as a share (TURN.stand)
+  hips: 1,     // share of his ordinary strength he keeps in his hips to turn them along with his shoulders, on top of what they have in any slide
   turn: 3,     // times harder he works with his weight, front foot against back foot, to keep his chest toward the road
   shove: 0.2,  // m further he may shove for that
 };
@@ -393,9 +396,9 @@ export function createBiomech(opts = {}) {
     const round = intent.round || 0; // bringing the board the whole way round he goes with it, his shoulders first, and nothing in him holds it back
     const turned = !round ? 0 : Math.abs(intent.turnTo) > 1 ? slide * round : PI + slide * round; // how far round it is, 0 to PI
     const check = round ? 0 : intent.looks && intent.wish ? clamp((heightIn - 0.34) / 0.2, 0, 1) * clamp((Math.abs(leanIn) - 0.4) / 0.4, 0, 1) : 0;
-    const slideWant = round ? intent.turnTo : intent.slideTarget ? clamp(intent.slideTarget, -1.6, 1.6)
-      : wantsSlide * leanSide * (0.25 + 0.80 * Math.max(kickIn, Math.abs(leanIn)) + CHECK.steep * check);
     const slideRate = bs.r - (bs.latA || 0) / Math.max(3, sp);
+    const slideWant = round ? intent.turnTo : intent.slideTarget ? clamp(intent.slideTarget, -1.6, 1.6)
+      : wantsSlide * leanSide * Math.min(CHECK.most, 0.25 + 0.80 * Math.max(kickIn, Math.abs(leanIn)) + CHECK.steep * check * clamp(1.3 - Math.max(0, slideRate * leanSide) / CHECK.calm, 0, 1));
     // Coming back to the middle he lets the slide go, and so he does when he throws himself over to the other side for the next one.
     const lettingGo = (1 - clamp(leanIn * leanSlide / 0.25, 0, 1)) * (1 - kickIn) * (intent.slideTarget || round ? 0 : 1);
     const holdErr = drift * (1 - lettingGo) * clamp(slideWant - slide - (0.10 + 0.08 * cfg.skill) * slideRate, -1, 1);
@@ -641,7 +644,7 @@ export function createBiomech(opts = {}) {
     // The board turns under him. His hips and chest have their own spin and only follow through his muscles, or when a joint
     // reaches its end. Whatever his feet do to the board, they do the other way round to his hips.
     const legsMax = Math.min(RIDER_BODY.tauLegsMax * str * massScale, FOOT_GRIP * fLeg);
-    const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * massScale * (1 - drift) + under * drift * (1 - lettingGo), -legsMax, legsMax);
+    const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * massScale * (1 - drift) + (under + CHECK.twist * check * massScale * clamp(slideWant - slide, -0.6, 0.6)) * drift * (1 - lettingGo), -legsMax, legsMax);
     const gloveTurn = (s.gloveX - s.xCom) * (bs.gloveFy || 0) - s.gloveY * (bs.gloveFx || 0); // the hand on the road turns his shoulders, not the board
     const YAW_SUB = 4, dtYaw = DT / YAW_SUB;
     let tauWaist = 0, footYawT = 0;

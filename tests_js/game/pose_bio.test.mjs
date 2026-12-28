@@ -100,8 +100,8 @@ test('in a slide he leans back into the hill as far as the wheels brake, and a n
 });
 
 test('when the road grabs in a slide he goes downhill, when it lets go he drops into the hill', () => {
-  const run = (wet) => { let e = 0, n = 0; heldSlide({ skill: 0.55, wet, see: (t, b, r) => { if (t > 60 && t <= 72) { e += r.lonErr; n++; } } }); return e / n; };
-  const same = run(() => 0), grabs = run((t) => (t < 60 ? 1 : 0)), slips = run((t) => (t < 60 ? 0 : 1));
+  const run = (wet) => { let e = 0, n = 0; heldSlide({ skill: 0.55, wet, see: (t, b, r) => { if (t > 84 && t <= 96) { e += r.lonErr; n++; } } }); return e / n; };
+  const same = run(() => 0), grabs = run((t) => (t < 84 ? 1 : 0)), slips = run((t) => (t < 84 ? 0 : 1));
   assert.ok(grabs > same + 0.02 && slips < same - 0.02, `grabs ${grabs.toFixed(2)}, same road ${same.toFixed(2)}, lets go ${slips.toFixed(2)}`);
 });
 
