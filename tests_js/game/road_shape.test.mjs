@@ -1,0 +1,41 @@
+/* The measured roads (tools/tracks/pavement.py), checked on the levels as shipped, with the numbers of the road playground (site/v3/play/road.js). */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { loadStreets } from '../../site/v3/game/world/roads.js';
+import { profile, sums, differences } from '../../site/v3/play/road.js';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { createRoads } from '../../site/v3/game/render/roads.js';
+
+const base = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+const road = async (id) => profile(await loadStreets({ base, dataDir: `game/tracks/${id}/`, read }));
+
+test('HWY 35 runs downhill all the way, and every bend leans into the turn', async () => {
+  const P = await road('hwy35-skyline-r4w'), s = sums(P);
+  assert.equal(s.up, 0); assert.ok(s.steepest < 0, `steepest climb ${s.steepest}`);
+  assert.ok(s.bends > 800, `${s.bends} m of bends found`); assert.equal(s.wrong, 0);
+  assert.ok(P.every((p) => p.slope > -9 && Math.abs(p.bank) < 16)); // the laser survey: at most 7.5 % down, 15 % camber
+});
+
+test('Metcalf Road keeps the few flat bends it has and no steep wrong ones', async () => {
+  const s = sums(await road('san-jose-r4w'));
+  assert.ok(s.wrong < .15 * s.bends && s.worst > -6, JSON.stringify(s));
+});
+
+test('the playground names the places where two roads differ, and none for the same road', async () => {
+  const P = await road('hwy35-skyline-r4w'), Q = P.map((p, i) => (i > 200 && i < 215 ? { ...p, slope: 5, bank: p.bank - 9 } : p));
+  const d = differences(Q, P); assert.equal(d.length, 1); assert.ok(d[0].up && Math.abs(d[0].p.s - P[207].s) < 40); assert.equal(differences(P, P).length, 0);
+});
+
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
+test('the road and its curbs are drawn wherever a level is ridden, also on a phone and far from where a long street begins', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, async () => {
+  for (const id of (await readdir(new URL('game/tracks/', base), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    const dir = `game/tracks/${id}/`, data = await loadWorld({ base, dataDir: dir, buildings: `${dir}buildings.bin`, read }), world = createWorld(data), g = data.graph, o = {}, p = {};
+    const roads = createRoads({ THREE, scene: new THREE.Scene(), graph: g, world, quality: 'low' });
+    for (const run of data.routes.map(makeRoute)) for (let s = 0; s < run.length; s += 60) {
+      run.at(s, p); world.surface(p.x, p.z, p.tx, p.tz, o); const t = g.tiles.findIndex(([, , first, n]) => o.edge >= first && o.edge < first + n);
+      roads.update(p); roads.update(p); assert.ok(roads.drawn(t), `${run.id}: no road at ${s} m`);
+    }
+  }
+});

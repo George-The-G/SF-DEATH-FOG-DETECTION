@@ -185,7 +185,7 @@ def recover(tracks_dir: Path = TRACKS_DIR, raw: Path | None = None) -> None:
 
 def run_build(spec: Path, lidar: bool, force: bool, log: Path) -> int:
     """Run build_all.py for one road; everything it prints goes to `log`."""
-    cmd = [sys.executable, "-u", str(REPO_ROOT / "tools" / "tracks" / "build_all.py"), str(spec), *(["--force"] if force else []), *(["--maxdepth", "8"] if lidar else ["--sd"])]
+    cmd = [sys.executable, "-u", str(REPO_ROOT / "tools" / "tracks" / "build_all.py"), str(spec), *(["--force"] if force else []), *(["--spacing", "2.4"] if lidar else ["--sd"])]
     with open(log, "w", encoding="utf-8") as f:
         return subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8", "DEATHFOG_SERVER": str(os.getpid())}).returncode
 

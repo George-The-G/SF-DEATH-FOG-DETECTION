@@ -34,7 +34,8 @@
   "press_up_m": 8.0,
   "under_m": 0.15,
   "true_bank": true,
-  "bank_smooth_m": 12.0
+  "bank_smooth_m": 12.0,
+  "survey": true
  },
  "buildings": {
   "boxes": 6,
@@ -48,13 +49,13 @@
   {
    "id": "hwy35-skyline-r4w-run",
    "name": "HWY 35 Skyline (r4wrun 172f662d)",
-   "length": 2862.5,
-   "drop": 155.3,
-   "climb_m": 2.7,
+   "length": 2877.4,
+   "drop": 155.2,
+   "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 1.5,
+ "seconds": 3.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 768,
@@ -104,13 +105,13 @@
    ]
   },
   "corridor_families": {
-   "coastal_scrub": 0.319,
+   "coastal_scrub": 0.335,
    "oak": 0.25,
-   "redwood": 0.217,
-   "grassland": 0.151,
-   "conifer": 0.062,
+   "redwood": 0.208,
+   "grassland": 0.14,
+   "conifer": 0.066,
    "mixed_evergreen": 0.001,
-   "riparian": 0.0
+   "riparian": 0.001
   },
   "observed_species": [
    {

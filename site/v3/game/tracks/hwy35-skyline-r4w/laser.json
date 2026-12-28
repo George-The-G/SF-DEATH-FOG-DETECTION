@@ -2,44 +2,45 @@
  "source": "CA_CaliforniaGaps_3_B23",
  "url": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_CaliforniaGaps_3_B23",
  "squares": 16,
- "points_processed": 888340,
+ "points_processed": 16718789,
  "ground": {
   "cell_m": 1,
-  "valid_cells": 2198852
+  "valid_cells": 3870423
  },
  "trees": {
   "file": "trees.bin",
-  "bytes": 1004,
-  "gz_bytes": 750,
-  "count": 180,
-  "squares": 8
+  "bytes": 164060,
+  "gz_bytes": 86037,
+  "count": 32772,
+  "squares": 16
  },
  "tree_kinds": {
-  "broad": 1,
-  "airy": 2,
-  "gum": 2,
-  "conifer": 8,
-  "palm": 2,
-  "oak": 34,
-  "foothill_pine": 16,
-  "chaparral": 88,
-  "redwood": 27
+  "broad": 384,
+  "airy": 813,
+  "gum": 695,
+  "conifer": 1881,
+  "column": 346,
+  "palm": 316,
+  "oak": 6530,
+  "foothill_pine": 2168,
+  "chaparral": 12418,
+  "redwood": 7221
  },
  "city": {
   "file": "city.bin",
-  "bytes": 77,
-  "gz_bytes": 80,
-  "buildings": 1,
+  "bytes": 95,
+  "gz_bytes": 100,
+  "buildings": 2,
   "solids": 0,
   "squares": 1
  },
- "seconds": 3.7,
+ "seconds": 10.2,
  "stand": {
   "file": "stand.bin",
-  "bytes": 2544,
-  "gz_bytes": 1943,
-  "count": 180,
-  "woods": 97,
+  "bytes": 458790,
+  "gz_bytes": 262793,
+  "count": 32769,
+  "woods": 32140,
   "parametric": true
  }
 }

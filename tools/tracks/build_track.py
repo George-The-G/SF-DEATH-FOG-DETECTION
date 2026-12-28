@@ -29,6 +29,7 @@ from microclimate.live.roadnet import RIDE_HIGHWAYS  # noqa: E402
 from microclimate.paths import data_dir  # noqa: E402
 from build_roads import home_bases, junction_control, pack, press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from dem import MultiTileDEM, ensure_dem_tiles, sample_vista_grid, utm_epsg  # noqa: E402
+from pavement import road_points, survey_roads  # noqa: E402
 from osm import extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
 from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
@@ -60,6 +61,7 @@ DEFAULT_SHAPING = {
     "under_m": 0.15,
     "true_bank": False,
     "bank_smooth_m": 38.0,
+    "survey": True,  # measure the route's own road from the laser points at full density (pavement.py)
 }
 
 DEFAULT_DRESSING = {
@@ -423,6 +425,7 @@ def build_track(
     force_osm: bool = False,
     fetch_only: bool = False,
     use_lidar_ground: bool = True,
+    download_survey: bool = True,
     log: Callable[[str], None] = print,
 ) -> dict:
     """Run the full generalized track creation algorithm and write an SF-quality game level package."""
@@ -531,6 +534,15 @@ def build_track(
             rural_hw = max(2.8, min(4.2, 1.85 * lanes))
             if e["hw"] > rural_hw:
                 e["hw"] = rural_hw
+
+    # 6b. Put the route's own road where the laser survey shows its asphalt, with the height and camber measured there
+    if use_lidar_ground and shp["survey"]:
+        on_route = {i for wps in route_wp_scene for i, _ in solve_route_on_graph(edges, pos, wps)[0]}
+        pts = road_points([edges[i]["xy"] for i in sorted(on_route)], epsg, x0, y0, raw / "tracks" / f"{tid}_lidar", download=download_survey, log=log)
+        road = survey_roads(edges, pos, on_route, pts, log=log)
+        if road is not None:
+            dem = road.wrap(dem)
+
     part_levels(edges, dem, log=log)
     nodes, arms, st2, _ = shape_roads(
         edges,
@@ -758,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_buildings:
         spec["track"]["include_buildings"] = False
 
-    build_track(spec, out_dir=args.out, osm_path=args.osm, download_dem=not args.no_download, force_osm=args.force_osm, fetch_only=args.fetch_only)
+    build_track(spec, out_dir=args.out, osm_path=args.osm, download_dem=not args.no_download, download_survey=not args.no_download, force_osm=args.force_osm, fetch_only=args.fetch_only)
     return 0
 
 
