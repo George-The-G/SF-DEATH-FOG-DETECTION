@@ -443,7 +443,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /* In a level the plants of a patch are in order: the first ones are seen from farthest, so a patch far away needs only its first few and is worked out no further. q: a plant's place in that order, 0 to 1. */
   const END = .8, endOf = (q) => Math.min(CARPET, END / Math.sqrt(q)), wanted = (d, n) => Math.ceil(n * Math.min(1, (END * Q.under / Math.max(d, 1)) ** 2)), sort = (q, shrub, fern) => (q < shrub ? SHRUB : q < shrub + fern ? FERN : GRASS);
   function under(c, j, d) {
-    const key = c.under || (c.under = new Map()), nEach = isRedwood ? 16 : EACH, n = wild ? wanted(d - 3, nEach) : nEach, out = key.get(j) || { tree: [], more: [], low: [], done: 0 }; if (out.done >= n) return out; key.set(j, out); const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = out.tree, M = out.more;
+    const key = c.under || (c.under = new Map()), nEach = isRedwood ? 16 : EACH, n = wild ? wanted(d - c.more[j] / 25 - 2, nEach) : nEach, out = key.get(j) || { tree: [], more: [], low: [], done: 0 }; if (out.done >= n) return out; key.set(j, out); const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = out.tree, M = out.more;
     for (let i = out.done; i < n; i++) {
       const u = hash(a + i * 7919, b), v = hash(b, a + i * 104729), w = hash(a - i, b + i * 31), d = .8 + (r + (isNatural ? 1.8 : 1.5)) * Math.sqrt(u), x = x0 + d * Math.cos(v * 6.2832), z = z0 + d * Math.sin(v * 6.2832);
       if (paved(x, z) || (world.collide && world.collide(x, z, .4, hit).hits)) continue;
