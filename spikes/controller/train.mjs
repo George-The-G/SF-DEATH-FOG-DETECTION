@@ -33,5 +33,6 @@ if (!isMainThread) {
   // The same numbers as the game reads them. Copy the file over site/v3/game/skater/slide_weights.js to ride with them.
   const rows = []; for (let i = 0; i < SIZE; i += 20) rows.push(`  ${done.slice(i, i + 20).join(', ')},`);
   writeFileSync(`${out}.js`, `/* Written by spikes/controller/train.mjs, not by hand: the trained numbers of slide_sense.js. */\nexport const WEIGHTS = [\n${rows.join('\n')}\n];\n`);
-  console.log('slides practised', slidesRidden, 'rounds', g); console.log('learned', judge(p)); pool.forEach((w) => w.terminate());
+  console.log('rides practised', slidesRidden, 'rounds', g);
+  for (const [name, only] of [['one slide', (q) => !q.linked.length], ['linked', (q) => q.linked.length > 0], ['cruiser, one slide', (q) => q.board === 4 && !q.linked.length]]) console.log('learned,', name, judge(p, 5e6, 300, only)); pool.forEach((w) => w.terminate());
 }

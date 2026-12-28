@@ -36,3 +36,6 @@ Found in the review before beta (2026-12-28), made-up thumbs riding `player2.js`
   still off balance in 79 % (99 % before). Linked slides were not practised: train on them next. Straightening the board first before
   taking the new side did not help enough (40 of 150, balance a little worse), so it was left out.
 - The U (180) and circle (360) hardly turned him before (past 90 degrees in 21 and 17 of 200) and now never really do (2 and 4).
+
+## Practice with linked slides (2026-12-28, not adopted)
+`practice.mjs` now also gives rides with up to four slides from side to side, and the cruiser board. A first training on it brought turns past 95 degrees in linked slides from 24 to 8 %, but the game keeps the old weights: it has to be trained again on the changed carving first.
