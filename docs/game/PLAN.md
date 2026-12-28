@@ -2,7 +2,7 @@
 
 Purpose: where the game stands, what is being built and what comes next.
 Status: current
-Last verified: 2026-12-27 06:20 UTC, at a45a254
+Last verified: 2026-12-28, at cbb0f45
 
 What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRACTS.md). Testing: [PLAYTEST.md](PLAYTEST.md). Multiplayer: [NETWORK.md](NETWORK.md).
 
@@ -72,11 +72,19 @@ What the game is: [DESIGN.md](DESIGN.md). Rules for code: [CONTRACTS.md](CONTRAC
 | Overworld with four generated roads, end zone, hilltop options and events | live (PR 273) | George on beta |
 | Online with friends: names, outfits, crews, shared events | live (PR 273) | George with one other person on beta; not two people on live |
 | Tool to build new roads in batches | on George's PC (PR 270) | tests |
+| Realistic skater: simulated board and body, with pushes, flips, walking and falls | beta (PRs 277, 280, 295) | tests; George on beta |
+| Swipes that move his body, held checks, calmer wobble | beta (PRs 287, 288, 291, 294) | tests; George on the second |
+| Arms in tricks; top push speed, 20 mph by default | beta (PRs 299, 300) | tests; not judged by George |
+| Seven generated levels from one generator, on measured asphalt | beta (PRs 289, 293) | tests; George on HWY 35 |
+| Ground, color, walls, brush and poles beside generated roads | beta (PR 306) | pictures; George on Tuna Canyon |
+| Round buildings on generated levels | beta (PR 296) | tests, pictures |
+| Several drop-ins and ends per road; the level tool; the map glides to a road | beta (PR 298) | tests; George: the tool looks a lot better |
+| Get out of vehicles, short menus, one message, one scores page | beta (PR 303) | tests, pictures; not judged by George |
 | Bare view: one look for the app and the game | landed | screenshots at four sizes; not read outdoors |
 
 Everything above marked live is on the [live site](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/), version 3d03727011 since 2026-12-27 about 06:10 UTC (PR 273). New work goes first to [beta](https://deathfog-beta.dgcnpbvrvf.workers.dev/v3/), a site of its own.
 
-Checked for this update: of 899 tests (game and viewer), 854 pass, none fail and 45 are skipped in a cloud container.
+Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass, none fail and 45 are skipped in a cloud container.
 
 ### What became of the road problems
 
@@ -90,21 +98,24 @@ Checked for this update: of 899 tests (game and viewer), 854 pass, none fail and
 
 ## 2. Work now
 
-**After the release.** New feature ideas come in the next one. George builds new roads with the offline tool; a finished batch goes to beta.
+- **The realistic skater's body:** one body for physics and drawing, with its own practice. Planned for beta; "Move the body" becomes the only way to swipe.
+- **Computer rider:** George agreed that the latest ride's pre-carve looks right. Next, the new body is tested on a second rider's three roads, then a rider fast enough to ride live.
+- **Generated roads that match real places:** painted lane lines, power lines and build rules for objects, curbs and marker posts on Tuna Canyon (to be switched on for George to judge), and plants that neither float nor pop in.
+- **Feeling of speed:** a faster follow camera with sliders.
 
 **Parked by George:** falls from slides, two sticks and building fronts.
 
 ## 3. Next
 
-1. **Fix what George's rides show** on the live page.
-2. **New roads** as George hands them in.
+1. **One release to the normal page** of what George likes on beta, only on his yes. It also carries fixes waiting for live: the thumb after linked slides, missing asphalt far along long streets, and the skater looking up the road when sliding switch.
+2. **Motion capture** from skating video, once the new body is on beta.
 3. **Later:** online play in the new city, activities beyond the six runs, filming and riding with real players, a traffic setting in the city, and room for more than 20 online.
 
 ## 4. How work runs
 
 - Pull requests target `claude/project-thread-3tee9c`, never `v3-dev` or `main`: the site deploys from those.
 - **New work must not collide with existing work (George).** Own files first. Agree changes to shared or viewer files with the integrator before making them.
-- One adversarial review per PR. Reviewed work may go to beta, a site of its own, without asking (George). Anything that changes the normal page needs his yes each time.
+- One adversarial review per PR. Tested and reviewed work may go to beta, a site of its own, without asking, and George judges it there; a playground or test page is an option, not a step (George, 2026-12-28). Anything that changes the normal page needs his yes each time.
 - Opus 5.6 for simulation, roads, network and integration. Sonnet 5.6 for looks, menus, models and sound. About eight threads at most, and mind the account's usage limit.
 - When something major lands, update section 1, DESIGN.md if players notice it, and the roadmap page.
 
@@ -112,9 +123,12 @@ Checked for this update: of 899 tests (game and viewer), 854 pass, none fail and
 
 | What | For |
 |---|---|
+| The follow camera slider values he likes, from the test page | The camera's defaults |
+| A skating clip of 20 to 30 seconds that he filmed or may use | Trying motion capture |
+| Ride videos of Metcalf, Montevina and lower Tuna Canyon that he filmed or may use | Roads with few or no street photos |
+| Allow `imagery.nationalmap.gov` in the cloud network settings | Sharper aerial photos for road colors |
 | How the city feels with real street widths and real speeds, on his phone | Tuning |
 | Two people riding together on the live page | It has only been tried on beta |
-| Batches of new roads | More levels |
 | Approval of each release that changes the normal page | Merging into `v3-dev` publishes live |
 
 Outside the game: PR 25, building detail data for the weather app, has been open against `v3-dev` since November. It may help the bird's-eye view, so check whether to use it before anyone merges or closes it.

@@ -2,7 +2,7 @@
 
 Purpose: what the game is and why, so everyone builds the same thing. Read before adding or changing anything a player notices.
 Status: current
-Last verified: 2026-12-27, at a45a254; live is version 3d03727011
+Last verified: 2026-12-28, at cbb0f45; live is version 3d03727011
 
 Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [PLAN.md](PLAN.md). **(G)** marks what George decided. **(us)** marks choices made while building, which George can change at any time.
 
@@ -10,7 +10,7 @@ Technical rules are in [CONTRACTS.md](CONTRACTS.md), progress and open work in [
 
 ### Gravity first
 
-**(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill.
+**(G)** This is a gravity sport. **Every level starts at a high point of the map and ends at a low point. The bus is how you get back up.** Nobody likes to push uphill. On roads outside San Francisco, where no bus runs, a car takes you back up (section 3).
 
 - Flat or very short uphill stretches are fine when momentum from the hill before carries you over **(G)**. The player must be shown that the route goes that way **(G)**. The game shows it with arrows on the street and a line on screen.
 - A new level fails the tests if it does not start high and end low, or if a rider's momentum runs out on the way.
@@ -114,11 +114,22 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 ### Roads beyond San Francisco
 
-**(G)** The Overworld is this map zoomed out until roads elsewhere show: Mount Hamilton, Tuna Canyon, Old San Marcos and Jamison Creek so far. It fits the one-world rule **(G)**, and any road in the world should be able to become a level **(G)**. George builds new roads himself in batches with a tool on his PC, and picks which of them can be played online **(G)**.
+**(G)** The Overworld is this map zoomed out until roads elsewhere show. It fits the one-world rule **(G)**, and any road in the world should be able to become a level **(G)**. George builds new roads himself with a tool on his PC and picks which can be played online **(G)**. Live has four: Mount Hamilton, Tuna Canyon, Old San Marcos and Jamison Creek. Beta also has Montevina Road, HWY 35 and Metcalf Road.
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
-- No plant touches the road **(G)**.
+- **Several drop-ins and ends (G, beta).** One road can have many, with a pickup car at every end. Only another top, bottom or middle point, or another road, needs a new build.
+- **The level tool is the players' Overworld plus management (G)**, so that what improves one improves the other.
+
+**What a level should be like**
+
+- **Like the real place (G).** Use as much real data as we lawfully can: laser surveys, maps, aerial photos, street photos and George's own videos. Cliffs, banks, walls, rails, poles, power lines and paint belong there. The road's height and camber are what was built.
+- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its drop-ins and ends, and names. If a road needs more sources, say which.
+- **Made things follow build rules (G).** A new kind of object must work on any road. A wire starts and ends where it could really be fixed to a pole or tower.
+- **No plant touches the road (G).**
+- **No pop-in (G).** Things should not appear, vanish or float as you ride, for any kind of object. San Francisco's way is the model: what is drawn follows its size on the screen.
+
+How to build one is in [LEVELS.md](../runbooks/LEVELS.md).
 
 ### Weather on the street
 
@@ -162,7 +173,7 @@ The full agreed direction for skating and the skater's body (principles, form, s
 - **Height and lean.** Any height between tuck and standing can be held in a lean, both ways **(G)**.
 - **Slow turns** are no tighter than the trucks allow, about 1.1 m **(G; the number is an estimate, us)**.
 - **Nose-up pivot.** Slower than that, he lifts the nose and swings round on the back wheels **(G)**: below 6 mph, lean hard with the thumb back **(us)**.
-- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set: it comes from how fast a leg can go, about 16 mph **(us)**.
+- **Pushing.** The foot on the side of your swipe pushes, so mongo works too **(G)**. A long swipe is a big push, quick or slow **(us)**. It draws the leg out behind him, held only briefly, and the arms swing against the leg **(G)**. No top speed is set on live: it comes from how fast a leg can go, about 16 mph **(us)**. Beta has a setting, below.
 - **Spins in one gesture (G).** Swipe to a side, curve round like a U and lift: a 180. Draw the full circle: a 360. Stop before it closes and stay there: a 270 check, held until the thumb lifts.
 - **Weight on the trucks (G).** The thumb leans his weight, and the bushings decide how far that tilts the deck. Loose trucks answer a small lean, tight ones want more of him, and a squat steadies either. Stock trucks ride as before. George, on the test page: "Feels more lifelike."
 - **Strength (G).** He throws his weight and twists only as hard and fast as a person can. The skater page has a slider; the middle is what George tried and approved.
@@ -178,9 +189,23 @@ The full agreed direction for skating and the skater's body (principles, form, s
 
 Falls from slides were tried and parked by George (SKATING.md section 6).
 
+### The realistic skater (beta)
+
+**(G)** Beta's skater is a physics simulation: four wheels, real parts and a body with weight. It is the skater everybody rides on beta, and the live page is what to compare it with. The goal is hyper-realism: it looks lifelike and moves endlessly differently with the input. Where this differs from the bullets above, beta works this way:
+
+- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation. The full circle (360) does nothing yet.
+- **Top push speed is 20 mph (G)**, a setting of the skater from 10 to 30. Online everybody has 20.
+- **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
+- **One way to swipe (G, not built yet).** Today a skater page setting picks "Set the angle" or "Move the body". Only "Move the body" will remain, with the new body.
+- **A new body (G, planned).** The drawn body and the simulated one should be the same, with legs that work separately.
+
+What makes a slide good, and the rest of the direction, are in [SKATING.md](SKATING.md).
+
 ### Speed
 
 **(G)** The camera makes speed felt: it starts at 1 mph, is first noticeable around 15, very fast at 30 and like hyper speed at 50. A push should feel like being shoved forward.
+
+**(G)** The effects grow gradually over the whole speed range. A quick rush comes only from hard acceleration on very steep parts. The view never cuts into the skater. The player can set how close and how wide the camera is and turn the effects down. A faster follow camera with these sliders is being built.
 
 ### Hints and lessons
 
@@ -195,6 +220,8 @@ Falls from slides were tried and parked by George (SKATING.md section 6).
 
 **(G)** They have their own one-thumb controls with a similar weighted feel, with vehicle actions where the skater does tricks. The horn stays, and the jump stays as a hidden extra that nothing on screen mentions.
 
+- **Getting out (G, beta).** A button gets you out of what you drive, or off a bus, and the points earned count.
+- **Few words (G, beta).** Menus use short words with icons, one kind of message serves all warnings, and hints stay about three seconds. The rules are in [DESIGN_LANGUAGE.md](../DESIGN_LANGUAGE.md).
 - The thumb forward is gas, back is brake and then reverse, a hard flick sideways drifts. Above it, swipes give boost, hard braking and the doors **(us)**.
 - Stop times follow Muni's schedule, not live arrivals, with extra time where a hop is too tight to drive **(us)**.
 
@@ -295,6 +322,7 @@ Our numbers **(us)**: 500 points for the blocker, times a multiplier that a held
 - New skater, after riding beta on 2026-12-26: slides feel better, and held heights and slow turns look and feel better.
 - After trying them on the test page on 2026-12-26: the strength limit is good, and spins "feel great for beta now".
 - After the last beta rides he said it "is feeling like a real game", and that Jamison Creek ran well.
+- Later on 2026-12-28, on beta and test pages: the new flip tricks look good, HWY 35 looks a lot better, Tuna Canyon is on the right track, power lines look significantly better, and the faster follow camera looks really good on a phone.
 - Waiting for his verdict: real street widths across the city, slide grabs, the pivot, running turns, the push's arms, trick practice, the skater page, and the shorter menus.
 - No word yet: the lessons, the one-thumb buses and cars in detail, and filming other skaters.
 - Not known yet: smoothness and heat on the phone in fog, and reading the lettering over bright fog.
