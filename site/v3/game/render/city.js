@@ -8,14 +8,14 @@ import { createDressing, LAMP_OUT } from './dress.js';
 import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
 import { parseTerrain } from '../world/terrain.js';
+import { farGround, BAND } from './farground.js';
 
-export const QUALITY = {
-  low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
-  med: { draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
-  high: { draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
+export const QUALITY = { // off: m, how far a level's far ground may be off the real one (farground.js)
+  low: { off: 4, draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
+  med: { off: 3, draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
+  high: { off: 2, draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
 };
 
-const BAND = 140;         // m, over which the fine ground turns into the coarse one
 const LAP = 4;            // m, how far a level's coarse ground goes on under the edge of the fine one. Without it their border, which moves with the camera, is a dotted white line: hairline cracks with the haze behind them
 const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
 const TILE = 250;         // m, building tile
@@ -647,12 +647,20 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
+  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn; the city's is asked for with the first chunk
   if (!hosted) {
-    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index };
+    const level = pressed && trackDir && !(meta && meta.far === 'grid') ? farGround(pressed, hAt, { graph, off: Q.off }) : null; // far: 'grid' in meta.json: the even grid of before, to compare with in the road playground
+    const g = new THREE.BufferGeometry(), { position: p, index } = level || (pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index });
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
-    g.computeVertexNormals();
+    if (level) { // light from the real slope at each corner; how everything else finds this ground
+      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = hAt(x, z); return Number.isFinite(y) ? y : lie; };
+      for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+      farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };
+      world.farGround = { ring, at: hAt, /** how much higher (drawn space) the far ground is here than the real one */ low: (x, z) => { const y = hAt(x, z) * VIEW_EX; return Number.isFinite(y) ? farAt(x, z, fo)[0] - y : 0; } }; // for plants: SEAT in farground.js
+    } else g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
     if (hasVista) {
       const ct = pressed ? (pressed.city || pressed) : null;
@@ -694,7 +702,6 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const chunks = new Map(); // key -> mesh
   // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
   const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
-  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn, asked for with the first chunk
   function buildChunk(i, j) {
     if (!farAt && far && far()) { const g = far().geometry; farAt = meshSurface(g.attributes.position.array, g.attributes.normal.array, g.index.array); }
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
@@ -752,6 +759,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
     const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
     ring.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size); farHole.value.copy(ring.value); // every time: high above, the host closes the hole
+    if (world && world.farGround) { const R = Q.ring * size; ring.value.set(x - R, z - R, x + R, z + R); } // in a level the band moves with the camera, not a chunk at a time: the ground never jumps
     if (key === chunkAt) return;
     chunkAt = key;
     const want = new Set();

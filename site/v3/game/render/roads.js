@@ -120,7 +120,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     T.x = (x0 + x1) / 2; T.z = (z0 + z1) / 2; T.w = (x1 - x0) / 2; T.d = (z1 - z0) / 2;
   });
   const walls = world.barriers && world.barriers.length ? createBarriers({ THREE, list: world.barriers, at: world.terrain && world.terrain.at }) : null, walled = walls ? nearBarrier(world.barriers) : null; if (walls) group.add(walls.mesh);
-  let brush = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; brush = createBrush({ THREE, data }); group.add(brush.group); if (lastAt.x < 1e8) brush.update(lastAt); });
+  let brush = null, bushes = null, gone = false; if (world.brush) readBrush(world.brush).then((data) => { if (gone) return; bushes = data; });
   const armCode = (n, e) => { for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) if (g.nodeEdge[k] === e) return g.nodeArm[k]; return 0; };
 
   const away = (T, x, z) => Math.hypot(Math.max(0, Math.abs(x - T.x) - T.w), Math.max(0, Math.abs(z - T.z) - T.d)); // m from a place to a tile
@@ -346,7 +346,8 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   /// patient: never build more than one piece in a call, however far the focus has jumped.
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
-    lastAt.x = focus.x; lastAt.z = focus.z; if (brush) brush.update(focus);
+    lastAt.x = focus.x; lastAt.z = focus.z; 
+    if (bushes) { brush = createBrush({ THREE, data: bushes, ground: world.farGround, quality }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
     const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
