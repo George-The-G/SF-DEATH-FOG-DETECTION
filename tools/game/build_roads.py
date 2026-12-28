@@ -400,12 +400,14 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
     add("edgeStreet", "<u2", [st[e["name"]] for e in E])
     add("edgeFlags", "u1", [e["flags"] | (F_MEASURED if e.get("curb") else 0) for e in E])
     add("edgePts", "<u2", [len(e["pts"]) for e in E])
+    max_bank_abs = max((float(np.abs(e["pts"][:, 3]).max()) for e in E if len(e["pts"])), default=0.0)
+    bank_q = BANK_Q if max_bank_abs <= 127.0 * BANK_Q else max_bank_abs / 127.0
     D, B = [], []
     for e in E:
         q = np.column_stack([np.round(e["pts"][:, :2] / XZ_Q), np.round(e["pts"][:, 2] / Y_Q)]).astype(int)
         q[0], q[-1] = NX[nid[e["a"]]], NX[nid[e["b"]]]
         D.append(np.diff(q, axis=0))
-        B.append(np.round(e["pts"][:, 3] / BANK_Q).astype(int))
+        B.append(np.round(e["pts"][:, 3] / bank_q).astype(int))
     D = np.vstack(D)
     for k, c in enumerate(("dx", "dz", "dy")):
         add(c, "<i2", D[:, k])
@@ -436,7 +438,7 @@ def pack(edges, nodes, pos, arms, homes, wet_xy, passages):
             tiles[-1][3] += 1
         else:
             tiles.append([*t, k, 1])
-    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": BANK_Q, "tileM": TILE_M, "nWet": n_wet, "arrays": []}
+    head = {"v": 1, "xzQ": XZ_Q, "yQ": Y_Q, "bankQ": bank_q, "tileM": TILE_M, "nWet": n_wet, "arrays": []}
     body = b""
     for name, dt, v in A:
         body += b"\0" * (-len(body) % 4)

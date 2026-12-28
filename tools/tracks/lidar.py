@@ -536,7 +536,7 @@ def _process_one_square(job: tuple) -> dict | None:
 
     (
         sx, sy, epsg, x0, y0, tiles_dir_str, hit_files,
-        sq_blds, mask_rings, fit_buildings, fit_solids, solid_over,
+        sq_blds, mask_rings, fit_buildings, fit_solids, solid_over, ground_cell,
     ) = job
     tiles_dir = Path(tiles_dir_str)
     box = (float(sx), float(sy), float(sx + SQ), float(sy + SQ))
@@ -575,7 +575,7 @@ def _process_one_square(job: tuple) -> dict | None:
         return None
     g = _rasterize_square(xyz[in_sq], att[in_sq], box, cell=CELL)
 
-    step_g = int(round(GROUND_CELL / CELL))
+    step_g = max(1, int(round(ground_cell / CELL)))
     sub_g = g["gnd"][::step_g, ::step_g].copy()
     sub_seen = nd.binary_dilation(g["seen_gnd"], iterations=6)[::step_g, ::step_g].copy()
 
@@ -610,6 +610,7 @@ def compress_track_lidar(
     fit_buildings: bool = True,
     fit_solids: bool = True,
     solid_over: float = 400.0,
+    ground_cell: float = GROUND_CELL,
     workers: int = 8,
     log: Callable[[str], None] = lambda msg: print(msg, flush=True),
 ) -> dict:
@@ -658,16 +659,17 @@ def compress_track_lidar(
         hit_files = [f"{node_keys[idx]}.laz" for idx in hit]
         sq_blds = blds_by_sq.get((sx, sy), [])
         mask_rings = [b["ring"] for dx in (-SQ, 0, SQ) for dy in (-SQ, 0, SQ) for b in blds_by_sq.get((sx + dx, sy + dy), [])]
-        jobs.append((sx, sy, epsg, x0, y0, str(tiles_dir), hit_files, sq_blds, mask_rings, fit_buildings, fit_solids, solid_over))
+        jobs.append((sx, sy, epsg, x0, y0, str(tiles_dir), hit_files, sq_blds, mask_rings, fit_buildings, fit_solids, solid_over, float(ground_cell)))
     jobs.sort(key=lambda j: -len(j[7]))
 
-    # Prepare 5 m corridor ground mosaic spanning all corridor squares
+    # Prepare corridor ground mosaic spanning all corridor squares
+    gc = float(ground_cell)
     min_sx = min(s[0] for s in sqs)
     max_sx = max(s[0] for s in sqs) + SQ
     min_sy = min(s[1] for s in sqs)
     max_sy = max(s[1] for s in sqs) + SQ
-    gnx = int(round((max_sx - min_sx) / GROUND_CELL))
-    gny = int(round((max_sy - min_sy) / GROUND_CELL))
+    gnx = int(round((max_sx - min_sx) / gc))
+    gny = int(round((max_sy - min_sy) / gc))
     g_mosaic = np.full((gnx, gny), np.nan, dtype=np.float32)
 
     tree_rows: list[tuple[int, int, np.ndarray, np.ndarray]] = []
@@ -682,8 +684,8 @@ def compress_track_lidar(
         if res is not None:
             sx, sy = res["sx"], res["sy"]
             total_pts += res["pts"]
-            gi = int(round((sx - min_sx) / GROUND_CELL))
-            gj = int(round((sy - min_sy) / GROUND_CELL))
+            gi = int(round((sx - min_sx) / gc))
+            gj = int(round((sy - min_sy) / gc))
             sub_g, sub_seen = res["sub_g"], res["sub_seen"]
             g_slice = g_mosaic[gi:gi + sub_g.shape[0], gj:gj + sub_g.shape[1]]
             g_slice[sub_seen] = sub_g[sub_seen]
@@ -711,12 +713,12 @@ def compress_track_lidar(
     tree_rows.sort(key=lambda r: (r[0], r[1]))
     city_rows.sort(key=lambda r: (r[0], r[1]))
 
-    # Save 5 m LiDAR bare-earth ground mosaic with UTM frame metadata for alignment verification in MultiTileDEM
+    # Save LiDAR bare-earth ground mosaic with UTM frame metadata for alignment verification in MultiTileDEM
     np.savez_compressed(
         lidar_dir / "ground.npz",
         x0=np.float64(min_sx),
         y0=np.float64(min_sy),
-        cell=np.float64(GROUND_CELL),
+        cell=np.float64(gc),
         utm_x0=np.float64(x0),
         utm_y0=np.float64(y0),
         epsg=np.int32(epsg),
@@ -729,7 +731,7 @@ def compress_track_lidar(
         "url": src["base"],
         "squares": len(sqs),
         "points_processed": int(total_pts),
-        "ground": {"cell_m": GROUND_CELL, "valid_cells": int(np.isfinite(g_mosaic).sum())},
+        "ground": {"cell_m": gc, "valid_cells": int(np.isfinite(g_mosaic).sum())},
     }
     if tree_rows:
         n_trees = sum(r[2].shape[1] for r in tree_rows)

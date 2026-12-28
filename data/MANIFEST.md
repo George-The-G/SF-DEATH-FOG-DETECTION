@@ -22,6 +22,7 @@ Code resolves this path through [`microclimate/paths.py`](../microclimate/paths.
 | `data/scratch/` | 61.7 MB | `release_walls_k20v8/` (the walls-solver + `kd=20, kdv=8` static/tracer release bundle used by beta) | No |
 | `data/grids/` | 30.1 MB | Computed 20m terrain (`terrain_20m.npy`), building height (`bldg_mean_h_20m.npy`), 3D solid voxel mask (`solid_20m.npz`), and street point/horizon tables (`zone/`) | No |
 | `data/sky_inputs/` | 0.4 MB | Dated snapshots of METAR layers, RRFS profiles up to 300 hPa, OAK soundings, and GOES-18 5-min store for Guide 13 (`tools/collect_sky_inputs.py`) | No |
+| `data/calibration/` | < 5 MB | Real r4wrun.com downhill telemetry benchmarks (`metcalf_runs.json`, `hwy35_runs.json`) and Open-Meteo ERA5 historic wind (`historic_wind.json`) for `sim2` calibration (`tools/calibration/`) | No |
 | **Total** | **10,142.1 MB** | (~10.1 GB, reduced from 25.6 GB after deduplication and archiving) | |
 
 ---

@@ -37,7 +37,7 @@ test('choices are kept, a board brings its own trucks, and stars still count', (
   const s = store(), me = createMe({ storage: s, levels: [], modes: [] }), style = me.style; assert.equal(me.style, style, 'the same object until something changes');
   assert.ok(me.choose('board', 'race')); assert.equal(me.chosen('trucks'), SETUPS.race.trucks); me.choose('trucks', 0.9); me.choose('strength', 1); me.choose('helmet', 'full'); me.choose('stance', 'regular'); me.choose('wheels', 0.8);
   assert.equal(me.choose('jacket', 'gold'), false); assert.equal(me.chosen('jacket'), 'orange'); assert.notEqual(me.style, style);
-  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2 }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
+  const again = createMe({ storage: s }); assert.deepEqual(again.ride, { stance: -1, slick: 0.8, trucks: 0.9, rebound: 0.5, ride: 2, strength: 2, skill: 0.55, arms: 0.5 }); assert.equal(again.dressUp({}).kit.helmet, 'full'); assert.equal(again.dressUp({}).kit.board, 'race');
   assert.deepEqual([0, 0.5, 1].map((v) => rideOf({ ...FRESH, strength: v }).strength), [0.5, 1, 2]);
 });
 
