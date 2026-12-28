@@ -207,3 +207,8 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
   if (beta && !sim2) p.set('feat', '-sim2');
   return `game.html?${p.toString()}`;
 }
+
+/** The address of a level in the world geometry playground (play/road.js): looked at with a free camera instead of ridden. routeId: which of its roads. */
+export function buildViewUrl(id, routeId = '') {
+  return `game.html?${new URLSearchParams({ track: id, ...(routeId ? { route: routeId } : {}), beta: '1', play: 'world' })}`;
+}

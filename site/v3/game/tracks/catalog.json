@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-28T20:51:34Z",
+ "generated_iso": "2026-12-28T23:46:49Z",
  "tracks": [
   {
    "id": "hwy35-skyline-r4w",
@@ -561,7 +561,7 @@
    "tier": "lidar-hd",
    "trees_count": 81491,
    "buildings_count": 55,
-   "total_kb": 1937.3,
+   "total_kb": 1937.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -575,7 +575,7 @@
     },
     {
      "id": "montevina-road-top-first-bottom",
-     "name": "Montevina Road: Dirt road to Where Chubbs stops",
+     "name": "Montevina Road: Dirt road to Lower Montevina",
      "color": "#5ef2ff",
      "length": 3765.7,
      "drop": 351.9,
@@ -588,14 +588,14 @@
      },
      "to": {
       "id": "first-bottom",
-      "name": "Where Chubbs stops"
+      "name": "Lower Montevina"
      },
      "a": 0.0,
      "b": 3765.7
     },
     {
      "id": "montevina-road-first-top-bottom",
-     "name": "Montevina Road: Where Chubbs starts to El Corto",
+     "name": "Montevina Road: Upper Montevina to El Corto",
      "color": "#5ef2ff",
      "length": 4352.2,
      "drop": 380.2,
@@ -604,7 +604,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "first-top",
-      "name": "Where Chubbs starts"
+      "name": "Upper Montevina"
      },
      "to": {
       "id": "bottom",
@@ -615,7 +615,7 @@
     },
     {
      "id": "montevina-road-run",
-     "name": "Montevina Road: Where Chubbs starts to Where Chubbs stops",
+     "name": "Montevina Road: Upper Montevina to Lower Montevina",
      "color": "#5ef2ff",
      "length": 2540.3,
      "drop": 220.5,
@@ -624,11 +624,11 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "first-top",
-      "name": "Where Chubbs starts"
+      "name": "Upper Montevina"
      },
      "to": {
       "id": "first-bottom",
-      "name": "Where Chubbs stops"
+      "name": "Lower Montevina"
      },
      "a": 1225.3,
      "b": 3765.7
@@ -812,7 +812,7 @@
    "tier": "lidar-hd",
    "trees_count": 67312,
    "buildings_count": 57,
-   "total_kb": 1872.8,
+   "total_kb": 2987.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1003,7 +1003,7 @@
    "tier": "lidar-hd",
    "trees_count": 106627,
    "buildings_count": 1303,
-   "total_kb": 2394.4,
+   "total_kb": 3425.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1385,7 +1385,7 @@
    "tier": "lidar-hd",
    "trees_count": 76894,
    "buildings_count": 638,
-   "total_kb": 2087.6,
+   "total_kb": 3614.6,
    "preview": "preview.jpg",
    "routes": [
     {

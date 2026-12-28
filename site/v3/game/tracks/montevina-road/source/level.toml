@@ -22,12 +22,12 @@ waypoints = [
 
 [[start]]
 id = "first-top"
-name = "Where Chubbs starts"
+name = "Upper Montevina"
 at = "37.20810,-122.01560"
 
 [[end]]
 id = "first-bottom"
-name = "Where Chubbs stops"
+name = "Lower Montevina"
 at = "37.20310,-122.00285"
 
 [[run]]

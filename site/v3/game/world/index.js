@@ -7,7 +7,7 @@ import { parseWalls, createWalls, groundWalls } from './walls.js';
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
 /// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
-/// drawn: also what a level has only for the eye (barriers, brush, overhead). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
+/// drawn: also what a level has only for the eye (barriers, brush, overhead, paint). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
 export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false } = {}) {
   const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
@@ -19,22 +19,22 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {
     if (!b) return null; try { const o = JSON.parse(new TextDecoder().decode(b)); if (!o || (v !== null && o.v !== v)) throw new Error(`version ${o && o.v}`); return o; } catch (e) { console.warn(`${key} left out:`, e); return null; } // damaged, or of a version this game does not know
   });
-  const barriersP = text('barriers'), overheadP = text('overhead'), brushP = picture('brush'), powerP = text('power', 2); // low walls and concrete barriers; wooden poles and wires; bushes (render/brush.js); high-voltage lines (render/power.js)
-  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP]);
+  const barriersP = text('barriers'), overheadP = text('overhead'), paintP = text('paint'), brushP = picture('brush'), powerP = text('power', 2); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js)
+  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power, paint] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP, paintP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   const terrain = near ? await withNear(ground, near) : ground;
   terrain.city = cityT;
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
-export function createWorld({ graph, terrain, walls = null, wet = null, barriers = null, brush = null, overhead = null }) {
+export function createWorld({ graph, terrain, walls = null, wet = null, barriers = null, brush = null, overhead = null, paint = null }) {
   const road = createRoadSurface(graph, terrain && terrain.near ? { side: 1, fade: 1.5 } : {}), g = graph; // the measured ground begins 1 m beside the asphalt (EDGE_M in tools/tracks/near.py)
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const hit = walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 
-  const world = { graph, terrain, barriers, brush, poles: overhead, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
+  const world = { graph, terrain, barriers, brush, poles: overhead, paint, minute: 0, road, hasWalls: !!hit, real: true }; // real speeds (REAL in sim/body.js), for everyone; a saved ride sets what it was ridden with (core/game.js)
 
   /// Wetness 0..100 of a street at distance s, at a minute from the start of the wetness file. Mixes neighbours in space and time. none: the answer where the file has no data.
   world.wetAt = (edge, s, minute, none = 0) => {

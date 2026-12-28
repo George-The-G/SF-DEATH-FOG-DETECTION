@@ -34,6 +34,6 @@ export function checkBuild(data) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = `${pathToFileURL(resolve(process.argv[2])).href}/`, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const data = await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }), { checked, wrong } = checkBuild(data), named = JSON.parse(readFileSync(new URL('roads.json', dir), 'utf8'));
-  for (const k of ['edge', 'power', 'barriers', 'overhead']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
+  for (const k of ['edge', 'power', 'barriers', 'overhead', 'paint']) if (named[k] && !data[k]) wrong.push(`${named[k]} cannot be read`); // the game would open the level without it
   console.log(JSON.stringify(checked)); for (const w of wrong.slice(0, 40)) console.error(w); if (wrong.length) { console.error(`${wrong.length} faults`); process.exit(1); }
 }

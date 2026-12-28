@@ -5,7 +5,7 @@ import {
   SF_ENTRY,
   analyzeElevationProfile,
   buildCommand,
-  buildPlayUrl,
+  buildPlayUrl, buildViewUrl,
   mergeCatalogs,
   pointToPolylineDist,
   readOverworldConfig,
@@ -480,7 +480,7 @@ function renderTrackList() {
         ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
-          ${state.localApi && t.id !== 'sf' ? '<button type="button" class="ow-btn ghost" data-action="manage">Manage</button>' : ''}
+          ${state.localApi && t.id !== 'sf' ? `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a><button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
         </div>
       </div>`;
 
@@ -506,7 +506,7 @@ function renderTrackList() {
 // @sec: managing one level, on this computer only
 async function openLevel(id) {
   const { createLevelTool } = await import('./overworld_level.js');
-  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2 }) });
+  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2 }), look: (routeId) => buildViewUrl(id, routeId) });
   state.selectedId = id; setTab('level'); await state.level.open();
 }
 

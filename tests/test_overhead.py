@@ -1,11 +1,15 @@
 """Poles and wires out of laser points (tools/tracks/overhead.py)."""
 import json
+import unittest
 from pathlib import Path
 
-import numpy as np
-import pytest
+try:
+    import numpy as np
+    import pytest
 
-from tools.tracks import overhead as O
+    from tools.tracks import overhead as O
+except ImportError as e:  # the release check has neither pytest nor the map packages
+    raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
 TRACKS = Path(__file__).resolve().parents[1] / "site/v3/game/tracks"
 
