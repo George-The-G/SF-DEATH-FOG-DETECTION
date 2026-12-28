@@ -119,3 +119,9 @@ Side force into the slide, medians, recorded / rider:
 
 All 20 rides finish: 5.1, 9.1 and 3.4 km/h apart, at most 5.3, 2.9 and 1.6 s of a ride past the edge. Still off: he swings back later and carves softer than the
 recorded rider, slides more often on roads A and C, is too fast on road B, and one ride on road B went past his balance 20 times (not looked into).
+
+**Why it is faster on road B** (`why_faster.mjs`, one recording). It tucks all the way down; the recorded rider doesn't. Drag area over weight while rolling nearly
+straight, medians, recorded / rider: 63 / 39 cm²/kg on road B, 53 / 40 on A, 43 / 39 on C, and 38 / 40 on road A above 50 km/h, where he does tuck. The simulated tuck
+was set from his coasting, so that match is a consistency check. With his typical drag the rider takes 299 s instead of 268 s (he: 314 s). In gripped corners on road B
+he pulls 0.71 g, the rider 0.58 g. He also loses more while carving (88 / 65, 71 / 56 and 69 / 54 on A, B and C): posture or a carving loss that is too small, not known.
+The road's height is doubtful on about 750 m of road B.
