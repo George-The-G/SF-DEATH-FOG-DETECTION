@@ -1,5 +1,5 @@
-/* One ride of the computer rider as the state of the simulation at every tick, for the page that turns it into a clip of the game (clip.mjs).
-   node spikes/rider/dump.mjs <track> <seed> <out.json> [--stance -1] */
+/* One ride of the computer rider as the state of the simulation at every tick, to be loaded into the game page and saved there as a clip (RIDERS.md).
+   node spikes/rider/dump.mjs <track> <seed> <out.json> */
 import { writeFileSync } from 'node:fs';
 import { loadTrackCourse } from '../../tools/calibration/loss.mjs';
 import { mach1Gear } from '../../tools/calibration/riders.mjs';

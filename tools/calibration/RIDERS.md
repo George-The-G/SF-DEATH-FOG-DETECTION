@@ -65,3 +65,25 @@ Moment, weight and grip hardly matter; how fast and how far the thumb swipes dec
 
 **Weight and wind.** Coasting shows only drag over weight. This rider's is about 33 to 39 cm² per kg with the board on calm days, Ryan's about 30.
 Wind from a 3 km weather model made the coasting less consistent overall and the simulated slides no better, so calm days are the ones to use.
+
+## A computer rider that chooses for itself (2026-12-28)
+`spikes/rider/rider.mjs` rides a level with one thumb and the body swipes, as a player would. It looks down the road, takes a line that bends as little
+as possible, knows from a few general numbers (`STYLE`, measured with `habits.mjs`) how fast each corner can go, and when it comes in too fast it imagines
+about 28 strokes in a second copy of the simulation and plays the best. During the slide it keeps imagining when to let go. No recording is in the code.
+
+`compare.mjs <runs.json>` puts it beside recordings. All 14 rides of commit e09e315 reached the bottom:
+
+| road | speed apart, km/h | the rider against himself | his slides it does too | its slides he does too | time, s | his time, s |
+| --- | --- | --- | --- | --- | --- | --- |
+| A, 2.6 km, tuned on | 5.6 | 3.7 | 87 % | 70 % (himself 77 %) | 186 to 196 | 205 to 211 |
+| B, 4.2 km | 9.5 | one run | 68 % | 76 % | 267 to 271 | 314 |
+| C, 10.2 km | 3.7 | one run | 100 % | 31 % | 722 to 729 | 733 |
+
+- **The exam runs were used on 79b9aa1, the version before**, once each: 4.0, 8.6 and 3.7 km/h apart, but 3 of its 9 rides left the road early (as did 1 of 9 on
+  the other runs). They can't judge a later version.
+- Why it left the road: a slide can move the middle of the thumb's ball, and the rider steered from where the middle had been. It now steers from where it is.
+- Still off: too fast on road B, where the recorded rider simply rolls slower; about three times his slides on road C; up to 5.5 s of a ride with the board
+  past the edge of the asphalt.
+- A ride takes 20 to 50 s to work out, so it can't ride live in the game yet.
+- To watch one: `dump.mjs` writes the simulation's state at every tick; load those into `game.body.sim` tick by tick on the game page (`&test=1&clipcam=1`),
+  and save the ride there as a clip.
