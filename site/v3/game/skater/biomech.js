@@ -54,6 +54,17 @@ const PRESS_LAG = 0.30;  // share of the way the pressure under his feet moves t
 const BALANCE = { pull: 25, damp: 10 }; // how he brings his middle back above his feet, nose to tail: 1/s^2 and 1/s [ASSUMED]
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
+/** How he stays over the board in an ordinary carve, wheels gripping [ASSUMED, tuned over all boards so that he leans into his turns]. */
+const CARVE = {
+  ahead: 1,     // share of the way he already leans towards the balance point of the turn he means to make
+  lead: 0.7,    // how far the rail he presses may run ahead of how far his body already leans, as a share of a full lean
+  slip: [0.09, 0.16], // rad the board may point off its way before he eases the rail, and over how much more he lets go of it
+  feet: [0.1, 0.3], // share of the way his feet ease the rail, and press it again, each tick, so they don't chase every flicker of the road
+  felt: 0.1,    // s the least skilled rider feels his balance point late; 0.15 in a slide
+  quick: [2, 6], // rad/s quicker with his body, and how much more so with full skill, than in a slide, where the board leaves him less to push against
+  reach: 0.12,  // how much more of his weight hips and waist can use to balance (see maxBodyBalT)
+};
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -85,6 +96,7 @@ const fresh = () => ({
   armSpread: 0.22, armSpreadV: 0,
   // Middle of both arms' weight to one side of him (m, + right), and the balance point as he feels it (rad)
   armSide: 0, armSideV: 0, balFelt: 0,
+  ease: 1, // how much of the rail he presses in a carve: less while the board drifts
   // Slide glove variable normal support force (N) & board-frame puck position
   gloveLoad: 0, gloveSide: 0, gloveX: 0.12, gloveY: 0, holdErr: 0, will: 0,
   // Short-term anaerobic muscle reserve (0..1) & mechanical power (W)
@@ -346,9 +358,12 @@ export function createBiomech(opts = {}) {
     // Lead-in lean target: rider's body dynamically tracks the true centrifugal+bank+glove equilibrium `thetaBalNow`
     // plus a small physical hip-initiation lean (never runs away ahead of the board's real bushing grip!)
     const leadInRad = clamp(leanIn * 0.10 + kickIn * steerDir * 0.14 + gloveWanted * steerDir * 0.16, -0.32, 0.32);
-    // He feels where his balance point is a moment late; the less skilled he is, the later (up to 150 ms) [ASSUMED].
-    s.balFelt += (thetaBalNow - s.balFelt) / (1 + 0.15 * (1 - cfg.skill) / DT);
-    const thetaDes = clamp(s.balFelt + leadInRad, -maxLeanLim, maxLeanLim);
+    // He feels where his balance point is a moment late; the less skilled he is, the later (up to 150 ms in a slide) [ASSUMED].
+    const grip = intent.slideTarget ? 0 : 1 - drift; // 1 in a clean carve, 0 in a slide and from the moment he is asked for one
+    s.balFelt += (thetaBalNow - s.balFelt) / (1 + (0.15 + (CARVE.felt - 0.15) * grip) * (1 - cfg.skill) / DT);
+    // In a carve he knows the turn he is about to make and goes there with his body first.
+    const planned = clamp((atan(targetLatA / G) - s.balFelt) * CARVE.ahead, -0.5, 0.5) * grip;
+    const thetaDes = clamp(s.balFelt + leadInRad + planned, -maxLeanLim, maxLeanLim);
 
     const iPend = m * hEff * hEff * 1.08;
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
@@ -359,9 +374,9 @@ export function createBiomech(opts = {}) {
     const maxFootRollT = fLeg * deckHalfW + RIDER_BODY.tauAnkleMax * str;
     // Multi-segment human hip-hinge + waist balance authority (tightrope reflex beyond pure ankle leverage,
     // bounded by rider strength so extreme slide/bump errors still create genuine balance risk!)
-    const maxBodyBalT = maxFootRollT + m * G * hEff * 0.32 * str;
+    const maxBodyBalT = maxFootRollT + m * G * hEff * (0.32 + CARVE.reach * grip) * str;
 
-    const wnBal = 4.0 + 2.0 * cfg.skill;
+    const wnBal = 4.0 + 2.0 * cfg.skill + (CARVE.quick[0] + CARVE.quick[1] * cfg.skill) * grip;
     const zetaBal = 0.96;
     const thetaDDDes = clamp(wnBal * wnBal * (thetaDes - s.thetaLat) - 2 * zetaBal * wnBal * s.thetaLatV, -14, 14);
     const tauNeed = iPend * thetaDDDes - (gravLeanT + centripT + gloveRestT + pushReactT);
@@ -389,7 +404,13 @@ export function createBiomech(opts = {}) {
     const vSafe = Math.max(2.5, sp);
     const railLeverage = m * G * deckHalfW; // ~93 Nm for 90.7 kg rider
     const speedSens = clamp(11.8 / (vSafe + 10.2), 0.50, 0.80);
-    const footPress = leanIn * (railLeverage * 0.94 * speedSens);
+    // Nobody turns in, or out again, faster than his body gets there: the rail only runs a little ahead of how far he leans.
+    const leans = clamp((s.thetaLat - roadBank) / Math.max(0.15, atan(Math.min(maxLatG, maxTurnLatG))), -1, 1);
+    const rail = leanIn + (clamp(leanIn, leans - CARVE.lead, leans + CARVE.lead) - leanIn) * grip;
+    // When the board starts to drift though nobody asked for a slide, he lets go of it.
+    const easeTo = 1 - clamp((absSlide - CARVE.slip[0]) / CARVE.slip[1], 0, 1);
+    s.ease += (easeTo - s.ease) * (grip > 0 ? CARVE.feet[easeTo > s.ease ? 1 : 0] : 1);
+    const footPress = rail * (1 - grip + s.ease * grip) * (railLeverage * 0.94 * speedSens);
     const balCatch = s.balanceErr * (railLeverage * 0.38 * speedSens) * (1 - 0.65 * sliding);
     // During slide kick/entry or active glove/deep slide, dig the turning rail to hold breakaway;
     // when releasing lean after a slide, steer front truck toward travel vector to hook up crisply!
@@ -487,7 +508,7 @@ export function createBiomech(opts = {}) {
     const waistWorkW = Math.abs(tauWaist * wRel);
     const pushWorkW = pushIn * 400;
     const armWorkW = 40 * massScale * s.armSpread + Math.abs(armM * armAcc * s.armSideV); // holding them out, and throwing them [ASSUMED]
-    const balanceW = Math.abs(tauBody * s.thetaLatV); // feet, legs and waist keeping him over the board
+    const balanceW = Math.abs(tauBody * s.thetaLatV) * (2 - cfg.skill); // feet, legs and waist keeping him over the board; a new rider fights himself [ASSUMED]
     const tenseW = 80 * massScale * (1 - cfg.skill) * clamp(sp / 10, 0, 1); // muscles working against each other [ASSUMED]
     s.powerW = legWorkW + squatHoldW + waistWorkW + pushWorkW + armWorkW + balanceW + tenseW;
     const dEnergy = ((290 * cfg.strength * massScale - s.powerW) / (7200 * massScale)) * DT;
