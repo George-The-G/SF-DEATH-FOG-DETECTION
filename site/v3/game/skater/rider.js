@@ -60,8 +60,9 @@ const fresh = () => ({
 });
 const WHY = ['', 'lost his balance', 'landed on the edge of the board', 'landed too far round', 'the wheels bit', 'hit a wall', 'hit by a car', 'came down too hard'];
 
-export function createRider(course, opt0 = {}) {
-  const sl = createSlider(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.body = 1; opt.press = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
+/** make: what he rides on, slide.js or anything in its shape (ride2.js). */
+export function createRider(course, opt0 = {}, make = createSlider) {
+  const sl = make(course, opt0), s = sl.s, m = fresh(), keep = persistence(m, Object.keys(m)), opt = sl.opt, input1 = { steer: 0, thr: 0, btn: 0 }; opt.weigh = 1; opt.body = 1; opt.press = 1; opt.falls = 1; opt.stance = 1; // stance: 1 goofy, -1 regular, for which way a fall goes
   let split = 0, note = () => {}; // note(what, a, b): what happened to him, for player.js: 'jump' (m/s up from the road, 1 thrown by a crest), 'land' (m/s, 1 clean), 'fall' (which of WHY), 'wall' (m/s), 'car' (m/s, id), 'back' on the street
   const place = (x, z, h, v) => { sl.place(x, z, h, v); Object.assign(m, fresh()); if (course.street) { course.tell(undefined, 0); s.y = course.y(x, z); course.tell(s.y, 0); m.gvy = m.vy = rising0(); m.pitch = atan(uphill()); m.safe = v > 0 ? 0 : RIDER.safe; } };
   /** How steeply the road goes up the way he goes, and how fast that takes him up. */
@@ -87,7 +88,7 @@ export function createRider(course, opt0 = {}) {
       const k = clamp(T / R.swing, 0, 1), q = soft(k); m.fx = mix(m.x0, R.land + at, q) + 0.05 * sin(PI * k); m.fz = mix(m.z0, R.wide * z, g ? soft(k * 1.6) : q); m.fu = mix(m.u0, -DECK, k * k) + (g ? 0.08 : 0.05) * sin(PI * k); m.tilt = 0; if (k >= 1) stage(FOOT.DOWN);
     } else if (m.foot === FOOT.DOWN) {
       m.fx -= (v * dt) / SIZE; m.fu = -DECK; m.tilt = 1.0 * soft((R.land + at - m.fx) / (R.land + mix(R.reach[0], R.reach[1], f)));
-      const a = mix(R.leg[0], R.leg[1], f) * clamp(1 - v / R.tired, 0, 1) * Math.min(1, T / 0.05), c = cos(s.psi + (s.fakie ? PI : 0)), n = sin(s.psi + (s.fakie ? PI : 0)); s.vx += c * a * dt; s.vz += n * a * dt;
+      const a = (sl.shove ? sl.shove(f, v, at - m.fx) : mix(R.leg[0], R.leg[1], f) * clamp(1 - v / R.tired, 0, 1)) * Math.min(1, T / 0.05), c = cos(s.psi + (s.fakie ? PI : 0)), n = sin(s.psi + (s.fakie ? PI : 0)); s.vx += c * a * dt; s.vz += n * a * dt;
       if (m.fx < at - mix(R.reach[0], R.reach[1], f) || T > R.long) stage(FOOT.BEHIND);
     } else if (m.foot === FOOT.BEHIND) {
       const w = drawnOut(), n = mix(R.behind[0], R.behind[1], f), k = clamp(T / n, 0, 1), q = 1 - (1 - k) * (1 - k); m.fx = mix(m.x0, at - mix(0.43 + 0.46 * f, g ? 0.98 : 1.04, w), q); m.fu = mix(m.u0, mix(0.02 + 0.3 * f * f, 0.47, w), mix(q, soft(clamp(T / 0.36, 0, 1)), w)); m.fz = mix(m.z0, (0.13 - 0.05 * w) * z, q); m.tilt = 1.0 + (0.2 + 0.45 * w) * q; if (w > 0) { const h = clamp((T - 0.3) / (n + R.beat - 0.3), 0, 1); m.fu += 0.04 * w * sin(PI * h); m.fx += 0.03 * w * soft(h); } // held, not frozen: the leg floats up to its highest and is already coming home as it sinks
@@ -222,7 +223,7 @@ export function createRider(course, opt0 = {}) {
     if (m.move === MOVE.WALK) { m.vy = m.gvy = slope * m.pace; m.hop = m.lift = 0; return; } // a crest does not throw someone on foot
     m.gvy += (slope * s.speed - m.gvy) * 0.3; const top = y0 + m.hop + (m.vy - G * DT) * DT; m.vy -= G * DT; if (top <= s.y) { m.hop = 0; m.vy = m.gvy; } else m.hop = top - s.y;
     const up = clamp((m.gvy - was) / DT, RIDER.press[0], RIDER.press[1]); m.lift += (up - m.lift) * 0.5; if (m.move === MOVE.RIDE) { s.upV -= m.lift * RIDER.give * DT; s.up = clamp(s.up, -0.42, 0.2); }
-    if (!course.look(s.x, s.z, s.h).onRoad && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
+    if (!opt.rough && !course.look(s.x, s.z, s.h).onRoad && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
     if (m.hop > KNEES && (m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.PIVOT)) { s.swing = 0; const h = m.hop, b = m.th > 0.05 && m.move === MOVE.MANUAL ? m.b : 0, slid = s.on; start(0); m.move = MOVE.AIR; m.popped = false; m.slid = slid; m.A = h; m.b = h + b; m.vA = m.vb = m.vy; note('jump', m.vy - m.gvy, 1); m.ground = s.y; m.hop = 0; m.off = 0; home(); if (!slid) m.spun = wrap(s.psi - s.h - (s.fakie ? PI : 0)); }
   }
 
