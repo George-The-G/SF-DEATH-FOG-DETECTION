@@ -46,6 +46,7 @@ UNDER_M = 0.15        # the ground lies this far under the pavement
 EDGE_M = 1.0          # shoulder: from here outward the ground may leave the road's height (SHOULDER in site/v3/game/world/roads.js)
 RISE_M = 1.3          # and from here it may rise: a little further out, as the ground runs straight between points up to 1.8 m apart
 WALL, BANK = 3.0, 1.3  # steepest rise and fall beside the shoulder, where the game's road is wider than the real one (height per metre)
+SHEER = 12.0          # steepest bank, only where the upper road of a hairpin would hang in the air
 
 
 # @sec: reading a level
@@ -91,7 +92,7 @@ def fill_gaps(total: np.ndarray, count: np.ndarray) -> np.ndarray:
 
 def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """Fit the ground to the streets: under the pavement, free from the shoulder outward. -> (heights, most height allowed)."""
-    cap, floor = np.full(X.shape, np.inf), np.full(X.shape, -np.inf)
+    cap, floor, sheer = np.full(X.shape, np.inf), np.full(X.shape, -np.inf), np.full(X.shape, np.inf)
     xz = np.column_stack([X.ravel(), Z.ravel()])
     lo, hi = xz.min(0) - 20, xz.max(0) + 20
     for s in streets:
@@ -120,8 +121,11 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             bridge = s["bridge"]
         out = np.maximum(d - EDGE_M, 0.0)
         cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * np.maximum(d - RISE_M, 0.0), np.inf))
+        sheer = np.minimum(sheer, np.where(d < 14, top - UNDER_M + SHEER * np.maximum(d - RISE_M, 0.0), np.inf))
         if not bridge:
             floor = np.maximum(floor, np.where(d < 14, top - UNDER_M - BANK * out, -np.inf))
+    # inside a hairpin the two roads leave no room for a slope: there the bank under the upper one stands as steep as it must
+    cap = np.where(floor > cap, np.minimum(floor, sheer), cap)
     return np.minimum(np.maximum(H, floor), cap), cap
 
 

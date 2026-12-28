@@ -149,6 +149,7 @@ export default async function road(host) {
       const up = (p) => near(roads.get(to), p) - near(mine, p), there = (p) => { const [q] = moved([p], zero.get(id), zero.get(to)); return [q.x, p.y + up(p), q.z]; }; api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [...there(c), ...there(t)].map((v) => v.toFixed(1)).join() } : {}) });
     },
     extra(box) {
+      const roads_ = Object.entries(named); if (roads_.length > 1) box.append(el('h3', { textContent: 'Road' }), ...roads_.map(([k, l]) => el('button', { type: 'button', textContent: k.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), disabled: l === family, onclick: () => api.restart({ track: l.at(-1).id, side: 'B', a: null, b: null, cam: null }) })));
       const head = el('tr', {}, ...['', 'Uphill', 'Bends leaning away', 'Worst'].map((s) => el('td', { textContent: s })));
       const ride = el('button', { type: 'button', textContent: 'Ride this one', onclick: () => host.ride(id) }); box.append(el('h3', { textContent: 'Along the road' }), el('table', {}, head, row('A', PA), row('B', PB)), chart(), ride); if (host.extra) host.extra(box);
     },
