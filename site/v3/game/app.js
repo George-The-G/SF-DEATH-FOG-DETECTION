@@ -265,8 +265,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     sharp: sharp || ((k) => { if (ownRenderer) { if (k) { renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight, false); } else resize(); } }),
     paint(at, dt) { const t = performance.now() / 1000; focus.x = at.x; focus.y = at.y; focus.z = at.z; mark.visible = false; if (tview) tview.hide(); gateView.update(null, focus, t); guide(null, dt, t); street.frame({ s: at, mode: null, live: false, focus, dt, t }); lessons.hide(); surroundings(dt, t, world.surface(at.x, at.z, 0, 0, groundAt.o).wet || 0); } }), 'destroy');
   let opening = false; // a second tap while a clip loads does nothing
-  async function watch(id, back, said) {
-    if (opening || phase === 'clip') return; opening = true; let c; try { c = await store1.get(id); } finally { opening = false; } if (!c) { hud.toast('That clip is gone'); listClips(); return; } if (phase === 'idle' || !game) return;
+  async function watch(id, back, said, given = null) {
+    if (opening || phase === 'clip') return; opening = true; let c; try { c = given || await store1.get(id); } finally { opening = false; } if (!c) { hud.toast('That clip is gone'); listClips(); return; } if (phase === 'idle' || !game) return;
     if (phase === 'play') hold(); if (c.world && c.world !== worldId) { elsewhere(c, back); return; }
     menu.hide(); menu.endPassing(); const was = phase; phase = 'clip'; if (credit) credit.hidden = true; cinema.open(c, () => { phase = was; if (credit) credit.hidden = false; cam.reset(game.mode.body.s); back(); }, said);
   }
@@ -521,7 +521,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     start, title, pause, resume, stop, dispose, frame, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
-    watch: (id) => watch(id, () => pauseMenu()), clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),
+    watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),
     from: F.from, renderer, camera, scene, world, routes, clouds, get online() { return shared.session; }, shared,
     /// The running city the player is in: { session, tick }, or null.
     get running() { return using && using.session ? using : null; }, events: seen, log,

@@ -153,15 +153,19 @@ const ghostA = makeOverlay(0xff9d4d, true);
 
 // Orbit camera
 let camYaw = CAM_VIEWS[0].yaw, camPitch = CAM_VIEWS[0].pitch, camDist = CAM_VIEWS[0].dist, camTy = CAM_VIEWS[0].ty;
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: camYaw, pitch: camPitch }; canvas.setPointerCapture(e.pointerId); });
+const closer = (k) => { camDist = Math.max(1.4, Math.min(14, camDist * k)); };
+let drag = null, span = 0; const hands = new Map(); // fingers on the picture: one turns, two come closer
+const grab = () => { const [a, b] = hands.values(); span = b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; drag = a && !b ? { ...a, yaw: camYaw, pitch: camPitch } : null; };
+canvas.addEventListener('pointerdown', (e) => { hands.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); grab(); });
 canvas.addEventListener('pointermove', (e) => {
+  if (!hands.has(e.pointerId)) return; hands.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (span) { const was = span; grab(); if (span) closer(was / span); return; }
   if (!drag) return;
-  camYaw = drag.yaw - (e.clientX - drag.x) * 0.008;
+  camYaw = drag.yaw + (e.clientX - drag.x) * 0.008; // turns the way the map does
   camPitch = Math.max(-0.08, Math.min(1.48, drag.pitch + (e.clientY - drag.y) * 0.006));
 });
-canvas.addEventListener('pointerup', () => { drag = null; });
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); camDist = Math.max(1.4, Math.min(14, camDist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, (e) => { hands.delete(e.pointerId); grab(); });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); closer(1 + Math.sign(e.deltaY) * 0.1); }, { passive: false });
 function applyCamView(v) { camYaw = v.yaw; camPitch = v.pitch; camDist = v.dist; camTy = v.ty; }
 
 // ------------------------------------------------------------------ simulation helpers
@@ -810,11 +814,11 @@ function tick(now) {
     }
   }
 
-  const drawnY = drawY(focusY);
+  const drawnY = drawY(focusY), far = camDist * Math.max(1, (state.cmp === 'both' ? 1.1 : .7) / camera.aspect); // an upright phone stands further back, so that both fit
   camera.position.set(
-    focusX + Math.cos(camYaw) * Math.cos(camPitch) * camDist,
-    drawnY + camTy + Math.sin(camPitch) * camDist,
-    Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+    focusX + Math.cos(camYaw) * Math.cos(camPitch) * far,
+    drawnY + camTy + Math.sin(camPitch) * far,
+    Math.sin(camYaw) * Math.cos(camPitch) * far,
   );
   camera.lookAt(focusX, drawnY + camTy, 0);
   renderer.render(scene, camera);

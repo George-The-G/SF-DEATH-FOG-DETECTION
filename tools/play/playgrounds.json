@@ -1,0 +1,67 @@
+[
+ {
+  "id": "clouds",
+  "name": "Clouds and fog",
+  "link": "https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA",
+  "covers": "How clouds, fog and haze look, near and far",
+  "paths": ["site/v3/clouds/","site/v3/fog","site/v3/skydeck.js","site/v3/play/clouds.js"],
+  "open": "?beta=1&play=clouds",
+  "build": {"run":"tools/play/build.mjs clouds {out} --weather {weather} --at 27 --hours 21-43"}
+ },
+ {
+  "id": "city",
+  "name": "San Francisco streets and buildings",
+  "link": "https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6",
+  "covers": "Buildings, streets, freeways, trees, poles and wires of the city",
+  "paths": ["site/v3/city/","site/v3/lasercity/","site/v3/game/render/city.js","site/v3/game/render/trees.js","site/v3/game/render/wires.js","site/v3/play/world.js","spikes/pointcloud/"],
+  "open": "?beta=1&play=world",
+  "build": {"run":"tools/play/build.mjs world {out} --weather {weather} --at 27 --hours 26-28"},
+  "note": "Variants that are not in git are on George's PC: build there, with `-- --with roads,boxes`."
+ },
+ {
+  "id": "roads",
+  "name": "Generated roads",
+  "link": "https://claude.ai/artifact/7bkpficCNm1ybGjSzK6jj3",
+  "covers": "Levels made from any road: the road's shape, the ground, plants, walls and wires beside it",
+  "paths": ["tools/tracks/","site/v3/game/tracks/","site/v3/game/render/roads.js","site/v3/game/render/brush.js","site/v3/game/render/barriers.js","site/v3/play/road.js","site/v3/play/level.js"],
+  "open": "game.html?track=<level id>&route=<road id>&beta=1&play=world",
+  "build": {"run":"tools/play/road.mjs {out}","needs":"<level id> [\"On beta now\"=<folder of the older build>] [--ride <file>]"}
+ },
+ {
+  "id": "skating",
+  "name": "Skating physics and slides",
+  "link": "https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt",
+  "covers": "How slides, grip, balance and the thumb feel",
+  "paths": ["site/v3/game/skater/slide.js","site/v3/game/skater/setups.js","site/v3/game/ui/thumb.js","spikes/active_rider/"],
+  "build": {"page":"spikes/active_rider/index.html"},
+  "note": "Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone."
+ },
+ {
+  "id": "tricks",
+  "name": "Pushing and tricks",
+  "link": "https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE",
+  "covers": "Pushes, ollies, flips, grabs, manuals and falls",
+  "paths": ["site/v3/game/skater/rider.js","site/v3/game/sim/tricks.js","site/v3/game/ui/grabs.js","site/v3/game/ui/coach.js","spikes/active_rider/moves"],
+  "build": {"page":"spikes/active_rider/moves.html","files":["game/data/roads.bin","game/data/roads.json","game/data/routes.json","game/data/terrain_city.bin","game/data/terrain_ggh.bin","game/data/terrain_potrero.bin","data/buildings.bin","stars.bin"]},
+  "note": "Rides on the live page's physics (slide.js), not on beta's (sim2.js)."
+ },
+ {
+  "id": "camera",
+  "name": "Camera and sense of speed",
+  "link": "https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k",
+  "covers": "The follow camera, blur, wind and shake at speed",
+  "paths": ["site/v3/game/render/camera.js","site/v3/game/render/feel.js","site/v3/game/render/fx.js"],
+  "build": {"run":"tools/play/ride.mjs {out}","needs":"<level id>"},
+  "waits": "tools/play/ride.mjs comes with PR 305"
+ },
+ {
+  "id": "animations",
+  "name": "Skater animations",
+  "link": "https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy",
+  "covers": "Poses, movements and walking of the skaters, and the realistic skater (Physics Lab)",
+  "paths": ["site/v3/game/skater/sim2.js","site/v3/game/skater/ride2.js","site/v3/game/skater/biomech.js","site/v3/game/skater/player2.js","site/v3/game/render/rig.js","site/v3/game/render/frames.js","site/v3/game/render/moves.js","site/v3/game/render/walk.js","site/v3/game/render/human.js","site/v3/game/render/pose.js","site/v3/animations"],
+  "open": "animations.html",
+  "build": {"page":"site/v3/animations.html","files":["play/notes.json"]},
+  "note": "Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab."
+ }
+]

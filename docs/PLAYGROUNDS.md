@@ -1,18 +1,68 @@
 # Playgrounds
 
-A playground is the real app with a panel on top, to compare ways of doing one thing, choose together, and then roll the choice out by changing one word. It is not a second system: the techniques in it are the ones beta and the live page run.
+A playground is a page that shows one feature of the app by itself, so that George can compare ways of doing it and pick one. It runs the app's own code, so what is picked needs no second build of it.
 
-**Rule (George, 2026-12-24): whenever an agent changes fog, clouds or world geometry, it uses the playground.** Add the change as an entry or a setting that is off, show George the comparison, and make it the default only after he has picked.
+## When to use one
+
+**Rule (George, 2026-12-28):** before you put a change on beta, run
+
+    node tools/play/playground.mjs for
+
+It names the playgrounds that cover what your branch changed.
+- **A big change** (it alters how the feature looks, feels or works): ask George once, "Preview it in the playground, or straight to beta?" and do what he picks.
+- **A small change or a fix, or nothing is named:** straight to beta after the review.
+
+## The list
+
+<!-- playgrounds: written by tools/play/playground.mjs list -->
+| Playground | For | Good to know |
+| --- | --- | --- |
+| [Clouds and fog](https://claude.ai/artifact/3b18yJ9Y1xta9PrMyCLNwA) (`clouds`) | How clouds, fog and haze look, near and far |  |
+| [San Francisco streets and buildings](https://claude.ai/artifact/PQBB2hKTNpiwbAg1ZdK3u6) (`city`) | Buildings, streets, freeways, trees, poles and wires of the city | Variants that are not in git are on George's PC: build there, with `-- --with roads,boxes`. |
+| [Generated roads](https://claude.ai/artifact/7bkpficCNm1ybGjSzK6jj3) (`roads`) | Levels made from any road: the road's shape, the ground, plants, walls and wires beside it |  |
+| [Skating physics and slides](https://claude.ai/artifact/VfTeWh4dZZ9CESBRi7zzJt) (`skating`) | How slides, grip, balance and the thumb feel | Shows the live page's skater (slide.js), not beta's realistic one (sim2.js). Keep George's saved attempts: they are in the page's database (collection `attempts`), which a new version leaves alone. |
+| [Pushing and tricks](https://claude.ai/artifact/KrBNCdCNdLzwH3oAuPtpHE) (`tricks`) | Pushes, ollies, flips, grabs, manuals and falls | Rides on the live page's physics (slide.js), not on beta's (sim2.js). |
+| [Camera and sense of speed](https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k) (`camera`) | The follow camera, blur, wind and shake at speed | Waiting: tools/play/ride.mjs comes with PR 305. |
+| [Skater animations](https://claude.ai/artifact/Frp8ryWSqNHxbMe6ArVHzy) (`animations`) | Poses, movements and walking of the skaters, and the realistic skater (Physics Lab) | Moves, Clips and Poses show the figure of the other skaters. The player's own skater is in its Physics Lab. |
+<!-- /playgrounds -->
+
+The list itself is [`tools/play/playgrounds.json`](../tools/play/playgrounds.json): one entry a playground, with the files it covers and how its page is built. Change it there; `playground.mjs list` checks it and writes this table.
+
+## Show George a change
+
+    node tools/play/playground.mjs build <id>
+
+It collects the page in `playground_pages/<id>/` and prints which files to publish at the playground's address. Read `playground.json` from the page that is up first (save it to a file) and pass it as `--live <file>`: then only the files that changed are named, and nothing else has to be sent. Publish at the same address each time, so that George's link and what he saved on the page stay. Pages take 256 files at a time.
+
+`roads` and `camera` need to know what to show, after two dashes: `build roads -- montevina-road "On beta now"=<folder of the older build>`. Without another build the page shows the one road.
+
+## Add a playground
+
+    node tools/play/playground.mjs new <id> --name "Rain" --covers "How rain looks" --paths site/v3/rain.js
+
+That makes `spikes/playgrounds/<id>/`, a page that already works, and its entry in the list. In `page.js`, replace the two made-up variants with yours: a name, a sentence, settings, and `make()`, which calls the app's own code. The panel, the A/B line, the sliders, the views and the camera come along (`site/v3/play/stage.js`). Look at it with `python tools/preview.py --root`, build it, publish it, then `playground.mjs link <id> <address>`.
+
+A feature that only shows on the whole map or on a level belongs in the app's own panel instead: `play/<name>.js`, added to `GROUNDS` in `play.js`.
+
+## Look at a road, or watch it skated
+
+- The level tool's View button, or `game.html?track=<level id>&route=<road id>&beta=1&play=world`: the camera is free, nobody skates. Tap the height chart to go to a place.
+- `node tools/play/watch.mjs <level id> [--route <road id>] [--from 1200 --to 1600]`: the computer rider skates the road and the ride is saved as a clip, without a browser. A stretch takes seconds, a whole road one or two minutes. It prints the address to watch it at; the road playground lists it as "Watch: ...", and `build roads -- <level id> --ride <file>` puts it on a private page. Use it to show George a road or a new physics instead of asking him to skate it. It keeps what was seen, not the inputs, so a clip stays right when the physics changes; the clip says which physics and which build of the road it was made on. The rider is `spikes/rider/`.
+
+## The camera
+
+Every playground moves like the San Francisco map: drag turns, two fingers or the right button slide along the ground, wheel or pinch comes closer, and it glides to a stop. On the map it is the app's own camera; elsewhere `site/v3/play/camera.js`, with the same numbers.
+
+## How the panel works
 
 Every variant has an entry with the same id in the [research journal](journal/README.md); read it before you add one.
 
 - Open: `?beta=1&play=clouds` or `?beta=1&play=world`. `app.js` loads `site/v3/play/play.js` only then, and carries on if it fails, so a playground cannot stop a live or beta page.
 - Over a level outside San Francisco: `game.html?track=mt-hamilton&route=mt-hamilton-run&beta=1&play=clouds`. `play/level.js` gives the same panel and techniques the level's scene and clouds, with the real forecast there or days made up to try (sea of fog, fair, broken, clear), and an hour slider.
-- The road of a level: `game.html?track=<id>&beta=1&play=world` (`play/road.js`) compares builds of it, with slope and camber along both, the places where they differ most, and a button to ride the one shown. Private page: `node tools/play/road.mjs <out dir> <level id> "On beta now"=<folder of the older build>`.
+- The road of a level: `game.html?track=<id>&beta=1&play=world` (`play/road.js`) compares builds of it, with slope and camber along both, the places where they differ most, and a button to ride the one shown.
 - `play/play.js` is the shared part: two sides with a line to drag (or tap to flip), views, clock, settings, explanations, frame rate, cost. Its header lists what a playground hands it. It knows nothing about clouds.
 - A window at least 1000 pixels wide has panel A on the left, panel B on the right and the shared controls between them; a smaller one has a single panel that folds.
 - The line appears when a playground says `both: true`: `show('both', cut)` then draws side A left of `cut` (0 to 1 of the width) and side B right of it in one picture, and is called again while the line is dragged. `clouds/switch.js` does it with two scissored passes, `play/pair.js` (cities) by cutting every object of a side at the line in one pass.
-- `play/<name>.js` is one playground. Add it to `GROUNDS` in `play.js`.
 - The techniques live in a registry in the app's own code, for clouds `site/v3/clouds/registry.js`: one entry with `create(ctx)`, its settings, and its phone and strong-computer presets. A technique with drawing code of its own names that file in `load`: it is fetched only where the technique is used, and if it fails the page takes its default instead.
 - What a technique is, how it did and what George said about it is written once, in its page in the research journal (`docs/journal/README.md`), under the same id. `node tools/play/journal.mjs` turns those pages into `play/notes.json` for the panels, and `build.mjs` refuses a technique without a page. The app itself never needs them.
 
@@ -22,10 +72,8 @@ Change `DEFAULT` in the registry (`beta` first, `live` after George's go) and ma
 ## How fast is it on a real device
 Settings > Performance > Run benchmark flies the same way in the same recorded weather with any clouds and city, and saves a file that can be compared: [perf/README.md](perf/README.md).
 
-## A private page, without a release
-    node tools/play/snapshot.mjs <dir>        # saves the weather published now
-    node tools/play/build.mjs clouds <out dir> --weather <dir> --at 27 --hours 21-43
-Publish the folder as a private page. The app's files are copied unchanged; `index.html` gets a few lines that open the playground and stop the clock at the saved weather. Variants that are data files (`--with a,b`) can come along without being in git.
+## The saved weather
+A published page can't ask for the forecast, so `playground.mjs build clouds` and `build city` take the weather published now along and stop the clock there (`tools/play/snapshot.mjs`, `tools/play/build.mjs`; the snapshot is kept in `playground_pages/weather` and used again; delete it for newer weather). Variants that are data files can come along without being in git: `build city -- --with a,b`.
 
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.
@@ -48,7 +96,7 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 - Variants on the same ground are swapped while the app runs, with their buildings, freeways, trees and wires; on a computer two of them stand side by side with a line to drag (`play/pair.js`). For others, and for today's city, the app starts again at the same place and hour, and only one shows at a time. Side by side costs about 85 MB more memory (360 instead of 276 MB of JavaScript memory in Edge on George's PC, 2026-12-24).
 - What you bump into, and the cars and crossings, stay those of the city the app started with.
 - Dots under "Show where it misses" are the 400 places with the most volume off from the laser points. The score counts roof area within half a meter.
-- Private page: `node tools/play/build.mjs world <out dir> --weather <dir> --at 27 --hours 26-28 --with roads,boxes`. The app starts in the first; start in one that others can stand beside (same ground).
+- On the private page the app starts in the first; start in one that others can stand beside (same ground).
 
 ## Animations: things to know
 - Studio page: `site/v3/animations.html` (standalone, needs no live weather or city data). It loads the real `rig.js`, `frames.js`, `moves.js`, `walk.js`, `human.js`, `ragdoll.js`, `entities.js`, and `tricks.js` in a bright grid studio with drag-orbit camera, rear-chase/side/front/foot/top presets, playback speed and frame step.
