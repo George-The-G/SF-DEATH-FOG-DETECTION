@@ -449,7 +449,7 @@ function renderLeft() {
       };
       const rpCard = el('div', { className: 'card' }, el('h3', { textContent: L.replayId === 'hwy35' ? 'HWY 35 Skyline · Run dfaf23e0 (24 Hz IMU)' : 'Metcalf Rd · Run 8630e531 (25 Hz IMU)' }), rpSel);
       if (L.loadingReplay) rpCard.append(el('p', { className: 'note', textContent: 'Loading 100% open-loop scripted replay...' }));
-      else if (L.replayErr) rpCard.append(el('p', { className: 'bad-txt', textContent: `Failed to load replay: ${L.replayErr}` }));
+      else if (L.replayErr) rpCard.append(el('p', { className: 'bad-txt', textContent: `No recording: ${L.replayErr}` }));
       else if (L.replay) {
         const m = L.replay.openLoopMetrics;
         rpCard.append(
