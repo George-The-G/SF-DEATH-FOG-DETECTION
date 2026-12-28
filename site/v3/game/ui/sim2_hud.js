@@ -14,12 +14,12 @@ const RAD_TO_DEG = 180 / Math.PI;
 
 /** createSim2Hud({ doc, root, defaultPreset, onPreset }): collapsible 4-wheel + biomech telemetry overlay. */
 export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset = () => {} }) {
-  const touch = !!doc.defaultView?.matchMedia?.('(pointer: coarse)').matches; // on a phone: folded, small, between the speed and the pause button
+  const touch = !!doc.defaultView?.matchMedia?.('(pointer: coarse)').matches; // on a phone: folded, small, under the speed: the score has the middle of the top
   const el = doc.createElement('div');
   el.className = 'df-sim2-hud';
   el.hidden = true;
   el.style.cssText = [
-    'position:fixed', touch ? 'top:16px' : 'top:88px', touch ? 'left:122px' : 'left:12px', 'z-index:26', touch ? 'max-width:200px' : 'width:252px',
+    'position:fixed', touch ? 'top:76px' : 'top:88px', touch ? 'left:14px' : 'left:12px', 'z-index:26', touch ? 'max-width:200px' : 'width:252px',
     'font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
     'color:#e6f0f8', 'background:rgba(10,16,26,0.78)', 'backdrop-filter:blur(8px)',
     'border:1px solid rgba(94,242,255,0.28)', 'border-radius:10px', 'padding:8px 10px',

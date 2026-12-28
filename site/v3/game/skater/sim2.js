@@ -44,6 +44,9 @@ export function inputToIntent(input, prevSteer = 0, speed = 0) {
   return { leanTarget: steer, heightTarget, foreAftTarget, twistTarget, gloveIntent, grabIntent, kickUrgency, push };
 }
 
+/** Is this a slide, for the score, the sound and the thumb? The board has to point well off its way: the wheels of a hard carve creep up to 10 degrees too. */
+export const isSlide = (board, already) => Math.abs(board.slide) > (already ? 0.14 : 0.22);
+
 /** createSim2(course, opts): unified deterministic simulation of board + biomechanical rider. */
 export function createSim2(course, opts = {}) {
   const baseSpec = opts.hardware || PRESETS.ryan_zm1;
@@ -102,8 +105,7 @@ export function createSim2(course, opts = {}) {
   function show(out = {}) {
     const bs = board.s;
     const r = bio.s;
-    const wheelUtil = 0.25 * (bs.uFL + bs.uFR + bs.uRL + bs.uRR);
-    const sliding = wheelUtil > 1.05 || Math.abs(bs.slide) > 0.14;
+    const sliding = isSlide(bs, out.on);
     const hNorm = clamp((r.hCom - RIDER_BODY.hMin) / (RIDER_BODY.hMax - RIDER_BODY.hMin), 0, 1);
 
     // Core world & board kinematics

@@ -166,3 +166,35 @@ test('a swipe always starts a slide, on the thumb or the keys and riding switch,
     assert.ok(Math.abs(body.s.slide) < 0.3, `${at}: still sideways`);
   }
 });
+
+/* the player's thumb, as on a phone: moves of [ms, px to the side of the middle, ms it takes] */
+function thumbRide(moves, { v = 9.8, skill = 0.55, ms = 4500, grade = 0.06 } = {}) {
+  const ny = 1 / Math.sqrt(1 + grade * grade);
+  const hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * grade; o.nx = grade * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+  const b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), seen = [];
+  b.s.skill = skill; b.place(0, 0, 0, v); th.size(400, 753, 558, 1); th.down(1, 200, 690, 0);
+  for (let t = 1000 / 60; t < ms; t += 1000 / 60) {
+    let dx = 0; for (const [at, to, takes] of moves) dx += (to - dx) * Math.min(1, Math.max(0, (t - at) / takes));
+    th.feel(false, b.s.state === 2); th.move(1, 200 + dx, 690, t);
+    const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {});
+    seen.push({ t, lean: b.s.sh, wobble: b.s.wobble, slide: Math.abs(b.s.slide), on: b.s.on || b.s.state === 2, h: b.s.h });
+  }
+  return seen;
+}
+
+test('held to one side he leans into the turn and stays there, at every skill, without a wobble', () => {
+  for (const skill of [0, 0.55, 1]) for (const v of [6, 9.8, 15]) for (const dir of [1, -1]) {
+    const seen = thumbRide([[300, 100 * dir, 300]], { skill, v }), held = seen.filter((p) => p.t > 1200), name = `skill ${skill}, ${v} m/s, to ${dir}`;
+    assert.ok(held.every((p) => p.lean * dir > 0.3), `${name}: leans in, least ${Math.min(...held.map((p) => p.lean * dir)).toFixed(2)}`);
+    assert.ok(held.every((p) => p.wobble < 0.4 && p.slide < 0.3 && !p.on), `${name}: no wobble, and no slide in the score`);
+    let turned = 0; seen.forEach((p, i) => { if (i) turned += Math.atan2(Math.sin(p.h - seen[i - 1].h), Math.cos(p.h - seen[i - 1].h)); });
+    assert.ok(turned * dir > 0.6, `${name}: turns that way`);
+  }
+});
+
+test('carving from side to side is no swipe: he crosses over with the thumb and the wheels hold', () => {
+  const seen = thumbRide([[300, -90, 350], [1500, 90, 350], [2700, -90, 350], [3900, 90, 350]]);
+  assert.ok(seen.every((p) => p.slide < 0.3 && !p.on), 'the board never breaks loose');
+  assert.ok(seen.every((p) => p.wobble < 0.4), `no wobble, got ${Math.max(...seen.map((p) => p.wobble)).toFixed(2)}`);
+  for (const [t, dir] of [[1400, -1], [2600, 1], [3800, -1]]) { const p = seen.find((q) => q.t > t); assert.ok(p.lean * dir > 0.3, `${t} ms: leans to ${dir}, got ${p.lean.toFixed(2)}`); }
+});
