@@ -28,3 +28,11 @@ Read with care:
 - In 10 of Ryan's 28 slides he is still over 45 degrees off balance at some moment. Falls are off, so the simulation lets him.
 - The worst are swipes made while he is still dropping into a tuck, and slides riding switch.
 - How far the thumb leans sets the angle, 26 to 63 degrees. That mapping is a guess. Spins and checks past 90 degrees were not practised.
+
+Found in the review before beta (2026-12-28), made-up thumbs riding `player2.js`, beta before against this:
+- One slide at 7 to 22 m/s, race board: rides with a moment over 45 degrees off balance 97 % -> 3 %, still sideways at the end 23 -> 0 of 150.
+  The cruiser board is weaker: 21 %, and it turns past 95 degrees in 37 of 150 (38 before).
+- Three slides linked side to side: 224 -> 311 of 450 come off, but the board turns past 95 degrees in 56 of 150 rides (14 before) and he is
+  still off balance in 79 % (99 % before). Linked slides were not practised: train on them next. Straightening the board first before
+  taking the new side did not help enough (40 of 150, balance a little worse), so it was left out.
+- The U (180) and circle (360) hardly turned him before (past 90 degrees in 21 and 17 of 200) and now never really do (2 and 4).
