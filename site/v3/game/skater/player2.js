@@ -15,7 +15,7 @@ import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
 import { T, TRICKS, heldPoints, speedPoints } from '../sim/tricks.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
-import { createSim2, inputToIntent } from './sim2.js';
+import { createSim2, inputToIntent, isSlide } from './sim2.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { freshWish, readWish, endWish, sense } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
@@ -231,8 +231,7 @@ export function createBody(world, kind = 'skater') {
 
   function updateDrifts() {
     const bs = sim.s;
-    const wheelUtil = 0.25 * (bs.uFL + bs.uFR + bs.uRL + bs.uRR);
-    const sliding = d.air <= 0.02 && bs.speed > 2.5 && (wheelUtil > 1.15 || Math.abs(bs.slide) > 0.22);
+    const sliding = d.air <= 0.02 && bs.speed > 2.5 && isSlide(bs, d.on);
     d.speed = bs.speed;
     d.node = s.node;
     if (!sliding && !d.on) {
@@ -272,7 +271,7 @@ export function createBody(world, kind = 'skater') {
   function show() {
     const bs = sim.s;
     const u = course.look(bs.x, bs.z, bs.h);
-    sim.show(s);
+    s.on = d.on; sim.show(s);
     s.onRoad = !!u.onRoad;
     s.edge = u.edge;
     s.node = u.node;

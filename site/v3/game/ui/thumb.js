@@ -35,7 +35,7 @@ export const THUMB = {
   kickLong: 330, kickMs: [120, 420], kickFar: 0.6, kickTicks: 3, reachPx: 200, reachFar: 0.85, // reachPx, reachFar: the same two for createThumb({ rise }), whose hard push is a long swipe, quick or not: a phone has no room for 330 px, and nobody swipes slowly to push hard
    // px of the longest push; ms of the quickest and the slowest swipe; how much of the strength is distance, the rest is time; ticks the push goes on after the thumb last moved. A small quick swipe is a short kick, a long one a long kick
   tall: -0.22, squat: 0.5, coilMs: 300, // height sent standing in a slide (short of any brake), and squatting, and how long a tuck is kept for a pop after the thumb lifts
-  swipe: 0.62, swipeOut: 0.42, swipeMs: 90, // px/ms sideways, and share of reach, that break the wheels loose
+  swipe: 0.62, swipeOut: 0.42, swipeMs: 90, swungMs: 120, // px/ms sideways, and share of reach, that break the wheels loose. swungMs: how long after it the realistic skater still kicks
   room: 18, standAt: -0.32, squatTo: 0.3, handAt: 0.85, // the travel back to standing tall is `rise`, or what is left of the screen, but no less than this (px); in a slide: thumb back this far stands right up, level to squatTo squats, handAt is a hand down
   stay: 0.3,                    // closer to the middle than this the wheels grip again
   up: 0.55, upPx: 34, upMs: 110, hard: 1.9, // px/ms upward, and least travel, for a flick; px/ms that counts as the hardest
@@ -394,9 +394,10 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       const s = lean(deck); // -1..+1 continuous lateral lean
       const y = tallness(deck); // +1 forward (tuck/glove), 0 athletic, -1 back (upright airbrake)
       const heightTarget = clamp(0.64 - y * 0.60, 0.04, 1.0);
-      // Lateral swipe speed (px/ms) continuously raises dynamic kickUrgency & opposing shoulder wind-up!
-      const vLat = quickest(deck, t, 1, THUMB.swipeMs);
-      const kickUrgency = clamp((Math.abs(vLat) - 0.25) / 0.75, 0, 1) * clamp((Math.abs(s) - 0.22) / 0.45, 0, 1) * clamp((speed - 3.0) / 5.0, 0, 1);
+      // Lateral swipe speed (px/ms) raises dynamic kickUrgency & opposing shoulder wind-up, but only once the thumb is a swipe that breaks
+      // the wheels loose (breakLoose), as for the other skater. A brisk carve from side to side is none.
+      const vLat = quickest(deck, t, 1, THUMB.swipeMs), swung = slide ? Math.max(Math.abs(vLat), t - slidAt < THUMB.swungMs ? THUMB.swipe : 0) : 0;
+      const kickUrgency = clamp((swung - 0.25) / 0.75, 0, 1) * clamp((Math.abs(s) - 0.22) / 0.45, 0, 1) * clamp((speed - 3.0) / 5.0, 0, 1);
       const twistTarget = clamp(-sgn(vLat || s || 1) * kickUrgency * 0.85, -1, 1);
       const lowCrouch = clamp((0.40 - heightTarget) / 0.34, 0, 1);
       const gloveIntent = clamp(lowCrouch * (0.4 + 0.6 * Math.abs(s)), 0, 1);
