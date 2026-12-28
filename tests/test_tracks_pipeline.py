@@ -243,3 +243,60 @@ def test_a_level_remembers_its_first_zero_point(tmp_path):
     assert build_track.first_zero(meta, 600, 4600) == moved
     assert build_track.first_zero(meta, 200, 4200) == moved
     assert build_track.first_zero(meta, 1000, 5000) == {}
+
+
+def _street(name, a, b, xy):
+    return {"name": name, "a": a, "b": b, "xy": np.array(xy, dtype=float), "cls": 1, "flags": 0}
+
+
+def test_a_run_does_not_start_on_a_stub_of_another_road():
+    """A start snapped a few metres up a side street moves to the junction; a longer first piece, or one that goes straight on, stays."""
+    pos = {0: (0, 100), 1: (0, 0), 2: (500, 0)}
+    solve = lambda side, start, xy: build_track.solve_route_on_graph([_street(side, 0, 1, xy), _street("Main", 1, 2, [(0, 0), (500, 0)])], pos, [start, (400, 2)])
+    north, west = [(0, 100), (0, 0)], [(-100, 0), (0, 0)]
+    assert solve("Side", (1, 7), north) == ([[1, 1]], 0.0, 400.0)
+    assert solve("", (1, 7), north)[0] == [[1, 1]]
+    assert solve("Side", (1, 60), north) == ([[0, 1], [1, 1]], 40.0, 400.0)  # 60 m of it are part of the ride
+    assert solve("Main", (1, 9), north)[0] == [[0, 1], [1, 1]]  # the same road, round a corner
+    pos[0] = (-100, 0)
+    assert solve("Side", (-7, 1), west)[0] == [[0, 1], [1, 1]]  # no turn
+
+
+def test_a_via_point_past_the_end_keeps_the_road():
+    """The last road stays in the route when the junction nearest to a point on the way lies past the end; the same behind the start."""
+    pos = {0: (0, 100), 1: (0, 0), 2: (500, 0)}
+    edges = [_street("Side", 0, 1, [(0, 100), (0, 0)]), _street("Main", 1, 2, [(0, 0), (500, 0)])]
+    assert build_track.solve_route_on_graph(edges, pos, [(1, 80), (300, 2), (400, 2)]) == ([[0, 1], [1, 1]], 20.0, 400.0)
+    assert build_track.solve_route_on_graph(edges, pos, [(100, 2), (10, 0), (400, 2)]) == ([[1, 1]], 100.0, 400.0)
+
+
+def test_palms_only_where_palms_were_recorded(tmp_path, monkeypatch):
+    """Slim trees on built-up land become palms near a recorded palm and nowhere else."""
+    import biome
+
+    s = object.__new__(biome.BiomeSampler)
+    s.x0, s.y0, s.crs = 585000.0, 4116000.0, "EPSG:32610"
+    monkeypatch.setattr(s, "family_at", lambda x, y: ["urban"] * len(x))
+    monkeypatch.setattr(s, "sample_canopy_srgb", lambda x, y, r, f: np.zeros((len(x), 3)))
+    x = np.concatenate([np.arange(0, 400.0, 2), np.arange(3000, 3400.0, 2)])
+    n = len(x)
+    lon, lat = biome.transform_coords("EPSG:32610", "EPSG:4326", [585200.0], [4116000.0])
+    palms = lambda at: s.classify_trees(x, np.zeros(n), np.full(n, 12.0), np.full(n, 2.0), np.zeros(n), np.zeros(n), inat_signals=biome.parse_inat_signals({"species": [{"count": 9, "scientific": "Petasites palmatus", "common": "palmate coltsfoot"}], "palms": at}))[0] == biome.KIND_ID["palm"]
+    near = palms([[lat[0], lon[0]]])
+    assert near[: n // 2].sum() > 20 and not near[n // 2 :].any()
+    assert not palms([]).any()
+
+    # palms are asked for by themselves, also for a report downloaded before that; hidden and rough places do not count
+    asked = []
+
+    def get(url, **_):
+        asked.append(url)
+        rows = [{"location": "37.2,-122.0", "positional_accuracy": 8}, {"location": "37.2,-122.1", "obscured": True}, {"location": "37.2,-122.2", "positional_accuracy": 9000}, {"location": "37.3,-122.0"}]
+        return json.dumps({"results": rows}).encode()
+
+    monkeypatch.setattr(biome, "_http_get", get)
+    old = tmp_path / "x_inat.json"
+    old.write_text(json.dumps({"bbox": [37, -122, 37.1, -121.9], "species": []}))
+    for _ in range(2):
+        assert biome.fetch_inat_species((37, -122, 37.1, -121.9), old, log=lambda *_: None)["palms"] == [[37.2, -122.0], [37.3, -122.0]]
+    assert len(asked) == 1 and "taxon_id=48867" in asked[0]

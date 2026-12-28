@@ -38,24 +38,24 @@
   "survey": true
  },
  "buildings": {
-  "boxes": 14,
-  "polygons": 5,
-  "polygon_vertices": 84,
+  "boxes": 15,
+  "polygons": 6,
+  "polygon_vertices": 104,
   "min_area_m2": 15.0,
   "xy_q": 0.3,
-  "bytes": 556
+  "bytes": 652
  },
  "routes": [
   {
    "id": "montevina-road-run",
    "name": "Montevina Road",
-   "length": 2578.8,
-   "drop": 222.8,
+   "length": 2570.4,
+   "drop": 222.7,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 23.3,
+ "seconds": 20.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -106,13 +106,13 @@
    ]
   },
   "corridor_families": {
-   "coastal_scrub": 0.318,
-   "redwood": 0.298,
+   "coastal_scrub": 0.317,
+   "redwood": 0.299,
    "oak": 0.263,
    "mixed_evergreen": 0.048,
-   "grassland": 0.025,
+   "grassland": 0.024,
    "barren": 0.02,
-   "chaparral": 0.018,
+   "chaparral": 0.019,
    "conifer": 0.009
   },
   "observed_species": [

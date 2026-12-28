@@ -19,8 +19,8 @@
   "airy": 869,
   "gum": 635,
   "conifer": 2560,
-  "column": 260,
-  "palm": 249,
+  "column": 480,
+  "palm": 29,
   "oak": 7905,
   "foothill_pine": 2183,
   "chaparral": 14416,
@@ -34,11 +34,11 @@
   "solids": 10,
   "squares": 2
  },
- "seconds": 9,
+ "seconds": 9.2,
  "stand": {
   "file": "stand.bin",
   "bytes": 544456,
-  "gz_bytes": 310891,
+  "gz_bytes": 310977,
   "count": 38888,
   "woods": 38292,
   "parametric": true

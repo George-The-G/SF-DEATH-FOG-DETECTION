@@ -98,6 +98,13 @@
 **Links.** `tools/play/road.mjs` (private page), `site/v3/play/road.js`, `tests/test_road_survey.py`, `tests_js/game/road_shape.test.mjs`.
 
 **A seventh road: Montevina Road.** 2.58 km, 223 m down, built with the standard settings. George, 2026-12-28, after seeing its playground page: "It looks fine for testing."
-- Rebuilt from the same downloads with the generator as it is now: the same level. Only build times and time stamps differ.
-- Open, on all seven roads: a few trees are classed as palms (0.4 to 2.4 %; 646 of 58,119 on Montevina, 863 on Old San Marcos), though none of the plant records loaded for these roads names a palm. `biome.py` makes slim trees over 8 m on land mapped as developed into palms, 3 in 10 of them, and never looks at its own count of palm sightings. None stands within 50 m of a run.
-- Open: Montevina's run begins with 7 m on another road and then turns about 95 degrees. A rider who tucks and does not steer leaves the asphalt after 10 m; on the other six after 15 to 157 m.
+- Rebuilt from the same downloads with the generator as it was then: the same level. Only build times and time stamps differ.
+
+**Palms and starts: two general rules.** Seen on Montevina, true or possible on every road; all seven levels are rebuilt with them.
+- **Palms only near recorded ones.** Slim trees over 8 m on land mapped as developed became palms, 3 in 10, wherever the road was. Now only within 500 m of a palm somebody recorded on iNaturalist (`PALM_NEAR` in `biome.py`); records with a hidden or rough place do not count. The species report names only the 35 plants seen most, so palms are asked for by themselves: the first look at that report alone said "none on any road", which was wrong for five of the seven.
+- Palms before and after: Montevina 646 and 0, Mount Hamilton 422 and 0, Jamison Creek 263 and 0, HWY 35 249 and 29, Old San Marcos 863 and 430, Tuna Canyon 279 and 141, Metcalf 90 and 68. The others are now slim column trees, by the next line of the same rule.
+- **No start on a stub.** A run that begins with less than 30 m of another road and then turns by more than 45 degrees begins after the turn (`starts_on_a_stub` in `build_track.py`). Only Montevina had one: 7 m of Sherrys Way, then a turn of about 95 degrees. It is now 2,570 m long, and a rider who tucks and does not steer stays on the road for 22 m, not 10.
+- **A fault found on the way:** when a point on the way lay past the end of the run, the first search for the route dropped the last road. On Montevina, side roads were then kept only around the start. It has 15 roads now, not 5.
+- The roads and runs of the other six are the same to the byte; only their trees changed.
+- Checked on Montevina: the start faces down the road, reset, the cars at the end, and an online run from top to finish that the server's checker confirmed. The online tests ran on it too. One check of theirs counts every message and got one more: a third skater standing in the junction where the run starts. Old San Marcos does the same.
+- Best scores are kept by road and run name, so a moved start keeps them, though the run is a little shorter. Nobody has any on Montevina, which is on neither beta nor live. Saved rides stay in place: no zero point moved.

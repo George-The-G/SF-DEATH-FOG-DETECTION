@@ -161,6 +161,24 @@ def first_zero(meta_path: Path, x0: float, y0: float) -> dict:
     return {} if first == [float(x0), float(y0)] else {"first_zero": first}
 
 
+STUB_M, STUB_TURN = 30.0, 45.0  # a run that begins with less than this many metres of another road, and then turns by more than this many degrees, begins after the turn
+
+
+def _heading(e: dict, d: int, leaving: bool, over: float = 10.0) -> float:
+    """Direction of travel (degrees) in the first metres of an edge driven in direction d, or in its last ones when leaving it."""
+    line = LineString(e["xy"] if d > 0 else e["xy"][::-1])
+    a, b = (line.interpolate(max(0.0, line.length - over)), line.interpolate(line.length)) if leaving else (line.interpolate(0.0), line.interpolate(min(over, line.length)))
+    return math.degrees(math.atan2(b.y - a.y, b.x - a.x))
+
+
+def starts_on_a_stub(edges: list[dict], path: list[list[int]], rem: float) -> bool:
+    """Whether a run begins with only a few metres (rem) of another road and then turns off it: nobody rides that, and who does not steer at once leaves the road."""
+    (a, da), (b, db) = path[:2]
+    same = edges[a].get("name") and edges[a].get("name") == edges[b].get("name")
+    turn = abs((_heading(edges[b], db, False) - _heading(edges[a], da, True) + 180.0) % 360.0 - 180.0)
+    return rem < STUB_M and not same and turn > STUB_TURN
+
+
 def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tuple[float, float]]) -> tuple[list[list[int]], float, float]:
     """Find a strictly connected edge path through scene waypoints. -> ([[edge, dir], ...], s0, s1)."""
     lines = [LineString(e["xy"]) for e in edges]
@@ -286,10 +304,17 @@ def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tup
         full_path.extend(shortest_node_to_edge(via_nodes[-1], e1, s1_last))
 
     # Drop immediate back-and-forth U-turn pairs (e, +d) followed by (e, -d) that can occur if a via node snapped onto a side stub
+    # At either end of the route such a pair is no detour but the way itself: a via node past the end, or behind the start
     cleaned: list[list[int]] = []
-    for step in full_path:
+    for k, step in enumerate(full_path):
         if cleaned and cleaned[-1][0] == step[0] and cleaned[-1][1] == -step[1]:
+            if k == len(full_path) - 1:
+                if len(cleaned) == 1:  # the route begins and ends on this one road
+                    cleaned = [[step[0], 1 if s1_last >= s0_first else -1]]
+                break
             cleaned.pop()
+            if not cleaned:
+                cleaned.append(step)
         else:
             cleaned.append(step)
     if cleaned:
@@ -299,7 +324,7 @@ def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tup
     if len(full_path) > 1:
         L0 = lines[full_path[0][0]].length
         rem0 = L0 - s0_first if full_path[0][1] > 0 else s0_first
-        if rem0 < 3.0:
+        if rem0 < 3.0 or starts_on_a_stub(edges, full_path, rem0):
             full_path = full_path[1:]
             s0_first = 0.0 if full_path[0][1] > 0 else lines[full_path[0][0]].length
     if len(full_path) > 1:
