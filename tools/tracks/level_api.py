@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
 
 import sources  # noqa: E402
-from batch import ID, REPO_ROOT, not_building, only_builder, write_catalog  # noqa: E402
+from batch import ID, REPO_ROOT, _raw, not_building, only_builder, write_catalog  # noqa: E402
 from catalog import validate_waypoints  # noqa: E402
 from levels import KEYS, SAME_M, TRACKS_DIR, all_runs, distances, local_dir, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
@@ -27,6 +27,18 @@ def folder(tid: str, tracks_dir: Path = TRACKS_DIR) -> Path:
     if not ID.fullmatch(str(tid)) or not (d / "meta.json").exists():
         raise ValueError(f"There is no level {tid}")
     return d
+
+
+def _spec(tid: str, tracks_dir: Path = TRACKS_DIR, raw_tracks: Path | None = None) -> dict:
+    """What the level's level.toml says. A level built here before there was one gets the spec it was built from."""
+    p = spec_path(tid, tracks_dir)
+    if not p.exists():
+        old = (raw_tracks or _raw()) / f"{tid}.toml"
+        if not old.exists():
+            raise ValueError(f"{tid} has no source/level.toml, so nobody knows where its road is. Build it as a new road.")
+        p.parent.mkdir(exist_ok=True)
+        p.write_bytes(old.read_bytes())
+    return read_spec(p)
 
 
 def _json(p: Path) -> dict:
@@ -90,7 +102,7 @@ def roads(tid: str, tracks_dir: Path = TRACKS_DIR, raw_tracks: Path | None = Non
 def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, road_id: str = "") -> dict:
     """Everything the page shows about a level. road_id: which of its roads, if not the first."""
     d = folder(tid, tracks_dir)
-    meta, doc, spec = _json(d / "meta.json"), _json(d / "routes.json"), read_spec(spec_path(tid, tracks_dir))
+    meta, doc, spec = _json(d / "meta.json"), _json(d / "routes.json"), _spec(tid, tracks_dir)
     road = next((r for r in doc["routes"] if r["id"] == road_id), doc["routes"][0])
     own = next(r for r in spec["route"] if r["id"] == road["id"])
     _, without = all_runs(spec, doc["routes"], scene_of(meta))
@@ -129,7 +141,7 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
     d = folder(tid, tracks_dir)
     with only_builder():
         not_building(tid, tracks_dir)
-        old = read_spec(spec_path(tid, tracks_dir))
+        old = _spec(tid, tracks_dir)
         spec = _taken(old, body)
         doc, meta = _json(d / "routes.json"), _json(d / "meta.json")
         by_id = {r["id"]: r for r in spec["route"]}
@@ -207,19 +219,33 @@ def without_road(spec: dict, rid: str) -> dict:
     return out
 
 
+def changed(tid: str, changes: list[dict], tracks_dir: Path = TRACKS_DIR) -> str:
+    """The level.toml as it is now, with these changes to its roads: {add: name, waypoints}, {road: id, waypoints, keep} or {road: id, drop: True}."""
+    spec = _spec(tid, tracks_dir)
+    for c in changes:
+        if "add" in c:
+            spec = with_road(spec, c["add"], c["waypoints"])
+        else:
+            spec = without_road(spec, c["road"]) if c.get("drop") else another_road(spec, c["road"], c["waypoints"], c["keep"])
+    return spec_text(spec)
+
+
 def build(tid: str, body: dict, batch, tracks_dir: Path = TRACKS_DIR) -> dict:
     """Put the level on the list to be built anew, with another line for one of its roads, one road more or one less, and begin."""
-    d = folder(tid, tracks_dir)
-    spec = _taken(read_spec(spec_path(tid, tracks_dir)), body)
+    folder(tid, tracks_dir)
+    spec, change = _spec(tid, tracks_dir), None
     if body.get("waypoints"):
         ways = [f"{la:.5f},{lo:.5f}" for la, lo in validate_waypoints(body["waypoints"])]
         if body.get("add"):
-            spec = with_road(spec, " ".join(str(body["add"]).split())[:80] or "Another road", ways)
+            change = {"add": " ".join(str(body["add"]).split())[:80] or "Another road", "waypoints": ways}
         else:
-            spec = another_road(spec, str(body.get("road") or spec["route"][0]["id"]), ways, body.get("keep") is not False)
+            change = {"road": str(body.get("road") or spec["route"][0]["id"]), "waypoints": ways, "keep": body.get("keep") is not False}
     elif body.get("drop"):
-        spec = without_road(spec, str(body["drop"]))
-    batch.add(tid, spec["track"]["name"], spec_text(spec), body.get("lidar") is not False, again=True)
+        change = {"road": str(body["drop"]), "drop": True}
+    if change and "road" in change and change["road"] not in {r["id"] for r in spec["route"]}:
+        raise ValueError("This road is not there")
+    changed(tid, [change] if change else [], tracks_dir)  # refuses what can't be done before it is on the list
+    batch.add_again(tid, spec["track"]["name"], change, body.get("lidar") is not False)
     batch.start()
     return batch.view()
 

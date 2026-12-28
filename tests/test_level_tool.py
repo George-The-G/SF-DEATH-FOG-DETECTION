@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
 
+import batch  # noqa: E402
 import level_api  # noqa: E402
 import levels  # noqa: E402
 import sources  # noqa: E402
@@ -130,3 +131,80 @@ def test_the_map_shows_the_roads_around_that_can_be_built(tracks: Path, tmp_path
     pts = [p for n, line in got["built"] if n == "Jamison Creek Road" for p in line]
     assert max(min(abs(p[0] - la) + abs(p[1] - lo) for la, lo in pts) for p in v["line"]) < 0.0005, "where the road is"
     assert not level_api.roads(TID, tracks, tmp_path / "none")["more"]
+
+
+class Waiting(batch.Batch):
+    """A list that is busy with another road."""
+
+    def start(self) -> None:
+        pass
+
+
+def test_a_waiting_build_keeps_every_change_and_what_is_saved_meanwhile(tracks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    v, queue = level_api.view(TID, tracks, tmp_path), Waiting(tmp_path / "list.json", tracks_dir=tracks)
+    part, longer = [at(v, 0.2), at(v, 0.9)], [at(v, 0.3), at(v, 1)]
+    for name in ("Route A", "Route B", "Route B"):
+        level_api.build(TID, {"add": name, "waypoints": part}, queue, tracks)
+    for ways in (part, longer):
+        level_api.build(TID, {"road": v["road"]["id"], "waypoints": ways, "keep": False}, queue, tracks)
+    level_api.build(TID, {}, queue, tracks)
+    level_api.save(TID, {"name": "Jaws", "start": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}]}, tracks)
+    batch.set_online(TID, True, tracks_dir=tracks)
+
+    built = []
+    monkeypatch.setattr(level_api, "TRACKS_DIR", tracks)
+    monkeypatch.setattr(level_api.changed, "__defaults__", (tracks,))
+    monkeypatch.setattr(batch, "build_level", lambda text, tid, **k: built.append(levels.tomllib.loads(text())) or "ok")
+    job, = Waiting(tmp_path / "list.json", tracks_dir=tracks).jobs  # as after the server was closed and opened again
+    batch.build_job(job)
+    spec = built[0]
+    assert [r["name"] for r in spec["route"]] == ["Jaws", "Route A", "Route B"]
+    assert len({r["id"] for r in spec["route"]}) == 3
+    assert spec["route"][0]["waypoints"] == [f"{float(a):.5f},{float(o):.5f}" for a, o in (p.split(",") for p in longer)], "the last word on a road counts"
+    assert spec["start"][0]["name"] == "Bend" and spec["track"]["online"] is True
+
+    queue._set(queue.jobs[0], "failed", "no")
+    level_api.save(TID, {"name": "Later"}, tracks)
+    queue.retry(TID)
+    batch.build_job(queue.jobs[0])
+    assert built[1]["track"]["name"] == "Later", "Try again takes what is saved now"
+    with pytest.raises(ValueError, match="needs a road"):
+        level_api.build(TID, {"drop": v["road"]["id"]}, queue, tracks)
+    with pytest.raises(ValueError, match="not there"):
+        level_api.build(TID, {"road": "gone", "waypoints": part}, queue, tracks)
+
+
+def test_a_level_built_before_there_was_a_spec_in_its_folder(tracks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spec, raw = levels.spec_path(TID, tracks), tmp_path / "raw"
+    raw.mkdir()
+    monkeypatch.setattr(level_api, "_raw", lambda: raw)
+    text = spec.read_bytes()
+    spec.unlink()
+    with pytest.raises(ValueError, match="Build it as a new road"):
+        level_api.view(TID, tracks, tmp_path)
+    (raw / f"{TID}.toml").write_bytes(text)
+    assert level_api.view(TID, tracks, tmp_path)["road"] and spec.read_bytes() == text
+
+
+def test_the_api_answers_only_to_this_computers_own_address() -> None:
+    import http.client
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import preview
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), preview._make_handler(preview.V3_DIR, quiet=True, enable_api=True))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def ask(host: str, method: str = "GET", path: str = f"/api/level?id={TID}") -> int:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=20)
+            c.request(method, path, body="{}" if method == "POST" else None, headers={"Host": host, "Content-Type": "application/json"})
+            status = c.getresponse().status
+            c.close()
+            return status
+        assert [ask(h) for h in ("localhost:8147", "127.0.0.1", "[::1]:8147")] == [200, 200, 200]
+        assert [ask(h) for h in ("evil.example", "evil.example:8147", "localhost.evil.example", "[")] == [403] * 4
+        assert ask("evil.example", "POST", "/api/level") == 403 and ask("localhost", "POST", "/api/level") == 400
+    finally:
+        srv.shutdown()
+        srv.server_close()

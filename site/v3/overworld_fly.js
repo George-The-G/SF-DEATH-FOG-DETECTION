@@ -9,7 +9,7 @@ export function flight(from, to, wide = 1000) {
   const w = (v) => wide / (256 * 2 ** v.zoom), w0 = w(from), w1 = w(to), x0 = X(from.lon), y0 = Y(from.lat), dx = X(to.lon) - x0, dy = Y(to.lat) - y0, d = Math.hypot(dx, dy), r2 = RHO * RHO;
   let S, step; // the length of the path, and s along it -> [share of the way across, width of the picture]
   if (d < w0 * 1e-6 || d < w1 * 1e-6) { const k = w1 < w0 ? -1 : 1; S = Math.abs(Math.log(w1 / w0)) / RHO; step = (s) => [S ? s / S : 1, w0 * Math.exp(k * RHO * s)]; } else {
-    const r = (sign, own) => { const b = (w1 * w1 - w0 * w0 + sign * r2 * r2 * d * d) / (2 * own * r2 * d); return Math.log(Math.sqrt(b * b + 1) - b); }, a = r(1, w0), z = r(-1, w1);
+    const r = (sign, own) => { const b = (w1 * w1 - w0 * w0 + sign * r2 * r2 * d * d) / (2 * own * r2 * d); return -Math.asinh(b); }, a = r(1, w0), z = r(-1, w1);
     S = (z - a) / RHO; step = (s) => { const q = RHO * s + a; return [w0 / (r2 * d) * (Math.cosh(a) * Math.tanh(q) - Math.sinh(a)), w0 * Math.cosh(a) / Math.cosh(q)]; };
   }
   return { ms: S < 1e-3 ? 0 : Math.min(LONGEST, Math.max(SHORTEST, S / SPEED * 1000)), at(t) {

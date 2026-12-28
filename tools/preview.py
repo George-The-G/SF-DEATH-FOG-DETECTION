@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 V3_DIR = ROOT / "site" / "v3"
+LOCAL = ("localhost", "127.0.0.1", "::1")
 
 
 def _main_v3_dir() -> Path | None:
@@ -62,8 +63,18 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _from_here(self) -> bool:
+        """Whether the address asked for is this computer's own. A website whose name was made to point here could otherwise read what the API gives."""
+        try:
+            return urlsplit(f"//{self.headers.get('Host') or ''}").hostname in LOCAL
+        except ValueError:
+            return False
+
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if self.enable_api and path.startswith("/api/") and not self._from_here():
+            self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
+            return
         if self.enable_api and path == "/api/catalog":
             sys.path.insert(0, str(ROOT / "tools" / "tracks"))
             from catalog import build_catalog
@@ -121,7 +132,7 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
             return
         # any website could otherwise post here while the preview runs: JSON makes the browser ask first, and the page must be a local one
         host = urlsplit(self.headers.get("Origin") or "http://localhost").hostname
-        if host not in ("localhost", "127.0.0.1", "::1") or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if host not in LOCAL or not self._from_here() or "application/json" not in (self.headers.get("Content-Type") or ""):
             self._send_json(403, {"ok": False, "error": "Only from this computer's own page"})
             return
         try:

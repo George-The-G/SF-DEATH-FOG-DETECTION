@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -173,8 +174,9 @@ def run_build(spec: Path, lidar: bool, force: bool, log: Path) -> int:
         return subprocess.run(cmd, cwd=str(REPO_ROOT), stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONIOENCODING": "utf-8", "DEATHFOG_SERVER": str(os.getpid())}).returncode
 
 
-def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None, run=run_build, pause: float = 30, wait: bool = False, keep: bool = False) -> str:
+def build_level(spec_text: str | Callable[[], str], tid: str, *, lidar: bool, force: bool = False, tracks_dir: Path = TRACKS_DIR, raw: Path | None = None, run=run_build, pause: float = 30, wait: bool = False, keep: bool = False) -> str:
     """Build one level and check it. Returns what it is in one line; raises RuntimeError with the reason, everything being as before.
+    spec_text: its level.toml, or what makes it once this build has its turn and nobody else can change the level.
     keep: leave the level that was there before beside it, for put_back, until the caller has tested the new one."""
     raw = raw or _raw()
     raw.mkdir(parents=True, exist_ok=True)
@@ -182,6 +184,7 @@ def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, t
     with only_builder(wait):
         if _unfinished(track_dir):
             put_back(track_dir)
+        text = spec_text() if callable(spec_text) else spec_text
         _aside(kept)
         kept.parent.mkdir(parents=True, exist_ok=True)
         if track_dir.exists():
@@ -190,7 +193,7 @@ def build_level(spec_text: str, tid: str, *, lidar: bool, force: bool = False, t
         (track_dir / BUILDING).touch()
         try:
             spec.parent.mkdir(exist_ok=True)
-            spec.write_text(spec_text, encoding="utf-8", newline="\n")
+            spec.write_text(text, encoding="utf-8", newline="\n")
             for again in (True, False):
                 if run(spec, lidar, force, log) == 0:
                     break
@@ -300,15 +303,28 @@ class Batch:
         with self.lock:
             return {"ok": True, "running": self.running, "testing": self.testing, "problem": self.problem, "jobs": [dict(j) for j in self.jobs]}
 
-    def add(self, tid: str, name: str, spec: str, lidar: bool, again: bool = False) -> None:
-        """Put a road at the end of the list; the same road again takes the place of its earlier try. spec: its level.toml. again: it is a level already and is built anew."""
+    def add(self, tid: str, name: str, spec: str, lidar: bool) -> None:
+        """Put a road at the end of the list; the same road again takes the place of its earlier try. spec: its level.toml."""
         with self.lock:
             was = next((j for j in self.jobs if j["id"] == tid), None)
             if was and was["state"] == "building":
                 raise ValueError(f"{name} is being built")
-            if not again and (self.tracks_dir / tid / "meta.json").exists():
+            if (self.tracks_dir / tid / "meta.json").exists():
                 raise ValueError(f"{name} is already a level. Choose Manage on it to build it anew.")
-            self.jobs = [j for j in self.jobs if j["id"] != tid] + [{"id": tid, "name": name, "spec": spec, "again": again, "lidar": bool(lidar), "state": "waiting", "say": ""}]
+            self.jobs = [j for j in self.jobs if j["id"] != tid] + [{"id": tid, "name": name, "spec": spec, "again": False, "lidar": bool(lidar), "state": "waiting", "say": ""}]
+            self._save()
+
+    def add_again(self, tid: str, name: str, change: dict | None, lidar: bool) -> None:
+        """Put a level on the list to be built anew. change: what is to be different about its roads (level_api.changed), or None.
+        Only the changes are kept here, and those of a job that still waits stay: the level.toml is read when the build begins, so what is saved until then is in it."""
+        with self.lock:
+            was = next((j for j in self.jobs if j["id"] == tid), None)
+            if was and was["state"] == "building":
+                raise ValueError(f"{name} is being built")
+            changes = [c for c in was.get("changes", []) if c != change] if was and was["state"] == "waiting" else []
+            if change and "road" in change:  # the page shows the road as it is built, so a later change of it takes the place of an earlier one
+                changes = [c for c in changes if c.get("road") != change["road"]]
+            self.jobs = [j for j in self.jobs if j["id"] != tid] + [{"id": tid, "name": name, "changes": [*changes, *([change] if change else [])], "again": True, "lidar": bool(lidar), "state": "waiting", "say": ""}]
             self._save()
 
     def remove(self, tid: str) -> None:
@@ -397,6 +413,9 @@ class Batch:
 
 def build_job(j: dict) -> str:
     """Build one road of the list."""
+    if "changes" in j:
+        from level_api import changed
+        return build_level(lambda: changed(j["id"], j["changes"]), j["id"], lidar=j["lidar"], force=True, wait=True, keep=True)
     if "spec" not in j:  # a list kept by the version before
         from catalog import dynamic_spec, validate_waypoints
         j["spec"] = dynamic_spec(track_id=j["id"], name=j["name"], waypoints=validate_waypoints(j["waypoints"]))
