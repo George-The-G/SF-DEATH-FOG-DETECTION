@@ -286,7 +286,9 @@ export function createBody(world, kind = 'skater') {
     s.driftPts = d.on ? d.driftPts : 0;
     s.edging = s.on;
     s.load = 0.8 + 0.2 * (s.near || 0);
-    s.wobble = clamp((s.risk - 0.9) * 0.8, 0, 1);
+    // With swipes that move his body: how near he is to where nothing brings him back over the board. Leaning on his hand deep in a slide is no wobble.
+    const own = s.thumbs && sim.s.speed > 4, tip = own ? Math.max(Math.abs(sim.bio.s.tipLat), Math.abs(sim.bio.s.tipLon)) : 0;
+    s.wobble = own ? clamp((tip - 0.6) * 1.2, 0, 1) : clamp((s.risk - 0.9) * 0.8, 0, 1);
     s.tuck = clamp((0.58 - sim.bio.s.hCom) / 0.14, 0, 1);
     s.airbrake = clamp((sim.bio.s.hCom - 0.84) / 0.12, 0, 1);
     s.carve = s.sh = clamp(sim.bio.s.thetaLat / 0.75, -1.5, 1.5);

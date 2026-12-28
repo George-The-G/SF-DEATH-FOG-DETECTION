@@ -58,7 +58,7 @@ export function sense(intent, w, r, b, p = WEIGHTS, thumb = 'angle') {
     const mine = crossing && Math.abs(b.slide) < 0.2 ? 0 : 1; // coming out of a slide the other way he still needs his balance
     w.left = Math.max(0, w.left - go);
     return { // small corrections around the pose the thumb asks for
-      ...intent, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),
+      ...intent, looks: 1, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),
       twistTarget: clamp(0.5 * mine * d * y[2] - w.side * 0.85 * go * w.kick, -1, 1), kickUrgency: go * w.kick, heightTarget: clamp(intent.heightTarget + 0.12 * mine * y[4], 0, 1),
       press: mine * y[5], leanBack: mine * y[7], slideTarget: 0, ...(crossing ? { lead: clamp(CROSS * Math.max(0, d * r.thetaLatV), 0, 0.7) } : null),
     };

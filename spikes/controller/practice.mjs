@@ -12,14 +12,14 @@ const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -t
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** How he stands in a slide: one fixed form each while he learns. Height as the thumb asks for it. */
-export const FORMS = { standup: 0.7, squat: 0.36, glove: 0.08 };
-const SKILL = 0.9; // one good rider; what less skill changes comes later
+export const FORMS = { standup: 0.7, squat: 0.36, glove: 0.08, upright: 0.95 };
 const KNOCKS = ['push', 'turn', 'grip', 'dip'], WATCH = 78; // ticks he is watched after a knock
 
 /** One made-up thumb: set up the other way, swipe, hold, let go. `linked`: how many more swipes from side to side before he lets go. */
 export function makeSlide(seed) {
   const r = rng(seed * 7919 + 13), pick = (a, b) => a + (b - a) * r(), side = () => (r() < 0.5 ? 1 : -1);
-  const form = Object.keys(FORMS)[Math.floor(r() * 3)], q = { board: Math.floor(r() * 5), form, v: pick(8, 19), grade: pick(0.03, 0.12), side: side(), lean: pick(0.35, 1), late: FORMS[form], swipe: pick(3, 12), hold: pick(20, 150), setUp: pick(0, 0.4), skill: SKILL, kick: pick(0.45, 1), away: pick(3, 12), switched: r() < 0.25 };
+  const form = Object.keys(FORMS)[Math.floor(r() * 4)], q = { board: Math.floor(r() * 5), form, v: pick(8, 19), grade: pick(0.03, 0.12), side: side(), lean: pick(0.35, 1), late: FORMS[form], swipe: pick(3, 12), hold: pick(20, 150), setUp: pick(0, 0.4), skill: Math.sqrt(pick(0.02, 1)), strength: pick(0.7, 1.3), // everyone from a beginner to the best, the good ones more often
+     kick: pick(0.45, 1), away: pick(3, 12), switched: r() < 0.25 };
   q.height = r() < 0.2 ? 0.06 : q.late; // some start from a deep tuck
   // each entry: ticks of the swipe over, ticks held, how far he leans, how hard he swipes
   q.linked = r() < 0.5 ? [] : Array.from({ length: 1 + Math.floor(r() * 3) }, () => [pick(4, 12), pick(18, 90), pick(0.45, 1), pick(0.45, 1)]);
@@ -47,7 +47,7 @@ function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would
     or 'body' (the thumb sets his body and kick; the angle is whatever comes of it). */
 export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true } = {}) {
   const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights, thumb) : null, wish = createWish();
-  road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
+  road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
   const T0 = 18, T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
   const T2 = slides[slides.length - 1].to, END = T2 + 100, TK = Math.round(mix(T0 + 2, T2 + 10, q.knock.at)), path = [];
@@ -60,7 +60,8 @@ export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true }
     const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: low * (0.4 + 0.6 * Math.abs(L)) };
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
     sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip });
-    const s = sim.s, b = sim.bio.s, a = now.side * s.slide * DEG, abs = Math.abs(a), moving = s.speed > 2.8, want = w.side ? w.angle * DEG : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
+    const s = sim.s, b = sim.bio.s, a = now.side * s.slide * DEG, abs = Math.abs(a), moving = s.speed > 4, // slower than that he can always step off
+       want = w.side ? w.angle * DEG : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
     // Falls are off in the game, so he hangs at the end of his lean and rides on. Here it counts as the fall it would be.
     lost = moving && Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) > 1 ? lost + 1 : 0;
     if (!main) return bal * risk + (lost > 12 ? 3 : 0);

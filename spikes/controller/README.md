@@ -57,7 +57,7 @@ bump settles instead of spiralling, and where a fall would go into the hill, nev
   his feet out from under him), then he kicks once, as hard as the thumb swiped. The controller only corrects a little to keep his balance. The angle is
   whatever comes of it, so a weak or slow swipe only turns him. Weights: `slide_weights_body.js`.
 
-The practice ground changed with it: one fixed form each for standing, squatting and a hand down, one skill (0.9); weak legs and roads that hold more or
+The practice ground changed with it: one fixed form each for standing, squatting and a hand down, one skill (0.9, since the review all skills); weak legs and roads that hold more or
 less than he expects; and on every ride a knock at a random moment (a push, a twist, a slip or a catch of the wheels, a dip), after which the same ride goes
 on twice, with and without it, and the difference is scored. Being thrown out of the turn or downhill costs about three times what falling in or uphill does.
 The game has no falls from slides, so `tipLat` and `tipLon` in `biomech.js` say when nothing he could do would bring him back over the board; more than 0.2 s of
@@ -87,3 +87,28 @@ Round five of five, chosen by the game and the practice ground before Ryan's sli
 
 `node spikes/controller/ryan.mjs spikes/controller/weights_body.json body` for the last two. Still weak: linked slides on the freeride (into the hill), bolt upright with a
 hard lean he leans in too far, swipes near the edge of sliding go either way, and light wheels. No real thumb has tried it.
+
+### After the review: body first, then the board (same day)
+The review rode a wider range (skill 0.2 to 1, strength 0.7 to 1.3, slopes of 3 to 12 %) and found that he still fell in about a third of linked rides, leaned in
+too far bolt upright, and flashed "Wobble! Slow down" in low slides. Looking at single rides showed one mistake three times over: his body reacted to a push from
+the road after it had come, or was gone. `AHEAD` in `biomech.js` now has him go first, only with these swipes:
+- crossing over he aims lower the faster he is moving, so he arrives over the board instead of flying past it (good riders did that most, being quicker);
+- as the board comes round its wheels push him sideways less and brake more, and he leans for that a quarter of a second early;
+- letting go, he gets up first and only then lets the board come back.
+
+Trained nothing for it: another nine minutes of practice over all skills, strengths and heights (the practice ground now covers them) changed nothing beyond chance,
+so the weights are still round five's. The warning now goes by `tipLat` and `tipLon`: how near he is to where nothing brings him back.
+
+| Swipes that move his body, faster than 4.5 m/s | before | after |
+| --- | --- | --- |
+| linked rides (750, wide range) that would have been a fall; today's angle swipes: 200 | 191 | 10 |
+| single low slides (750, half of them riding switch) | 197 | 87 |
+| bolt upright, hard lean | 19 % | 2 % |
+| warning shown while a low slide is held | up to 28 % | up to 1.2 % |
+| Ryan's 28 slides on the rebuilt road, speed lost off by (angle swipes 6.5 km/h) | 4.9 km/h | 5.3 km/h |
+| the same linked slides a hair different end differently | 18 % | 25 % |
+
+Tried and dropped: keeping his hand down while he gets up (more falls), and a limit on how fast his body may cross. Still weak: riding switch low on the race board
+(18 % would have fallen, 16 of 288 stay sideways; its axles steer by different amounts, so it is truly nervous backwards), full leans at walking pace, where his body moves faster
+than the board can follow (so do the angle swipes), and swipes near the edge of sliding.
+
