@@ -75,6 +75,16 @@ const HILL = {
   quick: [4, 3], // rad/s, how fast he brings himself back, and how much more so with full skill
 };
 
+/** What he sees coming when the thumb sets his body (intent.looks) [ASSUMED, the best of about ten tried each]. In every case his body goes first
+    and the board after it: he is where he has to be when the push of the road changes, not a moment late. */
+const AHEAD = {
+  round: 0.25,       // s he looks ahead at how far the board is coming round: the further, the less the wheels push him sideways
+  across: 0.7,       // share of the way he already leans for that, with full skill
+  brake: [0.15, 0.9], // s he looks ahead at how much the wheels are about to brake, and the share of the lean he takes up early, with full skill
+  cross: [0.6, 0.4], // g of lean he aims for while he crosses over for a slide, and how much less for every rad/s he is moving: he arrives slowly, before the board has left
+  up: [0.35, 0.25],  // rad he may still lean when he starts letting the board come back, and over how much more he holds it back
+};
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -85,6 +95,7 @@ export const ZERO_INTENT = Object.freeze({
   grabIntent: 0,       // 0..1 rail grab intent during low slide
   kickUrgency: 0,      // 0..1 dynamic unweight + lateral board push-out kick intensity (zero shoulder spin needed!)
   wish: 0,             // side of the slide the player asked for, 0 none
+  looks: 0,            // 1: he goes by what he sees coming (AHEAD) instead of by a slide angle he means to hold
   // lead: how far the rail may run ahead of his lean, as CARVE.lead; 0 is right along with it
   leanBack: 0,         // -1..1, further back into the hill (-) or over it (+) than the braking asks for
   slideTarget: 0,      // rad, slide angle he means to hold (+ nose right); 0 = go by how hard he leans and kicks
@@ -374,7 +385,7 @@ export function createBiomech(opts = {}) {
     const balB = (bs.latA || 0) + G * sin(roadBank);
     const balR = Math.sqrt(eqA * eqA + balB * balB);
     const balSin = clamp(gloveTerm / Math.max(1, balR), -0.82, 0.82);
-    const thetaBalNow = atan(balB / Math.max(1, eqA)) + atan(balSin / Math.sqrt(Math.max(0.05, 1 - balSin * balSin)));
+    const handLean = atan(balSin / Math.sqrt(Math.max(0.05, 1 - balSin * balSin))), thetaBalNow = atan(balB / Math.max(1, eqA)) + handLean;
     s.balanceErr = s.thetaLat - thetaBalNow;
 
     // Lead-in lean target: rider's body dynamically tracks the true centrifugal+bank+glove equilibrium `thetaBalNow`
@@ -384,8 +395,14 @@ export function createBiomech(opts = {}) {
     const grip = intent.slideTarget ? 0 : 1 - drift; // 1 in a clean carve, 0 in a slide and from the moment he is asked for one
     s.balFelt += (thetaBalNow - s.balFelt) / (1 + (0.15 + (CARVE.felt - 0.15) * grip) * (1 - cfg.skill) / DT);
     // In a carve he knows the turn he is about to make and goes there with his body first.
-    const planned = clamp((atan(targetLatA / G) - s.balFelt) * CARVE.ahead, -0.5, 0.5) * grip;
-    const thetaDes = clamp(s.balFelt + leadInRad + planned, -maxLeanLim, maxLeanLim);
+    // Crossing over for a slide he aims lower the faster he is moving, or he is past his balance before the board has come round.
+    const crossTo = intent.lead === undefined ? 9 : clamp(AHEAD.cross[0] - AHEAD.cross[1] * Math.max(0, targetLatA < 0 ? -s.thetaLatV : s.thetaLatV), 0, 9);
+    const planned = clamp((atan(clamp(targetLatA / G, -crossTo, crossTo)) - s.balFelt) * CARVE.ahead, -0.5, 0.5) * grip;
+    // The further round the board comes, the more its wheels brake and the less they push him sideways. He knows that is coming, and doesn't lean out
+    // for the shove at the start of a slide as if it would last.
+    const roundTo = clamp(Math.abs(slide + slideRate * AHEAD.round), 0, 1.4);
+    const soonLat = (intent.looks && intent.wish ? drift : 0) * AHEAD.across * (0.4 + 0.6 * cfg.skill) * ((slide < 0 ? -1 : 1) * atan(HILL.mu * cos(roundTo)) + handLean - s.balFelt);
+    const thetaDes = clamp(s.balFelt + leadInRad + planned + soonLat, -maxLeanLim, maxLeanLim);
 
     const iPend = m * hEff * hEff * 1.08;
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
@@ -425,8 +442,10 @@ export function createBiomech(opts = {}) {
     const handLonT = -s.gloveLoad * handAt;
     const lonBal = atan(brakeA / gEff) - clamp(handLonT / (m * gEff * hEff), -0.5, 0.5);
     s.lonFelt += (lonBal - s.lonFelt) / (1 + (0.03 + 0.12 * (1 - cfg.skill)) / DT);
-    const soonLon = -atan(HILL.mu * Math.abs(sin(slideWant))) * clamp(Math.max(wantsSlide, intent.slideTarget ? 1 : 0), 0, 1);
-    const lonDes = clamp(s.lonFelt + HILL.ready * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1), -maxLeanLim, 0.35);
+    // Letting go, he comes up first: the braking is about to end.
+    const soonLon = intent.looks ? (intent.wish ? -atan(HILL.mu * Math.abs(sin(clamp(slide + slideRate * AHEAD.brake[0], -1.4, 1.4)))) : 0)
+      : -atan(HILL.mu * Math.abs(sin(slideWant))) * clamp(Math.max(wantsSlide, intent.slideTarget ? 1 : 0), 0, 1);
+    const lonDes = clamp(s.lonFelt + (intent.looks ? AHEAD.brake[1] : HILL.ready) * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1), -maxLeanLim, 0.35);
     const across = Math.abs(sr), hold = fLeg * (across * deckHalfW + Math.abs(cr) * HILL.stance) + across * RIDER_BODY.tauAnkleMax * str + m * G * hEff * 0.32 * str;
     const wnLon = HILL.quick[0] + HILL.quick[1] * cfg.skill;
     const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT) / iPend;
@@ -461,7 +480,8 @@ export function createBiomech(opts = {}) {
     // During slide kick/entry or active glove/deep slide, dig the turning rail to hold breakaway;
     // when releasing lean after a slide, steer front truck toward travel vector to hook up crisply!
     const activeSlideIntent = wantsSlide;
-    const hookupSteer = lettingGo * clamp((absSlide - 0.04) / 0.15, 0, 1);
+    const upAgain = intent.looks && !intent.wish ? clamp(1 - (Math.max(-s.thetaLon, Math.abs(s.thetaLat)) - AHEAD.up[0]) / AHEAD.up[1], 0, 1) : 1; // body first, then the board
+    const hookupSteer = upAgain * lettingGo * clamp((absSlide - 0.04) / 0.15, 0, 1);
     const kickMore = clamp((slideWant - slide) * steerDir / 0.35, 0, 1); // he stops kicking once it is round far enough
     const railDigT = kickIn * (1 - 0.55 * sliding) * (railLeverage * 0.40) * steerDir
                    + sliding * activeSlideIntent * leanIn * (16.0 + 12.0 * gloveWanted) * massScale
