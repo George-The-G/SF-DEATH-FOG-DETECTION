@@ -19,19 +19,38 @@
 
 **The state's rule.** The [Caltrans Highway Design Manual, topic 202](https://dot.ca.gov/-/media/dot-media/programs/design/documents/chp0200-a11y.pdf) allows up to 12 % on two-lane conventional highways. In the bends of the ride the survey shows about 7 to 13 % into the turn (middle 10 %), up to about 15 % in short stretches: 22 % of the bends' length is over the manual's limit. The game keeps what was built, not the rule.
 
-**The other levels** have the second fault, and Tuna Canyon also much of the first (shipped files against the survey; not rebuilt):
+**The other levels** had the second fault, and Tuna Canyon also much of the first. George on the rebuilt HWY 35: "Yes this road looks a lot better." So these four were rebuilt on 2026-12-28 with the same generator and the inputs they shipped from. As a check, the old generator with these inputs gives the shipped roads and ground byte for byte. Errors are over the whole first route; "bends" are those with a radius under 200 m.
 
-| | bends leaning away by over 2 %: game | survey | camber off, 95 % | height off, 95 % |
-|---|---|---|---|---|
-| Mount Hamilton | 48 % | 3 % | 12 points | 4.6 m |
-| Jamison Creek | 36 % | 3 % | 13 points | 0.2 m |
-| Old San Marcos | 27 % | 3 % | 12 points | 0.3 m |
-| Tuna Canyon | 38 % | 22 % (few points on the road, uncertain) | 13 points | 1.0 m |
+| before → after | Mount Hamilton | Jamison Creek | Old San Marcos | Tuna Canyon (drop) | Tuna Canyon (ridge) |
+|---|---|---|---|---|---|
+| height off, 95 % of places | 0.32 → 0.08 m | 0.22 → 0.13 m | 0.24 → 0.11 m | 1.00 → 0.14 m | 0.81 → 0.16 m |
+| height off, worst | 1.28 → 0.45 m | 0.58 → 0.26 m | 0.73 → 0.62 m | 2.7 → 0.26 m | 2.7 → 0.44 m |
+| camber off, 95 % (points) | 10.9 → 1.6 | 12.7 → 1.4 | 12.1 → 1.3 | 12.9 → 1.8 | 13.2 → 1.9 |
+| slope off, 95 % (points) | 1.6 → 0.6 | 1.2 → 0.9 | 1.1 → 0.7 | 3.9 → 1.0 | 2.8 → 1.1 |
+| bends leaning away by over 2 % (survey) | 49 → 1 % (1) | 35 → 3 % (3) | 27 → 1 % (1) | 38 → 25 % (23) | 36 → 16 % (14) |
+| uphill by over 0.3 % (survey) | 48 → 44 m (0) | none | 200 → 192 m (184) | 96 → 12 m (40) | 2,408 → 2,364 m (2,380) |
+| line beside the asphalt, middle / 95 % | 0.85 / 2.2 → 0.01 / 0.5 m | 0.9 / 2.0 → 0 / 0.5 m | 1.5 / 3.9 → 0 / 0.5 m | 1.1 / 4.6 → 0.1 / 0.7 m | |
+| trees | 19,214 → 19,215 | 50,509 | 89,551 → 89,554 | 12,415 | |
+| level files | 1.42 → 1.43 MB | 1.57 MB | 2.29 → 2.30 MB | 1.45 → 1.46 MB | |
+
+- **Tuna Canyon** is certain: 99 % of places measured, with 316 laser points within 2.8 m at the middle place (154 at the 5 % mark). Two random halves of the points agree within 9 mm of height and 0.7 points of camber (95 %). The earlier "few points" came from thinned data. The real road does lean away in about a quarter of its bends, by up to 8.7 %.
+- **Depth.** Each level keeps the depth of woods it shipped with, so its trees do not change: `--maxdepth 9 --building-depth 10` for Jamison Creek, Old San Marcos and Tuna Canyon, and Mount Hamilton from its own 838 shipped tiles (`--offline`). At depth 9 Mount Hamilton would have 67,610 trees.
+- **`tracks/mt-hamilton.toml`** was not the spec the level shipped from; now it is.
+
+**Known faults after the rebuild.**
+- Old San Marcos, 4.87 km, at a junction: over about 6 m the ground stands up to 0.27 m above the road and shows as a green patch on it. New: before, one place in this stretch was slightly above.
+- Three hairpins on Mount Hamilton (about 1.65, 6.28 and 7.69 km) and two on Old San Marcos (0.87 and 1.13 km) still cut to the inside edge of the asphalt, as before. Probably because the finder looks only 5 m beside the map's line; the table cannot show it, since the check uses the same finder. Mount Hamilton's 44 m uphill (at most 1.2 %) may be there too.
+- Both need a change in the generator, not in one road.
+
+**Online play.** The world id covers the roads and the ground, so it changes for all four: the page and the server must carry the same files.
+- `server.yml` publishes the server again on a merge that changes `site/v3/game/tracks/**`: a merge into the side branch switches beta's page and beta's server, a release switches the live pair. The server is ready a few minutes before the page. In between, a player whose files differ is told to reload and rides alone. An undo puts both back. No server code changes.
+- Best scores stay: they are kept on the device under the run's id, which is the same. They were set on the old road; the runs are now 1 to 2 % longer.
+- Saved rides still play. Figures are set on the new ground, but not moved sideways, so a skater can appear beside the road by as much as the line moved there (up to about 6 m).
 
 **Also changed.** HWY 35 has 32,769 trees instead of 180: the thinned points had hidden the woods. Metcalf keeps its trees.
 
-**Not measured.** Speed on a phone with the new woods. Lane widths are still the generator's (7.4 m).
+**Not measured.** Speed on a phone, with HWY 35's new woods or on the four rebuilt levels. Lane widths are still the generator's (7.4 m).
 
-**Reaction and decision.** Waiting for George in the road playground.
+**Reaction and decision.** HWY 35: liked by George. The four other levels wait for George in the road playground.
 
 **Links.** `tools/play/road.mjs` (private page), `site/v3/play/road.js`, `tests/test_road_survey.py`, `tests_js/game/road_shape.test.mjs`.

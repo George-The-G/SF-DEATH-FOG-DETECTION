@@ -1,7 +1,7 @@
 {
  "id": "jamison-creek",
- "online": true,
  "name": "Jamison Creek Road",
+ "online": true,
  "crs": "EPSG:32610",
  "x0": 570640.0,
  "y0": 4109380.0,
@@ -32,7 +32,10 @@
   "bend_extra_r": 3.5,
   "press_down_m": 18.0,
   "press_up_m": 8.0,
-  "under_m": 0.15
+  "under_m": 0.15,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
+  "survey": true
  },
  "buildings": {
   "boxes": 34,
@@ -46,13 +49,13 @@
   {
    "id": "jamison-creek-run",
    "name": "Jamison Creek Road",
-   "length": 4113.1,
+   "length": 4152.7,
    "drop": 417.9,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 0.9,
+ "seconds": 41.8,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -102,13 +105,13 @@
    ]
   },
   "corridor_families": {
-   "redwood": 0.65,
+   "redwood": 0.648,
    "mixed_evergreen": 0.196,
-   "coastal_scrub": 0.114,
-   "chaparral": 0.024,
-   "oak": 0.008,
-   "grassland": 0.008,
-   "conifer": 0.001
+   "coastal_scrub": 0.115,
+   "chaparral": 0.023,
+   "oak": 0.009,
+   "grassland": 0.007,
+   "conifer": 0.002
   },
   "observed_species": [
    {

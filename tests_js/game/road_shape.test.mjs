@@ -24,3 +24,10 @@ test('the playground names the places where two roads differ, and none for the s
   const P = await road('hwy35-skyline-r4w'), Q = P.map((p, i) => (i > 200 && i < 215 ? { ...p, slope: 5, bank: p.bank - 9 } : p));
   const d = differences(Q, P); assert.equal(d.length, 1); assert.ok(d[0].up && Math.abs(d[0].p.s - P[207].s) < 40); assert.equal(differences(P, P).length, 0);
 });
+
+/* Rebuilt from the laser survey on 2026-12-28. most: the share of the bends that may lean away by over 2 %, a little above what the survey itself shows (Tuna Canyon is built that way: 23 %). */
+for (const [id, most, up] of [['mt-hamilton', .03, 1.5], ['jamison-creek', .05, 0], ['old-san-marcos', .03, 2.5], ['tuna-canyon', .28, .5]]) test(`${id}: slope and camber are those of the laser survey`, async () => {
+  const P = await road(id), s = sums(P);
+  assert.ok(s.bends > 2000, `${s.bends} m of bends found`); assert.ok(s.wrong <= most * s.bends, `${s.wrong} of ${s.bends} m lean away`);
+  assert.ok(s.steepest <= up, `steepest climb ${s.steepest}`); assert.ok(P.some((p) => Math.abs(p.bank) > 7), 'the camber is not cut off at 5.5 % any more');
+});

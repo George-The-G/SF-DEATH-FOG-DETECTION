@@ -1,7 +1,7 @@
 {
  "id": "old-san-marcos",
- "online": true,
  "name": "Old San Marcos Road (Santa Barbara)",
+ "online": true,
  "crs": "EPSG:32611",
  "x0": 241180.0,
  "y0": 3812920.0,
@@ -32,7 +32,10 @@
   "bend_extra_r": 3.5,
   "press_down_m": 18.0,
   "press_up_m": 8.0,
-  "under_m": 0.15
+  "under_m": 0.15,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
+  "survey": true
  },
  "buildings": {
   "boxes": 1152,
@@ -46,13 +49,13 @@
   {
    "id": "old-san-marcos-run",
    "name": "Old San Marcos: Hwy 154 to Cathedral Oaks",
-   "length": 6798.7,
-   "drop": 395.2,
-   "climb_m": 2.8,
-   "pushed_m": 67.4
+   "length": 6860.0,
+   "drop": 395.1,
+   "climb_m": 2.7,
+   "pushed_m": 87.7
   }
  ],
- "seconds": 3.3,
+ "seconds": 63.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 448,
@@ -100,11 +103,11 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.587,
-   "coastal_scrub": 0.165,
-   "grassland": 0.119,
-   "oak": 0.113,
-   "mixed_evergreen": 0.016,
+   "chaparral": 0.584,
+   "coastal_scrub": 0.167,
+   "grassland": 0.123,
+   "oak": 0.106,
+   "mixed_evergreen": 0.018,
    "barren": 0.001
   },
   "observed_species": [

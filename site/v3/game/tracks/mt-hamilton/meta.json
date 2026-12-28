@@ -1,7 +1,7 @@
 {
  "id": "mt-hamilton",
- "online": true,
  "name": "Mount Hamilton Road (CA-130)",
+ "online": true,
  "crs": "EPSG:32610",
  "x0": 616300.0,
  "y0": 4129980.0,
@@ -32,7 +32,10 @@
   "bend_extra_r": 3.5,
   "press_down_m": 18.0,
   "press_up_m": 8.0,
-  "under_m": 0.15
+  "under_m": 0.15,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
+  "survey": true
  },
  "buildings": {
   "boxes": 54,
@@ -46,13 +49,13 @@
   {
    "id": "mt-hamilton-run",
    "name": "Mount Hamilton Road (CA-130)",
-   "length": 9949.7,
-   "drop": 604.4,
-   "climb_m": 1.5,
+   "length": 10122.0,
+   "drop": 604.3,
+   "climb_m": 0.4,
    "pushed_m": 0.0
   }
  ],
- "seconds": 1.6,
+ "seconds": 55.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -103,13 +106,13 @@
    ]
   },
   "corridor_families": {
-   "chaparral": 0.504,
-   "grassland": 0.241,
-   "conifer": 0.113,
-   "oak": 0.09,
-   "conifer_hardwood": 0.026,
-   "mixed_evergreen": 0.023,
-   "riparian": 0.004
+   "chaparral": 0.503,
+   "grassland": 0.245,
+   "conifer": 0.112,
+   "oak": 0.091,
+   "mixed_evergreen": 0.024,
+   "conifer_hardwood": 0.022,
+   "riparian": 0.003
   },
   "observed_species": [
    {
