@@ -145,19 +145,25 @@ function screenToLatLon(sx, sy, w, h) {
   return [y2lat(cy + (sy - h / 2), z), x2lon(cx + (sx - w / 2), z)];
 }
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+/* A device that asks for no animations gets a map that jumps, and a button to have it glide all the same. George's own tool glides from the start */
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), GLIDE = 'overworld-glide';
+let glide = null; try { glide = localStorage.getItem(GLIDE); } catch { /* not kept */ }
+const glides = () => !calm.matches || (glide ? glide === 'on' : state.localApi);
+function showGlide() { const b = $('ow-glide'); b.hidden = !calm.matches; b.classList.toggle('on', glides()); b.setAttribute('aria-pressed', glides()); }
+$('ow-glide').onclick = () => { glide = glides() ? 'off' : 'on'; try { localStorage.setItem(GLIDE, glide); } catch { /* not kept */ } showGlide(); };
+calm.addEventListener('change', showGlide);
 const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
 const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
 /** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
 function flyTo(to, wait = 0) {
   halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
-  if (still.matches || !f.ms) { Object.assign(state, to); queueDraw(); return; }
+  if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); return; }
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
   const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); }; requestAnimationFrame(step);
 }
 /** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
 function zoomBy(d, px, py, then) {
-  const to = clamp((move.zoom ?? state.zoom) + d, 2, 17); halt(); const mine = move.id; if (still.matches) { zoomAt(to, px, py); then?.(); return; }
+  const to = clamp((move.zoom ?? state.zoom) + d, 2, 17); halt(); const mine = move.id; if (!glides()) { zoomAt(to, px, py); then?.(); return; }
   move.zoom = to; let last = performance.now(); const step = (t) => {
     if (mine !== move.id) return; const left = to - state.zoom, done = Math.abs(left) < 0.004; zoomAt(done ? to : state.zoom + left * (1 - Math.exp(-Math.max(0, t - last) / 70)), px, py); last = t;
     if (done) { move.zoom = null; then?.(); } else requestAnimationFrame(step);
@@ -399,7 +405,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild(); // one list alone needs no tabs
-  if (state.localApi) askBatch();
+  showGlide(); if (state.localApi) askBatch();
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
