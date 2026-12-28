@@ -151,3 +151,10 @@ test('track-builder Worker validates, deduplicates R2 tracks, and dispatches wor
   }), env, { fetch });
   assert.equal(r3.status, 400);
 });
+
+test('the level tool finds places on the road, and a moved top or bottom drops what it leaves out', async () => {
+  const { onLine, along, movedWays } = await import('../../site/v3/overworld_level.js'), line = Array.from({ length: 11 }, (_, i) => [37 - i * 0.001, -122, 500 - i * 10, i * 110.574]);
+  const q = onLine(line, [36.9955, -121.9999]); assert.ok(Math.abs(q.s - 497.6) < 1 && Math.abs(q.off - 8.9) < 0.2); assert.deepEqual(along(line, 55.287).map((n) => +n.toFixed(4)), [36.9995, -122, 495]);
+  const ways = [[37, -122], [36.997, -122], [36.99, -122]];
+  assert.deepEqual(movedWays(ways, 0, [36.995, -122], line), [[36.995, -122], [36.99, -122]], 'shorter from the top'); assert.deepEqual(movedWays(ways, 0, [37.01, -122], line).length, 3, 'longer'); assert.deepEqual(movedWays(ways, 2, [36.998, -122], line).length, 2, 'shorter from the bottom');
+});

@@ -328,6 +328,8 @@ html, body {
 /* One level, managed (overworld_level.js) */
 #ow-panel.wide { width: 440px; }
 .lv-head .ow-chip, .lv-rows .ow-chip, .lv-more .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
+.lv-say { position: sticky; top: 0; z-index: 1; background: rgb(var(--ui-deep)); }
+.lv-say[hidden] { display: none; }
 .lv-head .ow-meta { white-space: normal; }
 #pane-level input:not([type=checkbox]) { box-sizing: border-box; min-width: 0; border: 0; border-bottom: 1px solid var(--ui-hush); border-radius: 0; background: none; color: var(--ui-ink); font: inherit; padding: 6px 0; }
 #pane-level input:not([type=checkbox]):hover { border-bottom-color: var(--ui-line); }

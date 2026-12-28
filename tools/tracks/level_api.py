@@ -64,7 +64,7 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None) -> 
     size = {k: sum(p.stat().st_size for p in d.glob(g) if p.is_file()) for k, g in (("game", "*"), ("list", "source/*"))}
     return {
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
-        "road": _fields(road), "others": [_fields(r) for r in doc["routes"] if r is not road], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
+        "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "others": [_fields(r) for r in doc["routes"] if r is not road], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "start": spec.get("start", []), "end": spec.get("end", []), "run": spec.get("run", []),
         "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
@@ -79,6 +79,12 @@ def _taken(spec: dict, body: dict) -> dict:
         for r in spec["route"]:
             r["name"] = name if r["name"] == spec["track"]["name"] else r["name"]
         spec["track"]["name"] = name
+    if spec["route"] and "top" in body:  # what the top and the bottom of the road are called
+        r = next((q for q in spec["route"] if q["id"] == body.get("road")), spec["route"][0])
+        for k, v in (("start_label", body["top"]), ("end_label", body.get("bottom"))):
+            r[k] = " ".join(str(v or "").split())[:60]
+            if not r[k]:
+                del r[k]
     for k, keys in (("start", ("id", "name", "at")), ("end", ("id", "name", "at")), ("run", ("id", "name", "start", "end"))):
         if k in body:
             spec[k] = [{q: str(r[q])[:80] for q in keys if r.get(q)} for r in body[k]]
@@ -93,6 +99,11 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
         old = read_spec(spec_path(tid, tracks_dir))
         spec = _taken(old, body)
         doc, meta = _json(d / "routes.json"), _json(d / "meta.json")
+        by_id = {r["id"]: r for r in spec["route"]}
+        for r in doc["routes"]:
+            own = by_id.get(r["id"])
+            if own:
+                r.update(start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]))
         make_runs(spec, main_route(doc["routes"]), scene_of(meta))  # refuses before anything is written
         names = {r["id"]: r["name"] for r in spec["route"]}
         for r in [*doc["routes"], *meta.get("routes", [])]:
@@ -116,6 +127,7 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     spec = {**spec, "route": [dict(r) for r in spec["route"]], **{k: [dict(r) for r in spec.get(k, [])] for k in ("start", "end", "run")}}
     r = next(q for q in spec["route"] if q["id"] == route_id)
     was, r["waypoints"] = r["waypoints"], ways
+    labels = {"start": r.get("start_label"), "end": r.get("end_label")}
     moved = {"start": _metres(was[0], ways[0]) > SAME_M, "end": _metres(was[-1], ways[-1]) > SAME_M}
     if not any(moved.values()):
         return spec
@@ -129,7 +141,8 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
             continue
         ids = {q["id"] for q in spec[kind]}
         sid = next(i for i in (f"first-{old}", *(f"first-{old}-{n}" for n in range(2, 99))) if i not in ids)
-        spec[kind].append({"id": sid, "name": f"First {old}", "at": at})
+        spec[kind].append({"id": sid, "name": labels[kind] or f"First {old}", "at": at})
+        r.pop(f"{kind}_label", None)  # the name goes with the place
         run[kind] = sid
         for q in spec["run"]:
             q[kind] = sid if q.get(kind, old) == old else q[kind]

@@ -78,7 +78,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   }
   chip.lastElementChild.addEventListener('pointerup', (e) => { e.preventDefault(); aim(''); });
   const hillsOf = (q) => [...new Set(q.map((a) => shortName(a.route.name)))].join(' / ');
-  const titleOf = (q) => (q[0].kind === 'hill' ? hillsOf(q) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
+  const dropName = (r) => (!r.from || r.from.id === 'top' ? shortName((routes.find((o) => o.id === r.of) || r).name) : r.from.name); // a road with several drop-ins (world/runs.js)
+  const titleOf = (q) => (q[0].kind === 'hill' ? (q.some((a) => a.route.of) ? dropName(q[0].route) : hillsOf(q)) : q[0].kind === 'ride' ? `${busNumber(q[0].route)} bus, uphill` : q[0].name);
 
   // @sec: the button for what is in reach
   function offer(text, film = false, trip = false, small = '') {
@@ -116,8 +117,8 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   function atTop(q) {
     const on = go.run(), a = (on && (q.find((o) => o.level === on.id) || q.find((o) => o.route.of && (o.route.to?.id || 'bottom') === (on.to?.id || 'bottom')))) || q[0], c = family(a.route); if (!c) { choose(q, false); return; }
     go.run(a.route); offer('');
-    const sections = [...(c.ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(c.ends.filter((o) => q.some((e) => e.level === o.run.id))) }] : []), ...(c.starts.length > 1 ? [dropCards(c)] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
-    go.hilltop.open({ head: c.starts.find((o) => o.id === c.from).name, sections, onPick: (kind, id) => { if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); atTop(q); } else if (kind === 'drop') dropIn(c, id); else begin(list.find((o) => o.id === id)); } });
+    const sections = [...(c.starts.length > 1 ? [dropCards(c)] : []), ...(c.ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(c.ends.filter((o) => q.some((e) => e.level === o.run.id))) }] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
+    go.hilltop.open({ head: dropName(a.route), sections, onPick: (kind, id) => { if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); atTop(q); } else if (kind === 'drop') dropIn(c, id); else begin(list.find((o) => o.id === id)); } });
   }
   const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${Math.round(a.route.drop)} m up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
   function choose(q, pick = !!go.hilltop) {

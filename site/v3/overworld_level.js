@@ -56,9 +56,9 @@ export function createLevelTool(go) {
   // @sec: the road
   function road() {
     const all = [...spots('start'), ...spots('end')].sort((a, b) => a.s - b.s), row = (q) => `<li data-spot="${q.kind}:${esc(q.id)}"><i class="lv-dot ${q.kind}"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
-    const own = (kind, name, note) => `<li><i class="lv-dot ${kind}"></i><b>${name}</b><small>${note}</small></li>`;
+    const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
     return `<section><h2>Road</h2>${profile()}
-      <ul class="lv-rows">${own('start', 'Top of the road', `${Math.round(L.line[0][2])} m high`)}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`)}</ul>
+      <ul class="lv-rows">${own('start', 'Top of the road', `${Math.round(L.line[0][2])} m high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
       <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-start">Add a drop-in</button><button type="button" class="ow-btn" data-do="add-end">Add an end</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button></div>
       <p class="lv-note">${adding ? (adding === 'via' ? 'Tap the map where the road should pass.' : `Tap the road on the map, or the picture above, where ${adding === 'start' ? 'one drops in' : 'the run ends. A pickup car will stand there'}.`) : 'Drag a drop-in or an end along the road. Drag the top or the bottom of the road to make it longer or shorter.'}</p>
       ${next ? longer() : ''}</section>`;
@@ -123,8 +123,9 @@ export function createLevelTool(go) {
   // @sec: another road
   const waysNow = () => next?.ways || L.waypoints.map(point);
   async function reroute(ways) {
-    const was = L.waypoints.map(point), moved = metres(ways[0], was[0]) > 40 || metres(ways.at(-1), was.at(-1)) > 40, mine = ++asked;
-    next = { ways, line: ways, keep: next?.keep ?? true, moved, say: 'Looking up the road…' }; show();
+    const was = L.waypoints.map(point), other = [0, -1].filter((k) => metres(ways.at(k), was.at(k)) > 40), mine = ++asked;
+    const shorter = other.some((k) => onLine(L.line, ways.at(k)).off <= ON_ROAD), moved = other.length > 0 && !shorter; // today's run can only stay on a road that still has all of it
+    next = { ways, line: ways, keep: moved && (next?.moved ? next.keep : true), moved, say: 'Looking up the road…' }; show();
     let line = null; try { const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${ways.map((p) => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';')}?overview=full&geometries=geojson`), c = (await r.json()).routes?.[0]?.geometry?.coordinates; if (c?.length > 1) line = c.map(([lo, la]) => [la, lo]); } catch { /* no signal: the generator finds the road itself */ }
     let prof = null; if (line) try {
       const n = Math.min(60, line.length), some = Array.from({ length: n }, (_, i) => line[Math.round(i / (n - 1) * (line.length - 1))]), r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${some.map((p) => p[0].toFixed(5)).join(',')}&longitude=${some.map((p) => p[1].toFixed(5)).join(',')}`), h = (await r.json()).elevation;
@@ -199,6 +200,7 @@ export function createLevelTool(go) {
     if (k) tell(sourceOf(e), { [k]: k === 'use' ? t.checked : t.value }); else if ('keep' in t.dataset) next.keep = t.checked;
     else if ('online' in t.dataset) { try { await post('/api/online', { id, online: t.checked }); L.online = t.checked; go.reload(); say(t.checked ? 'Online play is on.' : 'Online play is off.'); } catch (x) { t.checked = !t.checked; say(x.message, true); } }
     else if (t.classList.contains('lv-name')) save({ name: t.value }, 'Renamed.');
+    else if (t.dataset.end) save({ road: L.road.id, top: L.top, bottom: L.bottom, [t.dataset.end]: t.value }, 'Renamed.');
     else if (spot) { const [kind, sid] = spot.dataset.spot.split(':'), r = L[kind].find((q) => q.id === sid); r.name = t.value.trim() || r.name; save({}, 'Renamed.'); }
     else if (run) { const r = L.runs.find((q) => q.id === run.dataset.run), pair = (q) => (q.start || 'top') === r.from.id && (q.end || 'bottom') === r.to.id; L.run = [...L.run.filter((q) => !pair(q)), { id: r.id, name: t.value.trim(), start: r.from.id, end: r.to.id }]; save({}, 'Renamed.'); }
   });
