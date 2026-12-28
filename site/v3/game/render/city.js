@@ -430,9 +430,11 @@ const GND_FS = `#include <common>
         float side = uNearTile.y + 2. * uNearTile.z, row = uNearTile.w; vec2 at = vec2(mod(no, row), floor(no / row)) * side + uNearTile.z + (sq - cell) * uNearTile.y;
         vec4 m = texture2D(uNearColor, at / uNearSheet);
         vec3 w = n * n; w *= w; w /= w.x + w.y + w.z; vec3 q = vW * vec3(1., 2.2, 1.);                       // rock lies in beds: flatter than wide
-        float bold = smoothstep(.12, .42, slope) * fMed, a1 = sides(q * .55, w), a2 = sides(q * 1.7 + 9., w), a3 = fFine > 0. ? mix(.5, sides(vW * 6.3, w), fFine) : .5;
-        relief = (abs(a1 - .5) * 1.1 + abs(a2 - .5) * .55 + a3 * .12) * bold * m.a;                            // creased, as broken rock is
-        float shade = mix(1. + (nFin - .5) * .4 + (nGrn - .5) * .25, .52 + 1.5 * abs(a1 - .5) + .75 * a2 + .3 * a3, bold); // photos: the middle half of a cliff's points runs from half to twice the usual
+        float bank = smoothstep(.10, .34, slope) * fMed, bold = smoothstep(.30, .58, slope) * fMed;           // a cut in earth is rough; only what stands steeper is broken rock
+        float a2 = sides(q * 1.7 + 9., w), a3 = fFine > 0. ? mix(.5, sides(vW * 6.3, w), fFine) : .5, a4 = fFine > 0. ? mix(.5, sides(vW * 14.7 + 5., w), fFine) : .5;
+        float a1 = sides(q * .55 + (a2 - .5) * 1.5 + (a3 - .5) * .5, w), edge = abs(a1 - .5);                 // bent by the finer ones, so that creases break up instead of closing into rings
+        relief = ((a2 * .42 + a3 * .2 + a4 * .09) * bank + edge * .8 * bold) * m.a;
+        float shade = mix(mix(1. + (nFin - .5) * .4 + (nGrn - .5) * .25, .46 + .5 * a2 + .38 * a3 + .2 * a4, bank), .42 + 1.1 * edge + .6 * a2 + .42 * a3, bold); // photos: the middle half of a cliff's points runs from half to twice the usual
         seen = m.a; base = mix(base, m.rgb * clamp(shade, .45, 1.8), seen);
       }
     }

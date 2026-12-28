@@ -2,7 +2,7 @@
 
 A wire is a thin line of points high above the ground. Those points are joined into spans, each a straight line on the map that hangs in a shallow
 curve; spans side by side are one line of wires, and where two lines end at one place, or a post stands under an end, there is a pole. What hangs
-higher than a wooden pole reaches belongs to steel towers and is left out. Runs on a finished level folder:
+higher than a wooden pole reaches belongs to steel towers and is left out. No wire hangs from nothing: each end is fastened to a pole or its crossarm. Runs on a finished level folder:
 
     python tools/tracks/overhead.py site/v3/game/tracks/<id> [--out FOLDER]
 
@@ -38,6 +38,8 @@ BESIDE_M = 2.6        # wires this close side by side hang on the same poles
 MEET_M = 14.0         # ends of two lines this close meet at one pole
 SEEK_M = 45.0         # a post under the end of a line is looked for this far on
 POLE_M = (6.0, 20.0)  # height of a wooden pole
+SHAFT_M = 0.25        # a wire closer than this to the middle of a pole is fastened to the pole itself, others to a crossarm
+ARM_M, ARM_GAP_M, ARMS = 0.7, 0.8, 3  # least half length of a crossarm, least height between two, most on a pole
 SAME_M = 4.5          # two poles closer than this are one
 BRIDGE_M = 130.0      # two loose ends that point at each other are joined up to here: the laser loses thin wires in places
 POST_M = 25.0         # poles of one line stand at least this far apart
@@ -257,7 +259,7 @@ def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray,
     for p in poles:
         p["xz"] = aside(p["xz"])
         p["foot"] = float(ground(p["xz"])[0])
-        p["arms"], p["ways"] = [], []
+        p["ways"] = []
     for u, v, l in links:
         a, b = poles[u], poles[v]
         L = np.hypot(*(b["xz"] - a["xz"]))
@@ -279,13 +281,9 @@ def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray,
         hung[u, v] = hung.get((u, v), []) + rows
         n = np.array([-d[1], d[0]]) * flip
         for off, y0, y1, sag in rows:
-            p, q = a["xz"] + n * off, b["xz"] + n * off
-            wires.append([*p, y0, *q, y1, sag])
+            wires.append((u, v, n * off, y0, y1, sag))
         for e, p in enumerate((a, b)):
             p["ways"].append(d if e == 0 else -d)
-            wide = [r for r in rows if abs(r[0]) > 0.25]
-            if wide:
-                p["arms"].append((max(r[1 + e] for r in wide), max(abs(r[0]) for r in wide) + 0.1, np.arctan2(-n[0], -n[1])))
             p["high"] = max(p.get("high", 0), max(r[1 + e] for r in rows))
     # over the gaps: loose ends that point at each other, nearest first
     tree = cKDTree(high[:, :2])
@@ -318,12 +316,12 @@ def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray,
                 foot = float(ground(post[0])[0])
                 top = max(foot + 7.5, a["high"] + (b["high"] - a["high"]) * t)
                 if top - foot < POLE_M[1]:
-                    poles.append({"xz": aside(post[0]), "seen": round(float(post[1]), 2), "foot": foot, "high": top, "arms": [], "ways": [way, -way], "loose": False})
+                    poles.append({"xz": aside(post[0]), "seen": round(float(post[1]), 2), "foot": foot, "high": top, "ways": [way, -way], "loose": False})
                     row.append(len(poles) - 1)
         for u, v in zip(row, [*row[1:], j]):
             p, q = poles[u], poles[v]
             good.append((u, v))
-            wires.append([*p["xz"], p["high"], *q["xz"], q["high"], BRIDGE_SAG * float(((q["xz"] - p["xz"]) ** 2).sum()) / 4])
+            wires.append((u, v, np.zeros(2), p["high"], q["high"], BRIDGE_SAG * float(((q["xz"] - p["xz"]) ** 2).sum()) / 4))
     # what hangs together counts together
     group = list(range(len(poles)))
     for u, v in good * 8:
@@ -334,14 +332,36 @@ def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray,
     for g, p in zip(group, poles):
         seen[g] = max(seen[g], p["seen"])
     keep = {i for g in good for i in g if long[group[i]] >= ALONE_M or (seen[group[i]] and long[group[i]] >= ALONE_M / 2)}
-    spots = np.array([poles[i]["xz"] for i in sorted(keep)]).reshape(-1, 2)
-    wires = [w for w in wires if len(spots) and np.hypot(*(spots - w[:2]).T).min() < BESIDE_M + 1]
-    out = []
-    for k in sorted(keep):
-        p = poles[k]
-        turn = p["arms"][0][2] if p["arms"] else 0.0
-        out.append([round(p["xz"][0], 2), round(p["xz"][1], 2), round(p["high"] + 0.3, 2), 0, round(float(turn), 3), [[round(float(h), 2), round(float(w), 2)] for h, w, _ in p["arms"][:2]], p["seen"]])
-    return {"poles": out, "wires": [[round(float(v), 2) for v in (w[0], w[2], w[1], w[3], w[5], w[4], w[6])] for w in wires]}
+    wires = [w for w in wires if w[0] in keep and w[1] in keep]
+    arms = {k: crossarms(poles[k], [(w[2], w[3 + (w[1] == k)]) for w in wires if k in w[:2]]) for k in sorted(keep)}
+    out = [[round(p["xz"][0], 2), round(p["xz"][1], 2), round(p["high"] + 0.3, 2), 0, round(arms[k]["turn"], 3), [[round(h, 2), round(w, 2)] for h, w in arms[k]["arms"]], p["seen"]] for k, p in ((k, poles[k]) for k in arms)]
+    ends = [[*fasten(poles[u], arms[u], off, y0), *fasten(poles[v], arms[v], off, y1), sag] for u, v, off, y0, y1, sag in wires]
+    return {"poles": out, "wires": [[round(float(v), 2) for v in w] for w in ends]}
+
+
+# @sec: the build rule: a wire begins and ends on a part of a pole that is drawn
+def crossarms(pole: dict, ends: list[tuple[np.ndarray, float]]) -> dict:
+    """The crossarms a pole needs for the wires that come to it. ends: (how far to the side of the pole, height). -> {turn, way: unit vector along them, arms: [height, half its length], highest first}."""
+    wide = sorted(((float(y), off) for off, y in ends if np.hypot(*off) > SHAFT_M), key=lambda e: -e[0])
+    if not wide:
+        return {"turn": 0.0, "way": np.array([1.0, 0.0]), "arms": []}
+    way = wide[0][1] / np.hypot(*wide[0][1])
+    arms: list[list[float]] = []
+    for y, off in wide:
+        if not arms or (arms[-1][0] - y > ARM_GAP_M and len(arms) < ARMS):
+            arms.append([y, ARM_M])
+        arms[-1][1] = max(arms[-1][1], float(np.hypot(*off)) + 0.1)
+    return {"turn": float(np.arctan2(-way[0], -way[1])), "way": way, "arms": arms}
+
+
+def fasten(pole: dict, rig: dict, off: np.ndarray, y: float) -> tuple[float, float, float]:
+    """Where a wire that comes to a pole ends: on the nearest crossarm, or on the pole itself. -> x, height, z."""
+    side = float(np.hypot(*off))
+    if side <= SHAFT_M or not rig["arms"]:
+        return pole["xz"][0], min(y, pole["high"]), pole["xz"][1]
+    arm = min(rig["arms"], key=lambda a: abs(a[0] - y))
+    at = pole["xz"] + rig["way"] * (side if off @ rig["way"] >= 0 else -side)
+    return at[0], arm[0] + 0.06, at[1]
 
 
 def find_overhead(pts: np.ndarray, streets: list[dict], log: Callable[[str], None] = print) -> dict:
