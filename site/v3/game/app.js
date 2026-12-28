@@ -224,7 +224,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, top: trackDir ? () => toTop() : null, run: () => run?.id, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
@@ -387,7 +387,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!choice.street || g.done) return; if (!choice.crew && g.leave?.() && g.result.score > 0) { pump(); return; } toStreet();
   }
   /* a level's own way up: the top of the run last begun, on your board. Paused, skipped or driven there */
-  function toTop() { start({ modeId: 'roam', route: run || routes[0] }); hud.toast(`Top of ${run.name.replace(/:.*/, '')}`, 'good'); }
+  function toTop() { start({ modeId: 'roam', route: run || routes[0] }); hud.toast(run?.from && run.from.id !== 'top' ? run.from.name : `Top of ${(run || routes[0]).name.replace(/:.*/, '')}`, 'good'); }
   /* an activity is over: its result goes by at the top, and you ride on from where you are. Nobody is sent anywhere */
   function rideOn() {
     if (goingUp()) { toTop(); return; }
