@@ -69,6 +69,7 @@ export const CATCH = { reach: [0.07, 0.21], pull: 500, trust: [5, 5] };
 // have his weight on the other side when the other end leads, and past square holds the board back while he still leans the old way.
 // shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
 const ROUND = { shove: 0.4, look: 1.4, wait: 0.15 };
+const PUSH_OUT = 0.14;    // m he shoves the board out from under himself with a full kick [ASSUMED]
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
 /** His trunk, head and arms as a weight on his hips: kg*m^2 about them; how fast he brings it back to the pose he holds, rad/s; how far it can swing, rad [ASSUMED]. */
@@ -438,7 +439,7 @@ export function createBiomech(opts = {}) {
     // In a RIGHT turn/slide (steerDir = +1), rider's legs kick the board OUTSIDE LEFT (yOut < 0) underneath their COM.
     // Exact kinematics: board wheel velocity gets +yOutV -> immediately increases slip angle alpha past alphaPeak!
     const steerDir = leanSide;
-    const pushOutAmp = clamp(kickIn * 0.28 + sliding * Math.abs(leanIn) * 0.16 + gloveWanted * sliding * 0.08, 0, RIDER_BODY.maxPushOut);
+    const pushOutAmp = clamp(kickIn * PUSH_OUT, 0, RIDER_BODY.maxPushOut);
     const yOutDes = -steerDir * pushOutAmp * clamp((sp - 2.2) / 3.0, 0, 1);
     const wnOut = 11.0 + 7.0 * kickIn;
     const yOutAcc = clamp(wnOut * wnOut * (yOutDes - s.yOut) - (2 * 0.85 * wnOut) * s.yOutV, -22, 22);
@@ -477,8 +478,8 @@ export function createBiomech(opts = {}) {
     const iPend = m * hEff * hEff * 1.08;
     const gravLeanT = m * G * hEff * sin(s.thetaLat - roadBank);
     const centripT = -m * (bs.latA || 0) * hEff * cos(s.thetaLat);
-    // Reaction torque from kicking the board out: shoving board LEFT (-yOutAcc) tilts hips deeper RIGHT (+thetaLat)!
-    const pushReactT = -m * yOutAcc * 0.12 * hEff;
+    // Shoving the board out to one side leaves his middle where it was, so he leans the other way by just as much.
+    const pushReactT = -m * yOutAcc * hEff;
     const deckHalfW = (hw.deck.widthMid || 0.22) * 0.48;
     const maxFootRollT = fLeg * deckHalfW + RIDER_BODY.tauAnkleMax * str;
     // Multi-segment human hip-hinge + waist balance authority (tightrope reflex beyond pure ankle leverage,
