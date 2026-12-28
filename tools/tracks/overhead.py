@@ -22,11 +22,13 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
+from tools.tracks.frames import strands  # noqa: E402
 from tools.tracks.near import fill_gaps, level_streets  # noqa: E402
 from tools.tracks.pavement import resample, road_points  # noqa: E402
 
 REACH_M = 60.0        # points looked at to each side
 SPACING_M = 0.3
+SAME_M = 3.0           # a wire this near to a high-voltage line is a piece of it
 LOW_M, HIGH_M = 4.0, 60.0  # wires are looked for this high above the ground
 THIN_M, LONG_M = 0.12, 0.5  # spread of a wire point's neighbours across and along
 SPAN_M = 18.0         # shortest piece of wire that counts
@@ -381,6 +383,16 @@ def find_overhead(pts: np.ndarray, streets: list[dict], log: Callable[[str], Non
     return net
 
 
+def without(net: dict, lines: np.ndarray) -> dict:
+    """Leave out what is part of a high-voltage line (towers.py): wires whose middle hangs within SAME_M of one, and the poles that then hold none."""
+    if not len(lines) or not net["wires"]:
+        return net
+    mid = [[(x + u) / 2, (z + w) / 2, (y + v) / 2 - sag] for x, y, z, u, v, w, sag in net["wires"]]
+    wires = [r for r, d in zip(net["wires"], cKDTree(lines).query(mid)[0]) if d > SAME_M]
+    had, has = (cKDTree([p for r in rows for p in ((r[0], r[2]), (r[3], r[5]))] or [(1e9, 1e9)]) for rows in (net["wires"], wires))
+    return {**net, "wires": wires, "poles": [p for p in net["poles"] if has.query(p[:2])[0] < 1.5 or had.query(p[:2])[0] >= 1.5]}
+
+
 def add_overhead(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Callable[[str], None] = print) -> dict:
     """Find the poles and wires beside a finished level's runs and write them into it, or into out."""
     meta = json.loads((level / "meta.json").read_text(encoding="utf-8"))
@@ -389,6 +401,8 @@ def add_overhead(level: Path, lidar_dir: Path, *, out: Path | None = None, log: 
     if pts is None or not len(pts):
         raise RuntimeError("No survey points near this road")
     net = find_overhead(pts, level_streets(level), log)
+    if (level / "power.json").exists():
+        net = without(net, strands(json.loads((level / "power.json").read_text(encoding="utf-8"))))
     to = out or level
     head = json.loads((to / "roads.json").read_text(encoding="utf-8"))
     if net["poles"]:

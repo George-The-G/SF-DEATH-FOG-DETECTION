@@ -4,6 +4,8 @@
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
 import { createWorld, loadWorld } from '../game/world/index.js';
 import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
+import { POST_OUT } from '../game/world/edge.js';
+import { strands } from '../game/world/power.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -86,6 +88,32 @@ export default async function road(host) {
     }
     for (const [k, i] of seen.sort((u, v) => u - v).entries()) views.push({ id: `o${k}`, name: `${Math.round(mine[i].s)} m: poles and wires`, ...see(Math.max(0, i - 7)) });
   }
+  try { // curbs, turnouts and posts of the newest version (game/world/edge.js), the longest first
+    const last = list.at(-1).id, { graph, meta } = await loadStreets({ dataDir: `game/tracks/${last}/` }), E = meta.edge && await get(`../game/tracks/${last}/${meta.edge}`);
+    if (E) {
+      const road = createRoadSurface(graph), big = (l, size, n) => l.map((o) => [size(o), o]).sort((a, b) => b[0] - a[0]).slice(0, n), P = {};
+      const from = (e, s, lat, up) => { road.along(e, Math.min(graph.edgeLen[e], Math.max(0, s)), lat, P); const [q] = moved([P], zero.get(last), zero.get(id)); return [q.x, q.y + up, q.z]; }; // a place on that street, in this version's metres
+      const look = (id2, name, e, side, s, out) => { const hw = graph.edgeHalfW[e], k = s > 14 ? 1 : -1; views.push({ id: id2, name, p: from(e, s - k * 13, 0, 1.6), t: from(e, s, side * (hw + out) * 0.7, 0.3) }); };
+      for (const [k, [m, [e, side, a2, b2]]] of big(E.curbs, (c) => c[3] - c[2], 4).entries()) look(`c${k}`, `Curb, ${Math.round(m)} m long`, e, side, (a2 + b2) / 2, 0);
+      for (const [k, [, [e, side, from, wide, step]]] of big(E.turnouts, (t) => t[3].reduce((a2, w) => a2 + w, 0), 4).entries()) look(`t${k}`, `Turnout, ${Math.round((wide.length - 1) * step)} m long`, e, side, from + wide.length * step / 2, 2);
+      for (const [k, [, [e, side, s2]]] of big(E.posts, (o) => E.posts.filter((r) => r[0] === o[0] && r[1] === o[1] && Math.abs(r[2] - o[2]) < 30).length, 200).filter((o, i) => i % 66 === 0).slice(0, 3).entries()) look(`p${k}`, 'Marker posts in a bend', e, side, s2, POST_OUT);
+    }
+  } catch (e) { console.warn('no views of the road edge:', e); }
+  try { // high-voltage lines of the newest version (game/render/power.js): the towers nearest to the road, seen from it, and where the wires cross it
+    const last = list.at(-1).id, f = await get(`../game/tracks/${last}/roads.json`), W = f && f.power && await get(`../game/tracks/${last}/${f.power}`), here = (x, y, z) => { const [q] = moved([{ x, y, z }], zero.get(last), zero.get(id)); return [q.x, q.y, q.z]; };
+    if (W) {
+      const T = W.towers.map(([x, z, foot, top, deg]) => { const [a, , b] = here(x, 0, z), d = (r) => Math.hypot(r.x - a, r.z - b), r = mine.reduce((m, q) => (d(q) < d(m) ? q : m)); return { x: a, z: b, foot, top, deg, d: d(r), r }; }).sort((a, b) => a.d - b.d), seen = [];
+      for (const t of T) {
+        if (seen.length === 4 || t.d > 700) break; if (seen.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 100)) continue; seen.push(t);
+        const high = t.top - t.foot, to = (q) => Math.hypot(t.x - q.x, t.z - q.z); let r = t.r, best = Infinity; // seen from where the road runs towards it, far enough away to see all of it
+        for (let i = 0; i + 3 < mine.length; i++) { const q = mine[i], n = mine[i + 3], d = to(q), l = Math.hypot(n.x - q.x, n.z - q.z) || 1; if (d < high * 1.6 || d > high * 12) continue; const turn = Math.acos(Math.min(1, Math.abs((n.x - q.x) * (t.x - q.x) + (n.z - q.z) * (t.z - q.z)) / l / d)), c = turn + d / high * 0.05; if (c < best) { best = c; r = q; } }
+        views.push({ id: `l${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
+      }
+      for (const [k, t] of seen.slice(0, 3).entries()) { const a = (t.deg + 68) * Math.PI / 180; views.push({ id: `h${k}`, name: `Tower ${k + 1}: where its wires hang`, p: [t.x + Math.cos(a) * 24, t.top + 1, t.z + Math.sin(a) * 24], t: [t.x, t.top - 2.5, t.z] }); }
+      const over = strands(W).flatMap((s) => s.map((p) => here(...p))).map((p) => { const i = spot({ x: p[0], z: p[2] }); return [Math.hypot(mine[i].x - p[0], mine[i].z - p[2]), i, p]; }).sort((a, b) => a[0] - b[0])[0];
+      if (over && over[0] < 15) { const a = mine[Math.max(0, over[1] - 22)]; views.push({ id: 'x0', name: `${Math.round(mine[over[1]].s)} m: wires over the road`, p: [a.x, a.y + 2.2, a.z], t: [over[2][0], (over[2][1] + a.y) / 2 + 4, over[2][2]] }); }
+    }
+  } catch (e) { console.warn('no views of the power lines:', e); }
   try { // the same buildings in both versions: they are looked up in the newest one
     const last = list.at(-1).id, m = await get(`../game/tracks/${last}/laser.json`);
     if (m && m.city) {
