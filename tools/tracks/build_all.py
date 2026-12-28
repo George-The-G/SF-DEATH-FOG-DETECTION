@@ -18,6 +18,7 @@ regardless of whether the elevation & canopy source is SD (DEM + Meta 1 m CHM + 
     4. Ground albedo + corridor-weighted biome + iNaturalist report (`biome.py`)
     5. Pre-computed parametric LTT4 `stand.bin` (`node tools/tracks/build_stand.mjs`)
     6. No plant over the road (`node tools/tracks/clear_road.mjs`): the build fails when one still touches it
+    7. What the full survey shows within 30 to 60 m of the road (`roadside.py`): measured ground, color, walls, brush, poles and wires
 
 Supports `--fetch-only` (network phase) and `--offline` (local sandbox build phase).
 """
@@ -42,6 +43,7 @@ from tools.tracks.build_track import build_track, compute_frame, load_track_spec
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
 from tools.tracks.levels import descent_faults  # noqa: E402
 from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
+from tools.tracks.roadside import add_roadside, clear  # noqa: E402
 
 
 class Refused(Exception):
@@ -159,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
                     build_track(spec, out_dir=track_dir, download_dem=False, use_lidar_ground=False)
                 build_biome(spec_path, track_dir=track_dir, fetch_only=False)
                 synthesize_foliage(spec_path, track_dir=track_dir, offline=True, force=True)
+                clear(track_dir)
                 if (track_dir / "stand.bin").exists():
                     _clear_road(track_dir)
                 print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
@@ -209,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
             subprocess.run(cmd, check=True)
             # 5. Take every plant off the road
             _clear_road(track_dir)
+            # 6. What the full survey shows beside the road: ground, color, walls, brush, poles and wires
+            add_roadside(track_dir, lidar_dir, download=do_fetch, log=lambda m: print(f"[{tid}] {m}", flush=True))
             print(f"[{tid}] COMPLETE ({mode_tag}) in {time.time() - t0:.1f}s -> {track_dir}", flush=True)
     return 0
 

@@ -4,7 +4,7 @@
 export const WAIT = 3, HINT = 3; // seconds before a warning is given, and that a hint stays
 
 /** The warnings. wait: seconds it has to be so. */
-export const OFF = { title: 'Off the road', words: 'Pause, then Reset', wait: WAIT }, STUCK = { title: 'Stuck', words: 'Pause, then Reset', wait: 2 }, FREED = { title: 'Stuck', words: 'Resetting', wait: 1.5 }; // FREED: the mode puts it back by itself (wedged in modes/bus_crazy.js)
+export const OFF = { title: 'Off the road', words: 'Pause, then Reset', wait: WAIT }, STUCK = { title: 'Stuck', words: 'Pause, then Reset', wait: 2 }, FREED = { title: 'Stuck', words: 'Resetting', wait: 1.5 }, SAVED = { title: 'Stuck', words: 'Resetting', wait: 0 }; // FREED: the mode puts it back by itself (wedged in modes/bus_crazy.js); SAVED: a skater who cannot get back up to the road (stranded in world/endzone.js)
 
 /** What to do in each vehicle, said as you get in. */
 const DRIVE = { car: 'Hit traffic', film: 'Keep them in the shot', film_crew: 'Keep them in the shot', bus_line: 'Make every stop', bus_crazy: 'Pick up, drop off', drive_up: 'Drive to the top' };

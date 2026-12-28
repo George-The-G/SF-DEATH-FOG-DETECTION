@@ -4,6 +4,7 @@
      world.endZones = endZones(world, routes)        // app.js, before createParking(world, routes, parkedAt(world.endZones))
      offRoad(world, x, z, y) -> metres past the road and its curb, 0 on them. */
 import { atan2, cos, sin } from '../core/dmath.js';
+import { TICK_HZ } from '../core/const.js';
 import { makeRoute } from '../core/routes.js';
 import { SIDEWALK_M } from './roads.js';
 import { HALF_L, HALF_W, SHAPES } from './parking.js';
@@ -61,6 +62,18 @@ export function offRoad(world, x, z, y) {
   return Math.max(0, Math.sqrt(dx * dx + dz * dz) - world.graph.edgeHalfW[r.edge] - SIDEWALK_M);
 }
 offRoad.at = {};
+
+/** Seconds a skater who tries to go on may stand still beside a level's road before he is put back, metres that still count as standing, and seconds after which it is said (ui/message.js SAVED). */
+export const STRANDED = { secs: 3, room: 2, say: 1.5 };
+/** Once a tick: true when he has stood off the road that long. k: his own { x, z, t, tried }. may(): may he be put back here, asked only when he is off the asphalt. The strip beside it counts as off: that is where a bank stops him. Somebody who asks for nothing has stopped to look, and stays.
+    The answer goes into the input as an ordinary press of Reset, so that a replay and the online server see the same ride. */
+export function stranded(k, s, input, may) {
+  const moved = (s.x - k.x) * (s.x - k.x) + (s.z - k.z) * (s.z - k.z) > STRANDED.room * STRANDED.room;
+  if (moved || s.onRoad || s.afoot || !may()) { k.x = s.x; k.z = s.z; k.t = 0; k.tried = false; return false; }
+  k.t++; if (Math.abs(input.thr) > 40 || Math.abs(input.steer) > 40 || input.btn) k.tried = true;
+  if (!k.tried || k.t < STRANDED.secs * TICK_HZ) return false;
+  k.t = 0; k.tried = false; return true;
+}
 
 /** A level's standing trees (render/trees.js readStand) without those in the way of a parked car: a trunk within `room` metres of one, or a crown that hangs lower than LOW and would reach into it. High branches may arch over. The same object where there are none. */
 export function clearTrees(S, zones, room = 1.2) {
