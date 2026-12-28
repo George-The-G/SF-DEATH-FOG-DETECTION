@@ -134,3 +134,14 @@ test('player2 obeys CONTRACTS determinism rules (no banned native Math trig/exp/
   const src = readFileSync('site/v3/game/skater/player2.js', 'utf8');
   assert.equal(/Math\.(sin|cos|tan|atan|atan2|asin|acos|exp|log|pow|random|hypot)\b/.test(src), false);
 });
+
+test('at a wall, on the grass, uphill: he turns on the spot and pushes himself away, and one push lasts as long as the thumb asked', () => {
+  const G = -0.1, ny = 1 / Math.sqrt(1 + G * G); // the wall is at x = 20, downhill; the way out is up a 10 % climb
+  const world = { minute: 0, nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }), surface: (x, z, dx, dz, out) => Object.assign(out, { y: 50 + x * G, nx: -G * ny, ny, nz: 0, wet: 0, onRoad: false, edge: 0, node: 0 }),
+    collide: (x, z, r, out) => Object.assign(out, { x: Math.min(x, 20), z, nx: x > 20 ? -1 : 0, nz: 0, hits: x > 20 ? 1 : 0, wedged: false }) };
+  const body = createBody(world, 'skater'); body.place(17, 0, 0, 4);
+  for (let k = 0; k < 300; k++) body.step({ steer: 0, thr: 0, btn: k < 60 ? BTN.GRAB : 0 }, {});
+  assert.ok(body.s.x > 18, `he is at the wall, x=${body.s.x}`);
+  for (let k = 0; k < 900; k++) { const e = Math.atan2(Math.sin(Math.PI - body.s.h), Math.cos(Math.PI - body.s.h)), go = Math.abs(e) < 0.5 && k % 60 < 18; body.step({ steer: Math.round(Math.max(-1, Math.min(1, e * 2)) * 110), thr: go ? 76 : 0, btn: go ? BTN.GRAB : 0 }, {}); }
+  assert.ok(body.s.x < 17, `he got away, x=${body.s.x}`);
+});

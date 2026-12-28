@@ -377,8 +377,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
     intent(t, speed = 0) {
       if (foot) return { leanTarget: 0, heightTarget: 0.9, foreAftTarget: 0, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: 0, footBrake: 0 };
       if (push) {
-        const f = clamp(push.f || 0.5, 0.1, 1);
-        if (--push.n <= 0) push = null;
+        const f = clamp(push.f || 0.5, 0.1, 1); // read(), asked on the same tick, counts the push down
         return { leanTarget: deck ? lean(deck) : 0, heightTarget: 0.72, foreAftTarget: 0.2, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: f, footBrake: 0 };
       }
       if (!deck) {

@@ -197,7 +197,7 @@ function cityHost() {
   return {
     morePoses: shipped('poses'), // the skaters' new movement, every key frame (game/render/frames.js) and the lean into turns; ?feat=-poses shows the ones before.
     newSkater: shipped('newskater'), // the skater whose slides and body are worked out by physics and rules (game/skater/) as the player; ?feat=-newskater brings today's back
-    sim2: featOn('sim2', false), // beta opt-in: 4-wheel board + 11-DOF biomechanical simulation (game/skater/player2.js); enable via ?beta=1&feat=sim2
+    sim2: featOn('sim2', true), // on beta: the realistic skater, four wheels and a body with weight (game/skater/player2.js); ?feat=-sim2 brings the live page's back
     parking: BUILT.id !== 'today' && shipped('parking'), // not in the old city, where online play is: the server knows no parked cars. beta: fewer parked cars, unevenly spread and some in driveways; one runs into them, and a bus on the boost goes through them and the traffic (game/world/parking.js); ?feat=-parking shows the ones before.
     crowds: shipped('crowds'), // groups of mixed sizes, now and then a parade, and short huddles at bus stops instead of long queues (game/npc/); ?feat=-crowds shows the ones before. Online has none of it.
     friends: FRIENDS && (LINK ? LINK.code : true), // riding online with friends (game/open/crew.js); ?feat=-friends leaves it out.
@@ -250,7 +250,7 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const go = () => { location.href = `overworld.html?${BETA ? 'beta=1&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const go = () => { location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
   let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };

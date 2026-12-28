@@ -22,7 +22,7 @@ const DT = 1 / 60;
 // @sec: anthropometry, pose intent & aerodynamic drag
 /** Default rider anthropometry & physiological capacity (strength = 1.0 matches trained downhill skater). */
 export const RIDER_BODY = Object.freeze({
-  mass: 90.7,          // kg default (Ryan Murata: 200 lbs [MEASURED]; overridden by opts.mass / preset.riderMass)
+  mass: 90.7,          // kg default ([MEASURED]; overridden by opts.mass / preset.riderMass)
   hMin: 0.44,          // m deepest tuck / glove-down COM height above deck
   hMid: 0.78,          // m athletic stand-up riding COM height
   hMax: 0.98,          // m full upright T-pose airbrake COM height

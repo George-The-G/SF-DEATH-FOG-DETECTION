@@ -20,7 +20,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
 /* Building and editing roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "+ New Road" and "Edit" are left out. */
-const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SF_PAGE = BETA ? 'index.html?beta=1' : 'index.html'; // the city this page came from
+const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 // @sec: Web Mercator projection & slippy map canvas
@@ -419,7 +419,7 @@ function renderTrackList() {
 
     const playHref = t.id === 'sf'
       ? SF_PAGE
-      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA });
+      : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2 });
     const canEdit = canBuild() && (!!t.editable || (t.id !== 'sf' && Array.isArray(t.waypoints) && t.waypoints.length >= 2));
     const editBtn = canEdit ? '<button type="button" class="ow-btn ghost" data-action="edit">Edit</button>' : '';
 
@@ -725,7 +725,7 @@ async function generateDrop() {
       clearEditState();
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
-      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA });
+      location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
       return;
     }
     st.textContent = 'Build queued on GitHub Actions (~20–60s). Polling for completion…';
@@ -737,7 +737,7 @@ async function generateDrop() {
         const sj = await sr.json();
         if (sj.status === 'ready') {
           st.textContent = 'Track ready! Opening…';
-          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA });
+          location.href = buildPlayUrl({ id: sj.id || id, baseUrl: sj.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
           return;
         }
       }

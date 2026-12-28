@@ -1,10 +1,10 @@
-/* Compact translucent live telemetry & real-gear preset HUD pill shown ONLY when ?sim2=1 / ?beta=1&feat=sim2 is active.
+/* Compact translucent live telemetry & real-gear preset HUD pill shown only with the realistic skater (sim2).
    Displays live 4-wheel normal loads & slip utilization, deck roll vs road bank, glove load sharing, CdA, power,
    and 1-click real hardware presets without stealing keyboard focus from driving. */
 
 const PRESET_BTNS = [
-  ['ryan_zm1', 'Ryan ZM-1'],
-  ['adrien_ap1', 'Adrien AP1'],
+  ['ryan_zm1', 'Race ZM-1'],
+  ['adrien_ap1', 'Race AP1'],
   ['freeride', 'Freeride'],
   ['cruiser', 'Cruiser'],
   ['', 'Sliders'],
@@ -14,32 +14,33 @@ const RAD_TO_DEG = 180 / Math.PI;
 
 /** createSim2Hud({ doc, root, defaultPreset, onPreset }): collapsible 4-wheel + biomech telemetry overlay. */
 export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset = () => {} }) {
+  const touch = !!doc.defaultView?.matchMedia?.('(pointer: coarse)').matches; // on a phone: folded, small, between the speed and the pause button
   const el = doc.createElement('div');
   el.className = 'df-sim2-hud';
   el.hidden = true;
   el.style.cssText = [
-    'position:fixed', 'top:62px', 'left:12px', 'z-index:26', 'width:252px',
+    'position:fixed', touch ? 'top:16px' : 'top:88px', touch ? 'left:122px' : 'left:12px', 'z-index:26', touch ? 'max-width:200px' : 'width:252px',
     'font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
     'color:#e6f0f8', 'background:rgba(10,16,26,0.78)', 'backdrop-filter:blur(8px)',
     'border:1px solid rgba(94,242,255,0.28)', 'border-radius:10px', 'padding:8px 10px',
     'box-shadow:0 8px 24px rgba(0,0,0,0.38)', 'user-select:none', 'pointer-events:auto',
   ].join(';');
 
-  let open = true;
+  let open = !touch;
   let selected = defaultPreset;
 
   const head = doc.createElement('div');
   head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;';
   const title = doc.createElement('span');
   title.style.cssText = 'font-weight:700;letter-spacing:0.04em;color:#5ef2ff;';
-  title.textContent = 'SIM2 · 4-WHEEL PHYSICS';
+  title.textContent = touch ? 'BOARD' : 'BOARD AND PHYSICS';
   const toggle = doc.createElement('span');
   toggle.style.cssText = 'opacity:0.75;font-size:10px;';
-  toggle.textContent = '▾';
+  toggle.textContent = open ? '▾' : '▸';
   head.append(title, toggle);
 
   const body = doc.createElement('div');
-  body.style.cssText = 'margin-top:6px;display:flex;flex-direction:column;gap:6px;';
+  body.style.cssText = `margin-top:6px;display:${open ? 'flex' : 'none'};flex-direction:column;gap:6px;`;
 
   // Hardware preset switcher row
   const rowBtns = doc.createElement('div');
@@ -97,6 +98,7 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
 
   const hint = doc.createElement('div');
   hint.style.cssText = 'font-size:9.5px;color:#7e97b0;border-top:1px solid rgba(255,255,255,0.09);padding-top:4px;';
+  hint.hidden = touch;
   hint.textContent = 'W push/tuck · A/D carve · S brake · Space slide · J ollie · R reset';
 
   body.append(rowBtns, hwLine, metrics, wheelBox, hint);

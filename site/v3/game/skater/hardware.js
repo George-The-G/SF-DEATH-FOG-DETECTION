@@ -337,8 +337,8 @@ export const ASSUMED_PARAMS = Object.freeze({
 
 // @sec: named real-world & game hardware presets
 export const PRESETS = {
-  /** Ryan Murata's setup (Metcalf Rd & HWY 35 Skyline):
-      [MEASURED] Rider: 200 lbs (90.7 kg), Shangang Project 254 Bro Model (~20" / 500 mm inner WB),
+  /** A downhill race setup, the one the recorded runs were ridden on:
+      [MEASURED] Rider: 90.7 kg, Shangang Project 254 Bro Model (~20" / 500 mm inner WB),
                  Rogue ZM-1 55/20 (100mm F / 110mm R, Riot DB h018/h019/b017/b018),
                  Venom HPF bushings: Front 78a Barrel BS / 78a Cone RS; Rear 97a Barrel BS / 93a Barrel RS,
                  La Paulade PolYmers Freeride 76mm 76a (SP1 formula), 65mm patch, 860 g a set, centerset, thin flexible lips.
@@ -346,7 +346,7 @@ export const PRESETS = {
   ryan_zm1: {
     id: 'ryan_zm1',
     name: 'Shangang 254 / ZM-1 55-20 / La Paulade 76mm',
-    riderMass: 90.7, // [MEASURED] 200 lbs
+    riderMass: 90.7, // [MEASURED]
     deck: {
       length: 0.783, widthFront: 0.214, widthMid: 0.220, widthRear: 0.200,
       wheelbaseInner: 19.69 * IN, // 500 mm (Project 254's ~20" inner mounting hole option)
@@ -378,7 +378,7 @@ export const PRESETS = {
     bearings: { crrBase: 0.0011, spacerAlignment: 1.0 },
   },
 
-  /** Adrien Paynel's World Cup race setup (r4wrun.com/riders/adrien_paynel):
+  /** A World Cup race setup:
       Madrid 34"x9" 21.75" WB (4/1), AP1 110mm 55 deg F (Venom HPF 78a Barrel/Cone, Small Flat),
       AP1 110mm 20 deg R (Venom HPF 97a/93a Barrel/Barrel, Small Flat / Large Cup), Seismic Delta 78.5mm 73.5a 68.5mm. */
   adrien_ap1: {
