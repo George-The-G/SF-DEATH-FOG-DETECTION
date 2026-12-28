@@ -1,6 +1,8 @@
 """The road measured from laser points (tools/tracks/pavement.py): middle of the asphalt, height and camber."""
 from __future__ import annotations
 
+import gzip
+import json
 import math
 import sys
 import unittest
@@ -96,8 +98,8 @@ def test_the_finished_road_keeps_a_measured_hairpin():
 
 def test_a_painted_edge_line_is_not_taken_for_the_middle():
     """Metcalf Road's first bends, every fifth point of the public USGS survey (cm, brightness / 8): the edge lines are brighter than the middle one."""
-    with np.load(Path(__file__).with_name("road_bend_metcalf.npz")) as z:  # middle: halfway between the two edge lines, read off across the road
-        pts, line, middle = z["pts"].astype(float) / [100, 100, 100, 1], z["line"], z["middle"]
+    z = json.loads(gzip.decompress(Path(__file__).with_name("road_bend_metcalf.json.gz").read_bytes()))  # middle: halfway between the two edge lines, read off across the road
+    pts, line, middle = np.array(z["pts"], float) / [100, 100, 100, 1], np.array(z["line"], float), np.array(z["middle"], float)
     edges, _, _ = _scene()
     edges[0]["xy"] = line
     survey_roads(edges, {0: line[0].copy(), 1: line[-1].copy()}, {0}, pts, log=lambda *_: None)

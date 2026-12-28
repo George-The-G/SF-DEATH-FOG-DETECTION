@@ -79,7 +79,7 @@
 **Metcalf's start.** The wider hairpin search above moved Metcalf's line by up to 4 m about 21 m from the start. On the laser picture the new line was wrong: for some 60 m it followed the painted line at the inner edge, up to 3.6 m from the middle. Beta's line was right there, but up to 2.9 m off in other places.
 - Cause: a single bright painted line scored as the middle of the road.
 - Now a pair of painted lines, one to each side, counts for more than one line alone. The wider search is removed. The hairpins stay on the asphalt.
-- Test: that piece of the public survey (`tests/road_bend_metcalf.npz`); the line stays within 0.4 m of the middle.
+- Test: that piece of the public survey (`tests/road_bend_metcalf.json.gz`); the line stays within 0.4 m of the middle.
 
 **The zero point moved on three levels.** A level's positions count from the corner of its land (`x0`, `y0` in `meta.json`), and the standard gives another width of land. So the zero point moved by 380 and 420 m on Metcalf, 400 and 400 m on HWY 35, and 200 and 200 m on Old San Marcos; not on the other three. The roads did not move on the map.
 - `calibration.test.mjs` failed by this (12.19 m, limit 12): the recorded rides were placed by the old zero point, 565 m from the road. `tools/calibration/loss.mjs` now uses the zero point that the recordings name, measures their distance to the road of today, and stops when a ride is not on the road. The same ride is now 5.53 m off, against 5.48 m on beta's road. The limit is unchanged.
