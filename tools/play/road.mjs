@@ -1,13 +1,13 @@
 /* Collect one generated level with other builds of its road into a folder that can be hosted as it is: a private page to compare the roads and ride them, without a release.
-     node tools/play/road.mjs <out dir> <level id> <name>=<folder of a built level> [...]
-   The level as it is in this checkout is the last one, "As rebuilt"; the others come from the folders. site/v3/play/road.js is the playground; the clouds are a made-up fair day, since a published
+     node tools/play/road.mjs <out dir> <level id> [<name>=<folder of a built level> ...]
+   The level as it is in this checkout is the last one, "As rebuilt"; the others come from the folders. Without one it is a new road, shown by itself. site/v3/play/road.js is the playground; the clouds are a made-up fair day, since a published
    page cannot ask for the forecast. Prints { files, bytes } as JSON. */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const V3 = fileURLToPath(new URL('../../site/v3/', import.meta.url)), [out, id, ...others] = process.argv.slice(2), TRACKS = 'game/tracks';
-if (!out || !/^[a-z0-9-]+$/.test(id || '') || !others.length || !existsSync(join(V3, TRACKS, id, 'meta.json'))) { console.error('usage: node tools/play/road.mjs <out dir> <level id> <name>=<folder> [...]'); process.exit(2); }
+if (!out || !/^[a-z0-9-]+$/.test(id || '') || !existsSync(join(V3, TRACKS, id, 'meta.json'))) { console.error('usage: node tools/play/road.mjs <out dir> <level id> [<name>=<folder> ...]'); process.exit(2); }
 if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'play', 'roads.json'))) { console.error(`${out} is not empty and is not an earlier build`); process.exit(2); }
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 
@@ -18,18 +18,18 @@ const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${i
 for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true });
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
 writeFileSync(join(out, 'play', 'roads.json'), JSON.stringify({ [id]: [...list.map(({ id: i, name }) => ({ id: i, name, how: 'An earlier build of this road.' })),
-  { id, name: 'As rebuilt', how: 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py).' }] }));
+  { id, name: others.length ? 'As rebuilt' : 'New road', how: 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py).' }] }));
 
 const name = JSON.parse(readFileSync(join(V3, TRACKS, id, 'meta.json'))).name, html = readFileSync(join(V3, 'game.html'), 'utf8'), mark = '<script type="importmap">', title = /<title>[^<]*<\/title>/;
 if (!html.includes(mark) || !title.test(html)) throw new Error('game.html has changed: no import map or title');
-const play = `track=${list[0].id}&beta=1&play=world&day=fair&at=15`;
+const play = `track=${list.length ? list[0].id : id}&beta=1&play=world&day=fair&at=15`;
 const boot = `<script>{ // a published page has no address of its own: what the game reads from it comes from here, or from the playground when it starts the page again
   let q = null; try { q = sessionStorage.getItem('deathfog.play'); } catch (e) { q = null; }
   window.__playq = q || '${play}'; const S = URLSearchParams; window.URLSearchParams = class extends S { constructor(a) { super(a === location.search ? window.__playq : a); } };
-  if (!/(^|&)play=/.test(window.__playq)) addEventListener('DOMContentLoaded', () => { const b = document.createElement('button'); b.textContent = 'Compare the roads'; b.style.cssText = 'position:fixed;right:8px;top:calc(64px + env(safe-area-inset-top));z-index:99;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:rgba(9,15,30,.75);color:#fff;font:600 14px system-ui';
+  if (!/(^|&)play=/.test(window.__playq)) addEventListener('DOMContentLoaded', () => { const b = document.createElement('button'); b.textContent = '${list.length ? 'Compare the roads' : 'Look around'}'; b.style.cssText = 'position:fixed;right:8px;top:calc(64px + env(safe-area-inset-top));z-index:99;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:rgba(9,15,30,.75);color:#fff;font:600 14px system-ui';
     b.onclick = () => { const t = new S(window.__playq).get('track'); try { sessionStorage.setItem('deathfog.play', '${play}'.replace(/track=[^&]+/, 'track=' + t + '&side=' + (t === '${id}' ? 'B' : 'A'))); } catch (e) { /* storage blocked */ } location.reload(); }; document.body.append(b); });
 }</script>
 `;
-writeFileSync(join(out, 'index.html'), html.replace(/(<meta name="claude:search" content=")[^"]*/, '$1Road playground of a downhill skating game: two builds of one road in 3D, compared by slope and camber along the way, with views at the places that differ most. Either build can be ridden.').replace(title, `<title>Road playground: ${name.replace(/[<&]/g, '')}</title>`).replace(mark, boot + mark));
+writeFileSync(join(out, 'index.html'), html.replace(/(<meta name="claude:search" content=")[^"]*/, `$1Road playground of a downhill skating game: ${list.length ? 'two builds of one road in 3D, compared by slope and camber along the way, with views at the places that differ most. Either build can be ridden.' : 'a new road in 3D, with its slope and camber along the way and views down it. It can be ridden.'}`).replace(title, `<title>Road playground: ${name.replace(/[<&]/g, '')}</title>`).replace(mark, boot + mark));
 const files = readdirSync(out, { recursive: true }).map(String).filter((f) => statSync(join(out, f)).isFile()).map(slash).sort();
 console.log(JSON.stringify({ bytes: files.reduce((n, f) => n + statSync(join(out, f)).size, 0), files }));

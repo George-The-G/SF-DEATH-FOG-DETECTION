@@ -40,17 +40,22 @@ export function differences(A, B, n = 5) {
   return out.sort((a, b) => a.p.s - b.p.s);
 }
 
+/// The same places in another version's metres. A level's zero point (meta.json) is the corner of its land, so two versions with more and less land around the road have different ones.
+export const moved = (P, from, to) => P.map((p) => ({ ...p, x: p.x + from.x0 - to.x0, z: p.z + to.y0 - from.y0 }));
+
 export default async function road(host) {
   const id = host.level, get = (u) => fetch(new URL(u, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null), named = await get('./roads.json') || {};
   const family = Object.values(named).find((l) => l.some((v) => v.id === id)) || [{ id, name: 'As it is now' }], list = family.map((v) => ({ ...v, reload: true }));
-  const roads = new Map(await Promise.all(list.map(async (v) => [v.id, profile(await loadStreets({ dataDir: `game/tracks/${v.id}/` }))])));
+  const zero = new Map(await Promise.all(list.map(async (v) => [v.id, await get(`../game/tracks/${v.id}/meta.json`) || { x0: 0, y0: 0 }])));
+  const roads = new Map(await Promise.all(list.map(async (v) => [v.id, moved(profile(await loadStreets({ dataDir: `game/tracks/${v.id}/` })), zero.get(v.id), zero.get(id))]))); // all in this version's metres
   const other = list.find((v) => v.id !== id) || list[0], q = host.q, known = (k) => list.some((v) => v.id === q.get(k)) && q.get(k);
   const sides = { A: known('a') || list[0].id, B: known('b') || (list.length > 1 ? list.at(-1) : other).id };
   const mine = roads.get(id), PA = roads.get(sides.A), PB = roads.get(sides.B), say = (v, d = 0) => v.toFixed(d);
   const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
   const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
   const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
-  if (!views.length) views.push({ id: 'top', name: 'At the top', ...see(0) });
+  if (list.length === 1) for (const f of [.2, .4, .6, .8]) { const i = Math.round(f * (mine.length - 1)); views.push({ id: `s${i}`, name: `${Math.round(mine[i].s)} m down`, ...see(i) }); }
+  views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.
   function chart() {
@@ -61,7 +66,7 @@ export default async function road(host) {
       g.fillStyle = 'rgba(255,90,90,.16)'; if (k) g.fillRect(0, Y(r, 0), W, r[2] + r[3] - Y(r, 0)); else g.fillRect(0, r[2], W, Y(r, 0) - r[2]);
       g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, Y(r, 0), W, 1); g.fillStyle = '#fff'; g.fillText(k ? 'leans away from the bend' : 'uphill', 6, k ? r[2] + r[3] - 6 : r[2] + 18); g.fillText(k ? 'camber into the bend' : 'downhill', 6, k ? r[2] + 16 : r[2] + r[3] - 6);
     }
-    for (const [P, col] of [[PA, COLORS.A], [PB, COLORS.B]]) for (const [k, r] of two.entries()) {
+    for (const [P, col] of [[PA, COLORS.A], [PB, COLORS.B]].slice(list.length === 1 ? 1 : 0)) for (const [k, r] of two.entries()) {
       g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); let on = false; for (const p of P) { const v = k ? lean(p) : p.slope; if (v === null) { on = false; continue; } if (on) g.lineTo(X(p.s), Y(r, v)); else g.moveTo(X(p.s), Y(r, v)); on = true; } g.stroke();
     }
     c.onclick = (e) => { const b = c.getBoundingClientRect(), v = see(Math.min(mine.length - 1, Math.round((e.clientX - b.left) / b.width * end / STEP))); host.fly(v.p, v.t); };
@@ -69,15 +74,15 @@ export default async function road(host) {
   }
   const row = (k, P) => { const n = sums(P), t = el('tr', {}, ...[list.find((v) => v.id === sides[k]).name, `${n.up} m`, `${n.wrong} of ${n.bends} m`, n.worst ? `${say(-n.worst)} %` : 'none'].map((s) => el('td', { textContent: s }))); t.firstChild.style.color = COLORS[k]; return t; };
   const api = {
-    title: 'Road playground', intro: 'The same road, built two ways. Flip between them, or tap the chart to go to a place.', param: 'track', list, start: { ...sides }, both: false, views,
+    title: 'Road playground', intro: list.length === 1 ? 'A new road. Tap the chart to go to a place.' : 'The same road, built two ways. Flip between them, or tap the chart to go to a place.', param: 'track', list, start: { ...sides }, both: false, views,
     use() {}, id: (k) => sides[k], set() {}, values: () => ({}),
     show(m) { // another road is another ground: the page starts again, with the camera as high over that road as it was over this one
       const to = sides[m]; if (!to || to === id) return; const c = host.camera.position, t = host.controls.target, near = (P, p) => P.reduce((n, r) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < n[0] ? [d, r.y] : n; }, [Infinity, 0])[1];
-      const up = (p) => near(roads.get(to), p) - near(mine, p); api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [c.x, c.y + up(c), c.z, t.x, t.y + up(t), t.z].map((v) => v.toFixed(1)).join() } : {}) });
+      const up = (p) => near(roads.get(to), p) - near(mine, p), there = (p) => { const [q] = moved([p], zero.get(id), zero.get(to)); return [q.x, p.y + up(p), q.z]; }; api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [...there(c), ...there(t)].map((v) => v.toFixed(1)).join() } : {}) });
     },
     extra(box) {
       const head = el('tr', {}, ...['', 'Uphill', 'Bends leaning away', 'Worst'].map((s) => el('td', { textContent: s })));
-      const ride = el('button', { type: 'button', textContent: 'Ride this one', onclick: () => host.ride(id) }); box.append(el('h3', { textContent: 'Along the road' }), el('table', {}, head, row('A', PA), row('B', PB)), chart(), ride); if (host.extra) host.extra(box);
+      const ride = el('button', { type: 'button', textContent: 'Ride this one', onclick: () => host.ride(id) }); box.append(el('h3', { textContent: 'Along the road' }), el('table', {}, head, ...(list.length === 1 ? [] : [row('A', PA)]), row('B', PB)), chart(), ride); if (host.extra) host.extra(box);
     },
   };
   return api;
