@@ -325,7 +325,7 @@ export function createPose(style = {}) {
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps; for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { const w = RATE[i] * S.quick * (i < AF ? 1 : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
     // sim2 only: after the springs, lower the hips until the legs reach the feet without over-stretching the knees
     judge(x, res1);
-    if (bio && facts.short > 0.002 && free.off < 0.5) {
+    if (bio && facts.short > 0.002) {
       for (let fix = 0; fix < 3 && facts.short > 0.002; fix++) {
         const drop = Math.min(0.08, facts.short * 0.65);
         x[HU] = Math.max(0.36, x[HU] - drop);

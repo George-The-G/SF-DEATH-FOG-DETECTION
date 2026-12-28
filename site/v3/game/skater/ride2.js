@@ -50,7 +50,7 @@ export function createRide(course, sim, wish) {
   /** What rider.js did to him goes into the simulation. Untouched numbers go back exactly as they came. */
   function take() {
     const pushed = bs.vx !== s.vx || bs.vz !== s.vz; for (const k of ['x', 'y', 'z', 'vx', 'vz', 'h', 'psi', 'r', 'slide', 'fakie']) bs[k] = s[k];
-    bs.speed = pushed ? Math.sqrt(s.vx * s.vx + s.vz * s.vz) : s.speed;
+    bs.speed = s.speed = pushed ? Math.sqrt(s.vx * s.vx + s.vz * s.vz) : s.speed;
     if (s.own) { sim.bio.s.hCom = clamp(RIDE.tall + s.up, 0.44, 0.98); sim.bio.s.hComV = s.upV; s.own = false; }
   }
   /** What came of the step, back to rider.js. push: to the right of the nose, as in slide.js. */
@@ -90,7 +90,8 @@ export function createRide(course, sim, wish) {
     course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.offRoad = !u.onRoad && !foot; // pushing, the grass hardly holds him
     let it = intentOf(whole); const steer = clamp(whole.intent ? it.leanTarget || 0 : (whole.steer || 0) / 127, -1, 1); if (!foot) turnSlow(steer);
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
-    else if (it.push || moves?.grab) it = { ...it, push: 0, heightTarget: moves?.grab ? Math.min(it.heightTarget, RIDE.low) : it.heightTarget };
+    else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0 }; // low enough to reach the board, and a hand that holds it is not on the road
+    else if (it.push) it = { ...it, push: 0 };
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
