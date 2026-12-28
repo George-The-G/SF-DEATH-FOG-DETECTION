@@ -1,6 +1,6 @@
 /* Collect one generated level with other builds of its road into a folder that can be hosted as it is: a private page to compare the roads and ride them, without a release.
      node tools/play/road.mjs <out dir> <level id> <name>=<folder of a built level> [...]
-   The level as it is in this checkout is the last one, "As rebuilt"; the others come from the folders. site/v3/play/road.js is the playground; the clouds are a made-up fair day, since a published
+   The level as it is in this checkout is the last one, "As rebuilt" (or "True ground"); the others come from the folders. site/v3/play/road.js is the playground; the clouds are a made-up fair day, since a published
    page cannot ask for the forecast. Prints { files, bytes } as JSON. */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,8 +17,10 @@ for (const d of ['game', 'city', 'ui', 'clouds', 'play', 'data']) if (existsSync
 const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${id}-v${k + 1}`, name: o.slice(0, at), from: o.slice(at + 1) }; });
 for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true });
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
+const near = !!JSON.parse(readFileSync(join(V3, TRACKS, id, 'roads.json'))).near; // the measured ground beside the road, if this level has it
 writeFileSync(join(out, 'play', 'roads.json'), JSON.stringify({ [id]: [...list.map(({ id: i, name }) => ({ id: i, name, how: 'An earlier build of this road.' })),
-  { id, name: 'As rebuilt', how: 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py). Buildings: outlines moved onto the laser points, domes and tanks found first, the rest cut into boxes (tools/tracks/shapes.py).' }] }));
+  { id, name: near ? 'True ground' : 'As rebuilt', how: near ? 'The same road, with the ground up to 30 m beside it measured in the laser survey, down to 1.25 m (tools/tracks/near.py).'
+    : 'Follows the middle of the asphalt in the laser survey; height and camber are measured on it every 2 m (tools/tracks/pavement.py). Buildings: outlines moved onto the laser points, domes and tanks found first (tools/tracks/shapes.py).' }] }));
 
 const name = JSON.parse(readFileSync(join(V3, TRACKS, id, 'meta.json'))).name, html = readFileSync(join(V3, 'game.html'), 'utf8'), mark = '<script type="importmap">', title = /<title>[^<]*<\/title>/;
 if (!html.includes(mark) || !title.test(html)) throw new Error('game.html has changed: no import map or title');
