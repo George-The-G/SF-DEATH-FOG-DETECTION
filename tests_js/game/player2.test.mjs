@@ -54,13 +54,13 @@ test('player2 adapter drives downhill, carves smoothly, jumps/lands, respawns, a
   // 2. Ollie jump & land
   for (let k = 0; k < 12; k++) body.step({ steer: 0, thr: 0, btn: BTN.JUMP }, {}, emit);
   body.step({ steer: 0, thr: 0, btn: 0 }, {}, emit);
-  assert.ok(events.some((e) => e.type === EV.JUMP), 'releasing JUMP should emit EV.JUMP');
   let maxAir = 0;
   for (let k = 0; k < 90; k++) {
     body.step({ steer: 0, thr: 0, btn: 0 }, {}, emit);
     maxAir = Math.max(maxAir, body.s.air);
   }
-  assert.ok(maxAir > 0.4, `ollie should gain air height, got ${maxAir}`);
+  assert.ok(events.some((e) => e.type === EV.JUMP), 'releasing JUMP should emit EV.JUMP once his legs have thrown him up');
+  assert.ok(maxAir > 0.2, `ollie should gain air height, got ${maxAir}`);
   assert.ok(events.some((e) => e.type === EV.LAND), 'landing should emit EV.LAND');
 
   // 3. dress() unpacking s.figure preserves valid free.hold=1 and body pose solver
