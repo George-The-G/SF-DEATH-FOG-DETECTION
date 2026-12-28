@@ -24,9 +24,9 @@ POW = np.array([2., 2.5, 3.2, 4.5, 7., 12.]); CUT, FAR = 1.5, .05
 @njit(cache=True, fastmath=True)
 def solid(v, h, W, z, out, write):
     """-> how much the loss falls when solid v joins the surface z. write: also put the new surface into out."""
-    x0, y0, a, b, an, lo, hi, t, k, dome, cut = v; c, s = np.cos(an), np.sin(an); r = np.hypot(a, b); p = POW[int(k)]; n = h.shape[0]; won = 0.
+    x0, y0, a, b, an, lo, hi, t, k, dome, cut = v; c, s = np.cos(an), np.sin(an); r = np.hypot(a, b); p = POW[int(k)]; n, m = h.shape; won = 0.
     for i in range(max(0, int((x0 - r) / C)), min(n, int((x0 + r) / C) + 2)):
-        for j in range(max(0, int((y0 - r) / C)), min(n, int((y0 + r) / C) + 2)):
+        for j in range(max(0, int((y0 - r) / C)), min(m, int((y0 + r) / C) + 2)):
             dx, dy = (i + .5) * C - x0, (j + .5) * C - y0; u, w = abs(dx * c + dy * s) / a, abs(dy * c - dx * s) / b
             if u >= 1 or w >= 1: continue
             q = (u ** p + w ** p) ** (1 / p)
