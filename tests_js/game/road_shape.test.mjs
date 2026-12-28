@@ -1,9 +1,12 @@
 /* The measured roads (tools/tracks/pavement.py), checked on the levels as shipped, with the numbers of the road playground (site/v3/play/road.js). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { loadStreets } from '../../site/v3/game/world/roads.js';
 import { profile, sums, differences } from '../../site/v3/play/road.js';
+import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
+import { makeRoute } from '../../site/v3/game/core/routes.js';
+import { createRoads } from '../../site/v3/game/render/roads.js';
 
 const base = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const road = async (id) => profile(await loadStreets({ base, dataDir: `game/tracks/${id}/`, read }));
@@ -30,4 +33,16 @@ for (const [id, most, up] of [['mt-hamilton', .03, 1.5], ['jamison-creek', .05, 
   const P = await road(id), s = sums(P);
   assert.ok(s.bends > 2000, `${s.bends} m of bends found`); assert.ok(s.wrong <= most * s.bends, `${s.wrong} of ${s.bends} m lean away`);
   assert.ok(s.steepest <= up, `steepest climb ${s.steepest}`); assert.ok(P.some((p) => Math.abs(p.bank) > 7), 'the camber is not cut off at 5.5 % any more');
+});
+
+let THREE = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) { try { THREE = await import(p); break; } catch { /* not installed */ } }
+test('the road and its curbs are drawn wherever a level is ridden, also on a phone and far from where a long street begins', { skip: !THREE && 'three is not installed (set THREE_PATH)' }, async () => {
+  for (const id of (await readdir(new URL('game/tracks/', base), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    const dir = `game/tracks/${id}/`, data = await loadWorld({ base, dataDir: dir, buildings: `${dir}buildings.bin`, read }), world = createWorld(data), g = data.graph, o = {}, p = {};
+    const roads = createRoads({ THREE, scene: new THREE.Scene(), graph: g, world, quality: 'low' });
+    for (const run of data.routes.map(makeRoute)) for (let s = 0; s < run.length; s += 60) {
+      run.at(s, p); world.surface(p.x, p.z, p.tx, p.tz, o); const t = g.tiles.findIndex(([, , first, n]) => o.edge >= first && o.edge < first + n);
+      roads.update(p); roads.update(p); assert.ok(roads.drawn(t), `${run.id}: no road at ${s} m`);
+    }
+  }
 });

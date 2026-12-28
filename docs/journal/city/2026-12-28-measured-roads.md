@@ -49,8 +49,10 @@
 
 **Also changed.** HWY 35 has 32,769 trees instead of 180: the thinned points had hidden the woods. Metcalf keeps its trees.
 
-**Not measured.** Speed on a phone, with HWY 35's new woods or on the four rebuilt levels. Lane widths are still the generator's (7.4 m).
+**Found in the review.** On a phone the asphalt and curbs of a level went out where its street, filed under the 500 m square it begins in, had run more than 1,100 m (curbs 350 m) away: the last 26 m of HWY 35, 390 m of Tuna Canyon, 128 m of Old San Marcos, 18 m of Mount Hamilton. `render/roads.js` now goes by the ground a level's streets cover.
 
-**Reaction and decision.** HWY 35: liked by George. The four other levels wait for George in the road playground.
+**Not measured.** Speed on a real phone, with the new woods or on the four rebuilt levels; drawn on a phone-sized page the woods of HWY 35 are about 600,000 triangles, half of Jamison Creek's. Lane widths are still the generator's (7.4 m).
+
+**Reaction and decision.** George, 2026-12-28, after riding both in the road playground: "Yes this road looks a lot better." HWY 35 is on beta. The four other levels wait for George in the road playground.
 
 **Links.** `tools/play/road.mjs` (private page), `site/v3/play/road.js`, `tests/test_road_survey.py`, `tests_js/game/road_shape.test.mjs`.
