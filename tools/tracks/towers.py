@@ -82,6 +82,8 @@ def read_tiles(track_dir: Path, tiles: Path) -> tuple[np.ndarray, np.ndarray]:
     m = json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))
     runs = np.concatenate([[[q[0], q[2]] for q in r["poly"]] for r in json.loads((track_dir / "routes.json").read_text(encoding="utf-8"))["routes"]])
     lo, hi = runs.min(0) - AROUND, runs.max(0) + AROUND
+    listed = tiles.parent / "nodes.json"  # the tiles of the last fetch; ones left from a finer build would give other wires
+    files = [tiles / f"{k}.laz" for k in sorted(json.loads(listed.read_text(encoding="utf-8")))] if listed.exists() else sorted(tiles.glob("*.laz"))
     to = Transformer.from_crs(3857, m["crs"], always_xy=True)
 
     def one(f: Path) -> np.ndarray:
@@ -93,7 +95,7 @@ def read_tiles(track_dir: Path, tiles: Path) -> tuple[np.ndarray, np.ndarray]:
         return a[((a[:, :2] > lo) & (a[:, :2] < hi)).all(1)].astype("f4")
 
     with cf.ThreadPoolExecutor(4) as pool:
-        P = np.concatenate(list(pool.map(one, sorted(tiles.glob("*.laz")))))
+        P = np.concatenate(list(pool.map(one, files)))
     return P[:, :3], P[:, 3] > 0
 
 
@@ -422,8 +424,9 @@ def find_lines(wires: list[dict], ground: Callable[[float, float], float]) -> di
 
 
 # @sec: the file
-def build_power(track_dir: Path, tiles: Path, log: Callable[[str], None] = print) -> dict:
+def add_power(track_dir: Path, lidar_dir: Path, *, log: Callable[[str], None] = print) -> dict:
     """Write power.json of a finished level and name it in roads.json; a level without a line gets no file."""
+    tiles = lidar_dir / "tiles"
     P, floor = read_tiles(track_dir, tiles)
     low = cKDTree(P[floor][:, :2])
     y = P[floor][:, 2]
@@ -452,7 +455,7 @@ def main() -> int:
     ap.add_argument("--lidar", type=Path)
     a = ap.parse_args()
     raw = Path(os.environ.get("DEATHFOG_DATA", REPO_ROOT / "data")) / "raw" / "tracks"
-    build_power(a.level, (a.lidar or raw / f"{a.level.resolve().name}_lidar") / "tiles")
+    add_power(a.level, a.lidar or raw / f"{a.level.resolve().name}_lidar")
     return 0
 
 

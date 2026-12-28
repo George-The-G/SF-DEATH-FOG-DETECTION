@@ -6,6 +6,7 @@ import { clamp } from '../core/dmath.js';
 import { TRICKS } from '../sim/tricks.js';
 import { createPack } from '../npc/pack.js';
 import { createHill, ms } from './hill.js';
+import { MODE, ranksOf } from '../sim/points.js';
 
 export const meta = { id: 'group', name: 'Group run', blurb: 'Bomb the hill with a crew. Stay in the pocket, slide together, hold crossings for them.', kind: 'skater', needsRoute: true, order: 12, density: 1, camera: 'pack' };
 
@@ -14,8 +15,8 @@ export const SLOTS = [[7, 0], [3.5, -1.8], [3.5, 1.8], [-3.5, -1.8], [-3.5, 1.8]
 const FREE = [SLOTS[0], SLOTS[1], SLOTS[2], SLOTS[4], SLOTS[3]]; // with friends: who is still there when they take the last places
 const RIGHT = 1.3, CRUISE = 11.5, NEAR = 11, NEED = 3; // the pocket is this far right of the middle (m), the leader's speed (m/s); how near counts as with you (m), and how many make a pack
 const LEVEL = 4 * TICK_HZ, TOP = 5, SPILL = 3;     // ticks in the pocket for each step of the multiplier, its top, and how much faster it drains
-const RATE = 60, HOME = 1500;                      // points a second for each step, and for every one of the crew home with you
-const RANKS = [[60, 'S'], [36, 'A'], [18, 'B'], [6, 'C'], [0, 'D']]; // points per metre of route
+const { rate: RATE, home: HOME } = MODE.group;                      // points a second for each step, and for every one of the crew home with you
+const RANKS = ranksOf('group'); // points per metre of route
 
 export function create(ctx) {
   const slots = ctx.match ? FREE.slice(0, Math.max(1, SLOTS.length + 1 - ctx.match.n)) : SLOTS, need = Math.min(NEED, slots.length); // friends take places of the crew, never the leader's
@@ -26,7 +27,7 @@ export function create(ctx) {
   const emit = (type, a, b) => {
     ctx.emit(type, a, b); if (type !== EV.TRICK || !TRICKS[a] || TRICKS[a].kind !== 'drift' || !H) return;
     const s = H.p.body.s; let n = 0; for (const o of pack.actors) if ((o.state === STATE.SLIDE || o.linkT > 0) && (o.x - s.x) * (o.x - s.x) + (o.z - s.z) * (o.z - s.z) < 4 * NEAR * NEAR) n++;
-    if (n < 2) return; const pts = Math.round(b * 0.25 * n) * level(); together++; togetherPts += pts; notePts = pts; note = 90; H.p.score.add(pts);
+    if (n < 2) return; const pts = Math.round(b * MODE.group.drift * n) * level(); together++; togetherPts += pts; notePts = pts; note = 90; H.p.score.add(pts);
   };
   let H = null;
   H = createHill({ ...ctx, emit }, pack, {

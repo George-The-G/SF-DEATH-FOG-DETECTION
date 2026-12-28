@@ -8,10 +8,11 @@
 import { STATE, EV } from '../core/const.js';
 import { HASH0, hashArray } from '../core/hash.js';
 import { T, TRICK_MAX, TRICKS, GOOD_DRIFT } from './tricks.js';
+import { COMBO } from './points.js';
 
 export const COMBO_TICKS = 108;
 export const GATE_TICKS = 240;
-export const MULT_MAX = 10;
+export const MULT_MAX = COMBO.most;
 
 /** createScore(emit?): emits COMBO_BANK (points, multiplier) when a combo pays out and COMBO_LOST (points) when it is lost. */
 export function createScore(emit = () => {}) {
@@ -47,7 +48,7 @@ export function createScore(emit = () => {}) {
         const turn = a >= T.HEEL_CHECK && a <= T.CHECK_270; used[a]++; // checks and slide spins count as one family
         const rep = (turn ? family() : used[a]) - 1, drift = a === T.CORNER || ((a === T.DRIFT || a === T.LONG_DRIFT || a === T.MONSTER) && b >= GOOD_DRIFT);
         if ((rep === 0 || a === T.CORNER) && s.mult < MULT_MAX) s.mult++;
-        const pts = drift ? b : rep > 5 ? 0 : Math.floor(b / (1 << rep));
+        const pts = drift ? b : rep > COMBO.repeats ? 0 : Math.floor(b / (1 << rep));
         s.base += pts; s.tricks++;
         if (s.tricks === 1 || drift || TRICKS[a].kind !== 'drift') s.clock = Math.max(s.clock, COMBO_TICKS); s.landed++;
         s.alsoTrick = s.fresh ? s.lastTrick : 0; s.lastTrick = a; s.lastPoints = pts; s.fresh = 1;

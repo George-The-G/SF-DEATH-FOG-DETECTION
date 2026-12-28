@@ -7,7 +7,8 @@ import { parseWalls, createWalls, groundWalls } from './walls.js';
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
 /// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
-export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead } = {}) {
+/// drawn: also what a level has only for the eye (barriers, brush, overhead). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
+export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false } = {}) {
   const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
   let done = 0; const get = async (p) => { const b = await read(at(p)); done++; if (onProgress) onProgress(Math.min(1, done / 5)); return b; };
@@ -15,10 +16,8 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const wallsP = !buildings ? null : dir === 'game/data/' ? get(buildings) : get(buildings).catch(() => null); // a level may have no buildings, the city must
   const nearP = streetsP.then(({ meta: m }) => (m.near && district === 'all' ? get(dir + m.near) : null)); // a level's measured ground beside its road
   const edgeP = streetsP.then(({ meta: m }) => (m.edge ? get(dir + m.edge).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its curbs, posts and turnouts (edge.js)
-  const powerP = streetsP.then(({ meta: m }) => (m.power ? get(dir + m.power).then((b) => JSON.parse(new TextDecoder().decode(b))).catch(() => null) : null)); // its high-voltage lines, only drawn (render/power.js)
-  const barriersP = streetsP.then(({ meta: m }) => (m.barriers ? get(dir + m.barriers).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // its low walls and concrete barriers, drawn only
-  const brushP = streetsP.then(({ meta: m }) => (m.brush ? get(dir + m.brush) : null)); // the bushes beside it, drawn only (render/brush.js)
-  const overheadP = streetsP.then(({ meta: m }) => (m.overhead ? get(dir + m.overhead).then((b) => JSON.parse(new TextDecoder().decode(b))) : null)); // the wooden poles and wires beside it, drawn only
+  const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (b) => b && JSON.parse(new TextDecoder().decode(b));
+  const barriersP = picture('barriers').then(text), overheadP = picture('overhead').then(text), brushP = picture('brush'), powerP = picture('power').then(text); // low walls and concrete barriers; wooden poles and wires; bushes (render/brush.js); high-voltage lines (render/power.js)
   const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;

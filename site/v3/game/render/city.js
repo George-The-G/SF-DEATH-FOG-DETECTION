@@ -16,6 +16,7 @@ export const QUALITY = {
 };
 
 const BAND = 140;         // m, over which the fine ground turns into the coarse one
+const LAP = 4;            // m, how far a level's coarse ground goes on under the edge of the fine one. Without it their border, which moves with the camera, is a dotted white line: hairline cracks with the haze behind them
 const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
 const TILE = 250;         // m, building tile
 const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
@@ -354,7 +355,7 @@ const GND_VS = `${HEAD}
 
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
-  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole;
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole; uniform float uLap;
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
@@ -386,7 +387,7 @@ const GND_FS = `#include <common>
     return b * (.82 + .36 * nMid);
   }
   void main(){
-    if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard; // the fine chunks cover this square
+    if (vW.x > uHole.x + uLap && vW.x < uHole.z - uLap && vW.z > uHole.y + uLap && vW.z < uHole.w - uLap) discard; // the fine chunks cover this square
     vec3 n = normalize(vN); if (n.y < 0.) n = -n;
     float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
     float h = vW.y / uViewEx;
@@ -600,7 +601,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });

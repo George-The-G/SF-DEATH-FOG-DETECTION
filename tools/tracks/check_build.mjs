@@ -17,7 +17,7 @@ export function checkBuild(data) {
   const look = (kind, list, test) => { checked[kind] = list.length; list.forEach((o, i) => { for (const f of test(o)) wrong.push(`${kind} ${i}: ${f}`); }); };
   if (data.power) {
     const all = lines(data.power, ground);
-    look('tower', all.objects, (o) => faults(o, (x, z) => ground(x, z, o.parts[0].a[1])));
+    look('tower', all.objects, (o) => [...faults(o, (x, z) => ground(x, z, o.parts[0].a[1])), ...(o.parts.some(({ a: [x, y, z] }) => { const s = world.surface(x, z, 0, 0, sf, y); return s.onRoad && y < s.y + 1; }) ? ['it stands on a street'] : [])]);
     checked.wire = all.links.length; for (const f of linkFaults(all.links, all.objects)) wrong.push(f);
     strands(data.power, all).forEach((s, i) => { const least = Math.min(...s.map(([x, y, z]) => y - ground(x, z, y))); if (!(least > UNDER)) wrong.push(`wire ${i}: ${least.toFixed(1)} m above the ground`); });
   }
@@ -31,6 +31,6 @@ export function checkBuild(data) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = `${pathToFileURL(resolve(process.argv[2])).href}/`, read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const { checked, wrong } = checkBuild(await loadWorld({ base: '', dataDir: dir, buildings: null, read }));
+  const { checked, wrong } = checkBuild(await loadWorld({ base: '', dataDir: dir, buildings: null, drawn: true, read }));
   console.log(JSON.stringify(checked)); for (const w of wrong.slice(0, 40)) console.error(w); if (wrong.length) { console.error(`${wrong.length} faults`); process.exit(1); }
 }

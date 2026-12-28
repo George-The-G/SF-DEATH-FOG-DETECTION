@@ -22,6 +22,7 @@ STRAIGHT = 0.8  # cosine: a line goes straight on through a tower
 WOOD_H = 27.0  # m: no wooden pole is higher
 STEEL_H = 20.0  # m: lines as high as this, and all with two circuits, stand on lattices of steel; the others on wood
 ONE_LEG, ON_TIP = 2.6, 1.9  # m: arms up to this half width stand on one pole, and how far the wire on its tip is above the others
+HANG = 1.4  # m a wire hangs below its arm, as in power.js
 CLEAR = 7.0  # m: least height of a wire above the ground
 
 
@@ -94,6 +95,23 @@ def _chains(mid: np.ndarray, spans: list[tuple[int, int]]) -> list[list[tuple[in
             k, t = on.get((k, to)), to
         rows.append(row)
     return rows
+
+
+def strands(file: dict) -> np.ndarray:
+    """Points along all wires of a file, about 5 m apart: x, z, y. Drawn the same way by strands() in site/v3/game/world/power.js."""
+    out = [np.zeros((0, 3))]
+
+    def end(t: list, place: int) -> np.ndarray:
+        design = file["designs"][t[5]]
+        side, up = design["hold"][place] if place >= 0 else (0.0, HANG + design["peak"])
+        a = math.radians(t[4])
+        return np.array([t[0] - math.sin(a) * side, t[1] + math.cos(a) * side, t[3] + up])
+
+    for i, p, j, q, sag in file["wires"]:
+        a, b = end(file["towers"][i], p), end(file["towers"][j], q)
+        u = np.linspace(0, 1, max(2, int(np.linalg.norm(b - a) / 5)))[:, None]
+        out.append(a + (b - a) * u - np.array([0, 0, 4 * sag]) * u * (1 - u))
+    return np.concatenate(out)
 
 
 def fit(raw: dict, ground: Callable[[float, float], float]) -> dict:

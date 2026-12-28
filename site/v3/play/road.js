@@ -2,8 +2,8 @@
    tools/play/build.mjs, names them: { <level id>: [{ id: <folder>, name, how }, ...] }, the old one first; without it there is only the level itself. Each version has a ground of its own,
    so the page starts again with the other one, at the same camera. The chart shows slope and camber of both along the road, and the views are the places where they differ most. */
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
-import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
 import { createWorld, loadWorld } from '../game/world/index.js';
+import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
 import { POST_OUT } from '../game/world/edge.js';
 import { strands } from '../game/world/power.js';
 
@@ -76,17 +76,8 @@ export default async function road(host) {
   const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
   const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
   const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
-  try { // the same buildings in both versions: they are looked up in the newest one
-    const last = list.at(-1).id, m = await get(`../game/tracks/${last}/laser.json`);
-    if (m && m.city) {
-      const laser = parse(await fetcher((f) => fetch(new URL(`../game/tracks/${last}/${f}`, import.meta.url)).then((r) => r.arrayBuffer()))(m.city.file, m.city.bytes));
-      for (const [k, b] of moved(landmarks(laser), zero.get(last), zero.get(id)).entries()) { // seen from the side of the road, a little from above, low in the picture so that the panels leave it free
-        const r = mine[spot(b)], d = Math.hypot(r.x - b.x, r.z - b.z) || 1, far = b.wide * 2 + 30; views.push({ id: `b${k}`, name: `Building ${Math.round(b.wide)} m wide, ${Math.round(b.high)} m high`, p: [b.x + (r.x - b.x) / d * far, b.foot + b.high + 8, b.z + (r.z - b.z) / d * far], t: [b.x, b.foot + b.high * 1.1, b.z] });
-      }
-    }
-  } catch (e) { console.warn('no views of buildings:', e); }
   if (!views.length && sides.A !== sides.B) { // the same road on another ground
-    const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
+    const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ drawn: true, dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
     for (const [k, { p, d, side }] of besides(a, b, moved(PA, zero.get(id), za), za.x0 - zb.x0, zb.y0 - za.y0).entries()) views.push({ id: `g${k}`, name: `${Math.round(p.s)} m: ground ${side < 0 ? 'left' : 'right'} off by ${Math.round(d)} m`, ...see(spot(moved([p], za, zero.get(id))[0])) });
     const [z, list_] = b.barriers ? [zb, b.barriers] : [za, a.barriers || []], what = { stone: 'stone wall', krail: 'concrete barrier', parapet: 'concrete parapet' }; // the longest of each kind of wall found beside it
     const long = list_.map((w) => ({ w, n: w.pts.length })).sort((u, v) => v.n - u.n), some = ['stone', 'krail', 'parapet', 'stone', 'krail'].map((kind) => { const i = long.findIndex((l) => l.w.kind === kind); return i < 0 ? null : long.splice(i, 1)[0].w; }).filter(Boolean);
@@ -116,13 +107,22 @@ export default async function road(host) {
         if (seen.length === 4 || t.d > 700) break; if (seen.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 100)) continue; seen.push(t);
         const high = t.top - t.foot, to = (q) => Math.hypot(t.x - q.x, t.z - q.z); let r = t.r, best = Infinity; // seen from where the road runs towards it, far enough away to see all of it
         for (let i = 0; i + 3 < mine.length; i++) { const q = mine[i], n = mine[i + 3], d = to(q), l = Math.hypot(n.x - q.x, n.z - q.z) || 1; if (d < high * 1.6 || d > high * 12) continue; const turn = Math.acos(Math.min(1, Math.abs((n.x - q.x) * (t.x - q.x) + (n.z - q.z) * (t.z - q.z)) / l / d)), c = turn + d / high * 0.05; if (c < best) { best = c; r = q; } }
-        views.push({ id: `w${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
+        views.push({ id: `l${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
       }
       for (const [k, t] of seen.slice(0, 3).entries()) { const a = (t.deg + 68) * Math.PI / 180; views.push({ id: `h${k}`, name: `Tower ${k + 1}: where its wires hang`, p: [t.x + Math.cos(a) * 24, t.top + 1, t.z + Math.sin(a) * 24], t: [t.x, t.top - 2.5, t.z] }); }
       const over = strands(W).flatMap((s) => s.map((p) => here(...p))).map((p) => { const i = spot({ x: p[0], z: p[2] }); return [Math.hypot(mine[i].x - p[0], mine[i].z - p[2]), i, p]; }).sort((a, b) => a[0] - b[0])[0];
       if (over && over[0] < 15) { const a = mine[Math.max(0, over[1] - 22)]; views.push({ id: 'x0', name: `${Math.round(mine[over[1]].s)} m: wires over the road`, p: [a.x, a.y + 2.2, a.z], t: [over[2][0], (over[2][1] + a.y) / 2 + 4, over[2][2]] }); }
     }
   } catch (e) { console.warn('no views of the power lines:', e); }
+  try { // the same buildings in both versions: they are looked up in the newest one
+    const last = list.at(-1).id, m = await get(`../game/tracks/${last}/laser.json`);
+    if (m && m.city) {
+      const laser = parse(await fetcher((f) => fetch(new URL(`../game/tracks/${last}/${f}`, import.meta.url)).then((r) => r.arrayBuffer()))(m.city.file, m.city.bytes));
+      for (const [k, b] of moved(landmarks(laser), zero.get(last), zero.get(id)).entries()) { // seen from the side of the road, a little from above, low in the picture so that the panels leave it free
+        const r = mine[spot(b)], d = Math.hypot(r.x - b.x, r.z - b.z) || 1, far = b.wide * 2 + 30; views.push({ id: `b${k}`, name: `Building ${Math.round(b.wide)} m wide, ${Math.round(b.high)} m high`, p: [b.x + (r.x - b.x) / d * far, b.foot + b.high + 8, b.z + (r.z - b.z) / d * far], t: [b.x, b.foot + b.high * 1.1, b.z] });
+      }
+    }
+  } catch (e) { console.warn('no views of buildings:', e); }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.

@@ -39,6 +39,6 @@ test('a marker post is one piece, and a strip along the road rests on the ground
 
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, BASE = new URL('../../site/v3/', import.meta.url).href;
 for (const [id, kinds] of [['old-san-marcos', ['tower', 'wire']], ['tuna-canyon', ['post', 'curb']]]) test(`${id} keeps the build rules`, async () => {
-  const data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, read }), { checked, wrong } = checkBuild(data); assert.deepEqual(wrong, []); for (const k of kinds) assert.ok(checked[k] > 20, k);
+  const data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, drawn: true, read }); if (id === 'tuna-canyon') data.edge = JSON.parse(await readFile(new URL('../../site/v3/game/tracks/tuna-canyon/edge.json', import.meta.url))); const { checked, wrong } = checkBuild(data); assert.deepEqual(wrong, []); for (const k of kinds) assert.ok(checked[k] > 20, k);
   if (data.power) { data.power.towers[3][3] -= 25; assert.match(checkBuild(data).wrong.join(), /above the ground|floats/); } // and it notices a tower that sank
 });

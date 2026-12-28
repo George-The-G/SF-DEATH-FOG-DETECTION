@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
-import { endZones, parkedAt, inEndZone, offRoad, clearTrees } from '../../site/v3/game/world/endzone.js';
+import { endZones, parkedAt, inEndZone, offRoad, stranded, STRANDED, clearTrees } from '../../site/v3/game/world/endzone.js';
 import { createParking } from '../../site/v3/game/world/parking.js';
 import { createActivities, activitiesAt } from '../../site/v3/game/world/activities.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
@@ -16,7 +16,8 @@ import { createNpc } from '../../site/v3/game/npc/skaters.js';
 import { createCitySession } from '../../site/v3/game/net/city.js';
 import { readStand } from '../../site/v3/game/render/trees.js';
 import { outline } from '../../tools/tracks/clear_road.mjs';
-import { createOffroad, WAIT } from '../../site/v3/game/ui/offroad.js';
+import { BTN, TICK_HZ } from '../../site/v3/game/core/const.js';
+import { createMessage, driveHint, OFF, WAIT, HINT } from '../../site/v3/game/ui/message.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
 
 const BASE = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -72,8 +73,30 @@ test('trees make room for the cars, and only there', () => {
   assert.equal(near(20), 0, 'low leaves in a car'); assert.equal(near(150), 1, 'a high crown may arch over');
 });
 
-test('the note waits, goes at once, and starts over after a menu', () => {
-  const el = { setAttribute() {}, remove() {} }, note = createOffroad({ doc: { createElement: () => el }, root: { appendChild() {} } }), run = (past, sec) => { for (let t = 0; t < sec; t += 0.1) note.frame(past, 0.1); };
+test('a warning waits, goes at once, and starts over after a menu; a hint goes by itself and gives way to a warning', () => {
+  const make = () => ({ setAttribute() {}, append() {}, remove() {}, textContent: '' }), note = createMessage({ doc: { createElement: make }, root: { appendChild() {} } }), run = (past, sec) => { for (let t = 0; t < sec; t += 0.1) note.frame(past ? OFF : null, 0.1); };
+  note.hint(...driveHint('car', true)); run(0, HINT - 0.5); assert.equal(note.on, true); run(0, 1); assert.equal(note.on, false); assert.equal(driveHint('run', true), null);
   run(2, WAIT - 0.5); assert.equal(note.on, false); run(2, 1); assert.equal(note.on, true); run(0, 0.1); assert.equal(note.on, false);
   run(2, WAIT - 0.5); note.hide(); run(2, WAIT - 0.5); assert.equal(note.on, false);
+});
+
+test('a skater who cannot get back up a real bank is put back on the road, and nobody else is', async () => {
+  const { createBody } = await import('../../site/v3/game/skater/player2.js'), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), none = { n: 0, id: [], x: [], z: [], h: [], speed: [], halfL: [], halfW: [] };
+  const { world, routes: [r] } = await level('mt-hamilton'); assert.ok(world.terrain.near, 'measured ground');
+  /* over the edge at 8 m/s, then he steers and pushes for the road: seconds until he is on it, or null */
+  const ride = (at, side, help) => {
+    const p = r.at(at, {}), hw = world.surface(p.x, p.z, p.tx, p.tz, {}).halfW, b = createBody(world, 'skater'), k = { x: 0, z: 0, t: 0, tried: false }; b.place(p.x - p.tz * side * hw, p.z + p.tx * side * hw, Math.atan2(p.tz, p.tx) + side * 0.61, 8);
+    for (let t = 0; t < 40 * TICK_HZ; t++) {
+      const q = b.s, i = { steer: 0, thr: 0, btn: 0 };
+      if (t > TICK_HZ) { if (q.onRoad) return t / TICK_HZ; const n = world.nearestRoad(q.x, q.z, 400), e = wrap(Math.atan2(n.z - q.z, n.x - q.x) - (q.speed > 0.5 ? Math.atan2(q.vz, q.vx) : q.h)); i.steer = Math.max(-127, Math.min(127, Math.round(e * 200))); if (q.speed < 5 && t % 60 < 18) { i.thr = 76; i.btn = 16; } }
+      if (help && stranded(k, q, i, () => true)) i.btn |= BTN.RESPAWN; b.step(i, { tick: t, wetMinute: 0, cars: none }, () => {});
+    } return null;
+  };
+  const places = []; for (let s = 60; s < r.length - 60; s += 480) for (const side of [-1, 1]) places.push([s, side]);
+  const alone = places.filter((p) => ride(...p, false) === null), saved = alone.filter((p) => ride(...p, true) === null);
+  assert.ok(alone.length > 3, `the bank holds him at ${alone.length} of ${places.length} places`); assert.deepEqual(saved, [], 'but not for good');
+
+  const s = { x: 5, z: 5, onRoad: false, afoot: false }, push = { steer: 0, thr: 76, btn: 0 }, idle = { steer: 0, thr: 0, btn: 0 }, wait = (body, input, may = () => true, move = 0) => { const k = { x: 0, z: 0, t: 0, tried: false }, q = { ...body }; for (let t = 0; t < 10 * TICK_HZ; t++) { q.x += move; if (stranded(k, q, input, may)) return t / TICK_HZ; } return null; };
+  assert.ok(Math.abs(wait(s, push) - STRANDED.secs) < 0.1); assert.equal(wait(s, idle), null, 'one who stopped to look stays'); assert.equal(wait({ ...s, afoot: true }, push), null); assert.equal(wait({ ...s, onRoad: true }, push), null);
+  assert.equal(wait(s, push, () => false), null, 'nor in an end zone'); assert.equal(wait(s, push, () => true, 0.02), null, 'nor while he gets on');
 });

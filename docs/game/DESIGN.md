@@ -209,7 +209,7 @@ This gives the player's gear a real effect on the ride, beyond the colours that 
 
 ### Saved rides
 
-**(G asked, first step built)** "Save this ride" in the pause menu puts your ride into Clips and shows it, in the same screen as what you filmed, from a filmer ahead or behind or in third person **(G)**. The ride kept is the one since you were last put on the street, up to ten minutes **(us)**. Settings still has the file with your inputs, which replays exactly. Racing your own ghost and checked leaderboards can follow from it.
+**(G asked, first step built)** "Save" in the pause menu puts your ride into Clips and shows it, in the same screen as what you filmed, from a filmer ahead or behind or in third person **(G)**. The ride kept is the one since you were last put on the street, up to ten minutes **(us)**. Settings still has the file with your inputs, which replays exactly. Racing your own ghost and checked leaderboards can follow from it.
 
 ### Scoring
 

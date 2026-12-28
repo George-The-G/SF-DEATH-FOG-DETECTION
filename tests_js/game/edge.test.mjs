@@ -6,7 +6,7 @@ import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { createEdge, clearTurnouts, CURB_LAT, POST_OUT } from '../../site/v3/game/world/edge.js';
 
 const BASE = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const data = await loadWorld({ base: BASE, dataDir: 'game/tracks/tuna-canyon/', buildings: null, read }), g = data.graph;
+const data = await loadWorld({ base: BASE, dataDir: 'game/tracks/tuna-canyon/', buildings: null, read }), g = data.graph; data.edge = JSON.parse(await readFile(new URL('../../site/v3/game/tracks/tuna-canyon/edge.json', import.meta.url))); // not named in roads.json while it waits for George
 const make = (file = data.edge) => { const w = createWorld(data), id = createEdge(w, file); return { w, id }; };
 
 test('a level without the file keeps its world as it was', () => {
