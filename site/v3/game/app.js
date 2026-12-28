@@ -174,8 +174,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
-  let sim2Preset = setup.preset || (F.sim2 ? 'ryan_zm1' : null);
-  const sim2Hud = F.sim2 ? own(createSim2Hud({ doc, root, defaultPreset: sim2Preset || '', onPreset: (id) => { sim2Preset = id; game?.mode?.body?.setPreset?.(id); } }), 'destroy') : null;
+  let sim2Preset = setup.preset || (F.sim2 ? 'ryan_zm1' : null), swipes = 'angle';
+  const sim2Hud = F.sim2 ? own(createSim2Hud({ doc, root, defaultPreset: sim2Preset || '', onPreset: (id) => { sim2Preset = id; game?.mode?.body?.setPreset?.(id); }, onSwipes: (how) => { swipes = how; game?.mode?.body?.setSwipes?.(how); } }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
   let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
@@ -336,7 +336,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       game = createGame({ parts, mode: m, route });
     }
     stand();
-    if (F.sim2 && game?.mode?.body?.setPreset) game.mode.body.setPreset(sim2Preset);
+    if (F.sim2 && game?.mode?.body?.setPreset) { game.mode.body.setPreset(sim2Preset); game.mode.body.setSwipes(swipes); }
     hilltop?.apply(route.start);
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
