@@ -1,3 +1,4 @@
+import { CHECK } from '../../site/v3/game/skater/biomech.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -180,7 +181,7 @@ function thumbRide(moves, { up = 0, board = null, v = 9.8, skill = 0.55, ms = 45
     th.feel(false, b.s.state === 2); th.move(1, 200 + dx, 690 - up * Math.min(1, Math.max(0, (t - moves[0][0]) / moves[0][2])), t);
     const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {});
     const k = b.sim.s, m = b.sim.bio.s; // into: how far he leans over the uphill edge of the board, rad
-    seen.push({ into: (m.thetaLat * Math.cos(k.slide) - m.thetaLon * Math.sin(k.slide)) * Math.sign(k.slide), tip: Math.max(Math.abs(m.tipLat), Math.abs(m.tipLon)), side: Math.sign(k.slide), v: k.speed, t, lean: b.s.sh, wobble: b.s.wobble, slide: Math.abs(b.s.slide), on: b.s.on || b.s.state === 2, h: b.s.h });
+    seen.push({ into: (m.thetaLat * Math.cos(k.slide) - m.thetaLon * Math.sin(k.slide)) * Math.sign(k.slide), tip: Math.max(Math.abs(m.tipLat), Math.abs(m.tipLon)), side: Math.sign(k.slide), v: k.speed, t, lean: b.s.sh, wobble: b.s.wobble, load: b.s.load, slide: Math.abs(b.s.slide), on: b.s.on || b.s.state === 2, h: b.s.h });
   }
   return seen;
 }
@@ -251,4 +252,24 @@ test('swipes that move his body: saved in the middle of a slide, the ride goes o
   c.place(5, 5, 1, 3); c.load(b.save()); assert.equal(c.s.thumbs, 1);
   for (let k = 20; k < 90; k++) { b.step(i(k), {}); c.step(i(k), {}); }
   assert.equal(b.hash(), c.hash());
+});
+
+test('nothing trembles or chirps while he just rolls along or carves easily: only a carve about to let go does', () => {
+  const load = (px) => thumbRide([[300, px, 600]], { v: 9, ms: 3000 }).filter((p) => p.t > 1500).map((p) => p.load);
+  for (const px of [0, 30, 60]) assert.ok(Math.max(...load(px)) <= 0.8 + 1e-9, `thumb ${px} px over: ${Math.max(...load(px)).toFixed(2)}`);
+  assert.ok(Math.max(...load(110)) > 0.85, `a full carve does: ${Math.max(...load(110)).toFixed(2)}`);
+});
+
+test('counter-rotating holds a stand-up check: the board stays across without spinning on, and he drifts straighter, on both sides', () => {
+  const ride = (board, v, dir) => { // the way he goes turns by so many degrees in the first second across, and how far round the board goes
+    const seen = thumbRide([[200, -20 * dir, 200], [600, 90 * dir, 90]], { up: -60, board, v, ms: 2400, grade: 0.07, swipes: 'body', skill: 0.8 }), from = seen.findIndex((p) => p.slide > 0.52), held = seen.slice(from, from + 60);
+    assert.ok(from > 0 && held.length === 60, `${board}, ${v} m/s, to ${dir}: slides`);
+    return { path: (held[59].h - held[0].h) * dir * 57.3, most: Math.max(...held.map((p) => p.slide)) * 57.3, last: held[59].slide * 57.3 };
+  };
+  const all = (how) => { const was = { ...CHECK }; Object.assign(CHECK, how); try { return ['ryan_zm1', 'freeride', 'cruiser'].flatMap((board) => [11, 14, 17].flatMap((v) => [1, -1].map((dir) => ({ at: `${board}, ${v} m/s, to ${dir}`, ...ride(board, v, dir) })))); } finally { Object.assign(CHECK, was); } };
+  const mean = (l) => l.reduce((a, p) => a + p.path, 0) / l.length, now = all({}), limp = all({ turn: 0 }), before = all({ turn: 0, shove: 0, hips: 0, steep: 0 });
+  for (const p of now) { assert.ok(p.path > 0 && p.path < 15, `${p.at}: his way turns ${p.path.toFixed(0)} degrees`); assert.ok(p.most < 90 && p.last > 70, `${p.at}: the board is held across, ${p.last.toFixed(0)} degrees, most ${p.most.toFixed(0)}`); }
+  for (let i = 0; i < now.length; i += 2) assert.ok(Math.abs(now[i].path - now[i + 1].path) < 1, `${now[i].at}: the same on the toes as on the heels`);
+  assert.ok(limp.every((p) => p.most > 95), `holding it as far round without turning against it, it spins on past square, least ${Math.min(...limp.map((p) => p.most)).toFixed(0)}`);
+  assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
 });
