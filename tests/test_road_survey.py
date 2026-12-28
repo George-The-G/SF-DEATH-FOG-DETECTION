@@ -13,7 +13,7 @@ try:
     import numpy as np
 
     from roadshape import shape_roads
-    from tools.tracks.pavement import depth_for, survey_roads
+    from tools.tracks.pavement import depth_for, resample, settle, survey_roads
 except ImportError as e:
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
@@ -59,6 +59,30 @@ def test_road_is_moved_onto_the_asphalt_with_its_own_height_and_camber():
     assert np.abs(off).max() < 0.5, f"line {np.abs(off).max():.2f} m beside the middle"
     assert np.abs(q[:, 2] - (100 - GRADE * R * a + BANK * off)).max() < 0.08
     assert np.abs(q[:, 3] + BANK).max() < 0.012, f"camber {q[:, 3].min():.3f}..{q[:, 3].max():.3f}, expected {-BANK}"
+
+
+def test_a_hairpin_is_followed_where_the_map_cuts_it():
+    """The asphalt of a hairpin is wider and lies up to 6 m outside the map's line, on ground that slopes along the bend."""
+    rng = np.random.default_rng(5)
+    r, leg, n = 9.0, 60.0, 90000
+
+    def bend(s, out):
+        """Place at s along the middle (legs, then half a circle between them) and out metres to its outside."""
+        a = np.clip((s - leg) / r, 0, np.pi)
+        x = np.where(s < leg, s, np.where(s > leg + np.pi * r, 2 * leg + np.pi * r - s, leg)) + (r + out) * np.sin(a)
+        return np.column_stack([x, -(r + out) * np.cos(a)])
+
+    s, out = rng.uniform(0, 2 * leg + np.pi * r, n), rng.uniform(-9, 14, n)
+    half = 3.5 + 2.0 * np.exp(-(((s - leg - np.pi * r / 2) / 10) ** 2))
+    road = np.abs(out) < half
+    h = 100 - 0.05 * s + 0.08 * out + np.where(road, 0, rng.normal(0, 0.15, n)) + rng.normal(0, 0.015, n)
+    shade = np.where(road, 20.0, rng.uniform(20, 70, n)) + np.where(np.abs(out) < 0.2, 40, 0) + rng.normal(0, 2, n)
+    pts = np.column_stack([bend(s, out), h, shade])
+    along = np.arange(0, 2 * leg + np.pi * r, 1.0)
+    cut = 6.0 * np.exp(-(((along - leg - np.pi * r / 2) / 9) ** 2))
+    p = settle(resample(bend(along, -cut), 2.0)[1], pts, 3.5)
+    off = np.where(p[:, 0] > leg, np.hypot(p[:, 0] - leg, p[:, 1]) - r, np.abs(p[:, 1]) - r)
+    assert np.abs(off).max() < 1.0, f"line {np.abs(off).max():.1f} m beside the middle"
 
 
 def test_without_points_the_road_stays_as_the_map_has_it():
