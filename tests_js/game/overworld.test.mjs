@@ -158,3 +158,11 @@ test('the level tool finds places on the road, and a moved top or bottom drops w
   const ways = [[37, -122], [36.997, -122], [36.99, -122]];
   assert.deepEqual(movedWays(ways, 0, [36.995, -122], line), [[36.995, -122], [36.99, -122]], 'shorter from the top'); assert.deepEqual(movedWays(ways, 0, [37.01, -122], line).length, 3, 'longer'); assert.deepEqual(movedWays(ways, 2, [36.998, -122], line).length, 2, 'shorter from the bottom');
 });
+
+test('the map flies from one road to another: out, across and in, without a jump', async () => {
+  const { flight } = await import('../../site/v3/overworld_fly.js'), a = { lat: 37.2, lon: -122, zoom: 13.5 }, b = { lat: 34.05, lon: -118.6, zoom: 13 };
+  const f = flight(a, b, 1200), way = Array.from({ length: 201 }, (_, i) => f.at(i / 200)); assert.deepEqual(way[0], a); assert.deepEqual(way[200], b); assert.ok(f.ms > 300 && f.ms <= 1800);
+  assert.ok(Math.min(...way.map((v) => v.zoom)) < 9, 'backs out so that both can be seen'); const y = (v) => Math.log(Math.tan(Math.PI / 4 + v.lat * Math.PI / 360));
+  for (let i = 1; i < way.length; i++) { const p = way[i - 1], q = way[i]; assert.ok(Math.abs(p.zoom - q.zoom) < 0.25, `zoom at ${i}`); assert.ok(Math.hypot(p.lon - q.lon, (y(p) - y(q)) * 180 / Math.PI) / 360 * 256 * 2 ** p.zoom < 1200 * 0.1, `never more than a tenth of the picture at ${i}`); }
+  const near = flight(a, { ...a, zoom: 10 }, 1200); assert.ok(Math.abs(near.at(0.5).zoom - 11.75) < 0.01 && Math.abs(near.at(0.5).lat - a.lat) < 1e-9); assert.equal(flight(a, a).ms, 0);
+});

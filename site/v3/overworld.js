@@ -13,6 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
+import { flight } from './overworld_fly.js';
 import { createFlyoverStage } from './overworld_flyover.js';
 
 const $ = (id) => document.getElementById(id);
@@ -99,6 +100,14 @@ function darkTile([relief, water]) {
   return out;
 }
 
+/** What is already here of a tile that is still on its way: a piece of a coarser one, or the four finer ones. */
+function standIn(layer, z, x, y, sx, sy, size) {
+  const n = 1 << z, wx = ((x % n) + n) % n; let any = false;
+  for (let up = 1; up <= 6 && z - up >= 2; up++) { const t = tileCache.get(`${layer}/${z - up}/${wx >> up}/${y >> up}`), part = TILE / (1 << up); if (t?.ok) { ctx.drawImage(t.img, (wx & ((1 << up) - 1)) * part, (y & ((1 << up) - 1)) * part, part, part, sx, sy, size + 0.6, size + 0.6); any = true; break; } }
+  for (let k = 0; k < 4; k++) { const t = tileCache.get(`${layer}/${z + 1}/${wx * 2 + (k & 1)}/${y * 2 + (k >> 1)}`); if (t?.ok) { ctx.drawImage(t.img, sx + (k & 1) * size / 2, sy + (k >> 1) * size / 2, size / 2 + 0.6, size / 2 + 0.6); any = true; } }
+  return any;
+}
+
 function getTile(layer, z, x, y) {
   const n = 1 << z;
   const wx = ((x % n) + n) % n;
@@ -129,9 +138,29 @@ function screenToLatLon(sx, sy, w, h) {
   return [y2lat(cy + (sy - h / 2), z), x2lon(cx + (sx - w / 2), z)];
 }
 
-/** Frame the map smoothly over points, keeping them clear of the desktop left panel or mobile bottom sheet. */
-function fitPoints(points) {
-  if (!points || !points.length) return;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
+const halt = () => { move.id++; move.zoom = null; move.until = 0; };
+/** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
+function flyTo(to, wait = 0) {
+  halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
+  if (still.matches || !f.ms) { Object.assign(state, to); queueDraw(); return; }
+  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (t < t0 + f.ms) requestAnimationFrame(step); }; requestAnimationFrame(step);
+}
+/** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
+function zoomBy(d, px, py, then) {
+  const to = clamp((move.zoom ?? state.zoom) + d, 2, 17); halt(); const mine = move.id; if (still.matches) { zoomAt(to, px, py); then?.(); return; }
+  move.zoom = to; let last = performance.now(); const step = (t) => {
+    if (mine !== move.id) return; const left = to - state.zoom, done = Math.abs(left) < 0.004; zoomAt(done ? to : state.zoom + left * (1 - Math.exp(-Math.max(0, t - last) / 70)), px, py); last = t;
+    if (done) { move.zoom = null; then?.(); } else requestAnimationFrame(step);
+  }; requestAnimationFrame(step);
+}
+
+/** Go to where all the points show. */
+const fitPoints = (points) => { const v = viewOf(points); if (v) flyTo(v); };
+/** The view that shows all the points, clear of the desktop left panel or mobile bottom sheet. */
+function viewOf(points) {
+  if (!points || !points.length) return null;
   const lats = points.map((p) => p[0]), lons = points.map((p) => p[1]);
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -147,11 +176,10 @@ function fitPoints(points) {
       if (dx <= availW * 0.72 && dy <= availH * 0.72) { bestZ = z; break; }
     }
   }
-  state.zoom = clamp(bestZ, 4, 15);
+  const zoom = clamp(bestZ, 4, 15);
   const midLat = (la0 + la1) / 2, midLon = (lo0 + lo1) / 2;
   const shiftX = (padL - padR) / 2, shiftY = (padT - padB) / 2;
-  state.lon = clamp(x2lon(lon2x(midLon, state.zoom) - shiftX, state.zoom), -179.9, 179.9);
-  state.lat = clamp(y2lat(lat2y(midLat, state.zoom) - shiftY, state.zoom), -84, 84);
+  return { zoom, lon: clamp(x2lon(lon2x(midLon, zoom) - shiftX, zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(midLat, zoom) - shiftY, zoom), -84, 84) };
 }
 
 const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
@@ -240,7 +268,7 @@ function drawMap() {
       if (t && t.ok) {
         ctx.drawImage(t.img, sx, sy, tilePx + 0.6, tilePx + 0.6);
         anyTile = true;
-      }
+      } else if (t && standIn(state.layer, tz, tx, ty, sx, sy, tilePx)) anyTile = true;
     }
   }
   if (!anyTile) {
@@ -376,14 +404,15 @@ async function loadCatalog() {
   queueDraw();
 }
 
+const pointsOf = (t) => (t.id === 'sf' && Array.isArray(t.areaBounds)
+  ? t.areaBounds
+  : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]))).filter((p) => p && Number.isFinite(p[0]));
+
 function selectTrack(trackId, { frameMap = true } = {}) {
   state.selectedId = trackId;
   const t = state.tracks.find((x) => x.id === trackId);
   if (t && frameMap) {
-    const pts = t.id === 'sf' && Array.isArray(t.areaBounds)
-      ? t.areaBounds
-      : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]));
-    fitPoints(pts.filter((p) => p && Number.isFinite(p[0])));
+    fitPoints(pointsOf(t));
   }
   renderTrackList();
   queueDraw();
@@ -448,9 +477,12 @@ function renderTrackList() {
   }
 
   if (activeStageEl && activeTrack && state.tab === 'tracks') {
-    flyover.mount(activeStageEl, activeTrack).then((ok) => {
-      if (!ok && activeStageEl.parentElement) activeStageEl.style.display = 'none';
-    });
+    setTimeout(() => { // the picture in the card is made once the map has arrived, so that neither stutters
+      if (!activeStageEl.isConnected || state.tab !== 'tracks') return;
+      flyover.mount(activeStageEl, activeTrack).then((ok) => {
+        if (!ok && activeStageEl.parentElement) activeStageEl.style.display = 'none';
+      });
+    }, Math.max(0, move.until - performance.now()));
   }
 }
 
@@ -710,7 +742,7 @@ function setTab(tab) {
 $('tab-tracks').onclick = () => setTab('tracks');
 $('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-generate').classList.toggle('primary', !state.localApi); setTab('drop'); }; // one solid button
 /** The buttons zoom around the middle of the map one can see: above the list on a phone, beside it elsewhere. */
-const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomAt(state.zoom + d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
+const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomBy(d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
@@ -743,8 +775,7 @@ document.querySelectorAll('[data-layer]').forEach((b) => {
 document.querySelectorAll('[data-jump]').forEach((b) => {
   b.onclick = () => {
     const [la, lo, z] = b.dataset.jump.split(',').map(Number);
-    state.lat = la; state.lon = lo; state.zoom = z;
-    queueDraw();
+    flyTo({ lat: la, lon: lo, zoom: z });
   };
 });
 
@@ -757,11 +788,8 @@ $('ow-search-form').onsubmit = async (e) => {
     if (!r.ok) return;
     const [hit] = await r.json();
     if (hit) {
-      state.lat = Number(hit.lat);
-      state.lon = Number(hit.lon);
-      state.zoom = 12.5;
+      flyTo({ lat: Number(hit.lat), lon: Number(hit.lon), zoom: 12.5 });
       $('ow-coords').textContent = hit.display_name.split(',').slice(0, 2).join(',');
-      queueDraw();
     }
   } catch { /* ignore */ }
 };
@@ -835,7 +863,7 @@ const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if 
 canvas.addEventListener('pointercancel', (e) => { lift(e); drag = dragPin = null; });
 
 canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId);
+  halt(); canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false }; }
   if (pinch) return;
@@ -916,8 +944,8 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomAt(state.zoom + (e.deltaY < 0 ? 0.65 : -0.65), e.clientX, e.clientY);
-  if (e.deltaY < 0) intoCity(e.clientX, e.clientY);
+  const d = clamp(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0065, -0.65, 0.65), { clientX: x, clientY: y } = e; // a notch of a wheel, or the small steps of a touchpad
+  zoomBy(d, x, y, d > 0 ? () => intoCity(x, y) : null);
 }, { passive: false });
 
 window.addEventListener('resize', queueDraw);
@@ -925,17 +953,13 @@ window.addEventListener('resize', queueDraw);
 function arrive() {
   const near = state.tracks.filter((t) => t.id !== 'sf' && Math.hypot(t.lat - SF_ENTRY.lat, t.lon - SF_ENTRY.lon) < 4);
   selectTrack(state.selectedId, { frameMap: false });
-  fitPoints([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)]);
-  const to = { lat: state.lat, lon: state.lon, zoom: state.zoom };
-  if (new URLSearchParams(location.search).get('from') !== 'sf' || matchMedia('(prefers-reduced-motion: reduce)').matches) { queueDraw(); return; }
-  fitPoints(SF_ENTRY.areaBounds); const at = { lat: state.lat, lon: state.lon, zoom: state.zoom }, t0 = performance.now(); let mine = true;
-  for (const type of ['pointerdown', 'wheel']) canvas.addEventListener(type, () => { mine = false; }, { once: true });
-  const step = (t) => { if (!mine) return; const u = clamp((t - t0 - 350) / 1300, 0, 1), k = u * u * (3 - 2 * u); for (const q of ['lat', 'lon', 'zoom']) state[q] = at[q] + (to[q] - at[q]) * k; queueDraw(); if (u < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
+  const to = viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)]);
+  if (new URLSearchParams(location.search).get('from') !== 'sf') { Object.assign(state, to); queueDraw(); return; }
+  Object.assign(state, viewOf(SF_ENTRY.areaBounds)); queueDraw(); flyTo(to, 350);
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { frameMap: true }); else arrive(); });
+loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) { const at = state.tracks.find((t) => t.id === asked); Object.assign(state, viewOf(pointsOf(at))); selectTrack(asked, { frameMap: false }); } else arrive(); });
 new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it
 window.__overworld = { state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;
