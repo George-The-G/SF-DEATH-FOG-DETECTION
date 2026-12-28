@@ -6,52 +6,45 @@ import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { endWish, freshWish, readWish, sense } from '../../site/v3/game/skater/slide_sense.js';
 import { WEIGHTS } from '../../site/v3/game/skater/slide_weights_body.js';
 import { rng } from '../controller/practice.mjs';
-import { cornersOf, lookAt } from './road_ahead.mjs';
+import { cornersOf, lookAt, smoothest } from './road_ahead.mjs';
 
 const G = 9.81, DT = 1 / 60, MS = 1000 / 60, X = 196, Y = 640, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 
 /** How he rides. Speeds in m/s, forces in g, places in m. habits.mjs measures most of these from recordings. */
 export const STYLE = {
-  corner: 0.95,        // the most v2/R he takes a corner's tightest point with
+  corner: 0.7,         // the most side force he takes a corner with, on the line he rides
   top: 18.5,           // never faster than this
   brake: 0.45,         // how hard he plans to slow down on the way to a corner
-  inside: 0.8, outside: 1.5, after: 0.3, // his line: that far outside before a corner, that far inside at the apex and after it
+  room: 1.8,           // how far from the middle his line goes, to make the corners wider
+  slow: 0.8,           // how much he minds being slower than he could be, against 1.6 for too fast
+  bother: 0.8,         // how much better a slide has to look than rolling on
   into: 0.96,           // share of slides with the nose turned into the corner
   peak: [56, 14],      // deg, usual peak angle and its spread
   reach: [0.92, 0.1], swipeMs: [96, 25], height: [36, 50], held: [0.9, 0.25], setUp: [-0.04, 0.25], creep: [-0.1, 0.2], // his strokes, as in thumb_strokes.mjs
 };
 
 /** Speed he wants at every metre: corners by `corner`, slowing down before them by `brake`. */
-export function wanted(road, style) {
-  const v = road.map((_, i) => { let c = 0; for (let k = -4; k <= 4; k++) c = Math.max(c, Math.abs(road[clamp(i + k, 0, road.length - 1)].curve)); return Math.min(style.top, Math.sqrt(style.corner * G / Math.max(c, 1e-4))); });
+export function wanted(curve, style) {
+  const v = curve.map((q) => { const c = Math.abs(q); return Math.min(style.top, Math.sqrt(style.corner * G / Math.max(c, 1e-4))); });
   for (let i = v.length - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * style.brake * G));
   return v;
 }
 
-/** Sideways place at every metre (+ right), from outside to inside to outside through each corner. */
-export function lineOf(road, corners, style, middle = 0) {
-  const sum = new Float64Array(road.length), w = new Float64Array(road.length);
-  for (const c of corners) {
-    const put = (s, lat, wide) => { for (let i = Math.max(0, Math.round(s - 2 * wide)); i <= Math.min(road.length - 1, s + 2 * wide); i++) { const k = Math.exp(-0.5 * ((i - s) / wide) ** 2); sum[i] += k * lat; w[i] += k; } };
-    put(c.apex, c.side * style.inside, Math.max(6, (c.s1 - c.s0) / 3)); put(c.s0 - 14, -c.side * style.outside, 8); put(c.s1 + 14, c.side * style.after, 8);
-  }
-  return sum.map((a, i) => middle + a / (w[i] + 0.35));
-}
-
-export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, env = { windX: 0, windZ: 0, rhoAir: 1.17, airC: 18 }, imagine = 20 } = {}) {
-  const road = lookAt(course), corners = cornersOf(road), vRef = wanted(road, style), line = lineOf(road, corners, style, style.middle || 0), rand = rng(seed), gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
+export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, env = { windX: 0, windZ: 0, rhoAir: 1.17, airC: 18 }, imagine = 28 } = {}) {
+  const road = lookAt(course), corners = cornersOf(road), way = smoothest(road, style.room, style.middle || 0), line = way.lat, vRef = wanted(way.curve, style), rand = rng(seed), gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
   const make = () => createSim2(course, opts), sim = make(), mind = make(), buf = sim.save(), row = (s) => clamp(Math.round(s), 0, road.length - 1);
   const newThumb = () => { const th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); th.size(393, 760, 560, 1); return th; };
   const me = { sim, thumb: newThumb(), wish: freshWish(), k: 0, x: X, y: Y, plan: null, s: 0, lat: 0, trail: [], fell: 0, lost: 0 };
   me.thumb.down(1, X, Y, 0);
   let nextThought = 0;
 
-  /* where the thumb goes this tick: his plain riding, or the stroke he is in */
+  /* where the thumb goes this tick: his plain riding, or the stroke he is in. Out of a stroke it goes to the middle until the wheels grip:
+     steering on would hold the slide */
   function aim(c) {
     const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * 0.75, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
-    const way = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - way), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
-    const a = clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
+    const going = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - going), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
+    const a = c.wish.side || Math.abs(b.slide) > 0.2 ? 0 : clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
     const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : over > -0.8 ? 20 : 68; // tall when too fast, a full tuck when not
     let x = X + m, y = Y - low;
     if (p) {
@@ -87,7 +80,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     let cost = 0, peak = 0; const n = Math.round(seconds * 60);
     for (let i = 0; i < n; i++) {
       tick(c); const b = mind.s, v = b.speed - vRef[row(c.s)], off = Math.abs(c.lat - line[row(c.s)]); peak = Math.max(peak, Math.abs(b.slide) * 57.3);
-      cost += (v > 0 ? 1.6 * v * v : 0.12 * v * v) + 0.25 * off * off + (Math.abs(c.lat) > 2.8 ? 8 * (Math.abs(c.lat) - 2.8) : 0);
+      cost += (v > 0 ? 1.6 : style.slow) * v * v + 0.25 * off * off + (Math.abs(c.lat) > 2.8 ? 8 * (Math.abs(c.lat) - 2.8) : 0);
       if (c.fell) { cost += 60 * (n - i); break; }
     }
     cost /= n; if (plan) cost += 0.6 * ((peak - style.peak[0]) / style.peak[1]) ** 2; if (Math.abs(mind.s.slide) > 0.3) cost += 3;
@@ -107,7 +100,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     if (b.speed < 8 || Math.abs(b.slide) > 0.25) return;
     let over = 0; for (let d = 0; d < b.speed * 1.6; d += 2) over = Math.max(over, b.speed - vRef[row(me.s + d)]);
     nextThought = t + 0.12; if (over < 1) return;
-    const next = corners.find((c) => c.s1 > me.s + 3), S = 3.2, plain = think(null, S); let best = { cost: plain.cost - 0.4 }; stats.thoughts++;
+    const next = corners.find((c) => c.s1 > me.s + 3), S = 3.2, plain = think(null, S); let best = { cost: plain.cost - style.bother }; stats.thoughts++;
     for (let i = 0; i < imagine; i++) {
       const side = (next ? next.side : 1) * (rand() < style.into ? 1 : -1), r0 = best.p && i > imagine * 0.6 ? { ...best.p, held: clamp(best.p.held + 0.15 * gauss(), 0.25, 1.9), reach: clamp(best.p.reach + 0.06 * gauss(), 0.55, 1.1), lead: clamp(best.p.lead + 0.08 * gauss(), 0.15, 0.9), height: best.p.height + 20 * gauss() } : stroke(side, 0.15 + 0.75 * rand());
       const r = think(r0, S); stats.thoughts++; if (r.cost < best.cost) best = { ...r, p: r0 };

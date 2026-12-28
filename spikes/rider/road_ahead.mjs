@@ -30,3 +30,21 @@ export function cornersOf(road, least = 1 / 70) {
   }
   return out;
 }
+
+/** The way through that bends least while staying within `room` m of the middle: wide in, close to the inside, wide out, and straight through
+    small wiggles. Returns, for every metre, `lat` (+ right) and the bend of that path in `curve`. */
+export function smoothest(road, room, middle = 0) {
+  const D = 3, C = road.filter((_, i) => i % D === 0), n = C.length, o = new Float64Array(n), nx = C.map((q) => -Math.sin(q.h)), nz = C.map((q) => Math.cos(q.h)), x = (i) => C[i].x + nx[i] * o[i], z = (i) => C[i].z + nz[i] * o[i];
+  const bx = (i) => (i < 1 || i > n - 2 ? 0 : x(i - 1) - 2 * x(i) + x(i + 1)), bz = (i) => (i < 1 || i > n - 2 ? 0 : z(i - 1) - 2 * z(i) + z(i + 1));
+  for (let k = 0; k < 1200; k++) for (let j = 1; j < n - 1; j++) {
+    const i = k % 2 ? n - 1 - j : j, g = nx[i] * (bx(i - 1) - 2 * bx(i) + bx(i + 1)) + nz[i] * (bz(i - 1) - 2 * bz(i) + bz(i + 1)) + 0.0004 * (o[i] - middle);
+    o[i] = Math.max(middle - room, Math.min(middle + room, o[i] - 1.5 * g / 6));
+  }
+  const px = C.map((_, i) => x(i)), pz = C.map((_, i) => z(i)), W = 2, bend = C.map((_, i) => {
+    if (i < W || i >= n - W) return 0;
+    const a = Math.atan2(pz[i] - pz[i - W], px[i] - px[i - W]), b = Math.atan2(pz[i + W] - pz[i], px[i + W] - px[i]);
+    return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / Math.max(1, Math.hypot(px[i + W] - px[i - W], pz[i + W] - pz[i - W]) / 2);
+  });
+  const mix = (a, i) => { const j = Math.min(n - 1, Math.floor(i / D)), k = Math.min(n - 1, j + 1), f = i / D - j; return a[j] + (a[k] - a[j]) * f; };
+  return { lat: road.map((_, i) => mix(o, i)), curve: road.map((_, i) => mix(bend, i)) };
+}
