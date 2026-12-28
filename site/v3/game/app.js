@@ -54,6 +54,7 @@ import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
 import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
+import { createSim2Hud } from './ui/sim2_hud.js';
 import { isSafeTrackId, CREDITS, isOnline } from './tracks/registry.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
@@ -88,7 +89,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const getData = async (path, as) => { const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r[as](); };
 
   // @sec: loading
-  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater });
+  if (!F) F = await loadParts({ real: setup.real, stub: setup.stub, newSkater: setup.newSkater, sim2: !!setup.sim2 });
   say('Loading the streets');
   const ownWorld = !world, realCity = F.from.city === 'real';
   const trackDir = isSafeTrackId(setup.track) ? `game/tracks/${setup.track}/` : null;
@@ -171,8 +172,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
+  let sim2Preset = setup.preset || (F.sim2 ? 'ryan_zm1' : null);
+  const sim2Hud = F.sim2 ? own(createSim2Hud({ doc, root, defaultPreset: sim2Preset || '', onPreset: (id) => { sim2Preset = id; game?.mode?.body?.setPreset?.(id); } }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
   let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
@@ -287,7 +290,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   let run = null; // the run last begun at its top
   const shared = own(createSwitch({ storage: () => (server ? win.localStorage : null), always: !!setup.online && !!server,
     dial: () => join({ url: server, F, data, world, weatherId, name: myName, look: street.me.look, crowd: crowdSize, crowds: !!setup.crowds, onToast: (t) => { hud.toast(t); menu.refreshOnline(); }, onReset: () => { matchUp?.clear(); if (!shared.session || using !== shared.session || (phase !== 'play' && phase !== 'pause')) return; if (roaming()) carryOn(); else { const was = phase; start(choice); if (was === 'pause') pause(); } },
-      onOld: () => shared.old(), onSpent: () => shared.spent(), onCars: (m) => hud.toast(`${m.name || 'Somebody'} ${m.cars ? `set uphill traffic to ${m.cars} cars` : 'turned uphill traffic off'}`), onParty: (what, m) => crewUp?.news(what, m), onMatch: (what, m) => matchUp?.news(what, m), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : `Run not confirmed: ${r.why}`) }),
+      onOld: () => shared.old(), onSpent: () => shared.spent(), onCars: (m) => hud.toast(`${m.name || 'Somebody'} ${m.cars ? `set uphill traffic to ${m.cars} cars` : 'turned uphill traffic off'}`), onParty: (what, m) => crewUp?.news(what, m), onMatch: (what, m) => matchUp?.news(what, m), onResult: (r) => hud.toast(r.checked ? `${r.name}: ${r.score.toLocaleString('en-US')} on ${ROUTE(r.route)}` : F.sim2 ? 'The new physics is not checked online yet, so this run has no confirmed score' : `Run not confirmed: ${r.why}`) }),
     onChange: (e) => { menu.refreshOnline(); if (e) { console.warn('game:', e.message); if (/^no answer/.test(e.message)) hud.toast('Online play does not answer. You ride on alone.'); } else if (shared.state === 'on') { matchUp?.clear(); shared.session.net.rename(myName); showLook(); crewUp?.connected(); hud.toast(`Online: ${shared.label().slice(4)}`, 'good'); } } }), 'rest');
   if (setup.online && server && !host) { say('Joining the others'); await shared.open(); }
   const cityNow = () => shared.session || host;
@@ -303,6 +306,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* the way your own skater stands and their wheels are theirs to choose, and part of the ride's state from then on */
   function showLook() { shared.session?.net.dress(street.me.look); } // what the others see you wear
   const stand = () => { const s = game && game.mode.body.s, me = street.me; if (!s || !s.stance) return;
+    if (F.sim2) s.kit = me.outfit.kit;
     const want = game.parts.net.online ? { stance: me.stance, slick: WHEELS, strength: 1, trucks: 0.3, rebound: 0.5, ride: 0 } : me.ride; let new1 = false; for (const k in want) if (k in s && s[k] !== want[k]) { s[k] = want[k]; new1 = true; } if (new1) rides.changed(); }; // with others everyone rides the same board, as strong as the next, or their results could not be checked
   /* for looking into a problem: the last minutes, as a file that tools/game/playtest/ride.mjs plays again exactly. Resolves to what to tell the player */
   const rideFile = () => {
@@ -332,6 +336,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       game = createGame({ parts, mode: m, route });
     }
     stand();
+    if (F.sim2 && game?.mode?.body?.setPreset) game.mode.body.setPreset(sim2Preset);
     hilltop?.apply(route.start);
     if (open || c.street) street.learn(game.parts.traffic);
     if (open && c.activity) { const a = street.find(c.activity); if (a && a.modeId) { start({ modeId: a.modeId, route: c.route || a.route, street: true }); return; } }
@@ -399,7 +404,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   function soar() { ground(); aloft = performance.now(); shared.session?.doze(); beat = setInterval(() => { const t = performance.now(); if (t - aloft > ALOFT_MS) { ground(); shared.rest(); } else if (t - coming > 2000) shared.session?.doze(); }, 1000); }
   undo.push(ground);
   /* stay: the player goes up to the map */
-  function stop(stay = false) { if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); offNote?.hide(); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
+  function stop(stay = false) { if (phase === 'idle') { if (!stay && aloft) { ground(); shared.rest(); } return; } matchUp?.quit(''); cinema.close(); if (wardrobe) wardrobe.close(); menu.dropPassing(); pals.length = 0; if (roaming()) street.save(); street.hide(); city1 = null; phase = 'idle'; menu.hide(); hud.show(false); sim2Hud?.show(false); offNote?.hide(); input.show(false); input.reset(); audio.suspend(); if (host) host.pump(false); end(); if (stay && crewUp?.code && shared.wanted && shared.state !== 'failed') soar(); else shared.rest(); using = host; last = 0; clear(); }
   /* nothing of a finished game stays in a scene that is still drawn */
   function clear() { entities.begin(); entities.end(0); tags.begin(); tags.end(); mateView?.clear(); mark.visible = false; gateView.update(null, focus, 0); guide(null, 0, 0); if (fx.hide) fx.hide(); }
   undo.push(() => { if (host && phase !== 'idle') host.pump(false); phase = 'idle'; end(); });
@@ -473,7 +478,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       if (offNote) offTrack(s, dt); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);
       wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
-      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); }
+      cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.walks?.(roaming() && !game.mode.ride && !F.sim2); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);
     tags.begin(); if (game) for (const p of peers) if (!crewUp?.has(p.id)) tags.add(p); tags.end(); // once the camera has drawn, so that the names sit on this frame

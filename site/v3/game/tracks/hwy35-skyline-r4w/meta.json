@@ -1,0 +1,158 @@
+{
+ "id": "hwy35-skyline-r4w",
+ "name": "HWY 35 Skyline Blvd",
+ "online": false,
+ "crs": "EPSG:32610",
+ "x0": 554660.0,
+ "y0": 4146820.0,
+ "cell_m": 20.0,
+ "nx": 163,
+ "ny": 216,
+ "lat": 37.48591,
+ "lon": -122.36341,
+ "min_elev_m": 72.7,
+ "max_elev_m": 503.6,
+ "view_ex": 1.0,
+ "has_ocean": false,
+ "has_buildings": true,
+ "vista": "terrain_vista.bin",
+ "dressing": {
+  "lamps": false,
+  "parked_cars": false,
+  "wires": false,
+  "trees": true,
+  "sidewalks": false,
+  "guardrails": true
+ },
+ "shaping": {
+  "max_grade": 0.25,
+  "max_bank": 0.22,
+  "pad_grade": 0.12,
+  "smooth_m": 8.0,
+  "bend_extra_r": 2.0,
+  "press_down_m": 16.0,
+  "press_up_m": 8.0,
+  "under_m": 0.15,
+  "true_bank": true,
+  "bank_smooth_m": 12.0
+ },
+ "buildings": {
+  "boxes": 6,
+  "polygons": 1,
+  "polygon_vertices": 24,
+  "min_area_m2": 15.0,
+  "xy_q": 0.3,
+  "bytes": 208
+ },
+ "routes": [
+  {
+   "id": "hwy35-skyline-r4w-run",
+   "name": "HWY 35 Skyline (r4wrun 172f662d)",
+   "length": 2862.5,
+   "drop": 155.3,
+   "climb_m": 2.7,
+   "pushed_m": 0.0
+  }
+ ],
+ "seconds": 1.5,
+ "ground_albedo": {
+  "file": "ground_albedo.jpg",
+  "width": 768,
+  "height": 1024,
+  "bytes": 125105,
+  "x0": 0.0,
+  "z0": -4300.0,
+  "width_m": 3240.0,
+  "depth_m": 4300.0,
+  "source": "USGS NAIP Plus"
+ },
+ "biome": {
+  "families": {
+   "coastal_scrub": 0.299,
+   "redwood": 0.277,
+   "oak": 0.258,
+   "urban": 0.052,
+   "grassland": 0.041,
+   "conifer": 0.028,
+   "riparian": 0.025,
+   "mixed_evergreen": 0.016,
+   "barren": 0.003,
+   "chaparral": 0.0
+  },
+  "dominant": "redwood",
+  "under": {
+   "style": "redwood_forest",
+   "grass": [
+    0.105,
+    0.185,
+    0.06
+   ],
+   "scrub": [
+    0.064,
+    0.175,
+    0.05
+   ],
+   "shrub": [
+    0.052,
+    0.132,
+    0.046
+   ],
+   "bloom": [
+    0.38,
+    0.18,
+    0.24
+   ]
+  },
+  "corridor_families": {
+   "coastal_scrub": 0.319,
+   "oak": 0.25,
+   "redwood": 0.217,
+   "grassland": 0.151,
+   "conifer": 0.062,
+   "mixed_evergreen": 0.001,
+   "riparian": 0.0
+  },
+  "observed_species": [
+   {
+    "name": "purple owl's-clover",
+    "scientific": "Castilleja exserta",
+    "count": 43
+   },
+   {
+    "name": "coyote brush",
+    "scientific": "Baccharis pilularis",
+    "count": 39
+   },
+   {
+    "name": "Mexicali Onion",
+    "scientific": "Allium peninsulare",
+    "count": 38
+   },
+   {
+    "name": "Alameda thistle",
+    "scientific": "Cirsium quercetorum",
+    "count": 36
+   },
+   {
+    "name": "Monterey Cypress",
+    "scientific": "Hesperocyparis macrocarpa",
+    "count": 34
+   },
+   {
+    "name": "royal larkspur",
+    "scientific": "Delphinium variegatum",
+    "count": 32
+   },
+   {
+    "name": "tidy tips",
+    "scientific": "Layia platyglossa",
+    "count": 32
+   },
+   {
+    "name": "fennel",
+    "scientific": "Foeniculum vulgare",
+    "count": 32
+   }
+  ]
+ }
+}

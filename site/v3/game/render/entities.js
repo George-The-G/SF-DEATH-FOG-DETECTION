@@ -271,7 +271,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const o = mem.boardAt.elements; o[12] += dx; o[13] += dy; o[14] += dz; simple(mem.joints, mem, p, mem.name); shade(p, mem.facing, mem.py); return;
     }
     let name = poseName(p, mem ? mem.speed : null);
-    const drawnExtra = shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
+    const drawnExtra = p.rawSlide ? 0 : shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
@@ -287,7 +287,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     for (let i = 0; i < 7; i++) s[i] += (goal[i] - s[i]) * (jumped || i === 3 || (p.trick && (i === 1 || i === 2)) ? 1 : k);
     if (p.deckAt) s.set(p.deckAt); // a body that knows where its board is (skater/rider.js, beta)
     mem.rig.pitch = p.trick ? 0 : s[1];
-    const drawn = name === 'air' ? (p.slide || 0) : shownSlide(p.slide || 0);
+    const drawn = (name === 'air' || p.rawSlide) ? (p.slide || 0) : shownSlide(p.slide || 0);
     const K = SKATER_SCALE * (p.tall || 1), rig = mem.rig; rig.scale = K; rig.coarse = plain;
     // on foot: the steps first, because the body follows its feet
     const asked = p.move === 'wait' && ACTS[p.act] ? ACTS[p.act] : p.move; let act = asked; const show = playing.get(id); if (show && asked) { act = show.name; if ((show.t += dt) > MOVES[show.name].time) playing.delete(id); }

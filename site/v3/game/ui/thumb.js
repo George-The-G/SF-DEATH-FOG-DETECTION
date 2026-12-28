@@ -371,6 +371,34 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       if (slide) return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round((rises ? down : asked) * 127), btn: s * slide > 0.15 || !pace ? B.SLIDE : 0 };
       return { steer: Math.round(clamp(s, -1, 1) * 127), thr: Math.round(down * 127), btn: 0 };
     },
+    /** Continuous Biomechanical Pose Intent for sim2.js (no binary SLIDE mode):
+        Maps thumb position & lateral swipe speed directly into { leanTarget, heightTarget, foreAftTarget,
+        twistTarget, gloveIntent, grabIntent, kickUrgency, push, footBrake }. */
+    intent(t, speed = 0) {
+      if (foot) return { leanTarget: 0, heightTarget: 0.9, foreAftTarget: 0, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: 0, footBrake: 0 };
+      if (push) {
+        const f = clamp(push.f || 0.5, 0.1, 1); // read(), asked on the same tick, counts the push down
+        return { leanTarget: deck ? lean(deck) : 0, heightTarget: 0.72, foreAftTarget: 0.2, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: f, footBrake: 0 };
+      }
+      if (!deck) {
+        return { leanTarget: 0, heightTarget: t - tucked < THUMB.coilMs ? 0.12 : 0.64, foreAftTarget: 0.15, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: 0, footBrake: 0 };
+      }
+      const s = lean(deck); // -1..+1 continuous lateral lean
+      const y = tallness(deck); // +1 forward (tuck/glove), 0 athletic, -1 back (upright airbrake)
+      const heightTarget = clamp(0.64 - y * 0.60, 0.04, 1.0);
+      // Lateral swipe speed (px/ms) continuously raises dynamic kickUrgency & opposing shoulder wind-up!
+      const vLat = quickest(deck, t, 1, THUMB.swipeMs);
+      const kickUrgency = clamp((Math.abs(vLat) - 0.25) / 0.75, 0, 1) * clamp((Math.abs(s) - 0.22) / 0.45, 0, 1) * clamp((speed - 3.0) / 5.0, 0, 1);
+      const twistTarget = clamp(-sgn(vLat || s || 1) * kickUrgency * 0.85, -1, 1);
+      const lowCrouch = clamp((0.40 - heightTarget) / 0.34, 0, 1);
+      const gloveIntent = clamp(lowCrouch * (0.4 + 0.6 * Math.abs(s)), 0, 1);
+      const foreAftTarget = clamp(0.18 + y * 0.28, -0.45, 0.65);
+      // Holding thumb straight back upright engages airbrake; at low speed (< 5.5 m/s) adds trailing-shoe footbrake!
+      const footBrake = y < -0.72 && Math.abs(s) < 0.35 && speed < 6.0 ? clamp((-y - 0.72) / 0.28, 0, 1) : 0;
+      let grabIntent = 0;
+      if (rises) for (const p of touches.values()) if (p.zone === 'grab') { grabIntent = 1; break; }
+      return { leanTarget: s, heightTarget, foreAftTarget, twistTarget, gloveIntent, grabIntent, kickUrgency, push: 0, footBrake };
+    },
     /** For drawing: the thumb on the deck and what it is doing. trick (only with rise): what lifting the thumb now would do, or what it just did. */
     get view() { return { top, hand: rises ? other(now) : null, home: api.travel ? home() : null, free: api.travel && deck ? { fore: foreRoom(deck), bak: deck.bak } : null, reach: R, rise: RISE, deck: deck && { ox: deck.ox, oy: deck.oy, x: deck.x, y: deck.y }, sliding: !!slide || !!(deck && deck.hang), grip: slide && deck ? deck.ox + slide * THUMB.stay * R : null, tucked: tuck && !!deck, back: deck ? backRoom(deck) : RISE, flicking: !!air, trick: armed || (now - toldAt < THUMB.toldMs ? told : '') }; },
   };

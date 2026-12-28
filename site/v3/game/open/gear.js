@@ -7,6 +7,7 @@
    jacket, deck, stance and wheels were there before the page and are kept where they were, in `look` (me.js); two of them are won with stars.
    Everything starts as the skater was drawn and rode before there was a page. */
 import { SETUPS } from '../skater/setups.js';
+import { PRESETS, applySliders } from '../skater/hardware.js';
 
 const PAINT = [['black', 'Black', 0x1c1f26], ['grey', 'Grey', 0x7d8590], ['white', 'White', 0xf2f2f2], ['navy', 'Navy', 0x1d2b52], ['blue', 'Blue', 0x2f5fb8], ['teal', 'Teal', 0x2fae9f], ['green', 'Green', 0x3f8f4b], ['yellow', 'Yellow', 0xf2c531], ['orange', 'Orange', 0xff7a2f], ['red', 'Red', 0xd03a34], ['pink', 'Pink', 0xf07ab5], ['purple', 'Purple', 0x7a55d6]];
 const some = (...ids) => ids.map((id) => PAINT.find((q) => q[0] === id));
@@ -74,7 +75,29 @@ export function wearOf(g) {
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
-export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength });
+export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, skill: g.skill, arms: g.arms });
+const HW_BY_BOARD = { plain: PRESETS.cruiser, kick: PRESETS.freeride, race: PRESETS.ryan_zm1 };
+/** Map simple Board tab selections & sliders cleanly onto a full physical HardwareSpec for sim2.js (real gear presets supported via g.realPreset). */
+export function hardwareForGear(g, wheelSlick = null) {
+  const base = (g?.realPreset && PRESETS[g.realPreset]) || HW_BY_BOARD[g?.board] || PRESETS.cruiser;
+  const slick = wheelSlick != null ? wheelSlick : (typeof g?.wheels === 'number' ? g.wheels : null);
+  return applySliders(base, { trucks: g?.trucks ?? null, rebound: g?.rebound ?? null, slick });
+}
+/** Map rider clothing & helmet (`kit` from wearOf) onto realistic aerodynamic drag endpoints { tuckCdA, standCdA } (m^2).
+    Race leathers + full-face aero helmet tuck cleaner (~0.175 m^2) and brake less (~0.78 m^2) than a baggy hoodie (~0.255 / 1.14 m^2). */
+export function aeroForOutfit(kit) {
+  if (!kit) return { tuckCdA: 0.21, standCdA: 0.94 };
+  let tuck = 0.215, stand = 0.95;
+  if (kit.top === 'suit') { tuck -= 0.032; stand -= 0.14; }
+  else if (kit.top === 'hoodie') { tuck += 0.030; stand += 0.15; }
+  if (kit.top !== 'suit') {
+    if (kit.legs === 'shorts') { tuck -= 0.006; stand -= 0.04; }
+    else if (kit.legs === 'long') { tuck += 0.008; stand += 0.04; }
+  }
+  if (kit.helmet === 'full') { tuck -= 0.008; stand -= 0.03; }
+  else if (kit.helmet === 'beanie' || kit.helmet === 'cap') { tuck += 0.005; stand += 0.02; }
+  return { tuckCdA: tuck, standCdA: stand };
+}
 const mix = (a, b, v) => a + (b - a) * v;
 /** For the way he moves. Past these ends joints bend further than they do in the fastest slides of the figure everybody has (tests_js/game/gear.test.mjs). */
 export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: mix(0.8, 0.91, g.height), slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });

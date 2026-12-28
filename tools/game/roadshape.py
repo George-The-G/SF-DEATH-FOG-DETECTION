@@ -616,7 +616,7 @@ def find_spans(edges):
     return out
 
 
-def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False):
+def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX_BANK, pad_grade=PAD_GRADE, smooth_m=SMOOTH_M, bend_extra_r=3.5, min_elev=0.6, smooth_plan=False, true_bank=False, bank_smooth_m=38.0):
     """Fill in each edge's final polyline: e['pts'] = rows of x, z, y, bank, and node pads. -> (node data, stats)."""
     for e in edges:
         e["xy"] = smooth_plan_spline(e["xy"], e["hw"], bend_extra_r) if smooth_plan else round_bends(e["xy"], e["hw"] + bend_extra_r)
@@ -738,6 +738,25 @@ def shape_roads(edges, pos, dem, log=print, *, max_grade=MAX_GRADE, max_bank=MAX
             hw = e["hw"]
             if e["flags"] & 3:
                 raw = np.zeros(len(s))
+            elif true_bank:
+                # Sample cross-slope across multiple interior stencils strictly inside [-0.6*hw, +0.6*hw] and take the
+                # elementwise median so an uphill roadcut cliff or culvert grazing one edge never contaminates asphalt camber.
+                d_step = max(0.8, 0.28 * hw)
+                offs = (-0.32 * hw, -0.10 * hw, 0.10 * hw, 0.32 * hw)
+                stencils = np.stack([
+                    (dem(p[:, 0] + m[:, 0] * (c + 0.5 * d_step), p[:, 1] + m[:, 1] * (c + 0.5 * d_step))
+                     - dem(p[:, 0] + m[:, 0] * (c - 0.5 * d_step), p[:, 1] + m[:, 1] * (c - 0.5 * d_step))) / d_step
+                    for c in offs
+                ], axis=0)
+                raw = np.clip(np.median(stencils, axis=0), -max_bank, max_bank)
+                if len(s) >= 6:
+                    s_uni = np.linspace(s[0], s[-1], max(6, int(math.ceil(L / 2.0)) + 1))
+                    h_b = s_uni[1] - s_uni[0]
+                    r_uni = np.interp(s_uni, s, raw)
+                    lam_b = (max(4.0, float(bank_smooth_m)) / h_b) ** 4
+                    b_sm = r_uni.copy()
+                    b_sm[1:-1] = _smooth(r_uni[1:-1], r_uni[0], r_uni[0], r_uni[-1], r_uni[-1], h_b, lam_b)
+                    raw = np.clip(np.interp(s, s_uni, b_sm), -max_bank, max_bank)
             else:
                 raw = np.clip((dem(p[:, 0] + m[:, 0] * hw, p[:, 1] + m[:, 1] * hw) - dem(p[:, 0] - m[:, 0] * hw, p[:, 1] - m[:, 1] * hw)) / (2 * hw), -max_bank, max_bank)
                 if smooth_plan and len(s) >= 6:
