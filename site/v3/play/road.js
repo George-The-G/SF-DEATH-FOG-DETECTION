@@ -4,6 +4,7 @@
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
 import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
 import { createWorld, loadWorld } from '../game/world/index.js';
+import { POST_OUT } from '../game/world/edge.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -87,6 +88,17 @@ export default async function road(host) {
     const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
     for (const [k, { p, d, side }] of besides(a, b, moved(PA, zero.get(id), za), za.x0 - zb.x0, zb.y0 - za.y0).entries()) views.push({ id: `g${k}`, name: `${Math.round(p.s)} m: ground ${side < 0 ? 'left' : 'right'} off by ${Math.round(d)} m`, ...see(spot(moved([p], za, zero.get(id))[0])) });
   }
+  try { // curbs, turnouts and posts of the newest version (game/world/edge.js), the longest first
+    const last = list.at(-1).id, { graph, meta } = await loadStreets({ dataDir: `game/tracks/${last}/` }), E = meta.edge && await get(`../game/tracks/${last}/${meta.edge}`);
+    if (E) {
+      const road = createRoadSurface(graph), big = (l, size, n) => l.map((o) => [size(o), o]).sort((a, b) => b[0] - a[0]).slice(0, n), P = {};
+      const from = (e, s, lat, up) => { road.along(e, Math.min(graph.edgeLen[e], Math.max(0, s)), lat, P); const [q] = moved([P], zero.get(last), zero.get(id)); return [q.x, q.y + up, q.z]; }; // a place on that street, in this version's metres
+      const look = (id2, name, e, side, s, out) => { const hw = graph.edgeHalfW[e], k = s > 14 ? 1 : -1; views.push({ id: id2, name, p: from(e, s - k * 13, 0, 1.6), t: from(e, s, side * (hw + out) * 0.7, 0.3) }); };
+      for (const [k, [m, [e, side, a2, b2]]] of big(E.curbs, (c) => c[3] - c[2], 4).entries()) look(`c${k}`, `Curb, ${Math.round(m)} m long`, e, side, (a2 + b2) / 2, 0);
+      for (const [k, [, [e, side, from, wide, step]]] of big(E.turnouts, (t) => t[3].reduce((a2, w) => a2 + w, 0), 4).entries()) look(`t${k}`, `Turnout, ${Math.round((wide.length - 1) * step)} m long`, e, side, from + wide.length * step / 2, 2);
+      for (const [k, [, [e, side, s2]]] of big(E.posts, (o) => E.posts.filter((r) => r[0] === o[0] && r[1] === o[1] && Math.abs(r[2] - o[2]) < 30).length, 200).filter((o, i) => i % 66 === 0).slice(0, 3).entries()) look(`p${k}`, 'Marker posts in a bend', e, side, s2, POST_OUT);
+    }
+  } catch (e) { console.warn('no views of the road edge:', e); }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.
