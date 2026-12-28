@@ -82,10 +82,10 @@ test('the top push speed starts at 20 mph, goes from 10 to 30, and the others on
   assert.deepEqual([0, 0.5, 1].map((push) => Math.round(rideOf({ ...FRESH, push }).pushTop / 0.44704)), [10, 20, 30]); assert.ok(rows.find((r) => r.key === 'push').only === 'sim2'); assert.ok(!('push' in cleanLook({ push: 1 })));
 });
 
-test('the realistic board and how swipes are read: on the page only with that skater, kept, and nobody else is told', () => {
-  const own = TABS.flatMap((t) => t.rows).filter((r) => ['setup', 'swipes'].includes(r.key)); assert.equal(own.length, 2); assert.ok(own.every((r) => r.only === 'sim2'));
-  assert.deepEqual(setupOf(gearOf(null)), { preset: 'ryan_zm1', swipes: 'angle' }); assert.deepEqual(setupOf(gearOf({ setup: 'own', swipes: 'body' })), { preset: null, swipes: 'body' });
-  for (const [id] of own[0].list) if (id !== 'own') assert.ok(PRESETS[id], id); assert.deepEqual(cleanLook({ setup: 'cruiser', swipes: 'body' }), {});
+test('the realistic board: on the page only with that skater, kept, and nobody else is told', () => {
+  const own = TABS.flatMap((t) => t.rows).filter((r) => r.key === 'setup'); assert.equal(own.length, 1); assert.ok(own.every((r) => r.only === 'sim2'));
+  assert.deepEqual(setupOf(gearOf(null)), { preset: 'ryan_zm1' }); assert.deepEqual(setupOf(gearOf({ setup: 'own', swipes: 'body' })), { preset: null });
+  for (const [id] of own[0].list) if (id !== 'own') assert.ok(PRESETS[id], id); assert.deepEqual(cleanLook({ setup: 'cruiser' }), {});
 });
 
 test('trying a realistic board leaves his own as it was: only the drawing shows the one he tries', () => {

@@ -78,7 +78,6 @@ export function createBody(world, kind = 'skater') {
     lean: 0, pitch: 0, bank: 0, tilt: 0, yaw: 0, slide: 0, fakie: false,
     onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0,
     get boost() { return null; }, set boost(v) {},
-    thumbs: 0, // what a swipe asks for: 0 an angle, 1 how his body moves (slide_sense.js)
     burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0, pushTop: LEG.top,
     trucks: 0.45, rebound: 0.7, ride: 2, // default to Race (Ryan ZM-1) for sim2 playground; Wardrobe sliders override live!
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
@@ -215,9 +214,9 @@ export function createBody(world, kind = 'skater') {
     s.gesture = s.state === STATE.BLOCKING ? d.gesture : 0;
     s.slideDir = d.slideDir; s.linkT = d.linkT; s.driftPts = d.on ? d.driftPts : 0; s.edging = s.on;
     s.load = 0.8 + 0.2 * (s.near || 0);
-    // With swipes that move his body: how near he is to where nothing brings him back over the board. Leaning on his hand deep in a slide is no wobble.
-    const own = s.thumbs && bs.speed > 4, tip = own ? Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) : 0;
-    s.wobble = !riding ? 0 : own ? clamp((tip - 0.6) * 1.2, 0, 1) : clamp((s.risk - 0.9) * 0.8, 0, 1);
+    // How near he is to where nothing brings him back over the board. Leaning on his hand deep in a slide is no wobble.
+    const tip = bs.speed > 4 ? Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) : 0;
+    s.wobble = riding ? clamp((tip - 0.6) * 1.2, 0, 1) : 0;
     s.tuck = riding ? clamp((0.58 - b.hCom) / 0.14, 0, 1) : 0;
     s.airbrake = riding && !m.foot ? clamp((b.hCom - 0.84) / 0.12, 0, 1) : 0;
     s.carve = s.sh = clamp(b.thetaLat / 0.75, -1.5, 1.5);
@@ -248,8 +247,8 @@ export function createBody(world, kind = 'skater') {
     emit = emitFn; tune(); ride.refresh();
     const bs = sim.s, m = r.m, q = ride.s, btn = input.btn || 0, pressed = btn & ~m.btn, was = m.move;
     if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(true); emit = () => {}; return; }
-    // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more. The new swipes only, the old ones have no body to do it with.
-    if (s.thumbs && pressed & BTN.TRICK && btn & BTN.SLIDE && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
+    // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more.
+    if (pressed & BTN.TRICK && btn & BTN.SLIDE && was === MOVE.RIDE) goRound(wish, (input.steer || 0) < 0 ? -1 : 1, bs.slide, bs.fakie, !!(btn & BTN.BOOST));
     if (s.vx !== d.vx || s.vz !== d.vz) { q.vx = s.vx; q.vz = s.vz; } // a slipstream pulled at him
     m.safe = s.safeT;
     if (env && env.wetMinute != null) world.minute = env.wetMinute;
@@ -258,7 +257,7 @@ export function createBody(world, kind = 'skater') {
     input1.steer = input.steer || 0; input1.thr = input.thr || 0; input1.btn = btn;
     if (d.gesture && (Math.abs(input1.steer) > 2 || btn & BTN.GRAB)) d.gesture = 0;
     const cars = env && env.cars, manual = was === MOVE.MANUAL ? m.t : 0, grab = m.grab, grabT = m.grabT;
-    ride.asked(input, s.thumbs); r.step(input1, null, cars, hear);
+    ride.asked(input); r.step(input1, null, cars, hear);
     const rolls = m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.POP || m.move === MOVE.PIVOT;
     if (!rolls || m.foot === FOOT.REST) ride.loosen();
     q.own = was !== MOVE.RIDE || m.move !== MOVE.RIDE || m.foot === FOOT.REST; // rider.js had his body, so the simulation takes it over from there
@@ -281,7 +280,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   // Bit-exact save / load / hash over the ride + adapter state + tunable fields
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs', 'pushTop'];
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'pushTop'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
@@ -314,8 +313,6 @@ export function createBody(world, kind = 'skater') {
     tune();
     show();
   }
-  /** 'body': the thumb sets his body and kick; else it asks for an angle. */
-  function setSwipes(how) { s.thumbs = how === 'body' ? 1 : 0; }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, setSwipes };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset };
 }

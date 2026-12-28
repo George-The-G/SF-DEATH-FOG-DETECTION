@@ -12,7 +12,6 @@ import { persistence } from '../sim/body.js';
 import { onHeels } from '../sim/tricks.js';
 import { inputToIntent, isSlide } from './sim2.js';
 import { readWish, endWish, sense } from './slide_sense.js';
-import { WEIGHTS as BODY_WEIGHTS } from './slide_weights_body.js';
 
 const G = 9.81;
 /** How a leg shoves him along [ASSUMED]: it can push along its own line, from the hip to the foot, and the hip swings it back as well. Never harder than the shoe grips the road. */
@@ -43,10 +42,10 @@ const fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r
   push: 0, pushV: 0, lat: 0, astray: 0, risk: 0, turn: 0, near: 0, pop: 0, coil: 0, back: 0, turned: 0, hand: 0, own: false, // own: rider.js has moved his body since the last step
   steer0: 0, gvy: 0, lift: 0, kept: 0, late: 0 }); // the last steer, for how quickly it moves; how the road under him rises and bends; how hard the thumb swiped, and to which side, while he could not follow; ticks he still has to do it, once he can
 
-/** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input, how): what the player wants this tick, before rider.js makes less of it; how: 1 when the thumb sets his body. */
+/** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input): what the player wants this tick, before rider.js makes less of it. */
 export function createRide(course, sim, wish) {
   const s = fresh(), KEYS = Object.keys(s), keep = persistence(s, KEYS), bs = sim.s, env = { wet: 0, offRoad: false }, opt = { board: null, trucks: 0.3, rebound: 0.5, stance: 1, rough: true, top: LEG.top };
-  let raw = null, how = 0, moves = null; // moves: `m` of rider.js
+  let raw = null, moves = null; // moves: `m` of rider.js
 
   /** What rider.js did to him goes into the simulation. Untouched numbers go back exactly as they came. */
   function take() {
@@ -85,8 +84,8 @@ export function createRide(course, sim, wish) {
   }
 
   /** What the player wants this tick, before rider.js makes less of it. A slide swipe that comes while a foot is off the board or the board off the road waits, for as long as the thumb stays out there. */
-  function asked(input, body) {
-    raw = input; how = body; const it = intentOf(input), lean = it.leanTarget || 0;
+  function asked(input) {
+    raw = input; const it = intentOf(input), lean = it.leanTarget || 0;
     if (lean * s.kept < 0 || Math.abs(lean) < 0.2) s.kept = 0;
     if (moves && (moves.foot || moves.move)) { s.late = RIDE.late; if (it.kickUrgency > 0.3) s.kept = (lean < 0 ? -1 : 1) * Math.max(Math.abs(s.kept), it.kickUrgency); }
   }
@@ -108,7 +107,7 @@ export function createRide(course, sim, wish) {
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
-    sim.stepIntent(how ? sense(it, wish, sim.bio.s, bs, BODY_WEIGHTS, 'body') : sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
+    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT; s.lift = clamp((vy - s.gvy) / DT, -6, 12); s.gvy = vy;
   }
 

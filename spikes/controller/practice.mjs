@@ -48,10 +48,9 @@ function give(sim, k) { // a small stone, a gust, a crack: nothing a rider would
   if (k.what === 'push') { b.thetaLatV += 0.9 * h * k.a; b.thetaLonV += 0.9 * h * k.b; } else if (k.what === 'turn') sim.s.r += 1.0 * h * k.a; else if (k.what === 'dip') b.hComV -= 0.9 * h;
 }
 
-/** Rides it. weights null = plain reflexes. Returns the cost to bring down and what happened. opts.thumb: 'angle' (the thumb asks for an angle)
-    or 'body' (the thumb sets his body and kick; the angle is whatever comes of it). */
-export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true } = {}) {
-  const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights, thumb) : null, wish = createWish();
+/** Rides it. weights null = plain reflexes. Returns the cost to bring down and what happened. */
+export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
+  const { road, sim } = sims[q.board], act = typeof weights === 'function' ? weights(sim) : weights ? createPolicy(weights) : null, wish = createWish();
   road.g = q.grade; sim.bio.cfg.skill = q.skill; sim.bio.cfg.strength = q.strength; sim.place(0, 0, 0, q.v); if (q.switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
   const C = q.carve, T0 = 18 + (C ? Math.round(C.out + C.into) : 0), T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
@@ -66,7 +65,7 @@ export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true }
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
     sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip });
     const s = sim.s, b = sim.bio.s, a = now.side * s.slide * DEG, abs = Math.abs(a), moving = s.speed > 4, // slower than that he can always step off
-       want = w.side ? w.angle * DEG : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
+       want = w.side ? 26 + 37 * clampUp(Math.max(0, Math.abs(plain.leanTarget) - 0.3) / 0.7) : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
     // Falls are off in the game, so he hangs at the end of his lean and rides on. Here it counts as the fall it would be.
     lost = moving && Math.max(Math.abs(b.tipLat), Math.abs(b.tipLon)) > 1 ? lost + 1 : 0;
     if (!main) return bal * risk + (lost > 12 ? 3 : 0);
@@ -74,11 +73,10 @@ export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true }
     see?.(t, s, b, u, want); if (t > T0) peak = Math.max(peak, abs);
     if (t >= now.held && t < now.to) {
       const ready = n ? 44 : 30, soon = Math.min(1, (t - now.held) / (ready + 4)), e = Math.min(60, Math.abs(a - want)), settled = t > now.held + ready;
-      if (thumb === 'angle') cost += 1.8 * soon * (e / 30) ** 1.5; else { // he gets where the thumb puts him, and the board keeps still under him, at whatever angle
-        cost += 1.2 * soon * Math.min(2, Math.abs(s.r - s.latA / Math.max(3, s.speed))) + 0.8 * soon * Math.abs(u.leanTarget - plain.leanTarget) + 0.8 * soon * Math.abs(u.heightTarget - h);
-        cost += 1.2 * soon * Math.abs(b.holdErr); // as far round as he leans for (slideWant in biomech.js)
-        if (now.lean >= 0.55 && now.kick * q.weak >= 0.55) cost += 5 * soon * clampUp(Math.max(0, 32 - a) / 16); // a hard swipe and a held lean are meant as a slide; a weak one is the thumb's own doing
-      }
+      // he gets where the thumb puts him, and the board keeps still under him, at whatever angle
+      cost += 1.2 * soon * Math.min(2, Math.abs(s.r - s.latA / Math.max(3, s.speed))) + 0.8 * soon * Math.abs(u.leanTarget - plain.leanTarget) + 0.8 * soon * Math.abs(u.heightTarget - h);
+      cost += 1.2 * soon * Math.abs(b.holdErr); // as far round as he leans for (slideWant in biomech.js)
+      if (now.lean >= 0.55 && now.kick * q.weak >= 0.55) cost += 5 * soon * clampUp(Math.max(0, 32 - a) / 16); // a hard swipe and a held lean are meant as a slide; a weak one is the thumb's own doing
       if (settled) { asked++; if (e < 15) good++; }
     }
     if (t >= T2) { cost += 1.5 * Math.min(1, (t - T2) / 42) * (Math.min(90, abs) / 30); if (abs > 12) back = END - T2; else if (back === END - T2 && t > T2) back = t - T2; }

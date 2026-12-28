@@ -119,16 +119,16 @@ test('the drawn body sits over the uphill edge in a slide, on either side and ri
 
 test('low slides: no knee or other joint jumps from one frame to the next, though a leg lies almost level', () => {
   const g = 0.07, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
-  for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const swipes of ['angle', 'body']) for (const up of [50, 75]) for (const dir of [1, -1]) {
+  for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const up of [50, 75]) for (const dir of [1, -1]) {
     const b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }; let was = null, far = 0;
-    b.setPreset(board); b.setSwipes(swipes); b.place(0, 0, 0, 13); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+    b.setPreset(board); b.place(0, 0, 0, 13); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
     for (let t = 1000 / 60; t < 2800; t += 1000 / 60) {
       if (t < 2000) th.move(1, 195 + 100 * dir * Math.min(1, Math.max(0, (t - 600) / 90)), 700 - up * Math.min(1, Math.max(0, (t - 100) / 300)), t); else th.up(1, t);
       th.feel(false, b.s.state === 2); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
       if (was && t > 400) for (let k = 0; k < 51; k += 3) far = Math.max(far, Math.hypot(mem.j[k] - was[k], mem.j[k + 1] - was[k + 1], mem.j[k + 2] - was[k + 2]));
       was = Float32Array.from(mem.j);
     }
-    assert.ok(far < 0.2, `${board}, ${swipes}, thumb ${up}, to ${dir}: a joint moves ${far.toFixed(2)} m in one frame`);
+    assert.ok(far < 0.2, `${board}, thumb ${up}, to ${dir}: a joint moves ${far.toFixed(2)} m in one frame`);
   }
 });
 
@@ -136,7 +136,7 @@ test('a stand-up check as he holds it: on the toes the chest comes round to the 
   const g = 0.07, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
   for (const stance of [1, -1]) for (const edge of ['toes', 'heels']) {
     const dir = stance * (edge === 'heels' ? 1 : -1), b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }, at = {};
-    b.setSwipes('body'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
+    b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
     for (let k = 1; k < 212; k++) {
       const t = k * 1000 / 60, x = 195 + dir * (t < 200 ? 0 : t < 600 ? -20 * Math.min(1, (t - 200) / 200) : t < 2300 ? -20 + 120 * Math.min(1, (t - 600) / 90) : 100 * Math.max(0, 1 - (t - 2300) / 150));
       th.feel(false, b.s.state === 2); th.move(1, x, 750, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
@@ -157,7 +157,7 @@ test('riding switch he holds a check the same way, and looks down the road, not 
   const g = 0.07, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
   for (const stance of [1, -1]) for (const edge of ['toes', 'heels']) {
     const dir = -stance * (edge === 'heels' ? 1 : -1), b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }, at = {};
-    b.setSwipes('body'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); b.sim.s.psi = Math.PI; b.sim.s.fakie = true; th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
+    b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); b.sim.s.psi = Math.PI; b.sim.s.fakie = true; th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
     for (let k = 1; k < 212; k++) {
       const t = k * 1000 / 60, x = 195 + dir * (t < 200 ? 0 : t < 600 ? -20 * Math.min(1, (t - 200) / 200) : t < 2300 ? -20 + 120 * Math.min(1, (t - 600) / 90) : 100 * Math.max(0, 1 - (t - 2300) / 150));
       th.feel(false, b.s.state === 2); th.move(1, x, 750, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
@@ -178,7 +178,7 @@ test('standing up or half crouched in a slide he keeps his shoulders near level:
   const g = 0.08, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
   for (const board of ['ryan_zm1', 'cruiser']) for (const v of [12, 17]) for (const up of [-30, -60]) for (const lead of [0, -60]) for (const dir of [1, -1]) {
     const b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) };
-    b.setPreset(board); b.setSwipes('body'); b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 690 - up, 0);
+    b.setPreset(board); b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 690 - up, 0);
     for (let k = 1; k < 120; k++) {
       const t = k * 1000 / 60, set = lead * Math.min(1, Math.max(0, (t - 200) / 200)), x = 195 + dir * (set + (100 - set) * Math.min(1, Math.max(0, (t - 600) / 90)));
       th.feel(false, b.s.state === 2); th.move(1, x, 690 - up, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);

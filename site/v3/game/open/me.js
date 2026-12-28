@@ -73,7 +73,7 @@ export function createMe({ storage = null, levels = [], modes = [], away = false
     get look() { return lookOf({ ...seen(), ...me.look }); },
     /// How they move, for createPose. The same object until something changes.
     get style() { return moves ||= styleOf(me.gear); },
-    /// The realistic skater's board and swipes, { preset, swipes }.
+    /// The realistic skater's board, { preset }.
     get setup() { return setupOf(me.gear); },
     /// What the ride has to know, as fields of body.s.
     get ride() { return { stance: api.stance, slick: me.look.wheels, ...rideOf(me.gear) }; },

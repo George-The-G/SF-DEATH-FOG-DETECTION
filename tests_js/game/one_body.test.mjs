@@ -4,16 +4,17 @@ import assert from 'node:assert/strict';
 import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
+import { BTN } from '../../site/v3/game/core/const.js';
 import { J } from '../../site/v3/game/render/rig.js';
 
-const DEG = 180 / Math.PI, STATE_BAIL = 5;
+const DEG = 180 / Math.PI, STATE_BAIL = 4;
 function hill(grade = 0.07) {
   const ny = 1 / Math.hypot(1, grade);
   return { minute: 0, surface: (x, z, a, b, o) => Object.assign(o, { y: -x * grade, nx: grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
 }
 /** A thumb: goes to `up` px above its start and, from `at` ms, `set` px one way, then `px` the other. see(body, ms) after every tick. */
 function swipe({ board = 'ryan_zm1', v = 13, stance = 1, dir = 1, up = 0, px = 110, set = 25, at = 200, held = 1400, ms = 2900, skill = 0.55 }, see) {
-  const b = createBody(hill(), 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); b.setPreset(board); b.setSwipes('body'); b.s.skill = skill; b.s.stance = th.stance = stance; b.place(0, 0, 0, v);
+  const b = createBody(hill(), 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); b.setPreset(board); b.s.skill = skill; b.s.stance = th.stance = stance; b.place(0, 0, 0, v);
   th.size(390, 844, 590, 1); th.down(1, 195, 700 - up, 0); let lifted = false;
   for (let t = 1000 / 60; t < ms; t += 1000 / 60) {
     const back = -set * Math.min(1, Math.max(0, (t - at) / 150)), x = back + (px - back) * Math.min(1, Math.max(0, (t - at - 400) / 90));
@@ -53,4 +54,34 @@ test('a clip of him, or a friend online, has the same body: everything the drawi
     });
   }
   assert.ok(off < 0.02 * n, `${off} of ${n} frames with the hips more than 2 cm away, most ${(far * 100).toFixed(0)} cm`);
+});
+
+test('a small swing the other way first (a pre-carve) makes a swipe slide that is too slow on its own; a big one does not kill the slide', () => {
+  const slid = (set, px, ms) => {
+    let n = 0, all = 0;
+    for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const v of [10, 14]) for (const dir of [1, -1]) {
+      const b = createBody(hill(), 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); b.setPreset(board); b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 690, 0); let most = 0;
+      for (let t = 1000 / 60; t < 1900; t += 1000 / 60) {
+        const back = -set * Math.min(1, Math.max(0, (t - 200) / 200)), x = back + (px - back) * Math.min(1, Math.max(0, (t - 600) / ms));
+        th.feel(false, b.s.on); th.move(1, 195 + dir * x, 690, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); most = Math.max(most, b.s.slide * dir);
+      }
+      all++; if (most > 0.5) n++;
+    }
+    return n / all;
+  };
+  assert.ok(slid(0, 70, 120) < 0.2, 'slow, straight over'); assert.ok(slid(20, 70, 120) > 0.8, 'slow, after a small swing'); assert.ok(slid(50, 100, 120) > 0.8, 'quick, after a big swing');
+});
+
+test('the full circle: SLIDE, TRICK and BOOST together in a slide bring him all the way round, often enough and never much further', () => {
+  let full = 0, n = 0;
+  for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const v of [10, 14]) for (const dir of [1, -1]) {
+    const b = createBody(hill(), 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); b.setPreset(board); b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 640, 0); let turned = 0, up = false;
+    for (let t = 1000 / 60; t < 5000; t += 1000 / 60) {
+      const x = t > 600 ? 110 * Math.min(1, (t - 600) / 80) : t > 200 ? -30 : 0, was = b.sim.s.psi; let go = false; if (t < 900) th.move(1, 195 + dir * x, 640, t); else if (!up) { up = go = true; th.up(1, t); }
+      th.feel(false, b.s.on); const i = th.read(t); b.step({ steer: go ? 127 * dir : i.steer, thr: i.thr, btn: go ? BTN.SLIDE | BTN.TRICK | BTN.BOOST : i.btn, intent: th.intent(t, b.s.speed) }, {});
+      turned += Math.atan2(Math.sin(b.sim.s.psi - was), Math.cos(b.sim.s.psi - was));
+    }
+    n++; if (Math.abs(turned) > 5) full++; assert.ok(Math.abs(turned) < 7.5, `${board}, ${v} m/s, to ${dir}: ${(turned * DEG).toFixed(0)} degrees`);
+  }
+  assert.ok(full >= 0.4 * n, `${full} of ${n} all the way`);
 });
