@@ -9,7 +9,7 @@ try:
 except ImportError as e:  # the release check has neither pytest nor the map packages
     raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
-STEPS = ("add_near_ground", "add_near_color", "add_barriers", "add_brush", "add_power", "add_overhead")
+STEPS = ("add_near_ground", "add_near_color", "add_barriers", "add_brush", "add_power", "add_overhead", "add_paint")
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def test_dry_hills_get_every_step_in_order(level):
 @pytest.mark.parametrize("style", ["redwood_forest", "coastal_moist", None])
 def test_other_land_goes_without_colors_and_brush(level, style):
     lv, build, ran = level
-    assert build(style) and ran == ["add_near_ground", "add_barriers", "add_power", "add_overhead"]
+    assert build(style) and ran == ["add_near_ground", "add_barriers", "add_power", "add_overhead", "add_paint"]
 
 
 def test_without_the_survey_an_offline_build_keeps_the_coarse_ground(level):

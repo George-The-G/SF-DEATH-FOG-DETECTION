@@ -95,7 +95,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
 - Buildings stand on the drawn ground: `createWorld` sets each base to the mean of `terrain.at` under its corners and moves the roof with it, the same rule as `render/city.js`. Change both together. `walls.base` and `walls.top` from `loadWorld` stay as surveyed.
 - `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.
-- `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
+- `loadWorld({ drawn: true })` also returns what a level has only for the eye: `barriers`, `brush`, `overhead`, `paint`, each null when the level has none or the file cannot be read. The page asks for them; servers, checks and bots do not, and `server/cloud/files.mjs` does not copy them.
 - `loadWorld` also returns `routes`: the six runs as `edges: [[edge, +1 or -1], ...]` from `s0` on the first to `s1` on the last, with `poly` in the `routes.json` shape.
 
 Graph (typed arrays, identical in browser and Node):
