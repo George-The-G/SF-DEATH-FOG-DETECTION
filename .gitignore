@@ -4,6 +4,8 @@
 /site/*
 !/site/v3/
 /site/v3/replay_synth/
+# recorded runs of real skaters stay on George's PC (full runs in data/calibration/)
+/site/v3/game/tracks/*/replay_*.json
 # variants of the laser city for trying things (spikes/pointcloud/beta.py)
 /site/v3/lasercity/try/
 /_archive/
