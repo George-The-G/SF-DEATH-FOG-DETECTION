@@ -10,7 +10,7 @@ const V3 = new URL('../../site/v3/', import.meta.url), cut = (b) => b.buffer.sli
 const levels = readdirSync(new URL('game/tracks/', V3)).filter((id) => existsSync(new URL(`game/tracks/${id}/brush.bin`, V3)));
 
 for (const id of levels) test(`${id}: bushes stand on the ground and off the asphalt, walls beside it`, async () => {
-  const data = await loadWorld({ base: '', dataDir: `game/tracks/${id}/`, buildings: null, read: async (p) => cut(readFileSync(new URL(p, V3))) }), world = createWorld(data), b = await readBrush(data.brush);
+  const data = await loadWorld({ base: '', drawn: true, dataDir: `game/tracks/${id}/`, buildings: null, read: async (p) => cut(readFileSync(new URL(p, V3))) }), world = createWorld(data), b = await readBrush(data.brush);
   assert.ok(b.n > 1000); assert.equal(b.squares.reduce((n, s) => n + s.count, 0), b.n);
   let off = 0, on = 0; const step = 7;
   for (let i = 0; i < b.n; i += step) { if (Math.abs(world.terrain.at(b.x[i], b.z[i]) - b.y[i]) > 1) off++; const r = world.road.at(b.x[i], b.z[i], 0, 0, b.y[i]); if (r.onRoad && Math.abs(r.y - b.y[i]) < 1.5) on++; }

@@ -8,7 +8,8 @@ import { createRoom, LIMIT } from '../../server/relay/room.mjs';
 import { checkRun } from '../../server/relay/check.mjs';
 import { labOn, IDLE, breathe } from './online_lab.mjs';
 import { loadCity } from '../../server/relay/world.mjs';
-import { buildCity, makeParts } from '../../server/relay/city.mjs';
+import { buildCity, levelIds, makeParts } from '../../server/relay/city.mjs';
+import { mapFiles } from '../../server/cloud/files.mjs';
 import { F as cloudF } from '../../server/cloud/parts.mjs';
 import { loadParts, PARTS, MODES } from '../../site/v3/game/wire.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
@@ -234,6 +235,18 @@ test('the hosted relay leaves out the walls and still moves the same city', asyn
     createCityClock(parts, () => {}).run(40 * TICK_HZ + 1); hashes.push(cityHash(parts).join());
   }
   assert.equal(hashes[0], hashes[1]);
+});
+
+test('the city and every online level load from exactly the files the hosted server gets, on the same ground as the page', async () => {
+  const base = new URL('../../site/v3/', import.meta.url).href, disk = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const list = new Set((await mapFiles()).map((f) => base + f)), missing = [], read = async (u) => { if (!list.has(u)) { missing.push(u.slice(base.length)); throw new Error(`the server does not have ${u}`); } return disk(u); };
+  const ids = await levelIds({ base, read }); assert.ok(ids.length); let measured = 0;
+  for (const level of ['', ...ids]) {
+    const c = await buildCity({ F: cloudF, base, read, level }); assert.ok(c.data.walls, level); if (!level) continue;
+    const page = await cloudF.loadWorld({ base, read: disk, drawn: true, dataDir: `game/tracks/${level}/`, buildings: null }), r = c.data.routes[0].poly; if (page.terrain.near) measured++;
+    assert.equal(!!c.data.terrain.near, !!page.terrain.near, level); for (let i = 0; i < r.length; i += 7) assert.equal(c.data.terrain.at(r[i][0] + 9, r[i][2]), page.terrain.at(r[i][0] + 9, r[i][2]), level);
+  }
+  assert.ok(measured, 'levels with measured ground are among them'); assert.deepEqual(missing.filter((f) => !/laser\.json$|buildings\.bin$/.test(f)), []); // these two a level may be without
 });
 
 test('a player with nobody near sends fewer poses, and all of them when someone is close', async () => {
