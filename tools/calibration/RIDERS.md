@@ -87,3 +87,15 @@ about 28 strokes in a second copy of the simulation and plays the best. During t
 - A ride takes 20 to 50 s to work out, so it can't ride live in the game yet.
 - To watch one: `dump.mjs` writes the simulation's state at every tick; load those into `game.body.sim` tick by tick on the game page (`&test=1&clipcam=1`),
   and save the ride there as a clip.
+
+**The carve before the slide** (e3c0ed93, `setup.mjs`). The first rider kicked out of nearly nothing. Medians on road A, side force into the slide:
+
+| before the board passes 15 degrees | recorded | first rider | now |
+| --- | --- | --- | --- |
+| 1.5 s | -0.34 g (swinging the other way) | 0.01 g | 0.00 g |
+| 0.6 s | 0.39 g | 0.10 g | 0.22 g |
+| 0.2 s | 0.68 g | 0.31 g | 0.57 g |
+| length of the carve | 0.96 s | 0.35 s | 0.68 s |
+
+The swing the other way is still mostly missing. The rest of the comparison hardly moved: 5.6, 9.6 and 3.6 km/h apart, all 14 rides to the bottom; one ride
+on road A spent 9 s past the edge of the asphalt.
