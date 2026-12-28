@@ -9,7 +9,7 @@
  "nx": 219,
  "ny": 197,
  "lat": 37.20495,
- "lon": -122.00925,
+ "lon": -122.00923,
  "min_elev_m": 113.0,
  "max_elev_m": 790.4,
  "view_ex": 1.0,
@@ -49,13 +49,13 @@
   {
    "id": "montevina-road-run",
    "name": "Montevina Road",
-   "length": 2570.4,
-   "drop": 222.7,
+   "length": 2535.4,
+   "drop": 220.2,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 20.1,
+ "seconds": 3.1,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
@@ -106,14 +106,14 @@
    ]
   },
   "corridor_families": {
-   "coastal_scrub": 0.317,
-   "redwood": 0.299,
-   "oak": 0.263,
-   "mixed_evergreen": 0.048,
-   "grassland": 0.024,
-   "barren": 0.02,
-   "chaparral": 0.019,
-   "conifer": 0.009
+   "coastal_scrub": 0.337,
+   "redwood": 0.288,
+   "oak": 0.248,
+   "mixed_evergreen": 0.051,
+   "grassland": 0.026,
+   "barren": 0.021,
+   "chaparral": 0.02,
+   "conifer": 0.01
   },
   "observed_species": [
    {
