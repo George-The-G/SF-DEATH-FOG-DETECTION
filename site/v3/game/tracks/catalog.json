@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-28T20:21:20Z",
+ "generated_iso": "2026-12-28T20:23:50Z",
  "tracks": [
   {
    "id": "hwy35-skyline-r4w",
@@ -561,7 +561,7 @@
    "tier": "lidar-hd",
    "trees_count": 81661,
    "buildings_count": 54,
-   "total_kb": 1959.6,
+   "total_kb": 1959.4,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -615,7 +615,7 @@
     },
     {
      "id": "montevina-road-run",
-     "name": "Montevina Road",
+     "name": "Montevina Road: Where Chubbs starts to Where Chubbs stops",
      "color": "#5ef2ff",
      "length": 2540.3,
      "drop": 220.5,

@@ -123,7 +123,7 @@ def _metres(a: str, b: str) -> float:
 
 def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict:
     """The spec with another road for route_id. When its top or bottom moves it is another run with bests of its own, so it gets another id.
-    keep: the road as it was stays one of the runs, under the id and name it had."""
+    keep: the road as it was stays one of the runs, under the id it had."""
     spec = {**spec, "route": [dict(r) for r in spec["route"]], **{k: [dict(r) for r in spec.get(k, [])] for k in ("start", "end", "run")}}
     r = next(q for q in spec["route"] if q["id"] == route_id)
     was, r["waypoints"] = r["waypoints"], ways
@@ -135,7 +135,7 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     r["id"] = next(i for i in (f"{spec['track']['id']}-road{n}" for n in range(2, 999)) if i not in used)
     if not keep:
         return spec
-    run = {"id": route_id, "name": r["name"]}
+    run = {"id": route_id}  # named after its two ends, as the whole road has the name
     for kind, at, old in (("start", was[0], "top"), ("end", was[-1], "bottom")):
         if not moved[kind]:
             continue

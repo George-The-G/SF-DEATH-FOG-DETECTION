@@ -32,6 +32,5 @@ at = "37.20310,-122.00285"
 
 [[run]]
 id = "montevina-road-run"
-name = "Montevina Road"
 start = "first-top"
 end = "first-bottom"

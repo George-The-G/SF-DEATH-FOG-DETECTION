@@ -137,7 +137,7 @@ export function createLevelTool(go) {
   }
 
   // @sec: what the pointer does on the map
-  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? 'Top' : i === all.length - 1 ? 'Bottom' : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
+  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? L.top || 'Top' : i === all.length - 1 ? L.bottom || 'Bottom' : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
   let held = null; // { key, at } while a pin is dragged
   const placeAt = (at) => {
     const q = onLine(L.line, at); if (q.off > ON_ROAD) { say('That is not on the road. Drag the top or the bottom of the road first to make it longer.', true); return; }
@@ -151,7 +151,7 @@ export function createLevelTool(go) {
       if (!L) return; const path = (line, color, wide, dash = []) => { ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineJoin = 'round'; ctx.setLineDash(dash); ctx.beginPath(); line.forEach((p, i) => { const q = go.worldToScreen(p[0], p[1], w, h); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); ctx.restore(); };
       path(L.line, START, 4.5); if (next) path(next.line, NEXT, 3, [8, 6]);
       ctx.fillStyle = 'rgba(255,255,255,.8)'; for (const s of L.sources) for (const it of s.items || []) if (Number.isFinite(it[2])) { const [x, y] = go.worldToScreen(it[2], it[3], w, h); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); } // where the photos were taken
-      for (const p of pins()) { const [x, y] = go.worldToScreen(...(held?.key === p.key ? held.at : p.at), w, h); pin(x, y, p.color, p.name, p.key.startsWith('way') && !p.name ? 4.5 : held?.key === p.key ? 9 : 7, true); }
+      for (const p of pins().sort((a, b) => !!a.name - !!b.name)) { const [x, y] = go.worldToScreen(...(held?.key === p.key ? held.at : p.at), w, h); pin(x, y, p.color, p.name, p.key.startsWith('way') && !p.name ? 4.5 : held?.key === p.key ? 9 : 7, true); }
     },
     hit(sx, sy, w, h) { if (adding || busy) return null; let best = null, bd = GRAB; for (const p of pins()) { const [x, y] = go.worldToScreen(...p.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = p.key; } } return best; },
     move(key, la, lo) { held = { key, at: key.startsWith('way') ? [la, lo] : onLine(L.line, [la, lo]).at }; queueDraw(); },

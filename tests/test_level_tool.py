@@ -69,7 +69,7 @@ def test_a_longer_road_keeps_todays_run_and_its_id() -> None:
     out = level_api.another_road(spec, "hill-run", ways, True)
     assert out["route"][0]["id"] == "hill-road2" and out["route"][0]["waypoints"] == ways and "start_label" not in out["route"][0]
     assert out["start"] == [{"id": "first-top", "name": "Gate", "at": "37.20,-122.00"}] and out["end"][0]["at"] == "37.18,-122.00"
-    assert out["run"] == [{"id": "hill-run", "name": "Hill", "start": "first-top", "end": "first-bottom"}]
+    assert out["run"] == [{"id": "hill-run", "start": "first-top", "end": "first-bottom"}]
     assert level_api.another_road(spec, "hill-run", ways, False)["run"] == [] and spec["route"][0]["id"] == "hill-run"
     assert level_api.another_road(spec, "hill-run", spec["route"][0]["waypoints"], True)["route"][0]["id"] == "hill-run", "the same road is the same run"
 
