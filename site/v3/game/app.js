@@ -223,7 +223,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const aimView = () => cam.setView?.(street.me.view);
   if (setup.tidy) cam.setView?.(street.me.view);
   /* how fast it looks (render/feel.js). A slider moved while standing or rolling slowly shows it as at 40 mph, those about turns in a turn */
-  const aimFeel = (k) => cam.setFeel?.(street.me.feel, k ? { v: 18, turn: k === 'ahead' || k === 'bank' ? 0.45 : 0 } : null), blur = setup.fastCam ? own(createSpeedBlur({ THREE, renderer, camera })) : null, sharpest = [];
+  const aimFeel = (k) => cam.setFeel?.(street.me.feel, k ? { v: 18, turn: k === 'ahead' || k === 'bank' ? 0.45 : 0, slide: k === 'slide' ? 0.9 : 0 } : null), blur = setup.fastCam ? own(createSpeedBlur({ THREE, renderer, camera })) : null, sharpest = [];
   if (setup.fastCam) cam.setFeel?.(street.me.feel);
   /* over the finished picture: you, and whoever rides beside you, stay sharp */
   function smear() {

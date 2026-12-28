@@ -79,7 +79,11 @@ test('only a very steep street gives a rush, coming and going softly', { skip },
 test('the lens stays out of the rider, however near the player has it, in a slide, slowing down, and with a wall behind', { skip }, () => {
   for (const aspect of [PHONE, 16 / 9]) for (const tilt of [-1, 0, 1]) for (const roofAt of [null, (x) => (x < wall - 0.9 ? 30 : -Infinity)]) {
     let least = 9, most = 0; let was = null; gain(24, 42, 1, (c, mph, s) => { wall = s.x; least = Math.min(least, Math.hypot(c.position.x - s.x, c.position.y - 0.8, c.position.z - s.z)); if (was !== null) most = Math.max(most, Math.abs(c.position.y - was)); was = c.position.y; }, { aspect, view: { lens: 1, reach: -1, tilt }, roofAt, also: (t) => ({ slide: t > 2 && t < 6 ? Math.min(1.3, (t - 2) * 4) : 0 }) });
-    assert.ok(least >= FAST.touch - 0.01, `${aspect} ${tilt} ${!!roofAt}: ${least}`); if (!roofAt) assert.ok(most < 0.05, `it jumps ${most}`);
+    assert.ok(least >= FAST.touch - FAST.inSlide - 0.01, `${aspect} ${tilt} ${!!roofAt}: ${least}`); if (!roofAt) assert.ok(most < 0.07, `it jumps ${most}`);
   }
+});
+test('Slide zoom: he comes closer in a slide, more with the slider, and not at all with it off', { skip }, () => {
+  for (const aspect of [PHONE, 16 / 9]) for (const reach of [-1, 0]) { const far = (slide, sliding) => { const camera = new THREE.PerspectiveCamera(60, aspect, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 17, vz: 0, speed: 17, air: 0, state: 0, kind: 'skater', slide: sliding }; cam.setFeel({ slide }); cam.setView({ lens: 1, reach }); for (let i = 0; i < 300; i++) { s.x += 17 / 60; cam.update(s, 1 / 60); } return s.x - camera.position.x; };
+    assert.ok(far(1, 1) < far(1, 0) - 0.25 && far(1.5, 1) < far(1, 1) - 0.05 && Math.abs(far(0, 1) - far(0, 0)) < 0.06, `${aspect} ${reach}: ${far(1, 0)} ${far(0, 1)} ${far(1, 1)} ${far(1.5, 1)}`); }
 });
 let wall = 0;

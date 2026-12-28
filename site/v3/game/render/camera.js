@@ -47,7 +47,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
   let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0, rush = 0, lately = 0, surge = 0, clock = 0, shove = 0, shoveV = 0, before = 0, fresh = false;
   const view = { tilt: 0, lens: 0, reach: 0 };
   /* the fast follow cam: the sliders (null = off), how fast it looks now, the slope of the street, the turn (rad/s), what follows from it, and the rush of a very steep street: speed gained lately (m/s2), and what it does */
-  let feel = null, quick = false, pace = 0, slope = 0, omega = 0, was = null, see = 0, bank = 0, gains = 0, warp = 0, way = 0, show = null;
+  let feel = null, quick = false, pace = 0, slope = 0, omega = 0, was = null, see = 0, bank = 0, gains = 0, warp = 0, closer = 0, way = 0, show = null;
 
   const calm = globalThis.matchMedia ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null; // no shake for people who ask for less motion
   const felt = camera.userData.rush = { amount: 0, vx: 0, vz: 0 };
@@ -119,7 +119,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
       turn = blk < 0.01 ? goal : turn + (goal - turn) * (1 - Math.exp(-dt * 3)); // not wrapped: a wrap while blk < 1 would snap the view
     }
     blk += ((blocking ? 1 : 0) - blk) * (1 - Math.exp(-dt * 2.5));
-    const follows = mode === 'chase' || mode === 'pack', slide = follows ? Math.max(-1.3, Math.min(1.3, s.slide || 0)) : 0;
+    const follows = mode === 'chase' || mode === 'pack', slide = follows ? Math.max(-1.3, Math.min(1.3, (show && show.slide) || s.slide || 0)) : 0;
     swing += (-Math.sin(2 * slide) * 0.2 - swing) * (snap ? 1 : 1 - Math.exp(-dt * 4));
     const firing = follows && s.burst > 0;
     if (firing && !wasBurst && !snap) kick = 1;
@@ -134,6 +134,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     if (!snap && skating && dt > 0 && s.kick > 0 && gain > SHOVE.from * dt && gain < 6) pushed = gain;
     feelPush(pushed, dt); lately += pushed; // a push is felt as a shove, not also as the slower surge
     lately = snap ? v : lately + (v - lately) * (1 - Math.exp(-dt * 1.2)); // the speed of a moment ago
+    closer += ((feel ? Math.min(1, Math.abs(slide) / 0.7) * FAST.inSlide * feel.slide : 0) - closer) * (snap || fresh ? 1 : 1 - Math.exp(-dt * 6));
     surge = skating && !show ? Math.max(-1, Math.min(1, (v - lately) / 4)) : 0; rush = skating ? rushAt(v) : 0; quick = !!feel && skating && !s.afoot;
     if (quick) { const at = fast(s, v, dt, want, back, up, gain - pushed); back = at.back; up = at.up; wider = at.wider; }
     else if (skating) {
@@ -142,7 +143,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     } else if (mode === 'chase') { back += Math.min(3, v * 0.1); fov += Math.min(12, v * 0.45); }
     low += ((follows ? s.tuck || 0 : 0) - low) * (snap ? 1 : 1 - Math.exp(-dt * 5)); const lower = quick ? 1 - Math.min(1, pace * feel.rush) : 1; up -= 0.55 * low * lower; back -= 0.5 * low * lower; wider += 5 * low; // down with the rider in a tuck, and the street rushes by
     up -= Math.min(0.5, Math.abs(slide) * 0.6) * lower;      // a little lower while sliding
-    back += kick * 1.4 - Math.min(1.8, Math.abs(slide) * 2.2) * (quick ? 0.5 : 1); wider += Math.min(4, Math.abs(slide) * 6); fov = widen(fov, wider, camera.aspect || 1, quick ? FAST : RUSH);
+    back += kick * 1.4 - (quick ? Math.min(back * 0.6, Math.min(1.8, Math.abs(slide) * 2.2) * feel.slide) : Math.min(1.8, Math.abs(slide) * 2.2)); wider += Math.min(4, Math.abs(slide) * 6); fov = widen(fov, wider, camera.aspect || 1, quick ? FAST : RUSH);
     if (mode === 'pack' && others && others.length) {
       let cx = s.x, cz = s.z, spread = 0;
       for (const o of others) { cx += o.x; cz += o.z; }
@@ -153,7 +154,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     }
     if (own && (view.tilt || view.reach || quick)) { // swung up or down and drawn in or out about the point it was above
       const over = up - rig.lookUp - (size ? size.lookUp : 0); let far = Math.hypot(back, over) * (1 + view.reach * (view.reach < 0 ? VIEW.near : VIEW.far));
-      if (quick) { const d = far - FAST.room; far = FAST.room + (d + Math.sqrt(d * d + 0.12)) / 2; } // never into him, and slowing down softly before it
+      if (quick) { const room = FAST.room - closer, d = far - room; far = room + (d + Math.sqrt(d * d + 0.12)) / 2; } // never into him, and slowing down softly before it
       const a = Math.min(1.25, Math.atan2(over, back) + view.tilt * (view.tilt < 0 ? VIEW.down : VIEW.up) * Math.PI / 180);
       back = far * Math.cos(a); up = far * Math.sin(a) + rig.lookUp + (size ? size.lookUp : 0);
     }
@@ -190,7 +191,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
 
   /* never inside the rider: nearer than this the lens goes up over him, which a wall behind him always leaves room for */
   function offBody(p, s) {
-    const mid = drawY(s.y, s.air || 0) + 0.8, x = p.x - s.x, z = p.z - s.z, need = FAST.touch ** 2 - x * x - z * z;
+    const mid = drawY(s.y, s.air || 0) + 0.8, x = p.x - s.x, z = p.z - s.z, need = (FAST.touch - closer) ** 2 - x * x - z * z;
     if (need > 0) p.y = Math.max(p.y, mid + Math.sqrt(need));
   }
 

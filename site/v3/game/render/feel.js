@@ -1,10 +1,10 @@
 /** How fast it looks: the follow cam at speed and the blur over the whole picture. Drawing only; the simulation never reads any of it.
-      FEEL: the six sliders of Settings > Speed, each 0 (off) to 1.5, 1 as designed.
+      FEEL: the seven sliders of Settings > Speed, each 0 (off) to 1.5, 1 as designed.
       blur = createSpeedBlur({ THREE, renderer, camera }); blur.draw(riders)   // last of all, over the finished picture of whichever page drew it
     The picture comes without depth, so the blur works it out from what a road looks like: a flat street under the lens and walls some metres to either side. What is far
     ahead therefore stays sharp, the asphalt under the lens and the roadside run, and the riders (`riders`: spots in drawn space) are left sharp like in a film shot at their own speed.
     camera.userData.rush, left by camera.js, says how much. */
-export const FEEL = { rush: 1, blur: 1, shake: 1, wind: 1, ahead: 1, bank: 1 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
+export const FEEL = { rush: 1, blur: 1, shake: 1, wind: 1, ahead: 1, bank: 1, slide: 1 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
 /** Choices with everything missing or odd made good. */
 export const feelOf = (f) => Object.fromEntries(FEEL_KEYS.map((k) => [k, typeof f?.[k] === 'number' && Number.isFinite(f[k]) ? Math.min(FEEL_MOST, Math.max(0, f[k])) : FEEL[k]]));
 
@@ -13,7 +13,7 @@ export const feelOf = (f) => Object.fromEntries(FEEL_KEYS.map((k) => [k, typeof 
 export const FAST = { full: 22.35, bend: 1.1, up: 1.15, back: 2.8, look: 0.7, lens: 62, tall: 112, wide: 128, soon: 1.4, upright: 0.45,
   see: 1.1, seeMost: 0.5, bank: 0.32, bankMost: 0.15, // see = seconds ahead the view turns to, never moving the rider further than this share of the way to the edge; bank = share of the real lean, and most (rad)
   steep: [1.2, 3], warp: 7, // m/s2 gained from the hill where the rush of a very steep street begins, and where it is whole; it opens the lens this much. Nothing else happens at any one speed: all of it grows evenly
-  room: 1.7, touch: 1.5 }; // the player's own Distance and a slide bring the lens no nearer to the middle of the rider than about `room`, and nothing, a wall behind him neither, nearer than `touch`: from there it goes up over him
+  room: 1.7, touch: 1.5, inSlide: 0.25 }; // the player's own Distance and a slide bring the lens no nearer to the middle of the rider than about `room`, and nothing, a wall behind him neither, nearer than `touch`: from there it goes up over him. In a slide both are this much less, times the slider Slide zoom
 /** How far the view has gone from the ordinary place behind him to the film's, 0 to 1, without a corner anywhere on the way. */
 export const nearing = (x) => x / (1 + Math.max(0, x) ** 6) ** (1 / 6);
 /** How much of a rush gaining speed like this (m/s2) is. */
@@ -73,7 +73,7 @@ export function createSpeedBlur({ THREE, renderer, camera }) {
       for (let i = 0; i < RIDERS; i++) {
         const q = riders[i], out = uni.uWho.value[i]; if (!q) { out.set(0, 0, 0, 0); continue; }
         v.set(q.x, q.y, q.z).applyMatrix4(camera.matrixWorldInverse); const d = -v.z; if (d < 0.5) { out.set(0, 0, 0, 0); continue; }
-        out.set(v.x / d / uni.uTan.value.x * 0.5 + 0.5, v.y / d / tan * 0.5 + 0.5, 1.0 / d / uni.uTan.value.x * 0.5, 1.3 / d / tan * 0.5);
+        out.set(v.x / d / uni.uTan.value.x * 0.5 + 0.5, v.y / d / tan * 0.5 + 0.5, 1.2 / d / uni.uTan.value.x * 0.5, 1.3 / d / tan * 0.5);
       }
       const clear = renderer.autoClear, target = renderer.getRenderTarget(); renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(scene, flat); renderer.setRenderTarget(target); renderer.autoClear = clear; return true;
     },
