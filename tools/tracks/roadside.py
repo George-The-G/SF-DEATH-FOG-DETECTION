@@ -1,4 +1,4 @@
-"""Everything beside a level's own road that the full laser survey shows, in the order the steps need: ground, color, walls, brush, poles and wires.
+"""Everything beside a level's own road that the full laser survey shows, in the order the steps need: ground, color, walls, brush, poles and wires, lane paint.
 
 The last part of a build (build_all.py); it can also be run alone on a level that was just built:
 
@@ -22,8 +22,9 @@ from tools.tracks.brush import add_brush  # noqa: E402
 from tools.tracks.near import add_near_ground  # noqa: E402
 from tools.tracks.near_color import add_near_color  # noqa: E402
 from tools.tracks.overhead import add_overhead  # noqa: E402
+from tools.tracks.paint import add_paint  # noqa: E402
 
-FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "overhead": "overhead.json"}  # as roads.json names them
+FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "overhead": "overhead.json", "paint": "paint.json"}  # as roads.json names them
 COLOR = "near_color.webp"
 MEASURED = ("california_dry",)  # land whose colors and brush are known
 POINTS = ("near_points.npz", "near_all.npz", "wide_all.npz")  # what the steps keep of the survey
@@ -49,7 +50,7 @@ def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Ca
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
         return False
     style = json.loads((level / "meta.json").read_text(encoding="utf-8")).get("biome", {}).get("under", {}).get("style")
-    steps = [add_near_ground, *([add_near_color] if style in MEASURED else []), add_barriers, *([add_brush] if style in MEASURED else []), add_overhead]
+    steps = [add_near_ground, *([add_near_color] if style in MEASURED else []), add_barriers, *([add_brush] if style in MEASURED else []), add_overhead, add_paint]
     for step in steps:
         step(level, lidar_dir, log=log)
     return True
