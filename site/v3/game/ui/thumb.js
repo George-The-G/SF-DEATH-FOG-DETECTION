@@ -161,7 +161,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   function settle(p, y) {
     p.zone = 'deck'; p.path = null; p.loose = [-1e9, -1e9]; if (deck) return; deck = p; tuck = false; slide = 0; p.ox = p.x; p.oy = y;
     if (api.travel) { [p.ox, p.oy] = within(p.x, y); p.fwd = true; p.bak = Math.max(home().bak, api.steady ? H - THUMB.foot - p.oy : 0); p.lx = p.x; p.r = 0; }
-    p.mid = clamp(p.ox, W * 0.35, W * 0.65);
+    p.mid = clamp(p.ox, W * 0.35, W * 0.65); p.base = p.ox;
   }
 
   /* only with rise: a touch above the band that neither flicked nor pushed, and lies still, was put down to steer */
@@ -215,6 +215,14 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
     if (out < THUMB.stay * G()) { p.r = r; p.set = false; } else { if (!p.set) p.r = Math.min(p.r || R, r); if (v < THUMB.slowV) p.set = true; } p.r = Math.max(p.r, out);
   }
 
+  /* api.steady: a slide thrown over to the other side counts as full out at once, so its middle jumps along with the thumb (p.ox in move). From there the thumb brings the middle
+     home: at full lean as long as it goes on out, and later by half of what it moves. Left where it was, a thumb far out to one side would go straight on until it lifts */
+  function homeward(p) {
+    const off = p.base - p.ox; if (!off) return;
+    const n = p.trail[p.trail.length - 2], out = slide ? (p.x - slide * R - p.ox) * slide : 0; // px it is past a full lean
+    p.ox += sgn(off) * Math.min(Math.abs(off), slide ? (off * slide > 0 ? Math.max(0, out) : 0) : Math.hypot(p.x - n[1], p.y - n[2]) / 2);
+  }
+
   /* only with rise: a hand for the board. Any finger but the steering one that is resting while he slides, whether it came down before or after the slide began. When the slide has been over for a while it is an ordinary touch again */
   const wayOf = (p) => { const dx = p.x - p.ox, dy = p.y - p.oy; return Math.hypot(dx, dy) < THUMB.grabPx ? p.way || 0 : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 1 : 2) : dx > 0 ? 3 : 4; }; // as GRAB_AT in sim/tricks.js
   const other = (t) => { for (const p of touches.values()) if (p !== deck && p !== air && deck && !p.popped && p.gx !== null && (p.zone === 'grab' || t - p.t0 > THUMB.grabMs)) return { ox: p.zone === 'grab' ? p.ox : p.gx, oy: p.zone === 'grab' ? p.oy : p.gy, x: p.x, y: p.y, on: p.zone === 'grab', way: p.zone === 'grab' ? p.way : wayOf({ x: p.x, y: p.y, ox: p.gx, oy: p.gy }) }; return null; }; // for the drawing
@@ -264,7 +272,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       if (p !== deck) return;
       // the ball's middle follows a thumb that goes past the end, so turning back is felt at once. But never forward: a thumb that strayed up over the line
       // and eased back would then be behind the middle, standing up and braking, still far above where it came down
-      if (p.fwd && api.steady) { if (slide) { p.lx = p.x; p.r = R; } else steadied(p, t); }
+      if (p.fwd && api.steady) { homeward(p); if (slide) { p.lx = p.x; p.r = R; } else steadied(p, t); }
       else if (p.fwd) { // a slow thumb has the whole way for its fine work, a quick one gets there sooner; that lasts until it is back in the middle
         const q = clamp((Math.abs(quickest(p, t, 1, THUMB.swipeMs)) - THUMB.slowV) / (THUMB.quickV - THUMB.slowV), 0, 1), r = R + (Math.min(G(), R) - R) * q; p.r = Math.abs(p.x - p.ox) < THUMB.stay * G() ? r : Math.min(p.r || R, r);
       }
