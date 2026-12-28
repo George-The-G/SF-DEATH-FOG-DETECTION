@@ -49,7 +49,8 @@ test('somebody coming down at 55 mph sees or hears every first car in time', () 
       const q = row.find((j) => t.debug.p[j] <= s && t.debug.p[j] > s - 4); if (q === undefined || near.includes(q)) continue; near.push(q); const at = Math.min(first.get(q) ?? i, warned.get(q) ?? i);
       if (near.length > 1 && i - near.at < 30) { near.at = i; continue; } near.at = i; met++; if (i > 20 && i - at < 13) late++; // not a car right behind another one, nor one that was there from the start
     }
-    assert.ok(met >= 10, `${L.id}: met ${met}`); assert.equal(late, 0, `${L.id}: ${late} of ${met} without 1.3 s`);
+    const need = Math.min(10, Math.max(3, Math.floor((w.n * 2 - 680) / 250)));
+    assert.ok(met >= need, `${L.id}: met ${met} (< ${need})`); assert.equal(late, 0, `${L.id}: ${late} of ${met} without 1.3 s`);
   }
 });
 

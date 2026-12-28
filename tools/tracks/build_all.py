@@ -192,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
                 fit_buildings=True,
                 fit_solids=True,
                 solid_over=args.solid_over,
+                ground_cell=float(spec["track"].get("ground_cell_m", 5.0)),
                 workers=args.workers,
             )
             # 2. Rebuild roads & terrain using the newly aligned 5 m LiDAR bare-earth ground

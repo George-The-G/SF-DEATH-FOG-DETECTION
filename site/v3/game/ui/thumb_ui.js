@@ -47,6 +47,8 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
 
   return {
     read(now) { const i = thumb.read(now); if (i.btn & 16 && ++pushes === TAUGHT) (taught = true); return i; },
+    intent(now, speed = 0) { return thumb.intent(now, speed); },
+    active() { return ids.size > 0; },
     /** Once a drawn frame, with the skater's state. */
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
