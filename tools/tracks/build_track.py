@@ -151,6 +151,16 @@ def compute_frame(spec: dict) -> dict:
     }
 
 
+def first_zero(meta_path: Path, x0: float, y0: float) -> dict:
+    """What meta.json says of the zero point a level was first built with: {"first_zero": [x0, y0]} once the level has another one, else {}.
+    Rides that players saved before clips named their zero point (movedBy in site/v3/game/core/clip.js) count from it."""
+    if not meta_path.exists():
+        return {}
+    old = json.loads(meta_path.read_text(encoding="utf-8"))
+    first = [float(v) for v in old.get("first_zero") or (old["x0"], old["y0"])]
+    return {} if first == [float(x0), float(y0)] else {"first_zero": first}
+
+
 def solve_route_on_graph(edges: list[dict], pos: dict, waypoints_scene: list[tuple[float, float]]) -> tuple[list[list[int]], float, float]:
     """Find a strictly connected edge path through scene waypoints. -> ([[edge, dir], ...], s0, s1)."""
     lines = [LineString(e["xy"]) for e in edges]
@@ -714,6 +724,7 @@ def build_track(
         "crs": f"EPSG:{epsg}",
         "x0": x0,
         "y0": y0,
+        **first_zero(out / "meta.json", x0, y0),
         "cell_m": cell,
         "nx": nx,
         "ny": ny,

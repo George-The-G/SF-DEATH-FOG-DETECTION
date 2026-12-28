@@ -18,6 +18,7 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools" / "game"), str(ROOT / "tools" / "tracks")]
 
+import build_track  # noqa: E402
 from build_roads import press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from catalog import build_catalog, merge_catalogs_dict, slugify_track_id, validate_waypoints, write_dynamic_spec  # noqa: E402
 from dem import needed_tiles, terrarium_decode, tile_name, utm_epsg  # noqa: E402
@@ -228,3 +229,17 @@ def test_only_the_tiles_of_the_last_fetch_are_used(tmp_path):
         p.write_text(json.dumps(d), encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="listed in"):
         compress_track_lidar(trk, lid, workers=1, log=lambda *_: None)
+
+
+def test_a_level_remembers_its_first_zero_point(tmp_path):
+    """Saved rides from before clips named their zero point count from the first one, however often the level is built again."""
+    meta = tmp_path / "meta.json"
+    assert build_track.first_zero(meta, 1000, 5000) == {}  # a new level
+    meta.write_text(json.dumps({"x0": 1000.0, "y0": 5000.0}), encoding="utf-8")
+    assert build_track.first_zero(meta, 1000, 5000) == {}
+    moved = build_track.first_zero(meta, 600, 4600)
+    assert moved == {"first_zero": [1000.0, 5000.0]}
+    meta.write_text(json.dumps({"x0": 600.0, "y0": 4600.0, **moved}), encoding="utf-8")
+    assert build_track.first_zero(meta, 600, 4600) == moved
+    assert build_track.first_zero(meta, 200, 4200) == moved
+    assert build_track.first_zero(meta, 1000, 5000) == {}
