@@ -39,7 +39,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
   for (let j = 0; j < OUT; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
   return {
-    ...intent, leanTarget: clamp(lean + d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.6 * y[1], -1, 1),
+    ...intent, wish: w.side, leanTarget: clamp(lean + d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.6 * y[1], -1, 1),
     twistTarget: clamp((intent.twistTarget || 0) + d * y[2], -1, 1), kickUrgency: clamp((intent.kickUrgency || 0) + y[3], 0, 1),
     heightTarget: clamp(intent.heightTarget + 0.35 * y[4], 0, 1), press: y[5], slideTarget: d * clamp(w.angle + 0.6 * y[6], -1.2, 1.4) || 0.001,
   };
