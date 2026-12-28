@@ -649,7 +649,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   // @sec: far terrain
   let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn; the city's is asked for with the first chunk
   if (!hosted) {
-    const level = pressed && trackDir ? farGround(pressed, hAt, { graph, off: Q.off }) : null;
+    const level = pressed && trackDir && !(meta && meta.far === 'grid') ? farGround(pressed, hAt, { graph, off: Q.off }) : null; // far: 'grid' in meta.json: the even grid of before, to compare with in the road playground
     const g = new THREE.BufferGeometry(), { position: p, index } = level || (pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index });
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));

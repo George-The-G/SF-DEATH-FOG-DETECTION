@@ -25,7 +25,7 @@ test('a grid of any size: one closed surface, facing up, that ends at the edge o
   const hill = (x, z) => 40 * Math.sin(x / 90) * Math.cos(z / 130);
   for (const [nx, nz, cell] of [[2, 2, 10], [33, 65, 10], [54, 38, 10], [101, 7, 20], [1300, 40, 10]]) {
     const t = { x0: -35, z0: 12, cell, nx, nz }, g = farGround(t, hill), w = whole(g, t); assert.ok(Math.abs(w.area - 1) < 1e-3, `${nx} x ${nz}: area ${w.area}`); assert.equal(w.open, 0); assert.equal(w.turned, 0);
-    const at = heightOf(g); for (let k = 0; k < g.position.length; k += 3) { const y=at(g.position[k], g.position[k + 2]); assert.ok(Math.abs(y - g.position[k + 1]) < 0.02, `${nx} ${nz} ${g.position.subarray(k,k+3)} ${y}`); }
+    const at = heightOf(g); for (let k = 0; k < g.position.length; k += 3) { const y = at(g.position[k], g.position[k + 2]); assert.ok(Math.abs(y - g.position[k + 1]) < 0.02, `${nx} x ${nz}: ${y} at ${g.position.subarray(k, k + 3)}`); }
   }
 });
 for (const id of levels) test(`${id}: the far ground keeps the shape of the land and stays under the streets`, async () => {
@@ -33,6 +33,13 @@ for (const id of levels) test(`${id}: the far ground keeps the shape of the land
   assert.ok(g.index.length / 3 < 130000, `${g.index.length / 3} triangles`); // a phone draws this in every frame
   const all = [], road = []; for (let z = t.z0 + 3; z < t.z0 + (t.nz - 1) * t.cell; z += 37) for (let x = t.x0 + 3; x < t.x0 + (t.nx - 1) * t.cell; x += 37) all.push(Math.abs(at(x, z) - t.at(x, z)));
   for (let p = 0; p < graph.px.length; p++) road.push(at(graph.px[p], graph.pz[p]) - graph.py[p]);
-  const q = (a, f) => a.sort((u, v) => u - v)[Math.floor((a.length - 1) * f)]; assert.ok(q(all, .5) < 2 && q(all, .99) < 8, `off by ${q(all, .5)} m, ${q(all, .99)}`); console.log(id, g.index.length / 3, q(all, .5), q(all, .99), q(all, 1), 'road over', q(road, .5), q(road, .99), q(road, 1));
+  const q = (a, f) => a.sort((u, v) => u - v)[Math.floor((a.length - 1) * f)]; assert.ok(q(all, .5) < 2 && q(all, .99) < 8, `off by ${q(all, .5)} m, ${q(all, .99)}`); 
   assert.ok(q(road, .99) < OFF_ROAD + .1, `covers the street by ${q(road, .99)} m`);
+});
+
+test('bushes: what a square leaves out has shrunk to nothing, so nothing pops', async () => {
+  const src = readFileSync(new URL('game/render/brush.js', V3), 'utf8'), { cardsAt, HOLD } = await import('../../site/v3/game/render/brush.js');
+  // the shader's numbers: a card is there while its number is below n(d), and n only falls with distance; the square draws cardsAt(nearest corner), rounded up
+  assert.match(src, /clamp\(n - aCard\.w, 0\., 1\.\)/); let last = Infinity; for (let d = 0; d < 900; d += .5) { const n = cardsAt(d); assert.ok(n <= last && last - n < 1 || last === Infinity); last = n; }
+  assert.ok(HOLD.low < HOLD.med && HOLD.med < HOLD.high);
 });
