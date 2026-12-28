@@ -4,9 +4,13 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import unittest
 from pathlib import Path
 
-import pytest
+try:
+    import pytest
+except ImportError as e:  # the release check has no pytest
+    raise unittest.SkipTest(f"needs pytest: {e}") from e
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
