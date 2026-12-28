@@ -29,6 +29,7 @@ export const RIDE = {
   slow: 1.6, turn: 2.4, // m/s below which he helps the board round with his feet, and rad/s he does it with, standing
   low: 0.3,            // height (0..1) from which he reaches the board with a hand
   pivot: 34, hinge: 0.29, scrub: 0.4, // on the back wheels, as in slide.js (BOARD)
+  late: 12, kick: 0.55, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
 /** m/s2 a leg gives him. hard 0..1, v m/s, back: m the foot is behind the middle of the board, mass: kg, strength: 1 as people are. */
@@ -40,7 +41,7 @@ export function legPush(hard, v, back, mass, strength) {
 
 const fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r: 0, slide: 0, fakie: false, on: false, edge: false, dir: 1, spent: false, low: 0, light: 0, up: 0, upV: 0, load: 1, bank: 0, swing: 0,
   push: 0, pushV: 0, lat: 0, astray: 0, risk: 0, turn: 0, near: 0, pop: 0, coil: 0, back: 0, turned: 0, hand: 0, own: false, // own: rider.js has moved his body since the last step
-  steer0: 0, gvy: 0, lift: 0 }); // the last steer, for how quickly it moves; how the road under him rises and bends
+  steer0: 0, gvy: 0, lift: 0, kept: 0, late: 0 }); // the last steer, for how quickly it moves; how the road under him rises and bends; how hard the thumb swiped, and to which side, while he could not follow; ticks he still has to do it, once he can
 
 /** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input, how): what the player wants this tick, before rider.js makes less of it; how: 1 when the thumb sets his body. */
 export function createRide(course, sim, wish) {
@@ -83,6 +84,13 @@ export function createRide(course, sim, wish) {
     if ((input.thr || 0) < -95 && Math.abs(input.steer || 0) < 40 && bs.speed < 6) it.footBrake = 0.85; return it;
   }
 
+  /** What the player wants this tick, before rider.js makes less of it. A slide swipe that comes while a foot is off the board or the board off the road waits, for as long as the thumb stays out there. */
+  function asked(input, body) {
+    raw = input; how = body; const it = intentOf(input), lean = it.leanTarget || 0;
+    if (lean * s.kept < 0 || Math.abs(lean) < 0.2) s.kept = 0;
+    if (moves && (moves.foot || moves.move)) { s.late = RIDE.late; if (it.kickUrgency > 0.3) s.kept = (lean < 0 ? -1 : 1) * Math.max(Math.abs(s.kept), it.kickUrgency); }
+  }
+
   /** One tick on the wheels. input is what rider.js leaves of the player's: it counts while a foot is off the board, otherwise the player's own does. */
   function step(input) {
     if (s.swing) { swing(); return; }
@@ -92,6 +100,11 @@ export function createRide(course, sim, wish) {
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
     else if (moves?.grab) it = { ...it, push: 0, heightTarget: Math.min(it.heightTarget, RIDE.low), gloveIntent: 0 }; // low enough to reach the board, and a hand that holds it is not on the road
     else if (it.push) it = { ...it, push: 0 };
+    if (!busy && s.late > 0) { // both feet are on the board and the board is on the road again: a swipe that still stands counts now
+      s.late--; if (wish.side) s.late = 0;
+      else if (whole.btn & BTN.SLIDE && Math.abs(it.leanTarget || 0) > 0.3) { const k = Math.max(it.kickUrgency, Math.abs(s.kept), RIDE.kick); it = { ...it, kickUrgency: k, twistTarget: it.leanTarget < 0 ? 0.85 * k : -0.85 * k }; s.late = 0; }
+      if (!s.late) s.kept = 0;
+    }
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
@@ -110,7 +123,7 @@ export function createRide(course, sim, wish) {
   const n1 = sim.save().length, n2 = KEYS.length, W = Object.keys(wish);
   return {
     s, opt, place, step, show, loosen, refresh, heels: () => onHeels(s, opt.stance),
-    asked(input, body) { raw = input; how = body; }, bind(m) { moves = m; },
+    asked, bind(m) { moves = m; },
     shove: (hard, v, back) => legPush(hard, v, back, sim.bio.cfg.mass, clamp(sim.bio.cfg.strength, 0.5, 1.6)),
     save() { const out = new Float64Array(n1 + n2 + W.length); sim.save(out.subarray(0, n1)); keep.save(out.subarray(n1, n1 + n2)); W.forEach((k, i) => { out[n1 + n2 + i] = wish[k]; }); return out; },
     load(a) { sim.load(a.subarray(0, n1)); keep.load(a.subarray(n1, n1 + n2)); W.forEach((k, i) => { wish[k] = a[n1 + n2 + i]; }); },

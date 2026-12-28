@@ -69,3 +69,15 @@ test('a save in the middle of any move goes on exactly as the ride did', () => {
     const on = (k) => hand(k + at); ride(a, 60, on); ride(b, 60, on); assert.deepEqual([...b.save()], [...a.save()], `${name}, saved at ${at}`);
   }
 });
+
+test('a slide swipe during a push or an ollie waits until his feet and the wheels are down, if the thumb stays out there', () => {
+  const swipe = (steer, quick) => ({ leanTarget: steer, heightTarget: 0.5, foreAftTarget: 0.15, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: quick ? 0.9 : 0, push: 0, footBrake: 0 });
+  for (const [name, start, from] of [['push', push(0.6), 12], ['ollie', trick(0, false), 30]]) for (const side of [1, -1]) for (const held of [true, false]) {
+    const body = createBody(road(-0.05)); body.place(0, 0, 0, 7); let slid = 0, busy = false;
+    for (let k = 0; k < 170; k++) {
+      const on = k >= from && k < (held ? 150 : from + 12), [steer, thr, btn] = on ? [90 * side, 0, BTN.SLIDE] : k < from ? start(k) : [0, 0, 0];
+      body.step({ steer, thr, btn, intent: k < from ? undefined : swipe(on ? 0.75 * side : 0, k < from + 8) }, {}); if (k === from) busy = !!(body.rider.m.foot || body.rider.m.move); if (body.s.on) slid = Math.max(slid, body.s.slide * side);
+    }
+    assert.ok(busy, name); assert.ok(held ? slid > 0.3 : slid < 0.22, `${name}, side ${side}, ${held ? 'held' : 'let go'}: ${slid} rad`);
+  }
+});
