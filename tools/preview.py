@@ -75,14 +75,16 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if self.enable_api and path == "/api/batch":
             self._send_json(200, _batch().view())
             return
-        if self.enable_api and path in ("/api/level", "/api/level-file"):
+        if self.enable_api and path in ("/api/level", "/api/level-roads", "/api/level-file"):
             q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
             try:
                 sys.path.insert(0, str(ROOT / "tools" / "tracks"))
                 import level_api
 
                 if path == "/api/level":
-                    self._send_json(200, {"ok": True, **level_api.view(q.get("id", ""))})
+                    self._send_json(200, {"ok": True, **level_api.view(q.get("id", ""), road_id=q.get("road", ""))})
+                elif path == "/api/level-roads":
+                    self._send_json(200, {"ok": True, **level_api.roads(q.get("id", ""))})
                 else:
                     self._send_file(level_api.file(q.get("id", ""), q.get("file", "")))
             except Exception as ex:

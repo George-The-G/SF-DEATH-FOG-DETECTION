@@ -342,3 +342,15 @@ console.log(JSON.stringify([{json.dumps(names)}.map((name) => trackSpec({{ id: "
         with pytest.raises(Enough):
             build_all.main(build.split()[2:])
     assert seen == ["Montevina Road"] * 2 and ["--sd" in c for c in commands] == [False, True]
+
+
+def test_a_run_that_begins_where_the_asphalt_does_has_dirt_beyond_it() -> None:
+    from osm import dirt_tails
+
+    nodes = [{"type": "node", "id": i, "lat": 37.2 + i * 0.001, "lon": -122.0} for i in range(8)]  # 110 m apart, 3 = where the asphalt ends
+    way = lambda i, ns, **t: {"type": "way", "id": i, "nodes": ns, "tags": {"highway": "residential", "name": "Hill Road", **t}}  # noqa: E731
+    osm = {"elements": [*nodes, way(20, [0, 1, 2, 3]), way(21, [4, 3], surface="gravel"), way(22, [4, 5, 6, 7], highway="track")]}
+    (tail,) = dirt_tails(osm, [(37.2031, -122.0), (37.2, -122.0)])
+    assert tail["nodes"] == [3, 4, 5, 6] and tail["tags"] == {"highway": "residential", "name": "Hill Road"}
+    assert not dirt_tails(osm, [(37.2015, -122.0)]), "only at the ends of a run"
+    assert not dirt_tails({"elements": [*nodes, way(20, [0, 1, 2, 3])]}, [(37.203, -122.0)])

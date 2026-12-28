@@ -431,7 +431,7 @@ function renderTrackList() {
         <div class="ow-stage-fly"></div>
       </div>
       <div class="ow-card-foot">
-        ${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
+        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
           ${state.localApi && t.id !== 'sf' ? '<button type="button" class="ow-btn ghost" data-action="manage">Manage</button>' : ''}

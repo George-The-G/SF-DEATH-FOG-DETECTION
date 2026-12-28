@@ -281,16 +281,19 @@ class _TrackTerrain:
         return y
 
 
-def _read_roads_bin(path: Path) -> tuple[list[tuple[np.ndarray, float]], list[tuple[float, float, float]]]:
-    """Decode DFR1 roads.bin into ([(xy_scene, half_w), ...], [(nx, nz, node_r), ...])."""
-    buf = path.read_bytes()
+def roads_arrays(buf: bytes) -> tuple[dict, dict]:
+    """The head and the named columns of a DFR1 roads.bin."""
     if buf[:4] != b"DFR1":
         raise ValueError("bad roads.bin")
     hl = struct.unpack_from("<I", buf, 4)[0]
     head = json.loads(buf[8:8 + hl].decode("utf-8"))
-    base = 8 + hl
     dtypes = {"i4": "<i4", "u4": "<u4", "u2": "<u2", "i2": "<i2", "u1": "<u1", "i1": "<i1"}
-    arrs = {name: np.frombuffer(buf, dtypes[t], count=n, offset=base + off) for name, t, off, n in head["arrays"]}
+    return head, {name: np.frombuffer(buf, dtypes[t], count=n, offset=8 + hl + off) for name, t, off, n in head["arrays"]}
+
+
+def _read_roads_bin(path: Path) -> tuple[list[tuple[np.ndarray, float]], list[tuple[float, float, float]]]:
+    """Decode DFR1 roads.bin into ([(xy_scene, half_w), ...], [(nx, nz, node_r), ...])."""
+    head, arrs = roads_arrays(path.read_bytes())
     xz_q = float(head["xzQ"])
     node_x = arrs["nodeX"].astype(np.float64) * xz_q
     node_z = arrs["nodeZ"].astype(np.float64) * xz_q

@@ -1,6 +1,6 @@
 """What the level tool (site/v3/overworld_level.js, served by `python tools/preview.py --serve`) asks this computer to do with one level.
 
-view: everything about a level on one page. save: its name, drop-ins, ends and named runs, at once, without building. build: another road, or the same one
+view: everything about a level on one page, with one of its roads. roads: every road around it that the map knows. save: its name, drop-ins, ends and named runs, at once, without building. build: another road, or the same one
 anew, put on the list of batch.py. source, file, folder: what goes into it (sources.py)."""
 from __future__ import annotations
 
@@ -11,10 +11,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import sources
-from batch import ID, REPO_ROOT, not_building, only_builder, write_catalog
-from catalog import validate_waypoints
-from levels import SAME_M, TRACKS_DIR, distances, local_dir, main_route, make_runs, read_spec, save_spots, scene_of, spec_path, spec_text
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "game")]
+
+import sources  # noqa: E402
+from batch import ID, REPO_ROOT, not_building, only_builder, write_catalog  # noqa: E402
+from catalog import validate_waypoints  # noqa: E402
+from levels import KEYS, SAME_M, TRACKS_DIR, all_runs, distances, local_dir, read_spec, save_spots, scene_of, spec_path, spec_text  # noqa: E402
 
 LINE_M = 15.0  # metres between the points of the road that the page draws
 
@@ -54,17 +56,48 @@ def _fields(r: dict) -> dict:
     return {k: r[k] for k in ("id", "name", "of", "from", "to", "a", "b", "length", "drop", "climb_m", "pushed_m") if k in r}
 
 
-def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None) -> dict:
-    """Everything the page shows about a level."""
+def roads(tid: str, tracks_dir: Path = TRACKS_DIR, raw_tracks: Path | None = None) -> dict:
+    """The roads around a level that the generator can build, for the page's map: {built: [[name, [[lat, lon], ..]], ..], more: the same, from the map data it fetched}.
+    built are in the level already, as side roads. Dirt and private roads are in neither."""
+    from pyproj import Transformer
+
+    from foliage import _read_roads_bin, roads_arrays
+    from microclimate.paths import data_dir
+    from roadgraph import RIDE_HIGHWAYS, UNPAVED_SURFACES
+    d = folder(tid, tracks_dir)
+    meta, names = _json(d / "meta.json"), _json(d / "roads.json").get("streets", [])
+    tr = Transformer.from_crs(int(str(meta["crs"]).split(":")[-1]), 4326, always_xy=True)
+    _, col = roads_arrays((d / "roads.bin").read_bytes())
+    built = []
+    for (pts, _), street in zip(_read_roads_bin(d / "roads.bin")[0], col["edgeStreet"]):
+        some = [*pts[:-1:6], pts[-1]]
+        lo, la = tr.transform([meta["x0"] + p[0] for p in some], [meta["y0"] - p[1] for p in some])
+        name = names[int(street)] if int(street) < len(names) else ""
+        built.append(["" if name == "(unnamed)" else name, [[round(a, 6), round(o, 6)] for a, o in zip(la, lo)]])
+    more, osm = [], (raw_tracks or data_dir() / "raw" / "tracks") / f"{tid}_osm.json"
+    if osm.exists():
+        have = _json(osm)["elements"]
+        at = {e["id"]: [round(e["lat"], 6), round(e["lon"], 6)] for e in have if e["type"] == "node"}
+        for e in have:
+            t = e.get("tags", {})
+            if e["type"] == "way" and t.get("highway") in RIDE_HIGHWAYS and t.get("area") != "yes" and t.get("surface", "").lower() not in UNPAVED_SURFACES and "tracktype" not in t:
+                line = [at[n] for n in e["nodes"] if n in at]
+                if len(line) > 1:
+                    more.append([t.get("name", ""), line])
+    return {"built": built, "more": more}
+
+
+def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, road_id: str = "") -> dict:
+    """Everything the page shows about a level. road_id: which of its roads, if not the first."""
     d = folder(tid, tracks_dir)
     meta, doc, spec = _json(d / "meta.json"), _json(d / "routes.json"), read_spec(spec_path(tid, tracks_dir))
-    road = main_route(doc["routes"])
+    road = next((r for r in doc["routes"] if r["id"] == road_id), doc["routes"][0])
     own = next(r for r in spec["route"] if r["id"] == road["id"])
-    _, without = make_runs(spec, road, scene_of(meta))
+    _, without = all_runs(spec, doc["routes"], scene_of(meta))
     size = {k: sum(p.stat().st_size for p in d.glob(g) if p.is_file()) for k, g in (("game", "*"), ("list", "source/*"))}
     return {
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
-        "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "others": [_fields(r) for r in doc["routes"] if r is not road], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
+        "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
         "start": spec.get("start", []), "end": spec.get("end", []), "run": spec.get("run", []),
         "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
@@ -85,7 +118,7 @@ def _taken(spec: dict, body: dict) -> dict:
             r[k] = " ".join(str(v or "").split())[:60]
             if not r[k]:
                 del r[k]
-    for k, keys in (("start", ("id", "name", "at")), ("end", ("id", "name", "at")), ("run", ("id", "name", "start", "end"))):
+    for k, keys in ((k, KEYS[k]) for k in ("start", "end", "run")):
         if k in body:
             spec[k] = [{q: str(r[q])[:80] for q in keys if r.get(q)} for r in body[k]]
     return spec
@@ -104,7 +137,7 @@ def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
             own = by_id.get(r["id"])
             if own:
                 r.update(start=own.get("start_label", own["waypoints"][0]), end=own.get("end_label", own["waypoints"][-1]))
-        make_runs(spec, main_route(doc["routes"]), scene_of(meta))  # refuses before anything is written
+        all_runs(spec, doc["routes"], scene_of(meta))  # refuses before anything is written
         names = {r["id"]: r["name"] for r in spec["route"]}
         for r in [*doc["routes"], *meta.get("routes", [])]:
             r["name"] = names.get(r["id"], r["name"])
@@ -131,32 +164,61 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     moved = {"start": _metres(was[0], ways[0]) > SAME_M, "end": _metres(was[-1], ways[-1]) > SAME_M}
     if not any(moved.values()):
         return spec
+    first = spec["route"][0] is r
     used = {q["id"] for q in [*spec["route"], *spec["run"]]}
     r["id"] = next(i for i in (f"{spec['track']['id']}-road{n}" for n in range(2, 999)) if i not in used)
+    for q in [*spec["start"], *spec["end"], *spec["run"]]:
+        if q.get("route") == route_id:
+            q["route"] = r["id"]
+    on = {} if first else {"route": r["id"]}
     if not keep:
         return spec
-    run = {"id": route_id}  # named after its two ends, as the whole road has the name
+    run = {"id": route_id, **on}  # named after its two ends, as the whole road has the name
     for kind, at, old in (("start", was[0], "top"), ("end", was[-1], "bottom")):
         if not moved[kind]:
             continue
         ids = {q["id"] for q in spec[kind]}
         sid = next(i for i in (f"first-{old}", *(f"first-{old}-{n}" for n in range(2, 99))) if i not in ids)
-        spec[kind].append({"id": sid, "name": labels[kind] or f"First {old}", "at": at})
+        spec[kind].append({"id": sid, "name": labels[kind] or f"First {old}", "at": at, **on})
         r.pop(f"{kind}_label", None)  # the name goes with the place
         run[kind] = sid
-        for q in spec["run"]:
+        for q in [q for q in spec["run"] if (q.get("route") or spec["route"][0]["id"]) == r["id"]]:
             q[kind] = sid if q.get(kind, old) == old else q[kind]
     spec["run"].append(run)
     return spec
 
 
+def with_road(spec: dict, name: str, ways: list[str]) -> dict:
+    """The spec with one more road."""
+    used = {q["id"] for q in [*spec["route"], *spec.get("run", [])]}
+    rid = next(i for i in (f"{spec['track']['id']}-road{n}" for n in range(2, 999)) if i not in used)
+    return {**spec, "route": [*spec["route"], {"id": rid, "name": name, "color": spec["route"][0].get("color", "#5ef2ff"), "waypoints": ways}]}
+
+
+def without_road(spec: dict, rid: str) -> dict:
+    """The spec without one of its roads and what is on it."""
+    if len(spec["route"]) < 2 or rid not in {r["id"] for r in spec["route"]}:
+        raise ValueError("A level needs a road")
+    first, left = spec["route"][0]["id"], [r for r in spec["route"] if r["id"] != rid]
+    out = {**spec, "route": left}
+    for k in ("start", "end", "run"):  # what named no road was on the first one, which may be another now
+        out[k] = [{**q, "route": q.get("route") or first} for q in spec.get(k, []) if (q.get("route") or first) != rid]
+        out[k] = [{a: b for a, b in q.items() if a != "route" or b != left[0]["id"]} for q in out[k]]
+    return out
+
+
 def build(tid: str, body: dict, batch, tracks_dir: Path = TRACKS_DIR) -> dict:
-    """Put the level on the list to be built anew, with another road if one is given, and begin."""
+    """Put the level on the list to be built anew, with another line for one of its roads, one road more or one less, and begin."""
     d = folder(tid, tracks_dir)
     spec = _taken(read_spec(spec_path(tid, tracks_dir)), body)
     if body.get("waypoints"):
         ways = [f"{la:.5f},{lo:.5f}" for la, lo in validate_waypoints(body["waypoints"])]
-        spec = another_road(spec, main_route(_json(d / "routes.json")["routes"])["id"], ways, body.get("keep") is not False)
+        if body.get("add"):
+            spec = with_road(spec, " ".join(str(body["add"]).split())[:80] or "Another road", ways)
+        else:
+            spec = another_road(spec, str(body.get("road") or spec["route"][0]["id"]), ways, body.get("keep") is not False)
+    elif body.get("drop"):
+        spec = without_road(spec, str(body["drop"]))
     batch.add(tid, spec["track"]["name"], spec_text(spec), body.get("lidar") is not False, again=True)
     batch.start()
     return batch.view()

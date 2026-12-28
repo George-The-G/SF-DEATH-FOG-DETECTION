@@ -30,9 +30,9 @@ SPOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEYS = {
     "track": ("online", "id", "name", "has_ocean"),
     "route": ("id", "name", "color", "start_label", "end_label", "waypoints"),
-    "start": ("id", "name", "at"),
-    "end": ("id", "name", "at"),
-    "run": ("id", "name", "start", "end"),
+    "start": ("id", "name", "at", "route"),
+    "end": ("id", "name", "at", "route"),
+    "run": ("id", "name", "start", "end", "route"),
 }  # all a level.toml may say, in the order it is written
 
 
@@ -164,13 +164,36 @@ def _label(text: str, fallback: str) -> str:
     return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else text
 
 
-def make_runs(spec: dict, route: dict, to_scene) -> tuple[list[dict], list[str]]:
+def of_road(spec: dict, rid: str) -> dict:
+    """The spec with the drop-ins, ends and named runs of one road only. Those that name no road (`route`) are on the first."""
+    first = spec["route"][0]["id"] if spec.get("route") else rid
+    return {**spec, **{k: [r for r in spec.get(k) or [] if (r.get("route") or first) == rid] for k in ("start", "end", "run")}}
+
+
+def all_runs(spec: dict, routes: list[dict], to_scene) -> tuple[list[dict], list[str]]:
+    """The runs of every road of a level, as make_runs gives them for one."""
+    known, runs, without = {r["id"] for r in routes}, [], []
+    for k in ("start", "end", "run"):
+        for r in spec.get(k) or []:
+            if r.get("route") and r["route"] not in known:
+                raise ValueError(f"{r.get('name') or r.get('id')} is on a road that is not there")
+    for n, r in enumerate(routes):
+        more, why = make_runs(of_road(spec, r["id"]), r, to_scene, spec["track"]["id"] if n == 0 else r["id"])
+        runs += more
+        without += why
+    ids = [r["id"] for r in [*routes, *runs]]
+    if len(set(ids)) < len(ids):
+        raise ValueError(f"Two runs share the id {next(i for i in ids if ids.count(i) > 1)}")
+    return runs, without
+
+
+def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list[dict], list[str]]:
     """The runs that the drop-ins and ends of a level give on its built road, beside the whole of it. -> (runs, why some pairs are none).
 
     spec: { track, start, end, run } as in level.toml; route: that road in routes.json; to_scene(lat, lon) -> (x, z).
     A run: { id, name, of: the road's id, from: {id, name}, to: {id, name}, a, b: metres down the road, length, drop, drop_m, climb_m, pushed_m }."""
     poly, far = route["poly"], distances(route["poly"])
-    total, tid = far[-1], spec["track"]["id"]
+    total, tid = far[-1], prefix or spec["track"]["id"]
     spots = {}
     for kind, own, label, s in (("start", TOP, "start", 0.0), ("end", BOTTOM, "end", total)):
         rows = spec.get(kind) or []
@@ -227,11 +250,6 @@ def make_runs(spec: dict, route: dict, to_scene) -> tuple[list[dict], list[str]]
     return runs, without
 
 
-def main_route(routes: list[dict]) -> dict:
-    """The road that carries the drop-ins and ends: the longest one built."""
-    return max(routes, key=lambda r: r.get("length", 0))
-
-
 def scene_of(meta: dict):
     """to_scene(lat, lon) -> (x, z) of a built level, from its meta.json."""
     from pyproj import Transformer
@@ -256,7 +274,7 @@ def save_spots(tid: str, spec: dict, tracks_dir: Path = TRACKS_DIR, to_scene=Non
     d = tracks_dir / tid
     doc = json.loads((d / "routes.json").read_text(encoding="utf-8"))
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-    runs, without = make_runs(spec, main_route(doc["routes"]), to_scene or scene_of(meta))
+    runs, without = all_runs(spec, doc["routes"], to_scene or scene_of(meta))
     write_runs(doc, runs)
     (d / "routes.json").write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8", newline="\n")
     p = spec_path(tid, tracks_dir)

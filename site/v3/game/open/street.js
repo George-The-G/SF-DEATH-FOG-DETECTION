@@ -108,17 +108,20 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
 
   // @sec: panels
   /* a level's road may have several drop-ins and ends (world/runs.js): one is chosen from each, and the events are those of the run between them */
-  const family = (r) => { const c = r && choices(routes, r); return c && c.starts.length + c.ends.length > 2 ? c : null; };
+  const roads = go.away ? routes.filter((r) => !r.of) : [], family = (r) => { const c = r && choices(routes, r); return c && (roads.length > 1 || c.starts.length + c.ends.length > 2) ? c : null; };
   const wayOf = (r) => `${(r.length / 1000).toFixed(1)} km, ${Math.round(r.drop)} m down`;
-  const spotCards = (all) => all.map((q) => ({ id: q.id, name: q.name, blurb: wayOf(q.run) })), dropCards = (c) => ({ title: 'Drop in at', kind: 'drop', sel: c.from, cards: spotCards(c.starts) });
-  const dropIn = (c, id) => { const q = c.starts.find((o) => o.id === id); if (!q) return; go.run(q.run); if (q.id !== c.from || !hereIs(q.run)) go.top(); };
+  const spotCards = (all) => all.map((q) => ({ id: q.id, name: q.name, blurb: wayOf(q.run) }));
+  /* every place to drop in, on every road of the level; on the road one is on, each keeps the end that is chosen */
+  const drops = (on) => roads.flatMap((r) => { const own = r.id === (on.of || on.id), c = choices(routes, own ? on : r); return c.starts.map((q) => ({ ...q, name: roads.length > 1 && q.id === 'top' ? shortName(r.name) : q.name, id: q.run.id, sel: own && q.id === c.from })); });
+  const dropCards = (on) => { const all = drops(on); return all.length > 1 ? [{ title: 'Drop in at', kind: 'drop', sel: all.find((q) => q.sel)?.id, cards: spotCards(all) }] : []; };
+  const dropIn = (id) => { const r = routes.find((q) => q.id === id); if (!r) return; go.run(r); if (hereIs(r)) atTop(here); else go.top(); };
   const hereIs = (r) => here.some((a) => a.kind === 'hill' && a.level === r.id);
   const upOf = (q) => { const on = go.run?.(); return (on && (q.find((a) => a.level === on.id) || q.find((a) => (a.route.from?.id || 'top') === (on.from?.id || 'top')))) || q[0]; };
   function atTop(q) {
     const on = go.run(), a = (on && (q.find((o) => o.level === on.id) || q.find((o) => o.route.of && (o.route.to?.id || 'bottom') === (on.to?.id || 'bottom')))) || q[0], c = family(a.route); if (!c) { choose(q, false); return; }
     go.run(a.route); offer('');
-    const sections = [...(c.starts.length > 1 ? [dropCards(c)] : []), ...(c.ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(c.ends.filter((o) => q.some((e) => e.level === o.run.id))) }] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
-    go.hilltop.open({ head: dropName(a.route), sections, onPick: (kind, id) => { if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); atTop(q); } else if (kind === 'drop') dropIn(c, id); else begin(list.find((o) => o.id === id)); } });
+    const sections = [...dropCards(a.route), ...(c.ends.length > 1 ? [{ title: 'Ride down to', kind: 'end', sel: c.to, cards: spotCards(c.ends.filter((o) => q.some((e) => e.level === o.run.id))) }] : []), { title: '', kind: 'act', cards: q.filter((o) => o.level === a.level).map(cardOf) }];
+    go.hilltop.open({ head: dropName(a.route), sections, onPick: (kind, id) => { if (kind === 'end') { go.run(c.ends.find((o) => o.id === id).run); atTop(q); } else if (kind === 'drop') dropIn(id); else begin(list.find((o) => o.id === id)); } });
   }
   const cardOf = (a) => { const rank = a.modeId ? me.rank(a.modeId, a.level) : ''; return { id: a.id, name: a.kind === 'ride' ? `Ride to ${shortName(a.route.name)}` : a.name, blurb: a.kind === 'ride' ? `${Math.round(a.route.drop)} m up. Skip when you like.` : blurbs[a.modeId] || '', note: rank ? `Best rank ${rank}` : '' }; };
   function choose(q, pick = !!go.hilltop) {
@@ -153,10 +156,10 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   }
   function pause(focus) {
     offer(''); save();
-    const c = go.top && family(go.run?.()), spots = c && c.starts.length > 1 ? [dropCards(c)] : go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
+    const on = go.top && family(go.run?.()) && go.run(), tops = on ? dropCards(on) : [], spots = tops.length ? tops : go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
     menu.showPanel({ head: 'Paused', tag: summary(), settings: true, wheels: true, sections: spots,
       buttons: [{ id: 'resume', label: 'Resume', primary: true }, ...(go.respawn ? [{ id: 'respawn', label: go.top ? 'Back on the road' : 'Back on the street' }] : []), ...(go.top ? [{ id: 'top', label: 'Back to the top' }] : []), { id: 'me', label: 'Your skater' }, ...(go.crew ? [{ id: 'crew', label: go.crew.label }] : []), ...(menu.teaches?.() ? [{ id: 'tricks', label: 'Tricks' }] : []), ...(go.clips?.count() ? [{ id: 'clips', label: 'Clips' }] : []), { id: 'ride', label: 'Save this ride' }, { id: 'quit', label: go.leaveLabel }],
-      onPick: (kind, id) => { menu.hide(); if (kind === 'drop') { go.resume(); dropIn(c, id); } else { aim(id); go.resume(); } }, onBack: () => { menu.hide(); go.resume(); },
+      onPick: (kind, id) => { menu.hide(); if (kind === 'drop') { go.resume(); dropIn(id); } else { aim(id); go.resume(); } }, onBack: () => { menu.hide(); go.resume(); },
       onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'crew') go.crew.show(() => pause('[data-custom="crew"]')); else if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else if (id === 'top') go.top(); else go.resume(); if (id === 'respawn') go.respawn(); } } }, focus);
   }
   function skater(back, focus) {

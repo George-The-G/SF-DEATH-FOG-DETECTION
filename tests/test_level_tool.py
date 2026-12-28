@@ -99,3 +99,34 @@ def test_only_levels_that_are_there_can_be_asked_for(tracks: Path) -> None:
     for bad in ("..", "../jamison-creek", "nowhere", ""):
         with pytest.raises(ValueError):
             level_api.folder(bad, tracks)
+
+
+def test_every_road_of_a_level_has_drop_ins_and_runs_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tid, tracks = "tuna-canyon", tmp_path / "tracks"
+    shutil.copytree(levels.TRACKS_DIR / tid, tracks / tid)
+    monkeypatch.setattr(level_api, "write_catalog", lambda d: None)
+    first, second = (r["id"] for r in level_api.view(tid, tracks, tmp_path)["roads"])
+    v = level_api.view(tid, tracks, tmp_path, second)
+    assert v["road"]["id"] == second
+    level_api.save(tid, {"start": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": second}]}, tracks)
+    assert [(r["id"], r["of"]) for r in level_api.view(tid, tracks, tmp_path)["runs"]] == [(f"{second}-in-a-bottom", second)]
+    with pytest.raises(ValueError, match="not there"):
+        level_api.save(tid, {"start": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": "gone"}]}, tracks)
+    spec = levels.read_spec(levels.spec_path(tid, tracks))
+    assert level_api.without_road(spec, second)["start"] == []
+    left = level_api.without_road(spec, first)
+    assert [r["id"] for r in left["route"]] == [second] and "route" not in left["start"][0]
+    more = level_api.with_road(spec, "Side street", ["34.05,-118.60", "34.04,-118.60"])
+    assert more["route"][-1]["id"] == f"{tid}-road2" and len(spec["route"]) == 2
+
+
+def test_the_map_shows_the_roads_around_that_can_be_built(tracks: Path, tmp_path: Path) -> None:
+    nodes = [{"type": "node", "id": i, "lat": 37.14 + i * 0.001, "lon": -122.18} for i in range(3)]
+    ways = [("Side Road", {"highway": "residential"}), ("Dirt", {"highway": "residential", "surface": "gravel"}), ("Path", {"highway": "footway"})]
+    (tmp_path / f"{TID}_osm.json").write_text(json.dumps({"elements": nodes + [{"type": "way", "id": 9 + k, "nodes": [0, 1, 2], "tags": {"name": n, **t}} for k, (n, t) in enumerate(ways)]}), encoding="utf-8")
+    got = level_api.roads(TID, tracks, tmp_path)
+    assert [n for n, _ in got["more"]] == ["Side Road"] and any(n == "Jamison Creek Road" for n, _ in got["built"])
+    v = level_api.view(TID, tracks, tmp_path)
+    pts = [p for n, line in got["built"] if n == "Jamison Creek Road" for p in line]
+    assert max(min(abs(p[0] - la) + abs(p[1] - lo) for la, lo in pts) for p in v["line"]) < 0.0005, "where the road is"
+    assert not level_api.roads(TID, tracks, tmp_path / "none")["more"]

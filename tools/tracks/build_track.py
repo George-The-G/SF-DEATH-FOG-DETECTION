@@ -29,8 +29,8 @@ from microclimate.paths import data_dir  # noqa: E402
 from build_roads import home_bases, junction_control, pack, press_terrain, ribbon_samples, write_terrain  # noqa: E402
 from dem import MultiTileDEM, ensure_dem_tiles, sample_vista_grid, utm_epsg  # noqa: E402
 from pavement import road_points, survey_roads  # noqa: E402
-from levels import main_route, make_runs, read_spec, route_diagnostics, write_runs  # noqa: E402
-from osm import extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
+from levels import all_runs, read_spec, route_diagnostics, write_runs  # noqa: E402
+from osm import dirt_tails, extract_osm_buildings, fetch_track_osm, pack_scene_buildings  # noqa: E402
 from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
 
@@ -463,9 +463,15 @@ def build_track(
         z_m = dem_obj.sample_utm(ux, uy)
         return inside & (z_m > 0.5)
 
+    ends = [parse_latlon(r["waypoints"][k]) for r in spec["routes"] for k in (0, -1)]
+    tails, roads_osm = dirt_tails(osm_data, ends), osm_cache
+    if tails:
+        roads_osm = out / "roads_osm.tmp"
+        roads_osm.write_text(json.dumps({"elements": [*osm_data["elements"], *tails]}), encoding="utf-8")
+        log(f"[{tid}] a run meets a dirt road: {len(tails)} go on beyond it")
     hw_set = set(trk["osm_highways"])
     edges, pos, sig_xy, st1 = build_topology(
-        osm_cache,
+        roads_osm,
         land_mask,
         log=log,
         x0=x0,
@@ -476,6 +482,8 @@ def build_track(
         keep_bay_islands=False,
         keep_points=frame["wp_scene"],
     )
+    if tails:
+        roads_osm.unlink()
     if not edges:
         raise RuntimeError(f"[{tid}] No drivable OSM roads found in bbox {frame['bbox']}")
 
@@ -615,7 +623,7 @@ def build_track(
     def to_scene(la: float, lo: float) -> tuple[float, float]:
         ux, uy = tr.transform(lo, la)
         return float(ux - x0), float(-(uy - y0))
-    runs, without = make_runs(spec, main_route(out_routes), to_scene)
+    runs, without = all_runs(spec, out_routes, to_scene)
     write_runs(doc, runs)
     for line in [f"run {r['name']}: {r['length']:.0f}m, drop {r['drop']:.0f}m" for r in runs] + [f"no run {w}" for w in without]:
         log(f"[{tid}] {line}")
