@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { loadWorld } from '../../site/v3/game/world/index.js';
 import { strands, clearLines } from '../../site/v3/game/world/power.js';
 
 const D = { kind: 'frame', hold: [[-4, 0], [0, 0], [4, 0]], peak: 0 };
@@ -18,6 +19,17 @@ test('an older file, whose wires had ends of their own, is refused', () => { ass
 test('treetops in the wires and trees in a tower go, low ones and those beside stay', () => {
   const S = { n: 5, x: new Float32Array([150, 150, 150, 1, 5]), z: new Float32Array([-4, -4, 30, 1, 0]), h: new Float32Array([18, 6, 18, 9, 1]) }, world = { surface: (x) => ({ y: 100 - x / 30 }) };
   const out = clearLines(S, world, file); assert.deepEqual([...out.h], [6, 18, 1]); assert.equal(clearLines(S, world, null), S);
+});
+
+test('false trees, needles about as high as the tower beside them, go; wide or low trees and needles far from it stay', () => {
+  const S = { n: 4, x: new Float32Array([0, 0, 0, 0]), z: new Float32Array([-14, -14, -14, -60]), h: new Float32Array([25, 25, 9, 25]), r: new Float32Array([1.5, 4, 0.8, 1.5]) }, out = clearLines(S, { surface: () => ({ y: 0 }) }, { ...file, wires: [] });
+  assert.deepEqual([...out.r].map((v) => +v.toFixed(1)), [4, 0.8, 1.5]);
+});
+
+test('a damaged file of the power lines, or one of another version, leaves them out and the level opens', async () => {
+  const base = new URL('../../site/v3/', import.meta.url).href, load = (text) => loadWorld({ base, dataDir: 'game/tracks/old-san-marcos/', buildings: null, drawn: true, read: async (u) => { if (text !== null && u.endsWith('/power.json')) return new TextEncoder().encode(text); const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } });
+  const warn = console.warn; let said = 0; console.warn = () => { said++; };
+  try { for (const bad of ['{"v": 2, "tow', '{"v": 3}', 'null', '']) { const d = await load(bad); assert.equal(d.power, null, bad); assert.ok(d.graph && d.overhead); } assert.equal(said, 4); assert.ok((await load(null)).power.towers.length); } finally { console.warn = warn; }
 });
 
 test('Old San Marcos: every wire hangs between two towers and over the road there is room', async () => {
