@@ -200,7 +200,7 @@ def test_no_level_has_settings_of_its_own(tmp_path):
     import pytest
     from build_track import DEFAULT_DRESSING, DEFAULT_SHAPING, DEFAULT_TRACK, load_track_spec
 
-    files = sorted((ROOT / "tracks").glob("*.toml"))
+    files = sorted((ROOT / "site" / "v3" / "game" / "tracks").glob("*/source/level.toml"))
     assert files
     fresh = write_dynamic_spec(tmp_path / "x.toml", track_id="x", name="X", waypoints=[(37.0, -122.0), (37.01, -122.01)])
     for f in [*files, fresh]:
@@ -208,8 +208,9 @@ def test_no_level_has_settings_of_its_own(tmp_path):
         assert spec["shaping"] == DEFAULT_SHAPING and spec["dressing"] == DEFAULT_DRESSING
         assert {k: spec["track"][k] for k in DEFAULT_TRACK if k != "has_ocean"} == {k: v for k, v in DEFAULT_TRACK.items() if k != "has_ocean"}
     for f in files:  # and what is built is that
-        meta = json.loads((ROOT / "site" / "v3" / "game" / "tracks" / tomllib.loads(f.read_text(encoding="utf-8"))["track"]["id"] / "meta.json").read_text(encoding="utf-8"))
-        assert (meta["shaping"], meta["dressing"], meta["cell_m"]) == (DEFAULT_SHAPING, DEFAULT_DRESSING, DEFAULT_TRACK["terrain_cell_m"]), f"{f.name}: built with other settings"
+        assert tomllib.loads(f.read_text(encoding="utf-8"))["track"]["id"] == f.parents[1].name
+        meta = json.loads((f.parents[1] / "meta.json").read_text(encoding="utf-8"))
+        assert (meta["shaping"], meta["dressing"], meta["cell_m"]) == (DEFAULT_SHAPING, DEFAULT_DRESSING, DEFAULT_TRACK["terrain_cell_m"]), f"{f.parents[1].name}: built with other settings"
     for extra in ("[shaping]\nmax_grade = 0.2\n", "[dressing]\nlamps = true\n"):
         fresh.write_text(fresh.read_text(encoding="utf-8") + extra, encoding="utf-8")
         with pytest.raises(ValueError, match="no settings of its own"):
@@ -321,8 +322,9 @@ console.log(JSON.stringify([{json.dumps(names)}.map((name) => trackSpec({{ id: "
     for name, text in zip(names, specs):
         assert text == write_dynamic_spec(tmp_path / "y.toml", track_id="a-road", name=name, waypoints=ways).read_text(encoding="utf-8")
 
-    (tmp_path / "tracks").mkdir()
-    (tmp_path / "tracks" / "a-road.toml").write_text(specs[0], encoding="utf-8")
+    at = tmp_path / "site" / "v3" / "game" / "tracks" / "a-road" / "source"
+    at.mkdir(parents=True)
+    (at / "level.toml").write_text(specs[0], encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     seen = []
 

@@ -30,12 +30,12 @@ function carAt(world, route, s, side, k, easy) {
   return { edge: c.edge, x, y: (f + b) / 2, z, h, fy: (f - b) / 3.4, ry: (r - l) / 1.6, shape, paint: PAINT[k % PAINT.length], halfL, halfW, s };
 }
 
-/** The end zone of one run: { route, x, y, z, h, s, side, cars, mine }. cars as in world/parking.js, plus s, how far down the run; mine: the index of the one you get into, which stands at x, y, z. null only where a road has no shoulder at all. */
+/** The end zone of one run: { route, x, y, z, h, s, back, side, cars, mine }. cars as in world/parking.js, plus s, how far down the run; back: s from the finish, the same for every run that ends there; mine: the index of the one you get into, which stands at x, y, z. null only where a road has no shoulder at all. */
 export function endZone(world, route) {
   const L = route.length, rowAt = (s, side, n, easy) => { const cars = []; for (let k = 0; k < n; k++) { const c = carAt(world, route, s - (n - 1 - k) * GAP, side, k, easy); if (!c) return null; cars.push(c); } return cars; };
   for (const [reach, easy, least] of [[NEAR, false, CARS - 1], [FAR, false, CARS - 1], [FAR, false, FEWEST], [FAR, true, FEWEST], [FAR, true, 1]]) {
     for (let n = CARS; n >= least; n--) for (let s = L - LAST; s - (n - 1) * GAP > Math.max(L * 0.5, L - reach); s -= STEP) for (const side of [-1, 1]) { // the left side first: those cars point up the road already
-      const cars = rowAt(s, side, n, easy); if (!cars) continue; const mine = n >> 1, q = cars[mine]; return { route: route.id, x: q.x, y: q.y, z: q.z, h: q.h, s: q.s, side, cars, mine };
+      const cars = rowAt(s, side, n, easy); if (!cars) continue; const mine = n >> 1, q = cars[mine]; return { route: route.id, x: q.x, y: q.y, z: q.z, h: q.h, s: q.s, back: L - q.s, side, cars, mine };
     }
   }
   return null;

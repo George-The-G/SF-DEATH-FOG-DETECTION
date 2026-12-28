@@ -37,10 +37,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from microclimate.paths import data_dir  # noqa: E402
-from tools.tracks.batch import descent_faults  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
+from tools.tracks.levels import descent_faults  # noqa: E402
 from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
 
 

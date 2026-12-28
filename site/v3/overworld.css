@@ -194,20 +194,7 @@ html, body {
 .ow-btn.danger { border-color: rgba(255, 157, 138, .55); color: #ff9d8a; }
 .ow-btn.danger:hover:not(:disabled) { border-color: #ff9d8a; background: rgba(255, 157, 138, .12); }
 
-/* Drop / Edit pane */
-.ow-edit-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-  border: 1px solid var(--ui-ink);
-  background: rgba(94, 242, 255, .08);
-  border-radius: var(--ui-round);
-  font-size: var(--ui-t1);
-}
-.ow-edit-head[hidden] { display: none; }
+/* New road */
 .ow-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
 .ow-k { font-size: 12px; color: var(--ui-soft); }
 .ow-chip {
@@ -337,6 +324,48 @@ html, body {
 #ow-zoom .ow-pill { width: var(--ui-tap); height: var(--ui-tap); font-size: 28px; font-weight: 400; }
 :is(#ow-wrap) :is(button, a, input, select):focus-visible { outline: 2px solid var(--ui-ink); outline-offset: 2px; }
 .ow-search input:focus-visible { outline: 0 !important; }
+
+/* One level, managed (overworld_level.js) */
+#ow-panel.wide { width: 440px; }
+.lv-head .ow-chip, .lv-rows .ow-chip, .lv-more .ow-chip { min-height: var(--ui-tap); padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 4px; }
+.lv-head .ow-meta { white-space: normal; }
+#pane-level input:not([type=checkbox]) { box-sizing: border-box; min-width: 0; border: 0; border-bottom: 1px solid var(--ui-hush); border-radius: 0; background: none; color: var(--ui-ink); font: inherit; padding: 6px 0; }
+#pane-level input:not([type=checkbox]):hover { border-bottom-color: var(--ui-line); }
+#pane-level input.lv-name { width: 100%; font-size: var(--ui-t4); font-weight: 600; }
+#pane-level section { margin-top: 22px; }
+#pane-level h2 { margin: 0 0 6px; font-size: var(--ui-t4); font-weight: 600; }
+.lv-profile { display: block; width: 100%; height: 120px; touch-action: none; }
+.lv-mark { cursor: ew-resize; }
+.lv-rows, .lv-pieces { margin: 0; padding: 0; list-style: none; }
+.lv-rows > li { display: flex; align-items: center; gap: 10px; min-height: var(--ui-tap); border-bottom: 1px solid var(--ui-hush); }
+.lv-rows > li > input, .lv-rows > li > b { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+.lv-rows > li > input { border-bottom-color: transparent !important; }
+.lv-rows > li > input:is(:hover, :focus) { border-bottom-color: var(--ui-line) !important; }
+.lv-rows small { color: var(--ui-soft); font-size: var(--ui-t1); }
+.lv-rows > li > small { flex: none; max-width: 45%; }
+.lv-rows .ow-chip { flex: none; display: inline-flex; align-items: center; color: var(--ui-ink); }
+.lv-dot { flex: none; width: 10px; height: 10px; background: #5ef2ff; }
+.lv-dot.end { background: #f2c230; }
+.lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
+.lv-note { margin: 8px 0; color: var(--ui-soft); font-size: var(--ui-t1); }
+.lv-next { margin-top: 12px; padding-left: 12px; border-left: 2px solid #ff9d8a; }
+.lv-next p { margin: 4px 0 8px; }
+.lv-src > li { display: block; }
+.lv-fold { display: block; width: 100%; min-height: var(--ui-tap); padding: 9px 0; border: 0; background: none; color: var(--ui-ink); font: 600 var(--ui-t2)/1.3 var(--ui-font); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.lv-fold small { display: block; font-weight: 500; }
+.lv-more { padding: 0 0 14px; font-size: var(--ui-t1); }
+.lv-more p { margin: 6px 0; color: var(--ui-soft); }
+.lv-more a { color: var(--ui-ink); margin-right: 14px; }
+.lv-more code { overflow-wrap: anywhere; }
+.lv-see, .lv-film video { display: block; width: 100%; max-height: 260px; object-fit: contain; margin-bottom: 8px; }
+.lv-film { position: relative; }
+.lv-film video { max-height: none; margin: 0; }
+.lv-film.drawing { cursor: crosshair; touch-action: none; }
+.lv-film i { position: absolute; border: 2px solid #f2c230; background: rgba(0, 0, 0, .5); pointer-events: none; }
+.lv-film i[hidden] { display: none; }
+.lv-pieces li { display: flex; align-items: center; justify-content: space-between; }
+.lv-link { display: flex; gap: 10px; }
+.lv-link input { flex: 1; }
 
 @media (max-width: 720px) {
   #ow-top { top: max(8px, env(safe-area-inset-top, 0px)); }

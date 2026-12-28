@@ -8,7 +8,7 @@ and `laser.json` manifest (~300-700 KB gzipped, ~8-15 seconds per track):
   4. NAIP / Esri aerial RGB mosaic -> real per-tree sunlit crown colors
 
 CLI:
-  python tools/tracks/foliage.py tracks/my-road.toml [--out DIR] [--fetch-only] [--offline]
+  python tools/tracks/foliage.py site/v3/game/tracks/my-road/source/level.toml [--out DIR] [--fetch-only] [--offline]
 """
 from __future__ import annotations
 

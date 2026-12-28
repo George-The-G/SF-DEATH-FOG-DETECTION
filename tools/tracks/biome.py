@@ -8,8 +8,8 @@ imagery (public domain, United States only) for any track bounding box, and prov
   - `biome_summary`: track-level undergrowth palette (golden dry grass / chaparral vs coastal fern)
 
 CLI:
-  python tools/tracks/biome.py tracks/mt-hamilton.toml --fetch-only
-  python tools/tracks/biome.py tracks/mt-hamilton.toml
+  python tools/tracks/biome.py site/v3/game/tracks/mt-hamilton/source/level.toml --fetch-only
+  python tools/tracks/biome.py site/v3/game/tracks/mt-hamilton/source/level.toml
 """
 from __future__ import annotations
 
