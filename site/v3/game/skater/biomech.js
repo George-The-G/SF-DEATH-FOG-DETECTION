@@ -70,7 +70,8 @@ export const CATCH = { reach: [0.07, 0.21], pull: 500, trust: [5, 5] };
 // shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
 export const ROUND = { brake: [0.35, 0], shove: 0.4, look: 1.4, wait: 0.15 };
 const ARC = 0.5;         // share of the way his legs take up the push of that arc each tick, about 30 ms [ASSUMED]
-const PUSH_OUT = 0.14;    // m he shoves the board out from under himself with a full kick [ASSUMED]
+/** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one [ASSUMED]. */
+export const KICK = { turn: 54, out: 0.14 };
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
 /** His trunk, head and arms as a weight on his hips: kg*m^2 about them; how fast he brings it back to the pose he holds, rad/s; how far it can swing, rad [ASSUMED]. */
@@ -94,8 +95,9 @@ export const QUICK = { carve: [5.6, 6.8], slide: [1.5, 0.8], back: [8, 6, 2.5] }
 /** In a slide the wheels push square to the board and nothing pushes along it, so his middle can only stay over it if the board lies across the way he leans.
     under: Nm his feet turn the board with for each rad it is off that, and how much his speed towards an end counts; calm: Nm for each rad/s it turns too
     fast; round: rad/s for each rad it is off the angle he wants; chest: Nm for each rad, and each rad/s, his chest turns away from the road ahead, made by
-    pressing beside his middle; hips: Nms/rad his hips go along with the board; lead: share of a carve's early lean [ASSUMED, searched]. */
-export const TURN = { under: [70, 0.3], calm: 60, round: 0.12, chest: [50, 40], hips: 30, lead: 0.35 };
+    pressing beside his middle; hips: Nms/rad his hips go along with the board; stand:
+    m further onto the foot in front he stands for each rad the board is short of the angle he wants, and at most; lead: share of a carve's early lean [ASSUMED, searched]. */
+export const TURN = { under: [70, 0.3], calm: 60, round: 0.12, chest: [50, 40], hips: 30, lead: 0.35, stand: [0.8, 0.16] };
 
 /** Leaning into the hill. When the board slides sideways its wheels brake, which tips him downhill over it; he leans back as far as they brake [ASSUMED]. */
 export const HILL = {
@@ -117,7 +119,7 @@ export const AHEAD = {
 /** A stand-up check, when the thumb sets his body. Wound up against the board he can hold it nearly square to his way without it spinning on, and a square board
     pushes him less to the side, so he drifts straighter; unwinding brings the board back [ASSUMED, the best of about twenty tried]. */
 export const CHECK = {
-  steep: 0.3,  // rad further round he holds the board
+  steep: 0.5,  // rad further round he holds the board
   hips: 0.5,   // share of his ordinary strength he keeps in his hips to turn them along with his shoulders, on top of what they have in any slide
   turn: 3,     // times harder he works with his weight, front foot against back foot, to keep his chest toward the road
   shove: 0.2,  // m further he may shove for that
@@ -443,7 +445,7 @@ export function createBiomech(opts = {}) {
     // In a RIGHT turn/slide (steerDir = +1), rider's legs kick the board OUTSIDE LEFT (yOut < 0) underneath their COM.
     // Exact kinematics: board wheel velocity gets +yOutV -> immediately increases slip angle alpha past alphaPeak!
     const steerDir = leanSide;
-    const pushOutAmp = clamp(kickIn * PUSH_OUT, 0, RIDER_BODY.maxPushOut);
+    const pushOutAmp = clamp(kickIn * KICK.out, 0, RIDER_BODY.maxPushOut);
     const yOutDes = -steerDir * pushOutAmp * clamp((sp - 2.2) / 3.0, 0, 1);
     const wnOut = 11.0 + 7.0 * kickIn;
     const yOutAcc = clamp(wnOut * wnOut * (yOutDes - s.yOut) - (2 * 0.85 * wnOut) * s.yOutV, -22, 22);
@@ -530,8 +532,9 @@ export function createBiomech(opts = {}) {
     const movedAlong = clamp(restAlong, -place, place), movedAcross = clamp(restAcross, -placeAcross, placeAcross);
     const gotAlong = feetAlong + movedAlong + swing('swingA', clamp(restAlong - movedAlong, -hipsT, hipsT), hipsT);
     const gotAcross = feetAcross + movedAcross + swing('swingS', clamp(restAcross - movedAcross, -hipsT, hipsT), hipsT);
-    // Where he presses: over his middle, and off it to turn.
-    const pressAt = s.xCom + turnShove + (pressSide + 0.3 * clamp(intent.press ?? 0, -1, 1)) * drift;
+    // Where he presses: over his middle, and off it to turn. More weight on the foot in front holds the board further round.
+    const stand = round ? 0 : (1 - lettingGo) * clamp(TURN.stand[0] * (Math.abs(slideWant) - Math.abs(slide)), -TURN.stand[1], TURN.stand[1]);
+    const pressAt = s.xCom + turnShove + (pressSide + stand + 0.3 * clamp(intent.press ?? 0, -1, 1)) * drift;
     s.share += (clamp(0.5 + pressAt / (2 * LEGS.at), 0.5 - 0.5 * LEGS.edge, 0.5 + 0.5 * LEGS.edge) - s.share) * LEGS.lag;
     s.xCop = LEGS.at * (s.legF0 - s.legF1) / Math.max(60, fLeg);
     const tauBody = gotAlong * alongLat + gotAcross * alongLon, tauLeanCtrl = tauBody + armT;
@@ -561,7 +564,8 @@ export function createBiomech(opts = {}) {
     // Nobody turns in, or out again, faster than his body gets there: the rail only runs a little ahead of how far he leans.
     const leans = clamp((s.thetaLat - roadBank) / Math.max(0.15, atan(Math.min(maxLatG, maxTurnLatG))), -1, 1);
     // Crossing over for a slide he holds the rail back: the board carves out from under him and takes his body across.
-    const lead = (intent.lead ?? CARVE.lead) * CARVE.into, first = leanIn > leans ? Math.min(leanIn, leans + (leans < 0 ? CARVE.out : lead)) : Math.max(leanIn, leans - (leans > 0 ? CARVE.out : lead));
+    // (He keeps the old rail then until he is over: the harder he carved, the more it throws him across.)
+    const lead = (intent.lead ?? CARVE.lead) * CARVE.into, out = intent.lead === undefined ? CARVE.out : lead, first = leanIn > leans ? Math.min(leanIn, leans + (leans < 0 ? out : lead)) : Math.max(leanIn, leans - (leans > 0 ? out : lead));
     const rail = leanIn + (first - leanIn) * grip;
     // When the board starts to drift though nobody asked for a slide, he lets go of it.
     const easeTo = 1 - clamp((absSlide - CARVE.slip[0]) / CARVE.slip[1], 0, 1);
@@ -605,7 +609,7 @@ export function createBiomech(opts = {}) {
     const kickSnap = clamp(kickIn * 1.15 + Math.max(0, -yOutAcc * steerDir) * 0.045, 0, 1.35);
     const kickSpeedCap = clamp(1 - (bs.r * steerDir) / 3.4, 0, 1);
     const kickShare = 1 - 0.55 * Math.abs(twistIn); // avoids double-counting when torso twist is already driving board yaw
-    const tauBackFootKick = steerDir * kickSnap * kickSpeedCap * kickMore * kickShare * (54.0 * massScale * str) * clamp((sp - 2.5) / 4.0, 0, 1);
+    const tauBackFootKick = steerDir * kickSnap * kickSpeedCap * kickMore * kickShare * (KICK.turn * massScale * str) * clamp((sp - 2.5) / 4.0, 0, 1);
     // While holding a slide with glove/lean, gentle back-foot push trims the drift angle; releasing lean pulls tail back cleanly!
     const tauSlideTrim = sliding * activeSlideIntent * (
       steerDir * Math.abs(leanIn) * (18.0 + 16.0 * gloveWanted) * massScale * kickMore * kickSpeedCap

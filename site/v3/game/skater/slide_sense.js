@@ -20,6 +20,7 @@ const CROSS = 0.6;
 // Bringing the board all the way round: ticks he keeps at it at most, the slide it can start from (rad), his lean while it comes round, how far his
 // shoulders lead, and how straight the board has to be again before he just rides on (rad) [ASSUMED]
 const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.6 };
+const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const READY = [0.05, 0.1]; // rad, lean into the slide from which he starts to kick, and how much further until he kicks fully [ASSUMED]
 /** A quick swipe starts it, holding the lean keeps it, coming back to the middle ends it. */
 export function readWish(w, intent, speed) {
@@ -70,7 +71,7 @@ export function sense(intent, w, r, b, p = WEIGHTS, thumb = 'angle') {
     // Kicking while he still leans the old way, the road shoves his feet out from under him. So his body comes across first, then he kicks as
     // hard as the thumb swiped, once. Whether he slides is not his to decide: trained with a say in it, he learned never to slide.
     const go = w.side && w.left > 0 ? clamp((d * r.thetaLat - READY[0]) / READY[1], 0, 1) : 0, crossing = w.side && w.left === KICK;
-    const mine = crossing && Math.abs(b.slide) < 0.2 ? 0 : 1; // coming out of a slide the other way he still needs his balance
+    const mine = w.side ? clamp((Math.abs(b.slide) - LOOSE[0]) / LOOSE[1], 0, 1) : 1; // until the board slides it is all the thumb's: leaning more, or into the hill early, breaks any board loose. Coming out of a slide the other way he still needs his balance
     w.left = Math.max(0, w.left - go);
     return { // small corrections around the pose the thumb asks for
       ...intent, looks: 1, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),

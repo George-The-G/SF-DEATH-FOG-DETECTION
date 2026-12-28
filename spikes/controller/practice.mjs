@@ -76,6 +76,7 @@ export function ride(q, weights, see, { bal = 3, thumb = 'angle', knock = true }
       const ready = n ? 44 : 30, soon = Math.min(1, (t - now.held) / (ready + 4)), e = Math.min(60, Math.abs(a - want)), settled = t > now.held + ready;
       if (thumb === 'angle') cost += 1.8 * soon * (e / 30) ** 1.5; else { // he gets where the thumb puts him, and the board keeps still under him, at whatever angle
         cost += 1.2 * soon * Math.min(2, Math.abs(s.r - s.latA / Math.max(3, s.speed))) + 0.8 * soon * Math.abs(u.leanTarget - plain.leanTarget) + 0.8 * soon * Math.abs(u.heightTarget - h);
+        cost += 1.2 * soon * Math.abs(b.holdErr); // as far round as he leans for (slideWant in biomech.js)
         if (now.lean >= 0.55 && now.kick * q.weak >= 0.55) cost += 5 * soon * clampUp(Math.max(0, 32 - a) / 16); // a hard swipe and a held lean are meant as a slide; a weak one is the thumb's own doing
       }
       if (settled) { asked++; if (e < 15) good++; }

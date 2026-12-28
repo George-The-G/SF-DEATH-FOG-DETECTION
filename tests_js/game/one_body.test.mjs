@@ -1,0 +1,56 @@
+// One body for the physics and the drawing (player2.js, biomech.js, pose.js): what the player sees is what the board feels.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createBody, dress } from '../../site/v3/game/skater/player2.js';
+import { createPose } from '../../site/v3/game/render/pose.js';
+import { createThumb } from '../../site/v3/game/ui/thumb.js';
+import { J } from '../../site/v3/game/render/rig.js';
+
+const DEG = 180 / Math.PI, STATE_BAIL = 5;
+function hill(grade = 0.07) {
+  const ny = 1 / Math.hypot(1, grade);
+  return { minute: 0, surface: (x, z, a, b, o) => Object.assign(o, { y: -x * grade, nx: grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }), collide: (x, z, r, o) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+}
+/** A thumb: goes to `up` px above its start and, from `at` ms, `set` px one way, then `px` the other. see(body, ms) after every tick. */
+function swipe({ board = 'ryan_zm1', v = 13, stance = 1, dir = 1, up = 0, px = 110, set = 25, at = 200, held = 1400, ms = 2900, skill = 0.55 }, see) {
+  const b = createBody(hill(), 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); b.setPreset(board); b.setSwipes('body'); b.s.skill = skill; b.s.stance = th.stance = stance; b.place(0, 0, 0, v);
+  th.size(390, 844, 590, 1); th.down(1, 195, 700 - up, 0); let lifted = false;
+  for (let t = 1000 / 60; t < ms; t += 1000 / 60) {
+    const back = -set * Math.min(1, Math.max(0, (t - at) / 150)), x = back + (px - back) * Math.min(1, Math.max(0, (t - at - 400) / 90));
+    if (t < at + 400 + held) th.move(1, 195 + dir * x, 700 - up, t); else if (!lifted) { lifted = true; th.up(1, t); }
+    th.feel(false, b.s.on); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); see(b, t);
+  }
+  return b;
+}
+const RIDES = ['ryan_zm1', 'freeride', 'cruiser'].flatMap((board) => [-60, 0, 80].flatMap((up) => [1, -1].flatMap((stance) => [1, -1].map((dir) => ({ board, up, stance, dir, at: `${board}, thumb ${up}, ${stance > 0 ? 'goofy' : 'regular'}, to ${dir}` })))));
+
+test('his drawn weight is where the physics has it, to a centimetre, riding, sliding and coming back', () => {
+  for (const r of RIDES) {
+    const pose = createPose(), mem = { j: new Float32Array(51) }; let most = 0, n = 0;
+    swipe(r, (b, t) => { pose(mem, b.s, 1 / 60, b.s.slide); if (t > 150 && b.s.bio) { most = Math.max(most, pose.facts.off); n++; } });
+    assert.ok(n > 100 && most < 0.01, `${r.at}: ${(most * 100).toFixed(1)} cm off`);
+  }
+});
+
+test('in a low slide on the toes the back knee stays over the board, in toward the front one', () => {
+  for (const r of RIDES) {
+    if (r.up < 50) continue; const pose = createPose(), mem = { j: new Float32Array(51) }; let was = null, step = 0, back = 9;
+    swipe({ ...r, up: 90 }, (b, t) => {
+      pose(mem, b.s, 1 / 60, b.s.slide); const k = J.KNEET * 3, now = pose.joints.slice(k, k + 3); if (t > 200 && was) step = Math.max(step, Math.hypot(now[0] - was[0], now[1] - was[1], now[2] - was[2]));
+      if (Math.abs(b.s.slide) > 0.6) back = Math.min(back, now[0] - pose.joints[J.ANKT * 3]); was = now;
+    });
+    assert.ok(back > 0, `${r.at}: the knee is ${(-back * 100).toFixed(0)} cm behind the foot`); assert.ok(step < 0.06, `${r.at}: jumps ${(step * 100).toFixed(0)} cm in one frame`);
+  }
+});
+
+test('a clip of him, or a friend online, has the same body: everything the drawing reads of the physics is in the figure', () => {
+  let far = 0, n = 0, off = 0;
+  for (const r of RIDES) {
+    if (r.stance < 0) continue; const pose = createPose(), mem = { j: new Float32Array(51) }, clip = { j: new Float32Array(51) }, c = {};
+    swipe(r, (b, t) => {
+      pose(mem, b.s, 1 / 60, b.s.slide); Object.assign(c, b.s, { figure: Float32Array.from(b.s.figure), bio: null, body: null }); dress(c); c.body(clip, c, 1 / 60, c.slide); if (t < 150 || b.s.state === STATE_BAIL) return;
+      const hips = Math.hypot(...[0, 1, 2].map((i) => mem.j[J.HIPS * 3 + i] - clip.j[J.HIPS * 3 + i])); far = Math.max(far, hips); n++; if (hips > 0.02) off++;
+    });
+  }
+  assert.ok(off < 0.02 * n, `${off} of ${n} frames with the hips more than 2 cm away, most ${(far * 100).toFixed(0)} cm`);
+});
