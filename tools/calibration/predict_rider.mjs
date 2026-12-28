@@ -6,27 +6,12 @@
    Usage: node tools/calibration/predict_rider.mjs <runs.json> [--gear mach1|ryan] [--wind file] [--mu x] [--peak x] [--mass kg] [--cda m2] [--aim deg|own] [--exam] [--only run] [--json] */
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { PRESETS, compileWheel } from '../../site/v3/game/skater/hardware.js';
+import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { createPolicy } from '../../spikes/controller/policy.mjs';
 import { evalRollout } from './loss.mjs';
 import { makeTrackingPilot } from './fit_run.mjs';
 import { dragWindows } from './validity.mjs';
-import { loadRuns, slidesOf } from './riders.mjs';
-
-/** What fit_basics.mjs found for Ryan and his PolYmers wheel. */
-const RYAN = { muPeak: 1.26, muSlideBase: 0.82, speedHalfV: 43.3742, crr: 0.0022, mass: 90.7, tuckCdA: 0.33 };
-const IN = 0.0254;
-
-/** A second rider's board. Told by George: ZM-1 trucks, 20 inch wheelbase, Venom Magnum Mach 1, 78 mm, 76A, 70 mm patch. From a shop page: sharp lips,
-    268 g, offset core, "high rebound". ASSUMED: rebound 0.85, and deck, bushings, truck angles, weight, glove and tuck like Ryan's.
-    The grip is Ryan's fitted grip times what the wheel table says this wheel has more. */
-export function mach1Gear() {
-  const s = structuredClone(PRESETS.ryan_zm1), ryan = compileWheel(s.wheels, s.bearings);
-  s.id = 'mach1_zm1'; s.name = 'ZM-1 20" / Venom Magnum Mach 1'; s.deck.wheelbaseInner = 20 * IN;
-  s.wheels = { ...s.wheels, name: 'Venom Magnum Mach 1 78mm 76a', diameter: 0.078, contactPatch: 0.070, duroA: 76, lipProfile: 'square', rebound: 0.85, massEach: 0.268, urethane: null };
-  const w = compileWheel(s.wheels, s.bearings), more = (k) => w[k] / ryan[k];
-  return { spec: s, grip: { muPeak: RYAN.muPeak * more('muPeak'), muSlideBase: RYAN.muSlideBase * more('muSlideBase'), speedHalfV: RYAN.speedHalfV, crr: RYAN.crr } };
-}
+import { loadRuns, slidesOf, mach1Gear, RYAN } from './riders.mjs';
 
 export const rms = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / Math.max(1, a.length));
 export const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];

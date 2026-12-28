@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { loadTrackCourse, alignRunToRoad } from './loss.mjs';
 import { line } from './racebox.mjs';
 import { stretches } from './validity.mjs';
+import { PRESETS, compileWheel } from '../../site/v3/game/skater/hardware.js';
 
 /** A course on a makeshift road: height and slope of its middle line, no camber, no edges. */
 export function lineCourse(poly, trackId) {
@@ -29,3 +30,18 @@ export function moves(samples) {
 
 /** His slides: braking harder than 0.3 g for 0.4 s or more above 8 m/s. */
 export const slidesOf = (samples) => stretches(samples, 'brake', 0.4).filter((z) => samples[z.i0].speed > 8);
+
+/** What fit_basics.mjs found for Ryan and his PolYmers wheel. */
+export const RYAN = { muPeak: 1.26, muSlideBase: 0.82, speedHalfV: 43.3742, crr: 0.0022, mass: 90.7, tuckCdA: 0.33 };
+const IN = 0.0254;
+
+/** A second rider's board. Told by George: ZM-1 trucks, 20 inch wheelbase, Venom Magnum Mach 1, 78 mm, 76A, 70 mm patch. From a shop page: sharp lips,
+    268 g, offset core, "high rebound". ASSUMED: rebound 0.85, and deck, bushings, truck angles, weight, glove and tuck like Ryan's.
+    The grip is Ryan's fitted grip times what the wheel table says this wheel has more. */
+export function mach1Gear() {
+  const s = structuredClone(PRESETS.ryan_zm1), ryan = compileWheel(s.wheels, s.bearings);
+  s.id = 'mach1_zm1'; s.name = 'ZM-1 20" / Venom Magnum Mach 1'; s.deck.wheelbaseInner = 20 * IN;
+  s.wheels = { ...s.wheels, name: 'Venom Magnum Mach 1 78mm 76a', diameter: 0.078, contactPatch: 0.070, duroA: 76, lipProfile: 'square', rebound: 0.85, massEach: 0.268, urethane: null };
+  const w = compileWheel(s.wheels, s.bearings), more = (k) => w[k] / ryan[k];
+  return { spec: s, grip: { muPeak: RYAN.muPeak * more('muPeak'), muSlideBase: RYAN.muSlideBase * more('muSlideBase'), speedHalfV: RYAN.speedHalfV, crr: RYAN.crr } };
+}

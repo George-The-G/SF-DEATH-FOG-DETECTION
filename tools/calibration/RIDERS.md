@@ -21,3 +21,21 @@ Recordings, and everything made from them, stay in the git-ignored `data/calibra
 - What is off is timing, not grip. An average real slide is out to 52 degrees in 0.4 s and gripping again 1.4 s after the braking starts. With the learned
   controller sim2 breaks loose 0.2 s early, goes 10 to 15 degrees further, and is still at 20 to 30 degrees when the rider is already rolling.
 - Drag: sim2 gains 1 to 3 km/h too much in 3 s of tuck. Drag over weight is what a recording shows, so the rider's weight has to be known first.
+
+## Practising on real slides (2026-12-28)
+`spikes/calibration/real_slides.mjs`: 36 slides of the second rider beside as many made-up ones, from the game's `weights.json`, about 8 minutes on four
+cores. The table is how far off the speed is at the end of a slide, given the real angle (km/h rms). "Never seen" trainings left that road out.
+
+| | game weights | trained | the rider against himself |
+| --- | --- | --- | --- |
+| road A, never seen | 8.8 | 2.6 | 4.8 |
+| road B, never seen | 8.6 | 4.4 | 2.9 |
+| 21 slides of the exam runs (roads known, runs not) | 12.0 | 3.6 | |
+| Ryan's 28 slides, never seen, `ryan.mjs` | 6.5 | 5.7 | 5.2 to 5.7 |
+| made-up linked slides past 95 degrees | 13 % | 19 % | |
+| made-up linked slides within 15 degrees of the angle asked | 75 % | 63 % | |
+
+- An average slide now breaks loose, peaks and grips again within about 0.1 to 0.2 s and 5 degrees of the real one.
+- Without varied weight and grip it learned one road by heart: after a minute the unseen road was at its best, after eight much worse. More slides help, more hours don't.
+- Not in the game: linked made-up slides got worse, and this is the old control, where the thumb asks for an angle. It says nothing yet about the new swipes.
+- Road B has 7 slides, so one bad slide moves its number by 2 or more. The exam has been used once; a new rider or a new day is the next fair one.
