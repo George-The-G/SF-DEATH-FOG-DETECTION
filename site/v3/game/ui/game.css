@@ -389,7 +389,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward.full .df-ward-view { display: none; }
 .df-ward.full .df-ward-side { flex: 1; min-width: 0; min-height: 0; width: auto; height: auto; padding-top: env(safe-area-inset-top, 0px); }
 .df-ward.full :is(.df-ward-head, .df-ward-rows, .df-ward-foot) { padding-left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); }
-.df-ward.full .df-ward-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 40px; align-content: start; }
+.df-ward.full .df-ward-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 40px; align-content: start; }
 .df-ward.full .df-ward-rows > :is(h4, .df-nick) { grid-column: 1 / -1; }
 body:has(.df-ward:not([hidden])) :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
 
