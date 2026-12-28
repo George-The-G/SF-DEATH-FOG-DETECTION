@@ -5,6 +5,7 @@ import json
 import math
 import re
 import struct
+import sys
 import time
 from pathlib import Path
 from typing import Callable
@@ -13,6 +14,10 @@ import numpy as np
 import shapely
 from pyproj import Transformer
 from shapely.geometry import Polygon
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1] / "game")]
+
+from roadgraph import RIDE_HIGHWAYS, UNPAVED_SURFACES  # noqa: E402
 
 MIRRORS = [
     "https://overpass-api.de/api/interpreter",
@@ -87,6 +92,39 @@ def fetch_track_osm(
                 err = f"{url} -> {ex!r}"
         time.sleep(4)
     raise RuntimeError(f"Overpass fetch failed: {err}")
+
+
+TAIL_M, TAIL_NEAR_M = 260.0, 40.0  # how much of the dirt goes on beyond a run, and how near its first or last point the dirt has to begin
+TAIL_OF = RIDE_HIGHWAYS | {"track"}
+
+
+def dirt_tails(osm: dict, ends: list[tuple[float, float]]) -> list[dict]:
+    """Where a run begins or ends at the point where the asphalt does, the first metres of the dirt beyond it, as ways of the paved road: [{type, id, nodes, tags}].
+    Without them the world would stop there: the cars that come up the run have to drive on out of sight. ends: (lat, lon) of the first and the last point of every run."""
+    at = {e["id"]: (e["lat"], e["lon"]) for e in osm["elements"] if e["type"] == "node"}
+
+    def far(a: tuple[float, float], b: tuple[float, float]) -> float:
+        return math.hypot((a[1] - b[1]) * 111320.0 * math.cos(math.radians(a[0])), (a[0] - b[0]) * 110574.0)
+
+    ways = [e for e in osm["elements"] if e["type"] == "way" and e.get("tags", {}).get("highway") in TAIL_OF and e["tags"].get("area") != "yes"]
+    dirt = [w for w in ways if w["tags"].get("surface", "").lower() in UNPAVED_SURFACES or "tracktype" in w["tags"] or w["tags"]["highway"] == "track"]
+    hard = {n for w in ways if not any(w is d for d in dirt) for n in (w["nodes"][0], w["nodes"][-1])}
+    out = []
+    for end in ends:
+        begins = [(far(at[n], end), n, w) for w in dirt for n in (w["nodes"][0], w["nodes"][-1]) if n in hard and n in at]
+        if not begins or min(begins, key=lambda b: b[0])[0] > TAIL_NEAR_M:
+            continue
+        _, node, way = min(begins, key=lambda b: b[0])
+        name, line, left = way["tags"].get("name"), [node], TAIL_M
+        while way is not None and left > 0:
+            for n in (way["nodes"] if way["nodes"][0] == line[-1] else way["nodes"][::-1])[1:]:
+                if n not in at or left <= 0:
+                    break
+                left -= far(at[line[-1]], at[n])
+                line.append(n)
+            way = next((w for w in dirt if w is not way and line[-1] in (w["nodes"][0], w["nodes"][-1]) and w["tags"].get("name") == name and not set(w["nodes"]) - {line[-1]} & set(line)), None)
+        out.append({"type": "way", "id": -1 - len(out), "nodes": line, "tags": {"highway": "residential", **({"name": name} if name else {})}})
+    return out
 
 
 def _parse_height_m(tags: dict) -> float:

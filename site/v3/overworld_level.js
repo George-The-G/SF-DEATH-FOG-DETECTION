@@ -1,0 +1,239 @@
+/* One level, managed: its road with the drop-ins and ends on it, the runs these give, and everything the generator is fed. Part of the Overworld page, loaded only where that page comes
+   from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a drop-in, an end or a source is kept at once.
+   Another top or bottom, or another way between them, is another road and has to be built (the list at the end of the pane, tools/tracks/batch.py). */
+import { analyzeElevationProfile } from './game/tracks/registry.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const START = '#5ef2ff', END = '#f2c230', VIA = '#ffffff', NEXT = '#ff9d8a', GRAB = 24, ON_ROAD = 60; // colours as on the map, NEXT = a road that is not built yet; how near the pointer picks a pin up (px); how far from the road still means the road (m)
+const km = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`), mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1e3))} KB`);
+const metres = (a, b) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110574), ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`, point = (s) => s.split(',').map(Number);
+const newId = (kind) => `${kind === 'start' ? 'in' : 'out'}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`; // never given twice: best scores hang on it
+const OWN = { video: 'Video', photos: 'Photos', gps: 'Recorded ride' };
+
+/// Where on a line ([[lat, lon, height, metres down it], ..]) a place is: { s, off, at: [lat, lon] }, off = metres from it.
+export function onLine(line, [la, lo]) {
+  const kx = 111320 * Math.cos(la * Math.PI / 180), ky = 110574; let best = { s: 0, off: Infinity, at: [la, lo] };
+  for (let i = 1; i < line.length; i++) {
+    const [p, q] = [line[i - 1], line[i]], dx = (q[1] - p[1]) * kx, dy = (q[0] - p[0]) * ky, l2 = dx * dx + dy * dy; if (!l2) continue;
+    const t = Math.min(1, Math.max(0, ((lo - p[1]) * kx * dx + (la - p[0]) * ky * dy) / l2)), at = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], off = Math.hypot((lo - at[1]) * kx, (la - at[0]) * ky);
+    if (off < best.off) best = { s: p[3] + (q[3] - p[3]) * t, off, at };
+  }
+  return best;
+}
+/// The place s metres down a line: [lat, lon, height].
+export function along(line, s) {
+  let i = 1; while (i < line.length - 1 && line[i][3] < s) i++;
+  const [p, q] = [line[i - 1], line[i]], t = Math.min(1, Math.max(0, (s - p[3]) / ((q[3] - p[3]) || 1))); return [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * t);
+}
+/// The road nearest to a place on the map: { at, name, off }, off = metres from it. lines: [[name, [[lat, lon], ..]], ..]
+export function nearRoad(lines, at) {
+  let best = { at, name: '', off: Infinity };
+  for (const [name, pts] of lines) { const q = onLine(pts.map((p) => [p[0], p[1], 0, 0]), at); if (q.off < best.off - (name ? 0 : 2)) best = { at: q.at, name, off: q.off }; }
+  return best;
+}
+/// The points a road goes through after one was moved. Points in between that the new road leaves out, because its top or bottom now lies on the other side of them, go.
+export function movedWays(ways, i, to, line) {
+  const out = ways.map((w, k) => (k === i ? to : w)); if (i !== 0 && i !== ways.length - 1) return out;
+  const q = onLine(line, to); if (q.off > ON_ROAD) return out; // off the built road: longer than it was
+  return out.filter((w, k) => k === i || k === 0 || k === out.length - 1 || (i === 0 ? onLine(line, w).s > q.s : onLine(line, w).s < q.s));
+}
+
+/** go = { id, pane, post(url, body), showBatch(list), fitPoints(points), queueDraw(), worldToScreen(lat, lon, w, h), reload() the list of levels, leave(), play(route id) -> address }.
+    The page draws with draw(), and tells it of the pointer: hit() -> what is under it, move(), drop() at the end of a drag, tap() on the map. */
+export function createLevelTool(go) {
+  const { id, pane, post, queueDraw } = go, batch = document.getElementById('batch'), batchHome = batch.parentElement, el = document.createElement('div'); pane.replaceChildren(el, batch);
+  let L = null, around = { built: [], more: [] }, cur = '', from1 = null, adding = '', next = null, opened = '', said = '', bad = false, busy = false, asked = 0; // around: the roads of the map about it; cur: the road of the level that is shown; from1: the top of a route that is being added; next: a road that is not built yet { ways: [[lat, lon]], line, say, keep, add: the name of one more route }; opened: the source that is unfolded
+  const $ = (q) => el.querySelector(q), mine = (r) => (r.route || L.roads[0].id) === L.road.id, on = () => (L.road.id === L.roads[0].id ? {} : { route: L.road.id }), spots = (kind) => L[kind].filter(mine).map((r) => ({ ...r, kind, ...onLine(L.line, point(r.at)) })).sort((a, b) => a.s - b.s);
+  const say = (text, isBad = false) => { said = text; bad = isBad; const p = $('.lv-say'); if (p) { p.hidden = !text; p.textContent = text; p.classList.toggle('bad', isBad); } };
+
+  // @sec: this computer
+  async function load() {
+    const r = await fetch(`/api/level?id=${encodeURIComponent(id)}&road=${encodeURIComponent(cur)}`, { cache: 'no-store' }), o = await r.json(); if (!o.ok) throw new Error(o.error); L = o; cur = o.road.id;
+  }
+  /* do something there, then show the level as it is now, also when it was refused */
+  async function act(body, done = '') {
+    if (busy) return false; busy = true; let ok = true, text = done;
+    try { const o = await post('/api/level', { id, ...body }); if (o.jobs) go.showBatch({ ...o }); } catch (e) { ok = false; text = e.message; }
+    try { await load(); } catch (e) { ok = false; text = e.message; } finally { busy = false; }
+    show(); say(text, !ok); return ok;
+  }
+  const save = (more, done) => act({ do: 'save', start: L.start, end: L.end, run: L.run, ...more }, done).then((ok) => { if (ok) go.reload(); return ok; });
+
+  // @sec: the road
+  function road() {
+    const all = [...spots('start'), ...spots('end')].sort((a, b) => a.s - b.s), row = (q) => `<li data-spot="${q.kind}:${esc(q.id)}"><i class="lv-dot ${q.kind}"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
+    const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
+    return `<section><h2>Road</h2>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
+      <ul class="lv-rows">${own('start', 'Top of the road', `${Math.round(L.line[0][2])} m high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-start">Add a drop-in</button><button type="button" class="ow-btn" data-do="add-end">Add an end</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
+      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : `Tap the road on the map, or the picture above, where ${adding === 'start' ? 'one drops in' : 'the run ends. A pickup car will stand there'}.`) : 'Drag a drop-in or an end along the road. Drag the top or the bottom of the road to make it longer or shorter.'}</p>
+      ${next ? longer() : ''}</section>`;
+  }
+  function profile() {
+    const P = L.line, far = P.at(-1)[3], hs = P.map((p) => p[2]), lo = Math.min(...hs), hi = Math.max(...hs), x = (s) => (s / far * 1000).toFixed(1), y = (h) => (112 - (h - lo) / Math.max(1, hi - lo) * 96).toFixed(1), d = P.map((p, i) => `${i ? 'L' : 'M'}${x(p[3])},${y(p[2])}`).join('');
+    const mark = (q) => { const h = along(P, q.s)[2]; return `<g data-spot="${q.kind}:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${q.kind === 'start' ? START : END}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
+    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${Math.round(hs[0])} to ${Math.round(hs.at(-1))} metres"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${[...spots('start'), ...spots('end')].map(mark).join('')}</svg>`;
+  }
+  /* a road that was drawn on the map but is not built */
+  const longer = () => `<div class="lv-next"><b>${next.add ? `New route: ${esc(next.add)}` : 'Another road, not built yet'}</b><p>${esc(next.say)}</p>${next.moved ? `<label class="ow-check"><input type="checkbox" data-keep${next.keep ? ' checked' : ''}><span><b>Keep today's run</b><small>Its top and bottom become a drop-in and an end, and best scores stay</small></span></label>` : ''}
+      <div class="lv-acts"><button type="button" class="ow-btn primary" data-do="build">Build this road</button><button type="button" class="ow-btn ghost" data-do="forget">Leave it as it was</button></div></div>`;
+
+  // @sec: runs
+  function runs() {
+    const all = [L.road, ...L.runs.filter((r) => r.of === L.road.id)], row = (r) => `<li data-run="${esc(r.id)}">${r.of ? `<input value="${esc(r.name)}" maxlength="80" aria-label="Name of the run">` : `<b>${esc(r.name)}${all.length > 1 ? ', whole road' : ''}</b>`}<small>${km(r.length)}, ${Math.round(r.drop)} m down${r.pushed_m > 60 ? `, about ${Math.round(r.pushed_m)} m to push` : ''}</small><a class="ow-chip" href="${esc(go.play(r.id))}">Skate</a></li>`;
+    return `<section><h2>Runs</h2><ul class="lv-rows">${all.map(row).join('')}</ul>${L.without.length ? `<p class="lv-note">Not possible: ${L.without.map(esc).join('; ')}</p>` : ''}</section>`;
+  }
+
+  // @sec: sources
+  const AUTO_SEE = { aerial: () => `<img class="lv-see" src="game/tracks/${id}/ground_albedo.jpg" alt="The aerial photo as the level uses it">`, map: () => `<a href="https://www.openstreetmap.org/#map=15/${L.line[0][0]}/${L.line[0][1]}" target="_blank" rel="noopener noreferrer">See the map there</a>` };
+  function autoRow(s) {
+    const on = opened === s.id;
+    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}">${esc(s.name)}<small>${s.bytes ? `${mb(s.bytes)} on this computer` : 'Not on this computer, fetched again when needed'}</small></button>${on ? `<div class="lv-more">${AUTO_SEE[s.kind]?.() || ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Where it comes from</a>` : ''}<p>${esc(s.license || '')}</p><p>Fetch it again: <code>${esc(s.how || '')}</code></p></div>` : ''}</li>`;
+  }
+  const fileUrl = (s) => `/api/level-file?id=${encodeURIComponent(id)}&file=${encodeURIComponent(s.local)}`;
+  function ownRow(s) {
+    const on = opened === s.id, why = s.usable ? 'Will be used' : !s.use ? 'Switched off' : s.permission === 'no' ? 'Not used: they said no' : 'Not used until they agree', at = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+    const field = (k, label, ph = '') => `<label class="ow-field"><span>${label}</span><input data-k="${k}" value="${esc(s[k] || '')}" placeholder="${ph}" maxlength="300"></label>`;
+    const pieces = (k, rows) => rows.map((c, i) => `<li><span>${at(c.from || 0)} to ${c.to ? at(c.to) : 'the end'}</span><button type="button" class="ow-chip" data-do="cut-${k}" data-i="${i}">Remove</button></li>`).join('');
+    return `<li data-source="${esc(s.id)}"><button type="button" class="lv-fold" data-do="open" aria-expanded="${on}">${esc(s.name)}<small>${OWN[s.kind] || esc(s.kind)}${s.bytes ? `, ${mb(s.bytes)}` : ''}. ${why}</small></button>${on ? `<div class="lv-more">
+      ${s.local && s.kind === 'video' ? `<div class="lv-film"><video controls preload="metadata" src="${esc(fileUrl(s))}"></video><i hidden></i></div>
+        <div class="lv-acts"><button type="button" class="ow-chip" data-do="clip-from">Use from here</button><button type="button" class="ow-chip" data-do="clip-to">Use up to here</button><button type="button" class="ow-chip" data-do="cover">Cover a title</button></div>
+        <p class="lv-note" data-hint>${(s.clips || []).length ? 'Only these pieces are used:' : 'All of it is used, unless you mark pieces.'}</p><ul class="lv-pieces">${pieces('clips', s.clips || [])}</ul>${(s.cover || []).length ? `<p class="lv-note">Covered, because there is writing:</p><ul class="lv-pieces">${pieces('cover', s.cover)}</ul>` : ''}` : s.local && s.kind === 'photos' ? `<img class="lv-see" src="${esc(fileUrl(s))}" alt="">` : ''}
+      ${s.url && !s.local && s.kind === 'video' ? '<p class="lv-note">Only a link so far. Ask whoever filmed it for the original file: YouTube does not allow downloads.</p>' : ''}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Open the link</a>` : ''}
+      ${field('name', 'Name')}${field('filmed_by', s.kind === 'gps' ? 'Recorded by' : 'Filmed by')}
+      <label class="ow-field"><span>Do they agree that it is used?</span><select class="ow-route-pick" data-k="permission">${[['unknown', 'Not asked yet'], ['yes', 'Yes'], ['no', 'No']].map(([v, t]) => `<option value="${v}"${s.permission === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      ${s.kind === 'gps' ? '' : field('camera', 'Camera', 'GoPro Hero 12') + field('lens', 'Lens', 'Wide, 16 mm')}${field('url', 'Link', 'https://')}
+      <label class="ow-check"><input type="checkbox" data-k="use"${s.use ? ' checked' : ''}><span><b>Feed it to the generator</b></span></label>
+      <button type="button" class="ow-chip" data-do="take-off">Take off the list</button></div>` : ''}</li>`;
+  }
+  function sources() {
+    const auto = L.sources.filter((s) => !(s.kind in OWN)), own = L.sources.filter((s) => s.kind in OWN);
+    return `<section><h2>Your sources</h2>${own.length ? `<ul class="lv-rows lv-src">${own.map(ownRow).join('')}</ul>` : ''}
+      ${L.found.length ? `<p class="lv-note">New in the folder:</p><ul class="lv-rows">${L.found.map((f) => `<li data-file="${esc(f.file)}" data-kind="${f.kind}"><b>${esc(f.file)}</b><small>${OWN[f.kind]}, ${mb(f.bytes)}</small><button type="button" class="ow-chip" data-do="take">Add</button></li>`).join('')}</ul>` : ''}
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="folder">Open the folder</button><button type="button" class="ow-btn ghost" data-do="again">Look again</button></div>
+      <form class="lv-link"><input type="url" placeholder="Or paste a link to a video" aria-label="Link to a video" required><button class="ow-btn ghost">Add</button></form>
+      <p class="lv-note">Put original videos, photos and recorded rides in this folder. The files stay on this computer. This list, with names and links, is public. The generator does not read them yet.</p></section>
+      <section><h2>Fetched by the generator</h2><ul class="lv-rows lv-src">${auto.map(autoRow).join('')}</ul></section>`;
+  }
+
+  // @sec: the pane
+  function show() {
+    const top = pane.scrollTop, had = document.activeElement?.closest?.('[data-do]')?.dataset.do;
+    el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button><input class="lv-name" value="${esc(L.name)}" maxlength="80" aria-label="Name of the level"><p class="ow-meta">${km(L.road.length)}, ${Math.round(L.road.drop)} m down. Players download ${mb(L.bytes.game)}. Built ${esc(String(L.built).slice(0, 10)) || 'before this list'}.</p></div>
+      <p class="ow-status lv-say${bad ? ' bad' : ''}"${said ? '' : ' hidden'}>${esc(said)}</p>${road()}${runs()}${sources()}
+      <section><h2>Level</h2><label class="ow-check"><input type="checkbox" data-online${L.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="rebuild">Build it anew</button>${L.published ? '' : '<button type="button" class="ow-btn danger" data-do="delete">Delete the level</button>'}</div></section>`;
+    pane.scrollTop = top; if (had) $(`[data-do="${had}"]`)?.focus({ preventScroll: true }); queueDraw();
+  }
+
+  // @sec: another road
+  const waysNow = () => next?.ways || L.waypoints.map(point);
+  async function reroute(ways, add = next?.add || '') {
+    const was = L.waypoints.map(point), other = add ? [] : [0, -1].filter((k) => metres(ways.at(k), was.at(k)) > 40), mine = ++asked;
+    const shorter = other.some((k) => onLine(L.line, ways.at(k)).off <= ON_ROAD), moved = other.length > 0 && !shorter; // today's run can only stay on a road that still has all of it
+    next = { ways, line: ways, keep: moved && (next?.moved ? next.keep : true), moved, add, say: 'Looking up the road…' }; show();
+    let line = null; try { const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${ways.map((p) => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';')}?overview=full&geometries=geojson`), c = (await r.json()).routes?.[0]?.geometry?.coordinates; if (c?.length > 1) line = c.map(([lo, la]) => [la, lo]); } catch { /* no signal: the generator finds the road itself */ }
+    let prof = null; if (line) try {
+      const n = Math.min(60, line.length), some = Array.from({ length: n }, (_, i) => line[Math.round(i / (n - 1) * (line.length - 1))]), r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${some.map((p) => p[0].toFixed(5)).join(',')}&longitude=${some.map((p) => p[1].toFixed(5)).join(',')}`), h = (await r.json()).elevation;
+      if (h?.length === n) prof = analyzeElevationProfile(some.map((p, i) => [p[0], p[1], h[i]]));
+    } catch { /* as above */ }
+    if (mine !== asked || !next) return; if (line) next.line = line;
+    next.say = !line ? 'The road could not be looked up now. The generator will find it when it builds.' : !prof ? 'Its heights could not be looked up now. The generator checks them when it builds.' : `About ${km(prof.length_m)}, ${prof.drop_m} m down.${prof.drop_m < 15 ? ' That is hardly downhill, so the generator will refuse it.' : prof.climb_m > 25 ? ` About ${prof.climb_m} m of it goes up.` : ''}`;
+    show();
+  }
+
+  // @sec: what the pointer does on the map
+  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
+  let held = null; // { key, at } while a pin is dragged
+  const placeAt = (at) => {
+    const q = onLine(L.line, at); if (q.off > ON_ROAD) { say('That is not on the road. Drag the top or the bottom of the road first to make it longer.', true); return; }
+    const kind = adding, n = L[kind].length + 1; adding = ''; L[kind].push({ id: newId(kind), name: kind === 'start' ? `Drop-in ${n}` : `End ${n}`, at: ll(q.at), ...on() }); save({}, `Added ${kind === 'start' ? 'a drop-in' : 'an end'}. Give it a name.`);
+  };
+  /* a route on a road that is on the map: first its top, then its bottom */
+  function addRoad(at) {
+    const q = nearRoad([...around.built, ...around.more], at); if (q.off > 150) { say('There is no paved public road near there.', true); return; }
+    if (!from1) { from1 = q; show(); return; }
+    const top = from1; adding = ''; from1 = null; reroute([top.at, q.at], top.name || q.name || 'Another road');
+  }
+  /* the names of the roads around, each once, where its longest piece is in the middle */
+  function names(ctx, w, h) {
+    const best = new Map(); for (const [name, line] of [...around.built, ...around.more]) { if (!name || name === L.road.name) continue; const a = go.worldToScreen(...line[0], w, h), b = go.worldToScreen(...line.at(-1), w, h), d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!(best.get(name)?.d >= d)) best.set(name, { d, at: line[line.length >> 1] }); }
+    ctx.save(); ctx.font = '500 13px "Barlow Semi Condensed", system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.shadowColor = '#090f1e'; ctx.shadowBlur = 5; const taken = [];
+    for (const [name, q] of [...best].sort((a, b) => b[1].d - a[1].d)) { const [x, y] = go.worldToScreen(...q.at, w, h), wide = ctx.measureText(name).width; if (q.d < 24 || taken.some((t) => Math.abs(t[1] - y) < 16 && x < t[0] + t[2] + 8 && t[0] < x + wide + 8)) continue; taken.push([x, y, wide]); ctx.fillText(name, x + 6, y - 4); ctx.fillText(name, x + 6, y - 4); }
+    ctx.restore();
+  }
+  const api = {
+    id,
+    async open() { try { await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); fetch(`/api/level-roads?id=${encodeURIComponent(id)}`, { cache: 'no-store' }).then((r) => r.json()).then((o) => { if (o.ok) { around = o; queueDraw(); } }).catch(() => {}); } catch (e) { el.innerHTML = `<div class="lv-head"><button type="button" class="ow-chip" data-do="leave">All roads</button></div><p class="ow-status bad">${esc(e.message)}</p>`; } queueDraw(); },
+    close() { batchHome.append(batch); pane.replaceChildren(); L = null; },
+    draw(ctx, w, h, pin) {
+      if (!L) return; const path = (line, color, wide, dash = []) => { ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineJoin = 'round'; ctx.setLineDash(dash); ctx.beginPath(); line.forEach((p, i) => { const q = go.worldToScreen(p[0], p[1], w, h); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.stroke(); ctx.restore(); };
+      const seen = (line) => line.some((p) => { const [x, y] = go.worldToScreen(p[0], p[1], w, h); return x > -200 && x < w + 200 && y > -200 && y < h + 200; });
+      for (const [, line] of around.more) if (seen(line)) path(line, 'rgba(255,255,255,.55)', 1.5);
+      for (const [, line] of around.built) if (seen(line)) path(line, 'rgba(255,255,255,.95)', 2.5);
+      for (const r of L.lines) if (r.id !== cur) path(r.line, 'rgba(94,242,255,.6)', 3.5);
+      names(ctx, w, h); path(L.line, START, 4.5); if (next) path(next.line, NEXT, 3, [8, 6]);
+      ctx.fillStyle = 'rgba(255,255,255,.8)'; for (const s of L.sources) for (const it of s.items || []) if (Number.isFinite(it[2])) { const [x, y] = go.worldToScreen(it[2], it[3], w, h); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); } // where the photos were taken
+      for (const p of pins().sort((a, b) => !!a.name - !!b.name)) { const [x, y] = go.worldToScreen(...(held?.key === p.key ? held.at : p.at), w, h); pin(x, y, p.color, p.name, p.key.startsWith('way') && !p.name ? 4.5 : held?.key === p.key ? 9 : 7, true); }
+    },
+    hit(sx, sy, w, h) { if (adding || busy) return null; let best = null, bd = GRAB; for (const p of pins()) { const [x, y] = go.worldToScreen(...p.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = p.key; } } return best; },
+    move(key, la, lo) { held = { key, at: key.startsWith('way') ? [la, lo] : onLine(L.line, [la, lo]).at }; queueDraw(); },
+    drop(key) {
+      const at = held?.key === key ? held.at : null; held = null; if (!at) { queueDraw(); return; } const [kind, sid] = key.split(':');
+      if (kind === 'way') reroute(movedWays(waysNow(), Number(sid), at, next?.add ? next.line.map((p) => [...p, 0, 0]) : L.line)); else { L[kind].find((r) => r.id === sid).at = ll(at); save({}, 'Moved.'); }
+    },
+    tap(la, lo) {
+      if (!L || !adding || busy) return; if (adding === 'road') { addRoad([la, lo]); return; } if (adding !== 'via') { placeAt([la, lo]); return; }
+      adding = ''; const ways = waysNow(), s = onLine(L.line, [la, lo]).s, k = ways.findIndex((p, i) => i > 0 && (i === ways.length - 1 || onLine(L.line, p).s > s)); reroute([...ways.slice(0, k), [la, lo], ...ways.slice(k)]);
+    },
+  };
+
+  // @sec: what the buttons do
+  const sourceOf = (e) => { const li = e.target.closest('[data-source]'); return li && L.sources.find((s) => s.id === li.dataset.source); }, tell = (s, o, done = 'Kept.') => act({ do: 'source', step: 'change', source: s.id, ...o }, done), hint = (text) => { const p = $('[data-hint]'); if (p) p.textContent = text; };
+  let from = 0;
+  const DO = {
+    leave: () => go.leave(), 'add-start': () => { adding = 'start'; show(); }, 'add-end': () => { adding = 'end'; show(); }, 'add-via': () => { adding = 'via'; show(); }, 'add-road': () => { adding = 'road'; from1 = null; show(); }, 'drop-road': () => { if (confirm(`Take ${L.road.name} out of this level? Its drop-ins, ends and runs go too.`)) act({ do: 'build', drop: L.road.id, lidar: L.lidar }, 'On the list below. It takes some minutes.'); },
+    off: (e) => { const [kind, sid] = e.target.closest('[data-spot]').dataset.spot.split(':'); L[kind] = L[kind].filter((r) => r.id !== sid); L.run = L.run.filter((r) => r[kind] !== sid || !mine(r)); save({}, 'Removed.'); },
+    forget: () => { asked++; next = null; show(); }, build: async () => { if (await act({ do: 'build', waypoints: next.ways.map(ll), ...(next.add ? { add: next.add } : { road: L.road.id, keep: next.keep }), lidar: L.lidar }, 'On the list below. It takes some minutes.')) { next = null; show(); } }, rebuild: () => act({ do: 'build', lidar: L.lidar }, 'On the list below. It takes some minutes.'),
+    delete: async () => { if (!confirm(`Delete ${L.name}? Its folder in the game goes, the files of its sources stay.`)) return; try { await post('/api/delete-track', { id }); await go.reload(); go.leave(); } catch (e) { say(e.message, true); } },
+    folder: async () => { try { const o = await post('/api/level', { id, do: 'folder' }); say(o.shown ? `Opened ${o.folder}` : o.folder); } catch (e) { say(e.message, true); } }, again: async () => { await load(); show(); say(L.found.length ? '' : 'Nothing new in the folder.'); },
+    take: (e) => { const li = e.target.closest('li'); act({ do: 'source', step: 'add', kind: li.dataset.kind, file: li.dataset.file }, 'Added. Say who made it and whether they agree.'); },
+    open: (e) => { const s = sourceOf(e); opened = opened === s.id ? '' : s.id; show(); }, 'take-off': (e) => act({ do: 'source', step: 'remove', source: sourceOf(e).id }, 'Off the list. The file is still in the folder.'),
+    'clip-from': () => { from = $('.lv-film video').currentTime; hint(`From ${from.toFixed(1)} s. Go on to where it ends and press "Use up to here".`); },
+    'clip-to': (e) => { const s = sourceOf(e), to = $('.lv-film video').currentTime; tell(s, { clips: [...(s.clips || []), { from: +from.toFixed(1), to: +to.toFixed(1) }] }); from = 0; },
+    'cut-clips': (e) => { const s = sourceOf(e); tell(s, { clips: s.clips.filter((_, i) => i !== Number(e.target.dataset.i)) }); }, 'cut-cover': (e) => { const s = sourceOf(e); tell(s, { cover: s.cover.filter((_, i) => i !== Number(e.target.dataset.i)) }); }, cover: (e) => coverIt(sourceOf(e)),
+  };
+  /* draw a box over a title, for as long as it stands there */
+  function coverIt(s) {
+    const film = $('.lv-film'), v = film.querySelector('video'), box = film.querySelector('i'), t0 = +v.currentTime.toFixed(1); v.pause(); v.controls = false; film.classList.add('drawing'); hint('Draw a box over the writing.');
+    const frac = (e) => { const r = v.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; }; let a = null, b = null;
+    film.onpointerdown = (e) => { e.preventDefault(); a = b = frac(e); film.setPointerCapture(e.pointerId); };
+    film.onpointermove = (e) => { if (!a) return; b = frac(e); Object.assign(box.style, { left: `${Math.min(a[0], b[0]) * 100}%`, top: `${Math.min(a[1], b[1]) * 100}%`, width: `${Math.abs(a[0] - b[0]) * 100}%`, height: `${Math.abs(a[1] - b[1]) * 100}%` }); box.hidden = false; };
+    film.onpointerup = () => {
+      if (!a || Math.abs(a[0] - b[0]) < 0.01 || Math.abs(a[1] - b[1]) < 0.01) { a = null; return; }
+      film.onpointerdown = film.onpointermove = film.onpointerup = null; film.classList.remove('drawing'); v.controls = true; const cover = { box: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map((n) => +n.toFixed(3)) };
+      hint('How long does it stand there?'); const row = document.createElement('div'); row.className = 'lv-acts'; row.innerHTML = '<button type="button" class="ow-chip">The whole video</button><button type="button" class="ow-chip">From here until where I press this</button>'; film.after(row);
+      row.children[0].onclick = () => tell(s, { cover: [...(s.cover || []), cover] }); row.children[1].onclick = () => { const to = +v.currentTime.toFixed(1); if (to <= t0) { hint('Play on to where the writing is gone, then press again.'); return; } tell(s, { cover: [...(s.cover || []), { ...cover, from: t0, to }] }); };
+    };
+  }
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b && !busy) DO[b.dataset.do]?.(e); });
+  el.addEventListener('submit', (e) => { e.preventDefault(); act({ do: 'source', step: 'add', kind: 'video', url: e.target.querySelector('input').value.trim() }, 'Added. Say who filmed it, and ask them for the original file.'); });
+  el.addEventListener('change', async (e) => {
+    const t = e.target, k = t.dataset.k, spot = t.closest('li[data-spot]'), run = t.closest('[data-run]');
+    if (k) tell(sourceOf(e), { [k]: k === 'use' ? t.checked : t.value }); else if ('keep' in t.dataset) next.keep = t.checked;
+    else if ('online' in t.dataset) { try { await post('/api/online', { id, online: t.checked }); L.online = t.checked; go.reload(); say(t.checked ? 'Online play is on.' : 'Online play is off.'); } catch (x) { t.checked = !t.checked; say(x.message, true); } }
+    else if ('road' in t.dataset) { cur = t.value; next = null; adding = ''; await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); queueDraw(); }
+    else if (t.classList.contains('lv-name')) save({ name: t.value }, 'Renamed.');
+    else if (t.dataset.end) save({ road: L.road.id, top: L.top, bottom: L.bottom, [t.dataset.end]: t.value }, 'Renamed.');
+    else if (spot) { const [kind, sid] = spot.dataset.spot.split(':'), r = L[kind].find((q) => q.id === sid); r.name = t.value.trim() || r.name; save({}, 'Renamed.'); }
+    else if (run) { const r = L.runs.find((q) => q.id === run.dataset.run), pair = (q) => (q.start || 'top') === r.from.id && (q.end || 'bottom') === r.to.id && mine(q); L.run = [...L.run.filter((q) => !pair(q)), { id: r.id, name: t.value.trim(), start: r.from.id, end: r.to.id, ...on() }]; save({}, 'Renamed.'); }
+  });
+  /* the picture of the heights: tap to place, drag a mark to move it */
+  el.addEventListener('pointerdown', (e) => {
+    const svg = e.target.closest('.lv-profile'); if (!svg || busy) return; const at = (q) => { const r = svg.getBoundingClientRect(); return along(L.line, Math.min(1, Math.max(0, (q.clientX - r.left) / r.width)) * L.line.at(-1)[3]); };
+    if (adding === 'start' || adding === 'end') { placeAt(at(e)); return; }
+    const g = e.target.closest('[data-spot]'); if (!g) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); const x0 = e.clientX, wide = svg.getBoundingClientRect().width;
+    svg.onpointermove = (q) => { const p = at(q); api.move(g.dataset.spot, p[0], p[1]); g.setAttribute('transform', `translate(${(q.clientX - x0) / wide * 1000} 0)`); }; svg.onpointerup = () => { svg.onpointermove = svg.onpointerup = null; api.drop(g.dataset.spot); };
+  });
+  return api;
+}

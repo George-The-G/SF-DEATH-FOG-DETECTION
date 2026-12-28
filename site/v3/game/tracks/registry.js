@@ -186,12 +186,12 @@ export function pointToPolylineDist(px, py, pts) {
 
 /** The file that tells the generator which road to build: letter for letter what dynamic_spec in tools/tracks/catalog.py writes, for the generator refuses any other setting. waypoints: [[lat, lon], ...] */
 export function trackSpec({ id, name, waypoints }) {
-  const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('') || id;
+  const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('').trim() || id;
   return `# Auto-generated Overworld track spec\n[track]\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
 }
 
-/** The commands that build a road from its file in tracks/ and put it in the list. lidar false: from maps alone. */
-export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py tracks/${id}.toml${lidar ? '' : ' --sd'}\npython tools/tracks/catalog.py`;
+/** The commands that build a road from its file in the folder of the level and put it in the list. lidar false: from maps alone. */
+export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py site/v3/game/tracks/${id}/source/level.toml${lidar ? '' : ' --sd'}\npython tools/tracks/catalog.py`;
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
 export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, from = 'overworld' } = {}) { // sim2: false when the realistic skating, on by itself on beta, was switched off
