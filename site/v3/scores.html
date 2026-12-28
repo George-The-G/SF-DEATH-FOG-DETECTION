@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Death Fog scores</title>
+<link rel="stylesheet" href="ui/tokens.css">
+<style>
+body { margin: 0; padding: 28px max(20px, env(safe-area-inset-right)) 60px max(20px, env(safe-area-inset-left)); background: rgb(var(--ui-deep)); color: var(--ui-ink); font: 500 var(--ui-t3)/1.35 var(--ui-font); font-variant-numeric: tabular-nums; }
+h1 { font-size: 36px; line-height: 1.05; margin: 0 0 6px; }
+p { color: var(--ui-soft); margin: 0 0 24px; overflow-wrap: anywhere; }
+main { columns: 320px; column-gap: 48px; }
+section { break-inside: avoid; margin-bottom: 28px; }
+h2 { font-size: var(--ui-t4); margin: 0 0 4px; }
+dl { margin: 0; }
+dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--ui-line); }
+dt { color: var(--ui-soft); }
+dd { margin: 0; font-weight: 600; text-align: right; }
+</style>
+</head>
+<body>
+<h1>Scores</h1>
+<p>Read live from site/v3/game/sim/points.js. Edit that one file to change any of them.</p>
+<main></main>
+<script type="module">
+import { rows } from './scores.js';
+const el = (tag, text, ...kids) => { const e = document.createElement(tag); if (text) e.textContent = text; e.append(...kids); return e; };
+document.querySelector('main').append(...rows().map((t) => el('section', '', el('h2', t.title), el('dl', '', ...t.rows.map(([a, b]) => el('div', '', el('dt', a), el('dd', b)))))));
+</script>
+</body>
+</html>

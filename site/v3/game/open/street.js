@@ -1,13 +1,12 @@
 /* The open world as the player meets it: the opening screen, places to join and what they offer, finding the way to one, riding the bus, and your own skater.
    Roaming itself is modes/roam.js, what there is to do is world/activities.js. This file only joins them to the menus and the picture;
    nothing here changes a simulation except through roam's board() and skip(), and by starting another game.
-   go = { trip() the drive up a level that is on, or null, run() the id of the run last begun, top() back to where it begins (levels only), changed() after a bus is taken or left, saveRide(), roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null, hilltop (open/hilltop.js) on a level, else null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
+   go = { trip() the drive up a level that is on, or null, run() the id of the run last begun, top() back to where it begins (levels only), changed() after a bus is taken or left, saveRide(), off() the bus, roam(spot), play(activity), resume(), hold(), title(), leave(), leaveLabel, map, mode(), wardrobe(back) or null, crew (open/crew.js) or null, match (open/match.js) or null, hilltop (open/hilltop.js) on a level, else null } from app.js: what a choice does. map: leaving goes up to the city map, where you choose where to go. */
 import { createActivities, activitiesAt, shortName, busNumber } from '../world/activities.js';
 import { MY_CAR } from '../world/endzone.js';
 import { createWayfinder, busesOf } from '../world/wayfind.js';
 import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
-import { ABOARD } from '../modes/roam.js';
 import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
 import { EV, STATE, KIND } from '../core/const.js';
@@ -24,7 +23,7 @@ const CAR = { film: 0x20242c, bumper: 0xff8a3c, up: MY_CAR }, CREW = [0x39c6ff, 
 export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go }) {
   const win = doc.defaultView; let storage = null; try { storage = win.localStorage; } catch { /* blocked */ }
   const ranked = modes.filter((m) => !m.hidden && m.id !== 'freeskate').map((m) => m.id), blurbs = Object.fromEntries(modes.map((m) => [m.id, m.blurb]));
-  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away }), view = createPlaceView({ THREE, scene });
+  const me = createMe({ storage, levels: routes.map((r) => r.id), modes: ranked, away: !!go.away, real: !!go.real }), view = createPlaceView({ THREE, scene });
   const ask = doc.createElement('button'); ask.type = 'button'; ask.className = 'df-ask'; ask.hidden = true; root.appendChild(ask);
   const chip = doc.createElement('div'); chip.className = 'df-way'; chip.hidden = true; chip.innerHTML = '<i>▲</i><span><b></b><small></small></span><button type="button" aria-label="Stop guiding me">×</button>';
   root.appendChild(chip); const [needle, goalName, goalWay] = ['i', 'b', 'small'].map((q) => chip.querySelector(q));
@@ -111,12 +110,12 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     if (sections.length === 1) sections[0].title = ''; // the heading says it already
     if (go.hilltop) { offer(''); go.hilltop.open({ head: titleOf(q), sections, onPick: (_, id) => begin(list.find((a) => a.id === id)) }); return; } // on a level the traffic and the crowd are chosen here too
     offer(''); go.hold();
-    menu.showPanel({ head: titleOf(q), sections, buttons: [{ id: 'back', label: 'Keep skating' }], onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
+    menu.showPanel({ head: titleOf(q), sections, buttons: [{ id: 'back', label: 'Back' }], onPick: (_, id) => { menu.hide(); go.resume(); begin(list.find((a) => a.id === id)); }, onButton: go.resume, onBack: go.resume }, '.df-card');
   }
   /* with friends online every event asks first: together, or alone. One question for all of them, so that new ones need nothing */
   function together(a) {
     offer(''); go.hold(); const on = () => { menu.hide(); go.resume(); };
-    menu.showPanel({ head: a.kind === 'ride' ? titleOf([a]) : a.name, tag: `${shortName(a.route.name)}. ${a.modeId === 'drive_up' ? 'You drive, your friends sit with you, wherever they are now.' : 'Your friends come to you, wherever they are.'}`, sections: [], buttons: [{ id: 'crew', label: 'With your crew', primary: true }, { id: 'alone', label: 'Alone' }, { id: 'back', label: 'Keep skating' }],
+    menu.showPanel({ head: a.kind === 'ride' ? titleOf([a]) : a.name, tag: `${shortName(a.route.name)}. ${a.modeId === 'drive_up' ? 'You drive, your friends sit with you, wherever they are now.' : 'Your friends come to you, wherever they are.'}`, sections: [], buttons: [{ id: 'crew', label: 'With your crew', primary: true }, { id: 'alone', label: 'Alone' }, { id: 'back', label: 'Back' }],
       onBack: on, onButton: (id) => { on(); if (id === 'crew') go.match.offer(a.modeId || 'ride', a.route.id); else if (id === 'alone') begin(a, true); } });
   }
   function begin(a, alone = false) {
@@ -131,17 +130,17 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
     offer(''); const at = me.at;
     menu.showPanel({ logo: true, tag: at ? summary() : 'One foggy city, all downhill. The bus takes you back up.', settings: true,
       sections: [{ title: at ? 'Or start at the top of a hill' : 'Or start at the top of', kind: 'hill', cards: hills() }],
-      buttons: [{ id: 'go', label: at ? 'Skate on' : 'Drop in', primary: true }, { id: 'me', label: 'Your skater' }],
+      buttons: [{ id: 'go', label: at ? 'Skate on' : 'Drop in', primary: true }, { id: 'me', icon: 'skater', label: 'Skater' }],
       onPick: (_, id) => { audio?.unlock(); menu.hide(); dropAt(id); },
       onButton: (id) => { if (id === 'me') skater(() => home('[data-custom="me"]')); else { audio?.unlock(); menu.hide(); go.roam(at || { ...routes[0].start }); } } }, focus);
   }
   function pause(focus) {
-    offer(''); save();
+    offer(''); save(); const riding = !!go.mode()?.ride;
     const spots = go.map ? [] : [{ title: 'Guide me to', kind: 'way', cards: places.filter((q) => MAIN.has(q[0].kind)).map((q) => ({ id: q[0].place, name: titleOf(q), blurb: q[0].kind === 'hill' ? 'Hill run, race, group run' : 'Up the hill, or take the wheel', note: q[0].place === goal ? 'On your way' : '' })) }];
     menu.showPanel({ head: 'Paused', tag: summary(), settings: true, wheels: true, sections: spots,
-      buttons: [{ id: 'resume', label: 'Resume', primary: true }, ...(go.respawn ? [{ id: 'respawn', label: go.top ? 'Back on the road' : 'Back on the street' }] : []), ...(go.top ? [{ id: 'top', label: 'Back to the top' }] : []), { id: 'me', label: 'Your skater' }, ...(go.crew ? [{ id: 'crew', label: go.crew.label }] : []), ...(menu.teaches?.() ? [{ id: 'tricks', label: 'Tricks' }] : []), ...(go.clips?.count() ? [{ id: 'clips', label: 'Clips' }] : []), { id: 'ride', label: 'Save this ride' }, { id: 'quit', label: go.leaveLabel }],
+      buttons: [{ id: 'resume', icon: 'resume', label: 'Resume', primary: true }, ...(riding ? [{ id: 'off', icon: 'out', label: 'Get off' }] : go.respawn ? [{ id: 'respawn', icon: 'reset', label: 'Reset' }] : []), ...(go.top ? [{ id: 'top', icon: 'top', label: 'To the top' }] : []), { id: 'me', icon: 'skater', label: 'Skater' }, ...(go.crew ? [{ id: 'crew', icon: 'friends', label: go.crew.label }] : []), ...(!riding && menu.teaches?.() ? [{ id: 'tricks', icon: 'tricks', label: 'Tricks' }] : []), ...(go.clips?.count() ? [{ id: 'clips', icon: 'clips', label: 'Clips' }] : []), ...(riding ? [] : [{ id: 'ride', icon: 'save', label: 'Save' }]), { id: 'quit', icon: 'map', label: go.leaveLabel }],
       onPick: (_, id) => { menu.hide(); aim(id); go.resume(); }, onBack: () => { menu.hide(); go.resume(); },
-      onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { b.textContent = said; }); return; } if (id === 'crew') go.crew.show(() => pause('[data-custom="crew"]')); else if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else if (id === 'top') go.top(); else go.resume(); if (id === 'respawn') go.respawn(); } } }, focus);
+      onButton: (id, b) => { if (id === 'ride') { go.saveRide().then((said) => { (b.querySelector('span') || b).textContent = said; }); return; } if (id === 'crew') go.crew.show(() => pause('[data-custom="crew"]')); else if (id === 'clips') go.clips.show(() => pause('[data-custom="clips"]')); else if (id === 'tricks') menu.showTricks(() => pause('[data-custom="tricks"]')); else if (id === 'me') skater(() => pause('[data-custom="me"]')); else { menu.hide(); if (id === 'quit') go.leave(); else if (id === 'top') go.top(); else go.resume(); if (id === 'respawn') go.respawn(); if (id === 'off') go.off(); } } }, focus);
   }
   function skater(back, focus) {
     if (go.wardrobe) { go.wardrobe(back); return; } // the new skater has a page of his own (open/wardrobe.js)
@@ -183,9 +182,9 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
       if (mode) for (const o of decor) { const p = o.vehicle || o.skater; if ((p.x - s.x) ** 2 + (p.z - s.z) ** 2 < CROWD_SEEN * CROWD_SEEN) { if (o.vehicle) entities.vehicle(p); else entities.skater(p); } }
       if (!live) { offer(''); return; }
       if (!mode || mode.ride === 0) { if (s.kind !== 'bus' && s.kind !== 'car') me.add({ metres: s.speed * dt }); }
-      if (!mode) { offer(go.trip?.() ? 'Skip to the top' : '', false, true); chip.hidden = true; pollPad(); return; }
+      if (!mode) { offer(go.trip?.() ? 'Skip' : '', false, true); chip.hidden = true; pollPad(); return; }
       if ((sinceSave += dt) > SAVE_EVERY) save();
-      if (mode.ride) { here = []; offer(mode.ride === ABOARD ? 'Skip to the top' : 'Skip the wait'); }
+      if (mode.ride) { here = []; offer('Skip', false, true); }
       else { here = s.speed < SLOW && s.state !== STATE.BAIL ? activitiesAt(list, s.x, s.z) : []; const up = nextBus(), filmOn = !up && !here.length && mode.film; if (!filmOn) offer(up ? `Take the ${busNumber(up.route)} to ${shortName(up.route.name)}` : here.length ? (here[0].kind === 'ride' ? `Take the ${busNumber(here[0].route)} up` : here[0].kind === 'up' ? here[0].name : here.length === 1 ? `Drive the ${here[0].name.toLowerCase()}` : `Ride ${titleOf(here)}`) : '', false, false, !up && here.length > 1 && here[0].kind === 'hill' && go.hilltop ? go.hilltop.label : ''); }
       filming(mode); if (go.match?.label) offer(go.match.label); guide(s, mode, dt); pollPad();
     },

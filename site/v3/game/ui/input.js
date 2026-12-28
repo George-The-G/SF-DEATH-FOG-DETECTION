@@ -99,7 +99,7 @@ const firstPad = (win) => {
   return null;
 };
 
-export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onTouch = null, slides = false, sim2 = false, tidy = false, onHints = null } = {}) { // slides: for skater/player.js; sim2: 4-wheel + 10-DOF continuous PoseIntent mode
+export function createInput({ win = window, doc = win.document, root = doc.body, isTouch = win.matchMedia?.('(pointer: coarse)').matches || false, onPause = () => {}, onExit = () => {}, onTouch = null, slides = false, sim2 = false, tidy = false, onHints = null } = {}) { // slides: for skater/player.js; sim2: 4-wheel + 10-DOF continuous PoseIntent mode
   const state = createInputState();
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
@@ -107,15 +107,15 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   let on = false, deck = 0, touch = null, thumb = null, flick = null, drive = null, kind = 'skater', scheme = 'thumb';
   try { scheme = new URLSearchParams(win.location.search).get('controls') || win.localStorage.getItem(SCHEME) || scheme; } catch { /* storage blocked */ }
   const offered = slides ? { thumb: SCHEMES.thumb } : SCHEMES; if (!offered[scheme]) scheme = 'thumb'; // the other layouts are made for today's slides
-  const mine = () => (kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
+  const mine = () => (kind === 'passenger' ? 'none' : kind === 'skater' ? scheme : scheme === 'thumb' ? 'drive' : 'buttons'); // which controls this body gets
   const using = () => (on && touch ? { thumb, sticks: flick, drive }[mine()] || null : null); // the gesture reader in use
-  const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); drive.setKind(kind); drive.show(on && k === 'drive'); };
-  let walks = false; // may he get off the board here
+  const showTouch = () => { if (!touch) return; const k = mine(); touch.show(on, kind, k === 'drive' ? 'thumb' : k); thumb.show(on && k === 'thumb'); flick.show(on && k === 'sticks'); if (k === 'drive') drive.setKind(kind); drive.show(on && k === 'drive'); };
+  let walks = false, exit = ''; // may he get off the board here; the way out of a vehicle: 'out', 'off' or none
   const step = () => { state.button(AFOOT, 'feet', true); state.button(0, 'feet', false); }; // once
   const pause = () => { if (on) onPause(); };
   const ensureTouch = () => {
     if (touch) return;
-    touch = createTouch({ doc, root, state, onPause: pause, onFeet: slides ? () => step() : null, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
+    touch = createTouch({ doc, root, state, onPause: pause, onFeet: () => { if (exit) onExit(); else if (slides) step(); }, respawn: !tidy, onHints }); // tidy: Back on the street is in the pause menu
     thumb = createThumbUi({ doc, root: touch.el, win, onTouch, slides });
     flick = createFlickUi({ doc, root: touch.el, state, win, onTouch });
     drive = createDriveUi({ doc, root: touch.el, win }); drive.setDeck(deck || 0.3);
@@ -124,6 +124,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   const kd = (e) => {
     if (!on || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (PAUSE_KEYS.includes(e.code)) { e.preventDefault(); if (!e.repeat) pause(); return; }
+    if (exit && e.code === FEET_KEY) { e.preventDefault(); if (!e.repeat) onExit(); return; }
     if (slides && kind === 'skater' && walks && e.code === FEET_KEY) { e.preventDefault(); if (!e.repeat) step(); return; }
     if (state.key(e.code, true)) e.preventDefault();
   };
@@ -148,11 +149,13 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     read() { const i = read(); return afoot && on ? aimOnFoot(i, way, view) : i; },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. eye: which way the camera looks, rad. */
     frame(s, eye = s.h) {
-      pace = s.speed || 0; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!slides || !touch) return;
-      touch.feet(walks && kind === 'skater' && s.state !== 4 && (afoot || (s.state === 0 || s.state === 5 || s.state === 6) && (pace < (touch.walking ? 6.5 : 5.8))) ? (afoot ? 'board' : 'walk') : ''); // no faster than he can run
+      pace = s.speed || 0; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!touch) return;
+      touch.feet(exit || (slides && walks && kind === 'skater' && s.state !== 4 && (afoot || (s.state === 0 || s.state === 5 || s.state === 6) && (pace < (touch.walking ? 6.5 : 5.8))) ? (afoot ? 'board' : 'walk') : '')); // no faster than he can run
     },
     /** May the new skater get off his board here? */
     walks(v) { walks = !!v && slides; },
+    /** The way out of what he sits in: 'out' of a car or bus he drives, 'off' a bus he rides on, '' for none. */
+    exits(v) { exit = v || ''; },
     /** Where the one thumb goes (place() in thumb_ui.js), null while other controls are in use. */
     place: () => (thumb && using() === thumb ? thumb.place() : null),
     /** How much of the screen steers with one thumb, 0..1. */
@@ -160,7 +163,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     /** The touch controls: a key of SCHEMES. schemes() is null on a device without touch. */
     schemes: () => (touch ? offered : null), scheme: () => scheme,
     setScheme(v) { if (!offered[v]) return; scheme = v; try { win.localStorage.setItem(SCHEME, v); } catch { /* storage blocked */ } blur(); showTouch(); },
-    /* k = the mode's kind, 'skater' when left out; it picks the touch buttons */
+    /* k = the mode's kind, 'skater' when left out, or 'passenger', who has nothing to steer; it picks the touch buttons */
     show(v, k = 'skater') {
       if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only
       if (v && k !== kind) { kind = k; showTouch(); }

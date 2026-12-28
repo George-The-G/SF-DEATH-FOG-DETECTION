@@ -14,6 +14,7 @@ import { DT, BTN } from '../core/const.js';
 import { approach } from './body.js';
 import { throwBoard, swingBoard, settleBoard, sitDown, sitAsk, hungAngle, creepOn, stick, SWING as BODY } from './swing.js';
 import { T, TRICKS, GOOD_DRIFT, speedPoints, slidePoints } from './tricks.js';
+import { DRIFT as PAY } from './points.js';
 
 export const DRIFT = {
   vMin: 3, vEnd: 1.6,                         // speed to start, speed where it dies (m/s)
@@ -79,7 +80,7 @@ export function holdDrift(s, steer, thr, along, wet, D = DRIFT) {
   s.holdT++; if (s.sh !== undefined && !s.letGo) { sitDown(s, sitAsk(thr)); }
   s.driftTurn += res.turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
   if (a > 0.2 && !s.letGo) {
-    s.driftPts += Math.min(a, 1) * along * along * 0.1; // speed squared: a slow wiggle is worth little
+    s.driftPts += Math.min(a, 1) * along * along * PAY.rate; // speed squared: a slow wiggle is worth little
     if (!check) s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * Math.min(1.2, a * 1.35) * (1 + 0.25 * wet) * DT / D.levels[2]);
     s.chargeLvl = s.charge >= 1 ? 3 : s.charge * D.levels[2] >= D.levels[1] ? 2 : s.charge * D.levels[2] >= D.levels[0] ? 1 : 0;
   }
@@ -93,7 +94,7 @@ export function edgeDrift(s, load, along, turn, D = DRIFT) {
   s.slide = approach(s.slide, want, (Math.abs(want) > Math.abs(was) ? D.slipOut : D.slipIn) * DT); s.slideV = (s.slide - was) / DT;
   const a = Math.abs(s.slide), sn = sin(a); s.peak = Math.max(s.peak, a); s.holdT++; if (s.linkT > 0) s.linkT--; sitDown(s, clamp(s.low / 0.6, 0, 1));
   s.driftTurn += turn * DT; if (s.node >= 0 && !isPaid(s, s.node + 1)) s.driftNode = s.node + 1;
-  if (a > 0.2) { s.driftPts += a * along * along * 0.1; s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * a * 1.35 * DT / D.levels[2]); s.chargeLvl = s.charge >= 1 ? 3 : s.charge * D.levels[2] >= D.levels[1] ? 2 : s.charge * D.levels[2] >= D.levels[0] ? 1 : 0; }
+  if (a > 0.2) { s.driftPts += a * along * along * PAY.rate; s.charge = Math.min(1, s.charge + Math.min(1, along / 9) * a * 1.35 * DT / D.levels[2]); s.chargeLvl = s.charge >= 1 ? 3 : s.charge * D.levels[2] >= D.levels[1] ? 2 : s.charge * D.levels[2] >= D.levels[0] ? 1 : 0; }
   return (D.slipDrag * sn + D.scrub * sn * sn * sn) * stick(s);
 }
 

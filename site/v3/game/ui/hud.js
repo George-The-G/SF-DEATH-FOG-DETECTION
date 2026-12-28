@@ -1,5 +1,5 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
-import { formatTime } from './menu.js';
+import { formatTime, wholeTime } from './menu.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
@@ -62,7 +62,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       coach(s);
       set(n.speed, String(Math.round((s.speed || 0) * MPH)));
       const left = s.limitMs != null ? s.limitMs - (s.timeMs || 0) : null; // count down when the mode has a limit
-      set(n.time, left != null ? formatTime(left) : s.timeMs == null ? '' : formatTime(s.timeMs));
+      set(n.time, left != null ? wholeTime(left) : s.timeMs == null ? '' : doc.body.dataset.dfKind === 'bus' ? wholeTime(s.timeMs - 999) : formatTime(s.timeMs));
       n.time.classList.toggle('low', left != null && left < 10000);
       // one warning line: speed wobble (0..1, the rider falls at 1) matters more than the direction
       const wobble = s.wobble > 0.4;
@@ -93,11 +93,11 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
       else if (type === 'combo_bank' && a > 0) toast(`+${pts(a)}`, 'good');
       else if (type === 'combo_lost' && a > 0) toast(`Lost ${pts(a)}`, 'bad');
       else if (type === 'block_score') toast(`Block +${pts(a)}${b > 1 ? ` × ${+Number(b).toFixed(1)}` : ''}`, 'good');
-      else if (type === 'pass_score') toast(`PASS +${pts(a)}`, 'good');
-      else if (type === 'checkpoint') toast('CHECKPOINT');
-      else if (type === 'gate') toast(`GATE +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain
-      else if (type === 'gate_miss') toast('CHAIN LOST', 'bad');
-      else if (type === 'start') toast('GO', 'good');
+      else if (type === 'pass_score') toast(`Pass +${pts(a)}`, 'good');
+      else if (type === 'checkpoint') toast('Checkpoint');
+      else if (type === 'gate') toast(`Gate +${pts(a)}${b > 1 ? `, ${b} in a row` : ''}`, 'good'); // a already includes the chain
+      else if (type === 'gate_miss') toast('Chain lost', 'bad');
+      else if (type === 'start') toast('Go', 'good');
     },
     show(v) { el.hidden = !v; if (!v) { clearTimeout(toastTimer); n.toast.classList.remove('on'); } },
     destroy() { clearTimeout(toastTimer); clearTimeout(praiseTimer); el.remove(); },

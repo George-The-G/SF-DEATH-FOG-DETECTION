@@ -64,7 +64,7 @@ test('asking someone who has just asked you is a yes', () => {
 test('an invitation waits for a pause or another notice to end, stands in the panel, and runs out', () => {
   const T = table(); T.net.names.set(9, 'Di').set(8, 'Ed'); T.menu.passing = true; T.crew.news('party_ask', { id: 9, name: 'Di' }); T.crew.news('party_ask', { id: 8, name: 'Ed' }); T.go(); assert.equal(T.n('notice'), 0); assert.equal(T.crew.label, 'Join Di');
   T.crew.show(() => {}); assert.deepEqual(T.menu.panel.sections[0].cards.map((c) => c.name), ['Di', 'Ed']); T.menu.passing = false; T.go(); assert.deepEqual(T.log.at(-1).slice(0, 2), ['notice', 'Di']); T.menu.go(); assert.deepEqual(T.log.at(-1), ['yes', 9]);
-  T.wait(60e3); T.menu.passing = false; T.go(); assert.equal(T.n('notice'), 1); assert.equal(T.crew.label, 'Ride with friends');
+  T.wait(60e3); T.menu.passing = false; T.go(); assert.equal(T.n('notice'), 1); assert.equal(T.crew.label, 'Friends');
 });
 test('the crew is kept before the share sheet opens, given up if nothing was sent, and the panel keeps up', async () => {
   const T = table(); T.crew.connected(); T.paused = true; T.crew.show(() => {}); let kept = null; T.sheet = async () => { kept = readCrew(T.storage).code; throw Object.assign(new Error(), { name: 'AbortError' }); }; assert.equal(await T.crew.share(), ''); assert.ok(isParty(kept)); assert.equal(T.crew.code, null);

@@ -11,13 +11,14 @@ import { atan2, cos, sin } from '../core/dmath.js';
 import { TICK_HZ, SLOW_EVERY, STATE, KIND, EV, NET } from '../core/const.js';
 import { hashFields } from './util.js';
 import { BLOCKED } from '../traffic/junctions.js';
+import { BLOCK } from '../sim/points.js';
 
 export const PALM = 1, FINGER = 2;
 export const RULE = Object.freeze({
   still: 18, stillV: 0.3,        // ticks at a standstill before the hand goes up, and the speed that counts as one
   dist: 40, eta: 4,              // a car this near, in metres or seconds, starts it
   passV: 3, again: 20 * TICK_HZ, // slowest speed into the junction for a pass, and how long before the same skater counts there again
-  points: 500, passer: 150, multMax: 5, waymo: 1, chain: 0.5,
+  ...BLOCK, // points, passer, multMax, waymo, chain: sim/points.js
 });
 const LINGER = 3 * TICK_HZ, SWAP = 30;  // ticks the hand stays up with nobody coming, and how long another kind of car must be nearest before the gesture changes
 const SOON = 1.1, KEEP = 2;             // seconds before a junction at which cars are told, and at which they are told to forget it
