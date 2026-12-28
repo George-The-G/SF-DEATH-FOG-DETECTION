@@ -112,3 +112,16 @@ Tried and dropped: keeping his hand down while he gets up (more falls), and a li
 (18 % would have fallen, 16 of 288 stay sideways; its axles steer by different amounts, so it is truly nervous backwards), full leans at walking pace, where his body moves faster
 than the board can follow (so do the angle swipes), and swipes near the edge of sliding.
 
+
+### Holding a check with the shoulders (same day)
+A check curved because the board was held at about 66 degrees. Held steeper it curves less, but without more counter-rotation it spins on: of 450 linked rides 27 would
+have been falls and 34 went past 95 degrees. With `CHECK` in `biomech.js` (his weight between the feet and his hips work harder to keep his chest toward the road) 5 and 9,
+the same as the shallow hold. No training; same weights.
+
+| Stand-up check held for a second, both sides alike | before | after |
+| --- | --- | --- |
+| board across | 65 to 68 degrees | 79 to 80 |
+| his way turns | 13 to 18 degrees | 7 to 10 |
+| shoulders wound against the board | 40 to 52 degrees | 60 to 67 |
+| Ryan's 28 slides, speed lost off by | 5.3 km/h | 5.2 km/h |
+| bolt upright, hard lean, past catching himself | 2 % | 4 % |
