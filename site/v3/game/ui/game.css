@@ -355,7 +355,10 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-view h2 { margin: 0; font-size: var(--ui-t5); line-height: 1.1; font-weight: 600; }
 .df-ward-view p { margin: 2px 0 0; font-size: var(--ui-t2); }
 .df-ward-side { flex: none; height: 52%; display: flex; flex-direction: column; background: var(--ui-panel); }
-.df-ward-tabs { flex: none; display: flex; gap: 26px; padding: 4px max(var(--ui-edge), env(safe-area-inset-right, 0px)) 0 max(var(--ui-edge), env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--ui-line); }
+.df-ward-head { flex: none; display: flex; justify-content: space-between; padding: 4px max(var(--ui-edge), env(safe-area-inset-right, 0px)) 0 max(var(--ui-edge), env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--ui-line); }
+.df-ward-tabs { display: flex; gap: 26px; }
+.df-ward-full { width: 48px; height: 48px; margin-right: -12px; padding: 12px; }
+.df-ward-full svg { display: block; width: 24px; height: 24px; }
 .df-ward-tabs button { min-height: 48px; padding: 0; font-size: var(--ui-t4); font-weight: 600; color: var(--ui-soft); border-bottom: 3px solid transparent; }
 .df-ward-tabs button[aria-selected="true"] { color: var(--ui-ink); border-color: var(--ui-ink); }
 .df-ward-rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 6px max(var(--ui-edge), env(safe-area-inset-right, 0px)) 14px max(var(--ui-edge), env(safe-area-inset-left, 0px)); }
@@ -381,7 +384,13 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-foot { flex: none; padding: 8px max(var(--ui-edge), env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(var(--ui-edge), env(safe-area-inset-left, 0px)); }
 .df-ward-foot .df-btn { width: 100%; }
 .df-ward .df-btn.primary { background: var(--ui-ink); color: rgb(var(--ui-deep)); }
-@media (min-width: 700px), (orientation: landscape) { .df-ward { flex-direction: row; } .df-ward-side { width: min(400px, 48%); height: auto; padding-top: env(safe-area-inset-top, 0px); } .df-ward-view { padding-right: 0; } .df-ward :is(.df-ward-tabs, .df-ward-rows, .df-ward-foot) { padding-left: 18px; } }
+@media (min-width: 700px), (orientation: landscape) { .df-ward { flex-direction: row; } .df-ward-side { width: min(400px, 48%); height: auto; padding-top: env(safe-area-inset-top, 0px); } .df-ward-view { padding-right: 0; } .df-ward :is(.df-ward-head, .df-ward-rows, .df-ward-foot) { padding-left: 18px; } }
+/* without the picture */
+.df-ward.full .df-ward-view { display: none; }
+.df-ward.full .df-ward-side { flex: 1; min-width: 0; min-height: 0; width: auto; height: auto; padding-top: env(safe-area-inset-top, 0px); }
+.df-ward.full :is(.df-ward-head, .df-ward-rows, .df-ward-foot) { padding-left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); }
+.df-ward.full .df-ward-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 40px; align-content: start; }
+.df-ward.full .df-ward-rows > :is(h4, .df-nick) { grid-column: 1 / -1; }
 body:has(.df-ward:not([hidden])) :is(.df-say, .df-hud, .df-touch, .df-ask, .df-way, .df-turn, .cl-back, .df-practise, .df-lesson) { visibility: hidden; }
 
 /* frame rate (ui/rate.js), and the menu thinned while a camera slider moves */
