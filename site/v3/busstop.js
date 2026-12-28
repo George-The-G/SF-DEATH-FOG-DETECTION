@@ -19,6 +19,33 @@ const CSS = `
 let cssDone = false;
 function addCss() { if (cssDone) return; cssDone = true; const s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); }
 
+export const STOP_SCALE = 1.1; // the model at life size: a roof 3.5 by 1.9 m, 2.6 m over the sidewalk
+const AT_KERB = 1.7, BACK_STEP = 3, BACK_MAX = 120; // metres: shelter centre behind the kerb; steps back up the run while looking for room
+
+/** Where a shelter stands on the street: on the sidewalk beside the run's bottom end, on the right of the way the run goes (the other side if there is no room there),
+    clear of roadways and houses, its front to the street. world = the game's street world, poly = the run [[x, y, z]...]. -> { x, y, z, yaw } or null. */
+export function curbSpot(world, poly) {
+  const sf = {}, hit = {}, along = [0];
+  for (let i = 1; i < poly.length; i++) along.push(along[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][2] - poly[i - 1][2]));
+  const end = along[along.length - 1];
+  for (let back = 0, i = poly.length - 2; back <= Math.min(BACK_MAX, end); back += BACK_STEP) {
+    while (i > 0 && along[i] > end - back) i--;
+    const a = poly[i], b = poly[i + 1], k = (end - back - along[i]) / (along[i + 1] - along[i] || 1);
+    const r = world.nearestRoad(a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k, 15); if (!r) continue;
+    const half = world.surface(r.x, r.z, r.tx, r.tz, sf).halfW, way = r.tx * (b[0] - a[0]) + r.tz * (b[2] - a[2]) < 0 ? -1 : 1;
+    for (const side of [1, -1]) {
+      const nx = -r.tz * way * side, nz = r.tx * way * side, x = r.x + nx * (half + AT_KERB), z = r.z + nz * (half + AT_KERB), yaw = Math.atan2(-nx, -nz), c = Math.cos(yaw), n = Math.sin(yaw);
+      let clear = true, y = Infinity; // the lowest ground under it, so that no post hangs in the air
+      for (const u of [-1.6, 0, 1.2, 2.35]) for (const v of [-.85, 0, .85]) {
+        const px = x + (u * c + v * n) * STOP_SCALE, pz = z + (-u * n + v * c) * STOP_SCALE;
+        world.surface(px, pz, 0, 0, sf); if (sf.onRoad || world.collide(px, pz, .3, hit).hits) clear = false; else y = Math.min(y, sf.y);
+      }
+      if (clear) return { x, y, z, yaw };
+    }
+  }
+  return null;
+}
+
 export function createStop({ THREE, scene, canvas, camera, id, line, name, dirText, color, position, yaw, getScale, demo }) {
   addCss();
   const g = new THREE.Group(); g.position.copy(position); g.rotation.y = yaw; scene.add(g);
@@ -61,13 +88,18 @@ export function createStop({ THREE, scene, canvas, camera, id, line, name, dirTe
 
   const fmt = (s) => (s < 60 ? 'due' : Math.round(s / 60) + ' min');
   const v = new THREE.Vector3();
+  let k = STOP_SCALE;
+  const size = (s) => { k = s; body.scale.setScalar(s); };
+  size(k);
   return {
+    /* Down on the street: life size, on the sidewalk, without the map's ring. spot is from curbSpot; null leaves it where it was. */
+    street(spot) { if (spot) { g.position.set(spot.x, spot.y, spot.z); g.rotation.y = spot.yaw; } size(STOP_SCALE); ring.visible = false; if (open) setOpen(false); }, // no popup down here: nothing moves it with the camera
     id, group: g, isOpen: () => open, open: () => setOpen(true), close: () => setOpen(false),
     /* a = { next: [epoch s...], t: when the feed produced it (epoch s) } or null; status: 'live' | 'down' */
     setArrivals(a, status) { arr = a; this.status = status; },
     arrivals() { return arr ? arr.next : []; },
     update(now) { // now: epoch seconds
-      const sc = getScale(); body.scale.setScalar(1.5 * sc);
+      size(Math.max(STOP_SCALE, 1.5 * getScale())); ring.visible = !pulsed; // bigger from far off, so it can be found and tapped
       const tt = (performance.now() - t0) / 1000; ring.scale.setScalar(1 + .08 * Math.sin(tt * 3)); ring.material.opacity = .45 + .35 * Math.sin(tt * 3);
       if (!open) return;
       const st = q('.st'), n1 = q('.n1'), n2 = q('.n2');
@@ -81,7 +113,7 @@ export function createStop({ THREE, scene, canvas, camera, id, line, name, dirTe
         else { st.textContent = 'Live, updated ' + Math.round(Math.max(0, age)) + ' s ago'; st.className = 'st' + (age > 300 ? ' stale' : ''); }
         if (!list.length) { st.textContent = 'No upcoming buses listed'; st.className = 'st stale'; }
       }
-      v.set(0, 5.4 * 1.5 * sc, 0); body.localToWorld(v); const wp = v.clone(); v.project(camera);
+      v.set(0, 5.4 * k, 0); body.localToWorld(v); const wp = v.clone(); v.project(camera);
       const W = innerWidth, H = innerHeight, pw = pop.offsetWidth, ph = pop.offsetHeight, x = (v.x * .5 + .5) * W, y = (1 - (v.y * .5 + .5)) * H;
       const behind = v.z > 1; pop.classList.toggle('dim', behind);
       const px = Math.min(W - pw - 6, Math.max(6, x - pw / 2)), py = Math.min(H - ph - 6, Math.max(6, y - ph - 14));

@@ -55,6 +55,7 @@ export async function createCityView(host, { show = true } = {}) {
     get holds() { return !!life && life.state !== 'above'; },
     /// The player is on the street.
     get street() { return !!life && life.state === 'street'; },
+    get world() { return world; },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
