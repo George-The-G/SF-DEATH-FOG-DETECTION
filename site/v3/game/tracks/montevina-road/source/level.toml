@@ -5,11 +5,33 @@ name = "Montevina Road"
 has_ocean = false
 
 [[route]]
-id = "montevina-road-run"
+id = "montevina-road-road2"
 name = "Montevina Road"
 color = "#5ef2ff"
+start_label = "Dirt road"
+end_label = "By Highway 17"
 waypoints = [
-  "37.20810,-122.01560",
+  "37.21353,-122.02384",
+  "37.20588,-122.01370",
   "37.20180,-122.00930",
   "37.20310,-122.00285",
+  "37.20108,-121.99687",
+  "37.19865,-121.99605",
+  "37.19613,-121.99380",
 ]
+
+[[start]]
+id = "first-top"
+name = "Where Chubbs starts"
+at = "37.20810,-122.01560"
+
+[[end]]
+id = "first-bottom"
+name = "Where Chubbs stops"
+at = "37.20310,-122.00285"
+
+[[run]]
+id = "montevina-road-run"
+name = "Montevina Road"
+start = "first-top"
+end = "first-bottom"

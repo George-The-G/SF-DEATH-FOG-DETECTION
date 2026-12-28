@@ -3,15 +3,19 @@
  "name": "Montevina Road",
  "online": false,
  "crs": "EPSG:32610",
- "x0": 585740.0,
- "y0": 4116100.0,
+ "x0": 585000.0,
+ "y0": 4115500.0,
+ "first_zero": [
+  585740.0,
+  4116100.0
+ ],
  "cell_m": 20.0,
- "nx": 219,
- "ny": 197,
- "lat": 37.20495,
- "lon": -122.00923,
- "min_elev_m": 113.0,
- "max_elev_m": 790.4,
+ "nx": 296,
+ "ny": 257,
+ "lat": 37.20483,
+ "lon": -122.00882,
+ "min_elev_m": 100.9,
+ "max_elev_m": 790.7,
  "view_ex": 1.0,
  "has_ocean": false,
  "has_buildings": true,
@@ -38,47 +42,47 @@
   "survey": true
  },
  "buildings": {
-  "boxes": 15,
-  "polygons": 6,
-  "polygon_vertices": 104,
+  "boxes": 44,
+  "polygons": 10,
+  "polygon_vertices": 156,
   "min_area_m2": 15.0,
   "xy_q": 0.3,
-  "bytes": 652
+  "bytes": 1188
  },
  "routes": [
   {
-   "id": "montevina-road-run",
+   "id": "montevina-road-road2",
    "name": "Montevina Road",
-   "length": 2535.4,
-   "drop": 220.2,
+   "length": 5805.0,
+   "drop": 517.1,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 3.1,
+ "seconds": 33.2,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 1024,
-  "height": 920,
-  "bytes": 220286,
+  "height": 888,
+  "bytes": 216611,
   "x0": 0.0,
-  "z0": -3920.0,
-  "width_m": 4360.0,
-  "depth_m": 3920.0,
+  "z0": -5120.0,
+  "width_m": 5900.0,
+  "depth_m": 5120.0,
   "source": "USGS NAIP Plus"
  },
  "biome": {
   "families": {
-   "redwood": 0.294,
-   "oak": 0.172,
-   "mixed_evergreen": 0.166,
-   "coastal_scrub": 0.162,
-   "urban": 0.152,
+   "redwood": 0.261,
+   "urban": 0.197,
+   "mixed_evergreen": 0.196,
+   "oak": 0.169,
+   "coastal_scrub": 0.113,
    "grassland": 0.031,
-   "riparian": 0.01,
-   "chaparral": 0.007,
+   "chaparral": 0.018,
+   "riparian": 0.008,
    "conifer": 0.004,
-   "barren": 0.001,
+   "barren": 0.002,
    "conifer_hardwood": 0.0
   },
   "dominant": "redwood",
@@ -106,55 +110,56 @@
    ]
   },
   "corridor_families": {
-   "coastal_scrub": 0.337,
-   "redwood": 0.288,
-   "oak": 0.248,
-   "mixed_evergreen": 0.051,
-   "grassland": 0.026,
-   "barren": 0.021,
-   "chaparral": 0.02,
-   "conifer": 0.01
+   "redwood": 0.302,
+   "oak": 0.298,
+   "coastal_scrub": 0.254,
+   "mixed_evergreen": 0.064,
+   "grassland": 0.047,
+   "barren": 0.017,
+   "chaparral": 0.01,
+   "conifer": 0.007,
+   "riparian": 0.002
   },
   "observed_species": [
    {
-    "name": "orange bush monkeyflower",
-    "scientific": "Diplacus aurantiacus",
-    "count": 249
+    "name": "White Globe Lily",
+    "scientific": "Calochortus albus",
+    "count": 290
    },
    {
     "name": "Toyon",
     "scientific": "Heteromeles arbutifolia",
-    "count": 242
+    "count": 284
    },
    {
     "name": "French broom",
     "scientific": "Genista monspessulana",
-    "count": 223
-   },
-   {
-    "name": "White Globe Lily",
-    "scientific": "Calochortus albus",
-    "count": 220
-   },
-   {
-    "name": "California bay",
-    "scientific": "Umbellularia californica",
-    "count": 201
+    "count": 278
    },
    {
     "name": "Big Berry Manzanita",
     "scientific": "Arctostaphylos glauca",
-    "count": 195
+    "count": 271
+   },
+   {
+    "name": "orange bush monkeyflower",
+    "scientific": "Diplacus aurantiacus",
+    "count": 268
+   },
+   {
+    "name": "California bay",
+    "scientific": "Umbellularia californica",
+    "count": 258
+   },
+   {
+    "name": "coast redwood",
+    "scientific": "Sequoia sempervirens",
+    "count": 246
    },
    {
     "name": "Pink Honeysuckle",
     "scientific": "Lonicera hispidula",
-    "count": 189
-   },
-   {
-    "name": "blue dicks",
-    "scientific": "Dipterostemon capitatus",
-    "count": 183
+    "count": 246
    }
   ]
  }
