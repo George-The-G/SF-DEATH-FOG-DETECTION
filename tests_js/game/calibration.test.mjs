@@ -45,5 +45,5 @@ test('Metcalf Road calibration pipeline loads 1m LiDAR track and reproduces real
   });
   assert.ok(segRes.trace[0].t >= ep.tScoreStart - 0.05, 'trace must exclude warm-up pre-roll ticks');
   assert.ok(segRes.metrics.maxAbsSlipSim > 14, `expected real drift >14 deg on Metcalf Ep2, got ${segRes.metrics.maxAbsSlipSim}`);
-  assert.ok(segRes.metrics.maxGloveN > 45, `expected real glove offload >45 N on Metcalf Ep2, got ${segRes.metrics.maxGloveN}`);
+  assert.ok(segRes.metrics.maxGloveN > 50, `expected real glove offload >50 N on Metcalf Ep2, got ${segRes.metrics.maxGloveN}`);
 });

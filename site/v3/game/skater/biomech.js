@@ -55,11 +55,12 @@ const BALANCE = { pull: 25, damp: 10 }; // how he brings his middle back above h
 // Speed wobble: the board starts it (board_sim.js) and he can only calm it. The faster he goes, the more weight a good rider keeps on the foot in
 // front, and his ankles give with the board and take the swing out of it. A new rider stands in the middle, tenses up and corrects too late,
 // which feeds it. A wobble swings four times a second, too fast to answer each swing. from/full: m/s; weight: m forward at full skill; ankles:
-// share of the usual damping at skill 0, and how much more at full skill [ASSUMED].
-export const WOBBLE = { from: 8, full: 20, weight: 0.1, ankles: [0.6, 1.2] };
+// share of the usual damping at skill 0, and how much more at full skill [ASSUMED]. Only at speed: slower, such ankles are too sluggish to catch a
+// balance that goes. And with much more weight forward (0.1) hard carves at 16 m/s and up let go of the road by themselves.
+export const WOBBLE = { from: 12, full: 18, weight: 0.03, ankles: [0.6, 1.8] };
 // How far his middle may head away from his balance before he holds back (share of what his feet, legs and waist can catch), and how much further once he
 // rolls fast enough to trust the board to come back under him (from and over how many m/s); and how hard he holds back, 1/s^2 a rad [ASSUMED].
-const CATCH = { reach: [0.1, 0.2], pull: 500, trust: [5, 5] };
+const CATCH = { reach: [0.1, 0.3], pull: 500, trust: [5, 5] };
 // Bringing the board the whole way round (a slide into switch, or back out of it): he presses the end that turns it on, straightens up early enough to
 // have his weight on the other side when the other end leads, and past square holds the board back while he still leans the old way.
 // shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
@@ -361,7 +362,8 @@ export function createBiomech(opts = {}) {
     s.holdErr = holdErr;
     const brakeBack = clamp((bs.lonA || 0) / G, -1.2, 0.2) * 0.035;
     const xMaxF = hw.lf * 0.66, xMaxR = -hw.lr * 0.65;
-    const xCopDes = clamp((foreAftIn * 0.14 + tuckFwd + WOBBLE.weight * cfg.skill * clamp((sp - WOBBLE.from) / (WOBBLE.full - WOBBLE.from), 0, 1)) * (1 - Math.max(drift, wantsSlide)) + brakeBack, xMaxR, xMaxF);
+    const fast = clamp((sp - WOBBLE.from) / (WOBBLE.full - WOBBLE.from), 0, 1);
+    const xCopDes = clamp((foreAftIn * 0.14 + tuckFwd + WOBBLE.weight * cfg.skill * fast) * (1 - Math.max(drift, wantsSlide)) + brakeBack, xMaxR, xMaxF);
     // His middle is not always above the middle of the pressure under his feet. Pressing harder on one foot turns him at once,
     // because the road then pushes sideways ahead of or behind him, and it also starts to tip him over the other end, so he
     // can only do it in short shoves. That is what stops or starts the turning of a slide.
@@ -517,7 +519,7 @@ export function createBiomech(opts = {}) {
                    + sliding * activeSlideIntent * leanIn * (16.0 + 12.0 * gloveWanted) * massScale
                    - hookupSteer * clamp(slide * 46.0, -48, 48);
     // Passive human ankle roll damping (prevents high-frequency flutter without erasing bushing feel)
-    const ankles = 1 + (WOBBLE.ankles[0] + WOBBLE.ankles[1] * cfg.skill - 1) * grip;
+    const ankles = 1 + (WOBBLE.ankles[0] + WOBBLE.ankles[1] * cfg.skill - 1) * grip * fast;
     const tauAnkleDamp = -12.0 * ankles * phiVelTravel;
     const footRollTot = clamp(footPress + balCatch + railDigT + tauAnkleDamp, -maxFootRollT, maxFootRollT);
 
