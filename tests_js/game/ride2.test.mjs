@@ -1,7 +1,7 @@
 // The moves of rider.js on the realistic skater (ride2.js, player2.js): pushing, tricks, walking, and saves in the middle of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBody } from '../../site/v3/game/skater/player2.js';
+import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { LEG, legPush } from '../../site/v3/game/skater/ride2.js';
 import { MOVE } from '../../site/v3/game/skater/rider.js';
 import { createPose } from '../../site/v3/game/render/pose.js';
@@ -99,4 +99,13 @@ test('a foot that is out behind him when he pops comes onto the board without a 
     ride(body, 90, hand, (b) => { const now = b.s.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now; });
     assert.ok(most < 0.34, `pop at ${at}: ${most.toFixed(2)} m in one tick`);
   }
+});
+
+test('the page draws him from his figure: the arms in the air and the foot coming home are in there too', () => {
+  const body = createBody(road()), page = {}, mem = { j: new Float32Array(51) }, hand = (k) => (k >= 24 && k < 30 ? [0, 100, BTN.JUMP] : push(0.8)(k)); body.place(0, 0, 0, 4); let was = null, most = 0, arms = 0, flew = false;
+  ride(body, 90, hand, (b) => {
+    Object.assign(page, b.s); page.figure = Float32Array.from(b.s.figure); dress(page); page.ownBody(mem, page, 1 / 60, page.slide); arms = Math.max(arms, page.ownBody.flight.w); flew ||= b.s.air > 0;
+    const now = page.free.feet.map(([x, u, t, , , w], i) => [x * w + (i ? -0.26 : 0.26) * (1 - w), u * w, t * w]); if (was) now.forEach((f, i) => { most = Math.max(most, Math.hypot(f[0] - was[i][0], f[1] - was[i][1], f[2] - was[i][2])); }); was = now;
+  });
+  assert.ok(flew); assert.ok(arms > 0.8, `arms ${arms}`); assert.ok(most < 0.34, `${most.toFixed(2)} m in one tick`);
 });
