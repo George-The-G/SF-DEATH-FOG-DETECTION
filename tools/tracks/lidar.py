@@ -43,7 +43,7 @@ from tools.tracks.pavement import depth_for  # noqa: E402
 from tools.tracks.osm import extract_osm_buildings  # noqa: E402
 
 CATALOG_URL = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"
-UA = {"User-Agent": "deathfog-lidar-track/0.1 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
+UA = {"User-Agent": "generic-ept-client/1.0"}
 SQ = 500  # m: square size matching site/v3/city/laser.js (500 m squares)
 CELL = 0.5  # m: raster resolution for corridor tree/building fitting
 WOODS_SPACING = 2.4  # m: distance between the points kept for woods and terrain; around buildings half of it

@@ -25,7 +25,7 @@ from pyproj import Transformer
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
-UA = {"User-Agent": "deathfog-lidar-track/0.1"}
+UA = {"User-Agent": "generic-ept-client/1.0"}
 REACH_M = 15.0        # points kept to each side of the road
 SPACING_M = 0.3       # the survey is read down to this distance between points
 STEP_M = 2.0          # distance between measured places along the road
@@ -63,17 +63,17 @@ def resample(xy: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
     return s, np.column_stack([np.interp(s, a, xy[:, 0]), np.interp(s, a, xy[:, 1])])
 
 
-def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, download: bool = True, log: Callable[[str], None] = print) -> np.ndarray | None:
+def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_dir: Path, *, reach: float = REACH_M, spacing: float = SPACING_M, cache: str = "road_points.npz", download: bool = True, log: Callable[[str], None] = print) -> np.ndarray | None:
     """Ground points near the lines at full density, cached in lidar_dir. -> rows of x, z, height, brightness; None without a survey."""
     src_p = lidar_dir / "source.json"
     if not src_p.exists():
         return None
     base = json.loads(src_p.read_text(encoding="utf-8"))["base"]
     dense = np.concatenate([resample(xy, 3.0)[1] for xy in lines])
-    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, REACH_M, SPACING_M]).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
-    cache = lidar_dir / "road_points.npz"
-    if cache.exists():
-        with np.load(cache) as z:
+    key = hashlib.sha256(json.dumps([base, epsg, x0, y0, reach, spacing]).encode() + np.round(dense, 1).tobytes()).hexdigest()[:16]
+    kept = lidar_dir / cache
+    if kept.exists():
+        with np.load(kept) as z:
             if str(z["key"]) == key:
                 return z["pts"].astype(np.float64)
     if not download:
@@ -85,11 +85,11 @@ def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_
 
     ept = json.loads(_get(f"{base}/ept.json"))
     root = ept["bounds"]
-    depth = depth_for(root[3] - root[0], ept["span"], SPACING_M)
+    depth = depth_for(root[3] - root[0], ept["span"], spacing)
     fwd, back = Transformer.from_crs(epsg, 3857, always_xy=True), Transformer.from_crs(3857, epsg, always_xy=True)
     at = np.concatenate([resample(xy, 20.0)[1] for xy in lines])
     mx, my = fwd.transform(x0 + at[:, 0], y0 - at[:, 1])
-    half = (REACH_M + 11.0) * 1.4  # web mercator metres are longer than real ones: 1.4 is enough up to 44 degrees north
+    half = (reach + 11.0) * 1.4  # web mercator metres are longer than real ones: 1.4 is enough up to 44 degrees north
     keys = list(_walk_ept_squares(base, root, [(x - half, y - half, x + half, y + half, depth) for x, y in zip(mx, my)]))
     tree = cKDTree(dense)
 
@@ -98,13 +98,13 @@ def road_points(lines: list[np.ndarray], epsg: int, x0: float, y0: float, lidar_
         g = np.asarray(las.classification) == 2
         ux, uy = back.transform(np.asarray(las.x)[g], np.asarray(las.y)[g])
         x, z = ux - x0, y0 - uy
-        near = np.isfinite(tree.query(np.column_stack([x, z]), distance_upper_bound=REACH_M)[0]) if len(x) else np.zeros(0, bool)
+        near = np.isfinite(tree.query(np.column_stack([x, z]), distance_upper_bound=reach)[0]) if len(x) else np.zeros(0, bool)
         return np.column_stack([x, z, np.asarray(las.z)[g], np.asarray(las.intensity)[g]])[near]
 
     with cf.ThreadPoolExecutor(8) as pool:
         pts = np.concatenate(list(pool.map(grab, keys)) or [np.zeros((0, 4))])
-    np.savez_compressed(cache, key=key, pts=pts)
-    log(f"road survey: {len(pts):,} ground points within {REACH_M:.0f} m of the road ({len(keys)} files, depth {depth})")
+    np.savez_compressed(kept, key=key, pts=pts)
+    log(f"road survey: {len(pts):,} ground points within {reach:.0f} m of the road ({len(keys)} files, depth {depth})")
     return pts
 
 
