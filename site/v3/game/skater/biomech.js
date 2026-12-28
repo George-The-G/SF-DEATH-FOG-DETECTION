@@ -271,7 +271,7 @@ export function createBiomech(opts = {}) {
     // Only weight that hangs over the hand can rest on it: while he is still falling away from it, pushing would throw him over.
     const over = clamp(1 + (gloveSide * s.balanceErr) / 0.4, 0, 1);
     // In a carve the hand only skims the road: weight on it is taken off the wheels just when they need all their grip.
-    const rest = intent.wish ? 1 : CARVE.hand + (1 - CARVE.hand) * clamp((absSlide - 0.25) / 0.2, 0, 1);
+    const rest = intent.wish ? 1 : CARVE.hand + (1 - CARVE.hand) * Math.max(s.will, clamp((absSlide - 0.25) / 0.2, 0, 1));
     const gloveTargetN = rest * reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
     // Asymmetric human arm press: smooth press-in (+1200 N/s), crisp release back onto wheels (-1800 N/s)
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
