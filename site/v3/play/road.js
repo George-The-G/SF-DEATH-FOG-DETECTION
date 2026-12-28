@@ -2,6 +2,7 @@
    tools/play/build.mjs, names them: { <level id>: [{ id: <folder>, name, how }, ...] }, the old one first; without it there is only the level itself. Each version has a ground of its own,
    so the page starts again with the other one, at the same camera. The chart shows slope and camber of both along the road, and the views are the places where they differ most. */
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
+import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -43,6 +44,14 @@ export function differences(A, B, n = 5) {
 /// The same places in another version's metres. A level's zero point (meta.json) is the corner of its land, so two versions with more and less land around the road have different ones.
 export const moved = (P, from, to) => P.map((p) => ({ ...p, x: p.x + from.x0 - to.x0, z: p.z + to.y0 - from.y0 }));
 
+/// The largest buildings with rounded or tapered parts, at least 60 m apart: { x, z, foot, wide, high }, metres. laser: parse() of a level's city.bin.
+export function landmarks(laser, n = 4) {
+  const all = [], out = [];
+  for (const { parts: P, foot } of laser.squares) for (let k = 0; k < P.length; k += COLS) if (P[k + 7] >= SOLID) all.push({ x: P[k], z: P[k + 1], foot: foot[P[k + 8]], wide: Math.max(P[k + 3], P[k + 4]), high: P[k + 5] + P[k + 6], size: P[k + 3] * P[k + 4] * (P[k + 5] + P[k + 6]) });
+  for (const b of all.sort((a, c) => c.size - a.size)) { if (out.length === n) break; if (out.every((o) => Math.hypot(o.x - b.x, o.z - b.z) > 60)) out.push(b); }
+  return out;
+}
+
 export default async function road(host) {
   const id = host.level, get = (u) => fetch(new URL(u, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null), named = await get('./roads.json') || {};
   const family = Object.values(named).find((l) => l.some((v) => v.id === id)) || [{ id, name: 'As it is now' }], list = family.map((v) => ({ ...v, reload: true }));
@@ -54,6 +63,15 @@ export default async function road(host) {
   const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
   const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
   const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
+  try { // the same buildings in both versions: they are looked up in the newest one
+    const last = list.at(-1).id, m = await get(`../game/tracks/${last}/laser.json`);
+    if (m && m.city) {
+      const laser = parse(await fetcher((f) => fetch(new URL(`../game/tracks/${last}/${f}`, import.meta.url)).then((r) => r.arrayBuffer()))(m.city.file, m.city.bytes));
+      for (const [k, b] of moved(landmarks(laser), zero.get(last), zero.get(id)).entries()) { // seen from the side of the road, a little from above, low in the picture so that the panels leave it free
+        const r = mine[spot(b)], d = Math.hypot(r.x - b.x, r.z - b.z) || 1, far = b.wide * 2 + 30; views.push({ id: `b${k}`, name: `Building ${Math.round(b.wide)} m wide, ${Math.round(b.high)} m high`, p: [b.x + (r.x - b.x) / d * far, b.foot + b.high + 8, b.z + (r.z - b.z) / d * far], t: [b.x, b.foot + b.high * 1.1, b.z] });
+      }
+    }
+  } catch (e) { console.warn('no views of buildings:', e); }
   views.unshift({ id: 'top', name: 'At the top', ...see(0) });
 
   /// Slope above, camber in the bends below. A tap goes there.
