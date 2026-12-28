@@ -10,6 +10,7 @@
 - `render/farground.js`: one mesh with small triangles where the land bends (right triangles halved again and again, as in RTIN), at most 2, 3 or 4 m off by quality, 0.4 m beside streets, and pressed under them.
 - Every plant knows how far the far ground is off at its place and moves with it (`SEAT`), so it stands on whatever ground is drawn. The band now moves with the camera.
 - San Francisco's idea for its trees (what is drawn follows from size on the screen, each plant has its own distance, the ones left cover for the ones gone) now also for bushes, their single cards, and undergrowth, which reaches four times as far with the shrubs lasting longest. Trees in the open of a level are drawn 1.5 times as far as before.
+- On a bank, bushes and other plants with leaves down to the ground go in toward its lower side, which hung in the air. Where the laser measured the bushes beside the road, no shrubs are made up any more: they looked like green stones stuck to the cut.
 
 **Measured** (Tuna Canyon / Jamison Creek, 1.2 km of the first run, phone setting, Node on a cloud machine):
 

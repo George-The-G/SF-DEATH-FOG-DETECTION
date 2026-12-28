@@ -94,12 +94,14 @@ export function createBrush({ THREE, data, ground = null, quality = 'med' }) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS).replace('#include <color_fragment>', LEAVES).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);'); // lit as a round bush, whichever side of a card is seen
   };
   const { x, y, z, r, h } = data, A = THREE.InstancedBufferAttribute;
+  /// On a bank a bush goes down toward the ground at its lower side, or that side hangs in the air. (m, at most half its height)
+  const sunk = (i) => { if (!ground) return 0; const q = 0.7 * r[i], low = Math.min(ground.at(x[i] - q, z[i]), ground.at(x[i] + q, z[i]), ground.at(x[i], z[i] - q), ground.at(x[i], z[i] + q)); return low < y[i] ? Math.min(0.5 * h[i], 0.7 * (y[i] - low)) : 0; };
   const squares = data.squares.map((s) => {
     const n = s.count, bush = new Float32Array(n * 4), tint = new Float32Array(n * 4), more = new Float32Array(n * 3), goes = new Float32Array(n); let lo = Infinity, hi = -Infinity;
     const list = Array.from({ length: n }, (_, k) => { const i = s.from + k, last = 1 / Math.sqrt(Math.max(rnd(x[i], z[i], 4), 1 / 64)); return [Math.sqrt(r[i] * h[i] * 1.12) * last, last, i]; }).sort((a, b) => b[0] - a[0]); // the ones that stay longest first
     list.forEach(([end, last, i], k) => {
       const u = rnd(x[i], z[i], 1), t = TINTS[SHARE.findIndex((v) => u <= v)], w = 0.8 + 0.4 * rnd(x[i], z[i], 2); goes[k] = end;
-      bush.set([x[i], y[i] - 0.12 * h[i], z[i], r[i]], k * 4); tint.set([t[0] * w, t[1] * w, t[2] * w, rnd(x[i], z[i], 3)], k * 4); more.set([h[i] * 1.12, ground ? ground.low(x[i], z[i]) : 0, last], k * 3); lo = Math.min(lo, y[i]); hi = Math.max(hi, y[i] + h[i]);
+      bush.set([x[i], y[i] - Math.max(0.12 * h[i], sunk(i)), z[i], r[i]], k * 4); tint.set([t[0] * w, t[1] * w, t[2] * w, rnd(x[i], z[i], 3)], k * 4); more.set([h[i] * 1.12, ground ? ground.low(x[i], z[i]) : 0, last], k * 3); lo = Math.min(lo, y[i]); hi = Math.max(hi, y[i] + h[i]);
     });
     const g = new THREE.InstancedBufferGeometry(); g.index = shape.index; for (const k of ['position', 'normal', 'uv', 'aCard']) g.setAttribute(k, shape.attributes[k]);
     g.setAttribute('aBush', new A(bush, 4)); g.setAttribute('aTint', new A(tint, 4)); g.setAttribute('aMore', new A(more, 3)); g.instanceCount = 0;
