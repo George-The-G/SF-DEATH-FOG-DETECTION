@@ -346,6 +346,8 @@ html, body {
 .lv-rows small { color: var(--ui-soft); font-size: var(--ui-t1); }
 .lv-rows > li > small { flex: none; max-width: 45%; }
 .lv-rows .ow-chip { flex: none; display: inline-flex; align-items: center; color: var(--ui-ink); }
+.lv-go { display: flex; gap: 14px; flex: none; }
+.ow-card-actions a.ghost { text-decoration: none; }
 .lv-dot { flex: none; width: 10px; height: 10px; background: #5ef2ff; }
 .lv-dot.end { background: #f2c230; }
 .lv-acts { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 10px 0; }
