@@ -13,9 +13,9 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
-import { inEndZone, offRoad, clearTrees } from './world/endzone.js';
+import { inEndZone, offRoad, stranded, STRANDED, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
-import { createMessage, driveHint, OFF, STUCK, FREED } from './ui/message.js';
+import { createMessage, driveHint, OFF, STUCK, FREED, SAVED } from './ui/message.js';
 import { createRideLog, physicsId } from './core/ride.js';
 import { WHEELS, STEER } from './open/me.js';
 import { wornOf, rideOf, FRESH } from './open/gear.js';
@@ -25,7 +25,7 @@ import { createRideReel } from './core/reel.js';
 import { createCinema } from './open/cinema.js';
 import { createClipStore } from './ui/clipstore.js';
 import { clock as clipTime } from './ui/clip.js';
-import { SLOW_EVERY, TICK_HZ } from './core/const.js';
+import { BTN, SLOW_EVERY, TICK_HZ } from './core/const.js';
 import { createLoopback } from './net/loopback.js';
 import { join, relayUrl } from './net/online.js';
 import { PEER_ID } from './net/client.js';
@@ -207,10 +207,12 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const roaming = () => !!game && game.modeId === 'roam', goingUp = () => !!game && (choice.modeId === 'drive_up' || choice.modeId === 'ride_along');
   const message = own(createMessage({ doc, root }), 'destroy');
   /* what is wrong, if anything: off the road of a level with nothing to put you back, or a vehicle on the gas that goes nowhere */
-  let gas = 0; const at0 = { x: 0, z: 0 }, RESCUED = new Set(['car', 'bus_line', 'bus_crazy', 'drive_up']);
+  let gas = 0; const at0 = { x: 0, z: 0 }, RESCUED = new Set(['car', 'bus_line', 'bus_crazy', 'drive_up']), still = { x: 0, z: 0, t: 0, tried: false };
+  const saved = (s) => { const g = game.mode; return !!trackDir && !g.done && !g.ride && !g.aboard && (g.body.kind || 'skater') === 'skater' && !inEndZone(world.endZones, s.x, s.z); }; // a skater of a level who may be put back on the road
   const warning = (s) => {
     const g = game.mode, kind = g.body.kind || 'skater'; if (g.done || menu.passing || g.ride || g.aboard) return null;
     if (kind !== 'skater') { const moved = (s.x - at0.x) ** 2 + (s.z - at0.z) ** 2 > 1; if (moved || Math.abs(gas) < 40 || (!g.status.timeMs && !goingUp())) { at0.x = s.x; at0.z = s.z; if (!goingUp()) return null; } else return RESCUED.has(game.modeId) ? FREED : STUCK; }
+    if (still.tried && still.t > STRANDED.say * TICK_HZ) return SAVED;
     return trackDir && (kind === 'skater' || goingUp()) && !inEndZone(world.endZones, s.x, s.z) && offRoad(world, s.x, s.z, s.y) > 0 ? OFF : null;
   };
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
@@ -238,7 +240,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); const i = cleanInput(readInput()); gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
+    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
   };
   const ticker = createTicker(tick);
 
