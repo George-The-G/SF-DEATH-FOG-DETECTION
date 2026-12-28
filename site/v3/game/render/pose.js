@@ -212,8 +212,10 @@ export function createPose(style = {}) {
        arm spread (tuck vs upright airbrake), and glove contact drive the pose directly! */
     const bio = p.bio || null;
     const f = 1 - Math.exp(-dt * 9), lead1 = next ? seen * S.throwIn : 0, low = clamp(p.deep ?? (p.low || 0) / 0.95, -1, 1), deep = Math.max(0, low), k = ease(0, 0.5, wide), ahead = 1 - ease(0.1, 0.7, wide), spin1 = Math.abs(p.slideV || 0);
-    want.tilt = bio ? clamp(bio.thetaLat * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
-    want.xCop = bio ? clamp(bio.xCop * lead, -0.22, 0.22) : null;
+    // sim2 leans him across his path and along it (back into the hill while the wheels brake); a board turned sideways shares both out differently
+    const c1 = Math.cos(slide), over1 = bio ? bio.thetaLat * c1 - (bio.thetaLon || 0) * s : 0, along = bio ? (bio.thetaLon || 0) * c1 + bio.thetaLat * s : 0;
+    want.tilt = bio ? clamp(over1 * lead * zs, -1.05, 1.05) : (next ? push + (next.push - push) * lead1 : push) * zs;
+    want.xCop = bio ? clamp(bio.xCop + k * bio.hCom * Math.sin(along), -0.22, 0.22) : null;
     want.bioPelvis = bio ? clamp(-bio.psiPelvis * zs, -0.5, 0.5) : 0;
     const airT = bio ? clamp((bio.armSpread - 0.55) / 0.45, 0, 1) * clamp((bio.hCom - 0.78) / 0.16, 0, 1) * (1 - k) : 0;
     want.bioWaist = bio ? clamp(-bio.psiUpper * zs - 0.36 * airT, -0.8, 0.8) : 0;

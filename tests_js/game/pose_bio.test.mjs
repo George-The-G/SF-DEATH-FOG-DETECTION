@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createPose } from '../../site/v3/game/render/pose.js';
 import { J } from '../../site/v3/game/render/rig.js';
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
+import { freshWish, readWish, sense } from '../../site/v3/game/skater/slide_sense.js';
 import { ZERO_INTENT } from '../../site/v3/game/skater/biomech.js';
 import { PRESETS, mountBoard } from '../../site/v3/game/skater/hardware.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
@@ -70,4 +71,47 @@ test('phone one-thumb intent() maps continuously to sim2 PoseIntent (carve, tuck
   assert.ok(raceHw.wheel.muPeak > cruiserHw.wheel.muPeak, 'grippy race wheels must have higher peak mu than slidy cruiser');
   const adrienHw = mountBoard(hardwareForGear({ ...FRESH, realPreset: 'adrien_ap1' }));
   assert.equal(adrienHw.id, 'adrien_ap1');
+});
+
+// One slide asked for by the thumb out of a small turn the other way, and held for more than a second. `wet(t)` changes the road under him; `see(t, board, body)` after every tick.
+function heldSlide({ skill, side = 1, switched = false, wet = () => 0, see = () => {}, pose = null }) {
+  const road = { y: (x) => -0.08 * x, slope: () => -0.08 }, sim = createSim2(road, { hardware: PRESETS.ryan_zm1 }), wish = freshWish(), frame = {}, mem = { j: new Float32Array(51) };
+  sim.bio.cfg.skill = skill; sim.place(0, 0, 0, 16); if (switched) { sim.s.psi = Math.PI; sim.s.fakie = true; }
+  for (let t = 0; t < 110; t++) {
+    const lean = side * (t < 12 ? -0.4 * t / 12 : Math.min(0.85, -0.4 + (t - 12) / 7)), kick = t > 14 && t < 26 ? 0.8 : 0;
+    const plain = { ...ZERO_INTENT, leanTarget: lean, heightTarget: 0.45, kickUrgency: kick, twistTarget: -side * kick * 0.85 };
+    sim.stepIntent(sense(plain, readWish(wish, plain, sim.s.speed), sim.bio.s, sim.s), { wet: wet(t) });
+    if (pose) { sim.show(frame); pose(mem, frame, 1 / 60, frame.slide); }
+    see(t, sim.s, sim.bio.s, mem.j);
+  }
+}
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+
+test('in a slide he leans back into the hill as far as the wheels brake, and a new rider hangs further downhill', () => {
+  const off = [0, 1].map((skill) => {
+    const lean = [], err = [];
+    heldSlide({ skill, see: (t, b, r) => { if (t > 40 && Math.abs(b.slide) > 0.6) { lean.push(r.thetaLon); err.push(r.lonErr); } } });
+    assert.ok(lean.length > 20, `the slide should hold (${lean.length} ticks)`);
+    if (skill) { assert.ok(mean(lean) < -0.26, `leans back ${mean(lean).toFixed(2)} rad`); assert.ok(Math.abs(mean(err)) < 0.12, `near his balance point (${mean(err).toFixed(2)})`); }
+    return mean(err);
+  });
+  assert.ok(off[0] > off[1] + 0.03, `skill 0 is further downhill (${off[0].toFixed(2)}) than skill 1 (${off[1].toFixed(2)})`);
+});
+
+test('when the road grabs in a slide he goes downhill, when it lets go he drops into the hill', () => {
+  const run = (wet) => { let e = 0, n = 0; heldSlide({ skill: 0.55, wet, see: (t, b, r) => { if (t > 60 && t <= 72) { e += r.lonErr; n++; } } }); return e / n; };
+  const same = run(() => 0), grabs = run((t) => (t < 60 ? 1 : 0)), slips = run((t) => (t < 60 ? 0 : 1));
+  assert.ok(grabs > same + 0.02 && slips < same - 0.02, `grabs ${grabs.toFixed(2)}, same road ${same.toFixed(2)}, lets go ${slips.toFixed(2)}`);
+});
+
+test('the drawn body sits over the uphill edge in a slide, on either side and riding switch', () => {
+  for (const side of [1, -1]) for (const switched of [false, true]) {
+    const up = [];
+    heldSlide({ skill: 0.55, side, switched, pose: createPose(), see: (t, b, r, j) => {
+      if (t < 44 || t > 74 || Math.abs(b.slide) < 0.6) return;
+      const x = j[J.CHEST * 3], z = j[J.CHEST * 3 + 2], a = b.psi - b.h; // nose and right of the nose, turned into the way he travels
+      up.push(-(x * Math.cos(a) - z * Math.sin(a)));
+    } });
+    assert.ok(up.length > 10 && mean(up) > 0.08, `side ${side}${switched ? ' switch' : ''}: chest ${mean(up).toFixed(2)} m uphill of the board (${up.length} ticks)`);
+  }
 });
