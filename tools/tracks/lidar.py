@@ -46,7 +46,7 @@ CATALOG_URL = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/bound
 UA = {"User-Agent": "deathfog-lidar-track/0.1 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
 SQ = 500  # m: square size matching site/v3/city/laser.js (500 m squares)
 CELL = 0.5  # m: raster resolution for corridor tree/building fitting
-WOODS_SPACING = 1.6  # m: distance between the points kept for woods and terrain; around buildings half of it
+WOODS_SPACING = 2.4  # m: distance between the points kept for woods and terrain; around buildings half of it
 GROUND_CELL = 5.0  # m: cached LiDAR bare-earth mosaic cell size for build_track.py
 
 
@@ -634,9 +634,11 @@ def compress_track_lidar(
     sqs: list[tuple[int, int]] = corridor_squares(routes, buffer_m=250.0)
     tiles_dir = lidar_dir / "tiles"
 
-    node_keys = sorted(p.stem for p in tiles_dir.glob("*.laz")) if tiles_dir.exists() else []
-    if not node_keys:
-        raise FileNotFoundError(f"No cached .laz tiles in {tiles_dir}; run with --fetch-only first")
+    # The tiles of the last fetch, not all in the folder: ones left from a finer build would give the level other trees
+    listed = lidar_dir / "nodes.json"
+    node_keys = sorted(json.loads(listed.read_text(encoding="utf-8"))) if listed.exists() else []
+    if not node_keys or any(not (tiles_dir / f"{k}.laz").exists() for k in node_keys):
+        raise FileNotFoundError(f"The .laz tiles listed in {listed} are not all in {tiles_dir}; run with --fetch-only first")
     node_boxes = np.asarray([node_box(root, tuple(map(int, k.split("-")))) for k in node_keys], dtype=np.float64)
     to_3857 = Transformer.from_crs(epsg, 3857, always_xy=True)
 

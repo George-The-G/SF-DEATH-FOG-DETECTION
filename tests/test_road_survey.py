@@ -13,7 +13,7 @@ try:
     import numpy as np
 
     from roadshape import shape_roads
-    from tools.tracks.pavement import depth_for, resample, settle, survey_roads
+    from tools.tracks.pavement import depth_for, resample, survey_roads
 except ImportError as e:
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
@@ -79,17 +79,6 @@ def _hairpin(r, leg=60.0, n=90000):
     return bend, np.column_stack([bend(s, out), h, shade])
 
 
-def test_a_hairpin_is_followed_where_the_map_cuts_it():
-    """The asphalt lies up to 6 m outside the map's line."""
-    r, leg = 9.0, 60.0
-    bend, pts = _hairpin(r, leg)
-    along = np.arange(0, 2 * leg + np.pi * r, 1.0)
-    cut = 6.0 * np.exp(-(((along - leg - np.pi * r / 2) / 9) ** 2))
-    p = settle(resample(bend(along, -cut), 2.0)[1], pts, 3.5)
-    off = np.where(p[:, 0] > leg, np.hypot(p[:, 0] - leg, p[:, 1]) - r, np.abs(p[:, 1]) - r)
-    assert np.abs(off).max() < 1.0, f"line {np.abs(off).max():.1f} m beside the middle"
-
-
 def test_the_finished_road_keeps_a_measured_hairpin():
     """The whole way from the map's line to the road that is drawn: shaping rounds a coarse map's bends, not measured ones."""
     r, leg = 7.0, 60.0
@@ -103,6 +92,18 @@ def test_the_finished_road_keeps_a_measured_hairpin():
     q = q[q[:, 0] > leg]
     off = np.hypot(q[:, 0] - leg, q[:, 1]) - r
     assert np.abs(off).max() < 1.0, f"road {np.abs(off).max():.1f} m beside the middle"
+
+
+def test_a_painted_edge_line_is_not_taken_for_the_middle():
+    """Metcalf Road's first bends, every fifth point of the public USGS survey (cm, brightness / 8): the edge lines are brighter than the middle one."""
+    with np.load(Path(__file__).with_name("road_bend_metcalf.npz")) as z:  # middle: halfway between the two edge lines, read off across the road
+        pts, line, middle = z["pts"].astype(float) / [100, 100, 100, 1], z["line"], z["middle"]
+    edges, _, _ = _scene()
+    edges[0]["xy"] = line
+    survey_roads(edges, {0: line[0].copy(), 1: line[-1].copy()}, {0}, pts, log=lambda *_: None)
+    q = resample(edges[0]["xy"], 0.1)[1]
+    off = np.hypot(*(middle[:, None] - q[None]).transpose(2, 0, 1)).min(1)
+    assert off.max() < 0.8, f"line {off.max():.1f} m beside the middle"
 
 
 def test_without_points_the_road_stays_as_the_map_has_it():

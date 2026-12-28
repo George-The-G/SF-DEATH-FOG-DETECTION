@@ -3,15 +3,15 @@
  "name": "HWY 35 Skyline Blvd",
  "online": false,
  "crs": "EPSG:32610",
- "x0": 554660.0,
- "y0": 4146820.0,
+ "x0": 554260.0,
+ "y0": 4146420.0,
  "cell_m": 20.0,
- "nx": 163,
- "ny": 216,
+ "nx": 203,
+ "ny": 256,
  "lat": 37.48591,
  "lon": -122.36341,
- "min_elev_m": 72.7,
- "max_elev_m": 503.6,
+ "min_elev_m": 60.3,
+ "max_elev_m": 548.2,
  "view_ex": 1.0,
  "has_ocean": false,
  "has_buildings": true,
@@ -25,58 +25,58 @@
   "guardrails": true
  },
  "shaping": {
-  "max_grade": 0.25,
-  "max_bank": 0.22,
+  "max_grade": 0.24,
+  "max_bank": 0.055,
   "pad_grade": 0.12,
-  "smooth_m": 8.0,
-  "bend_extra_r": 2.0,
-  "press_down_m": 16.0,
+  "smooth_m": 14.0,
+  "bend_extra_r": 3.5,
+  "press_down_m": 18.0,
   "press_up_m": 8.0,
   "under_m": 0.15,
-  "true_bank": true,
-  "bank_smooth_m": 12.0,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
   "survey": true
  },
  "buildings": {
-  "boxes": 6,
+  "boxes": 8,
   "polygons": 1,
   "polygon_vertices": 24,
   "min_area_m2": 15.0,
   "xy_q": 0.3,
-  "bytes": 208
+  "bytes": 224
  },
  "routes": [
   {
    "id": "hwy35-skyline-r4w-run",
    "name": "HWY 35 Skyline (r4wrun 172f662d)",
-   "length": 2877.5,
+   "length": 2877.3,
    "drop": 155.2,
    "climb_m": 0.0,
    "pushed_m": 0.0
   }
  ],
- "seconds": 8.6,
+ "seconds": 19.6,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
-  "width": 768,
+  "width": 808,
   "height": 1024,
-  "bytes": 125105,
+  "bytes": 132315,
   "x0": 0.0,
-  "z0": -4300.0,
-  "width_m": 3240.0,
-  "depth_m": 4300.0,
+  "z0": -5100.0,
+  "width_m": 4040.0,
+  "depth_m": 5100.0,
   "source": "USGS NAIP Plus"
  },
  "biome": {
   "families": {
-   "coastal_scrub": 0.299,
-   "redwood": 0.277,
-   "oak": 0.258,
+   "coastal_scrub": 0.3,
+   "redwood": 0.262,
+   "oak": 0.26,
    "urban": 0.052,
-   "grassland": 0.041,
-   "conifer": 0.028,
-   "riparian": 0.025,
-   "mixed_evergreen": 0.016,
+   "grassland": 0.047,
+   "riparian": 0.037,
+   "conifer": 0.022,
+   "mixed_evergreen": 0.018,
    "barren": 0.003,
    "chaparral": 0.0
   },
@@ -105,54 +105,54 @@
    ]
   },
   "corridor_families": {
-   "coastal_scrub": 0.333,
-   "oak": 0.25,
-   "redwood": 0.213,
-   "grassland": 0.138,
-   "conifer": 0.064,
-   "mixed_evergreen": 0.001,
+   "coastal_scrub": 0.34,
+   "oak": 0.257,
+   "redwood": 0.186,
+   "grassland": 0.145,
+   "conifer": 0.068,
+   "mixed_evergreen": 0.002,
    "riparian": 0.001
   },
   "observed_species": [
+   {
+    "name": "Salmonberry",
+    "scientific": "Rubus spectabilis",
+    "count": 85
+   },
+   {
+    "name": "coyote brush",
+    "scientific": "Baccharis pilularis",
+    "count": 48
+   },
+   {
+    "name": "Mexicali Onion",
+    "scientific": "Allium peninsulare",
+    "count": 47
+   },
+   {
+    "name": "California Hedge Nettle",
+    "scientific": "Stachys bullata",
+    "count": 46
+   },
+   {
+    "name": "twinberry honeysuckle",
+    "scientific": "Lonicera involucrata",
+    "count": 46
+   },
+   {
+    "name": "fuller's teasel",
+    "scientific": "Dipsacus sativus",
+    "count": 44
+   },
    {
     "name": "purple owl's-clover",
     "scientific": "Castilleja exserta",
     "count": 43
    },
    {
-    "name": "coyote brush",
-    "scientific": "Baccharis pilularis",
-    "count": 39
-   },
-   {
-    "name": "Mexicali Onion",
-    "scientific": "Allium peninsulare",
-    "count": 38
-   },
-   {
-    "name": "Alameda thistle",
-    "scientific": "Cirsium quercetorum",
-    "count": 36
-   },
-   {
-    "name": "Monterey Cypress",
-    "scientific": "Hesperocyparis macrocarpa",
-    "count": 34
-   },
-   {
-    "name": "royal larkspur",
-    "scientific": "Delphinium variegatum",
-    "count": 32
-   },
-   {
-    "name": "tidy tips",
-    "scientific": "Layia platyglossa",
-    "count": 32
-   },
-   {
-    "name": "fennel",
-    "scientific": "Foeniculum vulgare",
-    "count": 32
+    "name": "western blue-eyed grass",
+    "scientific": "Sisyrinchium bellum",
+    "count": 43
    }
   ]
  }

@@ -34,7 +34,7 @@
 | level files | 1.42 → 1.43 MB | 1.57 MB | 2.29 → 2.30 MB | 1.45 → 1.46 MB | |
 
 - **Tuna Canyon** is certain: 99 % of places measured, with 316 laser points within 2.8 m at the middle place (154 at the 5 % mark). Two random halves of the points agree within 9 mm of height and 0.7 points of camber (95 %). The earlier "few points" came from thinned data. The real road does lean away in about a quarter of its bends, by up to 8.7 %.
-- **Depth.** Each level keeps the depth of woods it shipped with, so its trees do not change: `--maxdepth 9 --building-depth 10` for Jamison Creek, Old San Marcos and Tuna Canyon, and Mount Hamilton from its own 838 shipped tiles (`--offline`). At depth 9 Mount Hamilton would have 67,610 trees.
+- **Depth** (until the standard below). Each level kept the depth of woods it shipped with, so its trees did not change: `--maxdepth 9 --building-depth 10` for Jamison Creek, Old San Marcos and Tuna Canyon, and Mount Hamilton from its own 838 shipped tiles (`--offline`). At depth 9 Mount Hamilton would have 67,610 trees.
 - **`tracks/mt-hamilton.toml`** was not the spec the level shipped from; now it is.
 
 **Fixed: ground through a bridge.** Old San Marcos showed a green patch 6 m long on the road at 4.87 km, up to 0.3 m high. That piece is a bridge on the map, and the generator did not hold the ground down under bridges, nor count them in "points above pavement".
@@ -48,7 +48,7 @@
 - Best scores stay: they are kept on the device under the run's id, which is the same. They were set on the old road; the runs are now 1 to 2 % longer.
 - Saved rides still play. Figures are set on the new ground, but not moved sideways, so a skater can appear beside the road by as much as the line moved there (up to about 9 m).
 
-**Hairpins (later the same day).** Five hairpins of the rebuilt roads lay on the inner edge of the asphalt or beside it: Mount Hamilton at 1.65, 6.28 and 7.69 km, Old San Marcos at 0.87 and 1.13 km. The map's line cuts them by up to 8 m, and the finder could not follow: it looked for a strip as wide as the straight road, moved sideways too slowly, took the road's own grade on the outside of the bend for roughness, and stopped after two rounds. In bends under 30 m radius it now tries wider strips, may move further and faster, measures roughness against a plane, and goes on until it stays. Against the first version from the same start the line moves 4.5 to 7.9 m at those five; elsewhere under 0.5 m for 95 % of the way on all six roads, and nowhere over 0.5 m on HWY 35 and Jamison Creek. Tried and dropped: counting roughness less in bends (the line slips to the inside).
+**Hairpins (later the same day).** Five hairpins of the rebuilt roads lay on the inner edge of the asphalt or beside it: Mount Hamilton at 1.65, 6.28 and 7.69 km, Old San Marcos at 0.87 and 1.13 km. Roughness is now measured against a plane, so the road's own grade on the outside of a bend no longer counts as roughness. Tried and dropped: a wider and faster search in bends under 30 m radius (see "Metcalf's start"), and counting roughness less in bends (the line slips to the inside).
 
 **The hairpins again: the finder was right, a later step was not.** Built from the raw map line, as every level is, the five hairpins still cut the inside. The finder's line was on the asphalt; `smooth_plan_spline` in `tools/game/roadshape.py` then opened every bend under 8 m radius by as much as it took, without the 0.2 m limit that measured roads have elsewhere in it. That is meant for coarse map lines. A measured road now keeps its bends: only a radius under half the road's width plus 1 m is opened, gently, and the last smoothing is 2 m instead of 4.5 m.
 - On the laser pictures all five now run on the asphalt; the line moved up to 8.9 m (Mount Hamilton) and 8.7 m (Old San Marcos). Worst height error: Mount Hamilton 0.45 → 0.23 m, Old San Marcos 0.62 → 0.40 m. The 95 % figures in the table stay within 0.1.
@@ -57,25 +57,37 @@
 
 **One generator (audit).** George, 2026-12-28: "I want just one generator for the levels and not a bunch of hand edited exceptions." All six levels were rebuilt with the same code.
 - **Code:** no road names, no rules by place, no edits to finished files. HWY 35 and Metcalf, built from fresh downloads, give the same laser points, ground cells and trees as shipped; only the road, the ground pressed to it and the plants beside it changed, by this day's fixes.
-- **Settings that differ by hand** (`tracks/*.toml`; Mount Hamilton and Jamison Creek equal the template that `catalog.py` writes for new roads). Tried on scratch copies: the run moves by at most 0.15 m sideways, which is also what comparing two builds with equal settings gives, and in height as below.
+- **Settings:** four of the six level files had values set by hand (steepest slope, width of the land, ground cells, a land outline), and each level had its own laser depth on the command line. All of that is gone; see the next section.
 
-| | differs from the template | what the template would change on the run |
-|---|---|---|
-| Old San Marcos | steepest slope 20 instead of 24 %, wider land and fine ground | height at most 2 cm |
-| Tuna Canyon | steepest slope 22 %, wider fine ground | height at most 2 cm (ridge run 14 cm) |
-| HWY 35 | nearly all shaping values, 1 m ground cells, narrower land | height at most 4 cm; 18 % larger ground files |
-| Metcalf | the same, and a land outline by hand | height at most 12 cm; 10 % larger ground files |
+**The standard.** One set of settings for every level, the one a new road gets from the Overworld batch: `build_all.py tracks/<id>.toml`, with 2.4 m between laser points in the woods, one octree level finer at buildings, and 0.3 m on the road. The Claude session that ran this project chose it, to carry out George's sentence above; George has not yet judged the new trees.
+- `tracks/*.toml` now say only where a road is: names, waypoints, online, ocean. Any other key stops the build ("a level has no settings of its own"), and a test reads all the files.
+- `lidar.py` uses only the tiles of its own last fetch, so leftovers in the folder no longer give other trees (tested).
+- All six levels were rebuilt with it from empty download folders.
 
-- **Laser depth of the woods is an exception on the command line.** Jamison Creek and HWY 35 equal the default (1.6 m between points). Old San Marcos and Metcalf (depth 9 instead of 10) and Tuna Canyon (9 instead of 11) are coarser; Mount Hamilton uses its own 838 shipped tiles. The default gives Metcalf 6,478 trees instead of 4,304; the others were not tried. The level list on George's computer uses a third value, 2.4 m.
-- **A trap:** `lidar.py` reads every tile in the folder, not only those of this build, so a folder with leftovers gives other trees. Seen here with Metcalf.
-- Not changed: settings and depths wait for George.
+| against beta | Mount Hamilton | Jamison Creek | Old San Marcos | Tuna Canyon | HWY 35 | Metcalf |
+|---|---|---|---|---|---|---|
+| trees | 19,214 → 67,309 | 50,509 → 62,327 | 89,551 → 106,610 | 12,415 → 76,884 | 32,769 → 38,888 | 4,304 → 3,754 |
+| level files, MB | 1.42 → 1.89 | 1.57 → 1.64 | 2.29 → 2.42 | 1.45 → 2.11 | 1.02 → 1.21 | 0.70 → 0.85 |
+| height moved, 95 % / most | 0.52 / 1.25 m | 0.30 / 0.64 m | 0.34 / 1.08 m | 1.41 / 2.69 m | 0.02 / 0.04 m | 0.10 / 0.14 m |
+| slope moved, 95 % / most (points) | 2.0 / 6.0 | 0.8 / 2.8 | 1.5 / 6.7 | 3.4 / 6.2 | 0.1 / 0.2 | 0.5 / 0.7 |
+| height off the survey, 95 % / worst | 0.09 / 0.22 m | 0.13 / 0.27 m | 0.11 / 0.39 m | 0.14 / 0.25 m | 0.04 / 0.07 m | 0.14 / 0.22 m |
+| most triangles drawn, five spots | 0.56 → 0.83 M | 1.39 → 1.28 M | 0.84 → 0.80 M | 0.31 → 0.58 M | 0.68 → 0.66 M | 0.27 → 0.28 M |
 
-**Also changed.** HWY 35 has 32,769 trees instead of 180: the thinned points had hidden the woods. Metcalf keeps its trees.
+- HWY 35 and Metcalf fit the survey a little less closely than with their own settings (95 %: 2 → 4 cm and 7 → 14 cm). That is the price of one standard.
+- Triangles are for a page of 390 × 844 points on a desktop computer. Trees are thinned by distance, so no road draws more than Jamison Creek does on beta. Memory, loading and speed on a real phone are not measured; Old San Marcos, Tuna Canyon and Mount Hamilton hold the most trees.
+
+**Metcalf's start.** The wider hairpin search above moved Metcalf's line by up to 4 m about 21 m from the start. On the laser picture the new line was wrong: for some 60 m it followed the painted line at the inner edge, up to 3.6 m from the middle. Beta's line was right there, but up to 2.9 m off in other places.
+- Cause: a single bright painted line scored as the middle of the road.
+- Now a pair of painted lines, one to each side, counts for more than one line alone. The wider search is removed. The hairpins stay on the asphalt.
+- Test: that piece of the public survey (`tests/road_bend_metcalf.npz`); the line stays within 0.4 m of the middle.
+- Open: `calibration.test.mjs`, which compares a simulated ride with recorded ones and runs only where the recordings are, now gives 12.19 m on Metcalf where it allows 12. The cause is not looked into, and the limit is unchanged.
+
+**Also changed** (first rebuild). HWY 35 got 32,769 trees instead of 180: the thinned points had hidden the woods.
 
 **Found in the review.** On a phone the asphalt and curbs of a level went out where its street, filed under the 500 m square it begins in, had run more than 1,100 m (curbs 350 m) away: the last 26 m of HWY 35, 390 m of Tuna Canyon, 128 m of Old San Marcos, 18 m of Mount Hamilton. `render/roads.js` now goes by the ground a level's streets cover.
 
 **Not measured.** Speed on a real phone, with the new woods or on the four rebuilt levels; drawn on a phone-sized page the woods of HWY 35 are about 600,000 triangles, half of Jamison Creek's. Lane widths are still the generator's (7.4 m).
 
-**Reaction and decision.** George, 2026-12-28, after riding both in the road playground: "Yes this road looks a lot better." HWY 35 is on beta. The four other levels wait for George in the road playground.
+**Reaction and decision.** George, 2026-12-28, after riding both in the road playground: "Yes this road looks a lot better." HWY 35 and Metcalf are on beta as first rebuilt. All six levels at the standard settings wait for George in the road playground.
 
 **Links.** `tools/play/road.mjs` (private page), `site/v3/play/road.js`, `tests/test_road_survey.py`, `tests_js/game/road_shape.test.mjs`.

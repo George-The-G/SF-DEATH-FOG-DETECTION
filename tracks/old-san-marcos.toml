@@ -1,38 +1,10 @@
 # Old San Marcos Road (Santa Barbara, CA) — iconic Santa Ynez Mountains coastal chaparral & sandstone canyon descent.
 # Build: python tools/tracks/build_all.py tracks/old-san-marcos.toml
-
 [track]
 id = "old-san-marcos"
 online = true # with friends (docs/game/NETWORK.md, Levels)
 name = "Old San Marcos Road (Santa Barbara)"
-corridor_m = 1800
-terrain_cell_m = 20
-fine_cell_m = 10
-fine_patch_m = 2000
-fine_corridor_m = 500
-road_corridor_m = 450
-view_ex = 1.0
 has_ocean = true
-include_buildings = true
-paved_only = true
-
-[shaping]
-max_grade = 0.20
-max_bank = 0.055
-pad_grade = 0.12
-smooth_m = 14.0
-bend_extra_r = 3.5
-press_down_m = 18.0
-press_up_m = 8.0
-under_m = 0.15
-
-[dressing]
-lamps = false
-parked_cars = false
-wires = false
-trees = true
-sidewalks = false
-guardrails = true
 
 [[route]]
 id = "old-san-marcos-run"

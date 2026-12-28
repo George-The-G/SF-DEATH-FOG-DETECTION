@@ -30,10 +30,6 @@ REACH_M = 15.0        # points kept to each side of the road
 SPACING_M = 0.3       # the survey is read down to this distance between points
 STEP_M = 2.0          # distance between measured places along the road
 FIND_M = 5.0          # furthest the asphalt is looked for beside the map's line
-FIND_BEND_M = 9.0     # the same in a hairpin, whose inside the map's line often cuts
-WIDER_M = 3.0         # the asphalt of a hairpin is up to this much wider to each side than the road elsewhere
-WIDER_R_M = 30.0      # it starts to widen in bends tighter than this
-ROUNDS = 8            # in tight bends the line is looked for again from the better one until it stays, at most this often
 PLANE_HALF_M = 2.8    # half width and half length of the piece of road a plane is fitted to
 MIN_POINTS = 25       # fewer points than this measure nothing
 MAX_ROUGH_M = 0.08    # a rougher piece (rms) is no road surface
@@ -131,21 +127,11 @@ def _sums(v: np.ndarray, m: np.ndarray) -> np.ndarray:
     return nd.correlate1d(v, m.astype(float), axis=1, mode="constant")
 
 
-def _wider(p: np.ndarray) -> np.ndarray:
-    """How much wider than elsewhere the asphalt may be at each place, to each side: more in tighter bends."""
-    q = nd.gaussian_filter1d(p, 2.0, axis=0, mode="nearest")
-    t = np.gradient(q, axis=0)
-    turn = np.abs(np.gradient(np.unwrap(np.arctan2(t[:, 1], t[:, 0])))) / np.maximum(np.hypot(t[:, 0], t[:, 1]), 0.5 * STEP_M)
-    turn = nd.gaussian_filter1d(nd.maximum_filter1d(turn, 7), 2.0, mode="nearest")  # it widens before the bend begins
-    return WIDER_M * np.clip(turn * WIDER_R_M - 1.0, 0.0, 1.0)
-
-
 def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     """How far right of the line the middle of the asphalt lies, for each place: one smooth path through all of them.
 
-    Asphalt is flat across, darker than the verges, and has bright paint in its middle. Flatness decides where dark brush grows beside the road.
-    Hairpins are wider than the road: there wider strips are tried too, or the line would settle at the inner edge."""
-    cell, reach = 0.5, FIND_BEND_M + half_w + WIDER_M + 2.0
+    Asphalt is flat across, darker than the verges, and has bright paint in its middle, at its edges, or both. Flatness decides where dark brush grows beside the road."""
+    cell, reach = 0.5, FIND_M + half_w + 2.0
     n_l = 2 * int(round(reach / cell)) + 1
     k, lat = _frame(p, pts)
     j = np.rint((lat + reach) / cell).astype(int)
@@ -164,15 +150,14 @@ def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     n, v = nd.gaussian_filter1d(n0, 2.0, axis=0), nd.gaussian_filter1d(grid(dark), 2.0, axis=0)
     shade = np.where(n > 0.15, v / np.maximum(n, 1e-9), np.nan)
     shade = np.where(np.isfinite(shade), shade, np.nanmean(shade) if np.isfinite(shade).any() else 0.0)
-    def strip(w):
-        x = np.arange(-round((w + 1.6) / cell), round((w + 1.6) / cell) + 1) * cell
-        lane, verge, paint = (np.abs(x) > 0.6) & (np.abs(x) < w - 0.3), np.abs(x) > w + 0.3, np.abs(x) < 0.3
-        return nd.correlate1d(shade, lane / lane.sum() - 0.7 * verge / verge.sum() - 0.3 * paint / paint.sum(), axis=1, mode="nearest")
-
-    score, wider = strip(half_w), _wider(p)
-    for extra in np.arange(cell, WIDER_M + 0.01, cell):
-        if (at := wider >= extra).any():
-            score[at] = np.maximum(score[at], strip(half_w + extra)[at])
+    x = np.arange(-round((half_w + 1.6) / cell), round((half_w + 1.6) / cell) + 1) * cell
+    lane, verge, paint = (np.abs(x) > 0.6) & (np.abs(x) < half_w - 0.3), np.abs(x) > half_w + 0.3, np.abs(x) < 0.3
+    score = nd.correlate1d(shade, lane / lane.sum() - 0.7 * verge / verge.sum() - 0.3 * paint / paint.sum(), axis=1, mode="nearest")
+    # a bright line may also be an edge. A pair of them, one to each side, counts more than one below, so the middle wins
+    beside = np.abs(np.abs(np.arange(-3, 4) * cell) - 1.0) < 0.3
+    line = nd.correlate1d(shade, beside / beside.sum(), axis=1, mode="nearest") - shade
+    line = np.clip(nd.gaussian_filter1d(line, 8.0 / STEP_M, axis=0) - 0.12, 0, 0.4)  # paint is distinct and runs on; other bright spots do not
+    score += np.max([np.minimum(np.roll(line, w, axis=1), np.roll(line, -w, axis=1)) for w in range(round(2.5 / cell), round(4.0 / cell) + 1)], axis=0)
     # how far the ground is from a plane, from sums over the points of each place (its grade taken out first)
     d = q[:, :2] - p[k]
     base = nd.median_filter(np.array([np.median(c) if len(c) else np.nan for c in np.split(q[np.argsort(k, kind="stable"), 2], np.cumsum(np.bincount(k, minlength=len(p)))[:-1])]), 5, mode="nearest")
@@ -180,26 +165,22 @@ def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     grade = np.gradient(nd.gaussian_filter1d(base, 3.0), STEP_M)
     al = d[:, 0] * r[:, 1] - d[:, 1] * r[:, 0]
     h = q[:, 2] - base[k] - grade[k] * al
-    at = (np.arange(n_l) - n_l // 2) * cell
-    m = np.abs(np.arange(-round(half_w / cell), round(half_w / cell) + 1) * cell) < half_w - 0.4
-    lt = at[j]
+    m, lt = np.abs(x) < half_w - 0.4, (j - n_l // 2) * cell
     s1, sx, sa, sh, sxx, saa, sxa, sxh, sah, shh = (_sums(grid(w), m) for w in (np.ones(len(q)), lt, al, h, lt * lt, al * al, lt * al, lt * h, al * h, h * h))
     c = np.maximum(s1, 1)
     vx, va, vxa = sxx / c - (sx / c) ** 2 + 1e-6, saa / c - (sa / c) ** 2 + 1e-6, sxa / c - sx * sa / c ** 2
     vxh, vah, vh = sxh / c - sx * sh / c ** 2, sah / c - sa * sh / c ** 2, shh / c - (sh / c) ** 2
-    # a plane, not only a line across: on the outside of a hairpin one place sees a long piece of the road, with its own grade
+    # a plane, not only a line across: on the outside of a bend one place sees a long piece of the road, with its own grade
     rough = np.sqrt(np.maximum(vh - (vxh ** 2 * va - 2 * vxh * vah * vxa + vah ** 2 * vx) / np.maximum(vx * va - vxa ** 2, 1e-9), 0))
     rough = np.where((s1 >= 12) & (vx > 0.5), np.minimum(rough, 0.3), 0.15)
-    offs = np.arange(-round(FIND_BEND_M / cell), round(FIND_BEND_M / cell) + 1)
+    offs = np.arange(-round(FIND_M / cell), round(FIND_M / cell) + 1)
     S = (score - 4.0 * rough)[:, offs + n_l // 2] - 0.01 * np.abs(offs * cell)  # when in doubt, the map
-    S[np.abs(offs * cell) > (FIND_M + (FIND_BEND_M - FIND_M) * wider / WIDER_M)[:, None]] = -10.0
-    # best path along the road: the middle moves sideways slowly, but from a line that cuts a hairpin it swings out fast
+    # best path along the road: the middle moves sideways slowly
     best, came = S[0].copy(), np.zeros((len(p), len(offs)), int)
     step = np.abs(offs[:, None] - offs[None, :])
     hop = 0.12 * step ** 2 + np.where(step > 2, 1e6, 0.0)
-    swing = 0.12 * np.minimum(step, step ** 2) / 4 + np.where(step > 6, 1e6, 0.0)
     for i in range(1, len(p)):
-        c = best[None, :] - (hop + (swing - hop) * (wider[i] / WIDER_M) if wider[i] < WIDER_M - 1e-6 else swing)
+        c = best[None, :] - hop
         came[i] = c.argmax(1)
         best = c.max(1) + S[i]
     path = np.empty(len(p), int)
@@ -207,24 +188,6 @@ def find_middle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
     for i in range(len(p) - 1, 0, -1):
         path[i - 1] = came[i, path[i]]
     return nd.gaussian_filter1d(offs[path] * cell, 6.0 / STEP_M, mode="nearest")
-
-
-def settle(p: np.ndarray, pts: np.ndarray, half_w: float) -> np.ndarray:
-    """The line moved to the middle of the asphalt. Twice, as a bend's normals point slightly off at first; in tight bends on until it stays,
-    for a hairpin can lie far outside the map's line."""
-    for k in range(ROUNDS):
-        off = find_middle(p, pts, half_w)
-        tight = np.clip(_wider(p) * 3.0 / WIDER_M, 0.0, 1.0)
-        if k >= 2:
-            off *= tight
-        if k >= 3 and np.abs(off).max() < 0.3:
-            break
-        p = p + _normals(p) * off[:, None]
-        # a dent at the top of a hairpin sees too little of the road to leave by itself; smoothed so that the bend itself does not shrink
-        g = nd.gaussian_filter1d(p, 1.5, axis=0, mode="nearest")
-        p[1:-1] += tight[1:-1, None] * (2 * g - nd.gaussian_filter1d(g, 1.5, axis=0, mode="nearest") - p)[1:-1]
-        p = resample(p, STEP_M)[1]
-    return p
 
 
 # @sec: height and cross slope
@@ -328,7 +291,9 @@ def survey_roads(edges: list[dict], pos: dict, route_edges: set[int], pts: np.nd
     for i in ride:
         e = edges[i]
         _, p0 = resample(np.asarray(e["xy"], float), STEP_M)
-        p = settle(p0, pts, min(e["hw"], 3.6))
+        p = p0
+        for _ in range(2):  # again from the better line: at first a bend's normals point slightly off
+            p = p + _normals(p) * find_middle(p, pts, min(e["hw"], 3.6))[:, None]
         moved[i] = [p0, p]
         for n, d in ((e["a"], p[0] - p0[0]), (e["b"], p[-1] - p0[-1])):
             at_node.setdefault(n, []).append(d)

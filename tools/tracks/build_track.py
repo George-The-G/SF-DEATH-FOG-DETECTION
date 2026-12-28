@@ -35,11 +35,14 @@ from roadgraph import build_topology, chain, incident, length  # noqa: E402
 from roadshape import arc_len, at_arc, fit_widths, part_levels, shape_roads  # noqa: E402
 
 # @sec: defaults & config parsing
+# What every level gets. A level's .toml says which road it is and where, nothing else (PLACE_KEYS); tests/test_tracks_pipeline.py checks that.
+PLACE_KEYS = {"track": {"id", "name", "online", "has_ocean"}, "route": {"id", "name", "color", "start_label", "end_label", "waypoints"}}
+
 DEFAULT_TRACK = {
-    "corridor_m": 2200.0,
-    "road_corridor_m": 550.0,
-    "fine_corridor_m": 250.0,
-    "fine_patch_m": 2400.0,
+    "corridor_m": 1600.0,
+    "road_corridor_m": 450.0,
+    "fine_corridor_m": 400.0,
+    "fine_patch_m": 2000.0,
     "terrain_cell_m": 20.0,
     "fine_cell_m": 10.0,
     "view_ex": 1.0,
@@ -51,12 +54,12 @@ DEFAULT_TRACK = {
 }
 
 DEFAULT_SHAPING = {
-    "max_grade": 0.33,
-    "max_bank": 0.045,
-    "pad_grade": 0.10,
-    "smooth_m": 9.0,
+    "max_grade": 0.24,
+    "max_bank": 0.055,
+    "pad_grade": 0.12,
+    "smooth_m": 14.0,
     "bend_extra_r": 3.5,
-    "press_down_m": 16.0,
+    "press_down_m": 18.0,
     "press_up_m": 8.0,
     "under_m": 0.15,
     "true_bank": False,
@@ -65,12 +68,12 @@ DEFAULT_SHAPING = {
 }
 
 DEFAULT_DRESSING = {
-    "lamps": True,
-    "parked_cars": True,
-    "wires": True,
+    "lamps": False,
+    "parked_cars": False,
+    "wires": False,
     "trees": True,
-    "sidewalks": True,
-    "guardrails": False,
+    "sidewalks": False,
+    "guardrails": True,
 }
 
 
@@ -83,8 +86,11 @@ def parse_latlon(text: str) -> tuple[float, float]:
 
 
 def load_track_spec(path: Path) -> dict:
-    """Load a track .toml file and merge defaults for [track], [shaping], [dressing], and [[route]]."""
+    """Load a track .toml file: the place it names, with the settings every level gets."""
     raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    own = [k for k in raw if k not in PLACE_KEYS] + [f"{s}.{k}" for s, ok in PLACE_KEYS.items() for d in (raw.get(s, {}) if s == "route" else [raw.get(s, {})]) for k in d if k not in ok]
+    if own:
+        raise ValueError(f"{path}: a level has no settings of its own ({', '.join(own)}). What a level looks like is set for all of them, in tools/tracks/build_track.py")
     trk = {**DEFAULT_TRACK, **raw.get("track", {})}
     shp = {**DEFAULT_SHAPING, **raw.get("shaping", {})}
     drs = {**DEFAULT_DRESSING, **raw.get("dressing", {})}

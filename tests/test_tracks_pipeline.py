@@ -1,6 +1,7 @@
 """Unit tests for the generalized California track pipeline (DEM tile math, UTM zone, DFT2 encoding, BLD1 packing)."""
 from __future__ import annotations
 
+import json
 import struct
 import sys
 import unittest
@@ -189,3 +190,41 @@ def test_ground_is_kept_under_a_bridge_but_not_pulled_up_to_it():
     assert np.array_equal(new[:, :10], old[:, :10])
     low, bad, _ = press_terrain(creek, 0.0, 0.0, 10.0, P, below=B)
     assert bad == 0 and np.array_equal(at(low), at(creek))
+
+
+def test_no_level_has_settings_of_its_own(tmp_path):
+    """George, 2026-12-28: one generator for the levels, no hand-made exceptions. A level's file says which road it is, nothing else."""
+    import tomllib
+
+    import pytest
+    from build_track import DEFAULT_DRESSING, DEFAULT_SHAPING, DEFAULT_TRACK, load_track_spec
+
+    files = sorted((ROOT / "tracks").glob("*.toml"))
+    assert files
+    fresh = write_dynamic_spec(tmp_path / "x.toml", track_id="x", name="X", waypoints=[(37.0, -122.0), (37.01, -122.01)])
+    for f in [*files, fresh]:
+        spec = load_track_spec(f)
+        assert spec["shaping"] == DEFAULT_SHAPING and spec["dressing"] == DEFAULT_DRESSING
+        assert {k: spec["track"][k] for k in DEFAULT_TRACK if k != "has_ocean"} == {k: v for k, v in DEFAULT_TRACK.items() if k != "has_ocean"}
+    for f in files:  # and what is built is that
+        meta = json.loads((ROOT / "site" / "v3" / "game" / "tracks" / tomllib.loads(f.read_text(encoding="utf-8"))["track"]["id"] / "meta.json").read_text(encoding="utf-8"))
+        assert (meta["shaping"], meta["dressing"], meta["cell_m"]) == (DEFAULT_SHAPING, DEFAULT_DRESSING, DEFAULT_TRACK["terrain_cell_m"]), f"{f.name}: built with other settings"
+    for extra in ("[shaping]\nmax_grade = 0.2\n", "[dressing]\nlamps = true\n"):
+        fresh.write_text(fresh.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        with pytest.raises(ValueError, match="no settings of its own"):
+            load_track_spec(fresh)
+
+
+def test_only_the_tiles_of_the_last_fetch_are_used(tmp_path):
+    """A finer build's tiles, left in the folder, gave Metcalf half as many trees again."""
+    import pytest
+
+    from tools.tracks.lidar import compress_track_lidar
+
+    lid, trk = tmp_path / "lidar", tmp_path / "track"
+    (lid / "tiles").mkdir(parents=True), trk.mkdir()
+    (lid / "tiles" / "9-0-0-0.laz").write_bytes(b"left over")
+    for p, d in ((trk / "meta.json", {"crs": "EPSG:32610", "x0": 0, "y0": 0}), (trk / "routes.json", {"routes": [{"poly": [[0, 0, 0], [9, 0, 9]]}]}), (lid / "source.json", {"name": "x"}), (lid / "ept.json", {"bounds": [0, 0, 0, 1, 1, 1]}), (lid / "nodes.json", {"1-0-0-0": 5})):
+        p.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="listed in"):
+        compress_track_lidar(trk, lid, workers=1, log=lambda *_: None)

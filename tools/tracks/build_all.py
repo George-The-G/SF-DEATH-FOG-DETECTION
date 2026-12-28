@@ -41,7 +41,7 @@ from tools.tracks.batch import descent_faults  # noqa: E402
 from tools.tracks.biome import build_biome  # noqa: E402
 from tools.tracks.build_track import build_track, compute_frame, load_track_spec  # noqa: E402
 from tools.tracks.foliage import synthesize_foliage  # noqa: E402
-from tools.tracks.lidar import WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
+from tools.tracks.lidar import GROUND_CELL, WOODS_SPACING, compress_track_lidar, fetch_corridor_lidar  # noqa: E402
 
 
 class Refused(Exception):
@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
                 fit_buildings=True,
                 fit_solids=True,
                 solid_over=args.solid_over,
-                ground_cell=float(spec["track"].get("ground_cell_m", 5.0)),
+                ground_cell=GROUND_CELL,
                 workers=args.workers,
             )
             # 2. Rebuild roads & terrain using the newly aligned 5 m LiDAR bare-earth ground

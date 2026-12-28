@@ -25,7 +25,7 @@
   "guardrails": true
  },
  "shaping": {
-  "max_grade": 0.22,
+  "max_grade": 0.24,
   "max_bank": 0.055,
   "pad_grade": 0.12,
   "smooth_m": 14.0,
@@ -49,7 +49,7 @@
   {
    "id": "tuna-canyon-drop",
    "name": "Tuna Canyon: One-Way Drop to PCH",
-   "length": 4562.3,
+   "length": 4561.1,
    "drop": 424.6,
    "climb_m": 0.2,
    "pushed_m": 0.0
@@ -57,13 +57,13 @@
   {
    "id": "tuna-canyon-full",
    "name": "Tuna Canyon: Ridge to Ocean",
-   "length": 8947.9,
+   "length": 8949.1,
    "drop": 399.3,
    "climb_m": 162.9,
-   "pushed_m": 2094.7
+   "pushed_m": 2096.8
   }
  ],
- "seconds": 63.9,
+ "seconds": 62.0,
  "ground_albedo": {
   "file": "ground_albedo.jpg",
   "width": 704,
@@ -112,18 +112,18 @@
   },
   "corridor_families": {
    "chaparral": 0.589,
-   "coastal_scrub": 0.16,
-   "oak": 0.133,
-   "mixed_evergreen": 0.063,
+   "coastal_scrub": 0.161,
+   "oak": 0.131,
+   "mixed_evergreen": 0.064,
    "riparian": 0.044,
-   "grassland": 0.009,
+   "grassland": 0.01,
    "barren": 0.003
   },
   "observed_species": [
    {
     "name": "canyon sunflower",
     "scientific": "Venegasia carpesioides",
-    "count": 315
+    "count": 316
    },
    {
     "name": "southern bush monkeyflower",
