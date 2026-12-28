@@ -133,15 +133,16 @@ export function createSim2(course, opts = {}) {
     out.pitch = bs.grade;
     out.low = clamp(1 - hNorm * 1.45, -0.45, 1); // +1 deepest tuck, 0 riding, -0.45 upright airbrake
     out.deep = clamp(1 - hNorm, 0, 1);
-    out.near = clamp(1 - r.unweight, 0, 1.4);
+    // How near a carve is to letting go, 0..1: the thumb's dot trembles with it, the wheels chirp, and he gets ready.
+    out.near = sliding ? 0 : clamp((Math.max(bs.uFL + bs.uFR, bs.uRL + bs.uRR) / 2 - 0.65) / 0.3, 0, 1) * clamp((bs.speed - 4) / 3, 0, 1);
     out.push = bs.latA / 9.81;
-    out.turn = -r.psiUpper / RIDER_BODY.maxWaistYaw;
+    out.turn = r.psiUpper / RIDER_BODY.maxWaistYaw; // + to the right of the board, as skater/slide.js has it
     out.hand = r.gloveLoad > 5 ? r.gloveSide * clamp(r.gloveLoad / (bio.cfg.mass * 9.81 * 0.22), 0.1, 1) : 0;
     out.risk = r.risk;
     out.astray = r.balanceErr;
     out.pop = Math.max(0, r.unweight);
     out.grab = lastGrab > 0.5 && sliding ? 10 : 0;
-    out.heels = ((bs.slide >= 0 ? 1 : -1) * (bs.fakie ? -1 : 1) * bio.cfg.stance) < 0;
+    out.heels = ((bs.slide >= 0 ? 1 : -1) * (bs.fakie ? -1 : 1) * bio.cfg.stance) > 0; // as onHeels in sim/tricks.js: a goofy rider faces left, so nose right is a heelside
     out.rawSlide = true; // signal render/entities.js to draw true physical yaw without legacy +32 deg boost!
 
     // Rich biomechanical & 4-wheel hardware packet for upgraded pose.js & studio telemetry inspector

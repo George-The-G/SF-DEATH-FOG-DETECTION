@@ -131,3 +131,37 @@ test('low slides: no knee or other joint jumps from one frame to the next, thoug
     assert.ok(far < 0.2, `${board}, ${swipes}, thumb ${up}, to ${dir}: a joint moves ${far.toFixed(2)} m in one frame`);
   }
 });
+
+test('a stand-up check as he holds it: on the toes the chest comes round to the road with the back arm forward, on the heels the back arm is cocked behind him, and letting go unwinds it', () => {
+  const g = 0.07, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+  for (const stance of [1, -1]) for (const edge of ['toes', 'heels']) {
+    const dir = stance * (edge === 'heels' ? 1 : -1), b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }, at = {};
+    b.setSwipes('body'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
+    for (let k = 1; k < 176; k++) {
+      const t = k * 1000 / 60, x = 195 + dir * (t < 200 ? 0 : t < 600 ? -20 * Math.min(1, (t - 200) / 200) : t < 2300 ? -20 + 120 * Math.min(1, (t - 600) / 90) : 100 * Math.max(0, 1 - (t - 2300) / 150));
+      th.feel(false, b.s.state === 2); th.move(1, x, 750, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
+      if (k !== 120 && k !== 174) continue;
+      // seen from above, x the way he goes: where the chest and the toes point, degrees from there, and how far the back hand is ahead of its shoulder
+      const c = Math.cos(b.s.slide), n = Math.sin(b.s.slide), point = (a) => [mem.j[a * 3] * c - mem.j[a * 3 + 2] * n, mem.j[a * 3] * n + mem.j[a * 3 + 2] * c], way = (p, q) => { const u = point(p), w = point(q); return Math.atan2(w[1] - u[1], w[0] - u[0]) * 57.3; };
+      const off = (a) => Math.abs(((a + 540) % 360) - 180); at[k] = { chest: off(way(J.SHT, J.SHN) - 90 * stance), feet: off((way(J.ANKN, J.TOEN) + way(J.ANKT, J.TOET)) / 2), hand: point(J.HANDT)[0] - point(J.SHT)[0], wound: Math.abs(b.sim.bio.s.psiUpper) * 57.3, slide: Math.abs(b.s.slide) * 57.3, heels: b.s.heels };
+    }
+    const a = at[120], z = at[174], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
+    assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(a.slide > 70 && a.wound > 45, `held, ${who}`);
+    if (edge === 'toes') { assert.ok(a.feet > 80 && a.chest < 45, `feet up the hill, chest down it, ${who}`); assert.ok(a.hand > 0.15, `the back arm comes forward, ${who}`); }
+    else { assert.ok(a.feet < 40 && a.chest < 60, `feet and chest down the hill, ${who}`); assert.ok(a.hand < -0.05, `the back arm is behind him, ${who}`); }
+    assert.ok(z.wound < 15 && z.slide < 25, `unwound once he lets go, ${z.wound.toFixed(0)} degrees left with the board at ${z.slide.toFixed(0)}, ${who}`);
+  }
+});
+
+test('standing up or half crouched in a slide he keeps his shoulders near level: never folded over sideways with one hand at the sky', () => {
+  const g = 0.08, ny = 1 / Math.sqrt(1 + g * g), hill = { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; }, collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) };
+  for (const board of ['ryan_zm1', 'cruiser']) for (const v of [12, 17]) for (const up of [-30, -60]) for (const lead of [0, -60]) for (const dir of [1, -1]) {
+    const b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) };
+    b.setPreset(board); b.setSwipes('body'); b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 690 - up, 0);
+    for (let k = 1; k < 120; k++) {
+      const t = k * 1000 / 60, set = lead * Math.min(1, Math.max(0, (t - 200) / 200)), x = 195 + dir * (set + (100 - set) * Math.min(1, Math.max(0, (t - 600) / 90)));
+      th.feel(false, b.s.state === 2); th.move(1, x, 690 - up, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
+    }
+    const off = Math.asin((mem.j[J.SHN * 3 + 1] - mem.j[J.SHT * 3 + 1]) / 0.38) * 57.3; assert.ok(b.s.state === 2 && Math.abs(off) < 38, `${board}, ${v} m/s, thumb ${up}, wound ${lead}, to ${dir}: shoulders ${off.toFixed(0)} degrees off level`);
+  }
+});
