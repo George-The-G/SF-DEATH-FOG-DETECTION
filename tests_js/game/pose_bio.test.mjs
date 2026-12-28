@@ -137,15 +137,15 @@ test('a stand-up check as he holds it: on the toes the chest comes round to the 
   for (const stance of [1, -1]) for (const edge of ['toes', 'heels']) {
     const dir = stance * (edge === 'heels' ? 1 : -1), b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }, at = {};
     b.setSwipes('body'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
-    for (let k = 1; k < 176; k++) {
+    for (let k = 1; k < 212; k++) {
       const t = k * 1000 / 60, x = 195 + dir * (t < 200 ? 0 : t < 600 ? -20 * Math.min(1, (t - 200) / 200) : t < 2300 ? -20 + 120 * Math.min(1, (t - 600) / 90) : 100 * Math.max(0, 1 - (t - 2300) / 150));
       th.feel(false, b.s.state === 2); th.move(1, x, 750, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
-      if (k !== 120 && k !== 174) continue;
+      if (k !== 120 && k !== 210) continue;
       // seen from above, x the way he goes: where the chest and the toes point, degrees from there, and how far the back hand is ahead of its shoulder
       const c = Math.cos(b.s.slide), n = Math.sin(b.s.slide), point = (a) => [mem.j[a * 3] * c - mem.j[a * 3 + 2] * n, mem.j[a * 3] * n + mem.j[a * 3 + 2] * c], way = (p, q) => { const u = point(p), w = point(q); return Math.atan2(w[1] - u[1], w[0] - u[0]) * 57.3; };
       const off = (a) => Math.abs(((a + 540) % 360) - 180); at[k] = { chest: off(way(J.SHT, J.SHN) - 90 * stance), feet: off((way(J.ANKN, J.TOEN) + way(J.ANKT, J.TOET)) / 2), hand: point(J.HANDT)[0] - point(J.SHT)[0], wound: Math.abs(b.sim.bio.s.psiUpper) * 57.3, slide: Math.abs(b.s.slide) * 57.3, heels: b.s.heels };
     }
-    const a = at[120], z = at[174], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
+    const a = at[120], z = at[210], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
     assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(a.slide > 70 && a.wound > 45, `held, ${who}`);
     if (edge === 'toes') { assert.ok(a.feet > 80 && a.chest < 45, `feet up the hill, chest down it, ${who}`); assert.ok(a.hand > 0.15, `the back arm comes forward, ${who}`); }
     else { assert.ok(a.feet < 40 && a.chest < 60, `feet and chest down the hill, ${who}`); assert.ok(a.hand < -0.05, `the back arm is behind him, ${who}`); }
@@ -158,15 +158,15 @@ test('riding switch he holds a check the same way, and looks down the road, not 
   for (const stance of [1, -1]) for (const edge of ['toes', 'heels']) {
     const dir = -stance * (edge === 'heels' ? 1 : -1), b = createBody(hill, 'skater'), th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }), pose = createPose(), mem = { j: new Float32Array(51) }, at = {};
     b.setSwipes('body'); b.s.stance = th.stance = stance; b.place(0, 0, 0, 14); b.sim.s.psi = Math.PI; b.sim.s.fakie = true; th.size(390, 844, 590, 1); th.down(1, 195, 750, 0);
-    for (let k = 1; k < 176; k++) {
+    for (let k = 1; k < 212; k++) {
       const t = k * 1000 / 60, x = 195 + dir * (t < 200 ? 0 : t < 600 ? -20 * Math.min(1, (t - 200) / 200) : t < 2300 ? -20 + 120 * Math.min(1, (t - 600) / 90) : 100 * Math.max(0, 1 - (t - 2300) / 150));
       th.feel(false, b.s.state === 2); th.move(1, x, 750, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); pose(mem, b.s, 1 / 60, b.s.slide);
-      if (k !== 120 && k !== 174) continue;
+      if (k !== 120 && k !== 210) continue;
       // seen from above, x the way he goes: where the chest and the toes point, degrees from there, and how far the back hand is ahead of its shoulder
       const turned = b.s.slide + Math.PI, c = Math.cos(turned), n = Math.sin(turned), point = (a) => [mem.j[a * 3] * c - mem.j[a * 3 + 2] * n, mem.j[a * 3] * n + mem.j[a * 3 + 2] * c], way = (p, q) => { const u = point(p), w = point(q); return Math.atan2(w[1] - u[1], w[0] - u[0]) * 57.3; };
       const off = (a) => Math.abs(((a + 540) % 360) - 180); at[k] = { chest: off(way(J.SHT, J.SHN) - 90 * stance), feet: off((way(J.ANKN, J.TOEN) + way(J.ANKT, J.TOET)) / 2), hand: point(J.HANDN)[0] - point(J.SHN)[0], looks: off((turned + mem.face) * 57.3), wound: Math.abs(b.sim.bio.s.psiUpper) * 57.3, slide: Math.abs(b.s.slide) * 57.3, heels: b.s.heels };
     }
-    const a = at[120], z = at[174], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
+    const a = at[120], z = at[210], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
     assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(b.s.fakie && a.slide > 65 && a.wound > 45, `held, ${who}`); assert.ok(a.looks < 20, `looks down the road, ${who}`);
     if (edge === 'toes') { assert.ok(a.feet > 80 && a.chest < 45, `feet up the hill, chest down it, ${who}`); assert.ok(a.hand > 0.15, `the back arm comes forward, ${who}`); }
     else { assert.ok(a.feet < 40 && a.chest < 60, `feet and chest down the hill, ${who}`); assert.ok(a.hand < -0.05, `the back arm is behind him, ${who}`); }

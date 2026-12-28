@@ -125,3 +125,26 @@ the same as the shallow hold. No training; same weights.
 | shoulders wound against the board | 40 to 52 degrees | 60 to 67 |
 | Ryan's 28 slides, speed lost off by | 5.3 km/h | 5.2 km/h |
 | bolt upright, hard lean, past catching himself | 2 % | 4 % |
+
+### Wobbles, walking pace, sliding round (same day)
+George asked for a better skater. Sorting the falls first: about two thirds of those after a low slide came from riding switch on the split race board, which is
+truly unstable backwards (docs/game/SKATING.md), and nearly all in linked slides came after he had slowed to walking pace, where he leaned over further than he
+could catch. So three rules in `biomech.js` (`WOBBLE`, `CATCH`, `ROUND`), and the same weights as before.
+
+| Falls counted down to walking pace, wide range of settings | before | now |
+| --- | --- | --- |
+| linked rides (450) | 101 | 21 |
+| linked rides, 3600 of six other draws | 999 | 253 |
+| low slides without switch on the race board, 3600 rides | 153 | 116 |
+| linked and low rides past 95 degrees, of 7200 | 241 | 256 |
+| Ryan's 28 slides on today's road, speed lost off by | 5.4 km/h | 5.4 km/h |
+
+The U brings the board round in 86 to 100 % of 864 tries a board and way, all speeds from 6 to 18 m/s; before, a swipe never brought it round on purpose. In a wobble test (small
+knock, thumb still, 20 m/s, race board) a beginner loses it, skill 0.55 has 19 % of it left after two seconds and full skill 5 %.
+
+Tried and dropped: seven more minutes of practice, without switch on split trucks (`practice.mjs` leaves it out now: George does not want that learned). It halved the
+falls in low slides (116 to 62 of 3600) but Ryan's slides came out worse at nearly every setting (7.0 km/h off instead of 5.4), and real rides count for more.
+
+The review found that the first `WOBBLE` (0.1 m of weight forward) made plain hard carves at 16 m/s and up drift past 13 degrees, at full skill in 20 to 70 % of them.
+With 0.03 m that is gone. Looking for the replacement showed something more: ankles that take out a wobble are slow to catch a balance that goes. Applied at every
+speed they caused about three to five times the falls (low slides 24 to 122, linked 117 to 328 of 1800), so they come in between 12 and 18 m/s.
