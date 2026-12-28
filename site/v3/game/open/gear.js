@@ -21,7 +21,7 @@ export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both e
 export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
 export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
 
-/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. say: a line under it. head: a heading above it */
+/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. only: with that part of the game (F). own: not while the realistic skater rides a real board, which has its own. say: a line under it. head: a heading above it */
 export const TABS = [
   { id: 'look', name: 'Look', rows: [
     { key: 'helmet', name: 'Helmet', kind: 'pick', from: 'half', list: [['half', 'Open'], ['full', 'Full face'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['none', 'None']] },
@@ -38,10 +38,11 @@ export const TABS = [
     { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
   ] },
   { id: 'board', name: 'Board', rows: [
-    { key: 'board', name: 'Board', kind: 'pick', from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
-    { key: 'trucks', name: 'Trucks', kind: 'range', from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
-    { key: 'rebound', name: 'Bushings', kind: 'range', from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
-    { key: 'wheels', name: 'Wheels', kind: 'range', old: true, ends: ['Grippy', 'Slidy'] },
+    { key: 'setup', name: 'Setup', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'My own']], say: (g) => (g.setup === 'own' ? '' : 'A real board, as measured') },
+    { key: 'board', name: 'Board', kind: 'pick', own: true, from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
+    { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
+    { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
+    { key: 'wheels', name: 'Wheels', kind: 'range', own: true, old: true, ends: ['Grippy', 'Slidy'] },
     { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS },
     { key: 'wheelColor', name: 'Wheel colour', kind: 'color', from: 'white', list: PAINT },
     { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
@@ -50,6 +51,7 @@ export const TABS = [
     { key: 'stance', name: 'Stance', kind: 'pick', old: true },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
+    { key: 'swipes', name: 'Slide swipes', kind: 'pick', from: 'angle', only: 'sim2', list: [['angle', 'Set the angle'], ['body', 'Move the body']] },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
     { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
     { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
@@ -75,6 +77,10 @@ export function wearOf(g) {
   return { pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
+/** The board that is drawn for each real one. */
+export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
+/** Which real board he rides (PRESETS in skater/hardware.js), null for his own, and how a swipe is read (skater/player2.js). Only with sim2. */
+export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup, swipes: g.swipes });
 const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
 export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms });
@@ -106,7 +112,7 @@ export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - M
 
 // @sec: seen by others online
 /* everything that can be seen on somebody else. Left out: what only the ride feels, which is the same for everybody online, and the stance, which every pose says already */
-const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength', 'push'].includes(r.key));
+const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength', 'push', 'setup', 'swipes'].includes(r.key));
 /** A look as it travels: only what differs from what everybody starts with, each a word or a number this table knows. Whatever else is in o is left out, so the relay runs it on what strangers send. Stars are not checked: they are kept on the device. */
 export function cleanLook(o) {
   const out = {}; if (o && typeof o === 'object') for (const r of SEEN) { const v = r.kind === 'range' ? Math.round(allowed(r.key, o[r.key]) * 100) / 100 : allowed(r.key, o[r.key]); if (v !== r.from) out[r.key] = v; }

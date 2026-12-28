@@ -8,6 +8,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { announce, nearestCar, BAIL } from '../sim/body.js';
 import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
 import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js';
+import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, isSlide } from './sim2.js';
@@ -147,7 +148,7 @@ export function createBody(world, kind = 'skater') {
       const k = b ? 1 : 0.5, spun = m.popped ? spinTrick(m.half) : 0, pay = (id) => trick(id, speedPoints(TRICKS[id].pts * k, v));
       if (m.did > 0) pay(m.did);
       if (spun) pay(spun);
-      if (!m.popped) { if (m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + m.fly * 4) * k, v)); } else if (!(m.did > 0) && !spun) pay(T.OLLIE);
+      if (!m.popped) { if (m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + m.fly * PAID.air) * k, v)); } else if (!(m.did > 0) && !spun) pay(T.OLLIE);
     }
   }
 
@@ -192,7 +193,7 @@ export function createBody(world, kind = 'skater') {
         for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true;
         if (!paid) d.driftNode = d.node + 1;
       }
-      if (a > 0.2) d.driftPts += Math.min(a, 1) * bs.speed * bs.speed * 0.1;
+      if (a > 0.2) d.driftPts += Math.min(a, 1) * bs.speed * bs.speed * DRIFT.rate;
     } else {
       d.turned = bs.turned;
       endDrift(d, false, trick); d.on = false; // paid when it ends however it ends, except in a fall (hear)

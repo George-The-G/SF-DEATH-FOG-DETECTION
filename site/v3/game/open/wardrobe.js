@@ -15,7 +15,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
 
   // @sec: rows
   const get = me.chosen, gear = () => new Proxy({}, { get: (_, k) => get(k) }), stars = () => me.stars();
-  const shown = (r) => (!r.only || F?.[r.only]) && (!r.when || r.when(gear()));
+  const shown = (r) => (!r.only || F?.[r.only]) && (!r.own || !F?.sim2 || get('setup') === 'own') && (!r.when || r.when(gear()));
   const pick = (r, list) => `<div class="df-ward-picks" role="group" aria-label="${r.name}">${list.map(([id, name]) => `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}">${name}</button>`).join('')}</div>`;
   const colours = (r) => { const have = stars(); return `<div class="df-ward-colours" role="group" aria-label="${r.name}">${(WON[r.key] || r.list).map(([id, name, c, need = 0]) => { const no = need > have; return `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}" aria-label="${name}${no ? `, needs ${need} stars` : ''}" title="${name}"${no ? ' disabled' : ''}><i class="${c === null ? 'none' : ''}"${c === null ? '' : ` style="background:${css(c)}"`}></i>${no ? `<small>★${need}</small>` : ''}</button>`; }).join('')}</div>`; };
   const range = (r) => `<div class="df-wheels"><small>${r.ends[0]}</small><input type="range" data-key="${r.key}" min="0" max="100" step="5" value="${Math.round(get(r.key) * 100)}" aria-label="${r.name}, from ${r.ends[0].toLowerCase()} to ${r.ends[1].toLowerCase()}"><small>${r.ends[1]}</small></div>`;

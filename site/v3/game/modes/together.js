@@ -8,6 +8,7 @@
 import { TICK_HZ, STATE } from '../core/const.js';
 import { cos, sin } from '../core/dmath.js';
 import { frameShot } from './shot.js';
+import { FILM, MODE, ranksOf } from '../sim/points.js';
 import { freeHalf } from '../world/parking.js';
 
 export const WAIT = 20 * TICK_HZ, SOON = TICK_HZ; // how long friends have to join, and from the last one in to the start, so that every device knows in time
@@ -24,7 +25,7 @@ export function lineUp(world, s, kind, { k, n }) {
 
 // @sec: judges
 const BESIDE = 11, WITH = 22, HOLD = TICK_HZ / 2;     // metres that count as together, and for sliding together; ticks two must slide at once before it pays
-const PACK = 60 / TICK_HZ, SLIDES = 300 / TICK_HZ;    // points a tick for each friend past the first
+const PACK = MODE.group_crew.near / TICK_HZ, SLIDES = MODE.group_crew.slide / TICK_HZ;    // points a tick for each friend past the first
 const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
 /* A group run: near each other, and sliding at the same time. crew = [{ k, pose }], ticks = since the last call. */
 function pack() {
@@ -42,14 +43,14 @@ function pack() {
 export const LENS = Object.freeze({ far: 30, ahead: 0.75, side: 1.75, sideFar: 9 });
 /* the same from one's own board, as in modes/follow.js: nearer, and looking the way one rolls. bump: this near ahead and to the side is a collision (m) */
 const CAR = Object.freeze({ kind: 'car', lens: LENS, close: 8, long: 2.6, wide: 1.3 }), BOARD = Object.freeze({ kind: 'skater', lens: Object.freeze({ far: 18, ahead: 0.9, side: 2, sideFar: 9 }), close: 5, long: 0.6, wide: 0.6 });
-const BASE = 3, STEP = 3 * TICK_HZ, TAKE = 15 * TICK_HZ, MULT = 5, GRACE = 1.5 * TICK_HZ, BUMP = 2 * TICK_HZ;
+const { base: BASE, most: MULT } = FILM, STEP = 3 * TICK_HZ, TAKE = 15 * TICK_HZ, GRACE = 1.5 * TICK_HZ, BUMP = 2 * TICK_HZ;
 /// The best picture the car has of anyone: { shot, who, bump }. shot as in film.js: 0 none, 1 drift, 2 side, 3 close, 4 action, 5 rolling.
 export function bestShot(world, car, stars, eye = CAR) {
   const way = eye === CAR ? car.yaw : car.h, seen = {}, c = cos(way), n = sin(way); let shot = 0, who = null, bump = false, worth = 0;
   for (const q of stars) {
     const v = q.pose, dx = v.x - car.x, dz = v.z - car.z; if (Math.abs(dx * c + dz * n) < eye.long && Math.abs(dz * c - dx * n) < eye.wide && (car.air || 0) < 1) bump = true;
     frameShot(world, car, v, way, eye.lens, seen); if (!seen.seen || v.state === STATE.BAIL) continue;
-    const close = seen.d < eye.close, slide = v.state === STATE.SLIDE, mine = car.state === STATE.SLIDE, w = BASE * (close ? 2 : 1) * (seen.side ? 1.5 : 1) * (slide ? 2 : 1) * (mine ? 1.5 : 1);
+    const close = seen.d < eye.close, slide = v.state === STATE.SLIDE, mine = car.state === STATE.SLIDE, w = BASE * (close ? FILM.close : 1) * (seen.side ? FILM.side : 1) * (slide ? FILM.sliding : 1) * (mine ? FILM.mine : 1);
     if (w > worth) { worth = w; who = q; shot = slide ? 1 : seen.side ? 2 : close ? 3 : mine ? 4 : 5; }
   }
   return { shot, who, bump, worth };
@@ -82,12 +83,12 @@ export function isOver(event, who) {
   const r = rulesOf(event); return !!(r.lead || r.lone) && (!on.some((q) => q.k === 0) || !on.some((q) => q.k > 0));
 }
 
-const FILM = [[220000, 'S'], [150000, 'A'], [80000, 'B'], [25000, 'C'], [0, 'D']];
+const FILMED = ranksOf('film_crew');
 const num = (n) => Math.round(n).toLocaleString('en-US'), clock = (ms) => { const t = Math.round(ms / 100); return `${Math.floor(t / 600)}:${(t % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 /** What to say when everyone is done: { title, words }. who = [{ id, name, k, state, score, timeMs }], me = own id, team = the judge's points. */
 export function verdict(event, who, team, me) {
   const r = rulesOf(event), called = (q) => (q.id === me ? 'You' : q.name), home = who.filter((q) => q.state === 'done'), out = who.filter((q) => q.state !== 'done');
-  if (event === 'film') { const car = who.find((q) => q.k === 0), stars = who.filter((q) => q.k > 0); return { title: `That is a wrap, rank ${FILM.find((f) => team >= f[0])[1]}`, words: `${num(team)} points together · ${car ? called(car) : 'Nobody'} filmed ${stars.map((q) => (q.id === me ? 'you' : q.name)).join(' and ')}` }; }
+  if (event === 'film') { const car = who.find((q) => q.k === 0), stars = who.filter((q) => q.k > 0); return { title: `That is a wrap, rank ${FILMED.find((f) => team >= f[0])[1]}`, words: `${num(team)} points together · ${car ? called(car) : 'Nobody'} filmed ${stars.map((q) => (q.id === me ? 'you' : q.name)).join(' and ')}` }; }
   if (event === 'film_friend') { const lead = who.find((q) => q.k === 0); return { title: 'That is a wrap', words: `${num(team)} points together · ${lead ? called(lead) : 'Nobody'} filmed ${who.filter((q) => q.k > 0).map((q) => (q.id === me ? 'you' : q.name)).join(' and ')}` }; }
   const rest = out.map((q) => `${called(q)} did not finish`); if (!home.length) return { title: 'Nobody finished', words: '' };
   if (r.one) { const own = home.reduce((n, q) => n + q.score, 0); return { title: out.length ? 'Run finished' : 'The whole crew made it', words: [`${num(own + team)} points together`, `${num(team)} of them for riding as one`, ...rest].join(' · ') }; }

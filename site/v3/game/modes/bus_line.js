@@ -3,7 +3,8 @@
    riders on and off, do not leave early, and drive so they stay comfortable. */
 import { atan2 } from '../core/dmath.js';
 import { TICK_HZ, STATE, STREAM, EV, BTN } from '../core/const.js';
-import { createPlayer, fillStatus, hashFields } from './util.js';
+import { createPlayer, fillStatus, gotOut, hashFields } from './util.js';
+import { MODE, ranksOf } from '../sim/points.js';
 import { cabAssist, arrowTo, wedged } from './bus_crazy.js';
 import { LINES } from './bus_line_data.js';
 
@@ -11,11 +12,12 @@ export const meta = { id: 'bus_line', name: 'Bus line', blurb: 'Potrero drives t
 
 const COUNT_IN = 3 * TICK_HZ, GHOST = 4 * TICK_HZ,
   ZONE = 14, STOP_SPEED = 1.2, ZONE_H = 4, DOORS = 3 * TICK_HZ,   // stop within this, nearly still; doors take this long
-  EARLY = 20, ON_TIME = 20, STOP_PTS = 500, LATE_PTS = 8,          // seconds you may leave early or arrive late; points, and lost per second late
-  EARLY_COST = 200, COMFORT_PTS = 300, MISS_AFTER = 70,            // leaving early; comfort bonus per stop; this close to the stop after: the one before is missed
+  EARLY = 20, ON_TIME = 20, // seconds you may leave early or arrive late
+  MISS_AFTER = 70, { stop: STOP_PTS, latePerS: LATE_PTS, earlyCost: EARLY_COST, comfort: COMFORT_PTS } = MODE.bus_line, // this close to the stop after: the one before is missed
   NOTE = 2 * TICK_HZ, GIVE_UP = 75;                               // a stop this many seconds overdue is dropped, so a shift always ends
-const RANKS = [[0.85, 'S'], [0.7, 'A'], [0.5, 'B'], [0.3, 'C'], [0, 'D']]; // share of the points on offer
+const RANKS = ranksOf('bus_line'); // share of the points on offer
 const dist = (ax, az, bx, bz) => Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+const secs = (s) => (s < 100 ? `${s} s` : mmss(s)); // short, and not to be taken for the clock
 const mmss = (s) => `${s < 0 ? '-' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`;
 
 /// The line for a route's hill, with each stop put on the street: { line, stops: [{ x, y, z, tx, tz, halfW, t }] }.
@@ -110,6 +112,8 @@ export function create(ctx) {
       stopStep();
       fill();
     },
+    /// Out of the bus before the end: what was earned so far is the result. False when it has hardly begun or is over. Called by the page between ticks.
+    leave() { if (m.done || t <= 0) return false; finish(); gotOut(m.result); fill(); return true; },
     save: () => ({ ...p.save(), own: [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort, m.done ? 1 : 0, paid, jam.t, jam.x, jam.z], note, result: m.result }),
     load(o) {
       p.load(o); [t, next, doors, arrived, draws, aboard, waiting, onTime, missed, early, earned, noteT, endT, lastV, comfort] = o.own; m.done = o.own[15] === 1; paid = o.own[16]; [jam.t, jam.x, jam.z] = o.own.slice(17); note = o.note; m.result = o.result; refresh(); fill();
@@ -133,8 +137,8 @@ export function create(ctx) {
     if (t < 0) { status.goal = String(Math.ceil(-t / TICK_HZ)); return; }
     if (noteT > 0 || next >= stops.length) { status.goal = note; return; }
     const st = stops[next], sec = t / TICK_HZ, d = dist(s.x, s.z, st.x, st.z), left = Math.round(st.t - sec);
-    if (arrived >= 0) status.goal = doors > 0 ? `Line ${line} · boarding · ${aboard} aboard` : left > EARLY && next < stops.length - 1 ? `Hold · leave in ${mmss(left - EARLY)}` : free() ? `Go ${arrowTo(s, stops[next + 1].x, stops[next + 1].z)}` : 'Go';
-    else status.goal = d < ZONE ? 'Stop here!' : `${arrowTo(s, st.x, st.z)} Stop ${next + 1}/${stops.length} · ${Math.round(d / 10) * 10} m · ${left >= -ON_TIME ? `due ${mmss(Math.max(0, left))}` : `${mmss(-left)} late`}`;
+    if (arrived >= 0) status.goal = doors > 0 ? `Line ${line} · boarding · ${aboard} aboard` : left > EARLY && next < stops.length - 1 ? `Wait ${secs(left - EARLY)}` : free() ? `Go ${arrowTo(s, stops[next + 1].x, stops[next + 1].z)}` : 'Go';
+    else status.goal = d < ZONE ? 'Stop here!' : `${arrowTo(s, st.x, st.z)} ${next + 1}/${stops.length} · ${Math.round(d / 10) * 10} m · ${left >= -ON_TIME ? left > 0 ? `${secs(left)} left` : 'now' : `${secs(-left)} late`}`;
   }
   return m;
 }
