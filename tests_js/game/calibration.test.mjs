@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { loadTrackCourse, alignRunToRoad, evalRollout, loadHistoricWind, envForRun } from '../../tools/calibration/loss.mjs';
+import { loadTrackCourse, loadRuns, evalRollout, loadHistoricWind, envForRun } from '../../tools/calibration/loss.mjs';
 import { extractSlideEpisodes } from '../../tools/calibration/segments.mjs';
 import { makeTrackingPilot, seedKnotsFromPilot, tapeProvider } from '../../tools/calibration/fit_run.mjs';
 
@@ -19,8 +19,7 @@ test('Metcalf Road calibration pipeline loads 1m LiDAR track and reproduces real
   }
   const course = loadTrackCourse('san-jose-r4w');
   assert.ok(course.lengthM > 1100 && course.lengthM < 1200, `Metcalf Rd length ${course.lengthM}`);
-  const bench = JSON.parse(readFileSync(DATA_PATH, 'utf8'));
-  const aligned = alignRunToRoad(course, bench.runs[0]);
+  const aligned = loadRuns(course, 'metcalf_runs.json')[0];
   const envOpts = envForRun(loadHistoricWind(), aligned.id);
 
   // Seed a 20s high-speed section (t=15..35s, hitting 56 km/h + first major corner drift!)
@@ -33,6 +32,7 @@ test('Metcalf Road calibration pipeline loads 1m LiDAR track and reproduces real
   // Bit-exact match between seeded rollout and zero-feedback open-loop tape playback!
   assert.equal(openLoop.loss, seed.pilotResult.loss);
   assert.ok(openLoop.metrics.posRmseM < 12, `expected <12m pos RMSE on 15..35s Metcalf Rd, got ${openLoop.metrics.posRmseM}m`);
+  assert.ok(openLoop.metrics.offRoadPct < 10, `expected the ride on the road, got ${openLoop.metrics.offRoadPct}% off it`);
   assert.ok(openLoop.metrics.latRmseM < 4.5, `expected <4.5m lateral RMSE, got ${openLoop.metrics.latRmseM}m`);
   assert.ok(openLoop.metrics.speedRmseKmh < 8.5, `expected <8.5 km/h speed RMSE, got ${openLoop.metrics.speedRmseKmh}`);
 

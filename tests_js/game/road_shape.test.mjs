@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { loadStreets } from '../../site/v3/game/world/roads.js';
-import { profile, sums, differences } from '../../site/v3/play/road.js';
+import { profile, sums, differences, moved } from '../../site/v3/play/road.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { createRoads } from '../../site/v3/game/render/roads.js';
@@ -26,6 +26,8 @@ test('Metcalf Road keeps the few flat bends it has and no steep wrong ones', asy
 test('the playground names the places where two roads differ, and none for the same road', async () => {
   const P = await road('hwy35-skyline-r4w'), Q = P.map((p, i) => (i > 200 && i < 215 ? { ...p, slope: 5, bank: p.bank - 9 } : p));
   const d = differences(Q, P); assert.equal(d.length, 1); assert.ok(d[0].up && Math.abs(d[0].p.s - P[207].s) < 40); assert.equal(differences(P, P).length, 0);
+  const from = { x0: 1000, y0: 5000 }, to = { x0: 600, y0: 4600 }, far = moved(P, from, to); // the same road with more land around it: another zero point
+  assert.ok(Math.abs(far[9].x - P[9].x - 400) < 1e-6 && Math.abs(far[9].z - P[9].z + 400) < 1e-6); assert.equal(differences(P, moved(far, to, from)).length, 0);
 });
 
 /* Rebuilt from the laser survey on 2026-12-28. most: the share of the bends that may lean away by over 2 %, a little above what the survey itself shows (Tuna Canyon is built that way: 23 %). */

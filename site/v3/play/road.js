@@ -40,10 +40,14 @@ export function differences(A, B, n = 5) {
   return out.sort((a, b) => a.p.s - b.p.s);
 }
 
+/// The same places in another version's metres. A level's zero point (meta.json) is the corner of its land, so two versions with more and less land around the road have different ones.
+export const moved = (P, from, to) => P.map((p) => ({ ...p, x: p.x + from.x0 - to.x0, z: p.z + to.y0 - from.y0 }));
+
 export default async function road(host) {
   const id = host.level, get = (u) => fetch(new URL(u, import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null), named = await get('./roads.json') || {};
   const family = Object.values(named).find((l) => l.some((v) => v.id === id)) || [{ id, name: 'As it is now' }], list = family.map((v) => ({ ...v, reload: true }));
-  const roads = new Map(await Promise.all(list.map(async (v) => [v.id, profile(await loadStreets({ dataDir: `game/tracks/${v.id}/` }))])));
+  const zero = new Map(await Promise.all(list.map(async (v) => [v.id, await get(`../game/tracks/${v.id}/meta.json`) || { x0: 0, y0: 0 }])));
+  const roads = new Map(await Promise.all(list.map(async (v) => [v.id, moved(profile(await loadStreets({ dataDir: `game/tracks/${v.id}/` })), zero.get(v.id), zero.get(id))]))); // all in this version's metres
   const other = list.find((v) => v.id !== id) || list[0], q = host.q, known = (k) => list.some((v) => v.id === q.get(k)) && q.get(k);
   const sides = { A: known('a') || list[0].id, B: known('b') || (list.length > 1 ? list.at(-1) : other).id };
   const mine = roads.get(id), PA = roads.get(sides.A), PB = roads.get(sides.B), say = (v, d = 0) => v.toFixed(d);
@@ -73,7 +77,7 @@ export default async function road(host) {
     use() {}, id: (k) => sides[k], set() {}, values: () => ({}),
     show(m) { // another road is another ground: the page starts again, with the camera as high over that road as it was over this one
       const to = sides[m]; if (!to || to === id) return; const c = host.camera.position, t = host.controls.target, near = (P, p) => P.reduce((n, r) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < n[0] ? [d, r.y] : n; }, [Infinity, 0])[1];
-      const up = (p) => near(roads.get(to), p) - near(mine, p); api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [c.x, c.y + up(c), c.z, t.x, t.y + up(t), t.z].map((v) => v.toFixed(1)).join() } : {}) });
+      const up = (p) => near(roads.get(to), p) - near(mine, p), there = (p) => { const [q] = moved([p], zero.get(id), zero.get(to)); return [q.x, p.y + up(p), q.z]; }; api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [...there(c), ...there(t)].map((v) => v.toFixed(1)).join() } : {}) });
     },
     extra(box) {
       const head = el('tr', {}, ...['', 'Uphill', 'Bends leaning away', 'Worst'].map((s) => el('td', { textContent: s })));

@@ -4,15 +4,12 @@
    Usage: node spikes/controller/ryan.mjs [weights.json] [body]
    body: the thumb sets his body (slide_sense.js). There is no angle to ask for then, so what is picked is how far he leans, in percent. */
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
-import { loadTrackCourse, alignRunToRoad, evalRollout, loadHistoricWind, envForRun } from '../../tools/calibration/loss.mjs';
+import { loadTrackCourse, loadRuns, evalRollout, loadHistoricWind, envForRun } from '../../tools/calibration/loss.mjs';
 import { applyCalibrationParams, makeTrackingPilot } from '../../tools/calibration/fit_run.mjs';
 import { stretches } from '../../tools/calibration/validity.mjs';
 
 import { createPolicy, KICK } from './policy.mjs';const WT=JSON.parse(readFileSync(process.argv[2] || new URL('weights.json', import.meta.url), 'utf8')).weights;
-const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const FIT = { crr: 0.0022, muPeak: 1.26, muSlideBase: 0.82, speedHalfV: 43.3742 }; // fit_basics.mjs
 const RIDER = { mass: 90.7, tuckCdA: 0.33, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 };
 const BODY = process.argv[3] === 'body', AIMS = BODY ? [40, 50, 60, 70, 80, 100] : [30, 35, 40, 45, 50, 60];
@@ -57,7 +54,7 @@ function rideSlides(course, run, wind, aim) {
 
 const wind = loadHistoricWind();
 const course = loadTrackCourse('san-jose-r4w');
-const runs = JSON.parse(readFileSync(resolve(ROOT, 'data/calibration/metcalf_runs.json'), 'utf8')).runs.map((r) => alignRunToRoad(course, r));
+const runs = loadRuns(course, 'metcalf_runs.json');
 const table = new Map(AIMS.map((aim) => [aim, runs.map((r) => rideSlides(course, r, wind, aim))]));
 
 console.log('aim  error  bias  held  peak(mid/85%)  force  a wheel under 10 N');

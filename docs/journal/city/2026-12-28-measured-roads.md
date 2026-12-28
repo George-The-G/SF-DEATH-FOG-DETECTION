@@ -46,7 +46,7 @@
 **Online play.** The world id covers the roads and the ground, so it changes for all four: the page and the server must carry the same files.
 - `server.yml` publishes the server again on a merge that changes `site/v3/game/tracks/**`: a merge into the side branch switches beta's page and beta's server, a release switches the live pair. The server is ready a few minutes before the page. In between, a player whose files differ is told to reload and rides alone. An undo puts both back. No server code changes.
 - Best scores stay: they are kept on the device under the run's id, which is the same. They were set on the old road; the runs are now 1 to 2 % longer.
-- Saved rides still play. Figures are set on the new ground, but not moved sideways, so a skater can appear beside the road by as much as the line moved there (up to about 9 m).
+- Saved rides still play. Figures are set on the new ground, but not moved sideways, so a skater can appear beside the road by as much as the line moved there (up to about 9 m). Three levels are worse off since the standard: see "The zero point moved".
 
 **Hairpins (later the same day).** Five hairpins of the rebuilt roads lay on the inner edge of the asphalt or beside it: Mount Hamilton at 1.65, 6.28 and 7.69 km, Old San Marcos at 0.87 and 1.13 km. Roughness is now measured against a plane, so the road's own grade on the outside of a bend no longer counts as roughness. Tried and dropped: a wider and faster search in bends under 30 m radius (see "Metcalf's start"), and counting roughness less in bends (the line slips to the inside).
 
@@ -80,7 +80,11 @@
 - Cause: a single bright painted line scored as the middle of the road.
 - Now a pair of painted lines, one to each side, counts for more than one line alone. The wider search is removed. The hairpins stay on the asphalt.
 - Test: that piece of the public survey (`tests/road_bend_metcalf.npz`); the line stays within 0.4 m of the middle.
-- Open: `calibration.test.mjs`, which compares a simulated ride with recorded ones and runs only where the recordings are, now gives 12.19 m on Metcalf where it allows 12. The cause is not looked into, and the limit is unchanged.
+
+**The zero point moved on three levels.** A level's positions count from the corner of its land (`x0`, `y0` in `meta.json`), and the standard gives another width of land. So the zero point moved by 380 and 420 m on Metcalf, 400 and 400 m on HWY 35, and 200 and 200 m on Old San Marcos; not on the other three. The roads did not move on the map.
+- `calibration.test.mjs` failed by this (12.19 m, limit 12): the recorded rides were placed by the old zero point, 565 m from the road. `tools/calibration/loss.mjs` now uses the zero point that the recordings name, measures their distance to the road of today, and stops when a ride is not on the road. The same ride is now 5.53 m off, against 5.48 m on beta's road. The limit is unchanged.
+- The road playground compared the wrong places on these three; it now puts both versions in the same metres.
+- Open: clips and rides that players saved on the old Old San Marcos (live and beta), HWY 35 or Metcalf (beta) keep positions from the old zero point and would play 283 to 566 m from the road. A clip does not say which zero point it has.
 
 **Also changed** (first rebuild). HWY 35 got 32,769 trees instead of 180: the thinned points had hidden the woods.
 
