@@ -85,6 +85,15 @@ const AHEAD = {
   up: [0.35, 0.25],  // rad he may still lean when he starts letting the board come back, and over how much more he holds it back
 };
 
+/** A stand-up check, when the thumb sets his body. Wound up against the board he can hold it nearly square to his way without it spinning on, and a square board
+    pushes him less to the side, so he drifts straighter; unwinding brings the board back [ASSUMED, the best of about twenty tried]. */
+export const CHECK = {
+  steep: 0.3,  // rad further round he holds the board
+  hips: 0.5,   // share of his ordinary strength he keeps in his hips to turn them along with his shoulders, on top of what they have in any slide
+  turn: 3,     // times harder he works with his weight, front foot against back foot, to keep his chest toward the road
+  shove: 0.2,  // m further he may shove for that
+};
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -328,8 +337,10 @@ export function createBiomech(opts = {}) {
     const wantsSlide = s.will;
     const drift = sliding * Math.max(wantsSlide, clamp((absSlide - 0.17) / 0.20, 0, 1)); // 0 in a clean carve, however hard the wheels work
     const leanSide = Math.abs(leanIn) > 0.04 ? (leanIn > 0 ? 1 : -1) : (absSlide > 0.05 ? (slide > 0 ? 1 : -1) : 0);
+    // Standing up in a held check he turns his shoulders and hips back against the board, toward the road ahead (George, 2026-12-28).
+    const check = intent.looks && intent.wish ? clamp((heightIn - 0.34) / 0.2, 0, 1) * clamp((Math.abs(leanIn) - 0.4) / 0.4, 0, 1) : 0;
     const slideWant = intent.slideTarget ? clamp(intent.slideTarget, -1.6, 1.6)
-      : wantsSlide * leanSide * (0.25 + 0.80 * Math.max(kickIn, Math.abs(leanIn)));
+      : wantsSlide * leanSide * (0.25 + 0.80 * Math.max(kickIn, Math.abs(leanIn)) + CHECK.steep * check);
     const slideRate = bs.r - (bs.latA || 0) / Math.max(3, sp);
     const lettingGo = (1 - clamp(Math.abs(leanIn) / 0.25, 0, 1)) * (1 - kickIn) * (intent.slideTarget ? 0 : 1);
     const holdErr = drift * (1 - lettingGo) * clamp(slideWant - slide - (0.10 + 0.08 * cfg.skill) * slideRate, -1, 1);
@@ -346,7 +357,7 @@ export function createBiomech(opts = {}) {
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0)), tip = gEff / Math.max(0.42, s.hCom);
     const chestOff = clamp(slide + s.psiUpper, -1, 1), chestSpin = s.wUpper - (bs.latA || 0) / Math.max(3, sp);
-    const shove = clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3, 0.3);
+    const shove = clamp(-Math.max(drift, kickIn) * (1 - Math.abs(twistIn)) * (1 + (CHECK.turn - 1) * check) * (chestOff * HOLD.turned + chestSpin * HOLD.spin) * clamp(tyreFy / 200, -1, 1) + 0.3 * clamp(intent.press ?? 0, -1, 1), -0.3 - CHECK.shove * check, 0.3 + CHECK.shove * check);
     // Each shove tips him towards the other end, so in the last third of the way to that end he can shove less and less.
     const room = shove < 0 ? (xMaxF - s.xCom) / (xMaxF - xCopDes + 0.01) : (s.xCom - xMaxR) / (xCopDes - xMaxR + 0.01);
     const pressAt = clamp(s.xCom + (BALANCE.pull * (s.xCom - xCopDes) + BALANCE.damp * s.xComV) / tip + shove * clamp(3 * room, 0, 1), -hw.lr * 0.9, hw.lf * 0.9);
@@ -554,7 +565,7 @@ export function createBiomech(opts = {}) {
       const waist = clamp((40 + 42 * Math.abs(twistIn)) * (psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * wRel, -cap, cap)
         + jointEnd(turn, wRel, RIDER_BODY.maxWaistYaw);
       const hipRel = s.wPelvis - bs.r;
-      const hip = clamp(46 * (1 - 0.75 * drift) * (psiPelvisDes - s.psiPelvis) - 10 * hipRel - feetPush, -legsMax, legsMax)
+      const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - 10 * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
       s.wUpper = clamp(s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
