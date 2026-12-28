@@ -8,13 +8,17 @@
    4. When a tree is only a few pixels wide, fewer and fewer are drawn. In a wood the ones left grow so that together they cover the same area: from any height a wood stays as full
       as it is, but never out to a street (ROOM): a tree beside one covers the same bit of it at every zoom. A street tree just gets too small to see, so it never hides the colours of the streets.
    Under the trees of a wood grow ferns, grass and low bushes, near the camera only: they come up from nothing over the last third of the way.
+   In a level that carpet reaches four times as far, each plant with a distance of its own: the low ones go first, the shrubs last. Trees in the open cover for each other as in a wood, a little,
+   and everything moves with the ground it stands on, which is coarser far away (SEAT in farground.js).
    Every tree has its own distance at which it goes, known beforehand. The squares keep theirs sorted by it, so what is needed is always the first so many: one number a square. */
 import { VIEW_EX } from './scale.js';
+import { SEAT } from './farground.js';
 
 /// lumps: up to here the finest model, plain: from here on the plain one, most: close trees at most, in the whole circle: more than stand anywhere within `plain` metres (a test counts them), or big plain crowns would hang over the streets beside a wood. flat: from here on the outline. hold: a tree w metres wide (see sizeOf) is drawn in full up to w * hold metres. under: how far the undergrowth goes. All in metres.
 export const QUALITY = { low: { lumps: 55, plain: 240, most: 2400, flat: 450, hold: 190, under: 70 }, med: { lumps: 90, plain: 400, most: 5000, flat: 750, hold: 320, under: 110 }, high: { lumps: 130, plain: 550, most: 8000, flat: 1050, hold: 450, under: 150 } };
 const CELL = 400, WIDE = 1600, SPLIT = 12; // m: a square, and the larger ones for the trees that are seen from far (sizeOf / sqrt(rank) over SPLIT)
 const APPEAR = 1.2;                        // s in which the finished vegetation comes up, once a visit
+const OPEN = 1.5, CARPET = 4;               // in a level: how much longer trees in the open are drawn than in the city, how many times `under` its undergrowth reaches
 export const LUSH = 1.12, WIDEN = 1.15, RISE = .55; // in a wood: crowns close up a little; how the ones that stay grow in width and height with distance (see grown)
 
 /// How far (m) it is at least from a tree of a wood to the edge of the next street, by class. It grows no wider than that, and in height no more than half of it. Three bits, worked out once: they go beside the kind.
@@ -260,6 +264,8 @@ attribute vec4 aTree;   // where it stands (drawn space), and its height (m)
 attribute vec4 aMore;   // crown radius (1/25 m), kind + 16 in a wood + 32 x its class of ROOM, a number of its own, its rank (0 to 255: the low ones stay longest)
 ${wild ? `attribute vec4 aTint;   // optional NAIP foliage sRGB (r, g, b, hasTint > 0.5)
 attribute vec2 aMorph;  // optional LiDAR crown base foot (0..1) and crown taper/spread (0..1)
+attribute float aLow;   // the far ground here minus the real one
+${SEAT}vec3 root() { return vec3(aTree.x, aTree.y + seat(aTree.xz, aLow), aTree.z); }
 ` : ''}uniform vec4 uShape[${LOOK.length}]; uniform vec3 uLeaf[${LOOK.length}]; uniform vec3 uBark[${LOOK.length}]; uniform float uFoot[${LOOK.length}];
 uniform float uRoom[8]; uniform float uHold, uLumps, uPlain, uUnder, uBorn, uWave; uniform vec2 uWind;
 varying vec3 vTint; varying float vShow; varying vec4 vLeaf; // vLeaf: where on the tree, and how much of the leaf pattern shows
@@ -268,7 +274,7 @@ float thick() { return .07 + .011 * aTree.w; }
 float grown(float d, out float R, out float H) {
   R = aMore.x / 25.; H = aTree.w * ${EXV}; float wood = step(15.5, mod(aMore.y, 32.)), full = uHold * sqrt(R * H), end = full / sqrt((aMore.w + 1.) / 256.), far = max(1., d / full); R *= 1. + ${(LUSH - 1).toFixed(2)} * wood;
   if (wood > .5) { float room = uRoom[int(aMore.y / 32. + .01)]; R = min(R * pow(far, ${WIDEN}), max(R, room)); H = min(H * pow(far, ${RISE}), max(H, .5 * room)); return (1. - smoothstep(.8 * end, end, d)) * uBorn; }
-  return (1. - smoothstep(.45 * end, end, d)) * uBorn;
+${wild ? `  R = min(R * pow(far, ${WIDEN}), min(1.6 * R, R + 2.)); H = min(H * pow(far, ${RISE}), 1.3 * H); return (1. - smoothstep(.75 * end, end, d)) * uBorn;` : '  return (1. - smoothstep(.45 * end, end, d)) * uBorn;'}
 }
 vec2 turn(vec2 p) { float a = aMore.z / 256. * 6.2831853, c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 ${wild ? `vec2 oval(vec2 p) { float q = fract(aMore.z / 256. * 13.7); float sx = .86 + .28 * q; return vec2(p.x * sx, p.y / sx); }
@@ -308,7 +314,7 @@ ${wild ? `    vLeaf = vec4(transformed, (1. - aShade.y) * (1. - smoothstep(95., 
 /// The undergrowth: the lumps' model in metres of its own, growing up out of the ground as one comes near.
 const LOW = {
   head: `${HEAD}attribute vec3 aLimb; attribute vec2 aShade;\n`,
-  normal: `int kind = kindOf(); float R = aMore.x / 25., H = aTree.w * ${EXV}, far = distance(cameraPosition, aTree.xyz), g = (1. - smoothstep(.65 * uUnder, uUnder, far)) * uBorn;
+  normal: `int kind = kindOf(); float R = aMore.x / 25., H = aTree.w * ${EXV}, far = distance(cameraPosition, aTree.xyz), ${wild ? `end = aMore.w / 255. * ${CARPET.toFixed(1)} * uUnder, g = (1. - smoothstep(.65 * end, end, far)) * uBorn;` : 'g = (1. - smoothstep(.65 * uUnder, uUnder, far)) * uBorn;'}
     vec3 objectNormal = normalize(normal); objectNormal.xz = turn(objectNormal.xz); tint(kind, aShade.y, aShade.x);`,
   place: `vShow = 1.; vLeaf = vec4(0.); vec3 transformed = vec3(turn(position.xz * R), position.y * H + aLimb.z * H).xzy;
     transformed.xz += uWind * .012 * position.y * H * (.6 + .4 * sin(uWave * 2.6 + aTree.x + aTree.z)); transformed = transformed * g + aTree.xyz; if (g <= 0.) ${GONE}`,
@@ -342,7 +348,7 @@ float speck(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
   return mix(mix(mix(R3(vec3(0,0,0)), R3(vec3(1,0,0)), f.x), mix(R3(vec3(0,1,0)), R3(vec3(1,1,0)), f.x), f.y), mix(mix(R3(vec3(0,0,1)), R3(vec3(1,0,1)), f.x), mix(R3(vec3(0,1,1)), R3(vec3(1,1,1)), f.x), f.y), f.z); }`;
 
 function material(THREE, name, uniforms, { head, normal, place }, { leaves = false, dither = false, wild = false } = {}) {
-  const m = new THREE.MeshLambertMaterial({ emissive: 0x05070c }); m.name = name;
+  const m = new THREE.MeshLambertMaterial({ emissive: 0x05070c }); m.name = name; if (wild) { normal = normal.replaceAll('aTree.xyz', 'root()'); place = place.replaceAll('aTree.xyz', 'root()'); }
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = head + s.vertexShader.replace('#include <beginnormal_vertex>', normal).replace('#include <begin_vertex>', place);
@@ -365,7 +371,7 @@ function material(THREE, name, uniforms, { head, normal, place }, { leaves = fal
 export function createTrees({ THREE, parent, world, quality = 'med', woods = null, now = () => performance.now() / 1000 }) {
   let Q = QUALITY[quality] || QUALITY.med;
   const group = new THREE.Group(); group.name = 'dress-trees'; group.userData.stats = () => api.stats(); parent.add(group); // the city playground finds it by name (play/pair.js)
-  const wild = !!(world && world.biome), { lumps, LOW, PLAIN, FLAT } = look(wild);
+  const wild = !!(world && world.biome), ground = wild && world.farGround || null, low0 = (x, z) => (ground ? ground.low(x, z) : 0), { lumps, LOW, PLAIN, FLAT } = look(wild);
   const leafColors = LOOK.map((k) => new THREE.Vector3(...k.leaf));
   const barkColors = LOOK.map((k) => new THREE.Vector3(...k.bark));
   if (world && world.biome && world.biome.under) {
@@ -377,13 +383,14 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   }
   const U = {
     uShape: { value: LOOK.map(({ shape: s }) => new THREE.Vector4(s[1], s[2], s[3], s[4])) }, uFoot: { value: FEET }, uLeaf: { value: leafColors }, uBark: { value: barkColors },
-    uRoom: { value: ROOM.map((m, k) => (k === ROOM.length - 1 ? 1e6 : m)) }, uHold: { value: Q.hold }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
+    uRoom: { value: ROOM.map((m, k) => (k === ROOM.length - 1 ? 1e6 : m)) }, uHold: { value: Q.hold * (wild ? OPEN : 1) }, uLumps: { value: Q.lumps }, uPlain: { value: Q.plain }, uUnder: { value: Q.under }, uBorn: { value: 0 }, uWave: { value: 0 }, uWind: { value: new THREE.Vector2() },
+    uRing: ground ? ground.ring : { value: new THREE.Vector4(-1e9, -1e9, 1e9, 1e9) },
   };
-  const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN), flat: material(THREE, 'trees-flat', U, FLAT), low: material(THREE, 'trees-under', U, LOW) };
+  const mats = { fine: material(THREE, 'trees-fine', U, lumps(true), { leaves: true, wild }), lump: material(THREE, 'trees-lumps', U, lumps(false), { leaves: wild, dither: true, wild }), plain: material(THREE, 'trees-plain', U, PLAIN, { wild }), flat: material(THREE, 'trees-flat', U, FLAT, { wild }), low: material(THREE, 'trees-under', U, LOW, { wild }) };
   const plain = plainModel(THREE), flat = flatModel(THREE);
-  const put = (g, tree, more, tintA, morphA) => { g.setAttribute('aTree', tree); g.setAttribute('aMore', more); if (wild) { g.setAttribute('aTint', tintA); g.setAttribute('aMorph', morphA); } return g; };
+  const put = (g, tree, more, tintA, morphA, lowA) => { g.setAttribute('aTree', tree); g.setAttribute('aMore', more); if (wild) { g.setAttribute('aTint', tintA); g.setAttribute('aMorph', morphA); g.setAttribute('aLow', lowA); } return g; };
   /// Room for so many trees: their numbers, and in a level their colours and shapes.
-  const rows = (cap) => { const A = THREE.InstancedBufferAttribute; return [new A(new Float32Array(cap * 4), 4), new A(new Uint8Array(cap * 4), 4), ...(wild ? [new A(new Uint8Array(cap * 4), 4, true), new A(new Uint8Array(cap * 2), 2, true)] : [])]; };
+  const rows = (cap) => { const A = THREE.InstancedBufferAttribute; return [new A(new Float32Array(cap * 4), 4), new A(new Uint8Array(cap * 4), 4), ...(wild ? [new A(new Uint8Array(cap * 4), 4, true), new A(new Uint8Array(cap * 2), 2, true), new A(new Float32Array(cap), 1)] : [])]; };
   const draws = (level, names, k0 = 0) => names.map((name, i) => { // a draw for each kind and level, filled anew with what is in view
     const g = put(modelOf(THREE, k0 + i, level === 'fine'), ...rows(64)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, mats[level]); mesh.name = `tree-${name}-${level}`; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh); return mesh;
@@ -393,20 +400,21 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /* squares: { x0, z0, size, n, reach: when each tree goes, as sizeOf / sqrt(rank), the largest first, tree, more, tint, morph, solid, card, mesh } */
   let cells = [], shown = null, job = null, bornAt = -1, S = null, near = [], floor = []; // S: the numbers while building; near: see gather()
   function square(x0, z0, size, ids) {
-    const n = ids.length, reach = new Float32Array(n), tree = new Float32Array(n * 4), more = new Uint8Array(n * 4), tintA = wild ? new Uint8Array(n * 4) : null, morphA = wild ? new Uint8Array(n * 2) : null; let lo = 1e9, hi = -1e9;
+    const n = ids.length, reach = new Float32Array(n), tree = new Float32Array(n * 4), more = new Uint8Array(n * 4), tintA = wild ? new Uint8Array(n * 4) : null, morphA = wild ? new Uint8Array(n * 2) : null, lowA = wild ? new Float32Array(n) : null; let lo = 1e9, hi = -1e9;
     const hasP = wild && !!(S.rgb && S.foot && S.taper);
     const rank = (i) => Math.floor(hash(Math.round(S.x[i] * 4), Math.round(S.z[i] * 4)) * 256), goes = (i) => sizeOf(S.h[i], Math.round(S.r[i] * 25) / 25) / Math.sqrt((rank(i) + 1) / 256);
     const list = ids.map((i) => [goes(i), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
     list.forEach(([g, i], k) => {
       reach[k] = g; tree.set([S.x[i], S.y[i] * VIEW_EX, S.z[i], S.h[i]], k * 4);
       more.set([Math.round(S.r[i] * 25), S.kind[i] + 16 * S.wood[i] + 32 * S.room[i], Math.floor(hash(Math.round(S.z[i] * 4), Math.round(S.x[i] * 4)) * 256), rank(i)], k * 4);
+      if (lowA) lowA[k] = low0(S.x[i], S.z[i]);
       if (hasP) { tintA.set([S.rgb[i * 3], S.rgb[i * 3 + 1], S.rgb[i * 3 + 2], 255], k * 4); morphA.set([S.foot[i], S.taper[i]], k * 2); }
       lo = Math.min(lo, S.y[i] * VIEW_EX); hi = Math.max(hi, (S.y[i] + S.h[i]) * VIEW_EX);
     });
-    const T = new THREE.InstancedBufferAttribute(tree, 4), M = new THREE.InstancedBufferAttribute(more, 4), C = wild && new THREE.InstancedBufferAttribute(tintA, 4, true), P = wild && new THREE.InstancedBufferAttribute(morphA, 2, true);
+    const T = new THREE.InstancedBufferAttribute(tree, 4), M = new THREE.InstancedBufferAttribute(more, 4), C = wild && new THREE.InstancedBufferAttribute(tintA, 4, true), P = wild && new THREE.InstancedBufferAttribute(morphA, 2, true), L = wild && new THREE.InstancedBufferAttribute(lowA, 1);
     const ball = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (lo + hi) / 2, z0 + size / 2), Math.hypot(size * .7072 + 25, (hi - lo) / 2 + 40));
-    const geo = (model) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(model.index); g.setAttribute('position', model.attributes.position); g.setAttribute('normal', model.attributes.normal); put(g, T, M, C, P); g.instanceCount = 0; g.boundingSphere = ball; return g; };
-    const c = { x0, z0, size, lo, hi, n, reach, tree, more, tint: tintA, morph: morphA, solid: geo(plain), card: geo(flat) }; c.mesh = new THREE.Mesh(c.card, mats.flat); c.mesh.matrixAutoUpdate = false; c.mesh.name = 'trees'; c.mesh.visible = false; group.add(c.mesh); return c;
+    const geo = (model) => { const g = new THREE.InstancedBufferGeometry(); g.setIndex(model.index); g.setAttribute('position', model.attributes.position); g.setAttribute('normal', model.attributes.normal); put(g, T, M, C, P, L); g.instanceCount = 0; g.boundingSphere = ball; return g; };
+    const c = { x0, z0, size, lo, hi, n, reach, tree, more, tint: tintA, morph: morphA, low: lowA, solid: geo(plain), card: geo(flat) }; c.mesh = new THREE.Mesh(c.card, mats.flat); c.mesh.matrixAutoUpdate = false; c.mesh.name = 'trees'; c.mesh.visible = false; group.add(c.mesh); return c;
   }
   function clear() { for (const c of cells) { group.remove(c.mesh); for (const g of [c.solid, c.card]) { for (const a of ['position', 'normal']) g.deleteAttribute(a); g.setIndex(null); g.dispose(); } } cells = []; near = []; floor = []; }
   function* build(T) { // everything there is, once
@@ -428,53 +436,51 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /// In a level: how much smaller a plant of that kind and radius must be here, so that no leaf of it lies on the road. 1: it has room. The six points of paved() let a road come as near as .866 of their distance.
   const ROOMY = 1 / .866, free = kerbPad * .866 - GAP;
   function fits(x, z, k, rad) { const far = rad * SPREAD[k - FERN]; if (far <= free) return 1; const tight = paved(x, z, (far + GAP) * ROOMY); world.surface(x, z, 0, 0, sf); return tight ? free / far : 1; }
-  function under(c, j) {
-    const key = c.under || (c.under = new Map()), old = key.get(j); if (old) return old; const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = [], M = [];
-    const nEach = isRedwood ? 16 : EACH;
-    for (let i = 0; i < nEach; i++) {
+  /* In a level the plants of a patch are in order: the first ones are seen from farthest, so a patch far away needs only its first few and is worked out no further. q: a plant's place in that order, 0 to 1. */
+  const END = .8, endOf = (q) => Math.min(CARPET, END / Math.sqrt(q)), wanted = (d, n) => Math.ceil(n * Math.min(1, (END * Q.under / Math.max(d, 1)) ** 2)), sort = (q, shrub, fern) => (q < shrub ? SHRUB : q < shrub + fern ? FERN : GRASS);
+  function under(c, j, d) {
+    const key = c.under || (c.under = new Map()), nEach = isRedwood ? 16 : EACH, n = wild ? wanted(d - 3, nEach) : nEach, out = key.get(j) || { tree: [], more: [], low: [], done: 0 }; if (out.done >= n) return out; key.set(j, out); const x0 = c.tree[j], z0 = c.tree[j + 2], r = c.more[j] / 25, a = Math.round(x0 * 4), b = Math.round(z0 * 4), T = out.tree, M = out.more;
+    for (let i = out.done; i < n; i++) {
       const u = hash(a + i * 7919, b), v = hash(b, a + i * 104729), w = hash(a - i, b + i * 31), d = .8 + (r + (isNatural ? 1.8 : 1.5)) * Math.sqrt(u), x = x0 + d * Math.cos(v * 6.2832), z = z0 + d * Math.sin(v * 6.2832);
       if (paved(x, z) || (world.collide && world.collide(x, z, .4, hit).hits)) continue;
-      const k = isRedwood ? (w < .64 ? FERN : w < .84 ? SHRUB : GRASS) : (w < .45 ? FERN : w < .8 ? GRASS : SHRUB);
+      const q = (i + w) / nEach, k = wild ? sort(q, .2, isRedwood ? .64 : .45) : w < .45 ? FERN : w < .8 ? GRASS : SHRUB;
       const big = (isRedwood ? .85 : .7) + (isNatural ? .7 : .6) * hash(b + i, a);
       let h = (k === FERN ? (isRedwood ? 1.15 : .95) : k === GRASS ? .8 : (isRedwood ? 1.45 : 1.3)) * big;
       let rad = (k === FERN ? (isRedwood ? 1.75 : 1.4) : k === GRASS ? (isNatural ? .85 : .8) : isNatural ? 1.55 : 1.5) * big;
       if (isNatural) { const s = fits(x, z, k, rad); h *= s; rad *= s; }
-      T.push(x, (sf.y - (!isNatural ? 0 : k === SHRUB ? .22 : .06)) * VIEW_EX, z, h); M.push(Math.min(255, (isNatural ? Math.floor : Math.round)(rad * 25)), k, Math.floor(v * 256), 0);
+      T.push(x, (sf.y - (!isNatural ? 0 : k === SHRUB ? .22 : .06)) * VIEW_EX, z, h); M.push(Math.min(255, (isNatural ? Math.floor : Math.round)(rad * 25)), k, Math.floor(v * 256), wild ? Math.floor(endOf(q) / CARPET * 255) : 0); out.low.push(low0(x, z));
     }
-    const out = { tree: T, more: M }; key.set(j, out); return out;
+    out.done = n; return out;
   }
   /// Open-hillside California dry-grass / chaparral & redwood sword-fern understory carpet.
   const SLOPE_CELL = isRedwood ? 20 : 24, slopeCache = new Map();
-  function slopePatch(cx, cz) {
-    const k = `${cx},${cz}`, old = slopeCache.get(k); if (old) return old;
-    const T = [], M = [];
-    const count = isRedwood ? 22 : 18;
-    for (let i = 0; i < count; i++) {
+  function slopePatch(cx, cz, d) {
+    const key = `${cx},${cz}`, count = isRedwood ? 22 : 18, n = wanted(d, count), out = slopeCache.get(key) || { tree: [], more: [], low: [], done: 0 }; if (out.done >= n) return out;
+    const T = out.tree, M = out.more;
+    for (let i = out.done; i < n; i++) {
       const u = hash(cx * 97 + i * 313, cz * 131 + i * 17), v = hash(cz * 73 + i * 521, cx * 211 - i * 41);
       const x = (cx + u) * SLOPE_CELL, z = (cz + v) * SLOPE_CELL;
       if (paved(x, z) || (world.collide && world.collide(x, z, .5, hit).hits)) continue;
       if (!Number.isFinite(sf.y) || sf.y < 1.5) continue;
       const slopeSteep = Number.isFinite(sf.ny) ? sf.ny < 0.80 : false;
       const w = hash(cx + i * 53, cz - i * 89), big = .65 + .85 * hash(cz - i * 29, cx + i * 67);
-      const knd = isRedwood
-        ? (slopeSteep ? (w < .78 ? FERN : GRASS) : (w < .62 ? FERN : w < .84 ? SHRUB : GRASS))
-        : (slopeSteep ? (w < .72 ? GRASS : FERN) : (w < .48 ? GRASS : w < .80 ? SHRUB : FERN));
+      const q = (i + w) / count, knd = isRedwood ? sort(q, slopeSteep ? 0 : .22, slopeSteep ? .78 : .62) : sort(q, slopeSteep ? 0 : .32, slopeSteep ? .28 : .2);
       let h = (knd === GRASS ? .72 : knd === SHRUB ? (isRedwood ? 1.35 : 1.15) : (isRedwood ? 1.10 : .85)) * big;
       let r = (knd === GRASS ? .85 : knd === SHRUB ? (isRedwood ? 1.55 : 1.35) : (isRedwood ? 1.65 : 1.10)) * big; { const s = fits(x, z, knd, r); h *= s; r *= s; }
       const sink = knd === SHRUB ? 0.28 : 0.08; // root firmly into sloped hillsides so bushes never float
-      T.push(x, (sf.y - sink) * VIEW_EX, z, h); M.push(Math.min(255, Math.floor(r * 25)), knd, Math.floor(v * 256), 0);
+      T.push(x, (sf.y - sink) * VIEW_EX, z, h); M.push(Math.min(255, Math.floor(r * 25)), knd, Math.floor(v * 256), Math.floor(endOf(q) / CARPET * 255)); out.low.push(low0(x, z));
     }
-    if (slopeCache.size > 260) slopeCache.clear();
-    const out = { tree: T, more: M }; slopeCache.set(k, out); return out;
+    out.done = n; if (slopeCache.size > 9000) slopeCache.clear(); slopeCache.set(key, out); return out;
   }
   function gather(e) { // the trees that may be drawn as lumps until the camera has moved on a little
     const R = Q.plain + 12, found = []; for (const c of cells) if (away(c, e) < R) for (let k = 0, A = c.tree; k < c.n; k++) { const j = k * 4, d = Math.hypot(A[j] - e.x, A[j + 1] - e.y, A[j + 2] - e.z); if (d < R) found.push([d, c, j]); }
     if (found.length > Q.most) { found.sort((a, b) => a[0] - b[0]); edge = Math.max(60, found[Q.most][0] - 12); found.length = Q.most; } else edge = Q.plain; // too many: the change to the plain ones moves closer
-    near = found; floor = []; if (world.surface) for (const [d, c, j] of found) if (d < Q.under + 20 && c.more[j + 1] & 16) { const u = under(c, j); if (u.tree.length) floor.push(u); }
+    near = found; floor = []; if (world.surface) for (const [d, c, j] of found) if (d < Q.under * (wild ? CARPET : 1) + 20 && c.more[j + 1] & 16) { const u = under(c, j, d - 6); if (u.tree.length) floor.push(u); }
     if (isNatural && world.surface) {
-      const span = Math.ceil((Q.under + 16) / SLOPE_CELL), cx0 = Math.floor(e.x / SLOPE_CELL), cz0 = Math.floor(e.z / SLOPE_CELL);
+      const span = Math.ceil((Q.under * CARPET + 16) / SLOPE_CELL), cx0 = Math.floor(e.x / SLOPE_CELL), cz0 = Math.floor(e.z / SLOPE_CELL);
       for (let dx = -span; dx <= span; dx++) for (let dz = -span; dz <= span; dz++) {
-        const p = slopePatch(cx0 + dx, cz0 + dz); if (p.tree.length) floor.push(p);
+        const ox = (cx0 + dx + .5) * SLOPE_CELL - e.x, oz = (cz0 + dz + .5) * SLOPE_CELL - e.z, d = Math.hypot(ox, oz) - SLOPE_CELL * .71 - 6; if (d > Q.under * CARPET) continue;
+        const p = slopePatch(cx0 + dx, cz0 + dz, d); if (p.tree.length) floor.push(p);
       }
     }
   }
@@ -482,15 +488,15 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     if (camera) { camera.updateMatrixWorld(); view.setFromProjectionMatrix(M4.multiplyMatrices(camera.projectionMatrix, M4.copy(camera.matrixWorld).invert())); }
     const lists = close.map(() => KINDS.map(() => [])), fine = U.uLumps.value, coarse = U.uPlain.value;
     for (const [, c, j] of near) { const A = c.tree, x = A[j], y = A[j + 1], z = A[j + 2], h = A[j + 3], d = Math.hypot(x - e.x, y - e.y, z - e.z); if (d > coarse) continue; if (camera) { ball.center.set(x, y + h * .75, z); ball.radius = h * .75 + 12; if (!view.intersectsSphere(ball)) continue; } lists[d < fine ? 0 : 1][c.more[j + 1] & 15].push(c, j); }
-    const plants = UNDER.map(() => []); for (const u of floor) { const A = u.tree; if (camera) { ball.center.set(A[0], A[1], A[2]); ball.radius = 14; if (!view.intersectsSphere(ball)) continue; } for (let j = 0; j < A.length; j += 4) if (Math.hypot(A[j] - e.x, A[j + 1] - e.y, A[j + 2] - e.z) < Q.under) plants[u.more[j + 1] - FERN].push(u, j); }
+    const plants = UNDER.map(() => []); for (const u of floor) { const A = u.tree; if (camera) { ball.center.set(A[0], A[1], A[2]); ball.radius = wild ? 36 : 14; if (!view.intersectsSphere(ball)) continue; } for (let j = 0; j < A.length; j += 4) if (Math.hypot(A[j] - e.x, A[j + 1] - e.y, A[j + 2] - e.z) < Q.under * (wild ? u.more[j + 3] / 255 * CARPET : 1)) plants[u.more[j + 1] - FERN].push(u, j); }
     [...close, low].forEach((row, l) => row.forEach((m, k) => {
-      const list = (lists[l] || plants)[k], n = list.length / 2, g = m.geometry; let { aTree: T, aMore: B, aTint: C, aMorph: P } = g.attributes; g.instanceCount = n; m.visible = n > 0; if (!n) return;
-      if (n > T.count) { for (const a of [T, B, C, P]) if (a && a.onDispose) a.onDispose(); g.dispose(); [T, B, C, P] = rows(Math.ceil(n * 1.5)); for (const a of [T, B, C, P]) if (a) a.setUsage(THREE.DynamicDrawUsage); put(g, T, B, C, P); }
+      const list = (lists[l] || plants)[k], n = list.length / 2, g = m.geometry; let { aTree: T, aMore: B, aTint: C, aMorph: P, aLow: L } = g.attributes; g.instanceCount = n; m.visible = n > 0; if (!n) return;
+      if (n > T.count) { for (const a of [T, B, C, P, L]) if (a && a.onDispose) a.onDispose(); g.dispose(); [T, B, C, P, L] = rows(Math.ceil(n * 1.5)); for (const a of [T, B, C, P, L]) if (a) a.setUsage(THREE.DynamicDrawUsage); put(g, T, B, C, P, L); }
       for (let i = 0; i < n; i++) {
         const c = list[i * 2], j = list[i * 2 + 1]; for (let q = 0; q < 4; q++) { T.array[i * 4 + q] = c.tree[j + q]; B.array[i * 4 + q] = c.more[j + q]; }
-        if (wild) { for (let q = 0; q < 4; q++) C.array[i * 4 + q] = c.tint ? c.tint[j + q] : 0; for (let q = 0; q < 2; q++) P.array[i * 2 + q] = c.morph ? c.morph[(j >> 1) + q] : 0; }
+        if (wild) { for (let q = 0; q < 4; q++) C.array[i * 4 + q] = c.tint ? c.tint[j + q] : 0; for (let q = 0; q < 2; q++) P.array[i * 2 + q] = c.morph ? c.morph[(j >> 1) + q] : 0; L.array[i] = c.low[j >> 2]; }
       }
-      for (const a of [T, B, C, P]) if (a) a.needsUpdate = true;
+      for (const a of [T, B, C, P, L]) if (a) a.needsUpdate = true;
     }));
   }
   const api = {
@@ -501,14 +507,14 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       if (shown !== world.trees) { clear(); shown = world.trees; job = shown ? build(shown) : null; bornAt = -1; last.x = 1e9; }
       if (job) { const stop = performance.now() + Math.max(4, dt * 150); let step; do step = job.next(); while (!step.done && performance.now() < stop); if (!step.done) return true; job = null; bornAt = t; }
       if (!shown) return false; U.uBorn.value = smooth(0, APPEAR, t - bornAt);
-      for (const c of cells) { const d = away(c, eye), n = firsts(c, d / Q.hold), g = d < Q.flat ? c.solid : c.card; c.mesh.visible = n > 0; if (!n) continue; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.material = g === c.solid ? mats.plain : mats.flat; } g.instanceCount = n; }
+      for (const c of cells) { const d = away(c, eye), n = firsts(c, d / U.uHold.value), g = d < Q.flat ? c.solid : c.card; c.mesh.visible = n > 0; if (!n) continue; if (c.mesh.geometry !== g) { c.mesh.geometry = g; c.mesh.material = g === c.solid ? mats.plain : mats.flat; } g.instanceCount = n; }
       const jumped = Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z);
       if (jumped > 5) { gather(eye); last.x = eye.x; last.y = eye.y; last.z = eye.z; }
       const v = U.uPlain; v.value = (wild && jumped > 80) || edge < v.value ? edge : Math.min(edge, v.value + dt * 60); // outward slowly, except after a jump in a level
       fill(eye, camera); return t - bornAt < APPEAR + .1 || v.value < edge;
     },
     wind(w) { U.uWind.value.set(w.wx, w.wz); },
-    setQuality(name) { Q = QUALITY[name] || Q; U.uHold.value = Q.hold; U.uLumps.value = Q.lumps; U.uUnder.value = Q.under; last.x = 1e9; },
+    setQuality(name) { Q = QUALITY[name] || Q; U.uHold.value = Q.hold * (wild ? OPEN : 1); U.uLumps.value = Q.lumps; U.uUnder.value = Q.under; last.x = 1e9; },
     stats() { const o = { solid: 0, card: 0, tris: 0, draws: 0, fine: 0, lump: 0, under: 0, cells: cells.length, edge: U.uPlain.value, building: !!job }; for (const c of cells) if (c.mesh.visible) { const g = c.mesh.geometry, n = g.instanceCount; o[g === c.solid ? 'solid' : 'card'] += n; } [...close, low].forEach((row, l) => row.forEach((m) => { if (m.visible) { o[['fine', 'lump', 'under'][l]] += m.geometry.instanceCount; o.tris += m.geometry.instanceCount * m.geometry.attributes.position.count / 3; } })); o.tris += o.solid * plain.index.count / 3 + o.card * flat.index.count / 3; return o; },
     dispose() { job = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
   };
