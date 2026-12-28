@@ -26,6 +26,10 @@ The longest span is 906 m, over the canyon west of Old San Marcos. Checked by ey
 
 **Still wrong.** Tower shape is by rule from the height and the wires, not measured. Lines with spans under 90 m (street poles) are not looked for. A line ends where the laser tiles end.
 
-**State.** Only Old San Marcos has the file (`power.json`, 6 KB). Not in `build_all.py`. Drawn only, nothing collides.
+**Second version, same day.** George on the first one: "the wires don't make sense and are not connecting to the tower. Have procedural rules that require lines to have start and end points to realistic points on towers." Cause: every wire kept its own fitted end, a little different on the two sides of a tower, and the tower was drawn round those loose ends. Now each line gets one design of tower (two circuits on three arms, three wires side by side, or three on one pole), the one that explains the wires seen in all its spans best. Tower and height are moved to fit them, and wires run from attachment point to attachment point (`tools/tracks/frames.py`). `power.json` version 2 has no coordinates for wire ends. Wires that the laser missed are filled in, so a line is always complete. Two spans that overran each other now share one tower (39 became 36). The rules for all made objects: [BUILD_RULES.md](../../BUILD_RULES.md). Checked on four roads without a fault: Old San Marcos 36 towers and 162 wires, HWY 35 11 and 39, Mount Hamilton 10 and 36, Tuna Canyon 5 and 12.
+
+**Weak spot.** The design comes from the wires that were seen, not from photos of each tower. Lines that show few wires may get the wrong one.
+
+**State.** Only Old San Marcos has the file (`power.json`). Not in `build_all.py`. Drawn only, nothing collides.
 
 **Reaction and decision.** In the road playground, waiting for George.
