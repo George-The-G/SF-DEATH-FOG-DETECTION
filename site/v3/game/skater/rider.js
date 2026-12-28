@@ -80,7 +80,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
   const drawnOut = () => soft((m.kf - RIDER.drawn[0]) / (RIDER.drawn[1] - RIDER.drawn[0]));
   function push(asked, hard, held, mongo, hurry = false) { // hurry: the thumb wants something else already
     const R = RIDER, dt = DT, v = s.speed, same = mongo === m.mongo || m.foot === FOOT.ON || m.foot === FOOT.REST;
-    if (asked) { if (same && (m.foot === FOOT.ON || (m.foot >= FOOT.BEHIND && m.foot !== FOOT.SWAP))) { if (v < 7.6) lift(hard, mongo); } else { m.next = hard; m.nextM = mongo; } } // the other foot has to wait until this one is home
+    if (asked) { if (same && (m.foot === FOOT.ON || (m.foot >= FOOT.BEHIND && m.foot !== FOOT.SWAP))) { if (v < (opt.top || 7.6)) lift(hard, mongo); } else { m.next = hard; m.nextM = mongo; } } // the other foot has to wait until this one is home
     if (held && m.foot !== FOOT.ON && (m.foot < FOOT.BEHIND || m.foot === FOOT.SWAP) && !m.next) m.kf = Math.max(m.kf, hard); else if (held && m.next && mongo === m.nextM) m.next = Math.max(m.next, hard); // the swipe is still going
     if (m.foot === FOOT.ON) { m.off = Math.max(0, m.off - dt * 6); if (v < 0.25) { m.mongo = 0; m.fx = -FEET; stage(FOOT.REST); } else return; }
     m.ft += dt; m.off = Math.min(1, m.off + dt * 9); const f = m.kf, T = m.ft, g = m.mongo, z = g ? -1 : 1, at = g ? R.stand[1] - R.stand[0] : 0; // z: the side of the board that foot is on; at: how much further back everything is
@@ -95,7 +95,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
       if (m.next && m.nextM === g) { m.kf = m.next; m.next = 0; stage(FOOT.REACH); } else if (T >= n + (hurry ? 0 : R.beat * w)) stage(FOOT.BACK);
     } else if (m.foot === FOOT.BACK) { // the front foot has the other one to go round
       const k = clamp(T / homeT(), 0, 1), q = soft(k), side = g ? soft((k - 0.55) / 0.45) : q; m.fx = mix(m.x0, g ? FEET : -FEET, q); m.fu = mix(m.u0, 0, q) + (g ? 0.12 : 0.09) * sin(PI * k); m.fz = mix(m.z0, 0, side) - (g ? 0.1 * sin(PI * k) * (1 - side) : 0); m.tilt *= 1 - dt / Math.max(dt, homeT() * (g ? 0.5 : 1) - T + dt); // all the way, so that the heel does not drop and straighten the knee with a jerk
-      if (k >= 1) { stage(FOOT.ON); m.mongo = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = 0; if (m.next) { const h = m.next; m.next = 0; if (v < 7.6) lift(h, m.nextM); } }
+      if (k >= 1) { stage(FOOT.ON); m.mongo = 0; m.fx = -FEET; m.fu = m.fz = m.tilt = 0; if (m.next) { const h = m.next; m.next = 0; if (v < (opt.top || 7.6)) lift(h, m.nextM); } }
     } else if (m.foot === FOOT.SWAP) { // from standing still: the foot on the road steps up on the back of the board, and the other is free
       const k = clamp(T / R.swap, 0, 1), q = soft(k); m.fx = mix(m.x0, R.stand[1], q); m.fu = mix(m.u0, 0, q) + 0.07 * sin(PI * k); m.fz = mix(m.z0, 0, q); m.tilt = 0; s.vx = s.vz = 0; if (k >= 1) { m.mongo = 1; m.fx = R.stand[0]; m.fu = m.fz = 0; stage(FOOT.REACH); }
     } else { // standing still: one foot on the road holds the board, and turns it back the way it was going

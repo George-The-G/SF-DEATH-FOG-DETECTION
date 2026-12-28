@@ -54,6 +54,12 @@ class WorktreeFallbackHandler(SimpleHTTPRequestHandler):
         if not self.quiet:
             super().log_message(fmt, *args)
 
+    def end_headers(self) -> None:
+        """A browser asks for every file anew (a short "not changed" if it is the same). Without this it goes on using old scripts for hours, also after a reload."""
+        if not any(h.lower().startswith(b"cache-control:") for h in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def _send_json(self, code: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(code)

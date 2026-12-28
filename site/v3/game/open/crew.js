@@ -72,7 +72,7 @@ export function createCrew({ win = window, menu, hud, world, go, last = () => ''
   return {
     get size() { return who().size; }, get code() { return code; }, show, goTo, share,
     /// What the button under Pause says.
-    get label() { const ev = event(); if (ev && ev.note === 'Join') return `Join: ${ev.name}`; const a = standing().values().next().value; return a ? `Join ${a.name}` : who().size ? `Your crew: ${who().size + 1}` : 'Ride with friends'; },
+    get label() { const ev = event(); if (ev && ev.note === 'Join') return `Join: ${ev.name}`; const a = standing().values().next().value; return a ? `Join ${a.name}` : who().size ? `Crew: ${who().size + 1}` : 'Friends'; },
     /// Is this drawn player (its drawing id) in the crew?
     has: (drawn) => who().has(drawn - PEER_ID),
     /// The connection is there: say which crew we belong to.

@@ -196,6 +196,14 @@ def test_the_api_answers_only_to_this_computers_own_address() -> None:
     srv = ThreadingHTTPServer(("127.0.0.1", 0), preview._make_handler(preview.V3_DIR, quiet=True, enable_api=True))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
+        def cache(path: str) -> str:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=20)
+            c.request("GET", path)
+            got = c.getresponse().getheader("Cache-Control")
+            c.close()
+            return got
+        assert [cache(p) for p in ("/overworld.js", f"/api/level?id={TID}")] == ["no-cache", "no-store"], "a reload shows new code"
+
         def ask(host: str, method: str = "GET", path: str = f"/api/level?id={TID}") -> int:
             c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=20)
             c.request(method, path, body="{}" if method == "POST" else None, headers={"Host": host, "Content-Type": "application/json"})

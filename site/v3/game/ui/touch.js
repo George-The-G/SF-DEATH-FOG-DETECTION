@@ -4,6 +4,8 @@ const RADIUS = 60, DEAD = 0.12;
 
 /* the button of the new skater, off the board and back on it: what he would do next */
 const FEET = {
+  out: ['Get out', '<path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/>'], // of a car or bus one drives
+  off: ['Get off', '<path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/>'], // a bus one is a passenger of
   walk: ['Walk', '<path d="M13 4.2a1.9 1.9 0 1 0 0-.01M12.6 8.2L10.8 14L13.8 17L14.6 22M10.8 14L9.4 18L6.6 21.4M12.6 8.2L8.6 9.8L7.6 13M12.6 8.2L15 11.4L18 12.4"/>'],
   board: ['Skate', '<path d="M2.5 9.5C4 11.5 5 12 7 12H17C19 12 20 11.5 21.5 9.5"/><circle cx="7.5" cy="15.6" r="1.7"/><circle cx="16.5" cy="15.6" r="1.7"/>'],
 };
@@ -64,9 +66,9 @@ export function createTouch({ doc, root, state, onPause, onFeet = null, respawn 
     const hide = k === 'bus' ? ['jump', 'trick', 'grab'] : k === 'car' ? ['jump', 'trick', 'grab'] : ['horn'];
     for (const [id, , label] of BUTTONS) { const b = el.querySelector(`[data-b="${id}"]`); b.hidden = hide.includes(id); b.textContent = label; }
   };
-  /* scheme: 'buttons'; 'sticks', which keeps the stick and hides the buttons; or 'thumb', which hides both. Pause and respawn always stay */
+  /* scheme: 'buttons'; 'sticks', which keeps the stick and hides the buttons; or 'thumb', which hides both, and so does 'none', for a passenger. Pause and respawn always stay */
   const feetB = el.querySelector('.df-feet'); let shown = '';
   /** 'walk', 'board', or '' for no button. */
-  const feet = (what) => { if (!feetB || what === shown) return; shown = what; feetB.hidden = !what; if (!what) return; const [word, path] = FEET[what]; feetB.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><b>${word}</b>`; feetB.setAttribute('aria-label', what === 'walk' ? 'Get off the board and walk' : 'Get back on the board'); };
-  return { el, feet, offerHints(v) { if (noHints && noHints.hidden === v) noHints.hidden = !v; }, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
+  const feet = (what) => { if (!feetB || what === shown) return; shown = what; feetB.hidden = !what; feetB.classList.toggle('exit', what === 'out' || what === 'off'); if (!what) return; const [word, path] = FEET[what]; feetB.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><b>${word}</b>`; feetB.setAttribute('aria-label', what === 'walk' ? 'Get off the board and walk' : what === 'board' ? 'Get back on the board' : word); };
+  return { el, feet, offerHints(v) { if (noHints && noHints.hidden === v) noHints.hidden = !v; }, get walking() { return shown === 'walk'; }, show(v, k, scheme = 'buttons') { setKind(k); el.classList.toggle('thumb', scheme === 'thumb'); el.classList.toggle('sticks', scheme === 'sticks'); el.classList.toggle('bare', scheme === 'none'); lift = scheme === 'sticks' ? 0.8 : 1; el.hidden = !v; if (!v) release(); }, release, destroy() { el.remove(); } };
 }

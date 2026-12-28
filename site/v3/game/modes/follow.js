@@ -6,6 +6,7 @@ import { NPC } from '../npc/skaters.js';
 import { together } from '../npc/crowd.js';
 import { hashFields } from './util.js';
 import { frameShot, WORTH } from './shot.js';
+import { FILM as PAY } from '../sim/points.js';
 
 export const FILM = Object.freeze({ NONE: 0, ASKED: 1, ON: 2 });
 /* why the last thing happened; the page puts it into words */
@@ -14,9 +15,9 @@ export const NOTE = Object.freeze({ YES: 1, NO: 2, THEIRS: 3, LOST: 4, CLOSE: 5,
 export const OFFER_FAR = 22, REPLY = Math.round(0.8 * TICK_HZ), AGAIN = 45 * TICK_HZ; // offered within this (m); they answer after this; a wave-off stands this long
 const YES_IN_4 = 3, LOOK_EVERY = 15, SETTLE = 4; // offered after this many looks in a row find someone, about a second, so it does not flicker in a pack
 const LENS = Object.freeze({ far: 16, ahead: 0.9, side: 2.0, sideFar: 9 }), CLOSE = 5, TOUCH = 0.7, BUMPED = 3 * TICK_HZ; // one bump costs the take; a second one this soon or any later one ends it
-const GRACE = 1.5 * TICK_HZ, LOST = 5 * TICK_HZ, TOO_FAR = 30, BASE = 3, STEP = 3 * TICK_HZ, TAKE_MAX = 10 * TICK_HZ, MULT_MAX = 5;
-const SCENE = 1000, SCENE_MIN = 10 * TICK_HZ;
-const SHOTS = ['', 'DRIFT SHOT', 'SIDE SHOT', 'CLOSE UP', 'ACTION CAM', 'FILMING'];
+const GRACE = 1.5 * TICK_HZ, LOST = 5 * TICK_HZ, TOO_FAR = 30, STEP = 3 * TICK_HZ, TAKE_MAX = 10 * TICK_HZ;
+const { base: BASE, most: MULT_MAX, sceneBoard: SCENE } = PAY, SCENE_MIN = 10 * TICK_HZ;
+const SHOTS = ['', 'Drift shot', 'Side shot', 'Close up', 'Action shot', 'Filming'];
 
 /** ctx as for a mode (world, npc, rng, session, emit); p = createSkater(ctx). */
 export function createFollow(ctx, p) {
@@ -71,7 +72,7 @@ export function createFollow(ctx, p) {
     if (!framed) { shot = 0; if (++miss >= GRACE) wrap(false); return; }
     const close = seen.d < CLOSE, theirs = v.state === STATE.SLIDE, mine = b.state === STATE.SLIDE;
     shot = theirs ? 1 : seen.side ? 2 : close ? 3 : mine ? 4 : 5;
-    take += Math.round(BASE * (close ? 2 : 1) * (seen.side ? 1.5 : 1) * (theirs ? 2 : 1) * (mine ? 1.5 : 1));
+    take += Math.round(BASE * (close ? PAY.close : 1) * (seen.side ? PAY.side : 1) * (theirs ? PAY.sliding : 1) * (mine ? PAY.mine : 1));
     run++; inScene++; miss = 0;
     if (run >= TAKE_MAX) wrap(false);
   }

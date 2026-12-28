@@ -1,19 +1,10 @@
-/* Compact translucent live telemetry & real-gear preset HUD pill shown only with the realistic skater (sim2).
-   Displays live 4-wheel normal loads & slip utilization, deck roll vs road bank, glove load sharing, CdA, power,
-   and 1-click real hardware presets without stealing keyboard focus from driving. */
-
-const PRESET_BTNS = [
-  ['ryan_zm1', 'Race ZM-1'],
-  ['adrien_ap1', 'Race AP1'],
-  ['freeride', 'Freeride'],
-  ['cruiser', 'Cruiser'],
-  ['', 'Sliders'],
-];
+/* The realistic skater's numbers while he rides, for testing only: open the game with ?physics=1. Wheel loads and slip, roll against the road's bank, hand on the road, drag and power.
+   His board and how swipes are read are set on the skater page (open/gear.js). */
 
 const RAD_TO_DEG = 180 / Math.PI;
 
-/** createSim2Hud({ doc, root, defaultPreset, onPreset }): collapsible 4-wheel + biomech telemetry overlay. */
-export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset = () => {}, onSwipes = () => {} }) {
+/** createSim2Hud({ doc, root }): collapsible 4-wheel + biomech telemetry overlay. */
+export function createSim2Hud({ doc, root, }) {
   const touch = !!doc.defaultView?.matchMedia?.('(pointer: coarse)').matches; // on a phone: folded, small, under the speed: the score has the middle of the top
   const el = doc.createElement('div');
   el.className = 'df-sim2-hud';
@@ -27,13 +18,12 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
   ].join(';');
 
   let open = !touch;
-  let selected = defaultPreset;
 
   const head = doc.createElement('div');
   head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;';
   const title = doc.createElement('span');
   title.style.cssText = 'font-weight:700;letter-spacing:0.04em;color:#5ef2ff;';
-  title.textContent = touch ? 'BOARD' : 'BOARD AND PHYSICS';
+  title.textContent = 'Physics';
   const toggle = doc.createElement('span');
   toggle.style.cssText = 'opacity:0.75;font-size:10px;';
   toggle.textContent = open ? '▾' : '▸';
@@ -41,46 +31,6 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
 
   const body = doc.createElement('div');
   body.style.cssText = `margin-top:6px;display:${open ? 'flex' : 'none'};flex-direction:column;gap:6px;`;
-
-  // Hardware preset switcher row
-  const rowBtns = doc.createElement('div');
-  rowBtns.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
-  const btnMap = new Map();
-  const paintBtns = () => {
-    for (const [id, b] of btnMap) {
-      const active = id === selected;
-      b.style.background = active ? 'rgba(94,242,255,0.22)' : 'rgba(255,255,255,0.06)';
-      b.style.borderColor = active ? '#5ef2ff' : 'rgba(255,255,255,0.16)';
-      b.style.color = active ? '#ffffff' : '#b7c7d9';
-    }
-  };
-  for (const [id, label] of PRESET_BTNS) {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    b.style.cssText = 'font:inherit;font-size:10px;padding:2px 6px;border-radius:5px;border:1px solid rgba(255,255,255,0.16);cursor:pointer;';
-    b.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on driving
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      selected = id;
-      paintBtns();
-      onPreset(id || null);
-      b.blur();
-    });
-    btnMap.set(id, b);
-    rowBtns.appendChild(b);
-  }
-  paintBtns();
-
-  // Two ways a swipe can work, to compare by feel (skater/slide_sense.js)
-  const swipeBtn = doc.createElement('button');
-  let bodySwipes = false;
-  const paintSwipe = () => { swipeBtn.textContent = bodySwipes ? 'Swipes: move his body (new)' : 'Swipes: ask for an angle'; swipeBtn.style.color = bodySwipes ? '#ffffff' : '#b7c7d9'; swipeBtn.style.background = bodySwipes ? 'rgba(94,242,255,0.22)' : 'rgba(255,255,255,0.06)'; };
-  swipeBtn.type = 'button';
-  swipeBtn.style.cssText = 'font:inherit;font-size:10px;padding:4px 6px;border-radius:5px;border:1px solid rgba(255,255,255,0.16);cursor:pointer;';
-  swipeBtn.addEventListener('mousedown', (e) => e.preventDefault());
-  swipeBtn.addEventListener('click', (e) => { e.stopPropagation(); bodySwipes = !bodySwipes; paintSwipe(); onSwipes(bodySwipes ? 'body' : 'angle'); swipeBtn.blur(); });
-  paintSwipe();
 
   const hwLine = doc.createElement('div');
   hwLine.style.cssText = 'font-size:10px;color:#9cb4cb;';
@@ -111,7 +61,7 @@ export function createSim2Hud({ doc, root, defaultPreset = 'ryan_zm1', onPreset 
   hint.hidden = touch;
   hint.textContent = 'W push/tuck · A/D carve · S brake · Space slide · J ollie · R reset';
 
-  body.append(rowBtns, swipeBtn, hwLine, metrics, wheelBox, hint);
+  body.append(hwLine, metrics, wheelBox, hint);
   el.append(head, body);
   root.appendChild(el);
 

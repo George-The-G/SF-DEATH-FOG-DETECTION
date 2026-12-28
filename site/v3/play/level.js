@@ -47,6 +47,9 @@ export async function levelGround(app, q, isTouch, name = 'clouds') {
     fly(p, t) { eye.position.set(...p); controls.target.set(...t); controls.update(); },
     ride(id) { const to = buildPlayUrl({ id }, { routeId: app.routes[0].id, beta: true, from: '' }); if (window.__playq) { try { sessionStorage.setItem('deathfog.play', to.split('?')[1]); } catch (e) { /* storage blocked: it stays here */ } window.__ready = false; /* or play.js keeps the playground for the next start */ location.reload(); } else location.href = to; },
     extra(box) {
+      const sheet = app.scene.getObjectByName('haze-band')?.userData.setFlat, lap = app.scene.getObjectByName('terrain-far')?.material.uniforms.uLap, on = lap?.value; // game/render/sky.js, game/render/city.js LAP
+      const tick = (text, set) => { const box1 = document.createElement('input'), label = document.createElement('label'); box1.type = 'checkbox'; box1.checked = true; label.style.display = 'block'; box1.onchange = () => { set(box1.checked); host.invalidate(); }; label.append(box1, ` ${text}`); box.append(label); };
+      const h2 = document.createElement('h3'); h2.textContent = 'White line'; box.append(h2); if (sheet) tick('Haze grows with distance (off: the flat sheet)', (v) => sheet(!v)); if (lap) tick('Close the cracks at the edge of the fine ground', (v) => { lap.value = v ? on : 0; });
       const day1 = document.createElement('select'), hour = document.createElement('input'), said = document.createElement('p'), h = document.createElement('h3'); h.textContent = 'Weather and hour';
       for (const [id, name] of [['now', 'The real forecast'], ...Object.entries(DAYS).map(([k, d]) => [k, `Made up: ${d.name.toLowerCase()}`])]) day1.append(new Option(name, id, false, id === day));
       day1.setAttribute('aria-label', 'Weather'); day1.onchange = () => choose(day1.value);

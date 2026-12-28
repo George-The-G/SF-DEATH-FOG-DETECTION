@@ -26,3 +26,23 @@ export const ICON_WORLD = line('<circle cx="12" cy="12" r="9"/><path d="M3 12h18
 export const ICON_SKATER = line('<circle cx="13" cy="4.5" r="2"/><path d="M12.5 8l-2.5 5 4 2 .5 4M12.5 8l4 2.5M12 8.5l-4.5 1M4 19.5q1 1.5 3 1.5h10q2 0 3-1.5"/>');
 export const ICON_LAYERS = line('<path d="M12 4l9 5-9 5-9-5zM3.5 13.5L12 18l8.5-4.5"/>');
 export const ICONS = { ICON_SKATE_PLAY, ICON_FOG_PLAY, ICON_FOG_PAUSE };
+/* In front of a word in the game's menus (game/ui/menu.js), by what the button does */
+export const MENU_ICONS = {
+  resume: ICON_PLAY,
+  reset: line('<path d="M5 5v5h5M5.5 10A7.5 7.5 0 1 1 4.6 14"/>'),
+  again: line('<path d="M19 5v5h-5M18.5 10A7.5 7.5 0 1 0 19.4 14"/>'),
+  top: line('<path d="M12 20V8M6.5 13.5L12 8l5.5 5.5M5 4h14"/>'),
+  skater: ICON_SKATER,
+  tricks: line('<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.700l5.600-.7z"/>'),
+  friends: line('<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.500 2.500-5 5.500-5s5 1.500 5.500 5M15.500 5.500a3 3 0 0 1 0 5M17 14.300c2 .6 3.200 2.200 3.500 4.700"/>'),
+  clips: line('<path d="M4 6h16v12H4zM8.500 6v12M15.500 6v12M4 12h4.500M15.500 12H20"/>'),
+  save: line('<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>'),
+  online: ICON_WORLD,
+  name: line('<path d="M4 20l1-4L16.500 4.500l3 3L8 19zM14 7l3 3"/>'),
+  out: line('<path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/>'),
+  map: line('<path d="M9 5L3.500 7.500v12L9 17l6 2.500 5.500-2.500V5L15 7.500zM9 5v12M15 7.500v12"/>'),
+  settings: line('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  more: line('<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>'),
+  less: line('<path d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7"/>'),
+  help: line('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/>'),
+};

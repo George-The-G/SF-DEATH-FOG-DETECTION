@@ -8,10 +8,11 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { announce, nearestCar, BAIL } from '../sim/body.js';
 import { driftState, startDrift, endDrift, burstPush } from '../sim/drift.js';
 import { T, TRICKS, spinTrick, heldPoints, speedPoints } from '../sim/tricks.js';
+import { HELD as PAID, DRIFT } from '../sim/points.js';
 import { createVehicle } from '../sim/vehicle.js';
 import { createStreet } from './street.js';
 import { createSim2, isSlide } from './sim2.js';
-import { createRide } from './ride2.js';
+import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { freshWish, goRound } from './slide_sense.js';
@@ -78,7 +79,7 @@ export function createBody(world, kind = 'skater') {
     onRoad: false, node: -1, edge: -1, state: STATE.STOPPED, trick: 0,
     get boost() { return null; }, set boost(v) {},
     thumbs: 0, // what a swipe asks for: 0 an angle, 1 how his body moves (slide_sense.js)
-    burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0,
+    burst: 0, stance: 1, slick: 0.25, strength: 1, skill: 0.55, arms: 0.5, safeT: 0, btn: 0, pushTop: LEG.top,
     trucks: 0.45, rebound: 0.7, ride: 2, // default to Race (Ryan ZM-1) for sim2 playground; Wardrobe sliders override live!
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
     bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false,
@@ -98,6 +99,7 @@ export function createBody(world, kind = 'skater') {
   function tune() {
     sim.bio.cfg.stance = r.opt.stance = s.stance === -1 ? -1 : 1;
     sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2);
+    r.opt.top = clamp(s.pushTop || LEG.top, 3, 15);
     sim.bio.cfg.skill = clamp(s.skill, 0, 1);
     sim.bio.cfg.arms = clamp(s.arms, 0, 1);
     if (s.kit) {
@@ -146,7 +148,7 @@ export function createBody(world, kind = 'skater') {
       const k = b ? 1 : 0.5, spun = m.popped ? spinTrick(m.half) : 0, pay = (id) => trick(id, speedPoints(TRICKS[id].pts * k, v));
       if (m.did > 0) pay(m.did);
       if (spun) pay(spun);
-      if (!m.popped) { if (m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + m.fly * 4) * k, v)); } else if (!(m.did > 0) && !spun) pay(T.OLLIE);
+      if (!m.popped) { if (m.fly >= 24) trick(T.BIG_AIR, speedPoints((TRICKS[T.BIG_AIR].pts + m.fly * PAID.air) * k, v)); } else if (!(m.did > 0) && !spun) pay(T.OLLIE);
     }
   }
 
@@ -191,7 +193,7 @@ export function createBody(world, kind = 'skater') {
         for (let i = 0; i < 8; i++) if (d['paid' + i] === d.node + 1) paid = true;
         if (!paid) d.driftNode = d.node + 1;
       }
-      if (a > 0.2) d.driftPts += Math.min(a, 1) * bs.speed * bs.speed * 0.1;
+      if (a > 0.2) d.driftPts += Math.min(a, 1) * bs.speed * bs.speed * DRIFT.rate;
     } else {
       d.turned = bs.turned;
       endDrift(d, false, trick); d.on = false; // paid when it ends however it ends, except in a fall (hear)
@@ -279,7 +281,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   // Bit-exact save / load / hash over the ride + adapter state + tunable fields
-  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs'];
+  const OWN = ['stance', 'slick', 'burst', 'vx', 'vz', 'safeT', 'strength', 'skill', 'arms', 'trucks', 'rebound', 'ride', 'thumbs', 'pushTop'];
   const bools = D_KEYS.map((k) => typeof d[k] === 'boolean');
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
