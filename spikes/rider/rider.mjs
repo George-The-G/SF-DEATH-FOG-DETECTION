@@ -46,10 +46,11 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     const going = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - going), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
     const a = c.wish.side || Math.abs(b.slide) > 0.2 ? 0 : clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
     const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : over > -0.8 ? 20 : 68; // tall when too fast, a full tuck when not
-    let x = X + m, y = Y - low;
+    const mid = c.thumb.view.deck ? c.thumb.view.deck.ox : X; // a slide can move the middle of the ball, and the player sees where it is
+    let x = mid + m, y = Y - low;
     if (p) {
       const u = t - p.t0, go = ease((u - p.lead) / (p.ms / 1000)), end = ease((u - p.lead - p.held) / 0.15), out = X + p.side * 100 * (p.reach + p.creep * clamp(u - p.lead, 0, 1)), start = X + p.side * 100 * p.setUp;
-      x = p.x0 + (start - p.x0) * ease(u / Math.max(0.12, p.lead)); x += (out - x) * go; x += (X + m - x) * end;
+      x = p.x0 + (start - p.x0) * ease(u / Math.max(0.12, p.lead)); x += (out - x) * go; x += (mid + m - x) * end;
       const h = Y + p.height; y = p.y0 + (h - p.y0) * ease(u / Math.max(0.12, p.lead)); y += (Y - low - y) * end;
       if (u > p.lead + p.held + 0.15) c.plan = null;
       return [x, y];
@@ -58,9 +59,9 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   }
   function tick(c) {
     const [x, y] = aim(c); c.k++; const now = c.k * MS, b = c.sim.s;
-    c.x = x; c.y = y; c.trail.push([now, x, y]); if (c.trail.length > 70) c.trail.shift();
+    c.x = x; c.y = y; c.trail.push([now, x, y, Math.abs(b.slide) > 0.22]); if (c.trail.length > 70) c.trail.shift();
     c.thumb.feel(false, Math.abs(b.slide) > 0.22); c.thumb.move(1, x, y, now); c.thumb.read(now);
-    const intent = c.thumb.intent(now, b.speed); readWish(c.wish, intent, b.speed); if (!c.plan && Math.abs(x - X) < 20) endWish(c.wish);
+    const intent = c.thumb.intent(now, b.speed); readWish(c.wish, intent, b.speed); if (!c.plan && Math.abs(x - (c.thumb.view.deck ? c.thumb.view.deck.ox : X)) < 20) endWish(c.wish);
     if (b.speed < 5 && c === me) intent.push = 0.8;
     c.sim.stepIntent(sense(intent, c.wish, c.sim.bio.s, b, WEIGHTS, 'body'), env);
     const r = c.sim.bio.s, at = near(c, b); c.s = at.s; c.lat = at.lat;
@@ -75,7 +76,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   /* how good the next seconds would be with this plan; lower is better */
   function think(plan, seconds) {
     mind.load(sim.save(buf)); const th = newThumb(), tr = me.trail; th.down(1, tr[0] ? tr[0][1] : X, Y, tr[0] ? tr[0][0] - MS : 0); th.cancel(); th.down(1, X, Y, (tr[0] ? tr[0][0] : MS) - MS);
-    for (const [t, x, y] of tr) { th.feel(false, false); th.move(1, x, y, t); th.read(t); }
+    for (const [t, x, y, loose] of tr) { th.feel(false, loose); th.move(1, x, y, t); th.read(t); }
     const c = { sim: mind, thumb: th, wish: { ...me.wish }, k: me.k, x: me.x, y: me.y, plan: plan && { ...plan }, s: me.s, lat: me.lat, trail: [], fell: 0, lost: 0 };
     let cost = 0, peak = 0; const n = Math.round(seconds * 60);
     for (let i = 0; i < n; i++) {
