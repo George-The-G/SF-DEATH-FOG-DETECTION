@@ -39,12 +39,14 @@ if str(PC_DIR) not in sys.path:
 
 from microclimate.paths import data_dir  # noqa: E402
 from tools.tracks.build_track import load_track_spec  # noqa: E402
+from tools.tracks.pavement import depth_for  # noqa: E402
 from tools.tracks.osm import extract_osm_buildings  # noqa: E402
 
 CATALOG_URL = "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson"
 UA = {"User-Agent": "deathfog-lidar-track/0.1 (github.com/George-The-G/SF-DEATH-FOG-DETECTION)"}
 SQ = 500  # m: square size matching site/v3/city/laser.js (500 m squares)
 CELL = 0.5  # m: raster resolution for corridor tree/building fitting
+WOODS_SPACING = 1.6  # m: distance between the points kept for woods and terrain; around buildings half of it
 GROUND_CELL = 5.0  # m: cached LiDAR bare-earth mosaic cell size for build_track.py
 
 
@@ -195,8 +197,9 @@ def fetch_corridor_lidar(
     *,
     ept_url: str | None = None,
     buffer_m: float = 250.0,
-    maxdepth: int = 9,
-    building_depth: int = 10,
+    spacing_m: float = WOODS_SPACING,
+    maxdepth: int | None = None,
+    building_depth: int | None = None,
     osm_path: Path | None = None,
     workers: int = 16,
     log: Callable[[str], None] = print,
@@ -232,6 +235,11 @@ def fetch_corridor_lidar(
         ept = json.loads(_http_get(f"{src['base']}/ept.json"))
         ept_file.write_text(json.dumps(ept), encoding="utf-8")
     root = ept["bounds"]
+    # The same depth is 1 m between points in one survey and 6 m in another: go by the distance, not by the depth
+    if maxdepth is None:
+        maxdepth = depth_for(root[3] - root[0], ept["span"], spacing_m)
+    if building_depth is None:
+        building_depth = maxdepth + 1
 
     # Determine corridor squares and which squares contain OSM buildings (get higher building_depth)
     sqs = corridor_squares(routes, buffer_m=buffer_m)
@@ -812,8 +820,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--osm", type=Path, default=None, help="Cached OSM JSON path (default: data/raw/tracks/<id>_osm.json)")
     ap.add_argument("--ept-url", default=None, help="Override public USGS EPT base URL")
     ap.add_argument("--buffer-m", type=float, default=250.0, help="Corridor buffer around route polylines (m)")
-    ap.add_argument("--maxdepth", type=int, default=9, help="EPT max octree depth for wooded corridor (default: 9)")
-    ap.add_argument("--building-depth", type=int, default=10, help="EPT max octree depth for squares with buildings (default: 10)")
+    ap.add_argument("--spacing", type=float, default=WOODS_SPACING, help="Metres between laser points in the wooded corridor")
+    ap.add_argument("--maxdepth", type=int, default=None, help="EPT octree depth for the wooded corridor, instead of --spacing")
+    ap.add_argument("--building-depth", type=int, default=None, help="EPT max octree depth for squares with buildings ")
     ap.add_argument("--workers", type=int, default=8, help="Parallel fetch/compression workers (default: 8)")
     ap.add_argument("--fetch-only", action="store_true", help="Only fetch and cache EPT .laz tiles")
     ap.add_argument("--no-buildings", action="store_true", help="Skip LCT1 building/solid fitting")
@@ -834,6 +843,7 @@ def main(argv: list[str] | None = None) -> int:
             lidar_dir,
             ept_url=args.ept_url,
             buffer_m=args.buffer_m,
+            spacing_m=args.spacing,
             maxdepth=args.maxdepth,
             building_depth=args.building_depth,
             osm_path=osm_path,
