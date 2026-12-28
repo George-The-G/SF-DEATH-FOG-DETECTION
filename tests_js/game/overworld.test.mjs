@@ -165,5 +165,5 @@ test('the map flies from one road to another: out, across and in, without a jump
   assert.ok(Math.min(...way.map((v) => v.zoom)) < 9, 'backs out so that both can be seen'); const y = (v) => Math.log(Math.tan(Math.PI / 4 + v.lat * Math.PI / 360));
   for (let i = 1; i < way.length; i++) { const p = way[i - 1], q = way[i]; assert.ok(Math.abs(p.zoom - q.zoom) < 0.25, `zoom at ${i}`); assert.ok(Math.hypot(p.lon - q.lon, (y(p) - y(q)) * 180 / Math.PI) / 360 * 256 * 2 ** p.zoom < 1200 * 0.1, `never more than a tenth of the picture at ${i}`); }
   const near = flight(a, { ...a, zoom: 10 }, 1200); assert.ok(Math.abs(near.at(0.5).zoom - 11.75) < 0.01 && Math.abs(near.at(0.5).lat - a.lat) < 1e-9); assert.equal(flight(a, a).ms, 0);
-  const out = flight({ lat: 37.2, lon: -122, zoom: 16.7 }, { lat: 37.2, lon: -122 + 35 * 360 / 256 / 2 ** 16.7, zoom: 5.2 }, 390); for (let i = 0; i <= 50; i++) assert.ok(Object.values(out.at(i / 50)).every(Number.isFinite), 'far out, almost on the spot');
+  const out = flight({ lat: 37.2, lon: -122, zoom: 16.7 }, { lat: 37.2, lon: -122 + 5 * 360 / 256 / 2 ** 16.7, zoom: 5.2 }, 390); for (let i = 0; i <= 50; i++) assert.ok(Object.values(out.at(i / 50)).every(Number.isFinite), 'far out, almost on the spot');
 });
