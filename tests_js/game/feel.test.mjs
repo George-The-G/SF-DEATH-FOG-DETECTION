@@ -1,7 +1,7 @@
 /** The fast follow cam and the blur of render/feel.js. Needs three for the camera, like rush.test.mjs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAST, FEEL, FEEL_MOST, feelOf, paceAt } from '../../site/v3/game/render/feel.js';
+import { FAST, FEEL, FEEL_MOST, feelOf, nearing, paceAt, steepAt } from '../../site/v3/game/render/feel.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 
 let THREE = null;
@@ -56,3 +56,30 @@ test('the player\'s own angle and distance still work at speed', { skip }, () =>
 test('a slider moved while standing shows what it does, and time moving on ends that', { skip }, () => {
   const r = ride(0, {}, { still: { v: 18, turn: 0.45 } }); assert.ok(r.rush.pace > 0.7 && Math.hypot(r.rush.vx, r.rush.vz) > 17 && r.fov > 80 && r.roll < -0.03, `${r.rush.pace} ${r.fov} ${r.roll}`);
 });
+
+/** Gain speed evenly from one speed to another (mph, m/s2), with more on top of the pose from `also(t, mph)`; `each(camera, mph, s)` sees every frame. */
+function gain(from, to, a, each, { aspect = PHONE, view = null, also = () => null, roofAt = null } = {}) {
+  const camera = new THREE.PerspectiveCamera(60, aspect, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0, roofAt }); cam.setFeel({}); if (view) cam.setView(view);
+  const s = { x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, speed: from * MPH, air: 0, state: 0, kind: 'skater' };
+  for (let i = -240; s.speed < to * MPH && i < 6000; i++) { if (i > 0) s.speed += a / 60; s.vx = s.speed; s.x += s.vx / 60; Object.assign(s, also(i / 60, s.speed / MPH)); cam.update(s, 1 / 60); if (i > 0) { camera.updateMatrixWorld(); each(camera, s.speed / MPH, s); } }
+}
+test('it grows evenly with speed: no mph feels like a boost', { skip }, () => {
+  for (const aspect of [PHONE, 16 / 9]) for (const a of [0.3, 0.6, 1]) {
+    const lens = [], back = [], pace = []; gain(12, 62, a, (c, mph, s) => { const m = Math.floor(mph); lens[m] ??= c.fov; back[m] ??= s.x - c.position.x; pace[m] ??= c.userData.rush.pace; }, { aspect });
+    for (const [name, list, most] of [['lens', lens, 1.6], ['distance', back, 0.16], ['blur', pace, 0.03]]) for (let m = 15; m < 60; m++) {
+      const step = list[m + 1] - list[m], next = list[m + 2] - list[m + 1] || step; assert.ok(Math.abs(step) < most, `${name} at ${m} mph, ${aspect} ${a}: ${step}`); if (m < 59) assert.ok(Math.abs(next - step) < most / 4, `${name} turns at ${m} mph, ${aspect} ${a}: ${step} ${next}`);
+    }
+  }
+  for (let x = 0; x < 2; x += 0.01) assert.ok(nearing(x + 0.01) >= nearing(x) && nearing(x) < 1);
+});
+test('only a very steep street gives a rush, coming and going softly', { skip }, () => {
+  assert.equal(steepAt(1), 0); assert.equal(steepAt(3), 1); const at = (a) => { let most = 0, was = null, jump = 0; gain(25, 45, a, (c) => { const more = c.userData.rush.pace - paceAt(Math.hypot(c.userData.rush.vx)); if (was !== null) jump = Math.max(jump, more - was); was = more; most = Math.max(most, more); }); return [most, jump]; };
+  assert.ok(at(0.8)[0] < 0.001); const [most, jump] = at(3); assert.ok(most > 0.2 && jump < 0.01, `${most} ${jump}`);
+});
+test('the lens stays out of the rider, however near the player has it, in a slide, slowing down, and with a wall behind', { skip }, () => {
+  for (const aspect of [PHONE, 16 / 9]) for (const tilt of [-1, 0, 1]) for (const roofAt of [null, (x) => (x < wall - 0.9 ? 30 : -Infinity)]) {
+    let least = 9, most = 0; let was = null; gain(24, 42, 1, (c, mph, s) => { wall = s.x; least = Math.min(least, Math.hypot(c.position.x - s.x, c.position.y - 0.8, c.position.z - s.z)); if (was !== null) most = Math.max(most, Math.abs(c.position.y - was)); was = c.position.y; }, { aspect, view: { lens: 1, reach: -1, tilt }, roofAt, also: (t) => ({ slide: t > 2 && t < 6 ? Math.min(1.3, (t - 2) * 4) : 0 }) });
+    assert.ok(least >= FAST.touch - 0.01, `${aspect} ${tilt} ${!!roofAt}: ${least}`); if (!roofAt) assert.ok(most < 0.05, `it jumps ${most}`);
+  }
+});
+let wall = 0;

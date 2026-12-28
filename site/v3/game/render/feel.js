@@ -12,7 +12,12 @@ export const feelOf = (f) => Object.fromEntries(FEEL_KEYS.map((k) => [k, typeof 
    up and back in drawn metres, there `soon` times earlier than 50 (`upright`: more of both on a phone held up, where he would hide the street), look = height over the board it is aimed at, tall and wide = the lens at most (degrees). */
 export const FAST = { full: 22.35, bend: 1.1, up: 1.15, back: 2.8, look: 0.7, lens: 62, tall: 112, wide: 128, soon: 1.4, upright: 0.45,
   see: 1.1, seeMost: 0.5, bank: 0.32, bankMost: 0.15, // see = seconds ahead the view turns to, never moving the rider further than this share of the way to the edge; bank = share of the real lean, and most (rad)
-  marks: [13.4, 17.9, 22.35, 26.8], again: 2.2, warp: 7 }; // passing 30, 40, 50 and 60 mph opens the lens for a moment; again = m/s to lose before the same mark counts anew
+  steep: [1.2, 3], warp: 7, // m/s2 gained from the hill where the rush of a very steep street begins, and where it is whole; it opens the lens this much. Nothing else happens at any one speed: all of it grows evenly
+  room: 1.7, touch: 1.5 }; // the player's own Distance and a slide bring the lens no nearer to the middle of the rider than about `room`, and nothing, a wall behind him neither, nearer than `touch`: from there it goes up over him
+/** How far the view has gone from the ordinary place behind him to the film's, 0 to 1, without a corner anywhere on the way. */
+export const nearing = (x) => x / (1 + Math.max(0, x) ** 6) ** (1 / 6);
+/** How much of a rush gaining speed like this (m/s2) is. */
+export const steepAt = (a) => { const k = Math.min(1, Math.max(0, (a - FAST.steep[0]) / (FAST.steep[1] - FAST.steep[0]))); return k * k * (3 - 2 * k); };
 /** 0 at a standstill, 0.26 at 15 mph, 0.57 at 30, 1 at 50. */
 export const paceAt = (v) => Math.min(1.25, (Math.max(0, (v || 0) - 0.45) / (FAST.full - 0.45)) ** FAST.bend);
 
