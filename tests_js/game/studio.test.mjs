@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MOVES, SHOWS, boardShown } from '../../site/v3/game/open/studio.js';
-import { TABS, FRESH, rideOf, styleOf } from '../../site/v3/game/open/gear.js';
+import { TABS, FRESH, rideOf, styleOf, wearOf } from '../../site/v3/game/open/gear.js';
+import { grow } from '../../site/v3/game/render/tall.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { freshBuild, facts, heightOf, EIGHTH } from '../../site/v3/game/skater/workshop.js';
@@ -18,7 +19,7 @@ function ride(list, g, stance = 1) {
   for (const id of list) for (const [n, steer, thr, btn] of MOVES[id].steps) for (let t = 0; t < n; t++) {
     const s = b.s, v = MOVES[id].v; Object.assign(s, r); if (!MOVES[id].free && s.speed > 0.3 && !(btn & BTN.SLIDE)) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
     b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
-    const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...m.j, s.speed]));
+    const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...grow(m.j, wearOf(g).tall, 0, 0.115, 0, false, new Float32Array(51)), s.speed]));
   } return out;
 }
 
@@ -53,4 +54,12 @@ test('hovering, the axles are where they were measured, and leaning keeps the wh
     // a tap finds the part, a wheel of glass lets it through
     b.group.updateMatrixWorld(true); const wheel = new THREE.Raycaster(new THREE.Vector3(hw.lf, b.measure('height', 'front').lines[0][1].y - 0.02, 1), new THREE.Vector3(0, 0, -1), 0, 1); assert.deepEqual(b.hit(wheel), { part: 'wheels', end: 'front' }); b.ghost('front', 1, 1); assert.notEqual(b.hit(wheel)?.part, 'wheels'); b.ghost('front', 1, 0);
   } b.dispose(); assert.equal(b.group.children.length, 0);
+});
+
+test('leaving the Skater tab in the middle of a setting and coming back begins again', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createStudio } = await import('../../site/v3/game/open/studio.js'), renderer = { getSize: (v) => v.set(390, 760), getRenderTarget: () => null, setRenderTarget() {}, render() {} }, free = { x: 0, y: 0, w: 390, h: 360 };
+  const studio = createStudio({ THREE, renderer, me: createMe({ real: true }), F: { createPlayerBody: createBody, dress, sim2: true } }), first = MOVES[SHOWS.height.moves[0]].say; studio.show('skater'); studio.demo('height');
+  let n = 0; while (studio.doing === first || !studio.doing) { studio.frame(1 / 60, free); assert.ok(++n < 600, 'his second move comes'); }
+  for (const tab of ['look', 'board']) { studio.show(tab); studio.frame(1 / 60, free); studio.show('skater'); for (let i = 0; i < 60; i++) studio.frame(1 / 60, free); assert.ok(studio.body); studio.demo('height'); for (let i = 0; i < 200; i++) studio.frame(1 / 60, free); }
+  studio.dispose();
 });

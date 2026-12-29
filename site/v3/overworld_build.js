@@ -12,17 +12,19 @@ import { createStreets } from './city/streets.js';
 import { createTrees } from './game/render/trees.js';
 
 export { landTint, steady };
+/** Start what gets the files ready, as early as one knows where one goes: { THREE, sf, dir, ex, read }. */
+export const prepare = (o) => { const p = besideThePage(o); p.catch(() => {}); return p; };
 const EDGE = { street: 260, house: 900, tree: 700, ground: 500, wire: 400 }; // m over which a wave grows what it reaches
-const SCANNED = .07, CROSS = 6, GAP = .6, STEP = 5, SIDE = 256;       // the least size of the scan soon after its start, as a share of the picture; s a wave takes to the far end, slow at first, where one looks; s from the start of one part to the next, at least; ms a picture may spend on building, four times that while nothing moves; the heights the shaders know: SIDE x SIDE
+const SCANNED = .07, RISEN = .02, CROSS = 6, GAP = .6, STEP = 5, SIDE = 256;       // the least size of the scan, and of the town that rises in it, soon after their start, as a share of the picture: so both show from high above; s a wave takes to the far end, slow at first, where one looks; s from the start of one part to the next, at least; ms a picture may spend on building, four times that while nothing moves; the heights the shaders know: SIDE x SIDE
 const GLOW = 'vec3(.12, .72, .85)';
 
 const SCAN = `gl_FragColor.rgb += ${GLOW} * pow(1. - k_, 4.);`; // the bright line where a wave is just now
 const PLAIN_RAMP = 'vec3 ramp(float v){ return vec3(.25, .28, .34); }'; // the streets' colours without weather
 
-/** Work that is done in slices: jobs = generators, one after the other. */
+/** Work that is done in slices: jobs = generators, taking turns; one that yields true waits for something. */
 function createWork() {
   const list = []; return { add: (g) => new Promise((ok, no) => list.push({ g, ok, no })), get busy() { return list.length > 0; }, clear() { list.length = 0; }, run(ms) {
-    const stop = performance.now() + ms; while (list.length && performance.now() < stop) { const j = list[0]; try { const s = j.g.next(); if (s.value === true) return; /* it waits for something */ if (s.done) { list.shift(); j.ok(s.value); } } catch (e) { list.shift(); j.no(e); } }
+    const stop = performance.now() + ms; let idle = 0; while (idle < list.length && performance.now() < stop) { const j = list.shift(); try { const s = j.g.next(); if (s.done) { j.ok(s.value); idle = 0; } else { list.push(j); idle = s.value === true ? idle + 1 : 0; } } catch (e) { j.no(e); } }
   } };
 }
 
@@ -82,7 +84,7 @@ function* makeFreeways(c, tiles, wave) {
   c.ends.push(() => { for (const o of made) o.geometry.dispose(); mat.dispose(); over.dispose(); }); for (const t of tiles) { const o = meshOf(T, t, t.over ? over : mat); made.push(o); c.root.add(o); yield; }
 }
 function* makeHouses(c, squares, wave) {
-  const group = build([], { THREE: c.THREE, later: true, ground: (x, z) => c.at(x, z), warm: c.warm, tall: true }), away = (q) => Math.hypot(q.x0 + 250 - c.heart[0], -q.y0 - 250 - c.heart[1]); group.scale.y = c.ex; c.root.add(group);
+  const group = build([], { THREE: c.THREE, later: true, ground: (x, z) => c.at(x, z) - 4, /* they may stand there before the finer ground does */ warm: c.warm, tall: true }), away = (q) => Math.hypot(q.x0 + 250 - c.heart[0], -q.y0 - 250 - c.heart[1]); group.scale.y = c.ex; c.root.add(group);
   const dressed = new Set(), dress = (from) => { for (let i = from; i < group.children.length; i++) { const o = group.children[i], m = o.material; if (dressed.has(m)) continue; dressed.add(m); if (o.geometry.attributes.aHome) m.defines = { ...m.defines, HAS_HOME: 1 }; m.color.multiplyScalar(c.warm ? 1 : 1.2); wear(m, wave, 'house'); } };
   const list = [...squares].sort((a, b) => away(a) - away(b)); c.each.push((v) => lod(group, v)); c.ends.push(() => group.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); }));
   for (const q of list) { const n = group.children.length; wave.upTo = Math.max(0, away(q) - 360); group.userData.add(q); dress(n); yield; } wave.upTo = Infinity;
@@ -104,29 +106,28 @@ function* makePoles(c, p, wave) {
   c.each.push((v) => { m.opacity = .8 * Math.min(1, Math.max(0, (2600 - v.far) / 1400)); l.visible = m.opacity > .01; }); c.ends.push(() => { g.dispose(); m.dispose(); }); yield;
 }
 
-/* What every place is built from, in this order. One list for all of them: a place that lacks a part (a road without freeways) leaves it out, and only where the files lie differs (overworld_prepare.js). */
+/* What every place is built from, in this order: the buildings come first, right behind the scan (George). One list for all of them: a place that lacks a part (a road without freeways) leaves it out, and only where the files lie differs (overworld_prepare.js). */
 const PARTS = [
-  { name: 'ground', edge: EDGE.ground, make: makeGround }, { name: 'streets', edge: EDGE.street, make: makeStreets },
-  { name: 'buildings', edge: EDGE.house, make: makeHouses }, { name: 'freeways', edge: EDGE.house, make: makeFreeways }, { name: 'trees', edge: EDGE.tree, make: makeTrees }, { name: 'poles', edge: EDGE.wire, make: makePoles },
+  { name: 'buildings', edge: EDGE.house, least: RISEN, make: makeHouses }, { name: 'ground', edge: EDGE.ground, make: makeGround }, { name: 'streets', edge: EDGE.street, make: makeStreets },
+  { name: 'freeways', edge: EDGE.house, make: makeFreeways }, { name: 'trees', edge: EDGE.tree, make: makeTrees }, { name: 'poles', edge: EDGE.wire, make: makePoles },
 ];
 
 // @sec: the building site
-/** at(x, z) -> height in true metres; box: [x0, z0, x1, z1] of the place; heart: [x, z]; reach: m from there to its far end; beyond: how far the land goes on behind it; read(path) -> ArrayBuffer; touch: a phone; changed(): draw again soon. */
-export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, read }) {
+/** at(x, z) -> height in true metres; box: [x0, z0, x1, z1] of the place; heart: [x, z]; reach: m from there to its far end; beyond: how far the land goes on behind it; prepared: what prepare() gave; touch: a phone; changed(): draw again soon. */
+export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, prepared }) {
   setViewEx(ex); const root = new THREE.Group(), work = createWork(), low = heightMap(THREE, at, box), state = { done: [], left: null, failed: [] }, waves = []; root.name = 'build'; parent.add(root);
-  const c = { THREE, root, camera, at, ex, heart, read, touch, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
+  const c = { THREE, root, camera, at, ex, heart, touch, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
     each: [], ends: [] }; const roughs = []; let gone = false, quick = false, was = 0, clock = 0;
   const wave = (edge) => { const w = { upTo: Infinity, front: 0, t: 0, pace: (reach + edge) / CROSS ** 2, from: Math.max(clock, (waves.at(-1)?.from ?? -GAP) + GAP), end: reach + edge, uniforms: { uHeart: { value: new THREE.Vector2(...heart) }, uFront: { value: 0 }, uEdge: { value: edge }, uLow: { value: low }, uBox: { value: new THREE.Vector4(...box) } } }; return w; };
-  const first = wave(EDGE.ground); first.end += beyond; waves.push(first); // the scan: it begins at once, over what is known of the land already
+  const first = wave(EDGE.ground); first.end += beyond; first.least = SCANNED; waves.push(first); // the scan: it begins at once, over what is known of the land already
   (async () => {
-    const P = await besideThePage({ THREE, sf, dir, ex, read }); if (gone) { P.end(); return; } c.ends.push(() => P.end());
+    const P = await prepared; if (gone) { P.end(); return; } c.ends.push(() => P.end());
     const parts = PARTS.filter((p) => P.parts.includes(p.name)); state.left = parts.length;
     state.beside = !!P.worker; const coming = []; for (const p of parts) { const l = Promise.resolve(coming.at(-1)).catch(() => {}).then(() => (gone ? null : P.ask(p.name))); l.catch(() => {}); coming.push(l); } // all of them one after the other, while the map still flies
-    for (let i = 0; i < parts.length && !gone; i++) {
-      const p = parts[i];
-      try { const data = await coming[i]; if (gone) return; if (data) { const w = wave(p.edge); if (p.name === 'ground') w.then = () => { for (const o of roughs) o.visible = false; }; waves.push(w); changed(); await work.add(p.make(c, data, w)); } state.done.push(p.name); } catch (e) { console.warn(`${p.name} left out:`, e); state.failed.push(p.name); }
+    await Promise.all(parts.map(async (p, i) => {
+      try { const data = await coming[i]; if (gone) return; if (data) { const w = wave(p.edge); w.least = p.least || 0; if (p.name === 'ground') w.then = () => { for (const o of roughs) o.visible = false; }; waves.push(w); changed(); await work.add(p.make(c, data, w)); } state.done.push(p.name); } catch (e) { console.warn(`${p.name} left out:`, e); state.failed.push(p.name); }
       state.left--; changed();
-    }
+    }));
     if (!gone) P.end(); // the worker's memory is free again
   })().catch((e) => { console.warn('the place stays as the map has it:', e); state.failed.push('all'); });
   return {
@@ -138,7 +139,7 @@ export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex,
     update(v) {
       const now = performance.now(), dt = Math.min(.05, (now - was) / 1000); was = now; clock += dt; work.run(v?.idle || quick ? STEP * 4 : STEP); let more = work.busy; for (const f of c.each) if (f(v) === true) more = true;
       for (const w of waves) {
-        if (w.front < w.end) { more = true; if (quick) w.front = Math.min(w.end, w.upTo); else if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w === first && v) w.front = Math.min(w.end, Math.max(w.front, SCANNED * v.far * Math.tan(v.fov * Math.PI / 360) * 2 * Math.min(1, clock / .5))); if (w === first || w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
+        if (w.front < w.end) { more = true; if (quick) w.front = Math.min(w.end, w.upTo); else if (clock >= w.from) { w.t += dt; w.front = Math.min(w.end, w.upTo, w.pace * w.t ** 2); if (w.least && v) w.front = Math.min(w.end, w.upTo, Math.max(w.front, w.least * v.far * Math.tan(v.fov * Math.PI / 360) * 2 * Math.min(1, (clock - w.from) / .5))); if (w === first || w.front === w.upTo) w.t = Math.sqrt(w.front / w.pace); } } // a wave that waits for its next houses goes on at its own pace afterwards
         w.uniforms.uFront.value = w.front; if (w.then && w.front >= w.end) { w.then(); w.then = null; }
       }
       return more;
