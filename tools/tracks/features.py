@@ -106,6 +106,10 @@ def _signs(f: Path) -> tuple[str, str]:
     return _and(_many(stops, "stop sign"), _many(lights - rule, "traffic light")), _many(rule, "traffic light")
 
 
+def _lamps(f: Path) -> tuple[str, str]:
+    return _many(_json(f)["placed"], "street lamp"), ""
+
+
 # @sec: the list
 @dataclass(frozen=True)
 class Step:
@@ -144,6 +148,7 @@ STEPS = (  # in the order they need each other
     Step("surface", "Dirt and bad pavement", "surface:add_surface", "surface", "surface.json", "The open map, and people who know the road", "Good pavement all the way", _surface, laser=False),
     Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps, laser=False),
     Step("signs", "Stop signs and traffic lights", "road_signs:add_signs", "signs", "signs.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _signs, laser=False),
+    Step("lamps", "Street lamps", "lamps:add_lamps", "lamps", "lamps.json", f"The open map, {PHOTOS[0].lower()}{PHOTOS[1:]}", "None", _lamps, laser=False),
 )
 
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
