@@ -1,6 +1,6 @@
 /* Everything about playgrounds, in one command. The list is playgrounds.json; guide: docs/PLAYGROUNDS.md.
      node tools/play/playground.mjs for [file ...]              which playgrounds cover what this branch changed (or these files)
-     node tools/play/playground.mjs build <id> [--live <file>] [-- more]   collect its page and say what to publish. --live: the playground.json of the page that is up, so that only what changed is named
+     node tools/play/playground.mjs build <id> [--live <file>] [-- more]   collect its page and say what to publish. --live: a file with the answer of list_files about the page that is up (or its playground.json), so that only what changed is named
      node tools/play/playground.mjs new <id> --name "..." --covers "..." --paths a,b   a new one that already works
      node tools/play/playground.mjs link <id> <address>         after the first publish
      node tools/play/playground.mjs list                        check the list and write the table in the guide */
@@ -17,11 +17,17 @@ const find = (id) => playgrounds().find((p) => p.id === id) || stop(`no playgrou
 const save = (list) => { const bad = faults(list); if (bad.length) stop(bad.join('\n')); writeFileSync(LIST, `[\n${list.map((p) => ` {\n${Object.entries(p).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n }`).join(',\n')}\n]\n`); writeFileSync(DOC, withTable(readFileSync(DOC, 'utf8'), list)); };
 const sums = (out) => Object.fromEntries(readdirSync(out, { recursive: true }).map(String).filter((f) => f !== 'playground.json' && statSync(join(out, f)).isFile()).map((f) => f.replaceAll('\\', '/')).sort().map((f) => [f, createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 16)]));
 
+/// What is on the page now: its playground.json, or the answer of list_files about it, saved to a file (sha256 of each file).
+function upNow(text, id) {
+  let j = JSON.parse(text); if (Array.isArray(j)) j = JSON.parse(j.map((x) => x.text || '').find((t) => t.includes('"files"')) || '{}'); if (j.id) return j;
+  if (!Array.isArray(j.files)) stop('--live wants the playground.json of the page, or the answer of list_files about it'); return { id, files: Object.fromEntries(j.files.filter((f) => f.path !== 'playground.json').map((f) => [f.path, String(f.sha256).slice(0, 16)])) };
+}
+
 function build(id) {
   const p = find(id), live = opt('live'), out = resolve(opt('out', join(PAGES, id))); if (p.waits) stop(`${id} can't be built yet: ${p.waits}`);
   if (p.build.needs && !more.length) stop(`${id} needs to know what to show: build ${id} -- ${p.build.needs}`);
   if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'playground.json'))) stop(`${out} is not empty and is not an earlier build`);
-  const was = live ? JSON.parse(readFileSync(live, 'utf8')) : null; if (was && was.id !== id) stop(`${live} is of the playground "${was.id}"`); // before the folder is emptied: it may be in there
+  const was = live ? upNow(readFileSync(live, 'utf8'), id) : null; if (was && was.id !== id) stop(`${live} is of the playground "${was.id}"`); // before the folder is emptied: it may be in there
   rmSync(out, { recursive: true, force: true });
   if (p.build.page) {
     for (const [as, { from, text }] of collect(p.build)) { const to = join(out, as); mkdirSync(dirname(to), { recursive: true }); if (text === undefined) cpSync(from, to); else writeFileSync(to, text); }
@@ -30,11 +36,11 @@ function build(id) {
     node(...p.build.run.split(' ').map((w) => w.replace('{out}', out).replace('{weather}', weather)), ...more);
   }
   const files = sums(out), stamp = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 8);
-  for (const f of Object.keys(files).filter((f) => !f.includes('/') && f.endsWith('.js'))) { const t = readFileSync(join(out, f), 'utf8'); if (t.includes("const BUILD = 'dev'")) { writeFileSync(join(out, f), t.replace("const BUILD = 'dev'", `const BUILD = '${stamp}'`)); files[f] = stamp; } } // which build an attempt was ridden on
+  for (const f of Object.keys(files).filter((f) => !f.includes('/') && f.endsWith('.js'))) { const t = readFileSync(join(out, f), 'utf8'); if (t.includes("const BUILD = 'dev'")) { writeFileSync(join(out, f), t.replace("const BUILD = 'dev'", `const BUILD = '${stamp}'`)); files[f] = createHash('sha256').update(readFileSync(join(out, f))).digest('hex').slice(0, 16); } } // which build an attempt was ridden on
   writeFileSync(join(out, 'playground.json'), JSON.stringify({ id, commit: git('rev-parse', '--short', 'HEAD')[0], files }));
   const send = Object.keys(files).filter((f) => !was || was.files[f] !== files[f]), gone = was ? Object.keys(was.files).filter((f) => !(f in files)) : [], bytes = Object.keys(files).reduce((n, f) => n + statSync(join(out, f)).size, 0);
   console.log(JSON.stringify({ playground: p.name, link: p.link || `none yet: publish it as a new page, then run: link ${id} <address>`, ...(p.note ? { note: p.note } : {}), folder: out, all: Object.keys(files).length, megabytes: +(bytes / 1e6).toFixed(1),
-    how: !p.link ? 'new page' : was ? 'patch: only these files' : 'replace: all files. Next time, read playground.json from the page first and pass it as --live', files: (send.length || gone.length ? [...send, 'playground.json'] : []).map((f) => ({ as: f, path: join(out, f) })), remove: gone }));
+    how: !p.link ? 'new page' : was ? 'patch: only these files' : 'replace: all files. Cheaper: save the answer of list_files about the page and pass it as --live', files: (send.length || gone.length ? [...send, 'playground.json'] : []).map((f) => ({ as: f, path: join(out, f) })), remove: gone }));
 }
 
 function create(id) {
