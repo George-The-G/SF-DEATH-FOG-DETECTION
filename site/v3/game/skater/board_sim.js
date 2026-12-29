@@ -157,6 +157,7 @@ export const ZERO_WRENCH = Object.freeze({
   footRollTorque: 0,       // Nm total roll torque (fallback when footRollTorqueF/R omitted)
   footRollTorqueF: null,   // Nm independent front-foot rail torque (+ right of nose)
   footRollTorqueR: null,   // Nm independent rear-foot rail torque (+ right of nose)
+  kick: 0,                 // 0 to 1, how hard he kicks for a slide: his ankles go loose for it
   footRollDamp: 14,        // Nm/(rad/s) passive ankle/leg roll damping coupled to deck
   frontRollShare: 0.55,    // fallback split when footRollTorqueF/R are null
   footYawTorque: 0,        // Nm reaction torque from rider legs (back-foot kick + waist angular momentum) into board yaw
@@ -223,7 +224,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const tauFootR = wrench.footRollTorqueR != null ? wrench.footRollTorqueR : footRollT * (1 - fShare);
     // On trucks that stand the deck up over a long arm he holds his ankles firmer the faster he goes, or the board starts to swing by itself after a slide (speed wobble) and he never gets it calm.
     const calm = CALM.ankles * (1 + CALM.short * Math.max(0, CALM.long / hw.wheelbaseAxle - 1)) * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * ((wrench.riderMass ?? 90.7) / 90.7) * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
-    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm;
+    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm * (1 - (wrench.kick ?? 0));
     const footYawT = wrench.footYawTorque ?? 0;
     const yOutVel = clamp(wrench.yOutVel ?? 0, -3.5, 3.5);
     const xCop = clamp(wrench.xCop ?? 0.04, -hw.lr * 0.92, hw.lf * 0.95);

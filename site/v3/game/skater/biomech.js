@@ -63,6 +63,12 @@ const HIPS = 0.32;       // share of his weight times his height he can balance 
 // which feeds it. A wobble swings four times a second, too fast to answer each swing. from/full: m/s; weight: m forward at full skill; ankles:
 // share of the usual damping at skill 0, and how much more at full skill [ASSUMED]. Only at speed: slower, such ankles are too sluggish to catch a
 // balance that goes. And with much more weight forward (0.1) hard carves at 16 m/s and up let go of the road by themselves.
+// Between slides he steers the board back under him by how far he is off balance and by how fast he is getting there: `ahead` s of the way he is tipping.
+// Without it a board on real trucks wove from side to side under him after a slide, ever wider, and threw him (2026-12-29). It comes in between `from` and `full` m/s.
+// Not while he kicks, slides or has his hand down: that is a tipping he wants. A beginner doesn't have it yet (`learnt`: the skill from which he does), and nobody has it on
+// a board whose steep truck is behind (`leads`: how much the truck in front turns against the one behind): the reflex is learnt on boards that steer in front, so that board still
+// wobbles. `most` rad/s. All [ASSUMED]: tried on 4,800 made-up slides; what the reflex is worth to a real rider is not measured.
+export const TIPPING = { ahead: 0.35, from: 3, full: 10, most: 12, leads: [0.5, 0.9], learnt: 0.2 };
 export const WOBBLE = { from: 12, full: 18, weight: 0.03, ankles: [0.6, 1.8] };
 // How far his middle may head away from his balance before he holds back (share of what his feet, legs and waist can catch), and how much further once he
 // rolls fast enough to trust the board to come back under him (from and over how many m/s); and how hard he holds back, 1/s^2 a rad [ASSUMED].
@@ -280,6 +286,7 @@ export function createBiomech(opts = {}) {
     standCdA: clamp(opts.standCdA ?? 0.98, 0.62, 1.55),         // upright T-pose airbrake Cd*A (m^2)
   };
   const wrenchOut = {
+    kick: 0,
     riderMass: cfg.mass,
     comHeight: s.hCom,
     footRollTorque: 0,
@@ -459,6 +466,7 @@ export function createBiomech(opts = {}) {
     const eqA = G * cos(roadBank), balB = (bs.latA || 0) + G * sin(roadBank), balR = Math.sqrt(eqA * eqA + balB * balB);
     const balSin = clamp(-gloveRestT / (m * hEff) / Math.max(1, balR), -0.82, 0.82);
     const handLean = atan(balSin / Math.sqrt(Math.max(0.05, 1 - balSin * balSin))), thetaBalNow = atan(balB / Math.max(1, eqA)) + handLean;
+    const tipping = clamp((s.thetaLat - thetaBalNow - s.balanceErr) / DT, -TIPPING.most, TIPPING.most); // rad/s, how fast he goes off balance
     s.balanceErr = s.thetaLat - thetaBalNow;
     const cr = cos(bs.psi - bs.h), sr = sin(bs.psi - bs.h);
     const brakeA = (bs.fxBoard * cr - bs.fyBoard * sr) / (m + (hw.mass || 0)); // m/s2 along his path, + forward
@@ -612,7 +620,9 @@ export function createBiomech(opts = {}) {
     const easeTo = 1 - clamp((absSlide - CARVE.slip[0]) / CARVE.slip[1], 0, 1);
     s.ease += (easeTo - s.ease) * (grip > 0 ? CARVE.feet[easeTo > s.ease ? 1 : 0] : 1);
     const footPress = rail * (1 - grip + s.ease * grip) * (railLeverage * 0.94 * speedSens);
-    const balCatch = s.balanceErr * (railLeverage * 0.38 * speedSens) * (1 - 0.65 * sliding);
+    const ahead = (1 - Math.max(wantsSlide, sliding, gloveWanted)) * TIPPING.ahead * clamp(cfg.skill / TIPPING.learnt, 0, 1) * clamp((sp - TIPPING.from) / (TIPPING.full - TIPPING.from), 0, 1)
+      * clamp(((bs.fakie ? hw.rear.tanTheta / hw.front.tanTheta : hw.front.tanTheta / hw.rear.tanTheta) - TIPPING.leads[0]) / (TIPPING.leads[1] - TIPPING.leads[0]), 0, 1);
+    const balCatch = (s.balanceErr + ahead * tipping) * (railLeverage * 0.38 * speedSens) * (1 - 0.65 * sliding);
     // During slide kick/entry or active glove/deep slide, dig the turning rail to hold breakaway;
     // when releasing lean after a slide, steer front truck toward travel vector to hook up crisply!
     const activeSlideIntent = wantsSlide;
@@ -736,6 +746,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.footRollTorque = footRollTot * fSign;
     wrenchOut.footRollTorqueF = tauFootF * fSign;
     wrenchOut.footRollTorqueR = tauFootR * fSign;
+    wrenchOut.kick = kickIn; // his ankles let the board go for the kick (CALM in board_sim.js)
     wrenchOut.footRollDamp = (11 + 14 * clamp(fLeg / (m * G), 0.2, 1.5)) * ankles;
     wrenchOut.frontRollShare = frontEngage;
     wrenchOut.footYawTorque = footYawT;
