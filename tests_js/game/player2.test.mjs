@@ -224,14 +224,22 @@ test('he comes across, kicks, leans into the slide and comes out of it on his fe
 });
 
 test('slide after slide, a good rider or a new one, he never arrives where nothing brings him back', () => {
-  const missed = []; // a poor rider may be too late for one of the slides: at which speed moves with every change to the physics
   for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const skill of [0.2, 0.9]) for (const v of [12, 15]) for (const dir of [1, -1]) {
     const seen = thumbRide([[300, -20 * dir, 150], [600, 100 * dir, 90], [1500, -100 * dir, 100], [2400, 100 * dir, 100], [3300, 0, 100]], { board, skill, v, ms: 4600, grade: 0.08 }), at = `${board}, skill ${skill}, ${v} m/s, to ${dir}`;
     let run = 0, longest = 0; for (const p of seen) longest = Math.max(longest, run = p.tip > 1 && p.v > 4.5 ? run + 1 : 0);
-    if (!seen.some((p) => p.slide > 0.6 && p.side === -dir)) { missed.push(at); assert.ok(skill < 0.5, `${at}: slides both ways`); }
+    if (!seen.some((p) => p.slide > 0.6 && p.side === -dir)) assert.ok(skill < 0.5, `${at}: slides both ways`); // a poor rider may be too late for one: how often is counted below
     assert.ok(longest <= 12, `${at}: past catching himself for ${longest} ticks`);
   }
-  assert.ok(missed.every((m) => m.includes('skill 0.2'))); // over 270 thumbs a beginner gets a third of the next slides, as before the real axles (2026-12-29); this thumb is one he is too late for
+});
+
+test('how often the second slide comes when he links them: a good rider mostly, a beginner about two times in five', () => { // before the real axles 54 and 57 of 81; now 50 and 32: swipes less than 0.9 s apart find the board still finishing the first slide, and a beginner is late more often
+  for (const [skill, least] of [[0.9, 47], [0.2, 28]]) {
+    let n = 0, came = 0;
+    for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const v of [10, 12, 15]) for (const px of [85, 100, 115]) for (const gap of [700, 900, 1100]) {
+      n++; if (thumbRide([[300, -20, 150], [600, px, 90], [600 + gap, -px, 100], [600 + 2 * gap, px, 100], [600 + 3 * gap, 0, 100]], { board, skill, v, ms: 1100 + 3 * gap, grade: 0.08 }).some((p) => p.slide > 0.6 && p.side === -1)) came++;
+    }
+    assert.ok(came >= least, `skill ${skill}: ${came} of ${n}`);
+  }
 });
 
 test('leaning on his hand low in a slide is no wobble', () => {

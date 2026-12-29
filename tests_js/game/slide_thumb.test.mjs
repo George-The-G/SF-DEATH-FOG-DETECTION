@@ -80,10 +80,17 @@ test('four glove-down slides linked side to side: he swings over with his body f
 });
 
 test('a short glove-down swipe out of plain riding slides nearly as often as a long one: the hand is there from the start', () => {
-  for (const [X, least] of [[50, 28], [60, 44], [70, 62]]) {
+  for (const [X, least] of [[50, 40], [60, 44], [70, 62]]) {
     let slid = 0, n = 0; for (const o of WAYS) for (const board of ['ryan_zm1', 'freeride', 'cruiser']) for (const ms of [80, 110, 135]) { n++; if (ride([[ms, X]], { ...o, board, until: 900 }).filter((q) => Math.abs(q.slip) > 20).length >= 10) slid++; }
     assert.ok(slid >= least, `${X} px: ${slid} of ${n} slide`);
   }
+});
+
+test('an ordinary short flick, standing and without the hand down, slides on every board', () => { // the count before the real axles in brackets: 2026-12-29 they nearly stopped on two boards, and no test saw it
+  for (const [board, least] of [['ryan_zm1', [18, 14, 14]], ['freeride', [16, 18, 18]], ['cruiser', [16, 14, 18]]]) [60, 65, 70].forEach((X, i) => { // [24, 16, 16], [16, 18, 24], [22, 22, 24]
+    let slid = 0, n = 0; for (const v of [9, 11, 13, 15]) for (const ms of [80, 105, 130]) for (const d of [1, -1]) { n++; if (ride([[ms, X]], { d, v, y: 700, board, until: 900 }).filter((q) => Math.abs(q.slip) > 20).length >= 10) slid++; }
+    assert.ok(slid >= least[i], `${board}, ${X} px: ${slid} of ${n} slide`);
+  });
 });
 
 test('odd swirls of the thumb never spin him round and round: his ankles and hips go round with him only so fast while he lies over', () => {
