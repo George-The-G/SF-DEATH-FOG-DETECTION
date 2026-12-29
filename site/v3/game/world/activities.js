@@ -30,6 +30,7 @@ export function createActivities({ world, routes, traffic = null, level = false 
     for (const [modeId, name] of HILL) add({ id: `${modeId}:${r.id}`, modeId, name, kind: 'hill', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     if (level) add({ id: `film_friend:${r.id}`, modeId: 'film_friend', name: 'Film a friend', kind: 'film', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 });
     for (const [modeId, name, at] of [['film', 'Film car', FILM_AT], ['car', 'Bumper car', BUMPER_AT]]) {
+      if (modeId === 'car' && traffic?.closed) continue; // nothing to hit on a road closed to traffic
       if (level) { add({ id: `${modeId}:${r.id}`, modeId, name, kind: modeId === 'film' ? 'film' : 'bumper', x: top.x, z: top.z, h: top.h, reach: TOP_REACH, near: [], route: r, level: r.id, place: top.place, line: -1 }); continue; }
       r.at(at, spot); world.surface(spot.x, spot.z, spot.tx, spot.tz, sf);
       const side = Math.max(0, freeHalf(world, sf) - (sf.lat || 0) - 1.2), x = spot.x - spot.tz * side, z = spot.z + spot.tx * side; // by the right-hand kerb
