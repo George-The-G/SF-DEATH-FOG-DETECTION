@@ -142,9 +142,9 @@ export function streetArrays(graph, routes, EX, at = () => [0, 0, 0]) {
     line: { pos: new Float32Array(LP), off: new Int16Array(LO), run: new Float32Array(LR), idx: new Uint32Array(LI) }, mask };
 }
 
-/// Draw the streets. graph and routes come from loadStreets (game/world/roads.js).
-export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp }) {
-  const g = graph, weather = createStreetWeather({ THREE, graph: g }), A = streetArrays(g, routes, EX, weather.at), nT = g.tiles.length, tileState = new Uint8Array(nT);
+/// Draw the streets. graph and routes come from loadStreets (game/world/roads.js). arrays: streetArrays() worked out elsewhere (overworld_prepare.js); then there is nothing to look up by place.
+export function createStreets({ THREE, scene, camera, graph, routes, EX, glslRamp, arrays = null }) {
+  const g = graph, weather = createStreetWeather({ THREE, graph: g }), A = arrays || streetArrays(g, routes, EX, weather.at), nT = g.tiles.length, tileState = new Uint8Array(nT);
   const red = (d, w, h) => { const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
   const tiles = red(tileState, nT, 1);
   const uniforms = { ...weather.uniforms, uPx: { value: 0.001 }, uTiles: { value: tiles },
