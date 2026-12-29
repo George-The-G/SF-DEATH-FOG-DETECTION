@@ -159,6 +159,7 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const say = (r) => { if (r.ok) { stats.confirmed++; if (run.match && players.get(p.id) === p) matches.proved(p, run.match.id, score, timeMs); } const o = { t: 'run', id: p.id, name: p.name, mode: String(h.mode).slice(0, 32), route: String(h.route).slice(0, 32), score, timeMs, checked: r.ok, why: r.why }; if (r.ok) all(o); else if (players.get(p.id) === p) tell(p, o); log(`run by ${p.name}: ${score} in ${timeMs} ms, ${r.ok ? 'confirmed' : `not confirmed (${r.why})`}`); };
     stats.runs++;
     if (!checker) return say({ ok: null, why: 'checking is off' });
+    if (h.long === true) return say({ ok: null, why: 'too long to check' });
     if (!run || !h.whole || run.from !== h.tick || run.mode !== h.mode || run.route !== h.route) return say({ ok: null, why: 'the connection had a gap during the run' });
     const { runs, minds } = h.minds === true ? readMinds(body) : { runs: readInputs(body), minds: [] }; let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });

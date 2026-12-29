@@ -72,8 +72,8 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
       const b = g.mode.body && g.mode.body.s; if (log.ticks === 0) { r.stance = b ? b.stance : undefined; r.preset = b?.preset ?? null; } else if (b && !r.sent && (b.stance !== r.stance || (b.preset ?? null) !== r.preset)) r.broken = true; // the relay replays a whole run in the stance and on the board it began with
       if (!r.sent && log.ticks < MAX_RUN_TICKS) { inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn; inp.intent = F.sim2 ? input.intent || null : null; log.push(cleanInput(inp)); } step(input); check(g.tick);
       if (!r.sent && g.mode.done && g.mode.result) {
-        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return; let inputs = packInputs(log.runs, log.minds); const fits = inputs.length <= MAX_INPUTS; if (!fits) inputs = new Uint8Array(0);
-        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, minds: log.minds.length > 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), whole: fits && !r.broken && !net.late }, inputs);
+        r.sent = true; const o = g.mode.result; if (o.failed || o.unchecked) return; let inputs = packInputs(log.runs, log.minds); const long = inputs.length > MAX_INPUTS || log.ticks >= MAX_RUN_TICKS; if (long) inputs = new Uint8Array(0);
+        net.sendRun({ tick: from, mode: mode.meta.id, route: route ? route.id : '', stance: r.stance, skater: F.sim2 ? 2 : F.createPlayerBody ? 1 : 0, preset: r.preset, minds: log.minds.length > 0, score: o.score || 0, timeMs: o.timeMs || 0, hash: g.mode.hash(), long, whole: !long && !r.broken && !net.late }, inputs);
       }
     };
   }
