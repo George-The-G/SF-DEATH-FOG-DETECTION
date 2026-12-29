@@ -7,6 +7,7 @@
       and for drifting bodies (skaters and vehicles): slide (drift angle, rad), chargeLvl 1..3 (spark colour), burst (> 0: boost firing).
       On foot: move ('walk', 'wait', or any name in moves.js; missing while riding), rise (metres above the street the next foot lands, for bus steps), and act while
       waiting (1 talking, 2 sitting on the kerb). The steps follow x and z, so the walk fits any speed. play(id, 'wave') adds one move over what the body is doing on foot.
+      bare: no board at all, in hand or underfoot (the skater page's Look tab).
       Looks, fixed per person: pants, hat, skin (colours) and tall (0.92 to 1.08). Skaters far from the camera are drawn from a few boxes and moved less often.
       Optional from the caller: id, color, deck (board colour), aim (heading the blocking gesture faces). Without the sim's fields, push and tuck are guessed.
       kit (the player's own skater and the other players online, open/gear.js; at most KITS at once, the rest in the same colours without it): { helmet, hair, glasses, top, legs, gloves, pads, shoes, board, wheels, trucks }: what they wear and ride, in more detail. Not drawn far away.
@@ -316,7 +317,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const roll = bailing ? 0 : (p.tilt || 0) * Math.cos(turnedBy); if (roll) { local.compose(pos.set(s[4], s[5], s[6]), q.setFromEuler(e.set(s[3], -s[2], s[1], 'YZX')), scl.set(1, 1, 1)); level.multiplyMatrices(root, local); }
     local.compose(pos.set(s[4], s[5] + TILT_LIFT * Math.abs(Math.sin(roll)), s[6]), q.setFromEuler(e.set(s[3] + (bailing ? 0 : 0.22 * lean * Math.cos(turnedBy)) + roll, -s[2], s[1], 'YZX')), scl.set(1, 1, 1));
     board.multiplyMatrices(root, local); steered = roll;
-    if (!wk) drawBoard(mem, p, plain);
+    if (!wk && !p.bare) drawBoard(mem, p, plain);
 
     // joints to the scene. Feet stay with the board, the body above them leans, and nothing goes through the road
     const j = mem.rig.j;
@@ -324,7 +325,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       a.set(j[i * 3], j[i * 3 + 1], j[i * 3 + 2]); b.copy(a).applyMatrix4(body); a.lerp(b, Math.min(1, Math.max(0, (a.y - 0.2) / 0.3)));
       a.y = Math.max(a.y, 0.03 - Math.max(0, p.air || 0)); a.applyMatrix4(root); world[i * 3] = a.x; world[i * 3 + 1] = a.y; world[i * 3 + 2] = a.z;
     }
-    if (wk) { carry(wk, world, p.body ? wk.h : facing, HOLDS[p.body ? 'arm' : rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
+    if (wk && !p.bare) { carry(wk, world, p.body ? wk.h : facing, HOLDS[p.body ? 'arm' : rig.hold], K, stanceOf(p)); drawBoard(mem, p, plain); }
     if (bailing && !mem.fall && !jumped) {
       const vx = p.vx ?? Math.cos(p.h) * p.speed, vz = p.vz ?? Math.sin(p.h) * p.speed; simV.x = vx; simV.z = vz; simV.y = p.air > 0.05 ? (p.vAir || 0) : (roadAt(p)(p.x + vx * 0.05, p.z + vz * 0.05) - roadAt(p)(p.x, p.z)) / 0.05;
       mem.fall = startFall(mem.joints, simV, K, n, stanceOf(p));

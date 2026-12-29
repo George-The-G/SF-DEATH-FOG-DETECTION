@@ -1,4 +1,4 @@
-/* The skater page: who you are, what you ride and how you skate, beside yourself riding it. What there is to choose is the table in gear.js; the picture is studio.js.
+/* The skater page: who you are, what you ride and how you skate, beside a picture of it: you on Look, the board on Board, you riding on Skater. What there is to choose is the table in gear.js; the picture is studio.js.
      page = createWardrobe({ THREE, renderer, me, F, doc, root, summary, nickname, onClose }); page.open(back); every frame while page.on: page.frame(dt); back() is called after Done
    Look: docs/DESIGN_LANGUAGE.md, "Skater page"; CSS: .df-ward in ui/game.css. */
 import { TABS } from './gear.js';
@@ -18,8 +18,11 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   let studio = null, tab = TABS[0].id, back = null, on = false; const nav = createNav(win, doc), free = { x: 0, y: 0, w: 1, h: 1 };
 
   /* the settings over the whole page, without the picture of him. Remembered on this device */
+  /* what he does just now to show the setting that was touched last, in the line under the title */
+  const say = () => { const r = studio?.doing, name = r && TABS.flatMap((t) => t.rows).find((q) => q.key === shows)?.name, t = r ? `${name}: ${r}` : line; if (tag.textContent !== t) tag.textContent = t; };
+  let shows = null, line = ''; const show = (e) => { const k = e.target.closest?.('.df-ward-row')?.dataset.row; if (k && tab === 'skater') { shows = k; studio?.demo(k); } };
   let full = false; const wide = el.querySelector('[data-full]');
-  function setFull(v) { full = v; el.classList.toggle('full', v); wide.innerHTML = MENU_ICONS[v ? 'less' : 'more']; wide.title = v ? 'Show skater' : 'Hide skater'; wide.setAttribute('aria-label', wide.title); }
+  function setFull(v) { full = v; el.classList.toggle('full', v); wide.innerHTML = MENU_ICONS[v ? 'less' : 'more']; wide.title = v ? 'Show picture' : 'Hide picture'; wide.setAttribute('aria-label', wide.title); }
   try { setFull(win.localStorage.getItem(FULL) === '1'); } catch { setFull(false); }
 
   // @sec: rows
@@ -43,6 +46,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   function choose(key, v) { if (me.choose(key, v)) draw(`[data-key="${key}"][data-v="${v}"]`); }
 
   el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) { const p = e.target.closest('.df-bench-draw [data-part]'); if (p) { if (p.dataset.end) bench.click({ dataset: { do: 'end', v: p.dataset.end } }); bench.click({ dataset: { do: 'part', v: p.dataset.part } }); } return; } if (bench?.click(b)) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('full' in b.dataset) { setFull(!full); try { win.localStorage.setItem(FULL, full ? '1' : '0'); } catch { /* storage blocked */ } } else if ('done' in b.dataset) close(true); });
+  for (const n of ['click', 'focusin', 'input']) el.addEventListener(n, show, true); // before the row is drawn again
   el.addEventListener('toggle', (e) => bench?.toggled(e.target), true);
   el.addEventListener('input', (e) => { if (bench?.input(e.target, false)) return; const k = e.target.dataset.key; if (!k) return; me.choose(k, e.target.value / 100); const r = TABS.flatMap((t) => t.rows).find((q) => q.key === k), p = r?.say && e.target.closest('.df-ward-row')?.querySelector('p'); if (p) p.textContent = r.say(gear()); }); // not drawn again: the handle stays under the finger
 
@@ -55,7 +59,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (finger && e.pointerId === finger.id) finger = null; });
   const stops = () => [...el.querySelectorAll('button:not(:disabled), input, summary')].filter(reachable);
   const move = (d) => { const f = stops(), i = f.indexOf(doc.activeElement); f[(i + d + f.length) % f.length].focus(); };
-  const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.dataset?.b && a.type === 'range') { a.value = +a.value + d * a.step; bench.input(a, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; me.choose(a.dataset.key, a.value / 100); } else move(d); };
+  const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.dataset?.b && a.type === 'range') { a.value = +a.value + d * a.step; bench.input(a, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; a.dispatchEvent(new win.Event('input', { bubbles: true })); } else move(d); };
   const onKey = (e) => {
     if (!on) return; if (e.target?.type === 'text' && e.code !== 'Tab') { e.stopPropagation(); if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
     if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); close(true); return; } const sideways = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
@@ -70,12 +74,12 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   function close(told) { if (!on) return; if (el.contains(doc.activeElement)) doc.activeElement.blur(); keepName(); bench?.home(); rows.innerHTML = ''; on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
   return {
     get on() { return on; }, get studio() { return studio; }, el,
-    open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; nav.arm(); tag.textContent = summary(); studio = make({ THREE, renderer, me, F }); el.hidden = false; turnTo(id, true); },
+    open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; nav.arm(); tag.textContent = line = summary(); studio = make({ THREE, renderer, me, F, still: !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches }); el.hidden = false; turnTo(id, true); },
     close: () => close(false),
     /// He is drawn when the page has finished drawing this frame: the page that holds the game draws its city after this.
     frame(dt) {
       pad(); if (!on || full) return; const r = view.getBoundingClientRect(); free.x = r.left; free.y = r.top; free.w = r.width; free.h = r.height; if (r.width < 700) { const d = tag.getBoundingClientRect().bottom - r.top; free.y += d; free.h -= d; } // under the title, where he would stand behind it
-      const s = studio;
+      const s = studio; s.bench = bench ? bench.at : null; say();
       queueMicrotask(() => { if (on && !full && studio === s) s.frame(dt, free); });
     },
     destroy() { close(false); win.removeEventListener('keydown', onKey, true); el.remove(); },

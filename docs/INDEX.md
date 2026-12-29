@@ -21,6 +21,7 @@ Last verified: 2026-11-18
 ## Game
 - [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
 - [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
+- [`../tools/physics-bench/README.md`](../tools/physics-bench/README.md) — **Physics benchmark:** what a good one has to do, scoring the skating physics against recorded rides, adding a rider's RaceBox files.
 - [`game/TRAINING.md`](game/TRAINING.md) — How the skater's trained part is trained, repeated and compared, and the proposed rules for adding data.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.

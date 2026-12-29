@@ -1,0 +1,81 @@
+/* A board to look at from near, by itself: the skater page's Board tab (open/studio.js). Made from a build of skater/workshop.js, so every measure is where the ride has it: the same lines as the side
+   view in open/bench.js, given their width. In the street a board is a few boxes (kit.js); this one is made only while it is on show.
+     b = createBoard(THREE); b.set(build, { deck, wheels, trucks }) as often as you like, it is made again only when something changed; b.lean(rad) tips the deck over and the axles steer as they would
+   b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
+import { EIGHTH, facts } from '../skater/workshop.js';
+
+const MM = 0.001, HOLE = 12.7, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
+/* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
+const RUBBER = { cone: [1, 0.82, 0.62], barrel: [1, 1, 1], fatcone: [1, 1, 0.8], chubby: [1, 1.08, 1], eliminator: [1, 1, 0.8] };
+/* how far the edge of a wheel is rounded off, mm */
+const LIP = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
+
+export function createBoard(THREE) {
+  const group = new THREE.Group(), T = THREE, X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0); group.name = 'board';
+  let key = '', made = [], trucks = [], ends = {};
+  const drop = () => { for (const o of made) o.dispose(); made = []; trucks = []; group.clear(); };
+  const keep = (o) => { made.push(o); return o; };
+
+  /** Deck: stations along it, each a shallow bowl across. from, to: which part of the thickness; inset: how much narrower and shorter. */
+  function deckShape(b, L, W, flat, low, high, inset) {
+    const N = 56, C = 8, P = [], at = [], kick = { double: [1, 1], single: [1, 0], none: [0, 0] }[b.shape], race = b.shape === 'none';
+    for (let i = 0; i <= N; i++) {
+      const x = -L + inset + ((2 * L - 2 * inset) * i) / N, a = Math.abs(x), s = x < 0 ? 0 : 1, over = Math.max(0, a - flat), span = Math.max(20, L - flat), u = over / span, round = race ? 90 : 105;
+      const end = Math.min(1, (L - a) / round), waist = race ? 1 - 0.05 * Math.cos(Math.min(1, a / flat) * Math.PI / 2) : 1, tip = race || (s && b.shape === 'single') ? 0.45 : 0.2;
+      const half = Math.max(4, W * waist * (tip + (1 - tip) * Math.sqrt(Math.max(0, 1 - (1 - end) ** 2))) - inset), up = kick[s] ? (0.4 * span + 15) * u * u * (1.6 - 0.6 * u) : 0;
+      at.push([x, half, up, 7 * (1 - Math.min(1, u * 1.5))]);
+    }
+    const spot = (i, c, top) => { const [x, half, up, bowl] = at[i], v = (2 * c) / C - 1; return [x * MM, (up + bowl * v * v * v * v + (top ? high : low)) * MM, half * v * MM]; }, quad = (p, q, r, s) => P.push(...p, ...q, ...r, ...p, ...r, ...s);
+    for (let i = 0; i < N; i++) { for (let c = 0; c < C; c++) { quad(spot(i, c, 1), spot(i, c + 1, 1), spot(i + 1, c + 1, 1), spot(i + 1, c, 1)); quad(spot(i, c, 0), spot(i + 1, c, 0), spot(i + 1, c + 1, 0), spot(i, c + 1, 0)); } quad(spot(i, C, 1), spot(i, C, 0), spot(i + 1, C, 0), spot(i + 1, C, 1)); quad(spot(i, 0, 1), spot(i + 1, 0, 1), spot(i + 1, 0, 0), spot(i, 0, 0)); }
+    for (let c = 0; c < C; c++) { quad(spot(0, c, 1), spot(0, c, 0), spot(0, c + 1, 0), spot(0, c + 1, 1)); quad(spot(N, c, 1), spot(N, c + 1, 1), spot(N, c + 1, 0), spot(N, c, 0)); }
+    const g = keep(new T.BufferGeometry()); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
+  }
+
+  function make(b, c) {
+    drop(); const { hw } = facts(b), paint = new Map(), mat = (hex, shine = 12) => { const k = `${hex} ${shine}`; if (!paint.has(k)) paint.set(k, keep(new T.MeshPhongMaterial({ color: hex, shininess: shine, specular: shine > 20 ? 0x777777 : 0x1c1c1c, emissive: hex, emissiveIntensity: 0.3 }))); return paint.get(k); };
+    const metal = mat(c.trucks, 50), steel = mat(STEEL, 70), dark = mat(DARK);
+    const add = (to, geo, m) => { const o = new T.Mesh(keep(geo), m); to.add(o); return o; };
+    const block = (to, x, y, z, w, h, d, m) => add(to, new T.BoxGeometry(w * MM, h * MM, d * MM), m).position.set(x * MM, y * MM, z * MM);
+    /* a rod between two points in mm; r1 at the first one */
+    const rod = (to, p, q, r1, r2, m, sides = 18) => { const a = new T.Vector3(...p).multiplyScalar(MM), d = new T.Vector3(...q).multiplyScalar(MM).sub(a), l = d.length(); if (l < 1e-5) return; const o = add(to, new T.CylinderGeometry(r2 * MM, r1 * MM, l, sides), m); o.position.copy(a).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(Y, d.normalize()); };
+    /* something turned on a lathe: [radius, height] in mm, standing on p and pointing along d */
+    const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); };
+
+    const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, flat = Math.min(L - 45, Math.max(bolt('front'), bolt('rear')) + BOLTS[1] + 16);
+    add(group, deckShape(b, L, W, flat, -5.5, 5.5, 0), mat(c.deck)); add(group, deckShape(b, L, W, flat, 5.6, 6.6, 3), mat(GRIP, 2));
+    for (const e of ['front', 'rear']) {
+      const t = b[e], pad = t.riser * EIGHTH, m = hw[e], dir = e === 'front' ? 1 : -1, x0 = dir * bolt(e), a = (t.angle * Math.PI) / 180, s = Math.sin(a), k = Math.cos(a), P = (x, y, z = 0) => [x0 + dir * x, -5.5 - y, z], tall = t.tall === 'tall' ? 17 : 14;
+      const hub = [26 + t.kpb * s, pad + t.bpa + t.kpb * k], along = (n) => P(hub[0] + n * s, hub[1] + n * k), kp = [dir * s, -k, 0], axle = [m.dxAxle * 1000, m.rideHeight * 1000], cup = [hub[0] - 25 * k, hub[1] + 25 * s];
+      ends[e] = dir * 1000 * (e === 'front' ? hw.lf : hw.lr) * MM;
+      // what is screwed to the deck: riser, plate, the seat of the kingpin, the cup of the pivot
+      if (pad > 0) block(group, ...P(27, pad / 2), 82, pad, 56, dark); block(group, ...P(27, pad + 3), 80, 6, 54, metal);
+      const seat = -(t.gap / 2 + tall + 3); rod(group, P(26 - 0.2 * t.kpb * s, pad + 4), along(seat), 17, 15, metal); rod(group, P(-3, pad + 5), P(cup[0] - 5 * k, cup[1] + 5 * s), 14, 9, metal);
+      const far = (h) => (h - (e === 'front' ? b.holesF : b.holesR)) * HOLE; for (const z of [-20.5, 20.5]) { for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); } for (let h = 0; h < 4; h++) for (const x of BOLTS) if (far(h)) rod(group, [x0 + dir * (x + far(h)), -5.8, z], [x0 + dir * (x + far(h)), 7, z], 2.6, 2.6, dark, 8); } // the holes that are free
+      // the stack on the kingpin
+      const foot = t.gap / 2 + tall + 9; rod(group, along(-t.kpb), along(foot + 3), 4.6, 4.6, steel); rod(group, along(foot - 6), along(foot), 8, 8, steel, 6);
+      for (const [q, way] of [[t.bs, -1], [t.rs, 1]]) {
+        const r = q.dia / 2, [r0, r1, r2] = RUBBER[q.shape].map((v) => v * r), hard = new T.Color().setHSL(0.13 - 0.13 * Math.min(1, Math.max(0, (q.duro - 74) / 22)), 0.85, 0.5).getHex(), d = kp.map((v) => v * way), step = q.shape === 'eliminator';
+        turned(group, step ? [[5, 0], [r0, 0.8], [r0, tall * 0.55], [r2, tall * 0.6], [r2, tall - 0.8], [5, tall]] : [[5, 0], [r0 - 0.8, 0], [r0, 1], [r1, tall / 2], [r2, tall - 1], [r2 - 0.8, tall], [5, tall]], along(way * t.gap / 2), d, mat(hard, 30));
+        const w = { small_flat: 9.5, large_flat: 13, cup: 12.5, large_cup: 14 }[q.washer], deep = q.washer.includes('cup') ? 4 : 0; turned(group, [[5, tall], ...(deep ? [[w - 1, tall], [w, tall - deep], [w + 1, tall - deep], [w + 0.4, tall + 1.6]] : [[w, tall], [w, tall + 1.8]]), [5, tall + 1.8]], along(way * t.gap / 2), d, steel);
+      }
+      // what turns: hanger, axle and wheels, about the line from the cup through the middle of the bushings
+      const turn = new T.Group(), mid = P(...hub); turn.position.set(mid[0] * MM, mid[1] * MM, 0); group.add(turn); const inner = new T.Group(); inner.position.copy(turn.position).negate(); turn.add(inner);
+      trucks.push({ turn, axis: new T.Vector3(dir * k, s, 0), cos: k * dir });
+      const A = P(...axle), half = t.hanger / 2, ring = t.gap / 2; turned(inner, [[6, -ring], [15, -ring], [16.5, 0], [15, ring], [6, ring]], mid, kp, metal); rod(inner, P(cup[0] - 7 * k, cup[1] + 7 * s), mid, 5, 9, metal);
+      for (const z of [-1, 1]) { rod(inner, [A[0], A[1], 0], [A[0], A[1], z * half], 10.5, 8, metal); rod(inner, mid, [A[0], A[1], z * half * 0.5], 10, 7, metal); rod(inner, P(...cup), [A[0], A[1], z * half * 0.3], 7, 7, metal); }
+      const w = b.wheels, R = w.dia / 2, lip = Math.min(LIP[w.lip], R * 0.3), wide = w.patch + 1.4 * lip, zc = (m.trackWidth * 1000) / 2, core = Math.min(15, R * 0.55), end = zc + wide / 2; rod(inner, [A[0], A[1], -end - 5], [A[0], A[1], end + 5], 4, 4, steel);
+      for (const z of [-1, 1]) {
+        const o = [A[0], A[1], z * zc], h = wide / 2, bar = (r) => [[core, -r], [R * 0.72, -h + 1], [R - lip, -h], [R - lip * 0.3, -h + lip * 0.4], [R, -h + lip], [R, h - lip], [R - lip * 0.3, h - lip * 0.4], [R - lip, h], [R * 0.72, h - 1], [core, r]];
+        turned(inner, bar(h - 5), o, [0, 0, z], mat(c.wheels, 30), 40); rod(inner, [A[0], A[1], z * (zc - h + 5)], [A[0], A[1], z * (zc + h - 5)], core, core, mat(CORE), 24); rod(inner, [A[0], A[1], z * (zc + h - 5)], [A[0], A[1], z * (zc + h - 4)], core * 0.72, core * 0.72, steel, 24); rod(inner, [A[0], A[1], z * (zc + h - 4)], [A[0], A[1], z * (zc + h + 3)], 6.5, 6.5, steel, 6);
+      }
+    }
+  }
+  return {
+    group,
+    set(build, c) { const k = JSON.stringify([build, c]); if (k === key) return false; key = k; make(build, c); return true; },
+    end: (e) => ends[e] || 0,
+    /// The wheels stay level while the deck goes over by phi: each hanger turns about its own line until its axle is level again, and that is what steers it (tan steer = sin lean x tan angle).
+    lean(phi) { group.rotation.x = phi; for (const t of trucks) t.turn.quaternion.setFromAxisAngle(t.axis, -Math.atan(Math.tan(phi) / t.cos)); },
+    dispose: drop,
+  };
+}
