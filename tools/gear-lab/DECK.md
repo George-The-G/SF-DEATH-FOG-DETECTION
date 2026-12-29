@@ -61,7 +61,7 @@ The twist figures for carbon decks rest on guessed cloth. They are what the live
 - **Strips from used decks** bend 1.8 times as easily as the model's maple lying flat, 1.2 times on edge. One measured deck settles which is right for a fresh one.
 - **Weight of the Simplex**: 1.2 kg by its maker, 1.5 here. It is sold as extra light and its layup is a guess. The Genome (2.0 by its maker, 1.7 here) and the Vanguard are within the fifth that the check allows.
 
-Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %, or by 4 % with a flush mount. Holds are good to about 0.03, or 0.05 where a foot hangs over the rail of a narrow deck. A sole half or twice as firm (`BED`) leaves a flat deck's limit alone; on concave most limits move by under 4 %, a few of the back foot's on W and tub by up to 10 %. How far the foot moves to get there does depend on it.
+Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %, or by 4 % with a flush mount. Holds are good to about 0.03, or 0.05 where a foot hangs over the rail of a narrow deck. A sole half or twice as firm (`BED`) leaves a flat deck's limit alone; on concave most limits move by under 4 %, a few of the back foot's on W and tub by up to 10 %. How far the foot moves to get there does depend on it. The `toe` and `heel` holds that `decklab.mjs` prints move more, some 3 to 9 % either way, probably in part because he presses there at 0.7 of his reach, and the reach itself depends on it.
 
 ## Open
 
