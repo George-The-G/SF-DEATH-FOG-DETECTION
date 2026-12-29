@@ -226,7 +226,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const hilltop = trackDir ? createHilltop({ storage: store, menu, outlook, go: { parts: () => game && game.parts, at: () => game.mode.body.s, hold: () => hold(), resume: () => resume(), changed: () => rides.changed(), shared: () => { const o = shared.session; return o && using === o ? { id: o.session?.seed, alone: !o.net.names.size, cars: (n) => o.cars(n) } : null; }, company: () => !!partner && !game.parts.net.online } }) : null;
   const lead = createLead({ world }), leadView = own(createLeadView({ THREE, scene, camera, pixels: () => innerHeight })), leadHud = own(createLeadHud({ doc, root }), 'destroy');
   const roaming = () => !!game && game.modeId === 'roam', goingUp = () => !!game && (choice.modeId === 'drive_up' || choice.modeId === 'ride_along');
-  const message = own(createMessage({ doc, root }), 'destroy');
+  const message = own(createMessage({ doc, root, win, onReset: () => input.respawn?.(), may: () => choice.modeId !== 'ride_along', touch: () => !!input.schemes() }), 'destroy');
   /* what is wrong, if anything: off the road of a level with nothing to put you back, or a vehicle on the gas that goes nowhere */
   let gas = 0; const at0 = { x: 0, z: 0 }, RESCUED = new Set(['car', 'bus_line', 'bus_crazy', 'drive_up']), still = { x: 0, z: 0, t: 0, tried: false };
   const saved = (s) => { const g = game.mode; return !!trackDir && !g.done && !g.ride && !g.aboard && (g.body.kind || 'skater') === 'skater' && !inEndZone(world.endZones, s.x, s.z, choice.routeId); }; // a skater of a level who may be put back on the road

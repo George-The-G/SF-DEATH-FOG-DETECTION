@@ -5,7 +5,7 @@ import { J } from './rig.js';
 
 /* boards. along: from tail to nose, [x, half the width, height, how far up it tilts is what the heights say]; axle: where the trucks are drawn; wheel: [size, width, how far out]. The feet stand at ±0.26 and
    grabs take the deck at ±0.43 (GRABS in pose.js), whatever the board, so all are about as long */
-const SHAPES = {
+export const SHAPES = {
   plain: { along: [[-0.455, 0.045, 0.046], [-0.435, 0.085, 0.039], [-0.39, 0.112, 0.022], [-0.33, 0.118, 0], [0, 0.12, 0], [0.33, 0.118, 0], [0.39, 0.112, 0.022], [0.435, 0.085, 0.039], [0.455, 0.045, 0.046]], axle: 0.27, wheel: [0.09, 0.05, 0.11] },
   kick: { along: [[-0.455, 0.05, 0.05], [-0.435, 0.088, 0.042], [-0.39, 0.112, 0.022], [-0.33, 0.115, 0], [-0.2, 0.118, 0], [0.1, 0.124, 0], [0.3, 0.112, 0], [0.4, 0.078, 0.004], [0.45, 0.03, 0.008]], axle: 0.25, wheel: [0.084, 0.055, 0.108] },
   race: { along: [[-0.44, 0.07, 0.004], [-0.42, 0.094, 0.002], [-0.3, 0.104, 0], [-0.12, 0.1, -0.008], [0.12, 0.1, -0.008], [0.3, 0.106, 0], [0.4, 0.096, 0.004], [0.43, 0.075, 0.008], [0.445, 0.04, 0.012]], axle: 0.225, wheel: [0.088, 0.066, 0.098] },
