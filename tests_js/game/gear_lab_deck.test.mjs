@@ -65,4 +65,5 @@ test('foot: a flat deck holds what the grip tape does, concave more the way he p
 
 test('deck table: reads back what the model says', () => {
   const b = { concave: 12, stiff: 40 }, t = JSON.parse(JSON.stringify(deckTable(b, { front: [0, 4], back: [1] }))), on = onTrucks(b), a = answer(on, feetAt(on.d, 4, 1)); near(read(t, 'sinkFF')(4, 1), a.down[0].sink[0] * 1e6, 1e-3, 'sink'); near(read(t, 'leanF')(4, 1), a.turn[0].to[0], 1e-4, 'lean'); assert.equal(t.made.torsion, Math.round(a.torsion));
+  const made = (front) => deckTable({ ...freshBuild('single'), ...front }, { front: [2], back: [1] }).made, own = freshBuild('single'), other = made({ front: { ...own.front, riser: own.front.riser + 4 } }); assert.ok(other.height[0] > made({}).height[0] + 5 && other.height[1] === made({}).height[1], 'a table says which trucks it was made with'); assert.equal(made({}).reach.length, 2);
 });
