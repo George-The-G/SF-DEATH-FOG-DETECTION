@@ -1,0 +1,99 @@
+# Measurements at home
+
+Each of these replaces a guess in the bench with a number from real gear. A luggage scale, a phone and a ruler are enough. Write down the gear, the surface, the air temperature and each reading.
+
+## 1. Grip of a wheel: break loose and slide
+
+Replaces: the three calibrated friction numbers, and the split between limit and slide.
+
+1. Put the board on the street you ride, flat ground. Stand a known weight on it over the trucks (a person standing still works, with someone else pulling).
+2. Hook a luggage scale to the middle of the board's side and pull straight sideways, slowly harder.
+3. Read the highest pull before it lets go (break loose), and the steady pull while it drags sideways at walking pace (slide).
+4. Do it 5 times, then with another set of wheels on the same spot.
+
+Grip = pull / (weight of rider and board), both in the same unit. Faster slides need a moving test, which the recorded runs give.
+
+## 2. Bushing: torque against lean
+
+Replaces: how stiff each shape and durometer is, the ramp-up near the limit, and what washers do.
+
+1. Clamp the truck's baseplate to a bench, hanger free, wheels off.
+2. Hook the scale to the axle's end and pull at a right angle to the axle, in the direction that leans the hanger.
+3. At 5, 10, 15, 20 degrees of hanger lean (phone's angle meter on the hanger), read the pull. Note the distance from the kingpin to the hook.
+4. Repeat with another bushing, and the nut a turn tighter. Note the nut in turns past finger tight.
+5. Do it once with flat washers and once with cupped ones, same bushings, same nut position.
+
+Torque = pull x distance.
+
+## 3. Rebound of a wheel or bushing
+
+Replaces: every rebound value, none of which a maker prints.
+
+1. Drop a steel ball (a bearing ball) from 30 cm onto the urethane, held on something heavy and hard. For a wheel, onto the flat of the tread.
+2. Film it in slow motion against a ruler and read how high it comes back.
+
+Rebound = height back / 30 cm. Do it 5 times.
+
+## 4. Contact patch
+
+Replaces: how stiff the wheel is under load, and how its lips carry.
+
+1. Ink or chalk the tread, set the loaded board straight down on paper, lift it straight up.
+2. Measure the print's length and width for each wheel.
+
+## 5. Slop of a truck
+
+Replaces: how firmly seat and pivot cup hold the hanger sideways (the truck model's weakest guess).
+
+1. Board upside down, deck held firmly.
+2. Hook the scale to one axle end. Pull along the axle, then forward, with 5, 10 and 20 kg.
+3. Read with a ruler how far the axle end moves each time.
+
+## 6. Turn for a lean
+
+Replaces: how much a loaded truck really steers.
+
+1. Stand on the board. Phone's angle meter on the deck at 5, 10 and 15 degrees of lean.
+2. At each, a photo from straight above of each axle against the deck's edge.
+3. Note the lean at which a wheel touches the deck, or metal touches metal.
+
+## 7. Truck sizes with a calliper
+
+Bolts to kingpin, seat depth, pivot nose diameter, pivot cup wall and depth, kingpin hole.
+
+## 8. Deck: sag and twist
+
+Replaces: the deck's stiffness along and across.
+
+1. Sag: a straight edge along the deck. Measure the gap in the middle empty, then with a known weight standing there. Note the deck's thickness.
+2. Twist: clamp one truck mount flat. Hang a weight on a bar across the other mount. Phone's angle on both mounts.
+3. On a rockered deck: phone on each mount, along the board. Do the mounts tilt with the rocker?
+
+## 9. Shoe on grip tape
+
+Replaces: how much side force a foot passes on before it moves.
+
+A weighted shoe on the grip tape, pulled sideways with the scale. Read the pull at which it moves.
+
+## 10. Ring-down of a truck
+
+Replaces: how much a bushing damps at riding rates (the guess `tail`, which rebound does not give).
+
+1. Clamp the truck by its baseplate, wheels on, bushings as you ride them.
+2. Lean the hanger about 10 degrees and let go. Film it in slow motion from the side.
+3. Read how high each of the first 3 or 4 swings reaches as a share of the one before, and the time per swing.
+4. If it dies within one swing, tape a wrench or bar across the hanger to slow it, and note its weight and length.
+
+## 11. Bushing and washer sizes with a calliper
+
+A cone's narrow and wide end, height and hole of each bushing. Inner width, depth and rim width of the cupped washers. Depth and width of the seat in the hanger. No maker prints these.
+
+## 12. Weigh the parts
+
+Replaces: the guessed weight of trucks, wheel cores and grip tape, and says where your board weights sit.
+
+1. On a kitchen scale: the deck with its grip tape, one whole truck without wheels, its hanger alone, one wheel with both bearings in.
+2. Each board weight: what it weighs, how long, wide and thick it is.
+3. Where it sits: from the front truck's closest bolts back to its middle, and from the deck's underside down to its middle.
+
+Most valuable first: 1 (wheel grip), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale).
