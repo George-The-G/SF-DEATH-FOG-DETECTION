@@ -9,7 +9,7 @@ node tools/gear-lab/lab.mjs wheels                      George's reference wheel
 node tools/gear-lab/lab.mjs wheel snakes75              one wheel: patch, the whole curve, how hot it gets
 node tools/gear-lab/lab.mjs sweep duroA 73,78,83,88     one property from low to high, all else left alone
 node tools/gear-lab/lab.mjs check                       do the wheels behave as George reports?
-node tools/gear-lab/lab.mjs live usual                  a wheel in the numbers the live game uses today
+node tools/gear-lab/lab.mjs live usual                  a wheel in the numbers the live game uses, beside the game's own rules
 node tools/gear-lab/lab.mjs table usual --out t.json    side force over slip angle, load and speed
 node tools/gear-lab/calibrate.mjs                       where the three calibrated numbers stand
 ```
@@ -28,6 +28,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `board_time.mjs` | The whole board in time, seen from above: it runs along and across its own length and turns, with its own weight and turning weight, on the same trucks and wheels. How it answers a lean; a slide twisted out, held and let back. Command `board_time_lab.mjs` | Planar motion of a two-axle vehicle (Gillespie ch. 6; Pacejka, *Tyre and Vehicle Dynamics*, ch. 1), with this bench's own parts |
 | `wobble.mjs` | Speed wobble: whether a small shake of a board rolling straight dies or grows, by speed, and how fast it swings. The deck leans on its trucks, the rider above the deck on his ankles, the wheels slip. The rider is a passenger, or rights himself with his ankles some time late. Command `wobble_lab.mjs` | Hubbard, *Lateral dynamics and stability of the skateboard*, J. Appl. Mech. 46 (1979); Kremnev and Kuleshov (2008); Varszegi, Takacs, Stepan and Hogan, J. R. Soc. Interface 13 (2016), https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061; Stepan, *Delay effects in the human sensory system during balancing*, Phil. Trans. R. Soc. A 367 (2009), for an upside-down pendulum held by late reactions |
 | `against_live.mjs` | The bench beside the game as it rides today: the same boards and rides, read from a file `tools/gear-test` saved | |
+| `live_wheels.mjs` | The wheel table the live game rides on: makes it, writes the game's copy, shows wheels by the game's rules and as ridden, and rides the far ends | |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -231,7 +232,7 @@ node tools/gear-lab/board_lab.mjs what none --speed 8               one setting 
 | contact patch 10 mm narrower | 0.313 | 1.3 | 1.10 | 21.5 | 0.77 | 2.2 |
 | mold skin all over | 0.313 | 1.3 | 1.10 | 21.5 | 0.83 | 2.3 |
 
-The most it turns is the last steady turn before the spin and is good to about 0.02 g: just before a spin the turn grows steeply with the lean and small errors of the wheel grow with it (the review of PR 436 found up to 0.023 between two ways of searching, and 1.5 % between two board models there). Differences smaller than that in this column are not findings. What a steady turn can show: truck angles, wheelbase and where the weight stands change how hard the board turns for a lean and at what lean it lets go; bushings and risers change what the feet hold; the wheel's urethane and the rider's weight change the most it can turn. Weight moved 10 % toward the back foot is the largest single change: 23 % more turn per degree, and the rear now slips more than the front from the start, so the turn tightens instead of widening. Hanger width, wheel size, core set and a 3 lb plate change next to nothing here. That is not a finding that they do not matter: what riders say of them is about how a board lets go, hooks up and shakes, which a steady turn does not hold. `what` takes about 6 minutes on a kick board.
+The most it turns is the last steady turn before the spin and is good to about 0.1 g, not the 0.02 g this guide said before (the review of PR 452). Just before a spin the turn's balance is almost flat: on the single kick at 13.5 m/s it stays within 0.03 g of nought from 0.72 to 0.92 g, with ripples that cross nought, so a hundredth of a degree of lean picks 0.77 or 0.87 (by speed it reads 0.87 at 13 and 13.5 m/s, 0.77 from 14 to 17; the race board 0.79, 0.85, 0.78 at 13.5, 14, 16). Differences under 0.1 g in this column are not findings; the LEAN at which it lets go is smooth with speed and is the better number to compare. The ripples may come from the grid of the wheel curves (`wheelCurves`): a finer grid is worth one try (Open). The wheel table the game reads does not use this column: it is read off each wheel's own curve. What a steady turn can show: truck angles, wheelbase and where the weight stands change how hard the board turns for a lean and at what lean it lets go; bushings and risers change what the feet hold; the wheel's urethane and the rider's weight change the most it can turn. Weight moved 10 % toward the back foot is the largest single change: 23 % more turn per degree, and the rear now slips more than the front from the start, so the turn tightens instead of widening. Hanger width, wheel size, core set and a 3 lb plate change next to nothing here. That is not a finding that they do not matter: what riders say of them is about how a board lets go, hooks up and shakes, which a steady turn does not hold. `what` takes about 6 minutes on a kick board.
 
 **Taken for granted, each a guess.** The rider's body stays where it is over the board as the turn builds, 0.9 m up, and he does not twist the board with his feet. The deck does not twist, so both trucks lean alike. Both wheels of a truck slip at the same angle, on a level axle. The wheels' own trail does not twist the axle: the review of PR 436 put that at 0.15 to 0.23 degrees out of the turn per Nm on the kick boards' trucks as they were held then, and 0.02 on the race board; held as now it is about 0.03 (2 Nm twist a new Caliber's axle 0.05 degrees), and it is not in here. No slope, no air, no braking beyond the turn's own drag. Wheels at the air's temperature. When a wheel's load comes down to nothing the model ends (`lifts`), it does not tip the hanger.
 
@@ -462,11 +463,96 @@ Neither side is the truth. The live game was compared with one rider's recorded 
 "As it is" is the race board: 65 mm contact, 90 % rebound, thin square lips.
 
 - *Agree in direction and about in size:* wheelbase (26 in against 17 turns 1.43 times as wide in the game, 1.52 in the bench; plain geometry says 1.53), baseplate angle (8 degrees flatter against 8 steeper: 1.72 against 1.82 times), a narrow contact patch gripping less, and that hanger width, wheel size, core set and rider weight hardly change the turn for a lean. Bushings change how far a thumb leans the deck in the game, and the turn per degree of lean hardly in either.
+- *How far the bench's "most" can be read:* it is good to about 0.1 g ("The whole board in a turn"). The race board at about 0.8 against 1.05 in the game stands, and so do 86A and 55 % rebound; differences under 0.1 g between lines of that column do not (75A at 0.89 against 0.80 as it is: borderline). The wheel's own limit beside it is read off the wheel's curve and has no such doubt.
 - *Same direction, bench far stronger:* wheel hardness (86A against 75A: the game's hardest turn falls 14 %, the bench's 39 %; in a slide 33 against 46 %) and rebound (55 against 90 %: the game's hardest turn rises 4 %, the bench's 40 %, its wheel's limit 61 %). The bench's size for rebound is George's report fed back through one fitted number (`perLoss`), so neither size is measured.
 - *Only the game has it:* lips. Round lips against square ones cost 14 % of the hardest turn and 26 % in a slide there; in the bench the lip's radius does nothing (Open, below). Here the game is the one that says what riders say.
 - *Only the bench has it:* one degree of lean turns 9 to 17 % wider in the bench on every line, and a passenger's shake grows faster with a heavier rider, a shorter wheelbase, narrower or smaller wheels, and softer wheels. (Wheel shapes that were not solved in 3D, here every size, width and set but the race board's own, read about 0.3 a second higher than the solved one: compare them among themselves.)
 
-**What this means for tables.** The game's wheel already takes its numbers from one place (`compileWheel`, which accepts a `urethane` block in place of its rules), and `summary.mjs` gives a bench wheel in that form (`lab.mjs live`). So wheels can go first, with the usual wheel scaled to ride as it does today. Truck tables, taken "on bearings" so that no guessed hold reaches the game (review of PR 444), would change little: the geometry already agrees. What would change the ride most is what is least sure: wider turns at speed, the race board's rear letting go at 0.8 g, and rebound's size. Each is a proposal to George before it is built, and each has a measurement that would settle it first.
+**What this means for tables.** The game's wheel takes its numbers from one place (`compileWheel`), and `summary.mjs` gives a bench wheel in that form (`lab.mjs live`). So wheels went first: the next part. Truck tables, taken "on bearings" so that no guessed hold reaches the game (review of PR 444), would change little: the geometry already agrees. What would change the ride most is what is least sure: wider turns at speed and the race board's rear letting go at 0.8 g. Each is a proposal to George before it is built, and each has a measurement that would settle it first.
+
+## The wheel table the game rides on
+
+George chose it on 2026-12-29 ("Wheels first, on beta"). The realistic skater's wheel now takes what hardness, rebound, contact width and size do to its grip partly from the bench. Lips stay the game's own.
+
+```
+node tools/gear-lab/live_wheels.mjs make --shard 0/4     a quarter of the table; run the four side by side (12 minutes on 4 cores)
+node tools/gear-lab/live_wheels.mjs join                 tables/live_wheels.json and the game's copy, site/v3/game/skater/bench_wheels_table.js
+node tools/gear-lab/live_wheels.mjs show [--share 1]     wheels by the game's rules alone and as ridden
+node tools/gear-lab/live_wheels.mjs rides [--boards none,single,double] [--shares 0,0.5,1]     the game's own skater on the far ends (a minute a board)
+```
+
+**The table.** 540 wheels: hardness 72, 75, 78, 82, 86, 92A; rebound 40, 55, 75, 90, 95 %; contact 28 to 75 mm in six steps; 58, 72, 85 mm across. Each is the bench's wheel with beveled lips and a centre set core under a quarter of a 95 kg rider, worked out without a solved 3D shape so that the table has no steps between solved and unsolved shapes (5 seconds a wheel). Kept for each: the most side force over load, the stiffness near straight, the side force sliding at 10 m/s; also the slip angle at the limit, the fade with speed, the load exponent and rolling resistance, which the game does not read.
+
+**How the game reads it** (`site/v3/game/skater/bench_wheels.js`, `compileWheel` in `hardware.js`).
+
+- Only how a wheel DIFFERS from the usual wheel is taken, never the bench's own level. A wheel's limit is the rules' limit for the usual wheel with this wheel's lips, times the bench's ratio between the two wheels; the same for sliding grip. The slip angle at the limit is the limit over the stiffness, because the bench's own angles are read off whole degrees. The stiffness then follows as it does in the rules, so the curve keeps its shape.
+- One number says how much of that is taken: `BENCH.share`, 0.5. Each number is the rules' own times (the bench's over the rules') to the power of the share: 0 is the rules alone, 1 the bench's differences in full. Tools set it to measure another share (`rides --shares`); the game never changes it and players have no switch.
+- The usual wheel is the single kick's own: 72 mm, 44 mm of contact, 78A, 70 % rebound. It rides exactly as before at any share, bit for bit, and the double kick's wheel (70 mm, 48 mm, 78A, 68 %) within 2 %. Why this wheel: the bench makes lively urethane grip less and dead urethane more, so the kick boards (68 and 70 %) and the race boards (84 and 90 %) move against each other whichever wheel is held. The skater's short flicks are tuned on the kick boards and sit at the edge of sliding there. With a 78A wheel of 75 % held, the kick boards' wheels gripped 3 to 4 % more and a 60 px flick on the double kick slid 10 times of 24, not 18; five tests of `slide_thumb`, `slide_control` and `player2` failed. With the single kick's wheel held all of them pass at 0.5. One of them ("112 of 192 slides", more than 110 asked) sits so near its edge that it reads 108 at a share of 0.25 and 112 again at 0.5: such counts move by chance, not with the share.
+- No wheel leaves the range the rules allow a wheel (`WHEEL_RANGE`: limit 0.65 to 1.48, sliding grip at walking pace 0.35 to 0.98, slip angle at the limit 5.5 to 12.5 degrees). Without that, ratios on top of wide contact and sharp lips reach a grip of 1.9 (72A of 40 % rebound on the race board's shape: 1.7 at 0.5), and the skater was thrown far off balance in 30 to 50 % of hard slides on such wheels.
+- Left to the rules: lips (the bench cannot show them), rolling resistance (the bench's is a guess three times the rules', and speeds are fitted to recorded runs with the rules'), how a slide fades with speed, load and warmth.
+- Ready-made boards, built boards and the online server's check all go through `compileWheel`, so the same wheel rides the same on any of them. A wheel that brings its own `urethane` numbers keeps them.
+
+**Wheels by the rules and as ridden** (`show`, 2026-12-29; the usual wheel's shape and beveled lips unless said):
+
+| wheel | limit: rules \| as ridden | sliding at 10 m/s | slip angle at the limit, degrees | stiffness near straight |
+|---|---|---|---|---|
+| usual: 72 mm, 44 mm, 78A, 0.7 | 1.09 \| 1.09 | 0.54 \| 0.54 | 8.6 \| 8.6 | 10.3 \| 10.3 |
+| 72A | 1.22 \| 1.25 | 0.64 \| 0.77 | 9.4 \| 10.5 | 10.5 \| 9.7 |
+| 75A | 1.15 \| 1.17 | 0.59 \| 0.67 | 9.0 \| 9.5 | 10.4 \| 10.0 |
+| 82A | 1.01 \| 0.98 | 0.47 \| 0.45 | 8.0 \| 7.4 | 10.2 \| 10.8 |
+| 86A | 0.92 \| 0.87 | 0.41 \| 0.36 | 7.5 \| 6.2 | 10.0 \| 11.4 |
+| 92A | 0.80 \| 0.70 | 0.31 \| 0.23 | 6.6 \| 5.5 | 9.8 \| 10.3 |
+| rebound 0.4 | 1.23 \| 1.37 | 0.65 \| 0.72 | 8.6 \| 10.1 | 11.7 \| 11.0 |
+| rebound 0.55 | 1.15 \| 1.22 | 0.59 \| 0.57 | 8.6 \| 9.4 | 10.9 \| 10.6 |
+| rebound 0.75 | 1.07 \| 1.05 | 0.53 \| 0.53 | 8.6 \| 8.3 | 10.2 \| 10.2 |
+| rebound 0.9 | 1.03 \| 0.92 | 0.49 \| 0.49 | 8.6 \| 7.5 | 9.7 \| 10.0 |
+| rebound 0.95 | 1.01 \| 0.87 | 0.48 \| 0.48 | 8.6 \| 7.2 | 9.6 \| 9.9 |
+| contact 28 mm | 1.05 \| 1.05 | 0.51 \| 0.54 | 8.6 \| 9.0 | 9.9 \| 9.5 |
+| contact 36 mm | 1.07 \| 1.08 | 0.53 \| 0.52 | 8.6 \| 8.7 | 10.1 \| 10.0 |
+| contact 52 mm | 1.11 \| 1.10 | 0.55 \| 0.55 | 8.6 \| 8.5 | 10.5 \| 10.5 |
+| contact 65 mm | 1.15 \| 1.12 | 0.58 \| 0.57 | 8.6 \| 8.5 | 10.8 \| 10.7 |
+| contact 75 mm | 1.17 \| 1.14 | 0.60 \| 0.59 | 8.6 \| 8.6 | 11.1 \| 10.8 |
+| 58 mm | 1.09 \| 1.09 | 0.54 \| 0.55 | 8.6 \| 9.2 | 10.3 \| 9.7 |
+| 65 mm | 1.09 \| 1.09 | 0.54 \| 0.55 | 8.6 \| 8.9 | 10.3 \| 10.0 |
+| 80 mm | 1.09 \| 1.09 | 0.54 \| 0.54 | 8.6 \| 8.3 | 10.3 \| 10.6 |
+| 85 mm | 1.09 \| 1.09 | 0.54 \| 0.54 | 8.6 \| 8.2 | 10.3 \| 10.8 |
+| round lips | 1.01 \| 1.01 | 0.46 \| 0.46 | 9.5 \| 9.5 | 8.7 \| 8.7 |
+| square lips | 1.22 \| 1.22 | 0.63 \| 0.63 | 7.2 \| 7.2 | 13.8 \| 13.8 |
+| Snakes 75A: 69 mm, 44 mm, 0.88, round | 1.01 \| 0.94 | 0.46 \| 0.49 | 9.9 \| 9.5 | 8.3 \| 8.1 |
+| 82A of low rebound, same shape | 0.98 \| 0.99 | 0.43 \| 0.40 | 8.9 \| 8.8 | 8.9 \| 9.2 |
+| Snakes 82A | 0.88 \| 0.77 | 0.36 \| 0.35 | 8.9 \| 7.3 | 8.0 \| 8.6 |
+| race board: 76 mm, 65 mm, 76A, 0.9 | 1.23 \| 1.10 | 0.67 \| 0.67 | 8.1 \| 7.1 | 12.4 \| 12.5 |
+| race board 2: 78.5, 68.5 mm, 73.5A, 0.84 | 1.36 \| 1.27 | 0.74 \| 0.78 | 7.8 \| 7.5 | 14.1 \| 13.9 |
+| single kick: 72 mm, 44 mm, 78A, 0.7 | 1.01 \| 1.01 | 0.46 \| 0.46 | 9.5 \| 9.5 | 8.7 \| 8.7 |
+| double kick: 70 mm, 48 mm, 78A, 0.68 | 1.11 \| 1.11 | 0.55 \| 0.55 | 8.6 \| 8.8 | 10.5 \| 10.4 |
+
+Hardness from 75A to 86A takes 20 % off the limit by the rules and 26 % as ridden (31 % at a share of 1); rebound from 55 to 90 % takes 10 % by the rules and 25 % as ridden (37 % at 1). Two of George's wheels come out as he tells them: the lively 75A gives up its grip gently (0.94 at the limit, 0.49 sliding), the dead 82A of the same shape holds more and drops further once it slides (0.99 and 0.40). The lively 82A comes out icy, as he says (0.77 and 0.35), but with less grip at the limit than the 75A, where he reports "a bit more edge grip": open, with the question what edge grip is.
+
+**The game's own skater on the far ends** (`rides`, 200 lb, the gear test's rides, 2026-12-29, the skater trained in PR 434; each cell: share 0 \| 0.5 \| 1; "far off balance" counts 20 hard slides, so one slide is 5 %):
+
+| wheels | race board: hardest turn, g | slide slows him, g | far off balance, % | single kick: hardest turn | slide slows | far off balance | double kick: hardest turn | slide slows | far off balance |
+|---|---|---|---|---|---|---|---|---|---|
+| as it is | 1.05 \| 0.98 \| 0.87 | 0.43 \| 0.41 \| 0.39 | 0 \| 0 \| 0 | 0.83 \| 0.83 \| 0.83 | 0.30 \| 0.30 \| 0.30 | 0 \| 0 \| 0 | 0.85 \| 0.85 \| 0.85 | 0.34 \| 0.34 \| 0.34 | 0 \| 0 \| 0 |
+| 72A | 1.08 \| 1.03 \| 0.97 | 0.49 \| 0.51 \| 0.47 | 0 \| 0 \| 0 | 0.83 \| 0.82 \| 0.81 | 0.36 \| 0.43 \| 0.49 | 0 \| 0 \| 5 | 0.85 \| 0.84 \| 0.84 | 0.43 \| 0.51 \| 0.52 | 10 \| 10 \| 5 |
+| 75A | 1.05 \| 0.99 \| 0.91 | 0.45 \| 0.43 \| 0.41 | 0 \| 0 \| 0 | 0.84 \| 0.83 \| 0.82 | 0.33 \| 0.37 \| 0.42 | 0 \| 0 \| 0 | 0.85 \| 0.85 \| 0.84 | 0.37 \| 0.43 \| 0.48 | 0 \| 0 \| 0 |
+| 82A | 0.99 \| 0.82 \| 0.66 | 0.35 \| 0.33 \| 0.28 | 0 \| 0 \| 0 | 0.81 \| 0.81 \| 0.80 | 0.26 \| 0.24 \| 0.22 | 0 \| 0 \| 10 | 0.86 \| 0.86 \| 0.86 | 0.29 \| 0.27 \| 0.25 | 0 \| 0 \| 5 |
+| 86A | 0.90 \| 0.69 \| 0.54 | 0.30 \| 0.26 \| 0.21 | 0 \| 0 \| 0 | 0.78 \| 0.75 \| 0.68 | 0.22 \| 0.19 \| 0.17 | 0 \| 0 \| 0 | 0.84 \| 0.82 \| 0.78 | 0.25 \| 0.21 \| 0.19 | 0 \| 15 \| 0 |
+| 92A | 0.76 \| 0.54 \| 0.54 | 0.23 \| 0.17 \| 0.15 | 0 \| 0 \| 0 | 0.67 \| 0.53 \| 0.53 | 0.16 \| 0.14 \| 0.14 | 0 \| 0 \| 0 | 0.76 \| 0.62 \| 0.53 | 0.19 \| 0.14 \| 0.13 | 0 \| 0 \| 0 |
+| rebound 40 % | 1.09 \| 1.10 \| 1.09 | 0.48 \| 0.51 \| 0.54 | 5 \| 5 \| 10 | 0.84 \| 0.84 \| 0.84 | 0.36 \| 0.44 \| 0.50 | 0 \| 5 \| 10 | 0.86 \| 0.86 \| 0.85 | 0.41 \| 0.45 \| 0.51 | 0 \| 0 \| 10 |
+| rebound 55 % | 1.09 \| 1.09 \| 1.10 | 0.48 \| 0.49 \| 0.52 | 5 \| 5 \| 5 | 0.84 \| 0.84 \| 0.83 | 0.33 \| 0.34 \| 0.36 | 0 \| 0 \| 0 | 0.85 \| 0.85 \| 0.85 | 0.36 \| 0.38 \| 0.40 | 0 \| 5 \| 5 |
+| rebound 75 % | 1.06 \| 1.05 \| 1.03 | 0.45 \| 0.47 \| 0.49 | 0 \| 0 \| 0 | 0.83 \| 0.82 \| 0.82 | 0.29 \| 0.29 \| 0.29 | 0 \| 0 \| 0 | 0.86 \| 0.86 \| 0.86 | 0.32 \| 0.32 \| 0.32 | 0 \| 0 \| 0 |
+| rebound 95 % | 1.04 \| 0.95 \| 0.77 | 0.43 \| 0.39 \| 0.40 | 0 \| 0 \| 0 | 0.80 \| 0.73 \| 0.60 | 0.27 \| 0.25 \| 0.24 | 0 \| 0 \| 0 | 0.86 \| 0.80 \| 0.66 | 0.30 \| 0.28 \| 0.28 | 0 \| 0 \| 0 |
+| 72A, rebound 40 % | 1.09 \| 1.09 \| 1.07 | 0.49 \| 0.54 \| 0.57 | 5 \| 0 \| 15 | 0.84 \| 0.84 \| 0.85 | 0.45 \| 0.54 \| 0.55 | 5 \| 5 \| 10 | 0.86 \| 0.85 \| 0.85 | 0.48 \| 0.54 \| 0.54 | 0 \| 10 \| 5 |
+| 92A, rebound 95 % | 0.74 \| 0.54 \| 0.54 | 0.22 \| 0.16 \| 0.15 | 0 \| 0 \| 0 | 0.56 \| 0.53 \| 0.53 | 0.15 \| 0.14 \| 0.14 | 0 \| 0 \| 0 | 0.64 \| 0.53 \| 0.53 | 0.17 \| 0.13 \| 0.13 | 0 \| 0 \| 0 |
+
+- The kick boards as they are ride as before. The race board as it is loses 7 % of its hardest turn (1.05 to 0.98 g), its swipes break loose more often (75 to 85 % of them slide) and a turn begun at 18 mph at half lean is 8.9 m wide for 8.5.
+- Harder wheels now count on the race board (86A: 0.69 g for 0.90; from 75A to 86A the hardest turn falls 30 % for 14 % by the rules, 41 % at a share of 1). Rebound from 55 % to the board's own 90 %: 10 % for 4 %, 21 % at 1. On the kick boards the rider, not the wheel, sets the hardest turn up to 86A, so hardness shows there in slides first (72A slows him 0.43 g for 0.36, 86A 0.19 for 0.22).
+- 92A is the hardest ride: 0.53 to 0.62 g at most and 0.14 to 0.17 g in a slide. It stays rideable (nobody far off balance, the half-lean turn at 18 mph holds) because the range above keeps its limit at 0.65 or more; unchecked, 92A of 95 % rebound came to 0.47 to 0.57 and that turn slid wide on two boards.
+- Nothing ends more than 15 % far off balance at any share. Before the range was held, 40 % rebound ended 30 % of slides on the race board far off balance at 0.5 and 50 % at 1.
+
+**Checked.** `tests_js/game/bench_wheels.test.mjs` (13): the usual wheel and the single kick ride exactly as the rules at any share; share 0 is the rules for every ready-made board; only the limit, its angle, the stiffness and sliding grip change; the game's reader agrees with `table.mjs` to 1e-12 on, between and past the grid; the game's copy is what `live_wheels.mjs game` writes; no wheel the workshop can build leaves the range; a board handed to the online server as numbers mounts the same wheel; only repeatable arithmetic in the reader. At 0.5: 210 older skating, slide, workshop, gear and online tests pass, none fail (`online_city.test.mjs` needs the `ws` package and was not run here). `tools/gear-test/gear.mjs check`: 77 of 81 lines of the board page hold; the four that moved are measured on the race board (deck.shape, wheels.duro, gear.board, gear.wheels).
+
+**Not known.** Neither the rules' sizes nor the bench's are measured on a real wheel; the bench's size for rebound is George's report fed back through one fitted number (`perLoss`). 0.5 is a middle between two unmeasured sizes, not a finding. What would settle it: the highest sideways g carved without a slide on the race board in the recorded runs (the game says 1.05, now 0.98; the bench's whole board 0.8 with 0.1 g of doubt), MEASURE.md for rebound and wheel stiffness, and George's own feel on beta between a lively and a dead wheel of one hardness. The skater was trained on the rules' wheels; a later training on the table's would let the share rise.
 
 ## Open
 
@@ -475,6 +561,7 @@ Neither side is the truth. The live game was compared with one rider's recorded 
 - **82A against 75A Snakes at the limit.** George felt a bit more edge grip on the 82A, and the maker calls the 82A "a totally new SSF formula", "grippier than the 75a SSF". The model gives it less, with the same guessed rebound (0.88) for both. A lower rebound for the 82A would lift its limit but also make it less icy than the 75A. A ball drop on both wheels would settle the rebound.
 - **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.41 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
 - **Limit angle.** The limit comes at 9 to 21 degrees of slip, 15 for the usual wheel; the live game has it near 9. Near straight the bench is softer than the live game (8.5 against 10.4 per radian). The 3D solve brought both closer (they were 21 degrees and 8.0).
+- **The hardest steady turn is only good to 0.1 g** (`limit` in board.mjs; review of PR 452): just before the spin the balance ripples about nought. The ripples may come from the grid of the wheel curves (`wheelCurves`); one try with a finer grid would tell. Until then compare the lean at which a board lets go.
 - **Rolling resistance** is 0.8 % for the usual wheel, the live game has 0.25 %. It also sets how warm a wheel runs.
 - **Who gets the friction heat.** Wheel and road share it as two bodies that meet cold (24 % to the wheel). But the spots that touch are the road's high points: each stays under the wheel for the whole pass while new urethane streams over it, which argues for nearer half to the wheel. That would change the friction calibration too, so it is left for a review.
 - **Does a slide ease while it lasts? Untested.** The model says 14 to 18 % over 1.5 s, about 9 to 13 % per second. The recorded runs neither show it nor rule it out (skating simulation thread, 2026-12-29: 26 slides of 1.2 s or more from two riders give 0 % per second, with a 90 % range of -10 to +9; the two riders disagree, and the speed falls by half meanwhile, which by itself would raise the grip). The bench sits at the edge of that range. Half of the friction heat going to the wheel would mean about -17 % per second, outside it. Several slides of 3 s at a held angle on one even slope would tell, or the thermometer of MEASURE.md number 14.
@@ -488,4 +575,4 @@ Neither side is the truth. The live game was compared with one rider's recorded 
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states. `board_time.mjs` rides a whole board through a slide on those steady curves; a wheel's own build-up of side force and warmth during the slide are not in it.
 - A rider who steers. `wobble.mjs` has a passenger and a rider who rights himself with late ankles; the slide of `board_time.mjs` a twist that follows an angle. None of them looks where he is going, shifts his weight or uses his arms.
-- The live game reads nothing from here yet. What it would change: "Beside the live game".
+- Of all this the live game reads the wheel table alone ("The wheel table the game rides on"). Trucks, deck, weights, warmth and wobble stay here. What they would change: "Beside the live game".
