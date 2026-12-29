@@ -10,16 +10,16 @@ export function turnDrawing(now, was, w, h, bar = false) {
   const out = Number.isFinite(now) ? '' : line(`M${n(x)} ${n(low)}Q${n(x)} ${n(low - 0.5 * (low - top))} ${n(x + 16)} ${top}`) + line(`M${n(x + 8)} ${top + 9}l8 -9 3 11`), m = [0.5, 1, 2, 5, 10, 20, 50].find((q) => q * k > 34) || 50;
   return svg(w, h, (was && Number.isFinite(was) ? arc(was, 'was') : '') + (now && Number.isFinite(now) ? arc(now) : now ? out : '') + (bar && all.length ? line(`M${n(x)} ${h - 13}v6h${n(m * k)}v-6`, 'thin') + `<text x="${n(x + m * k + 8)}" y="${h - 4}">${m} m</text>` : ''));
 }
-/** From behind, the deck tipped to one side: three times as steep as it is, or one couldn't tell two boards apart. now, was: degrees. */
+/** From the front, the deck tipped to one side over one truck: wheels seen edge on, so they are blocks, not circles. Twice as steep as it is, or one couldn't tell two boards apart. now, was: degrees. */
 export function leanDrawing(now, was, w, h) {
-  const low = h - 6, r = h * 0.12, cx = w / 2, half = Math.min(w * 0.42, h * 0.85), y = low - 2 * r - h * 0.2, deck = (deg) => { const a = 3 * deg * DEG, x1 = Math.cos(a) * half, y1 = Math.sin(a) * half; return `M${n(cx - x1)} ${n(y - y1)}L${n(cx + x1)} ${n(y + y1)}`; };
-  const wheel = (x) => `<circle cx="${n(x)}" cy="${n(low - r)}" r="${n(r)}"/>`, at = half * 0.62;
-  return svg(w, h, line(`M4 ${low}H${w - 4}`, 'thin') + wheel(cx - at) + wheel(cx + at) + line(`M${n(cx - at + r)} ${n(low - r)}H${n(cx + at - r)}M${n(cx)} ${n(low - r)}V${n(y)}`, 'thin') + (was === null ? '' : line(deck(was), 'was')) + (now === null ? '' : line(deck(now))));
+  const low = h - 5, high = h * 0.26, wide = high * 0.8, cx = w / 2, half = Math.min(w * 0.4, h * 0.72), axle = low - high / 2, y = h * 0.34, at = half * 0.72, deck = (deg) => { const a = 2 * Math.min(18, deg) * DEG, x1 = Math.cos(a) * half, y1 = Math.sin(a) * half; return `M${n(cx - x1)} ${n(y - y1)}L${n(cx + x1)} ${n(y + y1)}`; };
+  const wheel = (x) => `<rect x="${n(x - wide / 2)}" y="${n(low - high)}" width="${n(wide)}" height="${n(high)}" rx="${n(high * 0.2)}"/>`, inner = at - wide / 2;
+  return svg(w, h, line(`M4 ${low}H${w - 4}`, 'thin') + wheel(cx - at) + wheel(cx + at) + line(`M${n(cx - inner)} ${n(axle)}H${n(cx + inner)}M${n(cx - inner * 0.45)} ${n(axle)}L${n(cx)} ${n(y)}L${n(cx + inner * 0.45)} ${n(axle)}`) + (was === null ? '' : line(deck(was), 'was')) + (now === null ? '' : line(deck(now), 'fat')));
 }
-/** The mark a slide leaves from one speed down to another. now, was: m. */
+/** From above: the two marks a slide leaves from one speed down to another, with the board across the road at their end. now, was: m. */
 export function slideDrawing(now, was, w, h) {
-  const most = 40, y = h * 0.62, x = 6, k = (w - 26) / most, long = (m) => x + Math.min(most, m) * k;
-  return svg(w, h, line(`M4 ${h - 6}H${w - 4}`, 'thin') + (was === null ? '' : line(`M${x} ${n(y - h * 0.32)}H${n(long(was))}m0 -5v10`, 'was')) + (now === null ? '' : line(`M${x} ${n(y - 3)}H${n(long(now))}M${x} ${n(y + 3)}H${n(long(now))}`) + line(`M${n(long(now) + 5)} ${n(y - 9)}v18`, 'fat')));
+  const most = 40, x = 6, k = (w - 30) / most, wide = Math.min(h * 0.62, 40), y = h * (was === null ? 0.5 : 0.6), to = (m) => x + Math.min(most, m) * k, gap = wide * 0.3;
+  return svg(w, h, (was === null ? '' : line(`M${x} ${n(y - wide / 2 - 5)}H${n(to(was))}m0 -4v8`, 'was')) + (now === null ? '' : line(`M${x} ${n(y - gap)}H${n(to(now))}M${x} ${n(y + gap)}H${n(to(now))}`) + `<rect x="${n(to(now))}" y="${n(y - wide / 2)}" width="${n(wide * 0.3)}" height="${n(wide)}" rx="${n(wide * 0.14)}"/>`));
 }
 /** Faster and faster to the right: straight as long as the board is calm, then it swings. now, was: mph. */
 export function wobbleDrawing(now, was, w, h) {

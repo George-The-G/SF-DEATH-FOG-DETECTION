@@ -427,7 +427,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-does button { min-width: 0; padding: 0; display: grid; justify-items: center; font-size: var(--ui-t1); line-height: 1.25; text-shadow: var(--ui-halo); }
 .df-ward-does b { font-size: var(--ui-t3); font-weight: 600; font-variant-numeric: tabular-nums; } .df-ward-does small { min-height: 1.25em; font-size: var(--ui-t1); font-variant-numeric: tabular-nums; }
 .df-draw { display: block; max-width: 100%; fill: none; stroke: var(--ui-ink); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.df-draw .was { stroke-width: 1.5; stroke-dasharray: 4 5; } .df-draw .thin { stroke-width: 1; opacity: .6; } .df-draw .fat { stroke-width: 4; }
+.df-draw .was { stroke-width: 1.5; stroke-dasharray: 4 5; } .df-draw .thin { stroke-width: 1; opacity: .6; } .df-draw .fat { stroke-width: 3.5; }
 .df-draw text { fill: var(--ui-ink); stroke: none; font: 500 var(--ui-t1) var(--ui-font); }
 .df-does { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; padding: 10px 0; }
 .df-does h3 { margin: 0; font-size: var(--ui-t3); font-weight: 600; } .df-does b { font-size: var(--ui-t4); font-weight: 600; font-variant-numeric: tabular-nums; }

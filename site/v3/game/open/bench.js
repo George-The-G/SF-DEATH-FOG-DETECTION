@@ -90,7 +90,7 @@ export function createBench({ garage, redraw, tryout: given }) {
   function large(k) {
     const d = does()[k], v = d.now, w = 150, h = k === 'turn' ? 100 : 84, was = d.was === null ? '' : `<small>was ${SAY[k](d.was)}</small>`;
     const text = { turn: () => (v === Infinity ? `At ${trial.mph} mph the ${d.gives === 'front' ? 'front' : 'back'} wheels let go. It holds up to ${n1((mostLean(B(), garage.lb, { lean: (leans() * Math.PI) / 180, v: trial.mph * MPH, front: trial.front / 100 }) * 180) / Math.PI)}°.` : `At ${leans()}° and ${trial.mph} mph it turns round in ${n1(2 * v)} m of road.${trial.front === plain.front ? '' : ` With the usual ${plain.front}% in front: ${SAY.turn(turned(B(), { ...trial, front: plain.front }).radius).toLowerCase()}.`}`),
-      lean: () => 'How far a half lean tips the deck at 9 mph. Drawn three times as steep.', slide: () => 'A slide from 30 mph down to 15.', wobble: () => (v >= 100 ? 'It stays calm up to 100 mph.' : 'From this speed it wobbles by itself, if you do nothing.') }[k]();
+      lean: () => 'How far a half lean tips the deck at 9 mph. Seen from the front, twice as steep.', slide: () => 'The marks of a slide from 30 mph down to 15, from above.', wobble: () => (v >= 100 ? 'It stays calm up to 100 mph.' : 'From this speed it wobbles by itself, if you do nothing.') }[k]();
     return `${DRAW[k](v, d.was, w, h, true)}<div><h3>${DOES.find((q) => q[0] === k)[1]}</h3><b>${said1(k, v)}</b>${was}<p>${v === null ? (tryout.off ? 'Could not be ridden here.' : 'Riding it…') : text}</p></div>`;
   }
   function warned() {
