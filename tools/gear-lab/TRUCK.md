@@ -11,7 +11,7 @@ node tools/gear-lab/truck_lab.mjs table caliber44 --out t.json   for the game: a
 node tools/gear-lab/truck_lab.mjs path caliber44 --out p.json    how the hanger moves on its bushings
 ```
 
-Trucks are given in the tuning page's fields (mm, degrees, turns). Extra here: `hole` (across the kingpin hole), `bias` (how far the middle of the bushings stands off the pivot line, plus is toward the nut), `cupWall`, `cupPlay` (room in a worn cup), and `pivot: 'ball'`, `guide: 'ball'` for spherical bearings at pivot and kingpin. Frames and signs: top of `truck.mjs`. Everything is told for the front truck; the rear one is its mirror image.
+Trucks are given in the tuning page's fields (mm, degrees, and the nut in eighths of a turn). Extra here: `hole` (across the kingpin hole), `bias` (how far the middle of the bushings stands off the pivot line, plus is toward the nut), `cupWall`, `cupPlay` (room in a worn cup), and `pivot: 'ball'`, `guide: 'ball'` for spherical bearings at pivot and kingpin. Frames and signs: top of `truck.mjs`. Everything is told for the front truck; the rear one is its mirror image.
 
 **Bushings.** With `bushing.mjs` in this folder the lab uses its `stackOf(spec).force(pose)`. Until then a stand-in: compression-only columns with a wall holding them sideways. **Every stiffness figure below (spring, play, loss of turn, steer from side force) is provisional.** With the guess for the seat's wall at a third or nearly three times its value, the reviewer saw the steer under side force move from 6.6 to 7.9 degrees.
 
@@ -31,7 +31,7 @@ Trucks are given in the tuning page's fields (mm, degrees, turns). Extra here: `
 - **Cornering force steers cast trucks out of the turn.** 0.4 of the load sideways takes the Caliber II from 8.7 to 7.7 degrees and the Paris V3 from 11.0 to 9.5; pushed the other way they steer more. On bearings (ZM-1 front) the loss is 0.2 degrees.
 - **What makes a truck precise**, by how much 2 Nm twists the axle of the Caliber II (0.23 degrees): wear in the cup (0.5 mm of room 0.54), seat depth (0 mm 0.41, 6 mm 0.11), distance from bushings to the pivot's tip (45 mm 0.32, 58 mm 0.18), cup hardness (78A 0.27, 99A 0.21) and wall (4 mm 0.28, 1.5 mm 0.21). Cup depth and width hardly matter.
 - **Rake** adds height and stability upright, and changes nothing about the turn, as geometry says.
-- **Tightening the nut** stiffens the truck and costs turn: 0.89 degrees per degree of lean at finger tight, 0.82 at three turns.
+- **Tightening the nut** stiffens the truck and costs turn: 0.89 degrees per degree of lean at finger tight, 0.84 at two turns, the most the page allows.
 - **Bolts to kingpin** only moves the axle, so it only changes the wheelbase.
 - **Lean ends at the wheel on the deck**, not at metal, for every truck here on a 9.5 in deck with 72 mm wheels: at 14.5 to 19.5 degrees, which rests on the guessed ride height. The kingpin meets its hole only where the hole is tight: an 11 mm hole stops a Caliber at 12.5 degrees with these bushings. Riot measured 10.7 mm on the Aera, 17.7 on the Caliber II.
 
