@@ -2,8 +2,8 @@
      1. the game's usual wheel should hold about what the live game gives it at the limit (a guess there too),
      2. and resist about as much while sliding at 10 m/s (the live value was tuned on recorded runs, so it counts double),
      3. an 82A wheel of lower rebound grips a good tenth more than 75A Snakes of the same shape (George: "notably grippy"; the amount is our reading).
-   The model can't meet 1 and 2 together: it won't lose as much between limit and slide as the live game does. So this finds the nearest, and says how far off each is.
-   Everything else the wheel model says follows from shape and material.
+   It finds the nearest and says how far off each is (2026-12-29: 1.06, 0.53 and 1.13).
+   Most of the grip comes from these numbers, and so does all of what rebound does to the limit. What follows from shape, hardness and heat alone is marked `predicted` in reference.mjs.
      node tools/gear-lab/calibrate.mjs            where the numbers in friction.mjs stand
      node tools/gear-lab/calibrate.mjs --search   try steps around them, a few minutes; write what it prints into friction.mjs
    A measurement at home, or recorded runs through tools/physics-bench, should replace 1 and 2. */

@@ -8,8 +8,10 @@ const { PI, sqrt, sin, cos, abs, max, min } = Math;
 
 export const LIPS = { square: 0.0015, thin_square: 0.0025, beveled: 0.005, round: 0.009 }; // m, edge radius the lip names stand for [GUESS]
 const HERTZ = 3 * PI / 8; // a bed of springs of depth (half the contact length) / HERTZ sinks and spreads like a solid cylinder on a plane [LIT: Hertz line contact; K. L. Johnson, Contact Mechanics, ch. 4]
-const THIN = 0.5;    // and it is stiffer where the core is near: plus this much of (half length / urethane thickness) [GUESS in form; exact in the two limits]
-const SHEAR_TO_SQUEEZE = 2 * (1 - NU) / (2 - NU); // sideways against straight down, same contact [LIT: Mindlin]
+const THIN = 0.5;    // and it is stiffer where the core is near: plus this much of (half length / urethane thickness) [GUESS; right for thick urethane, too soft once the urethane is thinner than the patch is long, which no skate wheel is]
+const SHEAR_TO_SQUEEZE = 2 * (1 - NU) / 3; // sideways against straight down for a contact that is a line across the wheel. Mindlin's 2(1-nu)/(2-nu) is for a round one and twice too stiff here [LIT in form; the factor from a numerical solution in the review of PR 372, within a tenth on 12 to 16 mm of urethane over a core]
+const DENSITY = 1100; // kg/m3, cast polyurethane [LIT]
+const RESTICK = 0.05; // m/s: a sliding bit of tread holds again once it is slower than this [GUESS]
 const HANG = 3;      // how fast urethane with no core under it goes soft with its overhang [GUESS]
 const ARM = 0.5;     // share of the tipping moment of the side force that the road's pressure has to carry; the bond to the core takes the rest [GUESS, by symmetry]
 const NY = 36, NX = 36;
@@ -33,7 +35,7 @@ export function strips(w, m) {
 
 /** Press it on the road with load Fz (N) while a side force Fy (N, positive: the road pushes the tread toward the board, as on the outside wheels of a turn) leans on it.
     Returns pressure rows p[j][i] (Pa) with x from front to back, the half length a[j] of each strip's contact, and what the patch looks like. */
-export function press(w, st, Fz, Fy = 0) {
+export function press(w, st, Fz, Fy = 0, nx = NX) {
   const dy = st.dy, tbar = st.reduce((n, s) => n + (s.over ? 0 : s.t), 0) / max(1, st.filter((s) => !s.over).length), want = -ARM * Fy * tbar; let half = 0.005, kn = null;
   const load = (delta, tilt, moment) => { let F = 0, M = 0; for (let j = 0; j < st.length; j++) { const s = st[j], h = delta - s.drop + tilt * s.y; if (h <= 0) continue; const a = sqrt(2 * w.R * h), f = kn[j] * (4 / 3) * a * h * dy; F += f; M += f * s.y; } return moment ? M : F; };
   const sink = (tilt) => { let lo = 0, hi = 0.02; for (let k = 0; k < 44; k++) { const mid = (lo + hi) / 2; if (load(mid, tilt) < Fz) lo = mid; else hi = mid; } return hi; };
@@ -44,25 +46,33 @@ export function press(w, st, Fz, Fy = 0) {
     delta = sink(tilt); let n = 0, sum = 0; for (let j = 0; j < st.length; j++) { const h = delta - st[j].drop + tilt * st[j].y; if (h > 0) { const a = sqrt(2 * w.R * h), f = kn[j] * a * h; sum += f * a; n += f; } } half = sum / n;
   }
   const rows = [], as = []; let area = 0, peak = 0, e2 = 0, cy = 0, wide = 0;
-  for (let j = 0; j < st.length; j++) { const s = st[j], h = delta - s.drop + tilt * s.y, a = h > 0 ? sqrt(2 * w.R * h) : 0, row = new Float64Array(NX); if (a) { wide += dy; e2 += 0.5 * kn[j] * h * h * dy; for (let i = 0; i < NX; i++) { const x = a - (i + 0.5) * 2 * a / NX, p = kn[j] * (h - x * x / (2 * w.R)); row[i] = p; peak = max(peak, p); area += 2 * a / NX * dy; cy += p * s.y * 2 * a / NX * dy; } } rows.push(row); as.push(a); }
+  for (let j = 0; j < st.length; j++) { const s = st[j], h = delta - s.drop + tilt * s.y, a = h > 0 ? sqrt(2 * w.R * h) : 0, row = new Float64Array(nx); if (a) { wide += dy; e2 += 0.5 * kn[j] * h * h * dy; for (let i = 0; i < nx; i++) { const x = a - (i + 0.5) * 2 * a / nx, p = kn[j] * (h - x * x / (2 * w.R)); row[i] = p; peak = max(peak, p); area += 2 * a / nx * dy; cy += p * s.y * 2 * a / nx * dy; } } rows.push(row); as.push(a); }
   return { p: rows, a: as, kt: kn.map((k) => k * SHEAR_TO_SQUEEZE), delta, tilt, area, peak, wide, centre: cy / Fz, stored: e2, long: 2 * max(...as), stiff: Fz / delta };
 }
 
 /** Side force at slip angle alpha (rad) and speed V (m/s) under load Fz, on friction table mu (frictionTable). side 1: the outside wheels of a turn, -1 the inside ones.
-    T0: temperature of the tread as it comes round (C).
+    T0: temperature of the tread as it comes round (C). nx: steps along the patch. A negative angle gives the mirror image; no load or no speed gives nothing.
+    When a bit of tread lets go it does not snap back at once: its speed is held by the shear wave it sends into the urethane ("radiation damping", stress = speed x sqrt(G rho) / 2) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults]. Without it the result depends on the step.
     Returns { Fy, muY (Fy / Fz), Mz (Nm, the force sits this far behind the axle), slid (share of the patch that slides), hot (C, the hottest the tread gets on its way through), patch }. */
-export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T) {
-  const sa = sin(alpha), ca = max(cos(alpha), 0.02), Vs = V * sa, bu = sqrt(PI * HEAT.rhoC * HEAT.lambda), br = sqrt(PI * ROAD_HEAT.rhoC * ROAD_HEAT.lambda); let Fy = 0, out = null;
+export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx = NX) {
+  if (!(Fz > 0) || !(V > 0) || !alpha) return { Fy: 0, muY: 0, Mz: 0, slid: 0, hot: T0, patch: Fz > 0 ? press(w, st, Fz, 0, nx) : null };
+  if (alpha < 0) { const q = sideForce(w, st, mu, Fz, -alpha, V, -side, T0, nx); return { ...q, Fy: -q.Fy, muY: -q.muY, Mz: -q.Mz }; }
+  const sa = sin(alpha), ca = max(cos(alpha), 0.02), Vs = V * sa, bu = sqrt(PI * HEAT.rhoC * HEAT.lambda), br = sqrt(PI * ROAD_HEAT.rhoC * ROAD_HEAT.lambda), wave = sqrt(st.Es * (1 - NU * NU) / (2 * (1 + NU)) * DENSITY) / 2; let Fy = 0, out = null;
   for (let round = 0; round < 8; round++) {
-    const c = press(w, st, Fz, side * Fy); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0;
+    const c = press(w, st, Fz, side * Fy, nx); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0;
     for (let j = 0; j < st.length; j++) {
-      const a = c.a[j]; if (!a) continue; const kt = c.kt[j], dx = 2 * a / NX, dt = dx / (V * ca), dA = dx * st.dy, tr = min(2 * a / ca, c.wide / max(sa, 1e-3)) / V; let u = 0, heat = 0, since = 0;
-      for (let i = 0; i < NX; i++) {
+      const a = c.a[j]; if (!a) continue; const kt = c.kt[j], dx = 2 * a / nx, dt = dx / (V * ca), dA = dx * st.dy, tr = min(2 * a / ca, c.wide / max(sa, 1e-3)) / V; let u = 0, heat = 0, since = 0, sliding = false;
+      for (let i = 0; i < nx; i++) {
         // what its sliding so far has put into this bit of tread: the road under it is always new and takes most of it
-        const T = since ? T0 + 2 * (heat / since) / (bu / sqrt(since) + br / sqrt(min(tr, since))) : T0, p = c.p[j][i], trial = u + Vs * dt; n++; hot = max(hot, T);
-        if (kt * trial <= mu.stick(p, T) * p) u = trial; // it sticks, and is dragged further
-        else { let lo = 0, hi = Vs + u / dt; for (let k = 0; k < 20; k++) { const v = (lo + hi) / 2; if (kt * (u + (Vs - v) * dt) > mu(p, v, T) * p) lo = v; else hi = v; } u = max(0, u + (Vs - hi) * dt); slid++; heat += kt * u * hi * dt; since += dt; }
-        const tau = kt * u; F += tau * dA; Mz += tau * dA * ((i + 0.5) * dx - a);
+        const T = since ? T0 + 2 * (heat / since) / (bu / sqrt(since) + br / sqrt(min(tr, since))) : T0, p = c.p[j][i], trial = u + Vs * dt; let tau; n++; hot = max(hot, T);
+        if (!sliding && kt * trial <= mu.stick(p, T) * p) { u = trial; tau = kt * u; } // it sticks, and is dragged further
+        else { // it slides at the speed where spring, friction and the shear wave it sends into the wheel balance; of several such speeds the fastest, which is the one it jumps to
+          const g = (v) => kt * (u + (Vs - v) * dt) - wave * v - mu(p, v, T) * p, top = Vs + kt * u / (kt * dt + wave); let lo = 0, hi = 0, last = top;
+          for (let k = 1; k <= 40; k++) { const v = top * (1 - k / 40) ** 2; if (g(v) > 0) { lo = v; hi = last; break; } last = v; }
+          for (let k = 0; k < 18 && hi; k++) { const v = (lo + hi) / 2; if (g(v) > 0) lo = v; else hi = v; }
+          sliding = hi > RESTICK; u = max(0, u + (Vs - hi) * dt); tau = hi ? mu(p, hi, T) * p : kt * u; slid++; heat += tau * hi * dt; since += dt;
+        }
+        F += tau * dA; Mz += tau * dA * ((i + 0.5) * dx - a);
       }
     }
     out = { Fy: F, muY: F / Fz, Mz, slid: slid / max(1, n), hot, patch: c }; if (abs(F - Fy) < 0.003 * Fz) break; Fy += 0.6 * (F - Fy);
@@ -70,13 +80,13 @@ export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T) {
   return out;
 }
 
-/** Rolling resistance as a share of the load, from what the urethane loses each time a bit of tread is squeezed and let go. */
-export function rolling(w, st, m, Fz, V, T = T_REF) { const c = press(w, st, Fz), rate = PI * V / max(1e-4, c.long); return (PI / 2) * tanDelta(m, rate, T) * c.stored / Fz; }
+/** Rolling resistance as a share of the load: each bit of tread is squeezed and let go once a turn, and gives back what a rebound ball gives back, exp(-pi tan delta), of what was put in. */
+export function rolling(w, st, m, Fz, V, T = T_REF) { if (!(Fz > 0) || !(V > 0)) return 0; const c = press(w, st, Fz), rate = PI * V / max(1e-4, c.long); return (1 - Math.exp(-PI * tanDelta(m, rate, T))) * c.stored / Fz; }
 
-export const ANGLES = [0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90].map((d) => d * PI / 180);
+export const ANGLES = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 75, 90].map((d) => d * PI / 180);
 /** The whole curve at one load and speed, and what a rider would call it: stiff (side force per radian at small angles, over the load), peak and its angle, slide (sideways, 90 degrees), drop (how much of the peak is lost once it slides), snap (how quickly it is lost past the peak: share of that drop within 1.5 times the peak angle). */
 export function curve(w, st, mu, Fz, V, side = 1) {
   const pts = ANGLES.map((a) => sideForce(w, st, mu, Fz, a, V, side)), ys = pts.map((q) => q.muY), ip = ys.indexOf(max(...ys)), peak = ys[ip], slide = ys.at(-1);
   const at = (ang) => { let i = ANGLES.findIndex((a) => a >= ang); if (i <= 0) return ys[max(0, i)]; const f = (ang - ANGLES[i - 1]) / (ANGLES[i] - ANGLES[i - 1]); return ys[i - 1] + f * (ys[i] - ys[i - 1]); };
-  return { angles: ANGLES, muY: ys, Mz: pts.map((q) => q.Mz), slid: pts.map((q) => q.slid), hot: pts.map((q) => q.hot), stiff: ys[1] / ANGLES[1], peak, peakAt: ANGLES[ip], slide, drop: 1 - slide / peak, snap: peak > slide ? (peak - at(min(PI / 2, 1.5 * ANGLES[ip]))) / (peak - slide) : 0 };
+  return { angles: ANGLES, muY: ys, Mz: pts.map((q) => q.Mz), slid: pts.map((q) => q.slid), hot: pts.map((q) => q.hot), stiff: ys[2] / ANGLES[2], peak, peakAt: ANGLES[ip], slide, drop: 1 - slide / peak, snap: peak > slide ? (peak - at(min(PI / 2, 1.5 * ANGLES[ip]))) / (peak - slide) : 0 };
 }

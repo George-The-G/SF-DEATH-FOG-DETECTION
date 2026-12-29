@@ -6,10 +6,10 @@ import { DECK, TRUCK, MEASURES, STACK, BUSHING, WHEELS, freshBuild, setDeck, wit
 import { TABS } from '../../site/v3/game/open/gear.js';
 
 const USUAL = {
-  'deck.length': [30, 40], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.holesF': [0, 3], 'deck.holesR': [0, 3], 'deck.stiff': [20, 95],
+  'deck.length': [30, 40], 'deck.width': [8, 10], 'deck.wb': [17, 26], 'deck.micro': [0, 10], 'deck.flush': [0, 5], 'deck.stiff': [20, 95],
   'truck.angle': [-8, 8], 'truck.height': [-10, 10], 'truck.rake': [0, 12], 'truck.hanger': [105, 180], 'truck.riser': [0, 3],
-  'measure.offset': [0, 15], 'measure.kpb': [24, 40], 'measure.bpa': [15, 30], 'measure.gap': [4, 11], 'stack.nut': [0, 10],
-  'bushing.duro': [-8, 8], 'bushing.dia': [22, 26.5], 'bushing.reb': [35, 85], 'wheels.dia': [65, 80], 'wheels.patch': [36, 65], 'wheels.duro': [75, 86], 'wheels.core': [0, 100], 'wheels.reb': [55, 90],
+  'measure.offset': [0, 15], 'measure.kpb': [24, 40], 'measure.bpa': [15, 30], 'measure.gap': [4, 11], 'measure.kpo': [20, 36], 'stack.nut': [0, 10],
+  'bushing.duro': [-8, 8], 'bushing.dia': [22, 26.5], 'bushing.reb': [35, 85], 'wheels.dia': [65, 80], 'wheels.patch': [36, 65], 'wheels.duro': [75, 86], 'wheels.core': [-60, 100], 'wheels.reb': [55, 90],
 };
 /* these are moved by so much from where the board has them, so that front and back keep their difference */
 const BY = new Set(['truck.angle', 'truck.height', 'bushing.duro']);
@@ -32,11 +32,12 @@ export function settings() {
   };
   const add = (key, f, ways) => out.push({ key, name: f.name, unit: f.unit || '', list: f.list, ways: Object.entries(ways).map(([way, put]) => ({ way, at: levels(key, f).filter((q) => f.list || q.usual || !/front|rear|bs|rs/.test(way)).map((q) => ({ ...q, setup: (base) => { const s = copy(base); put(s.build, q); return s; } })) })) });
   const val = (o, f, q) => (q.by ? tidy(cut(o[f.key] + q.v, f)) : q.v);
-  for (const f of DECK) add(`deck.${f.key}`, f, { '': (b, q) => { setDeck(b, f.key, q.v); } }); // as the page does it: a longer deck takes the trucks along
-  const truck = (group, list) => { for (const f of list) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else b[e][f.key] = val(b[e], f, q); }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
+  const live = (list) => list.filter((f) => !f.soon); // what no ride knows yet can't be measured
+  for (const f of live(DECK)) add(`deck.${f.key}`, f, { '': (b, q) => { setDeck(b, f.key, q.v); } }); // as the page does it: a longer deck takes the trucks along
+  const truck = (group, list) => { for (const f of live(list)) { const put = (ends) => (b, q) => { for (const e of ends) if (f.key === 'height') b[e].bpa = withHeight(b[e], cut(heightOf(b[e]) + q.v, f)); else b[e][f.key] = val(b[e], f, q); }; add(`${group}.${f.key}`, f, { both: put(ENDS), front: put(['front']), rear: put(['rear']) }); } };
   truck('truck', TRUCK); truck('measure', MEASURES); truck('stack', STACK);
-  for (const f of BUSHING) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) b[e][s][f.key] = val(b[e][s], f, q); }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
-  for (const f of WHEELS) add(`wheels.${f.key}`, f, { '': (b, q) => { b.wheels[f.key] = q.v; } });
+  for (const f of live(BUSHING)) { const put = (ends, sides) => (b, q) => { for (const e of ends) for (const s of sides) b[e][s][f.key] = val(b[e][s], f, q); }; add(`bushing.${f.key}`, f, { both: put(ENDS, SIDES), front: put(['front'], SIDES), rear: put(['rear'], SIDES), bs: put(ENDS, ['bs']), rs: put(ENDS, ['rs']) }); }
+  for (const f of live(WHEELS)) add(`wheels.${f.key}`, f, { '': (b, q) => { b.wheels[f.key] = q.v; } });
   out.push({ key: 'weight', name: 'Your weight', unit: 'lb', ways: [{ way: '', at: [90, 140, 200, 260, 350].map((v) => ({ v, usual: v >= 140 && v <= 260, setup: (base) => ({ ...copy(base), lb: v }) })) }] });
   /* the skater page. Rows that belong to a board of the sliders are tried on one */
   for (const r of TABS.flatMap((t) => t.rows)) {
