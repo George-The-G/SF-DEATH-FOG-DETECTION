@@ -12,7 +12,7 @@ Experiments 1 to 22, with their numbers, are in [`../../spikes/pointcloud/RESEAR
 | Where | City |
 |---|---|
 | Live | the laser city, as on beta, since 2026-12-25 |
-| Online play | the old city (`?city=today`), until the server has the new one: DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
+| Online play | on beta the page's own city, on the normal page the old one (`?city=today`): DataSF footprints, about 8 bytes a building, 13 to 34 % of roof area within 0.5 m on three test squares |
 | Beta | laser city: fitted recipes plus tapered solids, laser heights for streets and bridges, freeways, trees, wires and poles (PR 149, 155, 164); since 2026-12-24 with "More shapes" (solids at a quarter of the error threshold, 92.5 %) and "Joined freeways" (heights solved together, freeways pass below street bridges) (PR 175). Loading time and memory as before |
 
 PR 168 (merged into the side branch) makes an experiment into a named city in one command and builds freeways with less memory.
@@ -57,6 +57,7 @@ Playground variants: [today](city/today.md), [laser](city/laser.md), [boxes](cit
 | Every street and the ground beside it from the full laser survey, whole city | for beta since 2026-12-29, his yes; George on the hills of Golden Gate Heights: "Looks good, proceed" ([whole city](city/whole.md)) |
 | Generated levels: line, height and camber of the road measured on its asphalt in the full laser survey | HWY 35 and Metcalf rebuilt 2026-12-28, HWY 35 liked by George; Mount Hamilton, Jamison Creek, Old San Marcos and Tuna Canyon rebuilt the same way, waiting for George ([measured roads](city/2026-12-28-measured-roads.md)) |
 | Generated levels: curbs from recognized street photos, marker posts by rule in bends, gravel turnouts from the laser ([road edge](city/2026-12-28-road-edge.md)) | Tuna Canyon only, in the road playground 2026-12-28; on beta for George to judge (his yes, 2026-12-28) |
+| Generated levels: ranch wire, boards, chain link and gates, from recognized street photos, or by a rule on roads without any ([fences](city/2026-12-29-fences.md)) | On Cowtown and Tuna Canyon; not judged by George yet |
 | Generated levels: high-voltage towers and wires with their real sag, from the laser alone ([power lines](city/2026-12-28-power-lines.md)) | part of every build; George on Old San Marcos, 2026-12-28: "Powerlines look significantly better now" |
 | Generated levels: the ground up to 30 m beside the road from the full laser survey, as fine as 1.25 m ([true ground](city/2026-12-28-true-ground.md)) | part of every build; Tuna Canyon, Old San Marcos and Mount Hamilton in the road playground 2026-12-28, George on Tuna and Mount Hamilton: better, on the right track; the final state not judged |
 | Generated levels: colors of the ground from aerial photos at half a metre a pixel, on every kind of land; true ground on all seven roads ([aerial ground](city/2026-12-29-aerial-ground.md)) | part of every build; not judged |

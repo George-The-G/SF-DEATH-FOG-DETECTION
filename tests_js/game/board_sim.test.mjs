@@ -114,6 +114,15 @@ test('banked vs off-camber corner changes path naturally via gravity and normal 
   assert.ok(banked.s.h > offCamber.s.h + 0.08, `banked h=${banked.s.h.toFixed(3)} should turn tighter than off-camber ${offCamber.s.h.toFixed(3)}`);
 });
 
+test('in a dip or over a crest the wheels carry his legs and the board, and nothing twice', () => {
+  for (const lift of [-6, 0, 8]) { // m/s2 the road adds as it curves up, or takes away as it falls off
+    const hill = flatHill(-0.05), sim = createBoardSim({ ...hill, at: (x, z) => ({ ...hill.at(x, z), lift }) }, PRESETS.ryan_zm1), legs = 75 * G * (1 + lift / G); // his legs already push against what the road adds
+    sim.place(0, 0, 0, 12); for (let t = 0; t < 5; t++) sim.step({ ...ZERO_WRENCH, legForceN: legs });
+    const s = sim.s, wheels = s.nFL + s.nFR + s.nRL + s.nRR, board = mountBoard(PRESETS.ryan_zm1).mass * G * s.bears;
+    assert.ok(Math.abs(wheels - legs - board) < 0.03 * wheels, `lift ${lift}: wheels ${wheels.toFixed(0)} N, legs ${legs.toFixed(0)} N, board ${board.toFixed(0)} N`);
+  }
+});
+
 test('urethane load sensitivity lowers mu per Newton on overloaded outer wheels', () => {
   const hw = mountBoard(PRESETS.ryan_zm1);
   const muLight = Math.abs(urethaneMu(hw.wheel, 0.12, 12, 120, hw.refWheelLoad));

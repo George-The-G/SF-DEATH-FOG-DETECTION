@@ -1,7 +1,7 @@
 {
  "id": "san-jose-r4w",
  "name": "Metcalf Road (San Jose)",
- "online": false,
+ "online": true,
  "crs": "EPSG:32610",
  "x0": 609580.0,
  "y0": 4119660.0,

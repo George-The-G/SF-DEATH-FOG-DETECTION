@@ -59,7 +59,9 @@ The ground adds triangles but no drawing steps. On Moffitt Street I counted by l
 
 **Against photos.** Mapillary photos of Twin Peaks Boulevard (8582,-7490) and O'Shaughnessy Boulevard (8960,-5579) show the steep bank right behind the road that now stands there.
 
-**A file that does not load.** The city opens without the roof colors, the ground's picture or the bushes. Without the finer ground it stands on the plain one, and the world is named `-land-plain` instead of `-land`, because one rides on other ground there.
+**A file that does not load.** The city opens without the roof colors, the ground's picture or the bushes. Without the finer ground it stands on the plain one, and the world is named `-land-plain`, because one rides on other ground there, and online play in it is off.
+
+**Online.** Phone, game server and run checker make the same city (`site/v3/city/made.js`, `tests_js/game/online_city.test.mjs`). The versions of the finer ground and of its corrections are in the world's name (`-land.<near>.<patch>`), so nobody meets a player who stands on other ground. The game server only names that ground, because cars, buses and city skaters stay on the streets. The run checker lays it square by square near the rider, which keeps 12 MB instead of 53, and gets the same heights to the last digit.
 
 **Riding.** Two computer riders on the six hill runs: 11 of 12 finish. The drifter gets stuck in a yard at 6705,-8088 near the end of `ggh-orange`; in the city of today another rider gets stuck at the same spot, so the trap is older. Trees: 174 of 294,827 stand over 0.4 m too high.
 

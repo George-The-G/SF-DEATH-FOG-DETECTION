@@ -42,7 +42,7 @@ test('any of its files may be missing: the city opens without it, and says when 
     for (const gone of [null, ...K]) {
       const read = async (p) => { if (gone && p === F[gone]) throw new Error('404'); const b = await readFile(new URL(p, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
       const land = await loadLaserGround(read, 'whole'), plain = gone === 'NEAR' || gone === 'PATCH'; assert.equal(!!land.plain, plain, gone);
-      const G = await loadGround(async (p) => land.get(p) || read(p), land.get('near')); assert.equal(!!G.terrain.near, !plain, gone); land.terrain = G.terrain; // as app.js does
+      const G = await loadGround(async (p) => land.get(p) || read(p), land.get('near')); assert.equal(!!G.terrain.near, !plain, gone); land.done(G.terrain); // as app.js does
       const L = await loadLaser(read, 'whole'), R = await L.real(); assert.equal(R.ground, G.terrain, 'laid once'); assert.equal(!!R.photo, gone !== 'PHOTO', gone); assert.equal(!!R.bushes, gone !== 'BUSHES', gone);
       assert.equal(L.squares.some((q) => q.roof), gone !== 'ROOFS', gone);
     }
