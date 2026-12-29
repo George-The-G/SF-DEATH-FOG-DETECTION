@@ -64,6 +64,7 @@ import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
 import { isSafeTrackId, CREDITS, isOnline } from './tracks/registry.js';
+import { GPU, createRenderer } from '../gpu/index.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const ASK_NAME = 5; // seconds of riding online without a name before one is asked for
@@ -134,7 +135,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   say('Building the city');
 
   // @sec: renderer and scene
-  if (ownRenderer) renderer = own(new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' }));
+  if (ownRenderer) renderer = own(await createRenderer(THREE, { canvas, antialias: quality !== 'low', powerPreference: 'high-performance' }));
   const farPlane = meta && meta.vista ? 58000 : (meta && meta.nx && meta.cell_m ? Math.max(12000, Math.hypot(meta.nx * meta.cell_m, (meta.ny || meta.nx) * meta.cell_m) * 1.6) : 12000);
   const scene = hostScene || new THREE.Scene(), camera = hostCamera || new THREE.PerspectiveCamera(60, 1, 0.3, farPlane), size = new THREE.Vector2();
   /* our own renderer fills the window; a renderer that was passed in is sized by its owner, and only the camera follows */
@@ -178,7 +179,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const outlook = madeUp ? createOutlook({ storage: (() => { try { return win.localStorage; } catch { return null; } })(), go: { get clouds() { return clouds; }, sky: (day) => skyOf(day, clouds.place), sunAt: (ms) => ephemeris(ms, meta && Number.isFinite(meta.lat) ? meta : undefined).sun.alt, rain: (w) => fx.setWeather?.(w), changed: () => game && runFog(roaming() ? nearestRun(game.mode.body.s) : choice.route) } }) : null;
   const roadFog = () => outlook?.fog ?? trackFog;
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
-  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, hiDist: !!setup.hiDist, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
+  const clouds = trackDir && !render && !GPU && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, hiDist: !!setup.hiDist, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
   const levelTime = () => clouds?.at || outlook?.ms || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
 
   const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js

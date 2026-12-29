@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
+import { GPU, createRenderer } from './gpu/index.js'; // ?gpu=1: WebGPU, off for everyone
 import { pickCity, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
@@ -130,7 +131,7 @@ function withTimeout(p, ms, what) { return Promise.race([p, new Promise((_, rej)
 
 /* ------------------------------------------------------------------ scene */
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
+const RENDERER = { canvas, antialias: !PERFON, powerPreference: 'high-performance' }, renderer = GPU ? await createRenderer(THREE, RENDERER) : new THREE.WebGLRenderer(RENDERER); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
 /* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
 function lostForGood() {
   if (TRAIL.mayReload()) { location.reload(); return; }
@@ -758,6 +759,7 @@ let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loade
 const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
 let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
 else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
+if (GPU) { fog.setVisible(false); fog.setVisible = () => {}; } // the clouds come to WebGPU on their own
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
@@ -1602,4 +1604,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { scene, draw: () => fog.renderFrame(renderer, scene, camera, PERF.aa ? aaRender : undefined), streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
