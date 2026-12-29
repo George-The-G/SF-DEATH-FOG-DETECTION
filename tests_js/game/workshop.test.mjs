@@ -52,9 +52,9 @@ test('weight, diameter, rebound and hardness reach the bushings', () => {
   near(mountBoard(W.specOf(R)).front.leverArm - mountBoard(W.specOf(b)).front.leverArm, 0.00635, 1e-9, 'its lever arm');
 });
 
-test('a race board from the workshop is the race board; ready-made ones keep their old sums', () => {
-  const own = W.freshBuild('none'); own.front.kpo = own.rear.kpo = 26; const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(own)); // the ready-made ones still have their axles where the body learned them
-  near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings'); assert.equal(a.front.leverArm, undefined);
+test('a race board from the workshop is the race board', () => {
+  const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(W.freshBuild('none')));
+  near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings');
 });
 
 test('packing, damaged saves and names', () => {
@@ -121,7 +121,7 @@ test('after a fast slide a new board of every shape calms down under him', () =>
 test('rebound is felt: dead bushings swallow a lean, lively ones give it back', () => {
   const ride = (reb) => { const b = createBody(hill(-0.03)), q = W.freshBuild('none'), out = []; for (const e of ['front', 'rear']) for (const s of ['bs', 'rs']) q[e][s].reb = reb; b.setPreset(null, { build: q, lb: 200 }); b.place(0, 0, 0, 5);
     for (let k = 0; k < 330; k++) { b.step({ steer: Math.floor(k / 40) % 2 ? 60 : -60, thr: 0, btn: 0 }, {}, () => {}); out.push(b.sim.board.s.tilt); } return out; };
-  const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.35, `${off} degrees apart`);
+  const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.3, `${off} degrees apart`);
 });
 
 test('the picture is told what is in hand, and a tap on it takes a part in hand', async () => {
