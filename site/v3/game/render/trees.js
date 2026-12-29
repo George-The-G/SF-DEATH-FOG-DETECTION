@@ -179,9 +179,12 @@ function builder(fine) {
   };
 }
 
+/** A crown starts where it was measured, not where its kind usually starts: how high a point of the model at height yRel goes. The wood goes with the leaves, or the crown leaves its trunk behind; only its foot stays.
+   In words that GLSL and JavaScript both read: the shader and the test use the same line. hasM: 1 when the tree was measured. */
+export const CROWN_AT = 'clamp(yRel + hasM * (measured - usual) * .55 * smoothstep(.02, .38, yRel), -.04, 1.08)';
 const FOOT = [0, -.04, 0]; // a trunk goes a little into the ground, which may slope
-/// The model of a kind made of lumps, fine or coarse.
-export function modelOf(THREE, kind, fine) {
+/// The model of a kind made of lumps, fine or coarse. wild: for a level, where a crown may start higher than its kind's usually does, so a trunk that the leaves hide in the city must be longer.
+export function modelOf(THREE, kind, fine, wild = false) {
   const m = builder(fine), ball = (...a) => m.ball(THREE, ...a), boughs = (y0, from, wide, list, seed, rough) => list.forEach(([x, y, z, r, t], i) => { m.limb([from[0], y0 ?? y - from[2], from[1]], [x * .8, y - .02, z * .8], wide, .22, 3); ball(x, y, z, r, t, rough, seed + i); });
   if (kind === BROAD || kind === PLUM) { // one dense round head on a short trunk
     m.limb(FOOT, [0, .5, 0]); ball(0, .62, 0, .8, .3, .14, 3 + kind); ball(.4, .56, .24, .52, .2, .2, 5); ball(-.44, .6, -.2, .52, .21, .2, 7); ball(.05, .8, -.12, .52, .2, .2, 9);
@@ -192,7 +195,7 @@ export function modelOf(THREE, kind, fine) {
   } else if (kind === CYPRESS) { // Monterey cypress: dark flat plates, wide at the top
     m.limb(FOOT, [.08, .7, 0], 1.3, .6); boughs(null, [.04, 0, .16], .55, [[.34, .52, .1, .44, .06], [-.4, .62, .14, .5, .065], [.3, .74, -.24, .62, .07], [-.16, .82, .2, .68, .075], [.08, .925, 0, .56, .075]], 31, .2);
   } else if (kind === CONIFER) { m.limb(FOOT, [0, .5, 0], 1.2, .5); [[.1, .4, 1], [.25, .56, .84], [.4, .7, .67], [.55, .84, .5], [.7, 1, .34]].forEach(([a, b, r], i) => m.skirt(a, b, r, 9, 41 + i));
-  } else if (kind === COLUMN) { m.limb(FOOT, [0, .2, 0]); ball(0, .34, 0, .95, .3, .12, 51); ball(.05, .62, 0, .82, .3, .12, 53); ball(0, .84, 0, .5, .16, .1, 55);
+  } else if (kind === COLUMN) { m.limb(FOOT, [0, wild ? .34 : .2, 0]); ball(0, .34, 0, .95, .3, .12, 51); ball(.05, .62, 0, .82, .3, .12, 53); ball(0, .84, 0, .5, .16, .1, 55);
   } else if (kind === PALM) { // a head of drooping fronds
     m.limb(FOOT, [0, .86, 0], .8, .75, 6);
     for (let i = 0; i < 15; i++) {
@@ -299,9 +302,8 @@ const lumps = (fine) => ({
 ${wild ? `    float yRel = position.y;
     float hasM = step(.5, aTint.w);
     float taperScale = mix(1., mix(.76, 1.24, aMorph.y), hasM * smoothstep(.45, .95, yRel) * (1. - aShade.y));
-    float footShift = hasM * (aMorph.x - uFoot[kind]) * .55 * (1. - aShade.y) * smoothstep(.02, .38, yRel);
     vec2 xy = turn(oval(at.xy) * R * taperScale + aLimb.xy * thick());
-    float yLocal = clamp(yRel + footShift, -.04, 1.08) * H + at.z * lift;
+    float measured = aMorph.x, usual = uFoot[kind], yLocal = (${CROWN_AT}) * H + at.z * lift;
     xy += leanOf() * max(0., yLocal);
     vec3 transformed = vec3(xy, yLocal).xzy;
 ` : `    vec3 transformed = vec3(turn(at.xy * R + aLimb.xy * thick()), position.y * H + at.z * lift).xzy;
@@ -392,7 +394,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   /// Room for so many trees: their numbers, and in a level their colours and shapes.
   const rows = (cap) => { const A = THREE.InstancedBufferAttribute; return [new A(new Float32Array(cap * 4), 4), new A(new Uint8Array(cap * 4), 4), ...(wild ? [new A(new Uint8Array(cap * 4), 4, true), new A(new Uint8Array(cap * 2), 2, true), new A(new Float32Array(cap), 1)] : [])]; };
   const draws = (level, names, k0 = 0) => names.map((name, i) => { // a draw for each kind and level, filled anew with what is in view
-    const g = put(modelOf(THREE, k0 + i, level === 'fine'), ...rows(64)); g.instanceCount = 0;
+    const g = put(modelOf(THREE, k0 + i, level === 'fine', wild), ...rows(64)); g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, mats[level]); mesh.name = `tree-${name}-${level}`; mesh.frustumCulled = false; mesh.visible = false; group.add(mesh); return mesh;
   });
   const close = [draws('fine', KINDS), draws('lump', KINDS)], low = draws('low', UNDER, FERN);
