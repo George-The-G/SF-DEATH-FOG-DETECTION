@@ -57,7 +57,7 @@ export const THUMB = {
   steadyMs: 90, steadyFrom: 0.25, steadyTo: 0.8, steadyPx: 35, catchUp: 0.6, lift: 0.5, // only with api.steady: ms over which the way of a stroke is judged; sideways px for each px up or down below which the lean stays as it is, and from which it follows in full; the most px the lean may lag the thumb, and how much of that each px sideways makes up; how much less of `free` there is up and down, so that all heights keep their room wherever the thumb lands
   offPxNew: 55, offOverNew: 12, // offPx and offOver with createThumb({ rise }), where a slide no longer hides a throw: a thumb still going up fast as it lifts, over the line, meant it
   band: 40, restMs: 250, off: 0.6, offLate: 220, wantMs: 50, carryMs: 190, toldMs: 700, // only with createThumb({ rise }): px over the line that still steer, since a full tuck and a hand down are at the line; ms a touch above that may rest before it steers too; a swipe going up at least this share of how fast it goes to a side may be a flick, so the wheels hold until it has stopped going up for wantMs; ms into a slide in which a throw still counts as one; carryMs: how long before the lift the lean is read that carries into the air as a turn, so that a flick to a side is not taken for one; ms a trick just asked for is still named
-  lowFrom: 0.22, swipeLow: 0.45, turnMs: 60, turnPx: 0.014, turnBack: 0.012, turnSoon: 0.15, turnMost: 5, turnRoom: 62, enterMs: 260, handFrom: [0.53, 0.12], handLow: 0.16, sinkMs: [150, 450], lowCross: [400, 45], // only with api.follow
+  lowFrom: 0.22, swipeLow: 0.45, turnMs: 60, turnPx: 0.014, turnBack: 0.012, turnSoon: 0.15, turnMost: 5, turnRoom: 88, sweep: 105, first: 0.95, pastPx: 0.038, square: 1.5, rolls: 0.3, firm: 0.45, bend: 0.6, enterMs: 260, handFrom: [0.53, 0.12], handLow: 0.16, sinkMs: [150, 450], lowCross: [400, 45], // only with api.follow
   mid: 0.17,                    // only with createThumb({ rise }): share of the screen to each side of the middle in which a push is with whichever foot is behind; further out it is with the foot on that side
   grabPx: 24, grabMs: 110, grabFor: 300,                       // only with createThumb({ rise }): px a second finger moves, while the first holds a slide, to ask for another grab than the nearest, how long it may lie still before it is that one, and ms after a slide in which it still belongs to it
   carry: 0.5,                   // lean that carries into the air as a turn
@@ -95,7 +95,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   let W = 390, H = 844, top = 675;                // screen and the y where the deck begins
   const touches = new Map();                      // id -> { zone, ox, oy, x, y, t0, moved, trail: [[t, x, y, lean], ...], done }
   const queue = [];                               // whole ticks to send before anything else
-  let foot = false, loose = false, slidT = -1e9, deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, backAt = 0, calm = -1e9, far = 0, held = 0, push = null, pace = 0, went = 0, gripAt = -1e9, freeAt = -1e9, slidAt = -1e9, armed = '', told = '', toldAt = -1e9, now = 0, last = { x: 0, y: 0 }, kept = 0; // far: how far out the thumb has been in this slide
+  let foot = false, loose = false, round = 0, slidT = -1e9, deck = null, air = null, slide = 0, flying = false, wasFlying = false, popAt = -1e9, twirl = 0, thrown = 0, thrownAt = -1e9, tuck = false, tucked = -1e9, backAt = 0, calm = -1e9, far = 0, held = 0, push = null, pace = 0, went = 0, gripAt = -1e9, freeAt = -1e9, slidAt = -1e9, armed = '', told = '', toldAt = -1e9, now = 0, last = { x: 0, y: 0 }, kept = 0; // far: how far out the thumb has been in this slide
 
   const past = (p, t, ms) => { let o = p.trail[0]; for (const q of p.trail) { if (t - q[0] <= ms) break; o = q; } return o; };
   /* the quickest the thumb went just now, px/ms, sideways (axis 1) or down the screen (axis 2): the best stretch of the last few moments, so resting before a swipe does not slow it */
@@ -242,6 +242,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
   function breakLoose(p, t, v, way) { // the slide lets go of the tuck
     p.want = null; if (slide !== way) { if (rises) risen(p, t); far = 0; tuck = false; went = last.x; slide = way; slidAt = t; pace = Math.abs(v) / R; } else if (pace) pace = Math.max(pace, Math.abs(v) / R);
   }
+  const past90 = () => !!(api.follow && slide && round > Math.PI / 2); // sliding or rolling on backwards: the thumb has him until it lifts or he is regular again
   const crossed = (p, t, way) => !!p.path?.some((q) => t - q[0] < THUMB.lowCross[0] && (q[1] - p.ox) * way < -THUMB.lowCross[1]); // out of a carve to the other side: from there only a real swipe counts
   const risen = (p, t) => { if (p.fwd && api.steady) return; p.from ||= p.deep && t - p.deep.t < THUMB.upMsMax && p.deep.d > THUMB.upFrom ? { ...p.deep } : null; };
   /* where the weight goes in a slide: 0 standing, thumb back; 1 squatting; 2 thumb forward, leaned in on a hand */
@@ -252,7 +253,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
     /** Screen size, where the deck begins (px from the top), and how tall it is beside a longboard's (1): on a shorter one the same thumb does more, so it is quicker and twitchier. */
     size(w, h, deckTop, tall = 1) { W = w; H = h; top = deckTop; if (!right) { R = api.travel ? Math.min(THUMB.wide * api.travel, w * 0.36) : THUMB.reach * (0.5 + 0.5 * tall); RISE = Math.max(THUMB.rise * tall, THUMB.riseMin); } },
     /** Is the skater in the air? Told once a frame. A thumb still down on landing steers again, or can push or pop. */
-    feel(inAir, sliding = false) { loose = sliding; flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kt = n[0]; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
+    feel(inAir, sliding = false, turned = 0) { round = turned; loose = sliding; flying = !!inAir; if (wasFlying && !flying) { twirl = 0; if (air) { const p = air, n = p.trail[p.trail.length - 1]; air = null; p.trail = [n]; p.ky = p.y; p.kx = p.x; p.kt = n[0]; p.kicked = false; if (right || p.y >= top) settle(p, p.y); else p.zone = 'zone'; } } wasFlying = flying; },
     down(id, x, y, t) {
       if (foot) { if (!deck) deck = { ox: x, oy: y, x, y, id }; return; }
       const p = { id, zone: right || y >= top - (rises ? THUMB.band : 0) ? 'deck' : 'zone', ox: x, oy: y, x, y, y0: y, t0: t, moved: 0, trail: [[t, x, y]], popped: false, fx: x, hx: x, held: t, ky: y, kx: x, kt: t, kicked: false, gx: x, gy: y, path: null, loose: [-1e9, -1e9], mid: clamp(x, W * 0.35, W * 0.65) }; touches.set(id, p); // gx, gy: where a hand for the board came down
@@ -269,6 +270,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       if (p.whirl) { const [t1, x1, y1] = p.at, d = Math.hypot(x - x1, y - y1); if (d >= THUMB.sStep) { const h = Math.atan2(y - y1, x - x1); let a = h - p.head; a -= 2 * Math.PI * Math.round(a / (2 * Math.PI)); if (!p.check) p.gone += Math.abs(a) * 180 / Math.PI * sgn(a * p.sense); p.head = h; p.at = [t, x, y]; } p.trail = [[t, x, y]]; return; }
       p.trail.push([t, x, y]); while (p.trail.length > 2 && t - p.trail[1][0] > 200) p.trail.shift();
       if (p.zone === 'grab') { p.way = wayOf(p); return; }
+      if (p === deck && past90()) return;
       if (p.zone === 'zone' || (right && p.zone === 'deck')) { const v = flying ? 0 : flicked(p, t) || flat(p, t); if (v) { pop(p, t, v); return; } }
       if (p.zone === 'zone' && !flying) { kicked(p, t); if (p.y >= top + 24 && quickest(p, t, 2, 60) < 0.25) settle(p, p.y); else rested(p, t); }
       if (p === air && p.popped) { p.hi = Math.min(p.hi, y); if (t - popAt < THUMB.spinMs) p.hx = x; }
@@ -309,7 +311,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       const p = touches.get(id); if (!p) return; touches.delete(id);
       if (p.whirl) { if (p === deck) deck = null; if (!p.check && p.gone + p.more < THUMB.sLess && t - p.whirl < 400) queue.push({ steer: 0, thr: 0, btn: B.TRICK }); return; }
       if (rises && p === deck && !flying && !p.hang && !p.keep && (!slide || t - slidAt < THUMB.offLate) && leaving(p, t)) { deck = null; thrownOff(p, t); }
-      else if (api.letGo && p === deck && !flying) {
+      else if (api.letGo && p === deck && !flying && !past90()) {
         const s = (p.x - p.ox) / G(), n = p.trail[p.trail.length - 1], v = t - n[0] > THUMB.freeRest ? 0 : quickest(p, n[0], 1, THUMB.swipeMs) * sgn(s);
         const turned = drawnU(p, t) ? sgn(s) : v !== 0 && Math.hypot(v, quickest(p, n[0], 2, THUMB.swipeMs)) >= THUMB.uFlick ? Math.sign(swirl(p, t)) : 0;
         if (turned) { queue.push({ steer: turned * THUMB.uTurn, thr: 0, btn: B.SLIDE | B.TRICK }); freeAt = t; deck = null; slide = 0; for (const q of touches.values()) if (q.zone === 'deck') { deck = q; break; } return; }
@@ -366,7 +368,7 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       }
       if (!deck) { last.x = last.y = 0; return { steer: 0, thr: t - tucked < THUMB.coilMs ? Math.round((api.travel ? kept : THUMB.low) * 127) : 0, btn: 0 }; }
       if (deck.keep && deck.moved < 24 && t - deck.t0 < THUMB.keepMs) return { steer: deck.keep * 127, thr: 0, btn: 0 }; // still pulling round
-      if (api.letGo && deck.path?.length && t - deck.path[deck.path.length - 1][0] > THUMB.sRest / 2) whirled(deck, t, THUMB.sPast[1]);
+      if (api.letGo && !past90() && deck.path?.length && t - deck.path[deck.path.length - 1][0] > THUMB.sRest / 2) whirled(deck, t, THUMB.sPast[1]);
       if (deck.whirl && !deck.check && t - deck.at[0] > THUMB.sRest && deck.gone + deck.more < THUMB.sStop && loose) { deck.check = true; deck.cx = deck.x; } // stopped short of the full circle, and stays: a 270, held as a check
       if (deck.check) { const s = clamp(THUMB.sHold + ((deck.x - deck.cx) * deck.way) / R, 0, 1); if (s > THUMB.stay && (loose || t - deck.whirl < THUMB.keepMs)) return { steer: Math.round(deck.way * s * 127), thr: 0, btn: B.SLIDE }; deck.check = false; deck.whirl = -1e9; }
       if (deck.whirl) { if (t - deck.whirl < 200 || (loose && t - deck.whirl < THUMB.keepMs)) return { steer: 0, thr: 0, btn: 0 }; const p = deck; deck = null; p.whirl = 0; settle(p, p.y); } // round and riding again: it steers from where it is
@@ -414,16 +416,25 @@ export function createThumb({ right = false, rise: rises = false } = {}) {
       const it = { leanTarget: s, heightTarget, foreAftTarget, twistTarget, gloveIntent, grabIntent, kickUrgency, push: 0, footBrake };
       if (api.follow && slide) {
         const T = THUMB, o = past(deck, t, T.turnMs), v = t - deck.trail[deck.trail.length - 1][0] > 40 ? 0 : (deck.x - o[1]) / Math.max(16, t - o[0]); // px/ms, now
-        if (deck.goes !== slidAt) { deck.goes = slidAt; deck.set2 = false; }
-        if (!deck.set2 && (t - slidAt > T.enterMs || (t - slidAt > 50 && v * slide < 0.2))) { deck.set2 = true; deck.room = Math.max(24, (slide > 0 ? W - deck.x : deck.x) - 14); }
+        if (deck.goes !== slidAt) { deck.goes = slidAt; deck.set2 = false; deck.org = deck.trail[0][1]; deck.owed = 0; deck.room = 0; }
+        if (!deck.set2 && (t - slidAt > T.enterMs || (t - slidAt > 50 && v * slide < 0.2))) { deck.set2 = true; deck.room ||= Math.max(24, (slide > 0 ? W - deck.x : deck.x) - 14); }
         it.reach = Math.abs(deck.x - deck.base) / G();
         it.entering = !deck.set2;
         // The thumb's way is an angle to turn. His shoulders can't go as fast as a flick, so what they still owe comes after it; the other way first takes that back.
         const dt = clamp((t - (deck.owedAt ?? t)) / 1000, 0, 0.05), dx = deck.x - (deck.wasX ?? deck.x); deck.owedAt = t; deck.wasX = deck.x;
         // New ground outwards can count for more than the way back and out again: a trembling thumb must not pump him round.
-        const far = deck.x * slide; if (!deck.set2) { deck.owed = 0; deck.far = far; }
-        else { const more = Math.max(0, far - deck.far) * slide, add = more * T.turnPx * Math.max(1, T.turnRoom / deck.room) + (dx - more) * T.turnBack; deck.far = Math.max(deck.far, far); if (add * deck.owed < 0) deck.owed = 0; deck.owed += add; }
-        it.turn = clamp(deck.owed / T.turnSoon, -T.turnMost, T.turnMost); deck.owed -= it.turn * dt;
+        // From square on he goes round to riding backwards in the rest of the way to the edge of the screen, and back in the same.
+        const far = deck.x * slide, over = past90(); if (!deck.set2) { const sw = (deck.x - deck.org) * slide - T.sweep; deck.far = far; if (sw > 0) { deck.room ||= Math.max(24, (slide > 0 ? W - deck.x : deck.x) + sw - 14); const wide = Math.max(1, T.turnRoom / deck.room), square = (T.square - T.first) / (T.turnPx * wide); deck.owed = slide * wide * (Math.min(sw, square) * T.turnPx + Math.max(0, sw - square) * T.pastPx); } } // a swipe is a check; a sweep far beyond one goes on
+        else {
+          const wide = Math.max(1, T.turnRoom / deck.room), want = round + deck.owed * slide; let add;
+          if (over || want > T.square) { add = dx * T.pastPx * wide; deck.far = far; }
+          else { const more = Math.max(0, far - deck.far) * slide; add = more * T.turnPx * wide + (dx - more) * T.turnBack; deck.far = Math.max(deck.far, far); }
+          if (add * deck.owed < 0 && !over) deck.owed = 0; deck.owed += add;
+          if (over && (deck.x - deck.ox) * slide / G() < THUMB.stay) deck.owed = -slide * Math.max(0.5, round); // home again: all the way back to regular
+        }
+        const rolls = over && round > Math.PI - T.rolls && deck.owed * slide > -T.firm; // riding backwards a little back only leans him in harder; a firm pull throws the board out again
+        it.turn = !deck.set2 || rolls && deck.owed * slide < 0 ? 0 : clamp(deck.owed / T.turnSoon, -T.turnMost, T.turnMost); if (deck.set2 && !(over && round > Math.PI - T.rolls && deck.owed * slide < 0)) deck.owed -= it.turn * dt; // the board has to come loose first
+        if (over) { deck.owed = clamp(deck.owed * slide, -Math.PI, Math.PI - round + 0.3) * slide; it.leanTarget = slide * clamp(0.3 + (Math.PI - round - deck.owed * slide) / T.bend, 0, 1); it.kickUrgency = 0; it.twistTarget = 0; }
         const g = clamp((T.handFrom[0] - heightTarget) / T.handFrom[1], 0, 1); it.gloveIntent = Math.max(gloveIntent, g); it.heightTarget += (Math.min(heightTarget, T.handLow) - heightTarget) * g * clamp((t - slidAt - T.sinkMs[0]) / T.sinkMs[1], 0, 1); // a hand on the road means he goes down there with his whole body
         if (kickUrgency > 0 && y > T.lowFrom) it.kickUrgency = Math.max(kickUrgency, 0.5);
       }

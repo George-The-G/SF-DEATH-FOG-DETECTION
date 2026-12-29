@@ -12,8 +12,11 @@ const DEMOS = [
   ['Trim', 'Small moves out and back change the angle a little at a time.', go(745, [700, 85], [1100, 85], [1400, 115], [1800, 115], [2200, 62], [2700, 62], [2900, 0])],
   ['Follow through', 'The thumb keeps going outward: his shoulders go with it and the board comes all the way round.', go(790, [700, 90], [1150, 90], [1600, 170], [2700, 170])],
   ['Catch it', 'Out toward a 180, then a little back before the board is square. He holds it as a check.', go(790, [700, 90], [1150, 90], [1550, 160], [1760, 115], [2500, 115], [2700, 0])],
-  ['Pendulum, glove down', 'Out and back with the hand on the road, never home to the middle.', go(680, [710, 105], [1100, 105], [1500, 52], [1900, 108], [2300, 52], [2700, 108], [2900, 0])],
-  ['Pendulum, standing', 'The same standing up.', go(805, [710, 105], [1100, 105], [1500, 52], [1900, 108], [2300, 52], [2700, 108], [2900, 0])],
+  ['Fine tuning', 'Out and back in small moves with the hand on the road: the drift angle, and with it his line.', go(680, [710, 105], [1100, 105], [1500, 52], [1900, 108], [2300, 52], [2700, 108], [2900, 0])],
+  ['Pendulum, glove down', 'On past sideways to about 130 degrees, still sliding, then home: he swings back to regular on the same hand.', go(670, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
+  ['Pendulum, standing', 'The same standing up.', go(790, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
+  ['Backwards on his hand', 'All the way out: he rolls backwards with the hand down, a little back leans him in harder, then home and he swings back to regular.', go(660, [710, 90], [1100, 90], [1500, 182], [2300, 182], [2450, 174], [3100, 174], [3500, 50], [3800, 0], [4600, 0])],
+  ['Out into switch', 'Past sideways, then lift: he finishes the 180 and rides on backwards.', go(700, [710, 90], [1100, 90], [1400, 160])],
   ['Glove to standing', 'Slide low, then draw the thumb down: he stands up without letting go of the slide.', go(680, [710, 95], [1300, 95], [1900, 95, 805], [2700, 95, 805], [2900, 0, 805])],
 ];
 let body, thumb, neu = true, demo = 0, clock = 0, wait = 0, mine = null, trail = [], marks = [], last = 0, acc = 0, side = 1, was = null, turning = 0;
@@ -26,7 +29,7 @@ function tick() {
   else if (demo >= 0) { const p = DEMOS[demo][2], end = p.at(-1)[0]; if (clock <= end) { const [x, y] = along(p, clock); at = [PW / 2 + side * x, y]; } else if (clock > end + 1300) { side = -side; start(); return; } }
   if (at && !was) thumb.down(1, at[0], at[1], clock); else if (at) thumb.move(1, at[0], at[1], clock); else if (was) thumb.up(1, clock);
   was = at; if (at) trail.push([at[0], at[1], clock]); while (trail.length && clock - trail[0][2] > 700) trail.shift();
-  thumb.feel(body.s.air > 0, body.s.on); const i = thumb.read(clock), it = thumb.intent(clock, body.s.speed); turning = it.turn || 0;
+  thumb.feel(body.s.air > 0, body.s.on, body.sim.s.turned || 0); const i = thumb.read(clock), it = thumb.intent(clock, body.s.speed); turning = it.turn || 0;
   body.step({ steer: i.steer, thr: i.thr, btn: i.btn, ...(was ? { intent: it } : {}) }, {});
   const b = body.sim.s; if (Math.abs(b.slide) > 0.25 && b.speed > 1) marks.push([b.x, b.z, b.psi]); if (marks.length > 500) marks.shift();
   if (mine && b.speed < 3.2 && !was) { if (++wait > 50) { wait = 0; start(); } } else wait = 0;
