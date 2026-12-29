@@ -1,4 +1,0 @@
-/* Bundles the trial into playground_pages/webgpu-trial (git ignores it). node tools/webgpu-trial/build.mjs ; ESBUILD = path of an esbuild, THREE187 = an unpacked three@0.187.0 */
-import { execFileSync } from 'node:child_process'; import { mkdirSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
-const here = dirname(fileURLToPath(import.meta.url)), out = join(here, '../../playground_pages/webgpu-trial'); mkdirSync(out, { recursive: true }); const T = process.env.THREE187 || '/tmp/three187/package';
-execFileSync(process.env.ESBUILD || '/tmp/es/node_modules/.bin/esbuild', [join(here, 'trial.js'), '--bundle', '--format=esm', '--external:three', `--alias:three/webgpu=${T}/build/three.webgpu.js`, `--outfile=${out}/trial.js`, '--log-level=error', '--minify-whitespace', '--minify-syntax'], { stdio: 'inherit' });

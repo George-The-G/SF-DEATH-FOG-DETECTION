@@ -510,7 +510,6 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
     }));
   }
   const api = {
-    /* only for the WebGPU trial (tools/webgpu-trial): what is there, and off: the plants are picked elsewhere */ trial: { off: false, get cells() { return cells; }, get floor() { return floor; }, get edge() { return edge; }, U, mats, close, low, plain, flat, quality: () => Q },
     group,
     /// eye: the camera's place in drawn space. camera: with it, close trees behind it are left out. Returns true while something is still to come.
     update(eye, camera = null) {
@@ -522,12 +521,12 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
       const jumped = Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z);
       if (jumped > 5) { gather(eye); last.x = eye.x; last.y = eye.y; last.z = eye.z; }
       const v = U.uPlain; v.value = (wild && jumped > 80) || edge < v.value ? edge : Math.min(edge, v.value + dt * 60); // outward slowly, except after a jump in a level
-      if (!api.trial.off) fill(eye, camera); return t - bornAt < APPEAR + .1 || v.value < edge;
+      fill(eye, camera); return t - bornAt < APPEAR + .1 || v.value < edge;
     },
     wind(w) { U.uWind.value.set(w.wx, w.wz); },
     setQuality(name) { Q = QUALITY[name] || Q; U.uHold.value = Q.hold * (wild ? OPEN : 1); U.uLumps.value = Q.lumps; U.uUnder.value = Q.under; last.x = 1e9; },
     stats() { const o = { solid: 0, card: 0, tris: 0, draws: 0, fine: 0, lump: 0, under: 0, cells: cells.length, edge: U.uPlain.value, building: !!job }; for (const c of cells) if (c.mesh.visible) { const g = c.mesh.geometry, n = g.instanceCount; o[g === c.solid ? 'solid' : 'card'] += n; } [...close, low].forEach((row, l) => row.forEach((m) => { if (m.visible) { o[['fine', 'lump', 'under'][l]] += m.geometry.instanceCount; o.tris += m.geometry.instanceCount * m.geometry.attributes.position.count / 3; } })); o.tris += o.solid * plain.index.count / 3 + o.card * flat.index.count / 3; return o; },
     dispose() { job = null; clear(); parent.remove(group); for (const row of [...close, low]) for (const m of row) m.geometry.dispose(); for (const x of [plain, flat, ...Object.values(mats)]) x.dispose(); },
   };
-  group.userData.trial = api.trial; return api;
+  return api;
 }

@@ -121,7 +121,6 @@ export function createBrush({ THREE, data, ground = null, quality = 'med', hue =
     const mx = s.x + data.side / 2, mz = s.z + data.side / 2, my = (lo + hi) / 2; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(mx, my, mz), Math.hypot(data.side * 0.75, (hi - lo) / 2) + 10);
     const mesh = new THREE.Mesh(g, mat); mesh.matrixAutoUpdate = false; mesh.visible = false; group.add(mesh); return { x: mx, y: my, z: mz, high: (hi - lo) / 2, goes, g, mesh };
   });
-  group.userData.trial = { squares, shape, leaf, hold, ring, mat }; // only for the WebGPU trial (tools/webgpu-trial)
   const firsts = (a, v) => { let i = 0, j = a.length; while (i < j) { const m = (i + j) >> 1; if (a[m] > v) i = m + 1; else j = m; } return i; };
   return {
     group,
