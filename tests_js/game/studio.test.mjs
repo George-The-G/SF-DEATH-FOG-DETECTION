@@ -63,3 +63,14 @@ test('leaving the Skater tab in the middle of a setting and coming back begins a
   for (const tab of ['look', 'board']) { studio.show(tab); studio.frame(1 / 60, free); studio.show('skater'); for (let i = 0; i < 60; i++) studio.frame(1 / 60, free); assert.ok(studio.body); studio.demo('height'); for (let i = 0; i < 200; i++) studio.frame(1 / 60, free); }
   studio.dispose();
 });
+
+test('nose and tail are the same on a deck of any length', { skip: THREE ? false : 'three is not installed (set THREE_PATH to three.module.js)' }, async () => {
+  const { createBoard } = await import('../../site/v3/game/render/board.js'), { setDeck } = await import('../../site/v3/game/skater/workshop.js'), b = createBoard(THREE), paint = { deck: 1, wheels: 2, trucks: 3 };
+  for (const shape of ['none', 'single', 'double']) {
+    /* the outline of both ends, measured from the tip */
+    const ends = (length) => { const q = freshBuild(shape); setDeck(q, 'length', length); b.set(q, paint); const p = b.group.children.find((o) => o.isMesh && o.userData.part === 'deck').geometry.attributes.position, half = (q.length * 0.0254) / 2, out = [[], []]; for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = half - Math.abs(x); if (d < 0.05) out[x > 0 ? 1 : 0].push([d, p.getY(i), Math.abs(p.getZ(i))]); } return out; };
+    /* highest and widest point near a place, whatever the stations are */
+    const at = (l, d) => { const n = l.filter((q) => Math.abs(q[0] - d) < 0.004); return [Math.max(...n.map((q) => q[1])), Math.max(...n.map((q) => q[2]))]; }, a = ends(32), c = ends(42);
+    for (const s of [0, 1]) for (const d of [0.005, 0.02, 0.04]) { const [y0, z0] = at(a[s], d), [y1, z1] = at(c[s], d); assert.ok(Math.abs(y0 - y1) < 0.004 && Math.abs(z0 - z1) < 0.006, `${shape} end ${s} at ${d}: ${y0} ${y1}, ${z0} ${z1}`); }
+  } b.dispose();
+});

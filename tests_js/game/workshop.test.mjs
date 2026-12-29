@@ -121,3 +121,30 @@ test('the picture is told what is in hand, and a tap on it takes a part in hand'
   bench.tap({ part: 'bushings', end: 'rear' }); assert.deepEqual([bench.at.part, bench.at.end, bench.at.key], ['bushings', 'rear', null]); press({ b: 'dia', at: 'rear.rs', by: '1' }); assert.deepEqual([bench.at.key, bench.at.side], ['dia', 'rs']); press({ do: 'part', v: 'wheels' }); press({ b: 'dia', at: 'wheels', by: '1' }); assert.equal(bench.at.key, 'wheel');
   press({ do: 'part', v: 'deck' }); press({ b: 'riser', at: 'rear', by: '1' }); assert.deepEqual([bench.at.end, bench.at.say], ['rear', '⅛ in']); press({ do: 'save' }); assert.equal(bench.at, null); bench.tap({ part: 'wheels', end: 'front' }); assert.equal(bench.at.part, 'wheels', 'a tap on the board that is ridden opens it');
 });
+
+test('a longer deck is longer in the middle only: the trucks go with it, and there and back ends where it began', () => {
+  for (const shape of ['none', 'single', 'double']) {
+    const b = W.freshBuild(shape), rest = b.length - b.wb, L = b.length, wb = b.wb; near(W.shortest(b), b.length, 0.02, `${shape} starts with its trucks beside nose and tail`);
+    for (const to of [L + 2, 42, L - 2, 28, L]) { W.setDeck(b, 'length', to, rest); assert.ok(W.shortest(b) <= b.length + 0.021, `${shape} ${to}`); if (b.wb < 28 && b.wb > 15) near(b.length - b.wb, rest, 0.01, `${shape} ${to}`); }
+    near(b.length, L, 0.011, shape); near(b.wb, wb, 0.011, shape);
+    W.setDeck(b, 'holesF', 2); near(b.length, L + 2, 0.26, 'more room for the holes'); assert.equal(b.holesF, 2); W.setDeck(b, 'holesF', 0); near(b.length, L + 2, 0.26, 'and it stays');
+    W.setDeck(b, 'wb', 28); W.setDeck(b, 'holesF', 3); W.setDeck(b, 'holesR', 3); assert.ok(b.length <= 42 && W.shortest(b) <= 42.03, `${shape} never on a kick`); assert.deepEqual(W.cleanBuild(b), b);
+  }
+});
+
+test('every setting says what it is; measured effects belong to a setting there is', async () => {
+  const { EFFECTS } = await import('../../site/v3/game/open/effects.js'), { TABS } = await import('../../site/v3/game/open/gear.js'), { createBench } = await import('../../site/v3/game/open/bench.js');
+  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
+  for (const r of TABS[2].rows) assert.ok(r.say, r.key);
+  for (const k in EFFECTS) { const [of, key, side] = k.split('.'); assert.ok(k === 'weight' || all[of]?.some((f) => f.key === key), k); assert.ok(!side || (of === 'bushing' && ['bs', 'rs'].includes(side)), k); assert.ok(EFFECTS[k].length <= 160 && !/[<>]/.test(EFFECTS[k]), k); }
+  const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); assert.ok(!bench.html().includes('data-b="lb"'), 'the weight is on the Skater tab'); assert.ok(bench.weight().includes('data-b="lb"')); EFFECTS['bushing.duro.rs'] = 'only here'; EFFECTS['deck.length'] = 'on the deck';
+  try { bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); bench.click({ dataset: { do: 'part', v: 'bushings' } }); assert.equal(bench.html().split('only here').length, 2); bench.click({ dataset: { do: 'part', v: 'deck' } }); assert.ok(bench.html().includes('on the deck')); } finally { delete EFFECTS['bushing.duro.rs']; delete EFFECTS['deck.length']; }
+});
+
+test('a board saved with a deck too short for its trucks grows once, and then its length goes by steps', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), old = { ...W.freshBuild('single'), name: 'Old', length: 33, wb: 24 }, garage = createGarage({ boards: [{ id: 'b1', ...old }], on: 'b1' }), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build;
+  assert.equal(garage.boards[0].wb, 24); bench.click({ dataset: { do: 'tune', v: 'b1' } }); const L = q().length; assert.ok(L >= W.shortest(q()) - 0.021 && L < W.shortest(q()) + 0.25); assert.ok(!garage.dirty);
+  const go = (b, by) => bench.click({ dataset: { b, at: '', by } }); go('stiff', '1'); assert.equal(q().length, L); assert.equal(q().wb, 24);
+  for (const [by, want] of [['1', L + 0.25], ['-1', L], ['-1', L - 0.25], ['-1', L - 0.5], ['1', L - 0.25], ['1', L]]) { go('length', by); near(q().length, want, 0.001, `length after ${by}`); near(q().wb, 24 + want - L, 0.011, 'the trucks go with it'); }
+  for (const shape of ['none', 'single', 'double']) { const b = W.cleanBuild({ ...W.freshBuild(shape), length: 28, wb: 28, holesF: 3, holesR: 3 }); assert.equal(b.length, 42); assert.ok(W.shortest(b) <= 42.021); assert.deepEqual(W.cleanBuild(b), b); }
+});

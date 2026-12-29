@@ -36,7 +36,7 @@ export const SHOWS = {
 const VIEWS = {
   look: { tall: 2.5, at: 1.05, yaw: 0.5, up: 0.1, wide: 0.36 }, skater: { tall: 2.5, at: 0.8, yaw: 0.5, up: 0.2, wide: 0.62 }, whole: { tall: 2.6, at: 0.9, yaw: 0.9, up: 0.16, wide: 0.62 }, jump: { tall: 3.1, at: 1.15, yaw: 0.5, up: 0.12, wide: 0.62 }, feet: { tall: 1.25, at: 0.32, yaw: 0.85, up: 0.5, wide: 0.8 },
   board: { tall: 0.6, at: 0, yaw: 1.05, up: 0.42, wide: 1.75 }, deck: { tall: 0.6, at: 0, yaw: 1.2, up: 0.32, wide: 1.75 }, wheels: { tall: 0.5, at: -0.05, yaw: 1.15, up: 0.12, wide: 1.95 },
-  shapes: { tall: 1.02, at: 0, yaw: 1.25, up: 0.3, wide: 0.98 }, long: { tall: 0.6, at: 0, yaw: 1.4, up: 0.55, wide: 1.75 }, across: { tall: 0.78, at: 0, yaw: 0.5, up: 0.9, wide: 1.6 }, holes: { tall: 0.3, at: 0, yaw: 1.35, up: 1.05, wide: 1, near: true },
+  shapes: { tall: 1.02, at: 0, yaw: 1.25, up: 0.3, wide: 0.98 }, long: { tall: 0.7, at: 0, yaw: 1.4, up: 0.55, wide: 1.83 }, across: { tall: 0.78, at: 0, yaw: 0.5, up: 0.9, wide: 1.6 }, holes: { tall: 0.3, at: 0, yaw: 1.35, up: 1.05, wide: 1, near: true },
   side: { tall: 0.2, at: -0.05, yaw: 1.5, up: 0.03, wide: 1.05, near: true }, head: { tall: 0.17, at: -0.06, yaw: 0.12, up: 0.02, wide: 1.8, near: true }, rubber: { tall: 0.15, at: -0.062, yaw: 1.3, up: -0.12, wide: 1.05, near: true }, wheel: { tall: 0.19, at: -0.06, yaw: 1.35, up: 0.05, wide: 1.05, near: true },
   trucks: { tall: 0.27, at: -0.05, yaw: 0.75, up: -0.32, wide: 1.1, near: true }, bushings: { tall: 0.2, at: -0.065, yaw: 1.15, up: -0.16, wide: 1.05, near: true },
 };
