@@ -218,13 +218,13 @@ export async function level(app, q) {
 /** San Francisco's page. host: the benchmark's host in app.js. */
 export const city = (host) => { if (host.q.get('ways') === '1') { const pages = waysOf(host.q); if (!writeQueue({ full: false, back: 'index.html?beta=1', pages, at: 0, runs: [], lost: [], interrupted: 0, wide: innerWidth > innerHeight })) return failed(new Error('this browser keeps nothing between pages'), 'The comparison'); return go(pageOf(pages[0])); } guarded(); return down(host).catch((e) => { console.error(e); return failed(e, 'San Francisco'); }); };
 async function down(host) {
-  const clock = { now: 1000 }; let want = null, draw = null; host.drive((ts, d) => { draw = d; const w = want; want = null; if (w) w(ts); else d(clock.now); }); const next = () => new Promise((ok) => { want = ok; });
+  const clock = { now: 1000 }; let want = null, draw = null, quiet = false /* no picture but those that are measured: WebGPU is waited for while the screen goes on */; host.drive((ts, d) => { draw = d; const w = want; want = null; if (w) w(ts); else if (!quiet) d(clock.now); }); const next = () => new Promise((ok) => { want = ok; });
   while (!window.__ready || !window.__liveFull) await new Promise((r) => setTimeout(r, 100));
   const V = await host.view(); if (!V) throw new Error('the city did not load'); await V.laid; const loaded = Math.round(real()); host.hour = .5; clock.now = Math.max(600000, Math.ceil(real() + 1000)); host.setPlaying(false);
   const wanted = (host.q.get('runs') || '').split(',').filter(Boolean), levels = V.levels.map((L) => L.route).filter((r) => !wanted.length || wanted.includes(r.id)); if (!levels.length) throw new Error('no such run'); let app = null;
   const common = { get app() { return app; }, clock, next, renderer: host.renderer, scene: host.scene, fog: host.fog, draw: (t) => { host.invalidate(2); draw(t); }, scale: (k) => { host.scale = k; } };
   await page(host.q, async function* (say) {
-    say('Going down to the street'); const down = V.join({ modeId: 'roam', route: levels[0], at: levels[0].start, cut: true }); let there = false; down.then(() => { there = true; }); while (!there) { await next(); clock.now += STEP; common.draw(clock.now); } if (!V.street) throw new Error('the street did not open');
+    say('Going down to the street'); const down = V.join({ modeId: 'roam', route: levels[0], at: levels[0].start, cut: true }); let there = false; down.then(() => { there = true; }); while (!there) { await next(); clock.now += STEP; common.draw(clock.now); } if (!V.street) throw new Error('the street did not open'); quiet = true;
     for (const route of levels) { app = V.app; document.querySelectorAll('.cl-street').forEach((e) => { e.style.visibility = 'hidden'; }); app.start({ modeId: 'roam', route }); yield { app, id: route.id, place: 'city', name: route.name, route, load: { readyMs: loaded } }; }
   }, common); host.drive(() => {}); // the last picture stays, and the device can rest
 }
