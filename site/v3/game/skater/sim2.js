@@ -12,7 +12,7 @@ import { HASH0, hashNum } from '../core/hash.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { createBoardSim } from './board_sim.js';
 import { ARMS } from './arms.js';
-import { createBiomech, RIDER_BODY, ZERO_INTENT, CHEST } from './biomech.js';
+import { createBiomech, RIDER_BODY, ZERO_INTENT, CHEST, KNEES } from './biomech.js';
 
 const RAD_TO_DEG = 180 / PI;
 
@@ -159,7 +159,8 @@ export function createSim2(course, opts = {}) {
       yOut: r.yOut,
       yOutV: r.yOutV,
       xCop: r.xCop,
-      swingA: r.swingA, swingS: r.swingS, // his trunk thrown along the board and across it
+      swingA: r.swingA, swingS: r.swingS - (KNEES.on ? r.hipX * r.end / KNEES.high : 0), // his trunk thrown along the board and across it, or his hips the other way under it
+      knees: KNEES.on ? [r.kneeF, r.kneeR] : null, // rad his knees lean off their feet at nose and tail, + right of the nose
       legF0: r.legF0, legF1: r.legF1, // N on his leading and on his trailing leg
       psiPelvis: r.psiPelvis,
       psiUpper: r.psiUpper,

@@ -56,6 +56,16 @@ const HOLD = { feet: 110, turned: 0.3, spin: 0.15, hand: 2, plant: 3 };
     near to standing on one foot alone he may go. place: he also keeps his balance by moving the board under himself, which is light against him: along it
     whenever it rolls, across it only while the wheels slide or are unweighted, because gripping wheels don't give (rad/s^2 of lean) [ASSUMED]. */
 export const LEGS = { at: 0.26, most: 1800, squat: 0.65, lag: 0.30, edge: 0.92, place: 14 };
+/** On trial, off until George has judged it. Between his middle and the board are hips and two knees with weight of their own, so the rails feel them.
+    What he wants of each rail he gets, as before; what his hips and knees do on the way there comes on top, and dies away while he holds still, so a
+    steady carve is what it was. A knee (rad its shin leans off its place over the foot, + right of the nose) weighs shin (kg m^2 about the ankle, with
+    half a thigh) and is held by stiff and damp (Nm/rad, Nm/(rad/s) of ankle and leg). The hips
+    (weight: share of his mass, m to the right of the nose off their place) are pushed about by the board shoved out from under them (feet: how high up
+    his leg they are), by the trunk thrown the other way (trunk: m) and by both legs. hold: how fast and how firmly he brings them back; out: m at most;
+    first: m they go into a turn before the rest of him; knee: Nm on a rail for each m a hip is out over it; half: m from the middle to each hip, so that
+    turning them presses one rail in front and the other behind; high: m between the middle of hips and trunk, which tips him the way his hips are
+    thrown; feels: share of a pull he has answered after each tick, about 0.08 s [ASSUMED]. */
+export const KNEES = { on: 0, shin: 0.75, stiff: 210, damp: 18, most: 0.4, weight: 0.3, hold: [13, 0.8], out: 0.12, first: 0.02, knee: 300, half: 0.13, high: 0.4, trunk: 0.2, feet: 0.45, feels: 0.2 };
 const HIPS = 0.32;       // share of his weight times his height he can balance with from hips and waist, without his feet [ASSUMED]
 // Speed wobble: the board starts it (board_sim.js) and he can only calm it. The faster he goes, the more weight a good rider keeps on the foot in
 // front, and his ankles give with the board and take the swing out of it. A new rider stands in the middle, tenses up and corrects too late,
@@ -203,6 +213,7 @@ const fresh = () => ({
   // thetaLat and thetaLon, seen along the board. He has one middle, not one for each direction.
   xCom: 0.06, xComV: 0,
   swingA: 0, swingAV: 0, swingS: 0, swingSV: 0, // rad his trunk has swung off the pose he holds, to keep his balance: along the board (+ to the leading end) and across it (+ right)
+  hipX: 0, hipXV: 0, kneeF: 0, kneeFV: 0, kneeR: 0, kneeRV: 0, hipT: 0, hipOff: 0, feltF: 0, feltR: 0, // KNEES: hips off their place and shins over the feet of nose and tail (+ right of the nose), and what the hips' weight gives his lean, Nm (+ right)
   legF0: 445, legF1: 445, share: 0.5, // N each leg pushes down with, the leading foot's first, and the share of the load he keeps on it
   // Pelvis & upper-torso yaw relative to the board, and their own yaw rates against the ground (+ clockwise / right)
   psiPelvis: 0, wPelvis: 0,
@@ -587,7 +598,7 @@ export function createBiomech(opts = {}) {
     const armAcc = clamp(wnArm * wnArm * (armWant - s.armSide) - 1.8 * wnArm * s.armSideV, -12, 12);
     s.armSideV += armAcc * DT;
     s.armSide = clamp(s.armSide + s.armSideV * DT, -RIDER_BODY.armReach, RIDER_BODY.armReach);
-    const armT = ARMS.on ? s.armLat : armM * (G * s.armSide - armAcc * hEff); // with real joints: what swinging them has just given him
+    const armT = (KNEES.on ? s.hipT : 0) + (ARMS.on ? s.armLat : armM * (G * s.armSide - armAcc * hEff)); // with real joints: what swinging them has just given him
     const tauWant = clamp(tauNeed - armT, -maxBodyBalT, maxBodyBalT);
 
     // 5b. The same pendulum along his path. Only forces at the road tip him (the wind pushes on his middle); one on the hand has its own arm.
@@ -603,6 +614,7 @@ export function createBiomech(opts = {}) {
     // 5c. What his feet, hips and waist make of it. Along the board he shifts the load from leg to leg, which takes a moment, and across it he has the
     // width of his feet and his ankles. A shove on one foot that is to turn the board tips him as well, and his hips have to make up for it.
     const wantAlong = needLon * alongLon + tauWant * alongLat, wantAcross = tauWant * alongLon - needLon * alongLat;
+    const swingWas = s.swingSV;
     // First his feet and ankles, then the board moved under him, and what is still missing his trunk does: pushed one way at the hips it swings the other
     // way, which holds him only as long as it still has room to swing.
     const place = iPend * LEGS.place * str, placeAcross = place * clamp(Math.max(sliding, 1.4 * s.unweight), 0, 1);
@@ -673,8 +685,25 @@ export function createBiomech(opts = {}) {
     // Each foot feels its own two wheels: when one goes light he presses that rail, so all four stay down while he can manage it.
     const plantF = lightSide(bs.nFL, bs.nFR) * frontWeightShare, plantR = lightSide(bs.nRL, bs.nRR) * (1 - frontWeightShare);
     const plant = drift * fSign * HOLD.plant * railLeverage;
-    const tauFootF = footRollTot * frontEngage - plantF * plant;
-    const tauFootR = footRollTot * rearEngage - plantR * plant;
+    let tauFootF = footRollTot * frontEngage - plantF * plant;
+    let tauFootR = footRollTot * rearEngage - plantR * plant;
+    const legDamp = (11 + 14 * clamp(fLeg / (m * G), 0.2, 1.5)) * ankles * (0.5 + 0.5 * cLegs);
+    if (KNEES.on) { // all of it seen from the nose, so that nothing jumps when the other end leads
+      const K = KNEES, load = clamp(fLeg / (0.5 * m * G), 0, 1), turned = clamp(s.hipOff, -0.5, 0.5) * K.half, w = K.hold[0] * Math.sqrt(kLegs), across = (s.swingSV - swingWas) / DT;
+      const go = K.first * clamp(1.6 * (rail - leans), -1, 1) * grip * fSign;
+      const outF = s.hipX + turned, outR = s.hipX - turned, pullF = K.knee * outF * frontEngage * 2, pullR = K.knee * outR * rearEngage * 2; // N m the hips put on each shin
+      s.feltF += (pullF - s.feltF) * K.feels; s.feltR += (pullR - s.feltR) * K.feels; // he feels them pull and holds against it, a moment late
+      const hipA = clamp(w * w * (go - s.hipX) - 2 * K.hold[1] * w * cLegs * s.hipXV - (1 - K.feet) * yOutAcc * fSign - K.trunk * across * fSign - (pullF + pullR) / (0.85 * m * K.weight), -40, 40);
+      s.hipXV = clamp(s.hipXV + hipA * DT, -2, 2); s.hipX += s.hipXV * DT; if (Math.abs(s.hipX) > K.out) { s.hipX = clamp(s.hipX, -K.out, K.out); s.hipXV *= 0.4; }
+      s.hipT = m * K.weight * K.high * hipA * fSign;
+      const leg = (k, pull) => { // the knee off the place his foot and his muscles have for it. A deck that snaps away under it is in the board already (footRollDamp)
+        const v = s[k + 'V'];
+        s[k + 'V'] = clamp(v + ((pull - K.stiff * kLegs * massScale * s[k] - K.damp * cLegs * massScale * v) / (K.shin * massScale)) * DT, -6, 6);
+        s[k] = clamp(s[k] + s[k + 'V'] * DT, -K.most, K.most);
+        return (K.stiff * kLegs * s[k] + K.damp * cLegs * s[k + 'V']) * massScale * load;
+      };
+      tauFootF = clamp(tauFootF + leg('kneeF', pullF - s.feltF) * fSign, -maxFootRollT, maxFootRollT); tauFootR = clamp(tauFootR + leg('kneeR', pullR - s.feltR) * fSign, -maxFootRollT, maxFootRollT);
+    }
     s.footRollTorque = footRollTot;
     s.footRollTorqueF = tauFootF;
     s.footRollTorqueR = tauFootR;
@@ -736,6 +765,7 @@ export function createBiomech(opts = {}) {
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
       s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cArms, kArms) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.hipOff = s.psiPelvis - psiPelvisDes;
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
@@ -776,7 +806,7 @@ export function createBiomech(opts = {}) {
     wrenchOut.footRollTorque = footRollTot * fSign;
     wrenchOut.footRollTorqueF = tauFootF * fSign;
     wrenchOut.footRollTorqueR = tauFootR * fSign;
-    wrenchOut.footRollDamp = (11 + 14 * clamp(fLeg / (m * G), 0.2, 1.5)) * ankles * (0.5 + 0.5 * cLegs);
+    wrenchOut.footRollDamp = legDamp;
     wrenchOut.frontRollShare = frontEngage;
     wrenchOut.footYawTorque = footYawT;
     wrenchOut.yOutVel = s.yOutV * fSign;

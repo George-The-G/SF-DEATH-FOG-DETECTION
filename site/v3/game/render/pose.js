@@ -76,6 +76,7 @@ const RATE = [15, 15, 15, 13, 15, 15, 13, 14, 14, 9, 9, 9, 8, 8, 8, 11, 11, 13, 
 const EARLY = [0.05, 0, 0, 0.15, 0.12, 0.2, 0.12, 0, 0.03, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.12, 0.15, 0.15];
 const M = 144, ELBOW = [0.7, -0.35, -0.6], ARMS = BONE.upper + BONE.fore, TRUNK = 0.15; // most residuals; the way an elbow points, in the same frame as the hands; how thick a chest is
 /** Where a hand is for an arm raised by el from the side, brought forward by f, and bent by b (rad). */
+const KNEELEAN = 2.2; // rad a bent knee swings round the line from hip to ankle for each rad its shin leans to the side
 const KNEEIN = 0.75; // how far the back knee is tucked in toward the front one in a low slide on the toes, 0 where the foot points to 1
 const BACK = { fold: [0.3, 0.42], side: [0.45, 0.3] }, bow = (a, [k, most]) => most * Math.tanh(k * a / most), low2 = [0, 0, 0], top2 = [0, 0, 0]; // how much of a fold his back takes by rounding itself, and how far each half can go off the line from hips to chest, rad
 const swung = [0, 0, 0], handAt = (o, el, f, b) => { const ce = Math.cos(el), se = Math.sin(el), u = [se * Math.cos(f), -ce, se * Math.sin(f)], e = 0.35 * u[1] + u[2], w = [-e * u[0], 0.35 - e * u[1], 1 - e * u[2]], l = hyp(...w) || 1e-6, c = Math.cos(b), n = Math.sin(b) / l; for (let i = 0; i < 3; i++) o[i] = u[i] * (BONE.upper + BONE.fore * c) + w[i] * n * BONE.fore; return o; };
@@ -414,7 +415,9 @@ export function createPose(style = {}) {
     const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps, quick = (i) => RATE[i] * S.quick * (i < AF ? 1 + hurry : 1 + 0.8 * want.catch + 0.35 * want.slim * want.flat + 0.5 * want.pole + 1.2 * flight.w), joined = S.whole && want.sim > 0.5; if (joined && !bones) bones = createSkeleton(build, j, neck);
     for (let n = 0; n < steps; n++) for (let i = 0; i < N; i++) { if (joined && bones.q.includes(i)) continue; const w = quick(i); v[i] += ((goal[i] - x[i]) * w * w - 2 * 0.85 * w * v[i]) * h; x[i] += v[i] * h; }
     for (let s = 0; s < 2; s++) { ownArms[s] = want.real * (1 - want.road[s]) * (1 - ease(0, 0.5, want.grab[s])) * (1 - want.flat); for (let n = 0; n < 3; n++) feltArms[s * 3 + n] = want.joint[s][n]; }
+    const lean = bio && bio.knees; if (joined && lean) for (let s = 0; s < 2; s++) goal[KF + s] += KNEELEAN * lean[(s === 0) === (lead > 0) ? 0 : 1] * zs; // where the physics has his knees
     if (joined) { const a = bio.pushLat || 0, b = bio.pushLon || 0; felt[0] = b * c1 + a * s; felt[1] = bio.pushUp || 9.81; felt[2] = (a * c1 - b * s) * lead * zs; bones.step(x, v, goal, quick, dt, { push: felt, arms: feltArms, own: ownArms, skill: p.skill ?? 0.55, strength: p.strength || 1, damp: p.damp || 1, tense: bio.tense || undefined, still }); } else if (bones) bones.forget();
+    if (joined && lean) for (let s = 0; s < 2; s++) goal[KF + s] -= KNEELEAN * lean[(s === 0) === (lead > 0) ? 0 : 1] * zs;
     // sim2 only: after the springs, lower the hips until the legs reach the feet without over-stretching the knees
     if (want.real) for (let s = 0; s < 2; s++) { const i = s ? AB : AF, w = ownArms[s]; for (let n = 0; n < 3; n++) { const was = x[i + n]; x[i + n] += (want.joint[s][n] - was) * w; if (w > 0.5 && dt > 0) v[i + n] = 0; } } // drawn where they are, not on springs of the drawing
     /* a hand that holds the road or the board can ask for more than his weight allows, where the physics has it. The posture found is then the best of both (goal), and he goes there: a few cm lower, not back up with an arm that is too short */
