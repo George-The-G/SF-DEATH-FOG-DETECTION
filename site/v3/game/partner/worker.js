@@ -11,7 +11,7 @@ import { INSTINCT } from './instinct_weights.js';
 import { createLead } from './lead.js';
 import { GEAR } from './gear.js';
 
-const HZ = 60, FIRM = 3 * HZ, BITE = 30; // ticks that are sent ahead for good; ticks ridden before he listens again
+const HZ = 60, FIRM = 3 * HZ, BITE = 5; // ticks that are sent ahead for good; ticks ridden before he sends and listens again: one with a long thought takes over a second on a slow phone
 const courses = new Map();
 let on = null, busy = false, last = 0;
 

@@ -2,7 +2,7 @@
    or falls he returns to some seconds before and rides on differently. What has been shown is never changed. He still does nothing a player can't. */
 
 export const LEAD = { ahead: 15, back: [4, 6, 9, 12], tries: 12, every: 1, off: 3.6, slow: 4 }; // s ahead; s he goes back at the 1st, 2nd.. try; how often he tries; s between places to go back to; m from the middle, and s of standing still, that count as a miss
-const HZ = 60;
+const HZ = 60, SPARE = 30; // ticks: he goes back only where this much is left before what is already sent, to have the time to ride it again
 
 /** rider: from createRider, already started. `end`: m along the road where the ride is over. `shown`: how many ticks have been shown. */
 export function createLead(rider, end, { lead = LEAD } = {}) {
@@ -12,7 +12,7 @@ export function createLead(rider, end, { lead = LEAD } = {}) {
   function again() {
     if (made > reach + 4 * HZ) { tries = 0; stats.misses++; } reach = Math.max(reach, made); // getting a little further and missing again is the same miss
     const to = made - lead.back[Math.min(tries, lead.back.length - 1)] * HZ; let i = places.length - 1; while (i > 0 && places[i].k > to) i--;
-    if (tries >= lead.tries || !places[i] || places[i].k < Math.max(sent, firm)) { firm = made; return false; } // nothing helps, or it is too late: then he misses it
+    if (tries >= lead.tries || !places[i] || places[i].k < Math.max(sent && sent + SPARE, firm)) { firm = made; return false; } // nothing helps, or it is too late: then he misses it
     tries++; stats.again++; places.length = i + 1; rider.load(places[i].at, stats.again); made = places[i].k; slow = 0; return true;
   }
   return {

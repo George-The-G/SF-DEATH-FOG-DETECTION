@@ -164,4 +164,4 @@ His code is in `site/v3/game/partner/` now; `spikes/rider/` keeps the tools. In 
 
 - He rides up to 15 s ahead of the picture in a worker. When he gets more than 3.6 m from the middle, loses his balance or stands still, he goes back 4 to 12 s and rides on
   differently (`lead.js`). Of 20 whole rides on five roads 14 finished without this and 20 with it, for about the same work. On Montevina and Tuna Canyon he goes back one to four times a ride.
-- On a processor six times slower than the cloud's (reckoned from measured times, not a real phone): 19 to 28 % of one core, never late in 12 whole rides, at least 4.9 s ahead.
+- On a processor six times slower than the cloud's (reckoned from measured times, not a real phone): 9 to 32 % of one core and never late in 18 whole rides, once only 0.9 s ahead. In two of them a miss was shown because it was too late to take it back; he still finished.
