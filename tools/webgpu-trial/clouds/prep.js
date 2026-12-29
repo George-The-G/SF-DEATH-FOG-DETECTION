@@ -30,11 +30,18 @@ export function forWebGL(P, name) {
   return { head: `vec2 vUv; ${P.mrt ? 'vec4 pc_depth;' : ''} vec4 passColor; vec4 passAt;\n${P.uniforms.map((u) => `${u.type} ${u.name};`).join(' ')}\n${P.code.replace(/\bgl_FragColor\b/g, 'passColor').replace(/\bgl_FragCoord\b/g, 'passAt')}`,
     entry: `mat4 ${name}(vec2 uv_, vec4 at_${P.uniforms.map((u) => `, ${u.type} i_${u.name}`).join('')}${P.textures.map((t) => `, vec4 T${t.name}`).join('')}) { vUv = uv_; passAt = at_; ${P.uniforms.map((u) => `${u.name} = i_${u.name};`).join(' ')} passMain(); return mat4(passColor, ${P.mrt ? 'pc_depth' : 'vec4(0.)'}, vec4(0.), vec4(0.)); }` };
 }
+/* WGSL fills or clears every table and array of a function for each pixel, needed or not: the table of neighbors becomes a formula, and the arrays of the edge pixels move into a function that only edge pixels call. Same math. */
+function lean(s) {
+  const table = /const\s+vec2\s+AROUND\[8\]\s*=\s*vec2\[8\]\(vec2\(1\., 0\.\), vec2\(1\.\), vec2\(0\., 1\.\), vec2\(-1\., 1\.\), vec2\(-1\., 0\.\), vec2\(-1\.\), vec2\(0\., -1\.\), vec2\(1\., -1\.\)\);/;
+  if (/\bAROUND\b/.test(s)) { if (!table.test(s)) throw new Error('AROUND is another table now: see lean()'); s = s.replace(table, 'vec2 around_(int k){ return vec2(k < 2 || k == 7 ? 1. : k == 2 || k == 6 ? 0. : -1., k > 0 && k < 4 ? 1. : k == 0 || k == 4 ? 0. : -1.); }').replace(/\bAROUND\[([^\]]+)\]/g, 'around_($1)'); }
+  const m = /if \(edge\) \{/.exec(s); if (!m || !/\be\[8\]/.test(s)) return s; const e = close(s, m.index + m[0].length - 1), body = s.slice(m.index + m[0].length, e), at = s.indexOf('void passMain()');
+  return `${s.slice(0, at)}vec3 edgeOf(vec3 c, vec2 px, vec2 un, vec2 uf, float an, float af){ ${body} return c; }\n${s.slice(at, m.index)}if (edge) { c = edgeOf(c, px, un, uf, an, af); }${s.slice(e + 1)}`;
+}
 /** GLSL 450 as naga reads it. mips: textures that are read with a blur of their own choosing. */
 export function forNaga(P, mips = new Set()) {
-  let s = P.code.replace(/\bgl_FragColor\b/g, 'passColor').replace(/\bgl_FragCoord\b/g, 'passAt'), head = '', b = 0;
+  let s = lean(P.code).replace(/\bgl_FragColor\b/g, 'passColor').replace(/\bgl_FragCoord\b/g, 'passAt'), head = '', b = 0;
   for (const t of P.textures) {
-    if (t.depth) { head += `float depth_${t.name}(vec2 uv){ return uv.x + 17.25; }\nivec2 size_${t.name}(){ return ivec2(17, 25); }\n`; s = s.replace(new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`, 'g'), `vec4(1.) * depth_${t.name}(`).replace(new RegExp(`\\btextureSize\\s*\\(\\s*${t.name}\\s*,\\s*0\\s*\\)`, 'g'), `size_${t.name}()`); continue; }
+    if (t.depth) { head += `float depth_${t.name}(vec2 uv){ return uv.x + 17.25; }\nvec4 depth4_${t.name}(vec2 uv){ return vec4(depth_${t.name}(uv)); }\nivec2 size_${t.name}(){ return ivec2(17, 25); }\n`; s = s.replace(new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`, 'g'), `depth4_${t.name}(`).replace(new RegExp(`\\btextureSize\\s*\\(\\s*${t.name}\\s*,\\s*0\\s*\\)`, 'g'), `size_${t.name}()`); continue; }
     head += `layout(set = 0, binding = ${b++}) uniform texture${t.dim}D ${t.name};\nlayout(set = 0, binding = ${b++}) uniform sampler ${t.name}_sampler;\n`; const pair = `sampler${t.dim}D(${t.name}, ${t.name}_sampler)`;
     s = s.replace(new RegExp(`\\b(textureLod|textureSize|texelFetch)\\s*\\(\\s*${t.name}\\s*,`, 'g'), `$1(${pair},`);
     for (let m; (m = new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`).exec(s));) { if (mips.has(t.name)) throw new Error('plain read of ' + t.name); const o = s.indexOf('(', m.index), e = close(s, o), uv = s.slice(m.index + m[0].length, e); s = `${s.slice(0, m.index)}textureLod(${pair}, ${t.scene ? `flipY(${uv})` : uv}, 0.)${s.slice(e + 1)}`; }
