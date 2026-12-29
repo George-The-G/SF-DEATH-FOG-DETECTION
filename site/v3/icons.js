@@ -46,3 +46,11 @@ export const MENU_ICONS = {
   less: line('<path d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7"/>'),
   help: line('<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.700M12 16.800v.1"/>'),
 };
+/* The parts of a board, on the workbench of the skater page (game/open/bench.js) */
+export const PART_ICONS = {
+  deck: line('<path d="M3 12c0-2.500 1.800-3.500 4-3.500h10c2.200 0 4 1 4 3.500s-1.800 3.500-4 3.500H7c-2.200 0-4-1-4-3.500zM7 11v2M9 11v2M15 11v2M17 11v2"/>'),
+  trucks: line('<path d="M8.500 6h7M12 6v5M7 14.500l5-3.500 5 3.500zM5 14.500h14"/><path d="M2.500 11.500h3v6h-3zM18.500 11.500h3v6h-3z"/>'),
+  bushings: line('<path d="M7 4.500h10l-1.500 6h-7zM8.500 13.500h7l1.500 6H7zM5.500 12h13"/>'),
+  wheels: line('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3"/>'),
+  ride: line('<path d="M5 20v-6a7 7 0 0 1 14 0v3M15.500 14l3.500 3.500 3-3.500"/>'),
+};

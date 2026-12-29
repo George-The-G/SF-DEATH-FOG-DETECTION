@@ -87,7 +87,7 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
     }
     const worn = me.dressUp({}); paint.deck = worn.deck; paint.wheels = worn.kit.wheels; paint.trucks = worn.kit.trucks; const build = boardShown(me, !!F.sim2); board.stance = me.stance; board.set(build, paint); span = build.length * 0.0254;
     const b = api.bench, pick = !!b?.shapes, near = !!b && !!view.near; board.group.visible = !pick; shade.visible = !pick; choice(pick, dt); path = null; if (pick) return;
-    const rolls = b?.key === 'lean', full = b ? (b.lean * Math.PI) / 180 : 0, to = rolls ? full : b?.part === 'trucks' && !b.key ? full * (still ? 1 : Math.sin(clock * 1.5)) : 0; tip += (to - tip) * (1 - Math.exp(-dt * 8)); board.lean(tip); // at work on a truck it leans as far as the Lean slider says, and the axles steer
+    const rolls = b?.key === 'lean', full = b ? (b.lean * Math.PI) / 180 : 0, to = rolls ? full : b?.part === 'trucks' && !b.key ? full * (still ? 1 : Math.sin(clock * 1.5)) : 0; tip += (to - tip) * (1 - Math.exp(-dt * 8)); board.lean(tip); // at work on a truck it leans as far as the bench says, and the axles steer
     const apart = b?.part === 'bushings' && b.key !== 'nut' && b.key !== 'tall' ? 1 : 0; open += (apart - open) * (still ? 1 : 1 - Math.exp(-dt * 5)); board.apart(b ? b.end : 'front', open); // the outer bushing comes off the kingpin, to be seen
     const urethane = !!b && ['core', 'coreW', 'coreDia'].includes(b.key), from = Math.sin(facing + yaw) > 0 ? 1 : -1, clear = near && urethane ? 1 : near && b.part !== 'wheels' && Math.abs(Math.sin(yaw)) > 0.55 ? 1 : 0; veil += (clear - veil) * (still ? 1 : 1 - Math.exp(-dt * 6)); board.ghost(b ? b.end : 'front', from, veil > 0.01 ? veil : 0, urethane); // the wheel in front of what is worked on
     const g = board.group; here.x = here.z = facing = 0; g.rotation.y = 0; if (rolls) { roll(dt, b); return; }
@@ -96,13 +96,13 @@ export function createStudio({ THREE, renderer, me, F, still = false }) {
 
   /** On the road, round the circle that follows from its two axles: both of their lines meet in the middle of it. */
   function roll(dt, b) {
-    const round1 = (build) => { const { hw } = facts(build), s = Math.sin((b.lean * Math.PI) / 180), f = s * hw.front.tanTheta, r = s * hw.rear.tanTheta, R = hw.wheelbaseAxle / Math.max(1e-4, f + r); return { hw, R, x: hw.lf - R * f }; }; // the middle is beside the point of the deck x ahead of its own middle
+    const round1 = (build) => { const { hw } = facts(build), told = b.turns?.[build === b.was ? 1 : 0], s = Math.sin((b.lean * Math.PI) / 180), f = s * hw.front.tanTheta, r = s * hw.rear.tanTheta, R = told && Number.isFinite(told) ? told : hw.wheelbaseAxle / Math.max(1e-4, f + r); return { hw, R, x: hw.lf - R * f }; }; // the middle is beside the point of the deck x ahead of its own middle
     const build = boardShown(me, !!F.sim2), { hw, R, x } = round1(build), was = round1(b.was), small = R < 5; round = (round + (still ? 0 : (dt * 1.3) / R)) % (2 * Math.PI);
     const c = Math.cos(round), s = Math.sin(round), out = (px, pz) => [px * c - pz * s, px * s + pz * c], g = board.group, [gx, gz] = out(-x, -R), high = (0.0055 - board.flush + (hw.front.rideHeight + hw.rear.rideHeight) / 2) * Math.cos(tip) + (build.wheels.dia / 2) * 0.001;
     g.position.set(gx, high, gz); g.rotation.y = -round; shade.position.set(gx, 0.012, gz); shade.rotation.y = -round; const k = small ? 0.5 : 1; here.x = gx * k; here.z = gz * k; // between the board and the middle, so that both are seen and the board is not small
     view.tall = small ? 1.05 * R + 0.8 : 5; const arc = (r) => Array.from({ length: 73 }, (_, i) => { const a = round - Math.PI + (i * Math.PI) / 36; return new THREE.Vector3(Math.sin(a) * r, 0.01, -Math.cos(a) * r); });
     const axle = (lx) => { const [px, pz] = out(lx - x, -R); return [new THREE.Vector3(px, 0.04, pz), new THREE.Vector3(0, 0.04, 0)]; }, [mx, mz] = out(-x, -R / 2);
-    path = { lines: [arc(R)], thin: small ? [axle(hw.lf), axle(-hw.lr)] : [], dashes: Math.abs(was.R - R) > 0.01 && was.R < 40 ? [arc(was.R)] : [], at: small ? new THREE.Vector3(mx * 0.7, 0.04, mz * 0.7) : new THREE.Vector3(gx, 0.3, gz) };
+    const lost = b.turns?.[0] === Infinity; path = { lines: lost ? [] : [arc(R)], thin: small && !lost ? [axle(hw.lf), axle(-hw.lr)] : [], dashes: (lost || Math.abs(was.R / R - 1) > 0.03) && b.turns?.[1] !== Infinity && was.R < 40 ? [arc(was.R)] : [], at: small ? new THREE.Vector3(mx * 0.7, 0.04, mz * 0.7) : new THREE.Vector3(gx, 0.3, gz) };
   }
   /** The three shapes to begin with, one above the other. */
   function choice(on, dt) {

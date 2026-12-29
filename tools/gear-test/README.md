@@ -27,7 +27,7 @@ Three fresh workshop boards (no kick, single, double), a 200 lb rider. Tuck, rol
 | too little | It reaches the ride, but nobody would notice |
 | nothing | The ride is the same, bit for bit |
 
-What counts as noticed (`feel` in `rides.mjs`) is our own judgement, not measured on riders. So are the usual ranges.
+What counts as noticed (`feel` in `site/v3/game/open/rides.js`) is our own judgement, not measured on riders. So are the usual ranges.
 
 `!` marks a setting that does otherwise than real gear, or misses something real gear does. A plain text on the page doesn't make up for that: it says what the simulation does.
 
@@ -51,4 +51,4 @@ Used for the `!` marks. Makers and riders, no measurements:
 [longboard wiki, skatedeluxe](https://www.skatedeluxe.com/blog/en/wiki/longboarding/longboard-wiki/).
 
 ## Files
-`settings.mjs` what is turned and how far · `rides.mjs` the rides and measures · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command
+`settings.mjs` what is turned and how far · `site/v3/game/open/rides.js` the rides and measures (the Board tab runs some of them too) · `judge.mjs` verdicts and claims · `claims.json` the numbers behind each text · `gear.mjs` the command
