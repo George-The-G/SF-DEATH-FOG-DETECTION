@@ -1,7 +1,7 @@
 """Spike: today's streets again, by their own builder (tools/game/build_roads.py), with real widths (tools/game/curbs.py). Heights, bridges and
 junction tilts are taken from the city as it is, so only the widths differ, and no laser data is needed. Called by widths.mjs, which saves what this reads.
 
-  DEATHFOG_DATA=<folder with raw/ and grids/> python spikes/pointcloud/widths.py <work folder> [x0,z0,x1,z1]      <work>/was/ -> <work>/now/
+  DEATHFOG_DATA=<folder with raw/ and grids/> python spikes/pointcloud/widths.py <work folder> [x0,z0,x1,z1] [--smooth]      <work>/was/ -> <work>/now/
 """
 import json
 import struct
@@ -83,7 +83,8 @@ def no_steps(edges, height, today, log=print):
     log(f"streets kept narrower on a tight bend: {n}")
 
 
-def main(work, box):
+def main(work, box, smooth=False):
+    """smooth: every bend of the city as wide as it can be without leaving its place (round_bends, off)."""
     was, now = work / "was", work / "now"; A, pts = read_roads(was / "roads.bin"); nx = A["nodeX"] * .01; nz = A["nodeZ"] * .01; tree = cKDTree(np.column_stack([nx, nz]))
     raw = np.fromfile(was / "heights.raw", "<f4"); x0, z0, cell, w, h = raw[:5]; w, h = int(w), int(h); H = raw[5:].reshape(h, w).astype(float); g = np.column_stack([A["nodeGx"], A["nodeGz"]]) * 1e-5
     ends = {}
@@ -107,7 +108,7 @@ def main(work, box):
         for e in edges:
             c = ends[old_of[e["a"]], old_of[e["b"]]]; mid = R.at_arc(e["xy"], R.arc_len(e["xy"]), np.array([R.arc_len(e["xy"])[-1] / 2]))[0]
             twin[id(e)] = min(c, key=lambda i: shapely.LineString(pts[i][:, :2]).distance(shapely.Point(mid)))
-        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if e.get("curb") for n in (e["a"], e["b"])); return st
+        at = {n: tuple(p) for n, p in pos.items()}; st = real(edges, pos, path, walls, box, **k); wider(edges); give_way(edges, hard); no_steps(edges, height_of, lambda e: float(A["edgeHalfW"][twin[id(e)]]) * .01); touched.update(n for n in ids if np.hypot(pos[n][0] - at[n][0], pos[n][1] - at[n][1]) > .005); touched.update(n for e in edges if smooth or e.get("curb") for n in (e["a"], e["b"])); return st
 
     def height_of(e, share):
         q = pts[twin[id(e)]]; arc = R.arc_len(q[:, :2]); return np.interp(share * arc[-1], arc, q[:, 2])
@@ -145,7 +146,7 @@ def main(work, box):
         for e in edges:     # the builder's rule for split-level streets has narrowed these already
             if not e.get("curb"): e["hw"] = A["edgeHalfW"][twin[id(e)]] * .01
             elif e.get("keep"): e["hw"] = e["w"] / 2
-        nodes, arms, *rest = shape(edges, pos, dem, **k); kept = 0
+        nodes, arms, *rest = shape(edges, pos, dem, smooth_bends=smooth, **k); kept = 0
         for n, d in nodes.items():
             if n in touched: continue
             o = old_of[n]; d.update(r=A["nodeR"][o] * .01, y=A["nodeY"][o] * .002, plane=np.array([nx[o], nz[o], A["nodeY"][o] * .002, *g[o]]))
@@ -172,4 +173,6 @@ def main(work, box):
     sys.argv = ["build_roads.py", "--curbs", "--out", str(now), *(["--box", box] if box else [])]; B.main()
 
 
-if __name__ == "__main__": main(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
+if __name__ == "__main__":
+    rest = [a for a in sys.argv[2:] if a != "--smooth"]
+    main(Path(sys.argv[1]), rest[0] if rest else None, "--smooth" in sys.argv)

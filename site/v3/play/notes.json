@@ -158,6 +158,19 @@
    "decision": "2026-12-24: George chose to prepare it for beta.",
    "file": "docs/journal/city/shapes.md"
   },
+  "smooth": {
+   "name": "Round bends",
+   "where": "Playground only, the whole city",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "The city with real street widths, and every bend of a street made as wide as it can be without moving more than 0.4 m from its corner, in fine steps. Before, a slight bend was a corner in the street. One general rule, no street is edited by hand.",
+   "good": "Slight bends, as on Pacheco and Ortega Street, are curves and no longer corners. Curbs lie as near to the real ones as before, and hill runs keep their length, drop and width.",
+   "bad": "Sharp bends look the same as before. On the hill runs it is a small change to see. Streets have 6 % more points and 1 to 5 % more triangles.",
+   "score": "Corners over 8 degrees along the streets: 9,220 before, 544 now. Real curb within 1 m at bends: 67 % both. No more drawing steps. Not timed on a phone.",
+   "looks": "George has not seen it yet.",
+   "decision": "Playground first; nothing goes to beta before George has judged it.",
+   "file": "docs/journal/city/smooth.md"
+  },
   "today": {
    "name": "Old city",
    "where": "On the live site until 2026-12-25; since then only for online play (?city=today)",
