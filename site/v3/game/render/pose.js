@@ -90,7 +90,7 @@ const NODECK = [0, 0, 0, 0, 0, 0, 0], BOARD = [0.0022, 0.0004]; // the board aga
 export function createPose(style = {}) {
   const S = { ...STYLE, ...style }, x = new Float64Array(N), v = new Float64Array(N), goal = new Float64Array(N), res = new Float64Array(M), res1 = new Float64Array(M), Jm = new Float64Array(M * N), A = new Float64Array(N * N), A0 = new Float64Array(N * N), b = new Float64Array(N), b0 = new Float64Array(N), row = new Uint8Array(M), trial = new Float64Array(N);
   const j = new Float64Array(51), com = [0, 0, 0], want = { chest: null, real: 0, joint: [[0, 0, 0], [0, 0, 0]], roll: 0, hip: S.ride, tilt: 0, deep: 0, legs: 0, bow: 0, flat: 0, lean: 0, busy: 0, look: 0, toe: 0, heel: 0, turn: 0, slid: 0, open: 0, pop: 0, guess: 1, level: 0, ready: 0, shove: 0, sure: 0, knee: 0.5, sit: 0, squat: 0, road: [0, 0], hand: 0, grab: [0, 0], hold: [[0, 0, 0], [0, 0, 0]], rail: [0, 0], tail: 0, slim: 0, arm: [[0, 0, 0], [0, 0, 0]], walk: 0, sway: 0, palm: 0, gloved: 0, other: 0, rolls: 0, tip: 0, pole: 0, tall: 0, sim: 0, mid: [0, 0, 0], swing: [0, 0] }, NOFREE = { off: 0, down: 0, hold: 1, at: [0, 0], feet: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]] }, facts = { real: [[0, 0, 0, 0], [0, 0, 0, 0]], yaw: [0, 0], far: [0, 0], go: [[0, 0, 0], [0, 0, 0]], arm: [[0, 0, 0], [0, 0, 0]], back: [0, 0, 0], off: 0 }, feet = [S.front * R, S.back * R], keep = new Float64Array(N), roadV = [0, 0], grabV = [0, 0], grip = [[S.glove[0], S.glove[1]], [S.glove[2], S.glove[3]]], spot = new Float64Array(9), socket = [0, 0, 0], raw = new Float64Array(12), eased = new Float64Array(12); let count = 0, stuck = 0, fresh = true, was = false, load = 0, loadV = 0, shoveV = 0, tilt0 = 0, stance = 0, whole = false;
-  const neck = [0, 0], feltArms = new Float64Array(6), ownArms = [0, 0], felt = [0, 0, 0]; let bones = null;
+  const neck = [0, 0], feltArms = new Float64Array(6), ownArms = [0, 0], felt = [0, 0, 0]; let bones = null, headed = null;
   let free = NOFREE; /* p.free: feet that have left the board, see rider.js */ let ghost = null, seen = 0; const ghostMem = { j: new Float32Array(51) }, hold = new Float64Array(N); // the same rider a moment from now, and the pose he holds there
   const set = (i, a, u, t) => { j[i * 3] = a; j[i * 3 + 1] = u; j[i * 3 + 2] = t; };
 
@@ -421,6 +421,7 @@ export function createPose(style = {}) {
         judge(x, res1);
       }
     }
+    if (joined) { const h = p.yaw ?? p.h ?? 0, d = headed === null ? 0 : Math.atan2(Math.sin(h - headed), Math.cos(h - headed)); bones.look(x, d * lead * zs, dt, still || Math.abs(d) > 1); headed = h; judge(x, res1); } else headed = null; // last: his head
     feelLegs(p, dt, still); feelAir(p, dt, still); if (free.off > 0) for (let s = 0; s < 2; s++) if (facts.real[s][3] > 0) for (let n = 0; n < 3; n++) { const i = (s ? AB : AF) + n; x[i] = goal[i] = facts.real[s][n]; v[i] = 0; } // a hand let go of the road starts from where it was
     facts.off = want.sim > 0.5 ? hyp(com[0] - want.mid[0], com[1] - want.mid[1], com[2] - want.mid[2]) : 0; facts.com = [...com]; facts.tilt = want.tilt; facts.cost = total(res1);
     // back to the board's own frame: N is the limb at the nose, whichever leads

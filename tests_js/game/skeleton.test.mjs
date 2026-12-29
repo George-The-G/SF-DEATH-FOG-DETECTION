@@ -38,3 +38,8 @@ test('connected: a jolt from the road goes through back, neck and knees, and die
   const off = (joint, from, to) => Math.max(...a.slice(from, to).map((q, i) => Math.hypot(...[0, 1, 2].map((n) => q[joint * 3 + n] - b[from + i][joint * 3 + n]))));
   for (const [name, joint] of Object.entries({ hips: J.HIPS, chest: J.CHEST, head: J.HEAD, knee: J.KNEEN })) { assert.ok(off(joint, 59, 90) > 0.002, `${name} moved ${off(joint, 59, 90)}`); assert.ok(off(joint, 125, 138) < 0.01, `${name} still ${off(joint, 125, 138)}`); console.log(`# ${name}: ${(off(joint, 59, 90) * 100).toFixed(1)} cm`); }
 }));
+
+test('connected: his neck keeps his head steady; it moves no more against his chest than on the skater of today', () => {
+  const shake = () => { let sum = 0, n = 0; for (const dir of [1, -1]) { const a = []; ride({ up: -45, dir }, (j) => a.push([0, 1, 2].map((i) => j[J.HEAD * 3 + i] - j[J.CHEST * 3 + i]))); for (let k = 13; k < a.length - 13; k++) for (let i = 0; i < 3; i++) { let m = 0; for (let d = -12; d <= 12; d++) m += a[k + d][i] / 25; sum += (a[k][i] - m) ** 2; n++; } } return Math.sqrt(sum / n); };
+  const today = shake(), now = on(shake); assert.ok(now < today * 1.15, `${now} m, today ${today} m`);
+});
