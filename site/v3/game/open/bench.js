@@ -112,6 +112,8 @@ export function createBench({ garage, redraw }) {
   };
   return {
     get busy() { return view !== 'boards'; },
+    /// What is in hand on the bench, for the picture: { part, end, lean in degrees }, null when nothing is.
+    get at() { return view === 'bench' ? { part, end, lean } : null; },
     /// Has it been drawn into this element? Then it can keep it fresh.
     into(el) { root = el; },
     html() { if (view === 'bench' && !garage.bench) view = 'boards'; return view === 'bench' ? bench() : view === 'new' ? start() : boards(); },
