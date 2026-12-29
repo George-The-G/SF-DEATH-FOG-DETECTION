@@ -13,7 +13,7 @@ node tools/gear-lab/bushing_lab.mjs known | fast | loop | solve | table --out t.
 | `solid.mjs` | A ring of nearly incompressible rubber between rigid parts, in 3D at large deformation: finite elements, contact and friction. Knows nothing of bushings |
 | `bushing_solve.mjs` | Shapes, washers, seats; one bushing's table over squeeze, shift and tilt |
 | `bushing.mjs` | `stackOf(truck)`: both bushings and the nut, as `truck.mjs` asks for them |
-| `bushing_plan.mjs`, `store.mjs`, `tables/bushings/` | The 30 bushings that were solved, and the solved tables (about 45 minutes on four cores). Raise `VERSION` in `store.mjs` when the solver would answer differently |
+| `bushing_plan.mjs`, `store.mjs`, `tables/bushings/` | The 40 bushings that were solved, and the solved tables (about an hour on four cores). Raise `VERSION` in `store.mjs` when the solver would answer differently |
 | `bushing_fast.mjs` | Any other setting at once, put together from those |
 | `bushing_reference.mjs` | Textbook answers, a maker's load figures, George's bushings, rankings by makers and riders |
 
@@ -23,7 +23,16 @@ A table is in units of the urethane's own stiffness, so hardness, rebound, nut a
 
 - **Solver:** within 7 % of the textbook for discs squeezed between plates, 14 % above the simple formula for a tilted one (a finer mesh agrees with the solver). A finer mesh moves the moment of a bushing by about 3 %, near 20 degrees by up to 20 %. Steps ten times smaller move it by less than 1 %.
 - **Reach:** the solver gets to every point up to 24 degrees with little sideways shift in 86 % of cases, 65 % over the whole table. The rest is carried on from its neighbours and marked `reached: 0`. Real urethane is stiffer there than the table says.
-- **Fast form:** 11 % off on average and 34 % at worst on five mixed bushings it was not made from. The worst is a chubby with a small washer on a flat seat. `--slow` solves the real one, in about 1.5 minutes.
+- **Fast form:** 9 % off on average and 36 % at worst on 11 bushings it was not made from. On the tuning page's own boards at 450 N, the whole stack:
+
+  | Board | to 15 degrees | at 20 | at 25 |
+  |---|---|---|---|
+  | Freeride, cruiser | within 6 % | 2 to 8 % too hard | 7 to 13 % too hard |
+  | Race, front | 5 to 14 % too soft to 10 degrees, 6 % too hard at 15 | 15 % too hard | 20 % too hard |
+  | Race, rear | within 5 % | 18 % too hard | 28 % too hard |
+
+  So: good for comparing settings (`sweep`, the truck bench) and for any board to about 15 degrees. For a deep lean, a chubby with a small washer, or a judgement on one board, solve it: `--slow`, minutes for each new bushing. `table`, which a game would read, solves unless told `--fast`.
+- **Not quite a spring:** linear reading between grid points makes work round a closed loop come out wrong, by up to 6 % of a lean's work along the kingpin and 9 % sideways (measured in the review of PR 394). A ride that steps through time needs more damping than that, or the truck can feed itself.
 - **Hardness above 90A:** uncertain by up to a factor of two. The model squeezes Gallagher's 95A pad at 1,170 to 1,710 psi where the maker prints 700; the 90A pad's 2,000 psi lies between the model's 1,220 (lying free) and 7,570 (stuck). `youngOf` in `urethane.mjs` is Gent's relation, unchanged.
 
 ## Where the inputs come from
