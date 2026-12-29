@@ -20,6 +20,6 @@ export async function createGPURenderer(W, opt, webgl = false) {
 
 /// What the game asks a WebGLRenderer about its machine. Speed tests ask for the graphics card's own clock and get none.
 function old(renderer) {
-  const native = renderer.backend.gl, most = { MAX_SAMPLES: 4, MAX_TEXTURE_SIZE: 8192, MAX_ARRAY_TEXTURE_LAYERS: 256, MAX_3D_TEXTURE_SIZE: 2048 }, gl = native || { ...Object.fromEntries(Object.keys(most).map((k) => [k, k])), getParameter: (k) => most[k] ?? null, getExtension: () => null, isContextLost: () => false, finish() {}, flush() {} };
+  const native = renderer.backend.gl, most = { MAX_SAMPLES: 4, MAX_TEXTURE_SIZE: 8192, MAX_ARRAY_TEXTURE_LAYERS: 256, MAX_3D_TEXTURE_SIZE: 2048 }, gl = native || { ...Object.fromEntries(Object.keys(most).map((k) => [k, k])), getParameter: (k) => most[k] ?? null, getExtension: () => null, isContextLost: () => false, finish() {}, flush() {}, readPixels() {} };
   if (!native) renderer.getContext = () => gl; const caps = { isWebGL2: true, maxTextureSize: 8192, maxSamples: 4, precision: 'highp', getMaxAnisotropy: () => renderer.getMaxAnisotropy() }; renderer.capabilities = caps; renderer.extensions = { has: () => true, get: () => null };
 }

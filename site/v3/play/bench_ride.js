@@ -74,7 +74,7 @@ const real = performance.now.bind(performance);
 
 /** The screen's next picture, with the ride going on. The game pauses itself when its page is hidden and waits for the player: here nobody presses Resume. Throws when the person pressed Stop. */
 export async function inPlay(host, opt = {}) { const t = await host.next(); if (opt.stopped?.()) throw new Error('stopped'); if (host.app.phase === 'pause') host.app.resume(); return t; }
-/** host: { app, route, scene, draw(ms) one picture, next() the screen's next one, scale(k) share of the width, fog, name, id, place }; opt: { full, stops, count, say(text) }. -> one entry of `runs` in the file. */
+/** host: { app, route, scene, draw(ms) one picture, next() the screen's next one, scale(k) share of the width, fog, name, id, place }; opt: { full, stops, count, say(text), look(name) } (look: only a picture a stop, for tools/gpu/shots.cjs; look.on(false) while nobody looks). -> one entry of `runs` in the file. */
 export async function measure(host, opt = {}) {
   const { app, renderer, scene, fog } = host, next = () => inPlay(host, opt), gl = renderer.getContext(), info = renderer.info, ride = rideAlong(app, host.route), hide = hider(scene), timer = gpuTimer(gl), px = new Uint8Array(4), size = { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; return this; }, floor() { this.x = Math.floor(this.x); this.y = Math.floor(this.y); return this; }, multiplyScalar(k) { this.x *= k; this.y *= k; return this; } };
   const wait = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }, half = Math.SQRT1_2; // reading one pixel back waits for the graphics chip
@@ -99,7 +99,7 @@ export async function measure(host, opt = {}) {
     }
     const at = stopsOf(ride.path.length, opt.stops);
     for (let n = 0; n < at.length; n++) {
-      const m = at[n], seen = host.hidden(); opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); await settleAt(m); const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
+      const m = at[n], seen = host.hidden(); opt.say?.(`${host.name}, stop ${n + 1} of ${at.length}`); opt.look?.on(false); await settleAt(m); if (opt.look) { opt.look.on(true); choose('clouds'); shot({}, 0); await next(); shot({}, 0); await opt.look(`${host.id}-${m}`); continue; } const got = VARIANTS.map((w) => ({ w, times: [], cpu: [], game: [], row: null }));
       for (let k = 0; k < (opt.count ? 1 : ROUNDS); k++) for (const g of k % 2 ? [...got].reverse() : got) { // there and back again, so that a chip that slows down does so for all alike
         await next(); choose(g.w); ride.put(m, false); if (!opt.count && g === (k % 2 ? got[got.length - 1] : got[0])) { wake(k ? AWAKE[2] : AWAKE[0]); ride.put(m, false); } if (opt.count) { g.row = shot(); continue; }
         for (let i = 0; i < WARM; i++) { shot(); wait(); } const t0 = real(), rows = []; for (let i = 0; i < TIMED; i++) { rows.push(shot()); wait(); } g.times.push((real() - t0) / TIMED); // all at once: Safari's clock only knows whole ms
@@ -170,7 +170,7 @@ async function page(q, makeHosts, common) {
   const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { if (!document.hidden) dark = true; } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
   const { renderer, clock } = common; Math.random = seeded(SEED); performance.now = () => clock.now;
   try {
-    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
+    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, look: window.__look, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
   } catch (e) { console.error(e); lost.push({ name: queue ? queue.pages[queue.at].track || 'San Francisco' : 'this page', why: String(e.message || e) }); }
   delete performance.now; lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', away); top.remove();
   if (!stopped) await onward(runs, lost, hidden, await deviceOf(renderer.getContext()), full);
