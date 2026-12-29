@@ -181,7 +181,7 @@ export const ZERO_WRENCH = Object.freeze({
 
 /** createBoardSim(course, spec): high-fidelity 4-wheel board physics engine. */
 /* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; more with his weight) [ASSUMED: the least that ends the swinging after slides at 20 m/s].
-   A short board turns more for the same lean, so it swings sooner: below `long` m from axle to axle his ankles firm up by `short` times the share that is missing [ASSUMED: enough that slides stay as calm as they were with the axles 1.8 in further apart, and little enough that a short board still wobbles sooner; checked from 15 in] */
+   A short board turns more for the same lean, so it swings sooner: below `long` m from axle to axle his ankles firm up by `short` times the share that is missing [ASSUMED: enough that slides are at least as calm as they were with the axles 1.8 in further apart; the shortest boards come out calmer than that, and still wobble sooner than long ones; checked from 15 in] */
 const CALM = { from: 6, full: 18, ankles: 1000, long: 0.765, short: 1.5 };
 
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
