@@ -65,7 +65,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     if (n === 'pointerup' && q.far < 8 && performance.now() - q.tap < 500 && bench && tab === 'board') { const w = studio?.pick?.(e.clientX, e.clientY); if (w) bench.tap(w); }
   });
   view.addEventListener('wheel', (e) => { if (!bench) return; e.preventDefault(); studio?.zoom?.(Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.0015)); }, { passive: false });
-  const stops = () => [...el.querySelectorAll('button:not(:disabled), input, summary')].filter(reachable);
+  const stops = () => [...el.querySelectorAll('button:not(:disabled), input, summary, a[href]')].filter(reachable);
   const move = (d) => { const f = stops(), i = f.indexOf(doc.activeElement); f[(i + d + f.length) % f.length].focus(); };
   const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.dataset?.b && a.type === 'range') { a.value = +a.value + d * a.step; bench.input(a, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; a.dispatchEvent(new win.Event('input', { bubbles: true })); } else move(d); };
   const onKey = (e) => {
