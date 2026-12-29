@@ -227,7 +227,11 @@ George, 2026-12-28: on beta it is the skater everybody rides, the live page is t
   - Ride height and rake set how the board leans in and stands up: his weight tips the deck with load x lean x arm, the turn stands it up with side force x arm, arm = ride height + deck - rake / cos(angle). Checked against the truck worked out in space (`tests_js/game/workshop.test.mjs`). In a slide both fade, as on the ready-made boards, because his balance was learned that way.
   - Assumed, not measured: a bushing's stiffness grows with (diameter^4 - hole^4), and a wider one stops the lean sooner by the same share.
   - Ready-made boards keep the old, simpler arms (`casterArm`), so they ride as before. Theirs has rake the wrong way round and leaves out the tipping; changing it means training the body again.
-  - He was trained on a few boards only. In tests a back angle much larger than the front, 70A bushings, a 15 inch wheelbase or 85 mm trucks threw him in up to a third of the turns; the page says so.
+  - Speed wobble (2026-12-29): with the longer arm of real trucks the board began to swing by itself after fast slides and never calmed down. So on an own board his ankles firm up from 6 to 18 m/s, by the length of the arm (`CALM` in `board_sim.js`, assumed), as a rider does.
+  - Risers (George, 2026-12-29): front and back, in eighths of an inch up to a half, set with the deck. One adds to the ride height of its end, and so to the arm.
+  - Rebound: the bushings lose the share of their stiffness that such urethane loses (`lossOf`), spread over a lean of 1.4 s (`PACE` in `hardware.js`, assumed). Low swallows swings, high gives them back.
+  - Not in it: a hanger turns 1 / cos(angle) for every degree of lean, so the same bushing should push harder on a steep baseplate. The kicks are drawn, but do nothing to the ride.
+  - He was trained on a few boards only. A back angle much larger than the front, 70A bushings, a 15 inch wheelbase or 85 mm trucks can cost him his balance or make him slide out; the page says so. Nobody falls: falls are off.
   - Online an own board stays at home: everybody rides the same one there.
 - The Board panel picks the parts. "Sliders" takes the board, trucks and wheels of the skater page; the others ignore them.
 - Slow or standing he turns on the spot (`RIDE.slow`, `RIDE.turn` in `ride2.js`, assumed values), or nobody gets away from a wall.

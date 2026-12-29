@@ -1,14 +1,14 @@
 /* The boards a player built, kept on this device: the ones saved, the one on the bench, which of them is ridden, and what the player weighs. No DOM. What a board is: skater/workshop.js; the page: bench.js.
      data = { lb: number or null, boards: [{ id, ...build }], on: '' | 'bench' | id, bench: { build, of: id or null, was: build } or null }
    on '' is a ready-made board (gear.js, setup). lb null: never set, so everybody is the rider his board was measured with. A board on the bench is ridden while it is worked on, saved or not. */
-import { cleanBuild, freshBuild, fit, bushingsFor, WEIGHT, STOCK_LB } from '../skater/workshop.js';
+import { cleanBuild, freshBuild, fit, bushingsFor, LIGHTEST, STOCK_LB } from '../skater/workshop.js';
 
 export const MOST = 12;
 const copy = (b) => structuredClone(b), same = (a, b) => JSON.stringify(cleanBuild(a)) === JSON.stringify(cleanBuild(b));
 
 /** o: what was kept, of any age or damaged. changed(): called after every change. */
 export function createGarage(o, changed = () => {}) {
-  const lbOf = (v) => fit({ min: WEIGHT[0], max: WEIGHT[1] }, v, null), seen = new Set();
+  const lbOf = (v) => fit({ min: LIGHTEST, max: Infinity }, v, null), seen = new Set();
   const boards = (Array.isArray(o?.boards) ? o.boards : []).filter((b) => b && typeof b.id === 'string' && /^b\d{1,6}$/.test(b.id) && !seen.has(b.id) && seen.add(b.id)).slice(0, MOST).map((b) => ({ id: b.id, ...cleanBuild(b) }));
   const has = (id) => boards.find((b) => b.id === id), bench = o?.bench?.build ? { build: cleanBuild(o.bench.build), of: has(o.bench.of) ? o.bench.of : null, was: cleanBuild(o.bench.was || o.bench.build) } : null;
   const data = { lb: lbOf(o?.lb), boards, on: o?.on === 'bench' && bench ? 'bench' : has(o?.on) ? o.on : '', bench };
