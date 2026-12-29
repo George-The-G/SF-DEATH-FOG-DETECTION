@@ -32,6 +32,8 @@ The deck and the feet on it have their own guide, [DECK.md](DECK.md), and their 
 What every part weighs, and weights bolted under the deck: [MASS.md](MASS.md), with the command `mass_lab.mjs`.
 So does the truck: [TRUCK.md](TRUCK.md), `truck_lab.mjs`.
 
+Bushings, washers and seats: [BUSHINGS.md](BUSHINGS.md), `bushing_lab.mjs`.
+
 ## Where each input comes from
 
 Every constant in the code carries one of these.
@@ -89,5 +91,4 @@ What it says, with that in mind:
 - Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
-- Bushings and washers: next, see the plan.
 - The live game reads nothing from here yet.

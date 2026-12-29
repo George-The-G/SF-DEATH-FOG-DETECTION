@@ -65,7 +65,7 @@ def dynamic_spec(
     name: str,
     waypoints: list[tuple[float, float]],
     has_ocean: bool = False,
-    online: bool = False,
+    online: bool = True,
 ) -> str:
     """The text of a safe TOML track spec for tools/tracks/build_track.py / build_all.py."""
     safe_name = re.sub(r'["\\\r\n]+', " ", name).strip()[:80] or track_id

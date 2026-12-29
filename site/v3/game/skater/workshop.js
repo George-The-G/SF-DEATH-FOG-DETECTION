@@ -33,7 +33,7 @@ export const TRUCK = [
 ];
 /* `height` above is what these add up to; moving it moves the baseplate's pivot */
 export const MEASURES = [num('offset', 'Axle offset', -6, 22, 0.1, 'mm', 'From the middle of the bushings to the axle, along the pivot line'), num('kpb', 'Pivot axis to bushings', 20, 44, 0.1, 'mm', 'Along the kingpin, from the baseplate\'s pivot axis to the middle between the bushings'), num('bpa', 'Deck to pivot axis', 5, 45, 0.1, 'mm', 'From the face against the deck to that axis'), num('gap', 'Between bushings', 2, 14, 0.1, 'mm', 'How thick the hanger is where it sits between them'), pick('seat', 'Bushing seat', [['cb', 'Cup'], ['chamfer', 'Chamfer'], ['flat', 'Flat']], 'What the bushings rest in on the hanger'),
-  num('kpo', 'Bolts to kingpin', 15, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), soon(num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
+  num('kpo', 'Bolts to kingpin', -10, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), soon(num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
   soon(num('piv', 'Kingpin to pivot', 22, 60, 0.5, 'mm', 'Along the pivot line, from the bushings to the tip that sits in the pivot cup')), soon(num('cupDepth', 'Pivot cup depth', 6, 16, 0.5, 'mm', 'How far that tip reaches into the cup')), soon(num('cupDia', 'Pivot cup width', 14, 24, 0.5, 'mm', 'Across the urethane cup')), soon(num('cupDuro', 'Pivot cup hardness', 75, 100, 1, 'A', 'Of the cup\'s urethane. A higher number is harder'))];
 export const STACK = [num('nut', 'Kingpin nut', 0, 16, 1, 'turn', 'How far past finger tight. It squeezes the bushings before you lean on them'), pick('tall', 'Bushing height', [['standard', 'Standard'], ['tall', 'Tall']], 'How long both bushings are, along the kingpin')];
 const cupped = (q) => q.washer.includes('cup');
@@ -78,6 +78,8 @@ export function buildOf(spec, shape) {
 }
 /* the board one starts from, by its shape, and how firmly its bushings hold the rider it was set up for (165 lb on the first two): the measure for every other weight (bushingsFor) */
 const RAW = { double: buildOf(PRESETS.cruiser, 'double'), single: buildOf(PRESETS.freeride, 'single'), none: buildOf(PRESETS.ryan_zm1, 'none') }; for (const k in RAW) RAW[k].front.kpo = RAW[k].rear.kpo = 26; // as every board from here had it
+/** Where the kingpin meets the baseplate, from the closest bolts (mm): -3 to 7 on trucks measured whole (tools/gear-lab/TRUCK.md). Boards built before `v` 2 had 26, a guess that put the axles 1.8 in too far apart; the ready-made ones (hardware.js) keep it until the body is trained on the real place. */
+const KPO = 3, OLD_KPO = 26, V = 2;
 const FOR = { double: 165, single: 165, none: STOCK_LB }, START = {}, HOLD = {};
 /** The shape of deck each ready-made board has. */
 export const SHAPE_OF = { ryan_zm1: 'none', adrien_ap1: 'none', freeride: 'single', cruiser: 'double' };
@@ -108,6 +110,7 @@ export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFi
 export function cleanBuild(o) {
   const b = freshBuild(o?.shape); b.name = cleanName(o?.name);
   for (const [path, f] of FIELDS) at(b, path)[f.key] = fit(f, at(o, path)?.[f.key], at(b, path)[f.key]);
+  if (!(o?.v >= 2)) for (const e of ENDS) if (o?.[e]?.kpo === OLD_KPO) b[e].kpo = KPO;
   if (o?.wheels && !('width' in o.wheels)) Object.assign(b.wheels, lipped(b.wheels)); for (const e of ENDS) if (o?.[e]?.bs && !('high' in o[e].bs)) b[e].bs.high = b[e].rs.high = HIGH[b[e].tall];
   for (const e of ENDS) if (b[e].piv === 52 && b[e].cupDepth === 10 && b[e].cupDia === 18) Object.assign(b[e], cupOf(b[e].kpb)); // for its first day every truck had these
   b.weights = (Array.isArray(o?.weights) ? o.weights : []).filter((w) => w && typeof w === 'object').slice(0, MOST_WEIGHTS).map((w) => Object.fromEntries(WEIGHT.map((f, i) => [f.key, fit(f, w[f.key], [3, 4, 30][i])])));
@@ -154,5 +157,5 @@ export function bushingsFor(b, lb) {
   return best;
 }
 for (const k in RAW) HOLD[k] = facts(RAW[k], FOR[k]).hold;
-HOLD.double = HOLD.single; RAW.double.rear.angle = 44; RAW.single.front.angle = 50; RAW.single.rear.angle = 38; /* a tamer back truck keeps them calm after a slide; it is what riders put there too */ for (const k in RAW) START[k] = FOR[k] === STOCK_LB ? RAW[k] : bushingsFor(RAW[k], STOCK_LB); // the double kick's own were so soft that hard turns at 40 mph threw him
+HOLD.double = HOLD.single; RAW.double.rear.angle = 44; RAW.single.front.angle = 50; RAW.single.rear.angle = 38; /* a tamer back truck keeps them calm after a slide; it is what riders put there too */ for (const k in RAW) { START[k] = structuredClone(FOR[k] === STOCK_LB ? RAW[k] : bushingsFor(RAW[k], STOCK_LB)); START[k].front.kpo = START[k].rear.kpo = KPO; START[k].v = V; } // the double kick's own were so soft that hard turns at 40 mph threw him
 
