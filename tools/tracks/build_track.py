@@ -706,13 +706,14 @@ def build_track(
         "districts": districts,
         "streets": streets,
         "stats": stats,
+        **({"closed": True} if trk.get("closed") is True else {}),  # to traffic: traffic/climb.js
     }
     (out / "roads.json").write_text(json.dumps(roads_meta, separators=(",", ":")), encoding="utf-8")
 
     track_meta = {
         "id": tid,
         "name": trk["name"],
-        "online": trk.get("online") is True,
+        "online": trk.get("online") is not False,  # with friends, unless the level says no
         "crs": f"EPSG:{epsg}",
         "x0": x0,
         "y0": y0,

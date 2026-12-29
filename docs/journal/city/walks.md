@@ -5,10 +5,10 @@ where: Playground only, the whole city
 date: 2026-12-29
 status: open
 how: Sidewalks are part of the ground you ride, in the same shape as they are drawn. They roll like the street and stand a curb higher. The city's own list of driveways and corner ramps says where the curb goes down; there the pavement slopes up behind it. One set of rules for the whole city, no street is edited by hand.
-good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,191 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
+good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,450 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
 bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. Handrails on stairs are only drawn, he rolls through them, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
 score: Ridden and drawn sidewalk agree within 6 mm in 90 % of 7,301 places, against 110 mm before. Not timed on a phone yet.
-looks: George, 2026-12-29, on the stairs at Quintara and Fanning: looks fine but could be better, the flat zone is missing and the stairs are too narrow. Since then stairs are measured; he has not seen that yet.
+looks: George, 2026-12-29, on the measured stairs and the sidewalks: "Stairs are good and the fixes you had are good, carry on". Before that he had missed the flat zone at Quintara and Fanning and found the stairs too narrow.
 decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and should work smoothly; rules for sidewalks and driveways, so that the whole city can be skated, and stairs.
 ---
 
@@ -31,7 +31,7 @@ Mountain roads have no sidewalks and stay as they are. Without the file the city
 1. A stairway never goes down on its way up. Wherever the hill has risen by 0.15 m there is a step; a flat part becomes a landing.
 2. It ends on the sidewalk, or where the street begins, and lies on the highest ground across its width, unless that is a bank beside it (over 1 m higher at the edge).
 3. A line of the map is cut where it meets a street and where it turns from up to down by more than 1 m. George's check of Quintara Street and Fanning Way (2026-12-29) showed why: the map draws the two flights there as one line, up one side and down the other, and they came out as 3 steps instead of 83. 110 lines of the map turn like that.
-4. Left out: what stands more than a quarter in houses, runs along a street, gains less than 0.30 m, is steeper than 0.85 or more than 3 m off the ground. 1,191 stay, with 38,505 steps in 1,544 flights.
+4. Left out: what stands more than a quarter in houses, runs along a street, gains less than 0.30 m, is steeper than 0.85 or more than 3 m off the ground. On the whole city's closer heights (`whole`) 1,450 stay, with 44,096 steps in 1,799 flights; on `ground` it was 1,191 and 1,544, because more of the hills were flat there. Where a landing would lie more than 0.2 m under the hill, the stairway climbs along with the hill instead; that took the flights the hill covers by more than 0.25 m from 62 to 36, mostly at a corner between two parts.
 5. The board rolls over the noses. That costs 1 m/s² and 0.4 of the speed each second, so on 30 % he settles at about 4 to 6 m/s. In the air it costs nothing. Riding up, he stops after a meter or two. Nobody falls by rolling. An agent's choice that George can change. Bushes on a stairway are left out.
 
 Handrails: the open map says for 1,131 of the 2,365 stairways whether there are any (3 in 4: yes) and for 142 on which side. The stairs file carries that. Where the map is silent there is one on each side; a flight shorter than 3 m has none. A rail follows the steps, lies level over a landing, and gets a post at most every 3 m or where it bends. 942 of 1,544 flights have them, 29 km. They are in the sidewalks' mesh, so there is no extra drawing step; around Quintara, Vulcan and Greenwich they add 1, 4 and 3 % to the triangles of streets and sidewalks. They stop nobody and cannot be ground on.
@@ -43,6 +43,8 @@ Handrails: the open map says for 1,131 of the 2,365 stairways whether there are 
 4. If the survey can't tell (houses, trees, walls), a part stays as the map has it. Where the game's hill differs from the survey by more than 1 m plus 0.15 of the height, only width and place are used. Where the shifted line would run into one of the game's houses, the map's line is taken.
 
 Quintara and Fanning now: 1.8 m and 1.6 m wide stairs, a level zone 13 m long and 2.8 m wide, then a 3.0 m wide stair with a 7 m landing and three short ones. The long landing needed a truer hill: away from streets it was still the 10 m grid, 1.5 m too high there. `photo.py --stairs <stairs_survey.py's file>` now fits the ground under stairways as well, to 0.3 m (`photo` and `ground`, Golden Gate Heights; 4 % more triangles in the ground file). 2,191 of 2,980 parts are measured; about 1,500 also get their heights from it. The middle step height of 245 stairways whose steps the map counts is 0.15 m. Weak: 43 of 1,544 flights are covered by the hill by more than 0.25 m (11 of 1,330 before), and at about 100 of 350 corners heights differ by more than 0.25 m, nearly all where the hill is still the 10 m one. 139 stairways that the survey sees rise by more than 1 m are missing, because the game's hill is flat there.
+
+His knees take up a driveway's ramp and a curb (`out.bump` of `world.surface`, `skater/street.js`): about 3 cm at 6 m/s, 0.4 to 1.3 cm at 3 m/s (40 driveways, 23 curbs). Of a stairway's slope they take 30 %; with all of it they were at their limit on one ride in twenty. 448 rides down stairways: 8 falls, 7 without it.
 
 Vulcan Stairway comes out with 268 steps; the open map counts 219.
 
@@ -58,3 +60,12 @@ Vulcan Stairway comes out with 268 steps; the open map counts 219.
 **Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Short sets of steps, front steps of houses. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.
 
 **Against reality.** `tools/game/photos.py` puts Mapillary photos beside the game's view from the same spot, with the same lens, at true heights. Looked at on 2026-12-29: 15 places; at 2 of them no photo showed what was asked for. The stairways at Quintara Street, 15th Avenue and Vulcan Stairway stand where the photos show them, and so do the walls between the roadways of Broadway, Geary Boulevard and 15th Avenue. Different in reality: planted slopes beside the stairs, and at the foot of the Greenwich Steps a brick wall with parked cars. The handrails were added afterwards and looked at beside the photos of the first three and Greenwich.
+
+## What the review found (2026-12-29)
+
+The reviewer rode down every flight (3,262 rides), over 1,400 random curbs and looked at 2.4 million places on streets. Riding held. Fixed by rules:
+
+- Walls between two roadways answered differently depending on who had looked at a street first (21 of 57,483 places), which online play and replays cannot have. Vehicles also asked without their height and could be put on the other roadway.
+- People of the crowd who sit or stand at the curb take their height from the street, and were drawn up to 14 cm inside the sidewalk. The drawing now adds what is missing; what the crowd does stays the same with and without sidewalks.
+- Rolling off a curb counted as a jump for a car or bus in 13 of 73 rides at 3 m/s. In a city with curbs their springs take 11 cm more.
+- Without the file of driveways or stairs the ground is another one, so the world now has another name (`-no-driveways`).

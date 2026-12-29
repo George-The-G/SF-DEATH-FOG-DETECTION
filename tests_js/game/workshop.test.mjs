@@ -13,7 +13,7 @@ const hill = (grade) => ({ minute: 0,
   collide(x, z, r, o) { return Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }); }, nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) });
 function lots(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
 function anyBuild(rnd) { const a = W.pack(W.freshBuild('none')), lo = [], hi = [];
-  const all = (f) => { lo.push(f.list ? 0 : f.min); hi.push(f.list ? f.list.length - 1 : f.max); }, T = [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK];
+  const all = (f) => { if (f.soon) return; lo.push(f.list ? 0 : f.min); hi.push(f.list ? f.list.length - 1 : f.max); }, T = [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK];
   W.DECK.forEach(all); for (let e = 0; e < 2; e++) { T.forEach(all); W.BUSHING.forEach(all); W.BUSHING.forEach(all); } W.WHEELS.forEach(all);
   assert.equal(lo.length, W.PACKED); return W.cleanBuild(W.unpack(a.map((_, i) => { const v = lo[i] + rnd() * (hi[i] - lo[i]); return Number.isInteger(lo[i]) && Number.isInteger(hi[i]) ? Math.round(v) : v; }))); }
 
@@ -53,12 +53,12 @@ test('weight, diameter, rebound and hardness reach the bushings', () => {
 });
 
 test('a race board from the workshop is the race board; ready-made ones keep their old sums', () => {
-  const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(W.freshBuild('none')));
+  const own = W.freshBuild('none'); own.front.kpo = own.rear.kpo = 26; const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(own)); // the ready-made ones still have their axles where the body learned them
   near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings'); assert.equal(a.front.leverArm, undefined);
 });
 
 test('packing, damaged saves and names', () => {
-  const rnd = lots(7); for (let i = 0; i < 40; i++) { const b = anyBuild(rnd); assert.deepEqual(W.unpack(W.pack(b)), { ...b, name: '' }); assert.deepEqual(W.cleanBuild(b), b); }
+  const rnd = lots(7); for (let i = 0; i < 40; i++) { const b = anyBuild(rnd); assert.deepEqual(W.pack(W.unpack(W.pack(b))), W.pack(b)); assert.deepEqual(W.specOf({ ...W.unpack(W.pack(b)), concave: b.concave, name: b.name }), W.specOf(b)); assert.deepEqual(W.cleanBuild(b), b); }
   for (const bad of [null, 5, 'x', [], { shape: 'boat', front: 3, rear: { bs: { duro: NaN, dia: 1e9 } }, wheels: { dia: '9' }, name: ' <b>\n ' }]) { const c = W.cleanBuild(bad); assert.ok(W.pack(c).every(Number.isFinite)); assert.ok(!/[<>\n]/.test(c.name)); }
   assert.equal(typeof W.freshBuild('toString'), 'object');
   assert.equal(createGarage({ boards: [{ id: '../x' }, null, 4], on: 'b9', lb: 'fat', bench: {} }).on, '');
@@ -120,4 +120,99 @@ test('the picture is told what is in hand, and a tap on it takes a part in hand'
   press({ b: 'angle', at: 'front', by: '-1' }); assert.deepEqual([bench.at.key, bench.at.end, bench.at.say], ['angle', 'front', '49°']); press({ b: 'lean', at: '', by: '1' }); assert.match(bench.at.say, /^\d\.\d\d m$/); assert.equal(bench.at.was.front.angle, 50);
   bench.tap({ part: 'bushings', end: 'rear' }); assert.deepEqual([bench.at.part, bench.at.end, bench.at.key], ['bushings', 'rear', null]); press({ b: 'dia', at: 'rear.rs', by: '1' }); assert.deepEqual([bench.at.key, bench.at.side], ['dia', 'rs']); press({ do: 'part', v: 'wheels' }); press({ b: 'dia', at: 'wheels', by: '1' }); assert.equal(bench.at.key, 'wheel');
   press({ do: 'part', v: 'deck' }); press({ b: 'riser', at: 'rear', by: '1' }); assert.deepEqual([bench.at.end, bench.at.say], ['rear', '⅛ in']); press({ do: 'save' }); assert.equal(bench.at, null); bench.tap({ part: 'wheels', end: 'front' }); assert.equal(bench.at.part, 'wheels', 'a tap on the board that is ridden opens it');
+});
+
+test('a longer deck is longer in the middle only: the trucks go with it, and there and back ends where it began', () => {
+  for (const shape of ['none', 'single', 'double']) {
+    const b = W.freshBuild(shape), rest = b.length - b.wb, L = b.length, wb = b.wb; near(W.shortest(b), b.length, 0.02, `${shape} starts with its trucks beside nose and tail`);
+    for (const to of [L + 2, 42, L - 2, 28, L]) { W.setDeck(b, 'length', to, rest); assert.ok(W.shortest(b) <= b.length + 0.021, `${shape} ${to}`); if (b.wb < 28 && b.wb > 15) near(b.length - b.wb, rest, 0.01, `${shape} ${to}`); }
+    near(b.length, L, 0.011, shape); near(b.wb, wb, 0.011, shape);
+    if (wb + 1.5 < 28) { W.setDeck(b, 'wb', wb + 1.5); near(b.length, L + 1.5, 0.26, 'more room for the trucks'); W.setDeck(b, 'wb', wb); near(b.length, L + 1.5, 0.26, 'and it stays'); }
+    W.setDeck(b, 'wb', 28); assert.ok(b.length <= 42 && W.shortest(b) <= b.length + 0.021, `${shape} never on a kick`); assert.deepEqual(W.cleanBuild(b), b);
+  }
+});
+
+test('every setting says what it is; measured effects belong to a setting there is', async () => {
+  const { EFFECTS } = await import('../../site/v3/game/open/effects.js'), { TABS } = await import('../../site/v3/game/open/gear.js'), { createBench } = await import('../../site/v3/game/open/bench.js');
+  const all = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS, gear: TABS.flatMap((t) => t.rows) }; for (const k in all) if (k !== 'gear') for (const f of all[k]) assert.ok(f.say.length > 10, `${k}.${f.key}`);
+  for (const r of TABS[2].rows) assert.ok(r.say, r.key);
+  for (const k in EFFECTS) { const [of, key, side] = k.split('.'); assert.ok(k === 'weight' || all[of]?.some((f) => f.key === key), k); assert.ok(!side || (of === 'bushing' && ['bs', 'rs'].includes(side)), k); assert.ok(EFFECTS[k].length <= 160 && !/[<>]/.test(EFFECTS[k]), k); }
+  const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); assert.ok(!bench.html().includes('data-b="lb"'), 'the weight is on the Skater tab'); assert.ok(bench.weight().includes('data-b="lb"')); EFFECTS['bushing.duro.rs'] = 'only here'; EFFECTS['deck.length'] = 'on the deck';
+  try { bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); bench.click({ dataset: { do: 'part', v: 'bushings' } }); assert.equal(bench.html().split('only here').length, 2); bench.click({ dataset: { do: 'part', v: 'deck' } }); assert.ok(bench.html().includes('on the deck')); } finally { delete EFFECTS['bushing.duro.rs']; delete EFFECTS['deck.length']; }
+});
+
+test('a board saved with a deck too short for its trucks grows once, and then its length goes by steps', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), old = { ...W.freshBuild('single'), name: 'Old', length: 33, wb: 24 }, garage = createGarage({ boards: [{ id: 'b1', ...old }], on: 'b1' }), bench = createBench({ garage, redraw() {} }), q = () => garage.bench.build;
+  assert.equal(garage.boards[0].wb, 24); bench.click({ dataset: { do: 'tune', v: 'b1' } }); const L = q().length; assert.ok(L >= W.shortest(q()) - 0.021 && L < W.shortest(q()) + 0.25); assert.ok(!garage.dirty);
+  const go = (b, by) => bench.click({ dataset: { b, at: '', by } }); go('stiff', '1'); assert.equal(q().length, L); assert.equal(q().wb, 24);
+  for (const [by, want] of [['1', L + 0.25], ['-1', L], ['-1', L - 0.25], ['-1', L - 0.5], ['1', L - 0.25], ['1', L]]) { go('length', by); near(q().length, want, 0.001, `length after ${by}`); near(q().wb, 24 + want - L, 0.011, 'the trucks go with it'); }
+  for (const shape of ['none', 'single', 'double']) { const b = W.cleanBuild({ ...W.freshBuild(shape), length: 28, wb: 20, holesF: 3, holesR: 1 }); assert.equal(b.wb, 22); assert.ok(!('holesF' in b)); assert.ok(W.shortest(b) <= b.length + 0.021); assert.deepEqual(W.cleanBuild(b), b); }
+});
+
+test('what no ride knows yet is kept and drawn, says so, and changes nothing in the ride', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'none' });
+  const go = (b, at, by = '1') => bench.click({ dataset: { b, at, by } }), q = () => garage.bench.build, was = W.pack(q()); go('rocker', ''); go('footF', ''); go('cupDuro', 'rear'); go('coreW', 'wheels'); assert.deepEqual(W.pack(q()), was); assert.ok(garage.dirty && q().rocker === 0.5);
+  bench.click({ dataset: { do: 'part', v: 'deck' } }); const deck = bench.html(); assert.equal(deck.split('Not in the ride yet').length - 1, W.DECK.filter((f) => f.soon).length + 1, 'once for the weights'); for (const f of W.DECK) assert.ok(deck.includes(`data-b="${f.key}"`), f.key);
+  bench.click({ dataset: { do: 'part', v: 'trucks' } }); for (const f of [...W.TRUCK.slice(0, 4), ...W.MEASURES]) assert.ok(bench.html().includes(`data-b="${f.key}"`), f.key); bench.click({ dataset: { do: 'part', v: 'wheels' } }); for (const f of W.WHEELS) assert.ok(bench.html().includes(`data-b="${f.key}"`), f.key);
+  bench.click({ dataset: { do: 'part', v: 'bushings' } }); const pick = (v) => bench.click({ dataset: { b: 'washer', at: 'front.bs', v } }); pick('cup'); assert.ok(bench.html().includes('data-b="cupH" data-at="front.bs"')); pick('large_flat'); assert.ok(!bench.html().includes('data-b="cupH" data-at="front.bs"'));
+  bench.click({ dataset: { b: 'lip', at: 'wheels', v: 'round' } }); assert.equal(q().wheels.lipR, 9); go('patch', 'wheels'); assert.ok(q().wheels.width >= q().wheels.patch);
+  const old = W.freshBuild('single'), low = structuredClone(old); low.micro = 4; low.flush = 3; const deckAt = (b) => W.facts(b).hw.deck.deckHeight; near(deckAt(old) - deckAt(low), 0.007, 1e-9, 'a drop and a flush mount lower him');
+});
+
+test('no setting that says it is not in the ride yet changes the ride, at either end of its slider', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js');
+  for (const wide of [28, 44, 65, 75]) {
+    const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); const q = () => garage.bench.build, put = (b, at, value) => bench.input({ dataset: { b, at }, value: String(value) }, true);
+    put('patch', 'wheels', wide); assert.equal(q().wheels.patch, wide); const was = W.pack(q()), lists = [['', W.DECK], ['wheels', W.WHEELS], ...['front', 'rear'].flatMap((e) => [[e, W.MEASURES], [`${e}.bs`, W.BUSHING], [`${e}.rs`, W.BUSHING]])]; let n = 0;
+    for (const [at, list] of lists) for (const f of list) if (f.soon) { for (const v of f.list ? f.list.map((x) => x[0]) : [f.min, f.max]) { if (f.list) bench.click({ dataset: { b: f.key, at, v } }); else put(f.key, at, v); assert.deepEqual(W.pack(q()), was, `${at} ${f.key} ${v}`); n++; } }
+    assert.ok(n > 50); assert.ok(q().wheels.width >= wide);
+  }
+  const garage = createGarage(null), bench = createBench({ garage, redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'double' }); const w = () => garage.bench.build.wheels, put = (b, v) => bench.input({ dataset: { b, at: 'wheels' }, value: String(v) }, true);
+  put('patch', 65); put('width', 70); put('patch', 75); assert.equal(w().width, 75); put('patch', 40); assert.equal(w().width, 45); put('patch', 65); assert.equal(w().width, 70, 'there and back is where it was');
+});
+
+test('weights under the deck: put on, moved, kept, taken off, and the ride knows nothing of them', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), put = (b, i, value) => bench.input({ dataset: { b, at: `weights.${i}` }, value: String(value) }, true), q = () => garage.bench.build;
+  DO('new'); bench.tap({ shape: 'none' }); DO('part', 'deck'); assert.deepEqual(q().weights, []); const was = W.pack(q()), spec = W.specOf(q()), rider = garage.lb; assert.ok(!garage.data.bench.was.weights.length);
+  for (let i = 0; i < 4; i++) DO('load'); assert.equal(bench.at.key, 'behind'); assert.equal(bench.at.side, '3'); DO('load'); assert.equal(q().weights.length, W.MOST_WEIGHTS); assert.match(bench.html(), /Not in the ride yet/); DO('unload', '3'); DO('unload', '2');
+  put('lb', 0, 6); assert.equal(bench.at.key, 'heavy'); assert.equal(bench.at.say, '6 lb'); assert.equal(garage.lb, rider, 'not his own weight'); put('below', 0, 1); assert.ok(q().weights[0].below >= W.plateOf(6) / 2, 'never inside the wood'); put('behind', 1, 10); put('behind', 0, 12.25);
+  assert.deepEqual(W.pack(q()), was); assert.deepEqual(W.specOf(q()), spec); const before = W.weightsOf(q()); garage.save(); const kept = createGarage(JSON.parse(JSON.stringify(garage.data))).boards[0]; assert.deepEqual(kept.weights.map((w) => w.behind), [12.25, 10]); assert.deepEqual(W.weightsOf(kept), before);
+  const far = W.cleanBuild({ ...kept, weights: [{ lb: 3, behind: 30, below: 30 }] }), short = structuredClone(far), end = W.weightsOf(far)[0].behind; W.setDeck(short, 'length', 28); assert.ok(W.weightsOf(short)[0].behind < end); W.setDeck(short, 'length', far.length); near(W.weightsOf(short)[0].behind, end, 0.26, 'there and back');
+  for (const bad of [null, 7, 'x', [null, 3, { lb: 'x' }], { length: 9 }]) assert.ok(W.cleanBuild({ ...kept, weights: bad }).weights.every((w) => Number.isFinite(w.lb + w.behind + w.below))); const old = structuredClone(kept); delete old.weights; assert.deepEqual(W.cleanBuild(old).weights, []);
+});
+
+test('a new weight goes where there is room, clear of the trucks', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), at = () => garage.bench.build.weights.map((w) => w.behind);
+  DO('new'); bench.tap({ shape: 'double' }); DO('part', 'deck'); DO('load'); bench.input({ dataset: { b: 'behind', at: 'weights.0' }, value: '-2' }, true); DO('load'); assert.deepEqual(at(), [-2, 4]); DO('load'); assert.deepEqual(at(), [-2, 4, 9]); DO('unload', '0'); DO('unload', '0'); DO('load'); assert.deepEqual(at(), [9, 4]);
+});
+
+test('the truck drawn is the truck ridden, and a reverse kingpin one: axle, bushings, pivot in that order, the pivot up at the plate', async () => {
+  const { truckPoints } = await import('../../site/v3/game/skater/truck_points.js');
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} is not ${b}`);
+  for (const shape of ['none', 'single', 'double']) for (const angle of [20, 35, 50, 60]) for (const more of [{}, { rake: 6, offset: -5, riser: 3 }, { piv: 25, cupDepth: 12, kpo: 10 }]) {
+    const b = W.freshBuild(shape); Object.assign(b.front, { angle }, more); Object.assign(b.rear, { angle }, more); const board = mountBoard(W.specOf(b, 160));
+    for (const e of ['front', 'rear']) {
+      const p = truckPoints(b[e]), m = board[e];
+      near(p.axle[0], m.dxAxle * 1000, 'axle, outward'); near(p.axle[1], m.rideHeight * 1000, 'axle, below the deck');
+      assert.ok(p.foot[0] < p.tip[0] && p.tip[0] > p.hub[0], 'the pivot is on the outside of the bushings'); assert.ok(p.tip[1] < p.hub[1] && p.hub[1] < p.nut[1], 'the pivot is up, the nut is down');
+      near(p.out[0] * p.down[0] + p.out[1] * p.down[1], 0, 'kingpin square to the pivot line');
+    }
+  }
+});
+
+test('nothing of a truck but its bolts comes up through its baseplate, on the boards one starts from and on odd ones', { skip: !process.env.THREE_PATH && 'THREE_PATH not set' }, async () => {
+  const T = await import(process.env.THREE_PATH), { createBoard } = await import('../../site/v3/game/render/board.js'), rnd = lots(7);
+  const builds = [...['none', 'single', 'double'].map(W.freshBuild), ...Object.entries(W.SHAPE_OF).map(([k, shape]) => W.buildOf(PRESETS[k], shape)), ...Array.from({ length: 12 }, () => anyBuild(rnd))];
+  for (const b of builds) {
+    const all = createBoard(T); all.set(b, { deck: 1, wheels: 2, trucks: 3 }); all.group.updateMatrixWorld(true); const v = new T.Vector3(); let worst = -Infinity, n = 0;
+    all.group.traverse((o) => { const d = o.userData; if (!o.isMesh || d.bolt || (d.part !== 'trucks' && d.part !== 'bushings')) return; n++; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) worst = Math.max(worst, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y * 1000 - (b.flush - 5.5 - b[d.end].riser * 3.175)); });
+    assert.ok(n > 20); assert.ok(worst < 0, `${b.shape}: ${worst} mm above the plate`);
+  }
+});
+
+test('own boards have the kingpin where trucks have it; a saved one is brought up to date once, unless its rider had moved it', () => {
+  for (const s of ['none', 'single', 'double']) { const b = W.freshBuild(s), old = structuredClone(b); delete old.v; old.front.kpo = old.rear.kpo = 26; assert.equal(b.front.kpo, 3);
+    assert.deepEqual(W.cleanBuild(old), W.cleanBuild(b)); old.front.kpo = 30; const mine = W.cleanBuild(old); assert.deepEqual([mine.front.kpo, mine.rear.kpo], [30, 3]);
+    mine.front.kpo = 26; assert.equal(W.cleanBuild(JSON.parse(JSON.stringify(mine))).front.kpo, 26, 'chosen since: it stays'); near(W.facts(b).axles, W.facts({ ...b, front: { ...b.front, kpo: 26 }, rear: { ...b.rear, kpo: 26 } }).axles - 46 / 25.4, 0.01, 'axle to axle'); }
+  const g = createGarage({ boards: [{ id: 'b1', ...W.freshBuild('single'), v: undefined, front: { ...W.freshBuild('single').front, kpo: 26 } }], on: 'b1' }); assert.equal(g.riding.front.kpo, 3);
 });

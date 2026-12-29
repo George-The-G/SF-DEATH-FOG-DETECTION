@@ -21,7 +21,7 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
-4. **Online play** is a switch under **Manage**. It is off for a new level.
+4. **Online play** is a switch under **Manage**. It is on for a new level; switch it off there for a road that is to be ridden alone. What is on beta can be played online there, without a separate yes (George, 2026-12-29).
 
 A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
 
@@ -60,7 +60,8 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - `tools/tracks/batch.py` runs the list, one road at a time, each with `tools/tracks/build_all.py`. What a build printed is in `data/raw/tracks/<id>_build.log`.
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
-- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in `source/level.toml`.
+- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online` under `[track]` in `source/level.toml`; without that line a build switches it on.
+- A road closed to traffic has `closed = true` under `[track]` in `source/level.toml`. The next build puts it in `roads.json`; the level then has no uphill traffic and no bumper car.
 - `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.
@@ -69,7 +70,7 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 
 One map for players and for this tool. From afar it is flat (`overworld.js`). A tap on a road flies there, then the flat map fades off that level's own ground in 3D
 (`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
-Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its square, a tap on either picks it, and the chosen road sits in a pill. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
+Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its point, and a tap on either picks it. The chosen road has its own lettering (`overworld_callout.js`): a stem, the name on a line, the road's shape, drop and length; as the map flies in the shape grows into the road and the name stays at the head of the map. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
 `terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
 
 **How sharp the ground is.** Under everything lies a coarse picture (the level's `ground_albedo.jpg`, tiles of zoom 11 around it). On top come the USGS tiles that this view can make use of, up to zoom 16 (1.9 m a pixel):
@@ -81,12 +82,24 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 ## A place builds itself (beta)
 
 `site/v3/overworld_build.js`. While the camera flies in, the place is built from the game's own files with the game's own code: ground, streets, freeways, buildings, trees, poles and wires (`PARTS`, one list for San Francisco and every generated road).
-- The dark flat map stays laid over the hills until the scan has passed, so no terrain photo is seen before the 3D place. San Francisco loads no photos at all; on the roads the scan uncovers the photo ground, which is their real ground in the game.
+- The dark flat map stays laid over the hills until the scan has passed, so no terrain photo is seen before the 3D place. San Francisco loads no photos at all; on the roads the scan uncovers the level's own ground, drawn by the game's own material (`levelGround()` in `game/render/city.js`) in the light of a clear day (`DAY`), and the streets have the brightness of the game's asphalt.
 - It begins while the flat map is still flying in, `NEAR` zoom steps before its end, if the terrain is here by then. The scan needs no further file: it uncovers the land of `terrain_city.bin`, and the city's finer ground follows as a wave of its own. Of the parts the buildings come first, right behind the scan; the others are put up beside them as their files arrive.
 - A part that fails is left out; choosing the place again asks for it once more. A file from which nothing comes for 20 s counts as failed (`steady()`). On the way down a road, hills hide its line; at rest the hidden stretches show faintly.
 - Each part runs out as a wave from the spot the camera goes to, as soon as its file is here and at least `GAP` seconds after the part before it. `CROSS`: seconds to the far end.
 - Only where the files lie differs (`city()` and `road()` in `overworld_prepare.js`). That file also does the heavy work on them, in a worker beside the page, so the flight stays smooth. A new kind of part: one maker, one entry in `PARTS`, one loader in `overworld_prepare.js`.
-- With data saver nothing of this is loaded. Off: `&feat=-buildup`. Skate still opens the game's page, which builds the place again.
+- With data saver nothing of this is loaded. Off: `&feat=-buildup`.
+
+## From the map into the street (beta)
+
+`site/v3/overworld_drop.js`. Skate (and Go for San Francisco) opens the game's own page, unchanged, in a frame under the map, and the map's camera sets off at the same moment: one zoom to the start of the road (`dive()` in `overworld_flyover.js`). The loading happens during it.
+- Speed: `PACE` doublings a second. While the game is not there the zoom slows down over the start (`WAITS`), without ever standing still; the browser also magnifies the last picture by itself (`GROW`), for the moments in which building the game keeps the page busy.
+- Ready before the tap (`getReady()` in `overworld.js`, `warm()` in `overworld_drop.js`): once a place stands and the map is still, its game already starts in the unseen frame, goes on for `SETTLE` ms and then rests, so that Skate finds it there. Another road, run, weather or time of day, or a page nobody looks at, ends it; after half an hour it starts anew, for the light. One that fails says nothing and is not tried again. Not with playing online on (it would join), and not where the browser tells of less than 4 GB of memory.
+- Light: the ground takes on the hour of the level on the way (`game/render/light.js`, the same numbers as the game's sky), and once the game is there its exact light and, near the ground, its haze. San Francisco keeps its own.
+- When the game has drawn its first pictures, both cameras go on together, and from `BELOW` m on the map fades (`SEEN`). The buttons of the map go at the tap; after 5 s "Back to the map" appears.
+- The two pages share only numbers: `game/main.js` and `app.js` each tell the map where their camera stands and take its place on the way (`HOST`). Each keeps its own three.js.
+- Once down, the address is the game's: a reload opens its page by itself. Back, and the way out in the game's menu, lead up to the map; Forward opens the game's page.
+- Choosing another place while the game still loads calls it off. A failed start, a script that does not come, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
+- Off: `&feat=-drop`.
 
 ## Roads on the device (beta)
 

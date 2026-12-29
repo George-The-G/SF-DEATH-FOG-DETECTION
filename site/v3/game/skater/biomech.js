@@ -334,14 +334,14 @@ export function createBiomech(opts = {}) {
     const hDesBase = RIDER_BODY.hMin + heightIn * (RIDER_BODY.hMax - RIDER_BODY.hMin);
     const unweightDip = clamp(kickIn * 0.20 + kickRise * 0.22, 0, 0.28) * (1 - 0.65 * sliding);
     const hDes = clamp(hDesBase - unweightDip, RIDER_BODY.hMin, RIDER_BODY.hMax);
-    const wnV = 8.0 + 7.0 * kickIn;
+    const loose = env.loose || 0, wnV = (8.0 + 7.0 * kickIn) * (1 - 0.5 * loose); // loose: 0..1, over a bump he lets his knees go: they take it up, and he comes down behind it instead of being pushed off
     let azCmd = wnV * wnV * (hDes - s.hCom) - (2 * 0.88 * wnV) * s.hComV;
     // The kick: he pulls his knees up and is light (feet stay on the board). He drops only as fast as he can still stop gently above his lowest crouch: `stop` is what that takes.
     // Afterwards he stays low and light until the board has come round. Catching himself hard pressed the wheels with 1.6 times his weight: they gripped, threw him out of the turn, and the light tail whipped round past him. This holds too when the light wheels already slip.
     const stop = s.hComV < 0 ? s.hComV * s.hComV / (2 * Math.max(0.01, s.hCom - RIDER_BODY.hMin)) : 0, comes = intent.wish && !kickIn && absSlide < 0.7;
     if (kickIn > 0 && !sliding && stop < KICK.deep * gEff && s.hCom > RIDER_BODY.hMin + 0.01) azCmd = Math.min(azCmd, -gEff * clamp(0.28 + 0.30 * kickIn, 0, 0.60));
     else if (s.hComV < 0 && !intent.round && (comes || kickIn > 0)) azCmd = Math.min(azCmd, Math.max(gEff * KICK.soft, stop));
-    const minLoadFrac = 0.78 - 0.50 * clamp(kickIn * 1.4, 0, 1);
+    const minLoadFrac = (0.78 - 0.50 * clamp(kickIn * 1.4, 0, 1)) * (1 - 0.85 * loose);
     // His middle swings on an arc over the board. Coming up out of a lean and over to the other side it goes over the top, and at the top he is light, the
     // lighter the quicker he crosses; caught on the other side he is heavy. That is what a short carve the other way does for a slide.
     const swung = s.arc;

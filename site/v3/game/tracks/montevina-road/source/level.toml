@@ -1,5 +1,6 @@
 # Auto-generated Overworld track spec
 [track]
+online = true
 id = "montevina-road"
 name = "Montevina Road"
 has_ocean = false

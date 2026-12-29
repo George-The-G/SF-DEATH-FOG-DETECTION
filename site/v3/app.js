@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGround, groundGeometry, footings } from './city/ground.js';
 import { createFog } from './fog.js';
+import { GPU, createRenderer } from './gpu/index.js'; // ?gpu=1: WebGPU, off for everyone
 import { pickCity, withOthers } from './city/cities.js'; // the ways to build the city
 import { pickCloud, startCloud } from './clouds/registry.js'; // the ways to draw the volumetric clouds (they fall back to fog.js sheets by themselves)
 import { createStreets } from './city/streets.js';
@@ -104,7 +105,10 @@ const SHOW = UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip
 let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
+/* opened by the Overworld in a frame, on the way down from there (overworld_drop.js) */
+const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
 function setStatus(msg, err) {
+  if (err) HOST?.failed();
   $('status').textContent = msg;
   overlay.classList.toggle('err', !!err);
   $('retry').hidden = !err;
@@ -127,7 +131,7 @@ function withTimeout(p, ms, what) { return Promise.race([p, new Promise((_, rej)
 
 /* ------------------------------------------------------------------ scene */
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PERFON, powerPreference: 'high-performance' }); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
+const RENDERER = { canvas, antialias: !PERFON, powerPreference: 'high-performance' }, renderer = GPU ? await createRenderer(THREE, RENDERER) : new THREE.WebGLRenderer(RENDERER); // edges are smoothed in an own multisampled target (see aaRender), not by the canvas
 /* a phone short of memory can take the picture away. Often it gives it back; if not, start the page again, which puts the player back on their street */
 function lostForGood() {
   if (TRAIL.mayReload()) { location.reload(); return; }
@@ -253,7 +257,7 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const go = () => { location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const go = () => { if (HOST) { HOST.leave(); return; } location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
   let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
@@ -319,7 +323,7 @@ async function loadMeshes() {
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
-    GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
+    GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); { const own = await LAND; GROUND.measured = !!own; GROUND.plain = !!own?.plain; if (own) { own.delete('near'); own.terrain = GROUND.terrain; } } const under = await roads; // plain: without its finer ground, so another world to ride in (city/join.js)
     const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }
@@ -329,7 +333,7 @@ async function loadMeshes() {
   } catch (e) { console.warn(e); toast('Terrain failed to load'); }
   try {
     let file = await bld, laser = await LASER;
-    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT, block: BETA && QP.has('farblock') ? Math.max(0, +QP.get('farblock') || 0) : undefined }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
+    if (laser) try { buildingsMesh = laser.build({ THREE, far: PERFON, farTint: FAR_TINT }); } catch (e) { console.warn('laser city left out:', e); laser = null; file = await withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'); }
     drawn(laser); if (!laser) buildingsMesh = buildBuildings(file, GROUND && footings(GROUND));
     buildingsMesh.scale.y = EX; scene.add(buildingsMesh);
     const bt = $('bldtoggle'); if (bt) buildingsMesh.visible = bt.checked;
@@ -755,6 +759,7 @@ let MACRO = null, MACROSRC = null; // beta (guide 09): the wide-area view; loade
 const fogCtx = { THREE, scene, EX, isTouch, getMeta: () => meta, getTerrainH: () => terrainH, toast };
 let fog; if (!FOGV) fog = createFog(fogCtx); else if (!CLOUD.load) fog = CLOUD.create({ ...fogCtx, params: labParams || undefined });
 else { ({ cloud: CLOUD, fog } = await startCloud(CLOUD, BETA, fogCtx)); SOFT = CLOUD.id !== 'classic'; } // code of its own: fetched only by the pages that use it
+if (GPU) { fog.setVisible(false); fog.setVisible = () => {}; } // the clouds come to WebGPU on their own
 let macroAsked = false;
 function wideView() { // the land and clouds around the city: on beta always, on the public page when its build has the wide clouds
   if (macroAsked || !FOGV || !fog.params) return; macroAsked = true;
@@ -1101,7 +1106,7 @@ function aaRender() {
   const gl = renderer.getContext(), sz = renderer.getDrawingBufferSize(_aaSz);
   if (!aaRT || aaRT.width !== sz.x || aaRT.height !== sz.y) {
     if (aaRT) aaRT.dispose();
-    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    aaRT = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples: Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }); aaRT.once = true; // one picture goes in at once, and nobody reads its depth (gpu/renderer.js)
     if (!aaScene) {
       aaCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); aaScene = new THREE.Scene();
       const m = new THREE.ShaderMaterial({ uniforms: { tex: { value: null } }, depthTest: false, depthWrite: false,
@@ -1172,7 +1177,12 @@ if (PERFON) {
 
 /* ------------------------------------------------------------------ main loop */
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
-function frame(ts) { requestAnimationFrame(frame); if (drive) drive(ts, draw); else draw(ts); }
+/* on the way down from the Overworld it holds the camera until both show the same */
+let led = null, asleep = false; // asleep: ready under the map, nobody looks yet
+addEventListener('popstate', () => { if (location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
+if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const seen = () => ({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }); let eye = null; HOST.ready({ get eye() { return (eye = seen()); }, land() {}, rest(v) { asleep = v; }, fly(v) { led = v || (eye ||= seen()); if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
+const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
+function frame(ts) { requestAnimationFrame(frame); if (asleep) return; if (drive) drive(ts, draw); else draw(ts); }
 function draw(ts) {
   TRAIL.frame();
   if (playing && night) {
@@ -1185,7 +1195,7 @@ function draw(ts) {
     lastTs = ts; applyTime(false);
   }
   const riding = !!CL && CL.holds; // the city view has the camera: on the street, or on the way
-  if (riding) CL.frame(ts); else {
+  if (led) follow(led); else if (riding) CL.frame(ts); else {
   if (aim) { controls.enabled = false; camera.position.set(aim.x, aim.y, aim.z); controls.target.set(aim.lx, aim.ly, aim.lz); camera.lookAt(controls.target); } else {
   if (flight) {
     const t = clamp((performance.now() - flight.t0) / flight.dur, 0, 1), e = ease(t);
@@ -1528,7 +1538,7 @@ const PLAYP = BETA && QP.get('play') ? import('./play/play.js').then((m) => m.st
 if (BENCH) import(BETA && QP.get('bench') === 'ride' ? './play/bench_ride.js' : './play/bench.js').then((m) => (m.city || m.start)({ // ?bench=ride: down the runs with a skater
   scene, renderer, fog, EX, isTouch, q: QP, beta: BETA, clouds: CLOUD.id, city: BUILT.id, invalidate, setPlaying, heightAt: (x, z) => (terrainH ? terrainH.at(x, z) : 0), vec2: () => new THREE.Vector2(), view: () => cityView().then(() => CL),
   route: (id) => { const R = ROUTES.find((x) => x.def.id === id), c = new THREE.Vector3(); return { len: R.len, at: (m, o) => { R.curve.getPointAt(clamp(m / R.len, 0, 1), c); o.x = c.x; o.z = c.z; } }; },
-  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
+  drive: (fn) => { drive = fn; }, set aim(v) { aim = v; }, set scale(v) { pixels = v; }, set edges(on) { PERF.aa = on; }, get buildings() { return buildingsMesh; }, set hour(h) { tNow = h; applyTime(true); },
   settings: () => ({ farBuildingsSimplified: PERF.lod, lowerResolutionWhileMoving: PERF.dynres, smoothEdges: PERF.aa, clouds: fog.params ? { quality: fog.params.quality, resolution: fog.params.res, steps: fog.params.steps } : null, cut: Number.isFinite(LODS.cut) ? LODS.cut : null }),
 })).catch((e) => { console.error(e); setStatus('The benchmark did not load: ' + e.message, true); });
 
@@ -1594,4 +1604,4 @@ async function initBeta() {
   }
 })();
 
-window.__dbg = { streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };
+window.__dbg = { scene, draw: () => fog.renderFrame(renderer, scene, camera, PERF.aa ? aaRender : undefined), streetLife, cityView, get city() { return CL; }, renderer, PERF, LODS, get buses() { return BUSES; }, get simEpoch() { return night ? simEpoch() : null; }, stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), get rib() { return rib; }, get mode() { return useRib ? 'ribbons' : 'quads'; }, camera, controls, flyTo, get tNow() { return tNow; }, set tNow(v) { tNow = v; applyTime(true); }, setPlaying, pick, selectRoute, startFly, stopFly, get fly() { return fly; }, get routes() { return ROUTES; } };

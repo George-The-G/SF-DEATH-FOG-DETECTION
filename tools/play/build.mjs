@@ -24,7 +24,7 @@ if (lacking.length) { console.error(`no page in docs/journal for: ${lacking.join
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 
 for (const f of readdirSync(V3)) if (/\.(js|css|bin)$/.test(f)) cpSync(join(V3, f), join(out, f));
-for (const d of ['game', 'city', 'ui', 'data', 'lasercity', 'clouds', 'play']) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !p.replaceAll('\\', '/').includes(VARIANTS.world) && !/[\\/]play[\\/]rides$/.test(p) && !(opt('levels') === 'no' && (/[\\/]play[\\/]weather$/.test(p) || /[\\/]game[\\/]tracks[\\/]/.test(p) && !p.endsWith('registry.js'))) });
+for (const d of ['game', 'city', 'ui', 'data', 'lasercity', 'clouds', 'gpu', 'play']) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !p.replaceAll('\\', '/').includes(VARIANTS.world) && !/[\\/]play[\\/]rides$/.test(p) && !(opt('levels') === 'no' && (/[\\/]play[\\/]weather$/.test(p) || /[\\/]game[\\/]tracks[\\/]/.test(p) && !p.endsWith('registry.js'))) });
 if (opt('levels') === 'no') writeFileSync(join(out, 'game/tracks/catalog.json'), '{"version":1,"tracks":[]}');
 for (const v of extra) {
   const dir = VARIANTS[name], file = join(V3, dir, v + '.json'), named = new Set();

@@ -187,18 +187,25 @@ test('names of crowded places move aside, their lines lead back, and none covers
   assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
 });
 
-test('the chosen place always has its name, however close its neighbours', async () => {
-  const { placeLabels } = await import('../../site/v3/overworld_labels.js'), pin = (key, x, y, chosen) => ({ key, x, y, r: 5, gap: chosen ? 16 : 13, label: key, wide: 130, chosen });
-  for (const d of [10, 14, 20]) for (const around of [4, 8]) {
-    const pins = [pin('chosen', 200, 200, true), ...Array.from({ length: around }, (_, i) => pin(`n${i}`, 200 + Math.cos(i / around * 2 * Math.PI) * d * (1 + i % 2), 200 + Math.sin(i / around * 2 * Math.PI) * d * (1 + i % 2)))];
-    const out = placeLabels(pins, { w: 390, h: 440 }), o = out.find((q) => q.pin.key === 'chosen'); assert.ok(o, `named with ${around} neighbours ${d} px away`);
-    for (const p of pins.slice(1)) assert.ok(p.x + 7 < o.x0 || p.x - 7 > o.x1 || p.y + 7 < o.y0 || p.y - 7 > o.y1, `${p.key} is not under the name`);
+test('the chosen road: its lettering stays on the map, and its drawing grows into the road', async () => {
+  const { layout, shapeOf, grown } = await import('../../site/v3/overworld_callout.js'), map = { w: 390, top: 110, bottom: 385, wide: 210 };
+  for (const [x, y] of [[20, 150], [370, 370], [200, 260], [200, 130]]) {
+    const at = layout({ pin: { x, y }, ...map }); assert.ok(at.box.x0 >= 0 && at.box.x1 <= 390 && at.text.y0 >= 110 && at.text.y1 <= 385, `inside the map at ${x},${y}`);
+    assert.ok(y < at.text.y0 || y > at.text.y1, 'the lettering is clear of its place'); if (at.road) assert.ok(at.road.y >= 106 && at.road.y + at.road.h <= 389);
   }
+  assert.equal(layout({ pin: { x: 200, y: 340 }, ...map }).side, 'up'); assert.equal(layout({ pin: { x: 200, y: 140 }, ...map }).side, 'down', 'under the search bar it hangs below');
+  assert.equal(layout({ pin: { x: 200, y: 260 }, ...map, side: 'down' }).side, 'down', 'stays where it was');
+  assert.equal(layout({ pin: { x: 200, y: 270 }, ...map, side: 'down' }).side, 'up', 'no room for the road below');
+  assert.equal(layout({ pin: { x: 200, y: 150 }, ...map, bottom: 190 }), null, 'too short a map');
+  assert.ok(layout({ pin: { x: 380, y: 340 }, ...map, w: 1280, left: 370 }).box.x0 >= 370, 'clear of the list');
+  const from = [[0, 0], [10, 5]], box = { x: 100, y: 100, w: 100, h: 80 }, real = [[0, 0], [300, 300]];
+  assert.deepEqual(shapeOf(from, box, real, 0), [[100, 115], [200, 165]], 'the small drawing keeps the road\'s shape'); assert.deepEqual(shapeOf(from, box, real, 1), real);
+  assert.equal(grown(20), 0); assert.equal(grown(90), 1); assert.ok(grown(55) > 0.3 && grown(55) < 0.7);
 });
 
 test('the list goes by area, from north to south', async () => {
   const { byArea, SF_ENTRY } = await import('../../site/v3/game/tracks/registry.js'), { readFileSync } = await import('node:fs'), { tracks } = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)));
   const all = byArea([...tracks, SF_ENTRY, { id: 'far', lat: 46.5, lon: 10.4 }]), where = (id) => all.find((g) => g.tracks.some((t) => t.id === id)).area;
-  assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(all[0].tracks[0].id, 'sf'); assert.equal(all.at(-1).area, 'Elsewhere');
+  assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(where('sf'), 'San Francisco and Peninsula'); assert.ok(all.slice(0, -1).every((g, i) => !i || Math.max(...g.tracks.map((t) => t.lat)) < Math.min(...all[i - 1].tracks.map((t) => t.lat)) + 0.5), 'north to south'); assert.equal(all.at(-1).area, 'Elsewhere');
   assert.equal(where('hwy35-skyline-r4w'), 'San Francisco and Peninsula'); assert.equal(where('jamison-creek'), 'Santa Cruz Mountains'); assert.equal(where('mt-hamilton'), 'South Bay'); assert.equal(where('old-san-marcos'), 'Santa Barbara'); assert.equal(where('tuna-canyon'), 'Los Angeles');
 });

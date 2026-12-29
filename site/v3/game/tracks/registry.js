@@ -41,7 +41,7 @@ export const CREDITS = [
 /** The switches the San Francisco game has, so a level rides and looks the same. */
 const LEVEL_SWITCHES = ['newskater', 'crowds', 'clipcam', 'poses', 'tidy', 'friends'];
 
-/** Can this level be ridden with others? Off unless it is switched on, `online = true` in the level's .toml, from where it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
+/** Can this level be ridden with others? A build switches it on unless the level's .toml says `online = false`. From there it comes into its meta.json (read by the page) and its entry in catalog.json (read by the server, which has sessions only for these). */
 export const isOnline = (level) => level?.online === true;
 
 /** Validate a track slug so query parameters can never inject path traversals. */
@@ -187,7 +187,7 @@ export function pointToPolylineDist(px, py, pts) {
 /** The file that tells the generator which road to build: letter for letter what dynamic_spec in tools/tracks/catalog.py writes, for the generator refuses any other setting. waypoints: [[lat, lon], ...] */
 export function trackSpec({ id, name, waypoints }) {
   const safe = [...String(name || '').replace(/["\\\r\n]+/g, ' ').trim()].slice(0, 80).join('').trim() || id;
-  return `# Auto-generated Overworld track spec\n[track]\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
+  return `# Auto-generated Overworld track spec\n[track]\nonline = true\nid = "${id}"\nname = "${safe}"\nhas_ocean = false\n\n[[route]]\nid = "${id}-run"\nname = "${safe}"\ncolor = "#5ef2ff"\nwaypoints = [\n${waypoints.map(([la, lo]) => `  "${la.toFixed(5)},${lo.toFixed(5)}",`).join('\n')}\n]\n`;
 }
 
 /** The commands that build a road from its file in the folder of the level and put it in the list. lidar false: from maps alone. */
@@ -195,7 +195,8 @@ export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py sit
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
 export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, outlook = true, from = 'overworld' } = {}) { // sim2, outlook: false when the realistic skating, or the choice of weather, on by themselves on beta, were switched off
-  if (!track || track.id === 'sf') return `index.html${beta ? `?beta=1${sim2 ? '' : '&feat=-sim2'}` : ''}`;
+  const gpu = beta && new URLSearchParams(globalThis.location?.search).get('gpu'); // drawn with WebGPU: the choice goes along
+  if (!track || track.id === 'sf') return `index.html${beta ? `?beta=1${sim2 ? '' : '&feat=-sim2'}${gpu ? `&gpu=${encodeURIComponent(gpu)}` : ''}` : ''}`;
   const p = new URLSearchParams();
   p.set('track', track.id);
   if (track.baseUrl) p.set('trackBase', track.baseUrl);
@@ -204,6 +205,7 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);
   if (beta) p.set('beta', '1');
+  if (gpu) p.set('gpu', gpu);
   const off = [!sim2 && '-sim2', !outlook && '-outlook'].filter(Boolean); if (beta && off.length) p.set('feat', off.join());
   return `game.html?${p.toString()}`;
 }

@@ -37,6 +37,7 @@ A level draws its ground twice: finely around the camera, and as large triangles
 | San Francisco's poles and wires | `tools/game/wires.mjs` builds them and checks the whole city with the same rules (`--check`) |
 | Marker posts, curbs | `postFoot` and `curbBack` in `world/edge.js` |
 | Rubble walls, barriers, parapets | `dips` in `render/barriers.js` |
+| Fences, gates | posts end at `world.foot`; every board and the netting go into the ground (`world/fence.js`) |
 | Steel rails, the road's own side | `render/roads.js` (made from the road, so there is no file to check) |
 
 ## Adding an object

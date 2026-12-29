@@ -66,6 +66,17 @@ class TestStamp(unittest.TestCase):
         self.assertNotEqual(v1, v2)
         self.assertNotIn(v1, self.read("game/world/roads.js"))
 
+    def test_webgpu_is_stamped_but_not_asked_for_ahead(self):
+        v1 = stamp_version.stamp(self.v3)
+        self.assertIn('src="gpu/map.js?v=%s"' % v1, self.read("game.html"))
+        self.assertIn("'./bridge.js?v=%s'" % v1, self.read("gpu/renderer.js"))
+        self.assertIn("new URL(me.src).search", self.read("gpu/map.js"))      # three.js gets the version map.js came with
+        code = json.loads(self.read("game/tracks/files.json"))["code"]
+        self.assertEqual([c for c in code if c.startswith("gpu/")], ["gpu/index.js?v=" + v1])
+        with open(os.path.join(self.v3, "gpu", "wgsl.js"), "a", encoding="utf-8") as f:
+            f.write("\n// changed\n")
+        self.assertNotEqual(stamp_version.stamp(self.v3), v1)
+
     def test_idempotent_and_follows_content(self):
         v1 = stamp_version.stamp(self.v3)
         before = {n: self.read(n) for n in ("index.html", "app.js", "beta_ui.js")}

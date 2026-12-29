@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { corners, faults, linkFaults, lowest, reachFaults, ROOT, stripFaults, gap } from '../../site/v3/game/world/build.js';
 import { tower } from '../../site/v3/game/world/power.js';
 import { post } from '../../site/v3/game/world/edge.js';
-import { loadWorld } from '../../site/v3/game/world/index.js';
+import { buildFence, createFences, KINDS } from '../../site/v3/game/world/fence.js';
+import { createWorld, loadWorld } from '../../site/v3/game/world/index.js';
 import { COLS, ringOf, rootsOf } from '../../site/v3/city/laser_parts.js';
 import { checkBuild, housesOf } from '../../tools/tracks/check_build.mjs';
 
@@ -46,7 +47,7 @@ test('what stands on a slope reaches the ground under its whole footprint', () =
   const t = tower([0, 0, 0, 30, 30, 0], DESIGNS[0], flat); assert.equal(t.feet.length, 4); assert.match(faults(t, (x) => (x > 0 ? 0 : -2)).join(), /foot \d is 1\.70 m over the ground/); // three legs on the ground are not enough
 });
 
-const LEVELS = ['tuna-canyon', 'old-san-marcos', 'mt-hamilton', 'san-jose-r4w', 'hwy35-skyline-r4w', 'jamison-creek', 'montevina-road'];
+const LEVELS = ['tuna-canyon', 'old-san-marcos', 'mt-hamilton', 'san-jose-r4w', 'hwy35-skyline-r4w', 'jamison-creek', 'montevina-road', 'cowtown-024520'];
 for (const id of LEVELS) test(`${id}: every house stands in the ground, near and far`, async () => {
   const dir = `${BASE}game/tracks/${id}/`, data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, drawn: true, read }), houses = await housesOf(dir, read), { checked, wrong } = checkBuild(data, houses);
   assert.deepEqual(wrong, []); assert.ok(checked.house > 5); if (id !== 'tuna-canyon') return;
@@ -58,4 +59,25 @@ for (const [id, kinds] of [['old-san-marcos', ['tower', 'wire']], ['tuna-canyon'
   const data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, drawn: true, read }); const { checked, wrong } = checkBuild(data); assert.deepEqual(wrong, []); for (const k of kinds) assert.ok(checked[k] > 20, k);
   if (data.power) { data.power.towers[3][3] -= 25; assert.match(checkBuild(data).wrong.join(), /above the ground|floats/); } // and it notices a tower that sank
   if (id === 'old-san-marcos') { const T = data.power.towers; T[3][3] += 25; const [x] = T[5], [, , foot] = T[6]; T[5][0] = -50; T[6][2] += 20; const out = checkBuild(data).wrong.join('\n'); assert.match(out, /tower 5: it stands outside/); assert.match(out, /tower 6: its foot is/); T[5][0] = x; T[6][2] = foot; assert.deepEqual(checkBuild(data).wrong, []); }
+});
+
+test('a playground page gets every folder that the app loads its code from', async () => {
+  const text = (f) => readFile(new URL(`../../${f}`, import.meta.url), 'utf8'), list = /for \(const d of \[([^\]]+)\]\) cpSync/.exec(await text('tools/play/build.mjs'))[1], app = await text('site/v3/app.js');
+  for (const [, folder] of app.matchAll(/^import .* from '\.\/([\w-]+)\//gm)) assert.ok(list.includes(`'${folder}'`), `${folder} is missing in tools/play/build.mjs`);
+});
+
+test('fences keep the build rules on level ground, on slopes and over a hollow', () => {
+  const grounds = [flat, (x, z) => -0.25 * x + 0.15 * z, (x) => 0.2 * Math.sin(x)];
+  for (const kind of KINDS) for (const ground of grounds) for (const n of [2, 9]) for (const side of [-1, 1]) {
+    const line = Array.from({ length: kind === 'gate' ? 2 : n }, (_, i) => { const x = i * (kind === 'gate' ? 4.2 : 2.6), z = 0.2 * i; return { x, z, y: ground(x, z), foot: ground(x, z) - 0.4, side }; }), low = (x, z) => ground(x, z) - 0.4;
+    const f = buildFence(kind, line, low); assert.ok(f.objects.length); for (const o of f.objects) assert.deepEqual(faults(o, low), [], kind); assert.deepEqual(linkFaults(f.links, f.objects), [], kind);
+    for (const [a, b] of f.sheets) assert.ok(a[1] < low(a[0], a[2]) && b[1] < low(b[0], b[2]), 'one can look under the netting'); assert.equal(f.sheets.length, kind === 'chain' ? n - 1 : 0);
+    if (kind === 'boards') for (const b of f.objects.flatMap((o) => o.parts.filter((p) => p.way))) assert.ok((b.a[2] - line[0].z - 0.2 * b.a[0] / 2.6) * side < 0, 'its boards face the road'); // the street runs along x here, so its right side is z > 0
+  }
+});
+
+test('a gate is as wide in a hairpin as on a straight, and no fence stands on the road', async () => {
+  const data = await loadWorld({ base: BASE, dataDir: 'game/tracks/tuna-canyon/', buildings: null, drawn: true, read }), w = createWorld(data), all = createFences(w, data.fences), sf = {}; assert.ok(all.length > 20);
+  for (const { kind, line } of all) { if (kind === 'gate') assert.ok(Math.abs(Math.hypot(line[1].x - line[0].x, line[1].z - line[0].z) - 4.2) < 0.05); for (const p of line) assert.ok(!w.surface(p.x, p.z, 0, 0, sf, p.y).onRoad); }
+  assert.deepEqual(createFences(w, { v: 1, fences: [['hedge', 0, 1, 0, 10, 2]] }), []); // a kind of a newer version is left out
 });

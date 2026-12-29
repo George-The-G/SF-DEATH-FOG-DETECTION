@@ -1,7 +1,198 @@
 {
  "version": 1,
- "generated_iso": "2026-12-29T00:11:27Z",
+ "generated_iso": "2026-12-29T09:40:54Z",
  "tracks": [
+  {
+   "id": "cowtown-024520",
+   "name": "Cowtown",
+   "lat": 38.38507,
+   "lon": -122.07474,
+   "start_ll": [
+    38.38474,
+    -122.08786
+   ],
+   "end_ll": [
+    38.38542,
+    -122.06155
+   ],
+   "path_ll": [
+    [
+     38.38474,
+     -122.08786
+    ],
+    [
+     38.38568,
+     -122.08799
+    ],
+    [
+     38.38525,
+     -122.08697
+    ],
+    [
+     38.38453,
+     -122.0857
+    ],
+    [
+     38.38505,
+     -122.08539
+    ],
+    [
+     38.38562,
+     -122.0845
+    ],
+    [
+     38.38668,
+     -122.08233
+    ],
+    [
+     38.38689,
+     -122.0815
+    ],
+    [
+     38.3876,
+     -122.08159
+    ],
+    [
+     38.38759,
+     -122.08098
+    ],
+    [
+     38.38752,
+     -122.08006
+    ],
+    [
+     38.38789,
+     -122.07955
+    ],
+    [
+     38.38766,
+     -122.07923
+    ],
+    [
+     38.38814,
+     -122.07931
+    ],
+    [
+     38.38857,
+     -122.08022
+    ],
+    [
+     38.38853,
+     -122.07969
+    ],
+    [
+     38.38842,
+     -122.07854
+    ],
+    [
+     38.38888,
+     -122.07862
+    ],
+    [
+     38.38941,
+     -122.07939
+    ],
+    [
+     38.38993,
+     -122.07943
+    ],
+    [
+     38.38967,
+     -122.07884
+    ],
+    [
+     38.38942,
+     -122.07785
+    ],
+    [
+     38.38925,
+     -122.07641
+    ],
+    [
+     38.38908,
+     -122.07547
+    ],
+    [
+     38.38899,
+     -122.07428
+    ],
+    [
+     38.3884,
+     -122.07301
+    ],
+    [
+     38.3882,
+     -122.07214
+    ],
+    [
+     38.38814,
+     -122.07085
+    ],
+    [
+     38.38747,
+     -122.06975
+    ],
+    [
+     38.38749,
+     -122.06867
+    ],
+    [
+     38.38741,
+     -122.06731
+    ],
+    [
+     38.38796,
+     -122.06668
+    ],
+    [
+     38.38857,
+     -122.06571
+    ],
+    [
+     38.38867,
+     -122.06454
+    ],
+    [
+     38.38833,
+     -122.0633
+    ],
+    [
+     38.38728,
+     -122.06274
+    ],
+    [
+     38.38607,
+     -122.06191
+    ],
+    [
+     38.38542,
+     -122.06155
+    ]
+   ],
+   "online": true,
+   "min_elev_m": 111.0,
+   "max_elev_m": 859.1,
+   "has_ocean": false,
+   "has_buildings": true,
+   "view_ex": 1.0,
+   "dominant_biome": "chaparral",
+   "tier": "lidar-hd",
+   "trees_count": 20536,
+   "buildings_count": 1,
+   "total_kb": 1609.2,
+   "preview": "preview.jpg",
+   "routes": [
+    {
+     "id": "cowtown-024520-run",
+     "name": "Cowtown",
+     "color": "#5ef2ff",
+     "length": 3739.1,
+     "drop": 462.2,
+     "climb_m": 0.0,
+     "pushed_m": 0.0
+    }
+   ]
+  },
   {
    "id": "hwy35-skyline-r4w",
    "name": "HWY 35 Skyline Blvd",
@@ -169,7 +360,7 @@
      -122.36801
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 60.3,
    "max_elev_m": 548.2,
    "has_ocean": false,
@@ -179,7 +370,7 @@
    "tier": "lidar-hd",
    "trees_count": 38892,
    "buildings_count": 9,
-   "total_kb": 1204.9,
+   "total_kb": 1795.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -370,7 +561,7 @@
    "tier": "lidar-hd",
    "trees_count": 62328,
    "buildings_count": 37,
-   "total_kb": 1627.5,
+   "total_kb": 2140.5,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -551,7 +742,7 @@
      -121.99386
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 100.9,
    "max_elev_m": 790.7,
    "has_ocean": false,
@@ -561,7 +752,7 @@
    "tier": "lidar-hd",
    "trees_count": 81491,
    "buildings_count": 55,
-   "total_kb": 1937.7,
+   "total_kb": 2791.1,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -886,7 +1077,7 @@
    "tier": "lidar-hd",
    "trees_count": 67312,
    "buildings_count": 57,
-   "total_kb": 2988.3,
+   "total_kb": 3000.6,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1077,7 +1268,7 @@
    "tier": "lidar-hd",
    "trees_count": 106627,
    "buildings_count": 1303,
-   "total_kb": 3430.9,
+   "total_kb": 3582.0,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1258,7 +1449,7 @@
      -121.74665
     ]
    ],
-   "online": false,
+   "online": true,
    "min_elev_m": 64.5,
    "max_elev_m": 438.4,
    "has_ocean": false,
@@ -1268,7 +1459,7 @@
    "tier": "lidar-hd",
    "trees_count": 3755,
    "buildings_count": 10,
-   "total_kb": 855.8,
+   "total_kb": 1113.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1459,7 +1650,7 @@
    "tier": "lidar-hd",
    "trees_count": 76894,
    "buildings_count": 638,
-   "total_kb": 3626.2,
+   "total_kb": 3706.2,
    "preview": "preview.jpg",
    "routes": [
     {

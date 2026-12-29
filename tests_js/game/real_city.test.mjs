@@ -7,11 +7,11 @@ import { SETS } from '../../site/v3/city/sets.js';
 const K = ['ROOFS', 'PHOTO', 'NEAR', 'PATCH', 'BUSHES'];
 const whole = { patch: 'game/data/terrain_ggh.bin', photoBox: [0, 0, 10, 10], ...Object.fromEntries(K.flatMap((k) => [[k, `lasercity/try/${k.toLowerCase()}.0a1b2c3d4e.${k === 'PHOTO' ? 'webp' : 'bin'}`], [`${k}_BYTES`, 9]])) };
 
-test('all of its files or none; no city of the app names any', () => {
+test('all of its files or none; of the cities of the app only whole names them', () => {
   assert.equal(Object.keys(realFiles(whole)).length, 12);
   for (const k of [...K, 'patch', 'photoBox']) assert.deepEqual(realFiles({ ...whole, [k]: undefined }), {});
   assert.deepEqual(realFiles({ ...whole, NEAR: '../secret.bin' }), {});
-  for (const s of Object.values(SETS)) assert.deepEqual(realFiles(s), {});
+  for (const [id, s] of Object.entries(SETS)) assert.equal(Object.keys(realFiles(s)).length, id === 'whole' ? 12 : 0, id);
 });
 
 test('roof colors belong to their buildings', () => {
@@ -20,11 +20,11 @@ test('roof colors belong to their buildings', () => {
   assert.throws(() => putRoofs([{ foot: [0] }, { foot: [0] }], b.buffer), /another city/);
 });
 
-test('trees go along with the ground, and only inside', () => {
+test('trees go along with the ground, and only where it moved', () => {
   const S = { n: 3, x: [1, 2, 20], z: [1, 2, 20], y: Float32Array.of(5, 5, 5) };
-  seatTrees(S, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 8 : 5.01) }, bushes: { covers: (x) => x < 10 } }); assert.deepEqual([...S.y], [8, 5, 5]);
+  seatTrees(S, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 8 : 5.01) } }); assert.deepEqual([...S.y], [8, 5, 5]);
   const W = { n: 2, x: [1, 2], z: [1, 2], y: Float32Array.of(8, 8) }; // on a sidewalk 3 m over the ground of before
-  seatTrees(W, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 7.9 : 9) }, bushes: { covers: () => true } }); assert.deepEqual([...W.y], [8, 9]);
+  seatTrees(W, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 7.9 : 9) } }); assert.deepEqual([...W.y], [8, 9]);
 });
 
 test('bushes stand on the drawn ground', () => { const B = standBushes({ x: [0], z: [0], y: Float32Array.of(3), h: Float32Array.of(1) }, { at: () => 10 }); assert.equal(B.y[0], 15); assert.ok(B.h[0] >= 1); });
@@ -33,4 +33,18 @@ test('the wall shader still has the lines that take a roof color', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('../../site/v3/game/render/city.js', import.meta.url), 'utf8');
   const vs = /const BLD_VS = `([\s\S]*?)`;/.exec(src)[1], fs = /const BLD_FS = `([\s\S]*?)\n  \}`;/.exec(src)[1];
   assert.match(paintRoofs({ vertexShader: vs, fragmentShader: fs }).fragmentShader, /vRoofC\.a > \.5/);
+});
+
+test('any of its files may be missing: the city opens without it, and says when it stands on the plain ground', async () => {
+  const { readFile } = await import('node:fs/promises'), { loadLaser, loadLaserGround } = await import('../../site/v3/city/laser.js'), { loadGround } = await import('../../site/v3/city/ground.js'), F = SETS.whole, site = new URL('../../site/v3/', import.meta.url);
+  const shown = globalThis.createImageBitmap, warn = console.warn; globalThis.createImageBitmap = async () => ({}); console.warn = () => {};
+  try {
+    for (const gone of [null, ...K]) {
+      const read = async (p) => { if (gone && p === F[gone]) throw new Error('404'); const b = await readFile(new URL(p, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+      const land = await loadLaserGround(read, 'whole'), plain = gone === 'NEAR' || gone === 'PATCH'; assert.equal(!!land.plain, plain, gone);
+      const G = await loadGround(async (p) => land.get(p) || read(p), land.get('near')); assert.equal(!!G.terrain.near, !plain, gone); land.terrain = G.terrain; // as app.js does
+      const L = await loadLaser(read, 'whole'), R = await L.real(); assert.equal(R.ground, G.terrain, 'laid once'); assert.equal(!!R.photo, gone !== 'PHOTO', gone); assert.equal(!!R.bushes, gone !== 'BUSHES', gone);
+      assert.equal(L.squares.some((q) => q.roof), gone !== 'ROOFS', gone);
+    }
+  } finally { globalThis.createImageBitmap = shown; console.warn = warn; }
 });

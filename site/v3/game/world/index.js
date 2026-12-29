@@ -7,7 +7,7 @@ import { parseWalls, createWalls, groundWalls } from './walls.js';
 const fetchRead = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); };
 
 /// Load the city (or a custom track at dataDir). base is the URL of site/v3/. read(url) may replace fetch (Node). district picks fine ground: 'all', patch id, or null.
-/// drawn: also what a level has only for the eye (barriers, brush, overhead, paint). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
+/// drawn: also what a level has only for the eye (barriers, brush, overhead, paint, fences). Without it, or when such a file cannot be read, they are null: a missing picture never keeps a level from opening, and the online server does not get these files.
 export async function loadWorld({ base = './', dataDir = 'game/data/', buildings = 'data/buildings.bin', district = 'all', onProgress = null, read = fetchRead, drawn = false } = {}) {
   const dir = dataDir.endsWith('/') ? dataDir : `${dataDir}/`;
   const at = (p) => (typeof base === 'string' ? base + p : new URL(p, base).href);
@@ -19,13 +19,13 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
   const picture = (key) => streetsP.then(({ meta: m }) => (drawn && m[key] ? get(dir + m[key]).catch((e) => { console.warn(`${m[key]} left out:`, e); return null; }) : null)), text = (key, v = null) => picture(key).then((b) => {
     if (!b) return null; try { const o = JSON.parse(new TextDecoder().decode(b)); if (!o || (v !== null && o.v !== v)) throw new Error(`version ${o && o.v}`); return o; } catch (e) { console.warn(`${key} left out:`, e); return null; } // damaged, or of a version this game does not know
   });
-  const barriersP = text('barriers'), overheadP = text('overhead'), paintP = text('paint'), brushP = picture('brush'), powerP = text('power', 2); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js)
-  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power, paint] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP, paintP]);
+  const barriersP = text('barriers'), overheadP = text('overhead'), paintP = text('paint'), brushP = picture('brush'), powerP = text('power', 2), fencesP = text('fences', 1); // low walls and concrete barriers; wooden poles and wires; which lines are painted on it; bushes (render/brush.js); high-voltage lines (render/power.js); fences and gates (render/fence.js)
+  const [{ graph, meta, routes }, city, fine, walls, near, barriers, brush, overhead, edge, power, paint, fences] = await Promise.all([streetsP, get(dir === 'game/data/' ? 'game/data/terrain_city.bin' : `${dir}terrain_city.bin`), fineP, wallsP, nearP, barriersP, brushP, overheadP, edgeP, powerP, paintP, fencesP]);
   const cityT = parseTerrain(city);
   const patches = fine.map(parseTerrain), ground = patches.length > 1 ? patchwork(cityT, patches) : patches.length ? makeTerrain(patches[0], cityT.at) : cityT;
   const terrain = near ? await withNear(ground, near) : ground;
   terrain.city = cityT;
-  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, worldId: meta.worldId, routes, districts: meta.districts, stats: meta.stats };
+  return { graph, terrain, walls: walls ? parseWalls(walls) : null, wet: null, barriers, brush, overhead, edge, power, paint, fences, worldId: meta.worldId, closed: !!meta.closed, routes, districts: meta.districts, stats: meta.stats };
 }
 
 /// Build the world queries. wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
@@ -68,7 +68,7 @@ export function createWorld({ graph, terrain, walls = null, wet = null, barriers
     out.halfW = out.edge >= 0 ? g.edgeHalfW[out.edge] : 0; out.tx = r.tx; out.tz = r.tz; out.grade = gx * r.tx + gz * r.tz; out.node = r.node;
     out.paved = r.onRoad; out.lift = 0;
     if (world.walks) { // sidewalks as they are drawn (walks.js)
-      out.kerb = 0; if (near && !r.onRoad) { const o = r.lat < 0 ? -1 : 1, wx = -r.tz * o, wz = r.tx * o; world.walks.at(r.edge, r.s, r.side, r.past, W, x, z); out.paved = W.on; out.lift = W.y; if (W.y) { out.y += W.y; if (W.slope) { gx += wx * W.slope; gz += wz * W.slope; const m = Math.sqrt(1 + gx * gx + gz * gz); out.nx = -gx / m; out.ny = 1 / m; out.nz = -gz / m; } } }
+      out.kerb = 0; if (near && !r.onRoad) { const o = r.lat < 0 ? -1 : 1, wx = -r.tz * o, wz = r.tx * o; world.walks.at(r.edge, r.s, r.side, r.past, W, x, z); out.paved = W.on; out.lift = W.y; if (W.y) { out.y += W.y; if (W.slope) { gx += wx * W.slope; gz += wz * W.slope; if ('bump' in out) out.bump += W.slope * (wx * hx + wz * hz); const m = Math.sqrt(1 + gx * gx + gz * gz); out.nx = -gx / m; out.ny = 1 / m; out.nz = -gz / m; } } }
     } else { const f = near ? g.edgeFlags[out.edge] : 2; out.kerb = world.kerbs && near && !r.onRoad && !(f & 2) && r.past < (f & 1 ? 0.8 : SIDEWALK_M) ? KERB_M : 0; } // how much higher than y the sidewalk is drawn (render/roads.js) where the physics leaves it out
     out.wet = out.edge >= 0 ? world.wetAt(out.edge, out.s, world.minute) : 0;
     return out;

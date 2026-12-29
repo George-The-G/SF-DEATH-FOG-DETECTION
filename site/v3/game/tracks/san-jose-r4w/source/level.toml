@@ -1,7 +1,7 @@
 # San Jose downhill calibration track from r4wrun activity 8630e531-171f-4da9-b79b-612a6bf655c6
 [track]
+online = true
 id = "san-jose-r4w"
-online = false
 name = "Metcalf Road (San Jose)"
 has_ocean = false
 

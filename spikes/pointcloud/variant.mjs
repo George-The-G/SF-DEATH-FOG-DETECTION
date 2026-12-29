@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { SETS } from '../../site/v3/city/sets.js';
+import { realFiles } from '../../site/v3/city/real.js';
 
 const site = new URL('../../site/v3/', import.meta.url), own = new URL('lasercity/', site), tries = new URL('lasercity/try/', site), KINDS = ['city', 'trees', 'roads', 'wires', 'ground'], NAME = /^[a-z0-9-]{1,40}$/;
 const key = (kind) => (kind === 'city' ? '' : `${kind.toUpperCase()}`), isFile = (f) => /^(city|trees|roads|wires|ground)\.[0-9a-f]+\.bin$/.test(f);
@@ -43,6 +44,7 @@ export function adopt(name) {
 export function ship(name) {
   const at = new URL(`${name}.json`, tries); if (!NAME.test(name) || !existsSync(at)) throw new Error(`no such variant: ${name}`); const s = JSON.parse(readFileSync(at)), set = {}, was = Object.values(SETS[name] || {}), ours = readFileSync(new URL('city/laser_files.js', site), 'utf8');
   for (const [k, v] of Object.entries(s)) if (/^[A-Z_]+$/.test(k)) { set[k] = typeof v === 'string' ? v.replace('/try/', '/') : v; if (set[k] !== v) copyFileSync(new URL(v, site), new URL(set[k], site)); }
+  const real = realFiles(s); for (const k of ['patch', 'photoBox']) if (real[k]) set[k] = real[k]; // the parts of city/real.js that are no files
   const all = { ...SETS, [name]: set }, used = new Set(Object.values(all).flatMap(Object.values)); for (const f of was) if (typeof f === 'string' && !used.has(f) && !ours.includes(f)) unlinkSync(new URL(f, site));
   writeFileSync(new URL('city/sets.js', site), `/* Written by spikes/pointcloud/variant.mjs --ship. Cities of city/cities.js that share most files with the laser city (laser_files.js): id -> its files, as city/laser.js filesOf() gives them. */\nexport const SETS = ${JSON.stringify(all, null, 2).replaceAll('"', "'")};\n`);
 }
