@@ -38,7 +38,7 @@ test('rails lie on the street, never in it, and take few triangles', () => {
 
 test('two rails of a track are a gauge apart', () => {
   const w = createWorld(data), [, , p] = some[0], R = createRails(w, [{ kind: 1, p: p.slice(0, 2) }]), M = builder(); buildTracks(M, R.of(0, g.nEdges), w, 0, g.nEdges, []); const outer = M.A.map((a, i) => [a, i]).filter(([a]) => a[2] === CODE && a[3] === 0 && a[0] === 0 && a[1] === 0).map(([, i]) => i * 3); assert.equal(outer.length, 2);
-  const d = Math.hypot(M.pos[outer[0]] - M.pos[outer[1]], M.pos[outer[0] + 2] - M.pos[outer[1] + 2]); assert.ok(Math.abs(d - GAUGE[1] - 0.07) < 1e-3, `${d}`);
+  const d = Math.hypot(M.pos[outer[0]] - M.pos[outer[1]], M.pos[outer[0] + 2] - M.pos[outer[1] + 2]); assert.ok(Math.abs(d - GAUGE[1] - 2 * 0.063) < 1e-3, `${d}`);
 });
 
 test('how far a track is, and nothing beyond what was asked for', () => {

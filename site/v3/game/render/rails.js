@@ -1,8 +1,8 @@
 /* Muni's rails and cable car slots as drawn: thin strips flush with the street, in the same mesh as the asphalt (roads.js buildRoad), so they cost no extra draw. Where they lie is world/rails.js. Render only. */
-import { GAUGE, beside } from '../world/rails.js';
+import { GAUGE, GROOVE, beside } from '../world/rails.js';
 import { VIEW_EX } from './scale.js';
 
-const HEAD = 0.035, GROOVE = 0.08, SLIT = 0.06;     // m: the rail's head to both sides of its line, how far the groove for the flange reaches inwards, half the steel with the cable's slot in it
+const HEAD = 0.063, SLIT = 0.06;                    // m: how wide the rail's head is, outwards from its line; the groove for the flange is on the other side of it (world/rails.js); half the steel with the cable's slot in it
 const LIFT = 0.012, LOOK = 1, FLAT = 0.008, SPAN = 24, CELL = 8; // m: over the street; how often its height is looked at, how far a strip may be off it, the longest piece; look-up squares
 const STEP = 1.5;                                   // m: the surface does not jump farther than this beside a track
 const BED = 1.95, BED_UP = 0.06;                    // m: half the pavement of a track that runs beside the street, where there would be grass, and how far it is over the ground

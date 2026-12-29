@@ -45,7 +45,7 @@ jobs:
 
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25             # usually 7; the JavaScript tests alone may take 20 (tests() in tools/release.py)
     concurrency:
       group: beta-tests
       cancel-in-progress: true

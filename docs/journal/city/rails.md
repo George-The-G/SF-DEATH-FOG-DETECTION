@@ -36,6 +36,15 @@ In the game `site/v3/game/world/rails.js` reads the file and `game/render/rails.
 - Triangles of the street meshes around a place, before and after: Judah 329,498 and 335,204; Market 442,168 and 471,318; Hyde 501,748 and 525,442; 3rd Street 252,408 and 261,454; The Embarcadero 211,846 and 233,764. Draws: the same at all five.
 - Beside real photos (`tools/game/photos.py`): at Judah, Hyde and 3rd Street the tracks lie where the photos show them. On Market the photo looks across the street and only shows that there are tracks.
 
-**Open.** Wheels do not feel the rails. Whether a groove should catch a wheel is George's choice. Switches and curves at junctions where lines part are drawn only as far as the routes run them.
+**Wheels in the groove** (2026-12-29; George: yes if it costs no speed, bigger wheels than the hole avoid it, mostly when riding along, and one can ollie over). `site/v3/game/skater/groove.js`, realistic skater only.
+- One rule: a wheel drops in as far as its footprint finds room at the angle it meets the groove. The groove is 42 mm (grooved rails 59R1 and 51R1; 60R1 has 36 mm; which one Muni has is not known). The usual boards have 44 to 68 mm wheels and never catch; narrower ones, 28 to 41 mm, are held when they roll along it within about 5 degrees, slow down, and a rider who keeps leaning into the wall for 0.75 s in all is thrown (0.8 to 1 s after he begins). Before that the picture shakes, the wheels scrape and a line says "Caught in the rail! Ollie out". Letting go clears it at once: counting what the walls push instead threw riders after they had let go (review of PR 421). An ollie, or leaning hard, gets him out. The cable's slot (3/4 to 7/8 in) is too narrow for any wheel.
+- 150 random places on the city's real tracks, 3 s each at 3 to 12 m/s: wide wheels beside a rail and across it fall as often as without rails (1 and 5). Narrow wheels just rolling right beside a rail fall in 11 (1 without rails), leaning a third of the way 54 (4), in the middle of the track 1 (1), across it at 30 degrees 6 (5).
+- Cost: 0.2 microseconds a tick away from tracks, about 2 beside one, of 31 for the whole skater; 0.1 MB more memory where he is ridden or checked; no new file. The session server does not have it.
+- The slot and the groove are drawn where they are ridden: the rail's head is now 63 mm wide and the groove 42 mm.
+- Assumed, not measured: how deep a wheel drops at speed, how hard the walls hold, when it throws him.
+- Online too: a board the player built counts there. Three runs of about 400 s on 34 mm wheels, which leaned in grooves for 0.6 to 3 s each, were confirmed by the run checker; the same inputs without rails do not finish them.
+- Not right yet: 33 m of groove on roads have no drawn rail, where a piece was left out of the drawing; at one place where another street lies over the tracks (9661, -4662) the upper street would have the groove too.
+
+**Open.** Switches and curves at junctions where lines part are drawn only as far as the routes run them.
 
 **Next.** Since 2026-12-29 every wire names what holds it: [wires held](2026-12-29-wires-held.md).
