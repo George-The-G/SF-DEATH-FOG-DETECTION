@@ -55,6 +55,8 @@ const HOLD = { feet: 110, turned: 0.3, spin: 0.15, hand: 2, plant: 3 };
     near to standing on one foot alone he may go. place: he also keeps his balance by moving the board under himself, which is light against him: along it
     whenever it rolls, across it only while the wheels slide or are unweighted, because gripping wheels don't give (rad/s^2 of lean) [ASSUMED]. */
 export const LEGS = { at: 0.26, most: 1800, squat: 0.65, lag: 0.30, edge: 0.92, place: 14 };
+/** How fast his ankles and hips can go round while he leans over, rad/s, and how hard they hold back beyond that, Nm for each rad/s [ASSUMED]. Of ordinary riding 1 tick in 500 gets there. */
+const JOINTS = { fast: 4, hold: 60 };
 const HIPS = 0.32;       // share of his weight times his height he can balance with from hips and waist, without his feet [ASSUMED]
 // Speed wobble: the board starts it (board_sim.js) and he can only calm it. The faster he goes, the more weight a good rider keeps on the foot in
 // front, and his ankles give with the board and take the swing out of it. A new rider stands in the middle, tenses up and corrects too late,
@@ -680,6 +682,9 @@ export function createBiomech(opts = {}) {
     const legsMax = Math.min(RIDER_BODY.tauLegsMax * str * massScale, FOOT_GRIP * fLeg);
     const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * massScale * (1 - drift) + (under + CHECK.twist * check * massScale * clamp(slideWant - slide, -0.6, 0.6) + (s.holding ? C.feet * massScale * clamp(slideWant - slide, -0.6, 0.6) : 0)) * drift * (1 - lettingGo), -legsMax, legsMax);
     const gloveTurn = (s.gloveX - s.xCom) * (bs.gloveFy || 0) - s.gloveY * (bs.gloveFx || 0); // the hand on the road turns his shoulders, not the board
+    // Leaning over while the board turns under him, his ankles and hips have to go right round with every turn, the faster the further he leans. They can do that only so fast: then they
+    // hold his hips back, and his weight is dragged round with them. Without it he lay over sideways and span five or six times under himself.
+    const leanOver = Math.sqrt(sin(s.thetaLat) * sin(s.thetaLat) + sin(s.thetaLon) * sin(s.thetaLon));
     const YAW_SUB = 4, dtYaw = DT / YAW_SUB;
     let tauWaist = 0, footYawT = 0;
     for (let i = 0; i < YAW_SUB; i++) {
@@ -692,7 +697,9 @@ export function createBiomech(opts = {}) {
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
       s.wUpper = clamp(s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
-      s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
+      const goRound = (s.wPelvis - turnWay) * leanOver, joints = -JOINTS.hold * massScale * leanOver * (goRound - clamp(goRound, -JOINTS.fast, JOINTS.fast));
+      if (joints) { const q = -joints / Math.max(0.04, leanOver * leanOver) / iPend * dtYaw; s.thetaLatV += q * sin(s.thetaLon); s.thetaLonV -= q * sin(s.thetaLat); }
+      s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn + joints) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
       tauWaist += waist / YAW_SUB;
