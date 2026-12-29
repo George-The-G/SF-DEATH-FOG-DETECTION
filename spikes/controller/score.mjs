@@ -2,15 +2,15 @@
      node spikes/controller/score.mjs <weights.json ...>                      each one, and their average
      node spikes/controller/score.mjs <new ...> --against <old ...>           pair by pair (same seeds, same order): what got better in every pair
      --rides 6000   slides of each kind       --exam   also the two roads kept back (corners.mjs). Once, for the version already picked
-   The numbers go into <weights>.record.json. Not in here: recorded slides (ryan.mjs, tools/physics-bench/) and the tests in tests_js/game. */
+   The numbers go into <weights>.record.json, with the code, the corners and --rides they come from (`scored`). Not in here: recorded slides (ryan.mjs, tools/physics-bench/) and the tests in tests_js/game. */
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ride, makeSlide, makeCornerSlide } from './practice.mjs';
-import { ensureCorners } from './corners.mjs';
+import { ensureCorners, cornersPrint } from './corners.mjs';
 import { thumbRide, carve, wear, CARVES } from './thumbs.mjs';
-import { recordOf } from './record.mjs';
+import { recordOf, codeOf, rangeOf, versus, PAIRS } from './record.mjs';
 
 const FROM = 5e8; // no training gets to these slides
 /** One ride: [[measure, 0 or 1], ...] */
@@ -40,14 +40,15 @@ if (!isMainThread) {
     while (next < jobs.length) { const job = jobs[next++], got = await new Promise((ok, no) => { w.once('message', ok); w.once('error', no); w.postMessage(job); w.removeListener('error', no); }); for (const [k, [a, n]] of Object.entries(got)) { const s = (total[job.f][k] ??= [0, 0]); s[0] += a; s[1] += n; } }
     await w.terminate();
   }));
-  const names = Object.keys(total[0]).sort(), more = (k) => /slides that come/.test(k), value = (f, k) => 100 * total[f][k][0] / total[f][k][1], mean = (a) => a.reduce((p, q) => p + q, 0) / a.length, sd = (a) => { const m = mean(a); return a.length > 1 ? Math.sqrt(a.reduce((p, q) => p + (q - m) ** 2, 0) / (a.length - 1)) : 0; };
+  const names = Object.keys(total[0]).sort(), more = (k) => /slides that come/.test(k), value = (f, k) => 100 * total[f][k][0] / total[f][k][1], mean = (a) => a.reduce((p, q) => p + q, 0) / a.length, code = codeOf(import.meta.url);
   all.forEach((file, f) => { // spread: by luck of the draw of these rides alone; between trainings it is larger
-    const { file: to, record } = recordOf(file); record.scores = record.scores.filter((s) => !names.includes(s.name)).concat(names.map((k) => { const [a, n] = total[f][k], q = a / n; return { name: k, value: +(100 * q).toFixed(3), spread: +(100 * Math.sqrt(q * (1 - q) / n)).toFixed(3), n, unit: '%', better: more(k) ? 'higher' : 'lower', set: k.startsWith('kept back') ? 'exam' : 'check' }; })); writeFileSync(to, JSON.stringify(record, null, 1) + '\n');
+    const { file: to, record } = recordOf(file); record.scores = record.scores.filter((s) => !names.includes(s.name)).concat(names.map((k) => { const [a, n] = total[f][k], q = a / n; return { name: k, value: +(100 * q).toFixed(3), spread: rangeOf(a, n), n, unit: '%', better: more(k) ? 'higher' : 'lower', set: k.startsWith('kept back') ? 'exam' : 'check' }; })); record.scored = { ...record.scored, check: { code, corners: cornersPrint('practice'), rides }, ...(exam ? { exam: { code, corners: cornersPrint('exam'), rides } } : null) }; writeFileSync(to, JSON.stringify(record, null, 1) + '\n');
   });
   const N = news.map((_, i) => i), O = olds.map((_, i) => news.length + i);
   for (const k of names) {
     const a = N.map((f) => value(f, k)), line = [k.padEnd(48), `${mean(a).toFixed(2)} %`.padStart(8), a.length > 1 ? `(${Math.min(...a).toFixed(2)} to ${Math.max(...a).toFixed(2)})` : ''];
-    if (O.length) { const b = O.map((f) => value(f, k)), wins = a.filter((x, i) => (more(k) ? x > b[i] : x < b[i])).length, d = a.map((x, i) => (x - b[i]) * (more(k) ? -1 : 1)); line.push(`old ${mean(b).toFixed(2)} % (${Math.min(...b).toFixed(2)} to ${Math.max(...b).toFixed(2)})`, `better in ${wins} of ${a.length}`, wins === a.length && a.length > 4 ? 'BETTER' : mean(d) > Math.max(sd(b), 0.05) ? 'WORSE' : ''); }
+    if (O.length) { const b = O.map((f) => value(f, k)), { wins, say } = versus(a, b, more(k)); line.push(`old ${mean(b).toFixed(2)} % (${Math.min(...b).toFixed(2)} to ${Math.max(...b).toFixed(2)})`, `better in ${wins} of ${a.length}`, say); }
     console.log(line.join('  '));
   }
+  if (O.length && N.length < PAIRS) console.log(`Too few pairs to call anything better or worse: ${N.length}, it takes ${PAIRS}.`);
 }

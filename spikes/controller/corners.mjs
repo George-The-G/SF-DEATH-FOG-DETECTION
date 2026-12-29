@@ -1,9 +1,10 @@
 /* Corners for the practice ground (practice.mjs): what a road does under a rider for the few seconds of a slide, as it turns, tips and steepens.
    A corner is three lists, one number every STEP metres: k how sharply the road turns (1/m, + to the right), g how steep it goes down, c how much its right side is higher (camber).
    Two kinds: made up, spread evenly, and cut from the generated roads in site/v3/game/tracks. Two whole roads are never practised on, they are the exam.
-   train.mjs and score.mjs cut them when corners.json is missing (it is not in git, the roads are). After a road was rebuilt: node spikes/controller/corners.mjs */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+   train.mjs and score.mjs cut them when corners.json is missing (it is not in git, the roads are) or was cut from other roads or by other code. */
+import { readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { codeOf, fingerprint } from './record.mjs';
 
 export const STEP = 2, PIECE = 90; // m between numbers, how many of them in a piece (180 m: four linked slides at speed)
 const FILE = new URL('corners.json', import.meta.url), BEFORE = 30; // m of road before the middle of the corner
@@ -11,6 +12,8 @@ export const ROADS = { practice: ['hwy35-skyline-r4w', 'montevina-road', 'mt-ham
 
 let cut = null;
 export const cutCorners = () => (cut ??= existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { practice: [], exam: [] });
+/** Which corners these are, for a record: 'practice' or 'exam'. */
+export const cornersPrint = (set) => fingerprint(JSON.stringify(cutCorners()[set]), true);
 
 /** A corner nobody built: a straight, a bend that comes and goes smoothly, and for linked slides one the other way after it. */
 export function makeCorner(r, linked) {
@@ -54,10 +57,11 @@ export function createGround() {
   };
 }
 
-/** Cuts them if that wasn't done yet. Whoever starts workers does this first. */
-export async function ensureCorners(again = false) {
-  if (!again && existsSync(FILE)) return;
-  const out = {}; for (const set of ['practice', 'exam']) { out[set] = []; for (const id of ROADS[set]) { const a = await cutRoad(id); out[set].push(...a); console.log(set, id, a.length, 'corners'); } }
-  writeFileSync(FILE, JSON.stringify(out) + '\n');
+/** What corners.json has to be cut from: the roads as they are now, and the code that cuts (STEP and PIECE are in it). */
+const cutFrom = () => fingerprint([codeOf(import.meta.url), ...Object.values(ROADS).flat().flatMap((id) => ['roads.bin', 'routes.json', 'meta.json'].map((f) => fingerprint(new URL(`../../site/v3/game/tracks/${id}/${f}`, import.meta.url))))].join(), true);
+/** Cuts them if that wasn't done yet, or from something else. Whoever starts workers does this first. */
+export async function ensureCorners() {
+  const from = cutFrom(); if (cutCorners().from === from) return;
+  const out = { from }; for (const set of ['practice', 'exam']) { out[set] = []; for (const id of ROADS[set]) { const a = await cutRoad(id); out[set].push(...a); console.log(set, id, a.length, 'corners'); } }
+  const half = `${fileURLToPath(FILE)}.${process.pid}`; writeFileSync(half, JSON.stringify(out) + '\n'); renameSync(half, FILE); cut = null; // in one go: another training may be reading it
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) await ensureCorners(true);

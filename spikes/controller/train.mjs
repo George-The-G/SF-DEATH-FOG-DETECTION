@@ -1,15 +1,15 @@
 /* Practice by evolution strategies, a simple form of reinforcement learning: try small random changes of the weights on the same
    slides, move towards those that rode better. The same rounds, start, seed, mix and code give the same weights, to the last digit, on any number of cores.
    Usage: node spikes/controller/train.mjs <out.json> <rounds> [from.json or -] [seed] [straight or corners]   (a round takes about two seconds on four cores; CORES=n to use n)
-   PART=60 stops after that many rounds and leaves <out>.part.json; the same command again goes on from there, to the same result.
+   PART=60 stops after that many rounds and leaves <out>.part.json; the same command again goes on from there, to the same result. Not after the code or the corners changed.
    Beside the weights it writes <out>.record.json: all it takes to train them again. score.mjs adds how they ride. docs/game/TRAINING.md */
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SIZE, IN, HID } from './policy.mjs';
 import { practiceSlide, ride, rng } from './practice.mjs';
-import { ensureCorners, cutCorners } from './corners.mjs';
-import { newRecord, fingerprint } from './record.mjs';
+import { ensureCorners, cornersPrint } from './corners.mjs';
+import { newRecord, fingerprint, codeOf } from './record.mjs';
 import { availableParallelism } from 'node:os';
 
 const noise = (seed) => { const r = rng(seed), n = new Float64Array(SIZE); for (let i = 0; i < SIZE; i++) n[i] = Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r()); return n; };
@@ -27,8 +27,9 @@ if (!isMainThread) {
   const pool = Array.from({ length: CORES }, () => new Worker(fileURLToPath(import.meta.url))), m = new Float64Array(SIZE), v = new Float64Array(SIZE), t0 = Date.now();
   const ask = (w, msg) => new Promise((ok) => { w.once('message', ok); w.postMessage(msg); });
   let g = 0, slidesRidden = 0;
-  const HALF = `${out}.part.json`, what = [ROUNDS, learned ? fingerprint(from) : '-', start, mix].join(), stop = Math.min(ROUNDS, existsSync(HALF) ? resume() : +process.env.PART || ROUNDS);
-  function resume() { const a = JSON.parse(readFileSync(HALF)); if (a.what !== what) throw new Error(`${HALF} belongs to another training`); p = Float64Array.from(a.p); m.set(a.m); v.set(a.v); g = a.g; return g + (+process.env.PART || ROUNDS); }
+  const code = codeOf(import.meta.url), corners = mix === 'corners' ? cornersPrint('practice') : '-';
+  const HALF = `${out}.part.json`, what = [ROUNDS, learned ? fingerprint(from) : '-', start, mix, `code ${code}`, `corners ${corners}`].join(), stop = Math.min(ROUNDS, existsSync(HALF) ? resume() : +process.env.PART || ROUNDS);
+  function resume() { const a = JSON.parse(readFileSync(HALF)); if (a.what !== what) throw new Error(`${HALF} belongs to another training, or the code or the corners changed since. Delete it to start over.\n  then ${a.what}\n  now  ${what}`); p = Float64Array.from(a.p); m.set(a.m); v.set(a.v); g = a.g; return g + (+process.env.PART || ROUNDS); }
   while (g < stop) {
     g++; const bal = learned ? 3 : 0.3 + 2.7 * Math.max(0, g / ROUNDS - 0.25) / 0.75; const slides = Array.from({ length: SLIDES }, (_, i) => 1e6 * start + g * SLIDES + i), seeds = Array.from({ length: PAIRS }, (_, i) => 5e5 * start + g * 1000 + i + 7);
     // added up in the order of the seeds, not of the cores: sums of rounded numbers depend on it
@@ -44,8 +45,8 @@ if (!isMainThread) {
   const done = Array.from(p, (x) => +x.toFixed(5));
   writeFileSync(out, JSON.stringify({ weights: done }));
   writeFileSync(out.replace(/\.json$/, '') + '.record.json', JSON.stringify(newRecord('body', { seed: +start,
-    settings: { rounds: ROUNDS, from: learned ? fingerprint(from) : 'nothing', mix, pairs: PAIRS, slides: SLIDES, sigma: SIGMA, weights: fingerprint(out) },
-    data: mix === 'corners' ? [{ name: 'corners of our roads', hash: fingerprint(JSON.stringify(cutCorners().practice), true) }] : [] }), null, 1) + '\n');
+    settings: { rounds: ROUNDS, from: learned ? fingerprint(from) : 'nothing', mix, code, pairs: PAIRS, slides: SLIDES, sigma: SIGMA, weights: fingerprint(out) },
+    data: mix === 'corners' ? [{ name: 'corners of our roads', hash: corners }] : [] }), null, 1) + '\n');
   // The same numbers as the game reads them. Copy the file over site/v3/game/skater/slide_weights.js to ride with them.
   const rows = []; for (let i = 0; i < SIZE; i += 20) rows.push(`  ${done.slice(i, i + 20).join(', ')},`);
   writeFileSync(`${out}.js`, `/* Written by spikes/controller/train.mjs, not by hand: the trained numbers of slide_sense.js. */\nexport const WEIGHTS = [\n${rows.join('\n')}\n];\n`);

@@ -29,7 +29,7 @@ Where to write, rounds, where to start (`-` for nothing), seed, what to practise
 ### What he practises on
 
 - `straight`: one slope of 3 to 12 %, the same for the whole slide, that always points where he is heading. No camber, no corner, nothing that pulls him sideways. Every training until 2026-12-29.
-- `corners`: half the slides as before, a quarter in made-up corners (radius 10 to 80 m, banked or off camber, changing slope), a quarter in pieces cut from five of our roads, half of them mirrored. `spikes/controller/corners.mjs` cuts them when `corners.json` is missing. Jamison Creek and Tuna Canyon are never practised on.
+- `corners`: half the slides as before, a quarter in made-up corners (radius 10 to 80 m, banked or off camber, changing slope), a quarter in pieces cut from five of our roads, half of them mirrored. `spikes/controller/corners.mjs` cuts them when `corners.json` is missing, and again when a road or the code that cuts has changed. Jamison Creek and Tuna Canyon are never practised on.
 
 The ground under him is always a flat piece that turns, tips and steepens with the distance down the road. It has no edge, and it leaves out the push a dip gives. His thumb is made up and does not steer to stay in the lane: half the rides end more than 27 degrees off the way the road goes.
 
@@ -38,7 +38,7 @@ The ground under him is always a flat piece that turns, tips and steepens with t
     node spikes/controller/score.mjs out.json                                  one or more
     node spikes/controller/score.mjs new_1.json ... --against old_1.json ...   pair by pair, same seeds in the same order
 
-Falls, slides past 95 degrees and spirals after a knock, on straight slides and in corners; and made-up thumbs through the game itself: linked slides, low slides, plain carves. About a minute per training on four cores. The scores go into the record. `--exam` adds the two roads kept back: once, for the version already picked. Of about 20 measures one can win five of five by luck, so name the one you want to improve before you look.
+Falls, slides past 95 degrees and spirals after a knock, on straight slides and in corners; and made-up thumbs through the game itself: linked slides, low slides, plain carves. About a minute per training on four cores. The scores go into the record, and beside them (`scored`) a fingerprint of the code and of the corners, and how many rides. Under five pairs it calls nothing better or worse. `--exam` adds the two roads kept back: once, for the version already picked. Of about 20 measures one can win five of five by luck, so name the one you want to improve before you look.
 
 Not in it: recorded slides (`ryan.mjs`, `tools/physics-bench/`) and the tests `player2`, `pose_bio`, `one_body`.
 
@@ -49,7 +49,7 @@ The same code, start, rounds, seed and mix give the identical file (`tests_js/ga
 - **The trainer before that day can't be repeated.** It stopped by the clock, and the learning rate followed the clock (the balance weight too when it started from nothing). Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights in the game up to then can't be made again exactly.
 - **With a fixed number of rounds** the same seed gives the identical file. A single ride does not depend on the rides before it (80 slides in both orders, all equal).
 - **The machine did not matter**: the same five rounds gave the identical file on a cloud machine with one core and in a Linux VM on a Windows PC with four. Other processors or Node versions are not tried.
-- **In pieces**: `PART=60` stops after 60 rounds, and the same command again goes on from there, to the identical file.
+- **In pieces**: `PART=60` stops after 60 rounds, and the same command again goes on from there, to the identical file. It refuses when the code or the corners changed in between.
 - **The number of cores** no longer matters: results are added up in the order of their seeds. Before, 2, 3 and 4 cores gave different files.
 - **Any small change gives another skater.** One weight changed by 1e-9: other weights after 12 rounds, about as good.
 - **Seeds differ a lot.** Five trainings of 60 rounds from the same weights, each judged on the same 6,000 slides nobody practised on:
@@ -96,7 +96,7 @@ The last real gains came from reading single rides and fixing the mechanics; ext
 **(G)** George agreed on 2026-12-29 to repeatable training, five against five, and corners in practice. The details are ours.
 
 1. **Rounds, not seconds.** Done.
-2. **One record per training**, beside the weights, in the same form as the physics benchmark: `what`, `commit`, `data` (neutral name and hash of each set), `road` build, `seed`, `settings` (with rounds and start weights), `node`, `scores` as a list of `{name, value, spread, n, unit, better, set}`. `set` is `practice`, `check` or `exam`.
+2. **One record per training**, beside the weights, in the same form as the physics benchmark: `what`, `commit`, `data` (neutral name and hash of each set), `road` build, `seed`, `settings` (with rounds and start weights), `node`, `scores` as a list of `{name, value, spread, n, unit, better, set}`. `set` is `practice`, `check` or `exam`. `spread` is `[low, high]`, the 95 % range by the luck of the draw of these rides; between trainings with different seeds the numbers differ more.
 3. **Practise on real ground too.** Pieces of the generated roads (corner shape, slope, camber) beside even, made-up ones, from varied speeds, lines and poses. One or two whole roads stay out as the exam. Goals for a line (race line, placing the exit, longest drift in the lane through the apex) belong to the computer rider, who picks the line; the body learns to carry out any stroke.
 4. **Each source has one job.** Made-up slides teach. George's rules are the score. Recorded runs check. New runs are split before anyone looks, whole runs and riders at a time, and some become the exam. Video poses are first a score for form, later a target with a small weight. Physics and staying on always count for more.
 5. **Keep a change** only if the score it was meant to improve is better in all five of five trainings, old against new with the same seeds; if falls (3,600 rides or more), slides past 95 degrees, carves, recorded slides, form and the tests are not worse by more than the spread between seeds; and if George likes riding it. A fix of the physics without training is compared on the same rides instead.
