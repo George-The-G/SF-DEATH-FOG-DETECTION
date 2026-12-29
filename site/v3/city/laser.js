@@ -226,7 +226,7 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
   wall.onBeforeCompile = turning; solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
-  if (warm && roofs) for (const m of [wall, slope, solid]) plainRoofs(m); // a level has no dress()
+  if (warm && roofs) for (const m of [wall, slope, solid]) plainRoofs(m, m === slope); // a level has no dress()
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
   function mesh(list, geometry, home, pitched, caps = null, paint = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]

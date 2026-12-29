@@ -2,11 +2,12 @@
      const b = boardOf(build, { lb: 200 }), p = wobbleOf(b);      what shakes: weights, springs, how the trucks steer and are held, all taken at small swings about straight
      modes(p, 12)                                                 every way it can move at 12 m/s: how fast it swings (hz) and how fast that grows (1/s; below 0 it dies out)
      onset(p)                                                     the lowest speed at which a shake grows by itself, and its swings a second
+     grows(p, 15, { P, D, tau }), habit(p, 0.2), best(p, 15, 0.2)   the same under a rider who rights himself with his ankles, tau seconds late: how fast the worst grows; the gains that hold him at walking pace; the best gains found at a speed
    The board is seen from above as in board_time.mjs (sideways, turning), and now the deck leans on its trucks and the rider leans above the deck on his ankles:
    four things move (sideways, heading, the deck's lean, the rider's lean), each wheel pair gives its side force for its slip with a short lag. Everything is taken as straight lines about rolling
-   straight (truck.mjs asked at small swings, wheel.mjs at a small slip angle), so this says whether a SMALL shake grows, not how large it gets nor whether the rider saves it.
-   The rider is a stiff body on a spring and damper at the ankles: he does not react. [LIT: Hubbard, Lateral dynamics and stability of the skateboard, J. Appl. Mech. 46 (1979): the rider stiff on the board,
-   wheels that do not slip, which is this model's check; Varszegi, Takacs, Stepan, Hogan, Stabilizing skateboard speed-wobble with reflex delay, J. R. Soc. Interface 13 (2016): the rider's reaction, not in here.] */
+   straight (truck.mjs asked at small swings, wheel.mjs at a small slip angle), so this says whether a SMALL shake grows, not how large it gets.
+   The rider is a stiff body on a spring and damper at the ankles. By himself he does not react; `react` adds ankles that push on his lean some time late. [LIT: Hubbard, Lateral dynamics and stability of the skateboard, J. Appl. Mech. 46 (1979): the rider stiff on the board,
+   wheels that do not slip, which is this model's check; Varszegi, Takacs, Stepan, Hogan, Stabilizing skateboard speed-wobble with reflex delay, J. R. Soc. Interface 13 (2016): the rider's late reaction, there on wheels that do not slip and with no spring at the ankles; Stepan, Delay effects in the human sensory system during balancing, Phil. Trans. R. Soc. A 367 (2009): an upside-down pendulum held by late reactions, which is the check of the delay here.] */
 import { sweep, SOLES } from './truck.mjs';
 import { partsOf, whole } from './mass.mjs';
 import { sideForce } from './wheel.mjs';
@@ -19,9 +20,11 @@ export const RELAX = 0.01;  // m a wheel rolls until its side force has followed
 
 // @sec: eigenvalues
 const cx = { mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], add: (a, b) => [a[0] + b[0], a[1] + b[1]], sub: (a, b) => [a[0] - b[0], a[1] - b[1]], conj: (a) => [a[0], -a[1]], abs: (a) => hypot(a[0], a[1]), div: (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; }, sqrt: (a) => { const r = hypot(a[0], a[1]), x = sqrt((r + a[0]) / 2), y = sqrt(max(0, (r - a[0]) / 2)); return [x, a[1] < 0 ? -y : y]; } };
-/** Eigenvalues [re, im] of a real square matrix: to Hessenberg form by elimination, then shifted QR steps in complex numbers. */
+/** Eigenvalues [re, im] of a real square matrix: balanced, to Hessenberg form by elimination, then shifted QR steps in complex numbers. */
 export function eig(A) {
   const n = A.length, R = A.map((r) => r.slice());
+  for (let again = true; again;) { again = false; // balance: rows and columns scaled by powers of two until they are of like size, which leaves the eigenvalues alone and lets stiff and slow parts be found together
+    for (let i = 0; i < n; i++) { let c = 0, r = 0; for (let j = 0; j < n; j++) if (j !== i) { c += abs(R[j][i]); r += abs(R[i][j]); } if (!c || !r) continue; const sum = c + r; let f = 1; while (c < r / 2) { f *= 2; c *= 4; } while (c > r * 2) { f /= 2; c /= 4; } if ((c + r) / f < 0.95 * sum) { again = true; for (let j = 0; j < n; j++) R[i][j] /= f; for (let j = 0; j < n; j++) R[j][i] *= f; } } }
   for (let m = 1; m < n - 1; m++) {
     let p = m; for (let i = m + 1; i < n; i++) if (abs(R[i][m - 1]) > abs(R[p][m - 1])) p = i;
     if (R[p][m - 1] === 0) continue;
@@ -86,12 +89,20 @@ export function terms(p, V, { hz = 5, stiff = p.stiffAt(V) } = {}) {
   const wheels = [F, Rr].map((e, i) => { const s = i ? -1 : 1, C = stiff[i], k = V / p.relax, row = new Array(9).fill(0); row[0] = k * C; row[1] = k * C * s * e.turn; row[3] = -k * C / V; row[4] = -k * C * e.x / V; row[5] = -k * C * e.arm / V; row[7 + i] = k * (C * s * e.give - 1); return row; });
   return { M, f, wheels };
 }
-/** The motion's matrix at speed V: d/dt of the state of `terms`. hz: where the bushings' loss is taken. stiff: [front, rear] N/rad if not p.stiffAt(V). */
+/** A signal that arrives `tau` seconds late, as three more things that move (Pade's form, third order: good while the swing's rate times tau stays under about 3 rad; `linear` puts `LATE` of them in a row, each late by its share, which is good to about 9 rad: 3.5 swings a second seen 0.4 s late).
+    For an input u, with z and its first, second and third rates z1, z2, z3: z3 = (u - z - a[0] z1 - a[1] z2) / a[2], and the late signal is -u + 2 z + 2 a[1] z2. */
+export const lateBy = (tau) => [tau / 2, tau * tau / 10, tau ** 3 / 120];
+export const LATE = 3;
+/** The motion's matrix at speed V: d/dt of the state of `terms`. hz: where the bushings' loss is taken. stiff: [front, rear] N/rad if not p.stiffAt(V).
+    react: { P (Nm per rad), D (Nm s per rad), tau (s) }: the rider rights himself. He feels his own lean off upright and how fast it changes, and `tau` later his ankles push with P times the one and D times the other: on himself toward upright, on the deck the other way, which leans it into his fall and steers the board under him [LIT: Varszegi et al. 2016]. Then 3 times `parts` (LATE) more things move (see `lateBy`), after the nine. */
 export function linear(p, V, opt = {}) {
-  const { M, f, wheels } = terms(p, V, opt), A = Array.from({ length: 9 }, () => new Array(9).fill(0));
+  const { M, f, wheels } = terms(p, V, opt), r = opt.react, parts = r ? (r.parts ?? LATE) : 0, n = 9 + 3 * parts, wide = (row) => [...row, ...new Array(n - 9).fill(0)], F = f.map(wide), A = Array.from({ length: n }, () => new Array(n).fill(0));
   A[0][4] = 1; A[1][5] = 1; A[2][6] = 1;
-  for (let j = 0; j < 9; j++) { const col = solve(M, f.map((row) => row[j])); for (let i = 0; i < 4; i++) A[3 + i][j] = col[i]; }
-  A[7] = wheels[0]; A[8] = wheels[1]; return A;
+  if (r) { const a = lateBy(Math.max(r.tau, 1e-4) / parts); let sig = new Array(n).fill(0); sig[2] = r.P; sig[6] = r.D; // what his ankles are to do, over the state; then late by one share after another
+    for (let k = 0; k < parts; k++) { const z = 9 + 3 * k; A[z][z + 1] = 1; A[z + 1][z + 2] = 1; for (let j = 0; j < n; j++) A[z + 2][j] = sig[j] / a[2]; A[z + 2][z] -= 1 / a[2]; A[z + 2][z + 1] -= a[0] / a[2]; A[z + 2][z + 2] -= a[1] / a[2]; sig = sig.map((v) => -v); sig[z] += 2; sig[z + 2] += 2 * a[1]; }
+    for (let j = 0; j < n; j++) { F[3][j] -= sig[j]; F[2][j] += sig[j]; } }
+  for (let j = 0; j < n; j++) { const col = solve(M, F.map((row) => row[j])); for (let i = 0; i < 4; i++) A[3 + i][j] = col[i]; }
+  A[7] = wide(wheels[0]); A[8] = wide(wheels[1]); return A;
 }
 
 /** Every way the board moves at speed V: [{ re, im, hz, grows (1/s; above 0 it grows), per (how much it grows in one swing, as a power of e: ln 2 = 0.69 doubles it every swing; null if it does not swing) }], swinging ones once each, sorted by `grows` falling. The bushings' loss is taken at each swinging mode's own rate. */
@@ -116,7 +127,7 @@ export function holdsUpFrom(p, { from = 0.5, to = 10, ...opt } = {}) {
 }
 /** How the board moves in one mode (an eigenvalue [re, im] of linear(p, V, o)): each thing's swing as [size, lead in degrees] against the deck's lean: { heading, rider, sideways (m per rad of deck lean, of the point under his weight), front, rear (rad of steer per rad of deck lean) }. */
 export function shape(p, V, mode, opt = {}) {
-  const A = linear(p, V, { hz: mode.hz || 5, ...opt }), n = 9, lam = [mode.re + 1e-7 * (1 + abs(mode.re)), mode.im], M = A.map((r, i) => r.map((v, j) => (i === j ? cx.sub([v, 0], lam) : [v, 0]))); let v = Array.from({ length: n }, (_, i) => [1 + i * 0.1, 0]);
+  const A = linear(p, V, { hz: mode.hz || 5, ...opt }), n = A.length, lam = [mode.re + 1e-7 * (1 + abs(mode.re)), mode.im], M = A.map((r, i) => r.map((v, j) => (i === j ? cx.sub([v, 0], lam) : [v, 0]))); let v = Array.from({ length: n }, (_, i) => [1 + i * 0.1, 0]);
   const csolve = (rhs) => { const W = M.map((r, i) => [...r.map((z) => z.slice()), rhs[i].slice()]); for (let i = 0; i < n; i++) { let q = i; for (let k = i + 1; k < n; k++) if (cx.abs(W[k][i]) > cx.abs(W[q][i])) q = k; [W[i], W[q]] = [W[q], W[i]]; for (let k = i + 1; k < n; k++) { const f = cx.div(W[k][i], W[i][i]); for (let j = i; j <= n; j++) W[k][j] = cx.sub(W[k][j], cx.mul(f, W[i][j])); } } const x = new Array(n); for (let i = n - 1; i >= 0; i--) { let t = W[i][n]; for (let j = i + 1; j < n; j++) t = cx.sub(t, cx.mul(W[i][j], x[j])); x[i] = cx.div(t, W[i][i]); } return x; };
   for (let k = 0; k < 4; k++) { v = csolve(v); const big = max(...v.map(cx.abs)); v = v.map((z) => [z[0] / big, z[1] / big]); }
   const deck = v[1], rel = (z) => { const q = cx.div(z, deck); return [cx.abs(q), Math.atan2(q[1], q[0]) / DEG]; }, l = [mode.re, mode.im], [F, Rr] = p.ends;
@@ -125,3 +136,35 @@ export function shape(p, V, mode, opt = {}) {
 }
 /** The same board ridden the other way round (switch): the ends change places. */
 export const backwards = (p) => ({ ...p, a: p.c, c: p.a, rider: { ...p.rider, x: -p.rider.x }, deck: { ...p.deck, cross: -p.deck.cross }, ends: [p.ends[1], p.ends[0]].map((e) => ({ ...e, x: -e.x })), stiffAt: (V) => p.stiffAt(V).slice().reverse() });
+
+// @sec: a rider who reacts
+/** The fastest-growing thing at V, swinging or not, with the rider reacting: 1/s (below 0: all dies out, he holds it). */
+export const grows = (p, V, react, opt = {}) => Math.max(...eig(linear(p, V, { hz: 3, ...opt, react })).filter((e) => hypot(e[0], e[1]) > 1e-6).map((e) => e[0]));
+/** The best a rider who reacts `tau` late can do at V: the P and D (within `most` either way: late enough, pushing the other way is what helps) at which the worst of all motions grows least. Returns { P, D, grows (1/s, below 0: he holds the board steady), holds }.
+    most: { P: Nm per rad as a multiple of what his weight asks (kg g h), D: Nm s per rad }: a rider is only so strong and so quick [GUESS: 4 and 400]. */
+export function best(p, V, tau, { most = { P: 4, D: 400 }, n = 12, starts = 5, levels = 6, ...opt } = {}) {
+  const top = most.P * p.rider.kg * G * p.rider.high, f = (P, D) => (Math.abs(P) > top || Math.abs(D) > most.D ? Infinity : grows(p, V, { P, D, tau }, opt));
+  const seen = []; for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const P = top * Math.sign(i) * (i / n) ** 2, D = most.D * Math.sign(j) * (j / n) ** 2; seen.push({ P, D, g: f(P, D) }); }
+  // What holds can be a narrow strip between two kinds of shake, where going downhill from one point stalls. So: the best few of the grid, a finer grid about each, the best few of those, and so on; then downhill from the best.
+  const few = (list) => { list.sort((a, b) => a.g - b.g); const out = []; for (const q of list) { if (out.length >= starts) break; if (!out.some((o) => o.P === q.P && o.D === q.D)) out.push(q); } return out; };
+  let pool = few(seen), sP = top / n, sD = most.D / n;
+  for (let level = 0; level < levels; level++) { const more = [...pool]; for (const q of pool) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a || b) { const P = q.P + a * sP / 2, D = q.D + b * sD / 2; more.push({ P, D, g: f(P, D) }); } pool = few(more); sP /= 2; sD /= 2; }
+  let at = pool[0]; for (let k = 0; k < 200 && (sP > top * 1e-5 || sD > most.D * 1e-5); k++) { let moved = false; for (const [dP, dD] of [[sP, 0], [-sP, 0], [0, sD], [0, -sD], [sP, sD], [-sP, -sD], [sP, -sD], [-sP, sD]]) { const g = f(at.P + dP, at.D + dD); if (g < at.g - 1e-9) { at = { P: at.P + dP, D: at.D + dD, g }; moved = true; } } if (!moved) { sP /= 2; sD /= 2; } }
+  return { P: at.P, D: at.D, grows: at.g, holds: at.g < 0 };
+}
+/** A rider's habits: the P and D that hold him best where a board does not yet hold him up by itself, at walking pace (`at`, m/s), with his reaction time. Returns { P, D, tau, grows (there) }. */
+export const habit = (p, tau, { at = 2, ...opt } = {}) => { const h = best(p, at, tau, opt); return { P: h.P, D: h.D, tau, grows: h.grows }; };
+/** The speed (m/s) from which a shake grows under a rider who keeps reacting with `react`: { V, from: true when it grows at the first speed tried }, or null when it never does up to `to`. */
+export function onsetWith(p, react, { from = 2, to = 40, step = 0.5, ...opt } = {}) {
+  const g = (V) => grows(p, V, react, opt); if (g(from) > 0) return { V: from, from: true };
+  for (let V = from + step; V <= to + 1e-9; V += step) if (g(V) > 0) { let lo = V - step, hi = V; while (hi - lo > 0.05) { const mid = (lo + hi) / 2; if (g(mid) > 0) hi = mid; else lo = mid; } return { V: hi }; }
+  return null;
+}
+/** The slowest reaction (s) with which a rider can still hold the board steady at V, whatever he does with P and D: 0 when even the quickest tried (`from`) cannot, `to` when the slowest tried still can. */
+export function slowest(p, V, { from = 0.02, to = 0.8, ...opt } = {}) {
+  const ok = (tau) => best(p, V, tau, opt).holds; if (!ok(from)) return 0; if (ok(to)) return to; let lo = from, hi = to; while (hi - lo > 0.004) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; } return lo;
+}
+/** The speed (m/s, to 0.25) above which a rider who reacts `tau` late can no longer hold the board steady, whatever he does with P and D: null when he can at every speed tried, `from` when he cannot even there. */
+export function tooFast(p, tau, { from = 3, to = 40, step = 1, ...opt } = {}) {
+  const ok = (V) => best(p, V, tau, opt).holds; if (!ok(from)) return from; let last = from; for (let V = from + step; V <= to + 1e-9; V += step) { if (!ok(V)) { let lo = last, hi = V; while (hi - lo > 0.25) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; } return lo; } last = V; } return null;
+}

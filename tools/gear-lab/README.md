@@ -26,7 +26,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `warm.mjs` | How warm the urethane is through a ride: heat from sliding, holding and rolling, soaking in, cooling to road and air. Command `warm_lab.mjs` | Carslaw & Jaeger (conduction), Hilpert (air); depth of the inner heat and the cooling are guesses |
 | `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`), and the load the turn's own drag moves to the front wheels. Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
 | `board_time.mjs` | The whole board in time, seen from above: it runs along and across its own length and turns, with its own weight and turning weight, on the same trucks and wheels. How it answers a lean; a slide twisted out, held and let back. Command `board_time_lab.mjs` | Planar motion of a two-axle vehicle (Gillespie ch. 6; Pacejka, *Tyre and Vehicle Dynamics*, ch. 1), with this bench's own parts |
-| `wobble.mjs` | Speed wobble: whether a small shake of a board rolling straight dies or grows, by speed, and how fast it swings. The deck leans on its trucks, the rider above the deck on his ankles, the wheels slip. Command `wobble_lab.mjs` | Hubbard, *Lateral dynamics and stability of the skateboard*, J. Appl. Mech. 46 (1979); Kremnev and Kuleshov (2008); Varszegi, Takacs, Stepan and Hogan, J. R. Soc. Interface 13 (2016), https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061 |
+| `wobble.mjs` | Speed wobble: whether a small shake of a board rolling straight dies or grows, by speed, and how fast it swings. The deck leans on its trucks, the rider above the deck on his ankles, the wheels slip. The rider is a passenger, or rights himself with his ankles some time late. Command `wobble_lab.mjs` | Hubbard, *Lateral dynamics and stability of the skateboard*, J. Appl. Mech. 46 (1979); Kremnev and Kuleshov (2008); Varszegi, Takacs, Stepan and Hogan, J. R. Soc. Interface 13 (2016), https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061; Stepan, *Delay effects in the human sensory system during balancing*, Phil. Trans. R. Soc. A 367 (2009), for an upside-down pendulum held by late reactions |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -278,6 +278,9 @@ node tools/gear-lab/board_time_lab.mjs wheels none                        that s
 node tools/gear-lab/wobble_lab.mjs show none      by speed, forwards and switch: does a shake grow, how fast it swings, what swings
 node tools/gear-lab/wobble_lab.mjs rider none     the same board under other riders: ankles tense or loose, weight forward or back, standing or low
 node tools/gear-lab/wobble_lab.mjs what none      one setting changed at a time
+node tools/gear-lab/wobble_lab.mjs reacts none    by speed, under a rider who rights himself with his ankles, 0.2 s late (--late): with walking-pace habits, and the best found (4 minutes)
+node tools/gear-lab/wobble_lab.mjs reacts-rider none, reacts-what none   those two riders on the lists of rider and what
+node tools/gear-lab/wobble_lab.mjs reacts-tight none                     kingpin nuts tightened, under six riders who each keep one way of reacting
 ```
 
 `wobble.mjs` asks one question of a board rolling straight: if it is shaken a little, does the shake die or grow, and how fast does it swing? Four things move: the board sideways, its heading, the deck's lean on its trucks, and the rider's lean above the deck. Everything is taken as straight lines about rolling straight, so there is no time step in it: the answer is the motion's own rates (eigenvalues), one set per speed. It says whether a small shake grows, not how large it gets. Nothing here was tested on a real board.
@@ -285,9 +288,9 @@ node tools/gear-lab/wobble_lab.mjs what none      one setting changed at a time
 - *The trucks* are `truck.mjs` asked at small swings (half a degree of lean, a twentieth of the load sideways): how much the axle steers per lean and per side force, what the feet must hold per lean (and how much of that is the bushings', whose loss damps it), how far the axle moves sideways under the soles per lean, and how much a side force tips the deck.
 - *The wheels* are `wheel.mjs` at a quarter of a degree of slip: about 9 times their load per rad on the race board, the same from 0.05 to 1 degree. Their side force follows the slip within 10 mm of rolling (`RELAX`, a guess; 3 or 30 mm change nothing).
 - *The board* is `mass.mjs`: what leans with the deck (deck, feet, baseplates, a weight under it) and what does not (hangers, wheels).
-- *The rider does nothing.* He is a stiff body on the spring and damping his ankles have by themselves when he stands still: 0.9 of what his weight asks of them and 8 Nm s per rad (Loram and Lakie 2002, measured at swings of 0.06 degrees). He does not balance, tense up or react. A skater does all three, so read the speeds below as what the board does to a passenger.
+- *The rider does nothing.* He is a stiff body on the spring and damping his ankles have by themselves when he stands still: 0.9 of what his weight asks of them and 8 Nm s per rad (Loram and Lakie 2002, measured at swings of 0.06 degrees). He does not balance, tense up or react. A skater does all three, so read the speeds below as what the board does to a passenger. A rider who rights himself, late, follows under "A rider who reacts".
 
-**Checks** (6 tests, `tests_js/game/gear_lab_wobble.test.mjs`).
+**Checks** (10 tests, `tests_js/game/gear_lab_wobble.test.mjs`).
 
 - A rider stiff on his board on wheels that do not slip is the textbook's case (Hubbard 1979): the lean then obeys one equation, and the model gives its swing and damping within 0.3 % at 2, 5 and 10 m/s, never shakes with his weight ahead of where the trucks' steering balances, shakes at any speed the other way round (Kremnev and Kuleshov), and holds him up from the speed the equation gives.
 - The half of it that turns is the board ridden in time: with the deck leant a quarter of a degree and held, it settles on the turn `board_time.mjs` settles on within 0.2, 0.9 and 1.8 % at 4, 8 and 14 m/s and takes as long to get there (0.10, 0.22, 0.32 s against 0.10, 0.23, 0.34).
@@ -331,9 +334,60 @@ node tools/gear-lab/wobble_lab.mjs what none      one setting changed at a time
 - *The side force tipping the deck back calms it most of all.* The axle sits 38 to 67 mm under the soles in the leaning, so the turn's side force pushes the deck upright. Without that the race board's shake grows 4.3 a second at 15 m/s instead of 1.75.
 - *More loss in the bushings makes it worse*, not better (five times the loss: 2.3 against 1.75 a second): the deck then follows his lean later.
 
-**What goes against experience, and what is missing.** One thing: riders tighten their trucks against wobble, and for this passenger bushings hardly matter (trucks held three times as firmly: 1.76 against 1.75 a second on the race board; the review's own model: 1.66 against 1.72). The likely reason is the rider: he reacts, a fifth to a third of a second late, and Varszegi et al. (2016) show that this alone makes a board shake at speed, on wheels that do not slip, and the more the more a small lean steers. A rider who reacts with a reaction time is the next step; until then the speeds above are a passenger's. Left out and small, by the review's own run (under 0.16 a second all together): the wheels' trail, the axle's plain sideways shift under side force, the wheels' spin. Also left out: play in the trucks (they are taken as new and read at half a degree of swing; from 0.1 to 2 degrees neither the race board nor the single kick changes), the cup's rubbing, the hangers' own turning weight, the rider's turning about his long axis, a road that is not flat. What decides the speeds, the wheels' stiffness near straight, can be measured at home: MEASURE.md number 15.
+**A rider who reacts** (`reacts`). He feels his own lean off upright and how fast it changes, and some time later his ankles push with P times the one and D times the other: on him toward upright, on the deck the other way, which leans the deck into his fall and steers the board back under him. That is the rider of Varszegi et al. (2016), here on trucks and wheels that give, and on top of the ankles' own spring. All of it is the model's, untested.
 
-**Guesses.** The ankles (measured on people standing still, not on skaters), the body as one stiff piece with its turning weight scaled by how high he stands, `RELAX`, where the bushings' loss is read (at each shake's own rate, from `urethane.mjs`), and all of `truck.mjs`'s and `wheel.mjs`'s own.
+- *Checked against the textbook.* On a deck that can neither lean nor steer he is an upside-down pendulum held by late ankles, and the edge of what holds is known in closed form (Stepan): at ten points on it, 0.15 and 0.3 s late, the model neither grows nor dies within 0.00003 a second and swings at the edge's own rate to four places. The slowest reaction that holds comes out at 0.92 of the textbook's limit and never beyond it; the last tenth is a strip of gains under 1 % wide. The delay is carried as three pieces in a row; six give the same within 1 %.
+- *Three riders by speed*, race board, 0.2 s late (grows, 1/s; below 0 a shake dies out):
+
+  | m/s | mph | passenger | walking-pace habits | best found | with P (times m g h) and D (Nm s per rad) |
+  |---|---|---|---|---|---|
+  | 2 | 4 | -0.28 | -2.86 | -2.86 | 0.19, 166 |
+  | 3 | 7 | -0.32 | -1.50 | -4.33 | -0.25, 52 |
+  | 5 | 11 | -0.29 | 2.62 | -6.19 | -0.46, -9 |
+  | 8 | 18 | 0.19 | 5.32 | -6.27 | -0.31, -17 |
+  | 10 | 22 | 0.65 | 6.33 | -4.53 | -0.17, -16 |
+  | 15 | 34 | 1.75 | 7.72 | -2.31 | 0.09, -11 |
+  | 20 | 45 | 2.48 | 8.37 | -1.43 | 0.23, -6 |
+  | 25 | 56 | 2.88 | 8.70 | -1.20 | 0.27, -1 |
+  | 30 | 67 | 3.02 | 8.86 | -1.45 | 0.24, 2 |
+
+- **Reflexes that balance him at walking pace are what shakes a board at speed.** Below about 2 m/s a board does not hold a passenger up (at 1 m/s he falls over, 2.1 a second), so a rider balances with his ankles. What holds him best at 2 m/s is mostly damping: D 166 Nm s per rad and a little spring. Kept at every speed, those habits start a shake at 3.6 m/s (8 mph) that grows 7.7 a second at 15 m/s, four times as fast as under a passenger. The reason is timing. The shake swings 2 to 3 times a second, so a push that comes 0.2 s late comes about half a swing late and feeds what it was meant to damp: damping of 50 Nm s per rad with no delay lets nothing grow at 8, 15 or 25 m/s; 0.2 s late it grows 2.5, 4.9 and 5.7 a second.
+- **The best a late rider can do is very little.** From about 8 m/s the gains that hold the board best are a tenth of his habits and partly turned round (D between -17 and 2, P between -0.3 and 0.3 of m g h). With them the shake dies, 2.3 a second at 15 m/s, where under a passenger it grows 1.75: a little reaction at the right moment beats none, and a lot is far worse than none. Varszegi et al. found the same on wheels that do not slip: what holds shrinks toward no reaction as speed rises. Riders say it as "relax, don't fight it". How good the search is: against the review's own model, which has an exact delay, what it finds is within 0.1 a second of the best from 10 m/s up and within about 1 below that (at 5 m/s the review found -7.12 where this found -6.19). And that doing little is best is not the search's doing. Of 8,000 pairs that push toward upright and damp (P up to 1 m g h, D up to 20), none holds the race board 0.1 s late at any speed from 10 to 40 m/s, and none 0.2 s late from 10 to 24 m/s; a coarser grid up to P 4 and D 400 finds no other. From 26 m/s (single kick: 34) a narrow strip does hold 0.2 s late: P 0.13 to 0.37 of m g h with D 0.5 to 7. The shake there swings about 2.5 times a second, so a push 0.2 s late comes half a swing late and a late push toward upright works as one away from it.
+- *How late he is sets how fast he can go.* Reacting 0.1 or 0.2 s late, some gains hold the race board at every speed up to 40 m/s; 0.3 s late none were found above 25 m/s (56 mph), 0.4 s late above 17.5 (39 mph). The single kick is held up to 40 m/s even 0.4 s late. This is a search, so "none" means none found; where what holds is a thin strip the search can miss it.
+- **How tense he stands counts far more than any setting** (`reacts-rider`, `reacts-what`; race board, 0.2 s late, what the best found leaves at 15 and at 25 m/s; as he is -2.31 and -1.20):
+
+  | | at 15 m/s | at 25 m/s |
+  |---|---|---|
+  | ankles twice as tense | -0.61 | 1.95 |
+  | ankles four times as tense | 0.19 | 3.70 |
+  | ankles half as tense | -4.70 | -4.97 |
+  | weight 80 % over the front foot | -3.03 | -1.80 |
+  | weight 40 % over the front foot | -1.25 | -0.12 |
+  | his middle 0.3 m lower | -2.86 | -3.08 |
+  | 60 lb lighter, heavier | -2.78, -1.97 | -1.83, -0.68 |
+  | wheelbase 3 in longer, shorter | -2.56, -2.05 | -1.17, -1.50 |
+  | front truck 5 degrees steeper, rear truck 5 flatter | -2.37, -2.44 | -1.63, -1.29 |
+  | wheels 6A harder | -2.61 | -1.84 |
+  | rear bushings 8A harder, softer | -2.42, -2.27 | -0.81, -1.62 |
+  | 4 lb ahead of the rear truck | -1.90 | -0.54 |
+
+  A rider who stands twice as tense is not held at 25 m/s by any reaction found; one who stands loose has the most room. Gear moves the same number by a tenth or two. Under the rider with walking-pace habits the lines of `reacts-what` differ little: the shake starts between 3.3 and 3.7 m/s and grows 7.4 to 8.1 a second at 15 m/s. (That list finds his habits anew on each board. With one way of reacting kept, tighter trucks do help a little: below.)
+- *Ankles that damp more* calm a passenger at 15 m/s (0.65 against 1.75 a second) and make it worse at 25 (3.9 against 2.9): the shake moves up to 4 swings a second, and there even the best late reaction no longer holds it (0.28).
+
+**Tighter trucks, and what is missing.** Riders tighten their trucks against wobble. The model gives them the direction, and a small size (`reacts-tight`). Both kingpin nuts tightened by three turns take the bushings' spring on the race board from 45 + 161 to 89 + 271 Nm per rad. For a passenger that changes nothing (1.75 against 1.77 a second at 15 m/s; trucks held three times as firmly: 1.76; the review's own model: 1.66 against 1.72). Under every rider who keeps one way of reacting it helps a little: of six tried (P 0.1 to 0.5 of m g h, D 20 to 166, 0.1 to 0.2 s late), on the race board and on the single kick, each has the shake start 0.2 to 0.6 m/s later and grow slower at 8 and at 15 m/s.
+
+  | rider: P of m g h, D, late (race board) | shake starts at, m/s: as it is, 3 turns tighter | grows at 8 m/s, 1/s | grows at 15 m/s, 1/s |
+  |---|---|---|---|
+  | 0.1, 20, 0.1 s | 7.6, 7.9 | 0.26, 0.03 | 3.82, 3.45 |
+  | 0.1, 20, 0.2 s | 5.2, 5.5 | 1.42, 1.16 | 3.40, 3.33 |
+  | 0.2, 50, 0.1 s | 6.9, 7.5 | 1.26, 0.57 | 6.15, 5.57 |
+  | 0.2, 50, 0.2 s | 4.4, 4.8 | 2.72, 2.34 | 4.92, 4.76 |
+  | 0.19, 166, 0.2 s: the walking-pace habits | 3.6, 3.8 | 5.33, 4.83 | 7.73, 7.45 |
+  | 0.5, 100, 0.15 s | 4.4, 4.7 | 4.50, 3.86 | 7.80, 7.39 |
+
+  The review of PR 449 found this (the first version of this part said no setting does anything, from one bushing 8A harder, which is too small a change to show it). Its own model with an exact delay agrees: over 2,091 pairs of P and D, 0.2 s late at 5 m/s, those that hold the race board go from 13 to 21 % with bushings four times as firm. So the sign is the riders'. The size is not: most of the help is below 10 m/s, and at 15 m/s three turns take 2 to 10 % off how fast the shake grows. For the best late rider, 8A harder at the rear is a little better at 15 m/s (-2.42 against -2.31 on the race board, -2.99 against -2.59 on the single kick) and worse at 25 (-0.81 against -1.20, -1.44 against -1.93). Three things could carry the rest of what riders feel, and none is in here. At speed a turn takes tenths of a degree of lean, where the bushings' spring is under a tenth of what the feet hold (1.6 of the 19 Nm of a turn of 0.4 g at 14 m/s on the race board; the rest is the side force on its lever), so friction in cup and seats, which a tight nut raises, may well count for more than the spring. A model of small swings says whether a shake grows, not how large it gets, and tight trucks may be what keeps it small. And his legs are not one stiff piece. Left out and small, by the review's own run (under 0.16 a second all together): the wheels' trail, the axle's plain sideways shift under side force, the wheels' spin. Also left out: play in the trucks (they are taken as new and read at half a degree of swing; from 0.1 to 2 degrees neither the race board nor the single kick changes), the cup's rubbing, the hangers' own turning weight, the rider's turning about his long axis, a road that is not flat, and any way of reacting but ankles pushing on his lean: steering with his weight, arms, or knowing what comes. What decides the speeds, the wheels' stiffness near straight, can be measured at home: MEASURE.md number 15.
+
+**Guesses.** How the rider reacts (what he feels, that he answers with his ankles alone, that he is one reaction time late in all of it), and that his habits are those that hold him best at 2 m/s. The ankles (measured on people standing still, not on skaters), the body as one stiff piece with its turning weight scaled by how high he stands, `RELAX`, where the bushings' loss is read (at each shake's own rate, from `urethane.mjs`), and all of `truck.mjs`'s and `wheel.mjs`'s own.
 
 ## Open
 
@@ -354,5 +408,5 @@ node tools/gear-lab/wobble_lab.mjs what none      one setting changed at a time
 - Any shape a player builds: a new shape takes 13 minutes to solve in 3D. The tuning page needs a fast form fitted to solved shapes, as the bushings have.
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states. `board_time.mjs` rides a whole board through a slide on those steady curves; a wheel's own build-up of side force and warmth during the slide are not in it.
-- A rider who reacts. `wobble.mjs` has a passenger on his ankles' own spring; the slide of `board_time.mjs` a twist that follows an angle. Neither balances.
+- A rider who steers. `wobble.mjs` has a passenger and a rider who rights himself with late ankles; the slide of `board_time.mjs` a twist that follows an angle. None of them looks where he is going, shifts his weight or uses his arms.
 - The live game reads nothing from here yet.
