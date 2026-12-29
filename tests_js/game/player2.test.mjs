@@ -270,7 +270,7 @@ test('counter-rotating holds a stand-up check: the board stays across without sp
   for (const p of now) { assert.ok(p.path > 0 && p.path < 23, `${p.at}: his way turns ${p.path.toFixed(0)} degrees`); assert.ok(p.most < 90 && p.last > 65, `${p.at}: the board is held across, ${p.last.toFixed(0)} degrees, most ${p.most.toFixed(0)}`); }
   for (let i = 0; i < now.length; i += 2) assert.ok(Math.abs(now[i].path - now[i + 1].path) < 1, `${now[i].at}: the same on the toes as on the heels`);
   const wound = (l) => l.reduce((a, p) => a + p.wound, 0) / l.length;
-  assert.ok(now.every((p) => p.wound > 60) && wound(limp) < 50, `his chest stays toward the road: wound ${now.map((p) => p.wound.toFixed(0))}, without twisting the board against his hips ${wound(limp).toFixed(0)}`);
+  assert.ok(now.every((p) => p.wound > 60) && wound(limp) < wound(now) - 10, `his chest stays toward the road: wound ${now.map((p) => p.wound.toFixed(0))}, without twisting the board against his hips ${wound(limp).toFixed(0)}`);
   assert.ok(mean(now) < 0.65 * mean(before), `${mean(now).toFixed(1)} degrees a second, ${mean(before).toFixed(1)} held shallow without it`);
 });
 

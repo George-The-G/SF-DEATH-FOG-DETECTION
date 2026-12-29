@@ -70,8 +70,8 @@ export const CATCH = { reach: [0.07, 0.14], pull: 500, trust: [5, 5] };
 // brake: s ahead he starts to stop the turn, half and full circle; fast: s more of it for a half one at 16 m/s, or the board runs on; shove: m of pressure off his middle; look: rad he looks ahead; wait: rad of the old lean from which he holds it back [ASSUMED, the best of 24 tried]
 export const ROUND = { brake: [0.35, 0], fast: 0.6, shove: 0.4, look: 2.4, wait: 0.15 };
 const ARC = 0.5;         // share of the way his legs take up the push of that arc each tick, about 30 ms [ASSUMED]
-/** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one [ASSUMED]. */
-export const KICK = { turn: 75, out: 0.14 };
+/** A kick. turn: Nm his back foot turns the board with, against his hips; out: m he shoves it out from under himself with a full one. soft: share of his weight he sinks to a stop with afterwards, unless he is as low as he can go [ASSUMED]. */
+export const KICK = { turn: 110, out: 0.14, soft: 0.15 };
 const FOOT_GRIP = 0.20;  // m, half his stance times the griptape's friction: yaw couple his feet can pass on per newton of weight
 
 /** His trunk, head and arms as a weight on his hips: kg*m^2 about them; how fast he brings it back to the pose he holds, rad/s; how far it can swing, rad [ASSUMED]. */
@@ -336,9 +336,11 @@ export function createBiomech(opts = {}) {
     const wnV = 8.0 + 7.0 * kickIn;
     let azCmd = wnV * wnV * (hDes - s.hCom) - (2 * 0.88 * wnV) * s.hComV;
     // Active knee-tuck snap on kick entry: physically unweights board down to ~0.35-0.45 g for ~140 ms (feet stay planted!)
-    if (kickIn > 0.18 && !sliding && s.hCom > RIDER_BODY.hMin + 0.04) {
+    if (kickIn > 0 && !sliding && s.hCom > RIDER_BODY.hMin + 0.04) {
       azCmd = Math.min(azCmd, -gEff * clamp(0.28 + 0.30 * kickIn, 0, 0.60));
     }
+    // He stays low and light until the board has come round. Catching himself at once he pressed the wheels with 1.6 times his weight: they gripped, threw him out of the turn, and the light tail whipped round past him.
+    if (intent.wish && !kickIn && s.hComV < 0 && absSlide < 0.7) azCmd = Math.min(azCmd, Math.max(gEff * KICK.soft, s.hComV * s.hComV / (2 * Math.max(0.03, s.hCom - RIDER_BODY.hMin))));
     const minLoadFrac = 0.78 - 0.50 * clamp(kickIn * 1.4, 0, 1);
     // His middle swings on an arc over the board. Coming up out of a lean and over to the other side it goes over the top, and at the top he is light, the
     // lighter the quicker he crosses; caught on the other side he is heavy. That is what a short carve the other way does for a slide.
