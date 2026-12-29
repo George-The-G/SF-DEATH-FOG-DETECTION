@@ -100,6 +100,7 @@ The knees are the suspension.
 - **(G)** Carving harder breaks the wheels into a gradual slide, and easing off keeps them gripping. A slide kills speed and so tightens the corner. On slidey wheels or at speed it can instead run wide.
 - **(G)** Checks stay clearly under 90 degrees to the road, so the wheels keep turning and don't flat-spot. Riders carve so that they can.
 - **(G)** Rising and squatting change the weight on the wheels, and with it the grip.
+- Dips and crests (2026-12-29): where the road curves up under him the wheels carry more, over a crest less. That push reaches them once: through his legs, plus the board's own weight (`totalDeckN` in `board_sim.js`). It used to be counted a second time on top of his legs, so the wheels carried almost twice what he pushed in a dip and lost grip too early over a crest.
 - **(G)** Slowing hard means leaning back against it, and further back on flatter ground. On a steeper hill the rider can stay more over the board. A slide should not stop dead with the rider still upright over it.
 - **(G)** At speed, traction breaks more easily, less kick out is needed, the sliding board resists less and is easy to over-rotate. Inputs need to be smaller and finer.
 - **(G)** The rider anticipates the wheels letting go and kicks the board out, more or less sharply with how fast the pose is changing. The kick is shown by feet, knees and hips. It adds no spin of its own.
