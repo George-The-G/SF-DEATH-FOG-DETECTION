@@ -151,14 +151,14 @@ The review found that the first `WOBBLE` (0.1 m of weight forward) made plain ha
 With 0.03 m that is gone. Looking for the replacement showed something more: ankles that take out a wobble are slow to catch a balance that goes. Applied at every
 speed they caused about three to five times the falls (low slides 24 to 122, linked 117 to 328 of 1800), so they come in between 12 and 18 m/s.
 
-## Fourth training: one body (2026-12-28/29, the weights in the game now)
+## Fourth training: one body (2026-12-28/29)
 The physics got a leg for each foot, a trunk that swings on his hips and a back that bends (docs/game/SKATING.md, "One body"), so he had to learn again. "Set the angle"
 did not survive it (36 % of its slides ran past 95 degrees after a training of its own) and was taken out with George's yes. `slide_weights.js` and `weights.json` now hold
 the only set; `sense(intent, w, r, b, p)` has no thumb argument.
 
     node spikes/controller/train.mjs out.json 900 spikes/controller/weights.json 85
 
-(where to write, seconds, where to start, seed). Six rounds; the network has 600 numbers now. As before the rounds changed little by themselves; what helped was found by sorting falls
+(where to write, seconds, where to start, seed; since 2026-12-29 the second number is rounds, not seconds: docs/game/TRAINING.md). Six rounds; the network has 600 numbers now. As before the rounds changed little by themselves; what helped was found by sorting falls
 and reading single rides: letting the old slide go before swinging over, kicking the moment his weight passes the board, and twisting the board against his hips in a check.
 After the last round only `CHECK` and `RIDE.kick` were changed.
 
@@ -181,3 +181,23 @@ Two more rounds (seeds 92 and 93) changed nothing that counts and rode Ryan's sl
 he stood up out of the hill while the board was still far across (`ACROSS`), he started the kick while the wheels were heavy (`HEAVY`), and he caught himself too hard after it (`KICK.soft`), at first noticed only in stand-up slides.
 The review found the same fault in low slides, where it hit much harder: check low slides apart, and weak riders on the race board, after every change (`lowlost`).
 With the short kick, stand-up slides also come round further, 75 to 81 degrees held instead of about 64 with the same thumb.
+
+## Fifth training: real boards (2026-12-29, the weights in the game now)
+The ready-made boards got their real axles, holes and trucks, and one lever arm sum for all boards. Five trainings, seeds 1 to 5, 120 rounds each from the weights before:
+
+    node spikes/controller/train.mjs out.json 120 <weights before> 4 corners
+
+The one score, named before training: falls in linked and low slides, 12,000 rides (split trucks in switch left out). Guards: past 95 degrees no worse than untrained, falls after a U at most 2 % on any board, Ryan's slides at most 4.1 km/h off.
+
+| on commit d6621f19 | untrained | seed 1 | 2 | 3 | **4** | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| falls | 131 | 135 | 121 | 116 | **105** | 102 |
+| past 95 degrees | 66 | 45 | 34 | 42 | **39** | 29 |
+| after a U: falls of 5,184 | 48 | 74 | 70 | 54 | **34** | 98 |
+| worst board after a U, of 864 | 16 | 36 | 32 | 28 | **12** | 42 |
+
+Seed 4 is the only one inside the guards for falls, past 95 and U. On 12,000 slides nobody had looked at: 114 falls and 40 past 95 degrees, untrained 139 and 75, the boards before (beta) 147 and 176. Slightly more of the next slides come. Plain carves are the same to the last digit, as they should be: the trained part does nothing while the wheels hold.
+Linked slides lost fewer falls with every seed, low slides did not (43 on the fresh slides, untrained 40). Beginners (skill 0.2) miss the second slide with some thumbs where they made it before, and make it with others: 34 against 36 % over 270 thumbs.
+In a deep slide grab the hand is 61 mm from its place in one case (`arm_length` allows 60).
+
+Two trainings before it, on the same boards without the steering back in `TIPPING` (biomech.js), gained nothing: 114 to 190 falls of 2,400 with the new sum, 50 to 67 without it, beta 24. Those falls came between slides, while the wheels held, where practice can't reach. Look where the untrained falls are before you train.

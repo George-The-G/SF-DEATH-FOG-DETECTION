@@ -80,13 +80,13 @@ export function buildOf(spec, shape) {
 }
 /* the board one starts from, by its shape, and how firmly its bushings hold the rider it was set up for (165 lb on the first two): the measure for every other weight (bushingsFor) */
 const RAW = { double: buildOf(PRESETS.cruiser, 'double'), single: buildOf(PRESETS.freeride, 'single'), none: buildOf(PRESETS.ryan_zm1, 'none') }; for (const k in RAW) RAW[k].front.kpo = RAW[k].rear.kpo = 26; // as every board from here had it
-/** Where the kingpin meets the baseplate, from the closest bolts (mm): -3 to 7 on trucks measured whole (tools/gear-lab/TRUCK.md). Boards built before `v` 2 had 26, a guess that put the axles 1.8 in too far apart; the ready-made ones (hardware.js) keep it until the body is trained on the real place. */
+/** Where the kingpin meets the baseplate, from the closest bolts (mm): -3 to 7 on trucks measured whole (tools/gear-lab/TRUCK.md). Boards built before `v` 2 had 26, a guess that put the axles 1.8 in too far apart. */
 const KPO = 3, OLD_KPO = 26, V = 3;
 /** Length and wheelbase (in) of the two decks with kicks one starts from. Makers drill them 22 to 25 in apart on 36 in with one kick, and 24.5 to 26 on 39 with two (sources: docs/game/SKATING.md); until `v` 3 it was 24.5 on 35.75 and 26.5 on 37.75, with the holes right beside the kicks. */
 const DRILLED = { single: { length: 36, wb: 24, was: [35.75, 24.5] }, double: { length: 39, wb: 25.25, was: [37.75, 26.5] } };
 for (const k in DRILLED) Object.assign(RAW[k], { length: DRILLED[k].length, wb: DRILLED[k].wb });
 const FOR = { double: 165, single: 165, none: STOCK_LB }, START = {}, HOLD = {};
-/** A ready-made board for the picture: its trucks sit where real ones do. In the ride its axles are still 1.8 in further apart, until the body is trained on the real place. */
+/** A ready-made board for the picture: its trucks sit where real ones do. */
 export const pictureOf = (spec, shape) => { const b = buildOf(spec, shape); b.front.kpo = b.rear.kpo = KPO; return b; };
 /** The shape of deck each ready-made board has. */
 export const SHAPE_OF = { ryan_zm1: 'none', adrien_ap1: 'none', freeride: 'single', cruiser: 'double' };
@@ -143,7 +143,7 @@ export function specOf(b, lb = STOCK_LB) {
   const truck = (t) => ({ type: 'RKP', lossy: true, angleDeg: t.angle, wedgeDeg: 0, hangerWidth: t.hanger * MM, rake: t.rake * MM, axleOffset: t.offset * MM, kpToBp: t.kpb * MM, bpToPa: t.bpa * MM, innerBoltToKp: t.kpo * MM, riser: t.riser * EIGHTH * MM, support: t.seat === 'flat' ? 'dual_spherical' : 'standard', seat: t.seat, bushingHeight: t.tall, distBetweenBushings: t.gap * MM, mass: 0.3 + t.hanger * MM, maxLeanDeg: 23, bs: side(t.bs), rs: side(t.rs), preload: t.nut * 0.02 });
   const w = b.wheels, wide = b.width * IN, d = w.dia * MM;
   return {
-    id: 'own', name: b.name || 'My board', riderMass: lb * LB, gripMass: STOCK_LB * LB, leverArms: true,
+    id: 'own', name: b.name || 'My board', riderMass: lb * LB, gripMass: STOCK_LB * LB,
     deck: { length: b.length * IN, widthFront: wide, widthMid: wide, widthRear: wide, wheelbaseInner: b.wb * IN, mountBias: 0, dropHeight: (b.micro + b.flush) * MM, mass: 0.00581 * b.length * b.width, torsionStiff: 400 + 15 * b.stiff, concaveDepth: b.concave * MM, kickTail: b.shape === 'none' ? 0 : 0.13 },
     front: truck(b.front), rear: truck(b.rear),
     wheels: { name: '', diameter: d, contactPatch: w.patch * MM, duroA: w.duro, coreOffsetPct: w.core, lipProfile: w.lip, rebound: w.reb / 100, massEach: 0.045 + 575 * 0.785 * d * d * w.patch * MM, urethane: null },

@@ -33,7 +33,7 @@ test('he turns the board further or back, as far as his shoulders go, and it sta
 }));
 
 test('his shoulders move first, then the board: the player can read the turn on his body', () => all((o, name) => {
-  const still = slide(() => 0, o), more = slide((t) => (t > 600 ? 3 : 0), o), first = (a, b, by) => a.findIndex((x, i) => i > 36 && Math.abs(x - b[i]) > by);
+  const still = slide(() => 0, o), more = slide((t) => (t > 600 ? 3 : 0), o), first = (a, b, by) => a.findIndex((x, i) => i > 36 && x - b[i] > by); // the way he turns: the board first recoils about 5 degrees from his shoulders
   const body = first(more.sh, still.sh, 5), board = first(more.ang, still.ang, 5); assert.ok(body > 0 && body < board, `${name}: shoulders after ${body} ticks, board after ${board}`);
 }));
 
