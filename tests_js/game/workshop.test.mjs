@@ -250,3 +250,8 @@ test('a board from its saved numbers keeps the kind of pivot its trucks have', (
   for (const k of ['none', 'single', 'double']) { const b = W.freshBuild(k), c = W.unpack(W.pack(b));
     for (const e of ['front', 'rear']) { assert.equal(b[e].pivot, k === 'none' ? 'ball' : undefined, k); assert.equal(c[e].pivot, b[e].pivot, k); assert.equal(c[e].guide, b[e].guide, k); } }
 });
+
+test('the truck page credits who measured the trucks, with links', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), bench = createBench({ garage: createGarage(null), redraw() {} }); bench.click({ dataset: { do: 'new' } }); bench.tap({ shape: 'single' });
+  const html = bench.html(); assert.match(html, /href="https:\/\/riot-mfg\.com\/riot-truck-database\/" target="_blank" rel="noopener">Riot Truck Database</); assert.match(html, /href="https:\/\/nelsonlongboards\.com\/[^"]+" target="_blank" rel="noopener">Nelson Longboards</);
+});
