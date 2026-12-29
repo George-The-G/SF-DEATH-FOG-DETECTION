@@ -110,7 +110,7 @@ export function bridge(W, renderer) {
       const main = stage === 'vertex' ? 'outAt' : 'outColor'; if (!P.has(stage === 'vertex' ? 'gl_Position' : 'gl_FragColor') && !heads.some((h) => h.includes(main))) code.code = T.let(main, 'vec4') + '\n' + code.code;
       const quad = stage === 'vertex' && inputs.get('#corner'); let after = null; // a point as a square: move this corner away from the point
       if (quad) { const c = quad.node.build(builder, 'vec2'), view = inputs.get('#view').node.build(builder, 'vec2'), pc = inputs.get('#point').node.build(builder, 'vec2'); if (!P.has('gl_PointSize')) heads.push(T.let('outSize', 'float')), before.push('outSize = 1.'), code.code = T.let('outSize', 'float') + '\n' + code.code; const [V2, V4] = gpu ? ['vec2<f32>', 'vec4<f32>'] : ['vec2', 'vec4']; after = [`outAt = ${V4}(outAt.xy + ${c} * max(outSize, 1.) / ${view} * outAt.w, outAt.zw)`, `${pc} = ${V2}(${c}.x, -${c}.y) * .5 + .5`]; }
-      for (const l of before) builder.addLineFlowCode(l, this); builder.addLineFlowCode(`${made.main}()`, this); if (after) for (const l of after) builder.addLineFlowCode(l, this); for (const [to, c] of outs) builder.addLineFlowCode(`${to} = ${c}`, this); return builder.format(main, 'vec4', output);
+      for (const l of before) builder.addLineFlowCode(l, this); builder.addLineFlowCode(`${made.main}()`, this); if (after) for (const l of after) builder.addLineFlowCode(l, this); if (gpu && stage === 'vertex') builder.addLineFlowCode('outAt.z = (outAt.z + outAt.w) * .5', this); /* WebGPU's depth is 0 to 1 */ for (const [to, c] of outs) builder.addLineFlowCode(`${to} = ${c}`, this); return builder.format(main, 'vec4', output);
     }
   }
   /// Reads a texture that has no sampler (nearest pixel, or numbers the chip cannot smooth): smoothing by hand where the texture asks for it.
@@ -124,7 +124,7 @@ export function bridge(W, renderer) {
   const view = () => updated(TSL.uniform(new W.Vector2()), 'render', (() => { const v = new W.Vector2(); return () => { const t = renderer.getRenderTarget(); return t ? v.set(t.width, t.height) : renderer.getDrawingBufferSize(v); }; })());
   const high = () => TSL.uniform(0).setGroup(TSL.renderGroup).onRenderUpdate(() => { const t = renderer.getRenderTarget(); return t ? t.height : renderer.getDrawingBufferSize(size).y; });
   function build(m, builder) {
-    const t0 = performance.now(), { object, geometry, scene } = builder, L = lightsOf(builder.lightsNode ? builder.lightsNode.getLights() : []), src = shaderOf(m, definesOf(m, object, geometry, scene, L)), often = own(object, 'onBeforeRender') ? 'object' : 'render', shared = new Map(), nodes = {};
+    if (!gpu) smallNumbers(builder); const t0 = performance.now(), { object, geometry, scene } = builder, L = lightsOf(builder.lightsNode ? builder.lightsNode.getLights() : []), src = shaderOf(m, definesOf(m, object, geometry, scene, L)), often = own(object, 'onBeforeRender') ? 'object' : 'render', shared = new Map(), nodes = {};
     /// One node a uniform, whichever stage asks first.
     const uni = (name, type) => {
       if (shared.has(name)) return shared.get(name); let how = null; const lit = /^(\w+)__(\d+)__(\w+)$/.exec(name);
@@ -154,6 +154,8 @@ export function bridge(W, renderer) {
     for (const [name, { type, fields }] of used) s = s.replace(new RegExp(`\\b${name}\\s*\\[\\s*(\\d+)\\s*\\]`, 'g'), (_, i) => `${type}(${fields.map(([, k]) => `${name}__${i}__${k}`).join(', ')})`); return s;
   }
   const wordsOf = (tree) => { const F = new Map(); for (const f of tree.functions) if (f.k === 'fn') F.set(f.name, [...(F.get(f.name) || []), f]); const W2 = new Set(), go = (name) => { for (const f of F.get(name) || []) { if (f.seen) continue; f.seen = true; for (let i = f.from; i < f.to; i++) { const t = tree.tokens[i]; if (t.k !== 'word' || W2.has(t.s)) continue; W2.add(t.s); if (F.has(t.s)) go(t.s); } } }; for (const f of tree.functions) f.seen = false; go('main'); for (const g of tree.globals) if (g.v) for (let i = g.from; i < g.to; i++) if (tree.tokens[i].k === 'word' && W2.has(g.name)) W2.add(tree.tokens[i].s); return W2; };
+  /// On the fallback a single whole number of less than 32 bits comes in as a float, but three's builder calls it an int.
+  function smallNumbers(builder) { const B = Object.getPrototypeOf(builder); if (B.gameTypes) return; B.gameTypes = true; const was = B.getTypeFromAttribute; B.getTypeFromAttribute = function (a) { const t = was.call(this, a), of = (a.isInterleavedBufferAttribute ? a.data : a).array; return t === 'int' && a.gpuType !== W.IntType && !(of instanceof Int32Array || of instanceof Uint32Array) ? 'float' : t; }; }
   function attributeOf(name, type, builder) {
     if (name === 'instanceMatrix') return { node: TSL.referenceAttribute('instanceMatrix', 'mat4') }; if (name === 'instanceColor') return { node: TSL.referenceAttribute('instanceColor', 'vec3') };
     const at = builder.geometry.getAttribute(name); if (!at) return { node: null }; const real = builder.getTypeFromAttribute(at), n = /^vec(\d)$/.exec(type); if (!/^[iu]/.test(real)) return { node: TSL.attribute(name, type) }; // whole numbers are read as such and turned into floats, as WebGL does by itself
