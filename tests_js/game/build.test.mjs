@@ -44,6 +44,8 @@ test('what stands on a slope reaches the ground under its whole footprint', () =
   assert.equal(P.length, COLS); assert.deepEqual(ring, corners(P[0], P[1], Math.cos(P[2]), Math.sin(P[2]), 12, 8)); assert.ok(low < foot[0] - 3);
   assert.match(reachFaults(ring, foot[0], slope).join(), /ends 3\.\d+ m over the ground/); const deep = rootsOf(P, foot, slope)[0]; assert.ok(Math.abs(foot[0] - deep - (low - ROOT)) < 1e-4); assert.deepEqual(reachFaults(ring, foot[0] - deep, slope), []);
   assert.equal(rootsOf(P, [-40], slope)[0], Math.fround(ROOT)); assert.ok(rootsOf(P, foot, () => NaN)[0] > 0);
+  const [a, b] = ring, L = Math.hypot(b[0] - a[0], b[1] - a[1]), at = L / Math.ceil(L / 2) * 0.5, X = a[0] + (b[0] - a[0]) * at / L, Z = a[1] + (b[1] - a[1]) * at / L, ditch = (x, z) => foot[0] - 2 * Math.max(0, 1 - Math.hypot(x - X, z - Z) / 0.8); // narrower than 2 m, on one side of the house
+  assert.deepEqual(reachFaults(ring, foot[0] - rootsOf(P, foot, ditch)[0], ditch), [], 'the wall also reaches into a narrow ditch');
   const t = tower([0, 0, 0, 30, 30, 0], DESIGNS[0], flat); assert.equal(t.feet.length, 4); assert.match(faults(t, (x) => (x > 0 ? 0 : -2)).join(), /foot \d is 1\.70 m over the ground/); // three legs on the ground are not enough
 });
 

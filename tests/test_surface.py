@@ -40,6 +40,13 @@ def test_good_roads_get_nothing_and_wrong_facts_are_refused():
             surface.surfaces(ROAD, RUN, [row], {}, scene)
 
 
+def test_a_short_stretch_leaves_nothing_behind():
+    for end in range(985, 1000):  # a dirt track that begins at the last few meters of a street; a place that is rounded up once left its first half meter as dirt
+        road = [{"pts": [[float(x), 0.0, 0.0, 0.0] for x in (0, 1000.13)]}]
+        osm = {"elements": way({}, (0, 1), (end, 1)) + way({"surface": "dirt"}, (end + 0.3, 1), (1040, 1))}
+        assert surface.of_map(road, osm, scene) == {}, end
+
+
 def test_what_the_tags_mean():
     for tags, kind in (({"surface": "asphalt"}, "good"), ({}, "good"), ({"surface": "dirt"}, "dirt"), ({"highway": "track"}, "dirt"), ({"tracktype": "grade3"}, "dirt"), ({"surface": "asphalt", "smoothness": "bad"}, "bad"), ({"surface": "asphalt", "tracktype": "grade2"}, "good"), ({"surface": "compacted"}, "dirt"), ({"highway": "track", "tracktype": "grade1"}, "good")):
         assert surface.way_kind(tags) == kind, tags

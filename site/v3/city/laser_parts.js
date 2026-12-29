@@ -33,10 +33,10 @@ export function unpack(buf, count) {
   return { parts: new Float32Array(out), home, foot };
 }
 
-/// How far each part of a square's houses goes down below its building's measured foot (m), so that its walls end in the ground on every side. ground(x, z): the lowest ground drawn there.
+/// How far each part of a square's houses goes down below its building's measured foot (m), so that its walls end in the ground on every side. Looked at every half meter, as the check of the build rules does (reachFaults): a bank can drop that much between two places farther apart. ground(x, z): the lowest ground drawn there.
 export function rootsOf(P, foot, ground) {
   const out = new Float32Array(P.length / COLS);
-  for (let k = 0, i = 0; k < P.length; k += COLS, i++) { const y = foot[P[k + 8]], low = lowest(ringOf(P, k), ground); out[i] = low === low ? Math.max(ROOT, y - low + ROOT) : NO_GROUND; }
+  for (let k = 0, i = 0; k < P.length; k += COLS, i++) { const y = foot[P[k + 8]], low = lowest(ringOf(P, k), ground, 0.5); out[i] = low === low ? Math.max(ROOT, y - low + ROOT) : NO_GROUND; }
   return out;
 }
 /// The outline of the part at k.
