@@ -3,7 +3,7 @@
    One mesh of asphalt and one of sidewalks per 500 m tile, made as the player gets near. Render only. */
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
-import { buildStairs } from './stairs.js';
+import { buildRails, buildStairs } from './stairs.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
@@ -352,7 +352,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
         }
       }
     }
-    if (world.stairs) for (const f of stairsOf(T)) { const i = f.n >> 1, r = road.at(f.x[i], f.z[i], 0, 0), near = r.edge >= 0; buildStairs(M, f, near ? r.edge : T.first, near ? r.s : 0, (x, z) => gndAt(x, z) || 0); }
+    if (world.stairs) for (const f of stairsOf(T)) { const i = f.n >> 1, r = road.at(f.x[i], f.z[i], 0, 0), near = r.edge >= 0; buildStairs(M, f, near ? r.edge : T.first, near ? r.s : 0, (x, z) => gndAt(x, z) || 0); buildRails(M, f, near ? r.edge : T.first, near ? r.s : 0, world.stairs); }
     /// Does the sidewalk of a street already lie here?
     const laid = (x, z, y) => { const r = road.at(x, z, 0, 0, y); if (r.edge < 0) return false; const e = r.edge, hw = g.edgeHalfW[e], out = Math.abs(r.lat) - hw, side = r.lat < 0 ? -1 : 1, s = r.s; return out > 0 && out < W && s > 0 && s < g.edgeLen[e] && widthAt(e, s, side, W) >= out; };
     /// Where the pavement ends in one direction from a junction: its own outline, or past the square end of a wider street. 0: a street leads away here.

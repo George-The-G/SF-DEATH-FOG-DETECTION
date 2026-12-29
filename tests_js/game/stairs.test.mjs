@@ -7,6 +7,7 @@ import { STEP_UP, createStairs, parseStairs } from '../../site/v3/game/world/sta
 import { createWalks } from '../../site/v3/game/world/walks.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { BTN, STATE } from '../../site/v3/game/core/const.js';
+import { buildRails } from '../../site/v3/game/render/stairs.js';
 
 const base = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const data = await loadWorld({ base, read }), plain = createWorld(data), g = data.graph;
@@ -17,7 +18,8 @@ const tries = []; { const u = {}, P = {}; for (let e = 11; e < g.nEdges && tries
 const world = createWorld(data); createWalks(world); const stairs = createStairs(world, parseStairs(file(tries))), made = tries.flatMap((_, k) => stairs.lay(k)), good = made.filter((f) => { const s = (f.hi - f.lo) / ((f.n - 1) * f.d); return s > 0.25 && s < 0.45 && f.noses.length > 20; });
 
 test('the file comes back as written, and a broken one is refused', () => {
-  const l = parseStairs(file([[30, [1.5, -2], [4, 6]], [0, [0, 0], [1, 1], [2, 5]]])); assert.equal(l.length, 2); assert.deepEqual(l[0], { half: 1.5, p: [[1.5, -2], [4, 6]] }); assert.equal(l[1].half, 1.2); assert.equal(l[1].p.length, 3);
+  const l = parseStairs(file([[30, [1.5, -2], [4, 6]], [0, [0, 0], [1, 1], [2, 5]]])); assert.equal(l.length, 2); assert.deepEqual(l[0], { half: 1.5, rails: 0, p: [[1.5, -2], [4, 6]] }); assert.equal(l[1].half, 1.2); assert.equal(l[1].p.length, 3);
+  const railed = parseStairs(file([[3030, [0, 0], [4, 6]]]))[0]; assert.equal(railed.half, 1.5); assert.equal(railed.rails, 3);
   assert.throws(() => parseStairs(new ArrayBuffer(16)), /bad/); assert.throws(() => parseStairs(file([[0, [0, 0], [1, 1]]]).slice(0, -4)), /short/);
 });
 
@@ -54,4 +56,12 @@ test('an ollie over steps costs nothing: in the air the stairs do not brake', ()
 test('a line drawn up one side and down the other, as the map has the two flights at Quintara Street, becomes a flight each way', () => {
   const f = good[0], a = 0, b = f.n - 1, side = [-f.tz[a] * 6, f.tx[a] * 6], p = [[f.x[a], f.z[a]], [f.x[b], f.z[b]], [f.x[b] + side[0], f.z[b] + side[1]], [f.x[a] + side[0], f.z[a] + side[1]]], w = createWorld(data); createWalks(w); const l = createStairs(w, parseStairs(file([[0, ...p]]))).lay(0);
   assert.equal(l.length, 2); for (const o of l) assert.ok(o.hi - o.lo > (f.hi - f.lo) * 0.5 && o.noses.length > 10, `${o.hi - o.lo}`); const mid = l.map((o) => [o.x[o.n >> 1], o.z[o.n >> 1]]); assert.ok(Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) > 3);
+});
+
+test('handrails: on both sides unless the map says otherwise, on the side it names whichever way it drew the line, none on a few steps, and cheap', () => {
+  const f = good[0], a = [f.x[0], f.z[0]], b = [f.x[f.n - 1], f.z[f.n - 1]], of = (w, ...p) => { const W = createWorld(data); createWalks(W); const s = createStairs(W, parseStairs(file([[w, ...p]]))), g = s.lay(0)[0]; return { s, g, at: g ? s.railsOf(g) : [] }; };
+  assert.equal(of(0, a, b).at.length, 2); assert.equal(of(1000, a, b).at.length, 0); assert.ok(of(3000, a, b).at[0] < 0); assert.ok(of(3000, b, a).at[0] > 0); assert.deepEqual(of(9000, a, b).at, [0]);
+  const m = f.noses.findIndex(([s]) => s > f.noses[0][0] + 2), q = Math.floor(f.noses[m][0] / f.d), low = of(0, a, [f.x[q], f.z[q]]); if (low.g) assert.equal(low.at.length, 0);
+  const M = { n: 0, idx: [], v: [], vert(x, y, z) { M.v.push([x, y, z]); return M.n++; } }, r = of(0, a, b); buildRails(M, r.g, 0, 0, r.s); const long = r.g.noses.at(-1)[0] - r.g.noses[0][0];
+  assert.ok(M.v.flat().every(Number.isFinite)); assert.ok(M.idx.length / 3 >= 16 && M.idx.length / 3 < long * 2 * 6, `${M.idx.length / 3} triangles on ${long} m`); assert.ok(M.idx.every((i) => i < M.n));
 });

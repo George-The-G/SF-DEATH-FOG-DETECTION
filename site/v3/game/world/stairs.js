@@ -8,14 +8,16 @@ export const STEP_UP = 0.16;                            // m, the height of a st
 const HALF = 1.2, REACH = 0.45, GAP = 0.8;              // m: half the width where the map has none; the first nose is met this far ahead; how far above him a stairway may be and still be the one he is on
 const CELL = 32, EVERY = 0.5, LEAST = 2 * STEP_UP;      // m: look-up squares, how close the hill is looked at, the least height of a stairway
 const STEEP = 0.85, STILTS = 3, WALLED = 0.25;          // steeper on the whole, this far (m) above the ground anywhere, or more of it in houses: the hill, the houses and the map don't agree
+export const RAIL_UP = 0.9, RAIL_IN = 0.08;              // m: a handrail over the noses, and how far inside the edge it stands
+const RAILED = 3;                                       // m from the first to the last step: a shorter flight has no rails; a longer one has them on both sides where the map does not say (3 in 4 of those it tells about have some)
 const TURN = 1;                                         // m it goes down again before that is another flight and not a dip in the hill
 
 const far = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
 
-/** Stairways: Int32, "SFST", how many, then of each: points, width (dm, 0 unknown), x and z of every point (dm). Written by tools/game/stairs.py. -> [{ half, p: [[x, z]] }] */
+/** Stairways: Int32, "SFST", how many, then of each: points, width (dm, 0 unknown) + 1000 * rails, x and z of every point (dm). rails: 1 the map says something, 2 left, 4 right, 8 in the middle, looking along the line. Written by tools/game/stairs.py. -> [{ half, rails, p: [[x, z]] }] */
 export function parseStairs(buffer) {
   const v = new DataView(buffer), at = (i) => v.getInt32(i * 4, true); if (buffer.byteLength < 8 || at(0) !== 0x54534653) throw new Error('bad stairs file');
-  const out = []; let i = 2; for (let k = at(1); k > 0; k--) { const n = at(i), w = at(i + 1); if (n < 2 || (i + 2 + n * 2) * 4 > buffer.byteLength) throw new Error('stairs file cut short'); i += 2; const p = []; for (let q = 0; q < n; q++, i += 2) p.push([at(i) / 10, at(i + 1) / 10]); out.push({ half: w ? Math.min(4, Math.max(0.5, w / 20)) : HALF, p }); }
+  const out = []; let i = 2; for (let k = at(1); k > 0; k--) { const n = at(i), w = at(i + 1) % 1000, rails = Math.floor(at(i + 1) / 1000); if (n < 2 || (i + 2 + n * 2) * 4 > buffer.byteLength) throw new Error('stairs file cut short'); i += 2; const p = []; for (let q = 0; q < n; q++, i += 2) p.push([at(i) / 10, at(i + 1) / 10]); out.push({ half: w ? Math.min(4, Math.max(0.5, w / 20)) : HALF, rails, p }); }
   return out;
 }
 
@@ -49,10 +51,10 @@ export function createStairs(world, list) {
   /** One flight: { x, z, tx, tz, y (from the bottom, every d metres), n, d, half, lo, hi, up (height of a step), noses: [[s, y]] }, or null where it does not fit the hill or the houses. */
   function flight(k, half, d, x, z, y) {
     const n = x.length; let wall = 0; for (let i = 0; i < n; i++) if (houses(x[i], z[i], 0.25, H).hits) wall++; if (wall > n * WALLED) return null;
-    if (y[0] > y[n - 1]) for (const l of [x, z, y]) l.reverse(); const lo = y[0], hi = y[n - 1]; if (!(hi - lo >= LEAST) || (hi - lo) / ((n - 1) * d) > STEEP) return null;
+    let bars = list[k].rails; if (!bars) bars = 7; if (y[0] > y[n - 1]) { for (const l of [x, z, y]) l.reverse(); bars = (bars & 9) | (bars & 2) << 1 | (bars & 4) >> 1; } const lo = y[0], hi = y[n - 1]; if (!(hi - lo >= LEAST) || (hi - lo) / ((n - 1) * d) > STEEP) return null;
     const hill = y; let top = lo; y = Float64Array.from(y, (v) => (top = Math.min(hi, Math.max(top, v)))); y[n - 1] = hi; if (y.some((v, i) => v - hill[i] > STILTS)) return null;
     const m = Math.max(2, Math.round((hi - lo) / STEP_UP)), up = (hi - lo) / m, noses = []; for (let i = 1; i < n; i++) while (noses.length < m && y[i] > lo + noses.length * up + 1e-9) { const v = lo + noses.length * up, s = (i - 1 + Math.max(0, v - y[i - 1]) / (y[i] - y[i - 1])) * d; noses.push([s, v + up]); }
-    const out = { k, x, z, y, n, d, half, lo, hi, up, noses, tx: [], tz: [] }; for (let i = 0; i < n; i++) { const p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1), l = far(x[q] - x[p], z[q] - z[p]) || 1; out.tx.push((x[q] - x[p]) / l); out.tz.push((z[q] - z[p]) / l); }
+    const out = { k, rails: bars, x, z, y, n, d, half, lo, hi, up, noses, tx: [], tz: [] }; if (noses[noses.length - 1][0] - noses[0][0] < RAILED) out.rails = 0; for (let i = 0; i < n; i++) { const p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1), l = far(x[q] - x[p], z[q] - z[p]) || 1; out.tx.push((x[q] - x[p]) / l); out.tz.push((z[q] - z[p]) / l); }
     return out;
   }
 
@@ -76,6 +78,8 @@ export function createStairs(world, list) {
     const e = 0.4, f = b.f, len = (f.n - 1) * f.d, s0 = Math.max(0, b.s - e), s1 = Math.min(len, b.s + e), slope = (line(f, s1) - line(f, s0)) / (s1 - s0), i = Math.min(f.n - 1, Math.round(b.s / f.d)), l = Math.sqrt(1 + slope * slope);
     out.y = b.y; out.nx = -f.tx[i] * slope / l; out.ny = 1 / l; out.nz = -f.tz[i] * slope / l; out.grade = slope * (f.tx[i] * out.tx + f.tz[i] * out.tz); out.paved = true; out.lift = 0; out.kerb = 0; out.steps = slope > 0.08; return out; // level on a landing: it rolls like a sidewalk
   };
-  world.stairs = { count: list.length, lay, at, line, /** a place on each, for the drawing */ middles: list.map((f) => f.p[f.p.length >> 1]) };
+  /** Where the handrails of a flight stand: metres right of its middle. They are only drawn, he rolls through them. */
+  const railsOf = (f) => { const o = []; if (f.rails & 2) o.push(RAIL_IN - f.half); if (f.rails & 4) o.push(f.half - RAIL_IN); if (f.rails & 8) o.push(0); return o; };
+  world.stairs = { railsOf, line, count: list.length, lay, at, /** a place on each, for the drawing */ middles: list.map((f) => f.p[f.p.length >> 1]) };
   return world.stairs;
 }

@@ -40,6 +40,16 @@ def width(t):
         return 0
 
 
+def rails(t):
+    """Bits: 1 the map says something, 2 a rail on the left, 4 on the right (seen along the line), 8 in the middle. Where it says only that there is one, both sides: so it is at 9 in 10 stairways that name the side."""
+    side = [t.get(f"handrail:{k}") == "yes" for k in ("left", "right", "center")]
+    if any(side):
+        return 1 + 2 * side[0] + 4 * side[1] + 8 * side[2]
+    if t.get("handrail") == "yes":
+        return 7
+    return 1 if "no" in (t.get("handrail"), t.get("handrail:left"), t.get("handrail:right")) else 0
+
+
 def pack(elements):
     from pyproj import Transformer
 
@@ -51,7 +61,7 @@ def pack(elements):
         p = [tf.transform(*nodes[k]) for k in w["nodes"] if k in nodes]
         if len(p) < 2:
             continue
-        out += [len(p), width(w["tags"])] + [round(v * 10) for x, y in p for v in (x - X0, Y0 - y)]
+        out += [len(p), min(999, width(w["tags"])) + 1000 * rails(w["tags"])] + [round(v * 10) for x, y in p for v in (x - X0, Y0 - y)]
         n += 1
     return struct.pack(f"<4si{len(out)}i", b"SFST", n, *out), n
 
