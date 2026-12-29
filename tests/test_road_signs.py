@@ -1,12 +1,15 @@
 """Stop signs and traffic lights from the open map and street photos (tools/tracks/road_signs.py)."""
-import pytest
+import unittest
 
-pytest.importorskip("scipy")
-pytest.importorskip("pyproj")
+try:
+    from tools.tracks.road_signs import mapped, together
+except ImportError as e:  # the release check has no map packages
+    raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
-from tools.tracks.road_signs import mapped, together  # noqa: E402
 
-FLAT = lambda lon, lat: (lon, -lat)  # noqa: E731  degrees taken for metres: north is up
+def flat(lon, lat):
+    """Degrees taken for metres: north is up."""
+    return lon, -lat
 
 
 def town(**tags):
@@ -18,7 +21,7 @@ def town(**tags):
 
 
 def ways_of(osm):
-    stops, _, unclear = mapped(osm, FLAT)
+    stops, _, unclear = mapped(osm, flat)
     return [(round(a) % 360, name) for *_, a, name in stops], unclear
 
 
@@ -42,7 +45,7 @@ def test_a_sign_on_the_junction_itself_counts_only_when_it_stops_everybody():
 def test_signals_come_from_the_map_and_say_whether_walkers_have_lights():
     osm = town(highway="crossing", crossing="traffic_signals")
     osm["elements"][1]["tags"] = {"highway": "traffic_signals"}
-    assert mapped(osm, FLAT)[1] == [(0, 0, 1)]
+    assert mapped(osm, flat)[1] == [(0, 0, 1)]
 
 
 def test_photos_add_only_the_signs_the_map_lacks():
