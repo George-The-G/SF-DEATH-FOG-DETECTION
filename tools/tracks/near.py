@@ -49,6 +49,10 @@ WALL, BANK = 3.0, 1.3  # steepest rise and fall beside the shoulder, where the g
 SHEER = 12.0          # steepest bank, only where the upper road of a hairpin would hang in the air
 
 
+TURNOUT_M, WIDE_M, REACH_M = 34.0, 3.4, 130.0  # level ground for the parked cars at a run's end: length, width, and how far before the end at most (NEAR in site/v3/game/world/endzone.js)
+FLAT_M, DROP_M = 0.6, 1.2  # ground this level, that falls no more than this beyond the cars, has room for them as it is
+
+
 # @sec: reading a level
 def read_terrain(path: Path) -> tuple[float, float, float, np.ndarray]:
     """A terrain_*.bin (DFT1 or DFT2) -> (x0, z0, cell, heights[row z, column x])."""
@@ -90,9 +94,25 @@ def fill_gaps(total: np.ndarray, count: np.ndarray) -> np.ndarray:
     return np.where(count > 0, total / np.maximum(count, 1e-9), up)
 
 
+def folds(xz: np.ndarray, q: np.ndarray, tan: np.ndarray, hw: float, d: np.ndarray) -> np.ndarray:
+    """The lowest pavement of one street over each place. In a bend tighter than the street is wide, its two arms cover the same ground."""
+    low = np.full(len(xz), np.inf)
+    at = np.flatnonzero(d < RISE_M)
+    for i, near in zip(at, cKDTree(q[:, :2]).query_ball_point(xz[at], hw + RISE_M), strict=True):
+        k = np.asarray(near)
+        if len(k) < 2:
+            continue
+        v = xz[i] - q[k, :2]
+        k, v = (a[np.abs((v * tan[k]).sum(1)) < 0.4] for a in (k, v))  # places the street passes square to it
+        if len(k):
+            low[i] = (q[k, 2] + np.clip((v * np.column_stack([-tan[k, 1], tan[k, 0]])).sum(1), -hw - EDGE_M, hw + EDGE_M) * q[k, 3]).min()
+    return low
+
+
+# @sec: streets
 def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict]) -> tuple[np.ndarray, np.ndarray]:
     """Fit the ground to the streets: under the pavement, free from the shoulder outward. -> (heights, most height allowed)."""
-    cap, floor, sheer = np.full(X.shape, np.inf), np.full(X.shape, -np.inf), np.full(X.shape, np.inf)
+    cap, floor, sheer, fold = np.full(X.shape, np.inf), np.full(X.shape, -np.inf), np.full(X.shape, np.inf), np.full(X.shape, np.inf)
     xz = np.column_stack([X.ravel(), Z.ravel()])
     lo, hi = xz.min(0) - 20, xz.max(0) + 20
     for s in streets:
@@ -119,6 +139,7 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             top = (q[k, 2] + np.clip(side, -s["hw"] - EDGE_M, s["hw"] + EDGE_M) * q[k, 3]).reshape(X.shape)
             d = np.where(far, np.inf, dist - s["hw"]).reshape(X.shape)
             bridge = s["bridge"]
+            fold = np.minimum(fold, folds(xz, q, tan, s["hw"], d.ravel()).reshape(X.shape) - UNDER_M)
         out = np.maximum(d - EDGE_M, 0.0)
         cap = np.minimum(cap, np.where(d < 14, top - UNDER_M + WALL * np.maximum(d - RISE_M, 0.0), np.inf))
         sheer = np.minimum(sheer, np.where(d < 14, top - UNDER_M + SHEER * np.maximum(d - RISE_M, 0.0), np.inf))
@@ -126,11 +147,77 @@ def beside_roads(X: np.ndarray, Z: np.ndarray, H: np.ndarray, streets: list[dict
             floor = np.maximum(floor, np.where(d < 14, top - UNDER_M - BANK * out, -np.inf))
     # inside a hairpin the two roads leave no room for a slope: there the bank under the upper one stands as steep as it must
     cap = np.where(floor > cap, np.minimum(floor, sheer), cap)
+    cap = np.minimum(cap, fold)
     return np.minimum(np.maximum(H, floor), cap), cap
 
 
-def build_ground(pts: np.ndarray, runs: list[np.ndarray], streets: list[dict], own: Callable[[np.ndarray, np.ndarray], np.ndarray]) -> dict:
-    """The ground near the runs on a 1.25 m grid whose lines include the 10 m ones. pts: x, z, height. own: the level's ground."""
+def down_to(way: dict) -> list[np.ndarray]:
+    """The roads of a level's routes.json down to each place where a run ends, checkpoints too: rows of x, z."""
+    out = []
+    for r in way["routes"]:
+        p = np.asarray(r["poly"], float)
+        a = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))])
+        for b in sorted({float(q["b"]) for q in way.get("runs", []) if q["of"] == r["id"]} | {float(a[-1])}):
+            k = a < min(b, a[-1])
+            end = [np.interp(min(b, a[-1]), a, p[:, c]) for c in (0, 2)]
+            out.append(np.concatenate([p[k][:, [0, 2]], [end]]))
+    return out
+
+
+def turnouts(runs: list[np.ndarray], streets: list[dict], height: Callable[[np.ndarray, np.ndarray], np.ndarray]) -> list[dict]:
+    """A strip beside the road for each run's end that has no room for parked cars, where it takes the least digging. -> streets for beside_roads()"""
+    rows = []
+    for s in streets:
+        if "node" not in s and not s["bridge"] and not s["tunnel"]:
+            p = np.asarray(s["pts"])
+            a = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))])
+            t = np.linspace(0, a[-1], max(2, int(a[-1] / 0.5)))
+            q = np.column_stack([np.interp(t, a, p[:, c]) for c in range(4)])
+            tan = np.gradient(q[:, :2], axis=0)
+            rows.append(np.column_stack([q, tan / np.maximum(np.hypot(*tan.T), 1e-9)[:, None], np.full(len(q), s["hw"])]))
+    nodes = np.asarray([[*s["node"][:2], s["r"]] for s in streets if "node" in s]).reshape(-1, 3)
+    if not rows:
+        return []
+    road = np.concatenate(rows)
+    tree = cKDTree(road[:, :2])
+    ends, out = [], []
+    for run in runs:
+        if any(np.hypot(*(run[-1] - e)) < 60 for e in ends):  # those share their cars
+            continue
+        ends.append(run[-1])
+        at = resample(run[::-1], 1.0)[1][6:int(REACH_M)]  # from the end up the road
+        off, k = tree.query(at)
+        x, z, y, bank, tx, tz, hw = road[k].T
+        best = None
+        for side in (-1.0, 1.0):
+            lat = hw + 0.3 + WIDE_M / 2
+            place = lambda w: np.column_stack([x - tz * side * w, z + tx * side * w])  # noqa: E731, B023
+            mid = place(lat)
+            top = y + np.clip(side * hw * bank, -0.3, 0.3)
+            ok = (off < 1.0) & (tree.query(mid)[0] > lat - 0.3)  # not where another road or the other arm of a bend runs
+            if len(nodes):
+                ok &= (np.hypot(mid[:, None, 0] - nodes[:, 0], mid[:, None, 1] - nodes[:, 1]) > nodes[:, 2] + 4).all(1)
+            dig = np.max([np.abs(height(*place(hw + w).T) - top + UNDER_M) for w in (1.0, 2.0, 3.0, 3.7)], axis=0)
+            level = (np.max([np.abs(height(*place(hw + w).T) - y) for w in (0.4, 2.1)], axis=0) < FLAT_M) & (height(*place(hw + 5.5).T) > y - DROP_M)
+            n = int(TURNOUT_M)
+            for i in range(0, len(at) - n, 3):
+                w = np.s_[i:i + n]
+                if not ok[w].all():
+                    continue
+                if level[w].all():
+                    best = (-1.0, None)
+                    break
+                if best is None or dig[w].mean() < best[0]:
+                    best = (float(dig[w].mean()), {"pts": np.column_stack([mid[w], top[w], np.zeros(n)]).tolist(), "hw": WIDE_M / 2, "bridge": False, "tunnel": False})
+            if best and best[1] is None:
+                break
+        if best and best[1]:
+            out.append(best[1])
+    return out
+
+
+def build_ground(pts: np.ndarray, runs: list[np.ndarray], streets: list[dict], own: Callable[[np.ndarray, np.ndarray], np.ndarray], stops: list[np.ndarray] | None = None) -> dict:
+    """The ground near the runs on a 1.25 m grid whose lines include the 10 m ones. pts: x, z, height. own: the level's ground. stops: the road down to each place where a run ends."""
     line = np.concatenate([resample(r, 2.0)[1] for r in runs])
     tree = cKDTree(line)
     lo = np.floor((line.min(0) - NEAR_M) / CELL_M).astype(int)
@@ -154,6 +241,9 @@ def build_ground(pts: np.ndarray, runs: list[np.ndarray], streets: list[dict], o
     w = np.where(np.isfinite(r), w * w * (3 - 2 * w), 0.0)
     free = np.where(np.isfinite(r), H * w + base * (1 - w), base)
     fitted, cap = beside_roads(X, Z, free, streets)
+    room = turnouts(runs if stops is None else stops, streets, lambda a, b: nd.map_coordinates(fitted, [(b - z[0]) / STEP_M, (a - x[0]) / STEP_M], order=1, mode="nearest"))
+    if room:
+        fitted, cap = beside_roads(X, Z, free, [*streets, *room])
     use = np.isfinite(r) & (r < NEAR_M)
     fitted = np.where(use, fitted, base)
     mid = (np.minimum.reduceat(np.minimum.reduceat(np.where(use, r, np.inf)[:-1, :-1], np.arange(0, n[1] - 1, PARTS), axis=0), np.arange(0, n[0] - 1, PARTS), axis=1))
@@ -162,7 +252,7 @@ def build_ground(pts: np.ndarray, runs: list[np.ndarray], streets: list[dict], o
     inside = nd.minimum_filter(np.pad(near, 1), 2, origin=0)[1:, 1:]
     corner = fitted[::PARTS, ::PARTS]
     corner[~inside] = base[::PARTS, ::PARTS][~inside]
-    return {"x": x, "z": z, "H": fitted, "cap": np.where(use, cap, np.inf), "near": near, "moved": inside, "survey": np.where(gap <= STEP_M, H, np.nan)}
+    return {"x": x, "z": z, "H": fitted, "cap": np.where(use, cap, np.inf), "near": near, "moved": inside, "survey": np.where(gap <= STEP_M, H, np.nan), "turnouts": room}
 
 
 # @sec: as fine as needed
@@ -223,7 +313,8 @@ def add_near_ground(level: Path, lidar_dir: Path, *, out: Path | None = None, er
     head = json.loads((level / "roads.json").read_text(encoding="utf-8"))
     if "near" in head:
         raise ValueError(f"{level} has its near ground already; build the level again first")
-    runs = [np.asarray(r["poly"], float)[:, [0, 2]] for r in json.loads((level / "routes.json").read_text(encoding="utf-8"))["routes"]]
+    way = json.loads((level / "routes.json").read_text(encoding="utf-8"))
+    runs = [np.asarray(r["poly"], float)[:, [0, 2]] for r in way["routes"]]
     epsg = int(str(meta["crs"]).split(":")[-1])
     lidar_dir.mkdir(parents=True, exist_ok=True)
     if not (lidar_dir / "source.json").exists():
@@ -243,7 +334,7 @@ def add_near_ground(level: Path, lidar_dir: Path, *, out: Path | None = None, er
             y[ins] = triangle(h[j, i], h[j, i + 1], h[j + 1, i], h[j + 1, i + 1], fx[ins] - i, fz[ins] - j)
         return y
 
-    G = build_ground(pts, runs, level_streets(level), own)
+    G = build_ground(pts, runs, level_streets(level), own, down_to(way))
     # the corners of the 10 m cells are the level's own ground file, stored in whole centimetres; what is stored here counts from them
     to = out or level
     if out is not None:
@@ -275,7 +366,7 @@ def add_near_ground(level: Path, lidar_dir: Path, *, out: Path | None = None, er
         log(subprocess.run(["node", str(ROOT / "tools/tracks/clear_road.mjs"), str(to.resolve()), "--seat"], check=True, capture_output=True, text=True).stdout.strip())
     n = {k: int((parts == k).sum()) for k in (1, 2, 4, 8)}
     tri = 2 * sum(k * k * v for k, v in n.items())
-    log(f"near ground: {len(pts):,} points, cells by parts {n}, {tri:,} triangles, {len(blob) / 1024:.0f} KB")
+    log(f"near ground: {len(pts):,} points, cells by parts {n}, {tri:,} triangles, {len(blob) / 1024:.0f} KB; {len(G['turnouts'])} turnouts made for parked cars")
     return {"ground": G, "parts": parts, "bytes": len(blob), "triangles": tri}
 
 

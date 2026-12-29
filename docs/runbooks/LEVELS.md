@@ -23,6 +23,8 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
 4. **Online play** is a switch under **Manage**. It is off for a new level.
 
+A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
+
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
 
 ## Manage a level
@@ -62,3 +64,10 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 - `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the checkpoints and runs, `sources.py` the list of sources.
 - `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.
+
+## The Overworld map
+
+One map for players and for this tool. From afar it is flat (`overworld.js`). A tap on a road flies there, then the flat map fades off that level's own ground in 3D
+(`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
+Names keep clear of each other in `overworld_labels.js`. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
+`terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
