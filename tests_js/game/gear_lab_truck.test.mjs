@@ -9,13 +9,13 @@ const D = Math.PI / 180, MM = 1e-3, near = (a, b, tol, what) => assert.ok(Math.a
 
 test('unloaded, each truck is as tall and as long as the live game mounts it', () => {
   for (const [k, s] of Object.entries(TRUCKS)) {
-    const t = truckOf(s), at = [0, 1, 2].map((i) => t.K[i] + t.X[i] * t.axle[0] + t.Y[i] * t.axle[1] + t.Z[i] * t.axle[2]), m = mountTruck({ angleDeg: s.angle, rake: s.rake * MM, axleOffset: s.offset * MM, kpToBp: s.kpb * MM, bpToPa: s.bpa * MM, innerBoltToKp: s.kpo * MM }, { diameter: 0.072 });
+    const t = truckOf(s), at = [0, 1, 2].map((i) => t.K[i] + t.X[i] * t.axle[0] + t.Y[i] * t.axle[1] + t.Z[i] * t.axle[2]), m = mountTruck({ angleDeg: s.angle, riser: (s.riser ?? 0) * 3.175 * MM, rake: s.rake * MM, axleOffset: s.offset * MM, kpToBp: s.kpb * MM, bpToPa: s.bpa * MM, innerBoltToKp: s.kpo * MM }, { diameter: 0.072 });
     near(at[2], m.rideHeight, 1e-9, `${k} height`); near(at[0], m.dxAxle, 1e-9, `${k} length`);
   }
 });
 
 test('when nothing gives, tan(steer) = sin(lean) tan(angle), whatever the rake', () => {
-  for (const rake of [0, 12]) { const t = truckOf({ ...TRUCKS.caliber44, rake, pivot: 'ball', guide: 'ball', nut: 0, bs: { duro: 78 }, rs: { duro: 78 } }); for (const q of sweep(t, { load: 1, leans: [5, 12, 20].map((v) => v * D) })) near(q.steer, q.ideal, 0.01 * q.ideal, `rake ${rake}, lean ${q.lean / D}`); }
+  for (const rake of [0, 12]) { const t = truckOf({ ...TRUCKS.caliber44, bias: 0, rake, pivot: 'ball', guide: 'ball', nut: 0, bs: { duro: 78 }, rs: { duro: 78 } }); for (const q of sweep(t, { load: 1, leans: [5, 12, 20].map((v) => v * D) })) near(q.steer, q.ideal, 0.01 * q.ideal, `rake ${rake}, lean ${q.lean / D}`); }
 });
 
 test('the torque that holds a lean is what the springs store plus what the rider is lifted', () => {
@@ -38,4 +38,19 @@ test('a wheel on the deck and the kingpin in its hole are found', () => {
 test('a bushing model given as pose in, force and moment out, does the same as one built in', () => {
   const t = truckOf(TRUCKS.caliber44), own = standIn(t), outside = fromStack((p) => { const d = p.slice(0, 3), w = own(d, rotation(p.slice(3))), F = w.F; return [...F, w.M[0] - (d[1] * F[2] - d[2] * F[1]), w.M[1] - (d[2] * F[0] - d[0] * F[2]), w.M[2] - (d[0] * F[1] - d[1] * F[0])]; }), at = { leans: [10 * D], side: 100 };
   near(sweep(t, { ...at, bushings: outside })[0].steer, sweep(t, at)[0].steer, 1e-9, 'steer');
+});
+
+test('trucks on bearings do not hang on how hard the bearings are, and nothing jams', () => {
+  const at = (ballStiff) => sweep(truckOf({ ...TRUCKS.zm55, ballStiff }), { leans: [10 * D] })[0], a = at(1.5e8), b = at(1.5e9);
+  near(a.steer / D, b.steer / D, 0.02, 'steer'); assert.ok(a.cup < 490, `pivot carries ${a.cup} N`);
+});
+
+test('an offset core puts the wheel further out, and the rider feels a flush mount and a micro drop', () => {
+  const out = (set) => truckOf(TRUCKS.caliber44, { set, wheelWidth: 52, coreW: 30 }).wheel.out / MM; near(out(1), 26, 1e-9, 'offset'); near(out(0), 15, 1e-9, 'center'); near(out(-1), 4, 1e-9, 'inset');
+  const at = (around) => sweep(truckOf(TRUCKS.caliber44, around), { leans: [10 * D] })[0], a = at({}), f = at({ flush: 8 }), m = at({ micro: 8 }), lift = 490 * 8 * MM * Math.sin(10 * D);
+  near(a.height - f.height, 8 * MM * Math.cos(10 * D), 1e-6, 'lower'); near(f.hold - a.hold, lift, 1e-3, 'flush holds better'); near(m.hold - a.hold, lift, 1e-3, 'so does a drop'); near(m.height, a.height, 1e-9, 'a drop leaves the truck alone'); assert.ok(f.bite < a.bite);
+});
+
+test('bushings set off the pivot line leave the unloaded truck where it was', () => {
+  const place = (bias) => { const t = truckOf({ ...TRUCKS.caliber44, bias }); return [0, 1, 2].map((i) => t.K[i] + t.X[i] * t.axle[0] + t.Z[i] * t.axle[2]); }; place(3).forEach((v, i) => near(v, place(0)[i], 1e-12, 'axle'));
 });
