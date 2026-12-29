@@ -42,7 +42,7 @@ In the game `site/v3/game/world/rails.js` reads the file and `game/render/rails.
 - Cost: 0.2 microseconds a tick away from tracks, about 2 beside one, of 31 for the whole skater; 0.1 MB more memory where he is ridden or checked; no new file. The session server does not have it.
 - The slot and the groove are drawn where they are ridden: the rail's head is now 63 mm wide and the groove 42 mm.
 - Assumed, not measured: how deep a wheel drops at speed, how hard the walls hold, when it throws him.
-- Online everybody rides a standard board, 44 mm or wider, so nobody is caught there until boards players built count online (PR 414).
+- Online too: a board the player built counts there. Three runs of about 400 s on 34 mm wheels, which leaned in grooves for 0.6 to 3 s each, were confirmed by the run checker; the same inputs without rails do not finish them.
 - Not right yet: 33 m of groove on roads have no drawn rail, where a piece was left out of the drawing; at one place where another street lies over the tracks (9661, -4662) the upper street would have the groove too.
 
 **Open.** Switches and curves at junctions where lines part are drawn only as far as the routes run them.

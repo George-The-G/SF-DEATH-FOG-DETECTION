@@ -8,8 +8,8 @@ import { newSurface } from '../sim/body.js';
 export function createStreet(world) {
   const u = newSurface(), g = { y: 0, gx: 0, gz: 0, lift: 0 }, hit = { x: 0, z: 0, nx: 0, nz: 0, hits: 0, wedged: false }; let kx = NaN, kz = NaN, kh = NaN, ky = NaN, high;
   /** Everything about the ground at a spot, for someone going h. The same spot is asked about several times in a row, so the last answer is kept.
-      bump: how steeply something laid on the street (a hump, a ramp, steps) goes up that way, on top of the street's own slope. Whoever lays it in world.surface adds to it. */
-  const look = (x, z, h = 0) => { if (x !== kx || z !== kz || h !== kh || high !== ky) { u.bump = 0; world.surface(x, z, cos(h), sin(h), u, high); kx = x; kz = z; kh = h; ky = high; } return u; };
+      bump: how steeply something laid on the street (a hump, a ramp, steps) goes up that way, on top of the street's own slope. Whoever lays it in world.surface adds to it. shake: the same of a surface that is uneven all over (world/pave.js). */
+  const look = (x, z, h = 0) => { if (x !== kx || z !== kz || h !== kh || high !== ky) { u.bump = u.shake = 0; world.surface(x, z, cos(h), sin(h), u, high); kx = x; kz = z; kh = h; ky = high; } return u; };
   const rails = [];
   return {
     world, street: true,

@@ -1,0 +1,2 @@
+import {ride} from './pend.mjs';const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+for(const y of [650,790])for(const px of [80,100,120,135,150,165,182])for(const ms of [120,220,300]){const R=[];for(const v of [9,13,17])for(const st of [1,-1])for(const board of ['ryan_zm1','freeride'])R.push(ride({v,st,board,y,until:2300,path:[[ms,px],[3000,px]]}));const m=R.map(r=>Math.max(...r.map(q=>q.a)));console.log(y,px+'px',ms+'ms','furthest',med(m).toFixed(0),'(',Math.min(...m).toFixed(0),'..',Math.max(...m).toFixed(0),') lost',R.reduce((s,r)=>s+r.at(-1).lost,0))}

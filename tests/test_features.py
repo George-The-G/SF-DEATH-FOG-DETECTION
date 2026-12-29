@@ -87,7 +87,11 @@ class Report(unittest.TestCase):
         self.assertIn("curbs, marker posts and turnouts", features.in_short(self.level))
 
     def test_a_build_without_the_survey_says_so(self):
-        self.assertTrue(all("Built without" in r["missing"] for r in self.rows(skipped="Built without the laser survey").values()))
+        (self.level / "surface.json").write_text(json.dumps({"v": 1, "streets": {"0": [[0, 1195, "dirt"], [1195, 1300, "bad"]]}}))
+        (self.level / "roads.json").write_text(json.dumps({"surface": "surface.json"}))
+        r = self.rows(skipped="Built without the laser survey")
+        self.assertEqual(r.pop("surface")["real"], "1.2 km of dirt, 105 m of bad pavement", "that step needs no survey")
+        self.assertTrue(all("Built without" in q["missing"] for q in r.values()))
 
     def test_a_step_newer_than_the_build_asks_for_a_new_one(self):
         self.rows()

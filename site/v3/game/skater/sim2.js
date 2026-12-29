@@ -89,7 +89,8 @@ export function createSim2(course, opts = {}) {
     lastKick = intent.kickUrgency ?? 0;
     lastGrab = intent.grabIntent ?? 0;
     const wrench = bio.step(board.s, board.hw, intent, env);
-    board.step(wrench);
+    const led = board.s.fakie; board.step(wrench);
+    if (board.s.fakie !== led && Math.abs(board.s.slide) > 0.5) { const r = bio.s; r.gloveSide = -r.gloveSide; r.gloveX = -r.gloveX; r.gloveY = -r.gloveY; } // the other end leads now, and his hand is still where it was
     return wrench;
   }
 

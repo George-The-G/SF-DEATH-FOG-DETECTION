@@ -32,6 +32,7 @@ export const RIDE = {
   late: 12, kick: 0.75, // ticks after a push or a landing in which a swipe that was already there still counts, and how hard at least
   heavy: 0.1, // share of his weight the road pushes back more than that while he lands: until then the wheels hold too well to kick, so he waits
   drop: 1, // m/s his middle still comes down with: the wheels have touched, but the landing is yet to come
+  shaken: 0.4,         // how loose they stay on a surface that is rough all over, of how loose a bump leaves them [ASSUMED]
   firm: 4,             // how quickly his knees are firm again behind a bump, 1/s
   fade: 0.9,           // what is left each tick of lean and twist when the wheels carry nobody
 };
@@ -48,7 +49,7 @@ const fresh = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, speed: 0, psi: 0, r
 
 /** createRide(course, sim, wish): wish as freshWish() in slide_sense.js. asked(input): what the player wants this tick, before rider.js makes less of it. */
 export function createRide(course, sim, wish) {
-  const s = fresh(), KEYS = Object.keys(s), keep = persistence(s, KEYS), bs = sim.s, env = { wet: 0, offRoad: false }, opt = { board: null, trucks: 0.3, rebound: 0.5, stance: 1, rough: true, top: LEG.top };
+  const s = fresh(), KEYS = Object.keys(s), keep = persistence(s, KEYS), bs = sim.s, env = { wet: 0, offRoad: false, grip: 1, drag: 0 }, opt = { board: null, trucks: 0.3, rebound: 0.5, stance: 1, rough: true, top: LEG.top };
   let raw = null, moves = null; // moves: `m` of rider.js
 
   /** What rider.js did to him goes into the simulation. Untouched numbers go back exactly as they came. */
@@ -105,7 +106,7 @@ export function createRide(course, sim, wish) {
   function step(input) {
     if (s.swing) { swing(); return; }
     take(); const y0 = bs.y, whole = raw || input, foot = moves && moves.foot, busy = moves && (moves.foot || moves.move), keys = !whole.intent, u = course.look(bs.x, bs.z, bs.h);
-    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
+    course.tell(bs.y, s.lift); env.wet = u.wet ?? 0; env.loose = s.loose; env.grip = u.grip ?? 1; env.drag = foot ? 0 : u.drag ?? 0; env.uneven = u.rough > 0; env.offRoad = !(u.paved ?? u.onRoad) && !foot; // pushing, the grass hardly holds him
     const rails = env.grooves = course.grooves && !(moves && moves.move) /* popping or in a manual his front wheels are up */ ? course.grooves(bs.x, bs.z) : null, x0 = bs.x, z0 = bs.z, c0 = cos(bs.psi), n0 = sin(bs.psi);
     let it = intentOf(whole); const steer = clamp(whole.intent ? it.leanTarget || 0 : (whole.steer || 0) / 127, -1, 1); if (!foot) turnSlow(steer);
     if (busy) it = { ...it, leanTarget: clamp(input.steer / 127, -RIDE.tilt, RIDE.tilt), heightTarget: RIDE.easy, foreAftTarget: 0.14, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, footBrake: 0, push: 0 };
@@ -120,21 +121,21 @@ export function createRide(course, sim, wish) {
     s.steer0 += (steer - s.steer0) * 0.35;
     readWish(wish, it, bs.speed); if (keys && !(whole.btn & BTN.SLIDE)) endWish(wish); // a thumb starts a slide with a swipe; on the keys it lasts as long as the key is held
     const vx = bs.vx, vz = bs.vz;
-    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } if (rails) bumpOver(rails, x0, z0, c0, n0); const wall = rails ? sim.board.held * (bs.fakie ? -1 : 1) : 0; s.caught = leaning(s.caught, steer, wall, bs.speed); s.rub += (Math.min(1, 2 * Math.abs(wall)) - s.rub) * 0.2; if (!rails && s.rub < 1e-3) s.rub = 0; give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
+    sim.stepIntent(sense(it, wish, sim.bio.s, bs), env); bs.round = wish.angle; if (foot && !bs.speed && (vx || vz)) { bs.vx = vx; bs.vz = vz; bs.speed = Math.sqrt(vx * vx + vz * vz); } if (rails) bumpOver(rails, x0, z0, c0, n0); const wall = rails ? sim.board.held * (bs.fakie ? -1 : 1) : 0; s.caught = leaning(s.caught, steer, wall, bs.speed); s.rub += (Math.min(1, 2 * Math.abs(wall)) - s.rub) * 0.2; if (!rails && s.rub < 1e-3) s.rub = 0; give(); // the simulation stops a board that creeps; not one that a leg has just begun to shove
     const vy = (bs.y - y0) / DT;
     /* A bump lifts the board, not him: his body goes on as it went and his knees take it up. What reaches him is what his legs then push. The street's own bends are long, and lift him with it. */
-    const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => course.look(x + l * c, z + l * n, bs.h).bump || 0; // where the wheels were when the board's height was read: it is the mean of theirs
-    const rise = (laid(lf) + laid(-lr)) / 2 * bs.speed, riseV = (rise + s.rise) / 2, up = riseV - s.riseV; s.rise = rise; s.riseV = riseV; s.loose = rise ? 1 : Math.max(0, s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
+    const back = DT / 4, x = bs.x - bs.vx * back, z = bs.z - bs.vz * back, c = cos(bs.psi), n = sin(bs.psi), { lf, lr } = sim.hw, laid = (l) => { const q = course.look(x + l * c, z + l * n, bs.h); shake += (q.shake || 0) / 2; return q.bump || 0; }; let shake = 0; // where the wheels were when the board's height was read: it is the mean of theirs
+    const rise = (laid(lf) + laid(-lr)) / 2 * bs.speed, all = rise + shake * bs.speed, riseV = (all + s.rise) / 2, up = riseV - s.riseV; s.rise = all; s.riseV = riseV; s.loose = rise ? 1 : Math.max(RIDE.shaken * (u.rough || 0), s.loose - RIDE.firm * DT); if (up) sim.bio.s.hComV -= up;
     s.lift = clamp((vy - s.gvy - up) / DT, -6, 12); s.gvy = vy;
   }
 
   /** The wheels carry nobody: his lean and twist go, and so does what the wheels remember. */
   function loosen() {
     const b = sim.bio.s, f = RIDE.fade; for (const k of ['thetaLat', 'thetaLatV', 'thetaLon', 'thetaLonV', 'lonErr', 'tipLon', 'tipLat', 'yOut', 'yOutV', 'psiPelvis', 'wPelvis', 'psiUpper', 'wUpper', 'armSide', 'armSideV', 'balFelt', 'balanceErr', 'risk', 'leanFilt', 'kickPulse', 'unweight', 'latDes', 'xComV', 'footRollTorque', 'footRollTorqueF', 'footRollTorqueR', 'footYawTorque', 'swingA', 'swingAV', 'swingS', 'swingSV', 'xCom']) b[k] *= f; b.share += (0.5 - b.share) * (1 - f);
-    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = s.caught = s.rub = 0;
+    b.gloveLoad = 0; for (const k of ['phiF', 'phiFV', 'phiR', 'phiRV', 'tilt', 'deltaF', 'deltaR', 'latA', 'lonA', 'eFL', 'eFR', 'eRL', 'eRR', 'mFL', 'mFR', 'mRL', 'mRR', 'fxBoard', 'fyBoard', 'tauYaw', 'uFL', 'uFR', 'uRL', 'uRR']) bs[k] *= f; endWish(wish); wish.far = wish.angle = bs.round = 0; s.steer0 *= f; s.lift = s.rise = s.riseV = s.loose = s.caught = s.rub = 0;
   }
 
-  function show(out) { const own = s.own; take(); s.own = own; out.on = s.on; sim.show(out); out.light = s.light; out.push = s.push; /* to the right of the nose, as slide.js has it */ out.slideV = s.r; return out; }
+  function show(out) { const own = s.own; take(); s.own = own; out.on = s.on; sim.show(out); out.light = s.light; out.push = s.push; out.round = bs.round; /* to the right of the nose, as slide.js has it */ out.slideV = s.r; return out; }
 
   const n1 = sim.save().length, n2 = KEYS.length, W = Object.keys(wish);
   return {

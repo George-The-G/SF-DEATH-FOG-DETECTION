@@ -227,6 +227,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     m.gvy += (slope * s.speed - m.gvy) * 0.3; const top = y0 + m.hop + (m.vy - G * DT) * DT; m.vy -= G * DT; if (top <= s.y) { m.hop = 0; m.vy = m.gvy; } else m.hop = top - s.y;
     const up = clamp((m.gvy - was) / DT, RIDER.press[0], RIDER.press[1]); m.lift += (up - m.lift) * 0.5; if (m.move === MOVE.RIDE) { s.upV -= m.lift * RIDER.give * DT; s.up = clamp(s.up, -0.42, 0.2); }
     const u = course.look(s.x, s.z, s.h); if (!opt.rough && !(u.paved ?? u.onRoad) && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
+    if (!opt.rough && u.drag && s.speed > 0.1) { const k = Math.max(0, 1 - (u.drag * G * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; } // dirt (world/pave.js); the realistic skater's wheels feel it themselves
     if (u.steps && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.steps[0] / s.speed + RIDER.steps[1]) * DT); s.vx *= k; s.vz *= k; s.speed *= k; }
     if (m.hop > KNEES && (m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.PIVOT)) { s.swing = 0; const h = m.hop, b = m.th > 0.05 && m.move === MOVE.MANUAL ? m.b : 0, slid = s.on; start(0); m.move = MOVE.AIR; m.popped = false; m.slid = slid; m.A = h; m.b = h + b; m.vA = m.vb = m.vy; note('jump', m.vy - m.gvy, 1); m.ground = s.y; m.hop = 0; m.off = 0; home(); if (!slid) m.spun = wrap(s.psi - s.h - (s.fakie ? PI : 0)); }
   }
