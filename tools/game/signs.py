@@ -36,7 +36,7 @@ def rows(path, dataset):
 
 
 KINDS = {"general-upright": 0, "general-single": 0, "general-horizontal": 0, "pedestrians": 1}  # 0 for drivers, 1 for walkers
-HIGH = 5.5  # m: a drivers' light over this hangs on an arm (kind 2); on posts they are at about 4 m, on arms at about 7
+HIGH, POST = 5.1, 0.75  # m: a drivers' light over this hangs on an arm (kind 2), unless photos show a pole under more than this share of the space below it
 NEAR, TURN, SEEN, SINCE = 3.0, 50, 1.4, "2019"  # m and degrees within which two sightings are one light; how much must have been seen of it; older ones are often of lights since replaced
 
 
@@ -51,7 +51,7 @@ def heads(found, tf):
         kind = KINDS.get(f["object_value"].removeprefix("object--traffic-light--").rsplit("-", 1)[0], KINDS.get(f["object_value"].removeprefix("object--traffic-light--")))
         if kind is None or "aligned_direction" not in f or (f.get("last_seen_at") or "") < SINCE:
             continue
-        up = 0 if kind or "height" not in f else 1 if f["height"] > HIGH else -1  # 0: not known, it goes with either
+        up = 0 if kind or "height" not in f else 1 if f["height"] > HIGH and f.get("pole", 0) <= POST else -1  # 0: not known, it goes with either
         x, y = tf.transform(*f["geometry"]["coordinates"])
         name = f["object_value"]
         pts.append((x - X0, Y0 - y, f["aligned_direction"], kind, 0.4 if name.endswith("side") else 1.0, up))  # seen from the side its facing is a guess
