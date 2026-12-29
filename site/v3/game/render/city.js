@@ -5,6 +5,7 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { createSigns } from './signs.js';
 import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
 import { groundLook as realLook } from '../../city/real.js';
@@ -973,21 +974,24 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
   if (world && world.poles && !world.overhead) world.overhead = plantPoles(world.poles, world); // a level's poles, as tools/tracks/overhead.py found them; the city hangs its own (city/join.js)
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
+  const signs = world && world.signs ? createSigns({ THREE, parent: group, world, quality }) : null; // stop signs and traffic lights (world/signs.js)
 
   return {
     parts: { ground: layers[0].far, grounds: layers, addGround, dropGround, boxes: boxMat, polys: polyMat, uMap: shared.uMap, uMapGround: groundLook.uMap, uTime: groundLook.uTime, look: shared, hole: farHole, group, glsl: MAP_GLSL },
     light() { setLight(scene.userData.gameLight); }, // alone, for a view too far away for update()
-    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); return !!dress && dress.update(focus); },
+    update(focus) { setLight(scene.userData.gameLight); updateChunks(focus.x, focus.z); updateTiles(focus.x, focus.z); updateLamps(focus.x, focus.z); if (signs) signs.update(focus); return !!dress && dress.update(focus); },
     wires(k, wind) { if (dress) dress.setWires(k, wind); },
     plants(eye, camera) { return !!dress && dress.plants(eye, camera); },
     setQuality(name) {
       if (dress) dress.setQuality(name);
+      if (signs) signs.setQuality(name);
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
       for (const L of layers) dropChunks(L);
     },
     stats() { return { chunks: layers[0].chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
     dispose() {
       if (dress) dress.dispose();
+      if (signs) signs.dispose();
       scene.remove(group);
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const L of layers.slice()) dropGround(L);

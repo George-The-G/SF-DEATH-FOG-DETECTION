@@ -16,6 +16,7 @@ import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
 import { createParking, PARKED_ID } from '../game/world/parking.js';
 import { createWalks, WALKS_ID } from '../game/world/walks.js';
+import { createSigns } from '../game/world/signs.js';
 import { createStairs } from '../game/world/stairs.js';
 import { keepWanted } from '../game/net/switch.js';
 
@@ -37,6 +38,7 @@ export async function createCityView(host, { show = true } = {}) {
   if (host.ground().measured) { data.worldId += '-land'; data.solo = true; }
   if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; data.solo = true; } // other walls make another world: no online play in it
   const world = F.createWorld(data), laid = []; if (laser && laser.drives) { createWalks(world, await laser.drives().catch((e) => { console.warn('driveways left out:', e); return null; })); if (laser.stairs) { const l = await laser.stairs().catch((e) => { console.warn('stairs left out:', e); return null; }); if (l) { createStairs(world, l); data.worldId += '-stairs'; } } data.worldId += WALKS_ID; data.solo = true; } if (host.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } await pause(); // cars one can run into are another world too
+  if (laser && laser.signs) await laser.signs().then((s) => createSigns(world, s)).catch((e) => console.warn('stop signs and lights left out:', e)); // stop signs and traffic lights, only for the eye
   if (laser && laser.real) { world.photo = await laser.real(); world.bushes = world.photo.bushes; } // only a city of the playground has them (real.js)
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
@@ -89,6 +91,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   let state = 'above', app = null;
   const running = () => (state === 'street' && app && app.running) || city; // online the player is in another city than the one on the map
+  if (world.signs) world.signs.light = (node, edge) => running().parts.traffic.light(node, edge); // the lamps show what the cars obey
   function feedWeather() { const c = running(), w = wetWindow(host.wet(), host.frame(), c.session, c.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
   for (let t = 0; t < WARM_TICKS;) { const t0 = performance.now(); while (t < WARM_TICKS && performance.now() - t0 < 12) city.clock.run(t = Math.min(WARM_TICKS, t + 30)); await pause(); } // in short bites: the map stays smooth meanwhile
