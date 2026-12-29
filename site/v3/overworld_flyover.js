@@ -6,6 +6,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { parseTerrain } from './game/world/terrain.js';
 import { createSharp, sharpen } from './overworld_sharp.js';
+import { createBuild } from './overworld_build.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -116,10 +117,10 @@ function buildMiniCityBoxes(buf, yEx = 1.5, maxCount = 6500) {
 // @sec: what a level brings
 const cache = new Map(), KEEP = 3; // levels whose files stay in memory
 const get = async (url, as, must = true) => { try { const r = await fetch(url); if (r.ok) return await r[as](); } catch { /* below */ } if (must) throw new Error(`${url} is not there`); return null; };
-function filesOf(track) {
+function filesOf(track, built) { // built: the place builds itself (overworld_build.js), so its stand-in is not needed
   const key = `${track.id}|${track.baseUrl || ''}`, kept = cache.get(key); if (kept) { cache.delete(key); cache.set(key, kept); return kept; } // the one used last goes last
   const sf = track.id === 'sf', dir = sf ? 'game/data/' : (track.baseUrl || `game/tracks/${track.id}/`), p = (async () => {
-    const [meta, routes, city, houses] = await Promise.all([get(sf ? 'data/meta.json' : `${dir}meta.json`, 'json'), get(sf ? 'data/routes.json' : `${dir}routes.json`, 'json'), get(`${dir}terrain_city.bin`, 'arrayBuffer'), sf ? get('data/buildings.bin', 'arrayBuffer', false) : null]);
+    const [meta, routes, city, houses] = await Promise.all([get(sf ? 'data/meta.json' : `${dir}meta.json`, 'json'), get(sf ? 'data/routes.json' : `${dir}routes.json`, 'json'), get(`${dir}terrain_city.bin`, 'arrayBuffer'), sf && !built ? get('data/buildings.bin', 'arrayBuffer', false) : null]);
     const photo = !sf && meta.ground_albedo?.file, [vista, picture] = await Promise.all([!sf && meta.vista ? get(`${dir}${meta.vista}`, 'arrayBuffer', false) : null, photo ? new THREE.TextureLoader().setCrossOrigin('anonymous').loadAsync(`${dir}${photo}`).catch(() => null) : null]);
     if (picture) { picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8; }
     return { sf, dir, meta, routes: routes.routes || [], city: parseTerrain(city), vista: vista && parseTerrain(vista), picture, houses };
@@ -145,13 +146,14 @@ export function createStage(go) {
   let level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
   go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; hide(); drop(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
-  function drop() { if (!level) return; for (const a of [...level.air, level.sharp, level.near]) a?.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
+  function drop() { if (!level) return; level.build?.end(); for (const a of [...level.air, level.sharp, level.near]) a?.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
+  const builds = () => !!go.builds && !go.sparing?.(); // on beta: the real city and the real roads build themselves
   const heightAt = (x, z) => { let y = level.files.city.at(x, z); if (y !== y && level.files.vista) y = level.files.vista.at(x, z); return y === y ? y * level.ex : 0; };
 
   /** Bring a level in, out of sight. -> whether it can be shown. */
   async function load(track) {
     const mine = ++asked; if (level?.id === track.id) return !lost;
-    let files; try { files = await filesOf(track); } catch { return false; } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
+    let files; try { files = await filesOf(track, builds()); } catch { return false; } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
     if (mine !== asked || lost || !ground || !files.routes.some((r) => r.poly?.length > 1)) return false;
     drop(); const { sf, city, vista } = files, ex = sf ? CITY_EX : 1, group = new THREE.Group(), x1 = city.x0 + (city.nx - 1) * city.cell, z1 = city.z0 + (city.nz - 1) * city.cell, air = [], tile = go.tile, changed = go.soon; level = { id: track.id, files, ground, ex, group, air, lines: [], places: [], once: 0 };
     const step = Math.max(1, Math.ceil(Math.max(city.nx, city.nz) / 440)), fine = { x0: city.x0, z0: city.z0, nx: Math.floor((city.nx - 1) / step) + 1, nz: Math.floor((city.nz - 1) / step) + 1, cell: city.cell * step }, a = files.meta.ground_albedo;
@@ -165,11 +167,16 @@ export function createStage(go) {
     const edge = [wide.x0, wide.z0, wide.x0 + (wide.nx - 1) * cell, wide.z0 + (wide.nz - 1) * cell], far = airPhoto(ground, edge, 11, tile, changed); air.push(far);
     const sharp = level.sharp = createSharp({ renderer, ground, box: edge, tile, changed, layers: matchMedia('(pointer: coarse)').matches ? 64 : 128, height: (x, z) => { const y = city.at(x, z); return (y === y ? y : low(x, z)) * ex; } }), near = sharp && files.meta.near_color && files.picture ? level.near = nearPhotos(files.meta.near_color) : null, on = sharp?.cell;
     const look = (o, close = null) => { const m = new THREE.MeshLambertMaterial(o); return sharp ? sharpen(m, sharp.uniforms, close) : m; };
-    group.add(new THREE.Mesh(sheet(fine, heights, pic, { solid: (x, z) => smoothstep(0, RIM, deep(x, z)), cell: on }), look({ map, vertexColors: true, transparent: true }, near)));
-    group.add(new THREE.Mesh(sheet(wide, low, far.pic, { skip: (x, z) => deep(x, z) > RIM, cell: on }), look({ map: far.tex })));
+    const own = new THREE.Mesh(sheet(fine, heights, pic, { solid: (x, z) => smoothstep(0, RIM, deep(x, z)), cell: on }), look({ map, vertexColors: true, transparent: true }, near)); group.add(own);
+    const around = new THREE.Mesh(sheet(wide, low, far.pic, { skip: (x, z) => deep(x, z) > RIM, cell: on }), look({ map: far.tex })); group.add(around);
     if (sf) {
       const boxes = files.houses && buildMiniCityBoxes(files.houses, ex); if (boxes) group.add(boxes);
       for (const r of files.routes) { line(r.poly.map((q) => [q[0], q[1] * ex + 8, q[2]]), r.color || '#5ef2ff', 4); level.places.push({ name: r.name.replace(/^.*?: /, ''), at: [r.start.p[0], r.start.p[1] * ex + 8, r.start.p[2]], color: r.color || '#5ef2ff' }); }
+    }
+    if (builds()) {
+      const road = files.routes.find((r) => r.id === files.routes[0].id).poly, mid = sf ? ground.to(...TOWN) : [road[0][0], road[0][2]], reach = Math.max(...[[city.x0, city.z0], [x1, city.z0], [city.x0, z1], [x1, z1]].map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
+      level.build = createBuild({ THREE, parent: group, camera, sf, dir: files.dir, meta: files.meta, at: (x, z) => city.at(x, z), box: [city.x0, city.z0, x1, z1], ex, heart: mid, reach, touch: matchMedia('(pointer: coarse)').matches, changed, read: (u) => get(u, 'arrayBuffer') });
+      if (sf) { level.build.wear(own.material, 'under'); level.build.wear(around.material, 'around'); }
     }
     scene.add(group); return true;
   }
@@ -218,8 +225,14 @@ export function createStage(go) {
     const p = level.spline.getPointAt(clamp(u, 0, 1)), q = level.spline.getPointAt(Math.min(0.999, u + 0.14)), l = Math.max(1, Math.hypot(q.x - p.x, q.z - p.z)), ux = (q.x - p.x) / l, uz = (q.z - p.z) / l, sway = Math.sin(u * Math.PI * 2) * 30, x = p.x - ux * 220 - uz * sway, z = p.z - uz * 220 + ux * sway;
     return poseOf([x, Math.max(p.y + 115, clearHeightAt(level.files.city, x, z, p.y) + 75), z], [q.x, q.y + 6, q.z], FOV);
   }
+  /** Where the city builds itself: low around downtown while its towers rise, then back over the hills in the middle. */
+  const TOWN = [37.7915, -122.4015], HILLS = [37.764, -122.436];
+  function overTown(t) {
+    const k = ease(clamp((t - 0.45) / 0.55, 0, 1)), [ax, az] = level.ground.to(...TOWN), [bx, bz] = level.ground.to(...HILLS), x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+    return { x, z, y: heightAt(x, z) + 60, half: 950 + 700 * k, pitch: 0.34 + 0.1 * k, yaw: 0.55 - 1.5 * t, fov: FOV };
+  }
   /** Around the city, a third of the way. */
-  const aroundCity = (t) => { const p = whole(); return { ...p, half: p.half * 0.62, pitch: 0.5, yaw: p.yaw - 1 + t * 2, fov: FOV }; };
+  const aroundCity = (t) => { if (level.build) return overTown(t); const p = whole(); return { ...p, half: p.half * 0.62, pitch: 0.5, yaw: p.yaw - 1 + t * 2, fov: FOV }; };
 
   /* point the camera; never into a hill */
   function aim(p, v = go.view()) {
@@ -232,14 +245,14 @@ export function createStage(go) {
   /** Run a motion: at(ms since its start) -> { pose, flat }, for ms; then() when it got there. */
   function run(ms, at, then, kind = '') { motion = { t0: 0, ms, at, then, kind }; resting = false; if (!raf) raf = requestAnimationFrame(tick); }
   function tick(now) {
-    raf = 0; const m = motion; if (!m || !on) return; if (!m.t0) m.t0 = now; const t = Math.min(m.ms, now - m.t0), s = m.at(t); pose = s.pose; flat = s.flat ?? 0;
+    raf = 0; const m = motion; if (!m || !on) return; if (!m.t0) m.t0 = now; else m.t0 += Math.max(0, now - m.was - 60); m.was = now; /* after a hitch the flight goes on from where it was, it never jumps */ const t = Math.min(m.ms, now - m.t0), s = m.at(t); pose = s.pose; flat = s.flat ?? 0;
     if (t >= m.ms) { motion = null; m.then?.(); } go.frame(); if (motion && !raf) raf = requestAnimationFrame(tick);
   }
   function hide() { on = false; flat = 1; motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } go.canvas.style.visibility = 'hidden'; }
   const rest = () => { resting = true; pose = whole(); flat = 0; };
   /** Down the road and up again, from the pose one is in. */
   function tour(from, fade) {
-    const city = level.files.sf, ride = city ? 7000 : clamp(level.length / 420, 9, 20) * 1000, on1 = city ? aroundCity : onRoad, end = whole(), way = (t) => { const k = clamp(t / ride, 0, 1); return k + (Math.sin(2 * Math.PI * k) / (2 * Math.PI)) * -0.35; }; // sets off and arrives gently
+    const city = level.files.sf, ride = city ? (level.build ? 11000 : 7000) : clamp(level.length / 420, 9, 20) * 1000, on1 = city ? aroundCity : onRoad, end = whole(), way = (t) => { const k = clamp(t / ride, 0, 1); return k + (Math.sin(2 * Math.PI * k) / (2 * Math.PI)) * -0.35; }; // sets off and arrives gently
     let soft = null, was = 0; const ridden = (t) => { const p = on1(way(t)); if (!soft) soft = p; else { const k = 1 - Math.exp(-3.4 * clamp((t - was) / 1000, 0, 0.05)); soft = between(soft, p, k); } was = t; return soft; }; // hairpins do not swing the camera about
     let up = null; run(DIVE + ride + RISE, (t) => {
       const f = fade ? 1 - smoothstep(0, FADE, t) : 0;
@@ -249,7 +262,7 @@ export function createStage(go) {
     }, rest);
   }
   const api = {
-    get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
+    get on() { return on; }, get flat() { return on ? flat : 1; }, get resting() { return resting; }, get moving() { return !!motion; }, get leaving() { return motion?.kind === 'leave'; }, get id() { return level?.id; }, /** Nothing moves and all the pictures of this view are here. */ get idle() { return on && !motion && level?.sharp?.done !== false && level?.build?.done !== false; }, get build() { return level?.build; }, get sharp() { return level?.sharp?.stats; }, get places() { return level?.places || []; }, get pose() { return pose; },
     load, choose, hide,
     /** From the flat map, seen as v (see above()), to the ground: how = 'tour' flies down the road first, 'tip' only tips over, 'cut' is there at once. */
     enter(v, how) {
@@ -287,6 +300,7 @@ export function createStage(go) {
       const thrifty = !!go.sparing?.(), more = level.sharp?.update(camera, v.h * dpr, (motion ? 2.6 : 1.2) * (thrifty ? 2 : 1), !!motion), near = level.near;
       if (near && !near.asked && !thrifty && (motion ? pose.fov === FOV : pose.half < 700)) { near.asked = true; const mine = level; new THREE.TextureLoader().setCrossOrigin('anonymous').loadAsync(`${level.files.dir}${level.files.meta.near_color.file}`).then((t) => { if (near.gone) { t.dispose(); return; } Object.assign(t, { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter }); near.uniforms.uNearColor.value = t; mine.nearAt = performance.now(); go.soon(); }).catch(() => {}); }
       const nearIn = near && level.nearAt ? clamp((performance.now() - level.nearAt) / 500, 0, 1) : 0; if (near) near.uniforms.uNearOn.value = nearIn; if ((more || (nearIn > 0 && nearIn < 1)) && !motion) go.soon();
+      if (level.build?.update({ eye: camera.position, far: camera.position.distanceTo(v3.set(pose.x, pose.y, pose.z)), high: v.h, fov: camera.fov, still: true }) && !motion) go.soon();
       for (const l of level.lines) l.material.resolution.set(v.w, v.h); renderer.setScissorTest(true); const b = v.seen || { x: 0, y: 0, w: v.w, h: v.h }; renderer.setScissor(b.x, v.h - b.y - b.h, b.w, b.h); renderer.render(scene, camera); // only what the list leaves free
     },
   };

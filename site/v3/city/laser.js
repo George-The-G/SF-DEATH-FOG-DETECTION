@@ -182,8 +182,9 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
+/// later: start empty; the squares come one by one through userData.add(square) (overworld_build.js), and there are no numbers for the bus camera.
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
-function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null }) {
+export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false }) {
   const G = shapes(THREE), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
@@ -210,12 +211,13 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
     return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round' && !caps[k], caps[k]));
   }
 
-  for (const q of squares) {
-    const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
+  const add = (q) => {
+    const plain = simple(q); if (!plain.length) return; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
     const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
     if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
-  }
+  };
+  if (later) group.userData.add = add; else squares.forEach(add);
   const swap = (t, to) => { for (const m of t.near) m.visible = false; t.near = to; for (const m of to) m.visible = !t.isFar && !t.isCut; };
   /// Give the squares around the camera all their parts, at most one new square a call; take them away again behind it. true = the picture changed.
   group.userData.refine = (c) => {
@@ -233,7 +235,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
   /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
   group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;
-  { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
+  if (!later) { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
     const P = squares.map((q) => ({ q, p: simple(q) })), n = P.reduce((s, { p }) => s + p.length / COLS, 0), c = { nb: n, np: 0, xyQ: 1, hQ: 1, wdQ: 1, pnv: [], pv: [], pb: [], ph: [] }; for (const k of ['cx', 'cn', 'bw', 'bd', 'ba', 'bb', 'bh']) c[k] = new Float32Array(n);
     let i = 0; for (const { p, q } of P) for (let k = 0; k < p.length; k += COLS, i++) { c.cx[i] = p[k]; c.cn[i] = -p[k + 1]; c.ba[i] = p[k + 2] * 256 / Math.PI; c.bw[i] = p[k + 3]; c.bd[i] = p[k + 4]; c.bh[i] = p[k + 5] + (p[k + 7] >= SOLID ? p[k + 6] : 0); c.bb[i] = q.foot[p[k + 8]]; }
     group.userData.col = c;

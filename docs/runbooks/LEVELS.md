@@ -78,6 +78,13 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 
 **The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
 
+## A place builds itself (beta)
+
+`site/v3/overworld_build.js`. While the camera flies in, the place is built from the game's own files with the game's own code: ground, streets, freeways, buildings, trees, poles and wires (`PARTS`, one list for San Francisco and every generated road).
+- Each part runs out as a wave from the spot the camera goes to, as soon as its file is here and at least `GAP` seconds after the part before it. `CROSS`: seconds to the far end.
+- Only where the files lie differs (`citySource`, `roadSource`). A new kind of part: one maker, one entry in `PARTS`, one loader in a source. A part whose file is missing is left out, the others come.
+- With data saver nothing of this is loaded. Off: `&feat=-buildup`. Skate still opens the game's page, which builds the place again.
+
 ## Roads on the device (beta)
 
 `site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.
