@@ -4,7 +4,7 @@
    b.measure(key, end, side) is where that measure of the workshop sits, as lines and places for words; b.apart(end, 0..1) takes the outer bushing off the kingpin; b.ghost(end, z, 0..1) makes one wheel see-through;
    b.hit(ray) is the part a ray meets, { part, end }.
    b.group: nose to +x, up +y, metres, 0 at the middle of the deck. b.end(e): how far ahead the axle of the 'front' or 'rear' truck is. Drawing only. */
-import { EIGHTH, facts } from '../skater/workshop.js';
+import { EIGHTH, PAST_BOLT, TIP, facts } from '../skater/workshop.js';
 
 const MM = 0.001, HOLE = 12.7, BOLTS = [0, 54], GRIP = 0x20242c, STEEL = 0xb9c0c9, DARK = 0x15181e, CORE = 0x2b3038;
 /* a ring of rubber: how wide it is at the end by the hanger, in the middle and at the washer */
@@ -47,7 +47,7 @@ export function createBoard(THREE) {
     /* something turned on a lathe: [radius, height] in mm, standing on p and pointing along d */
     const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); };
 
-    const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, flat = Math.min(L - 45, Math.max(bolt('front'), bolt('rear')) + BOLTS[1] + 16);
+    const IN = 25.4, L = (b.length * IN) / 2, W = (b.width * IN) / 2, bolt = (e) => 1000 * (e === 'front' ? hw.lf : hw.lr) - 1000 * hw[e].dxAxle, out = Math.max(bolt('front'), bolt('rear')) + PAST_BOLT, flat = Math.min(L - 45, Math.max(L - TIP[b.shape], out)); // nose and tail are the same on every length
     tag = { part: 'deck' }; whole = { L, W, b, bolt, hw };
     add(group, deckShape(b, L, W, flat, -5.5, 5.5, 0), mat(c.deck)); add(group, deckShape(b, L, W, flat, -1.8, 1.4, -0.25), mat(new T.Color(c.deck).multiplyScalar(0.62).getHex())); /* the plies */ add(group, deckShape(b, L, W, flat, 5.6, 6.6, 3), mat(GRIP, 2));
     for (const e of ['front', 'rear']) {
