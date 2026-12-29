@@ -2,7 +2,7 @@
 
 A wire is a thin line of points high above the ground. Those points are joined into spans, each a straight line on the map that hangs in a shallow
 curve; spans side by side are one line of wires, and where two lines end at one place, or a post stands under an end, there is a pole. What hangs
-higher than a wooden pole reaches belongs to steel towers and is left out. No wire hangs from nothing: each end is fastened to a pole or its crossarm. Runs on a finished level folder:
+higher than a wooden pole reaches belongs to steel towers and is left out. Poles whose wires the survey lost come from street photos and the open map (photo_poles.py). No wire hangs from nothing: each end is fastened to a pole or its crossarm. Runs on a finished level folder:
 
     python tools/tracks/overhead.py site/v3/game/tracks/<id> [--out FOLDER]
 
@@ -254,6 +254,10 @@ class Aside:
                     xz = q[k] + ((xz - q[k]) / d if d > 0.3 else np.array([1.0, 0.0])) * room
         return xz
 
+    def paved(self, xz: np.ndarray) -> bool:
+        """Is there asphalt? Where streets lie close together it may not find a way out."""
+        return any(tree.query(xz)[0] < room - CLEAR_M for tree, _, room in self.roads)
+
 
 def hang(poles: list[dict], links: list[list], ground: Ground, high: np.ndarray, aside: Aside) -> dict:
     """What the game draws: poles [x, z, top, steel, angle, arms, seen] and wires [x, y, z, x, y, z, sag]."""
@@ -403,6 +407,9 @@ def add_overhead(level: Path, lidar_dir: Path, *, out: Path | None = None, log: 
     net = find_overhead(pts, level_streets(level), log)
     if (level / "power.json").exists():
         net = without(net, strands(json.loads((level / "power.json").read_text(encoding="utf-8"))))
+    from tools.tracks.photo_poles import add_known  # it uses this file
+
+    net = add_known(net, level, meta, pts, Aside(level_streets(level)), lidar_dir.parent, log)
     to = out or level
     head = json.loads((to / "roads.json").read_text(encoding="utf-8"))
     if net["poles"]:
