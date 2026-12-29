@@ -11,12 +11,12 @@ const DEMOS = [
   ['Glove down', 'Thumb a little up, then swipe out. The hand goes to the road and the angle stays where you stop.', go(690, [710, 95], [2300, 95], [2500, 0])],
   ['Trim', 'Small moves out and back change the angle a little at a time.', go(745, [700, 85], [1100, 85], [1400, 115], [1800, 115], [2200, 62], [2700, 62], [2900, 0])],
   ['Follow through', 'The thumb keeps going outward: his shoulders go with it and the board comes all the way round.', go(790, [700, 90], [1150, 90], [1600, 170], [2700, 170])],
-  ['Catch it', 'Out toward a 180, then a little back before the board is square. He holds it as a check.', go(790, [700, 90], [1150, 90], [1550, 160], [1760, 115], [2500, 115], [2700, 0])],
+  ['Catch it', 'Out toward a 180, then a little back before the board is square. He holds it as a check.', go(790, [700, 90], [1150, 90], [1500, 135], [1760, 112], [2500, 112], [2700, 0])],
   ['Fine tuning', 'Out and back in small moves with the hand on the road: the drift angle, and with it his line.', go(680, [710, 105], [1100, 105], [1500, 52], [1900, 108], [2300, 52], [2700, 108], [2900, 0])],
   ['Pendulum, glove down', 'On past sideways to about 130 degrees, still sliding, then home: he swings back to regular on the same hand.', go(670, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
   ['Pendulum, standing', 'The same standing up.', go(790, [710, 90], [1100, 90], [1400, 152], [2000, 152], [2400, 50], [2700, 0], [3300, 0])],
   ['Backwards on his hand', 'All the way out: he rolls backwards with the hand down, a little back leans him in harder, then home and he swings back to regular.', go(660, [710, 90], [1100, 90], [1500, 182], [2300, 182], [2450, 174], [3100, 174], [3500, 50], [3800, 0], [4600, 0])],
-  ['Out into switch', 'Past sideways, then lift: he finishes the 180 and rides on backwards.', go(700, [710, 90], [1100, 90], [1400, 160])],
+  ['Out into switch', 'Past sideways, then lift: he finishes the 180 and rides on backwards.', go(700, [710, 90], [1100, 90], [1400, 160], [1950, 160])],
   ['Glove to standing', 'Slide low, then draw the thumb down: he stands up without letting go of the slide.', go(680, [710, 95], [1300, 95], [1900, 95, 805], [2700, 95, 805], [2900, 0, 805])],
 ];
 let body, thumb, neu = true, demo = 0, clock = 0, wait = 0, mine = null, trail = [], marks = [], last = 0, acc = 0, side = 1, was = null, turning = 0;
@@ -50,7 +50,7 @@ function drawView() {
   const mx = Math.sin(r.thetaLat) * 58 , my = -Math.sin(r.thetaLon) * 50; v.save(); v.translate(cx + mx, cy + my); v.rotate(rel + r.psiUpper + (up < 0 ? Math.PI : 0)); // shoulders, along the board when he rides
   v.strokeStyle = '#f4f2ec'; v.lineCap = 'round'; v.lineWidth = 15; v.beginPath(); v.moveTo(0, -21); v.lineTo(0, 21); v.stroke(); v.fillStyle = '#17191a'; v.beginPath(); v.arc(0, 0, 9.5, 0, 7); v.fill(); v.restore();
   if (r.gloveLoad > 20) { const a = Math.sign(r.gloveSide) || 1, x = cx + a * 62, y = cy - 14; v.strokeStyle = '#f4f2ec'; v.lineWidth = 6; v.beginPath(); v.moveTo(cx + mx, cy + my); v.lineTo(x, y); v.stroke(); v.fillStyle = '#ff6a4d'; v.beginPath(); v.arc(x, y, 8, 0, 7); v.fill(); }
-  const deg = Math.round(Math.abs(b.slide) * DEG), out = turning * Math.sign(b.slide || 1), slides = Math.abs(b.slide) > 0.22;
+  const deg = Math.round(Math.max(b.round || 0, Math.abs(b.slide)) * DEG), out = turning * Math.sign(b.slide || 1), slides = Math.abs(b.slide) > 0.22 || b.round > 1.6;
   text(v, `${deg}°`, 16, 46, 42, '#f4f2ec', 'left', 700); text(v, `${Math.round(b.speed * 2.237)} mph`, 16, 70, 17, '#b9bcb8');
   text(v, !slides ? 'Rolling' : r.gloveLoad > 20 ? 'Glove down' : r.hCom > 0.8 ? 'Standing' : 'Squat', w - 16, 32, 19, slides && r.gloveLoad > 20 ? '#ff6a4d' : '#f4f2ec', 'right', 700);
   if (slides && neu) text(v, out > 0.25 ? 'Shoulders follow through' : out < -0.25 ? 'Shoulders hold against it' : 'Shoulders still', w - 16, 54, 16, '#b9bcb8', 'right');
@@ -87,4 +87,4 @@ P.addEventListener('pointerdown', (e) => { e.preventDefault(); P.setPointerCaptu
 P.addEventListener('pointermove', (e) => { if (mine && !mine.up && mine.id === e.pointerId) Object.assign(mine, pt(e)); });
 for (const n of ['pointerup', 'pointercancel']) P.addEventListener(n, (e) => { if (mine && mine.id === e.pointerId) mine.up = true; });
 P.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-start(); say(); size(); requestAnimationFrame((t) => { last = t; frame(t); }); window.__map = { get deg() { return body.sim.s.slide * DEG; }, get glove() { return body.sim.bio.s.gloveLoad; } };
+start(); say(); size(); requestAnimationFrame((t) => { last = t; frame(t); }); window.__map = { get deg() { const s = body.sim.s; return Math.max(s.round || 0, Math.abs(s.slide)) * DEG; }, get fakie() { return body.sim.s.fakie; }, get glove() { return body.sim.bio.s.gloveLoad; } };

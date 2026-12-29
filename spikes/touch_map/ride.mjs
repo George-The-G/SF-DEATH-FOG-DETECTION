@@ -10,7 +10,7 @@ s = s.slice(0, i) + `  window.__follow = true;
     b.style.cssText = top(150) + 'min-height:44px;padding:0 14px;border:0;border-radius:22px;background:rgba(11,16,32,.6)'; o.style.cssText = top(202) + 'padding:4px 10px;text-align:right;text-shadow:0 1px 3px #000;pointer-events:none;font-size:17px';
     const say = () => { b.textContent = window.__follow ? 'Slides: new idea' : 'Slides: today'; }; say();
     b.onclick = () => { window.__follow = !window.__follow; if (window.__reader) window.__reader.follow = window.__follow; say(); b.blur(); }; document.body.append(b, o);
-    setInterval(() => { const m = window.__game?.body?.sim; if (!m) { o.textContent = ''; return; } const a = Math.abs(m.s.slide) * 57.3; o.textContent = a > 13 && m.s.speed > 1 ? Math.round(a) + '°' + (m.bio.s.gloveLoad > 20 ? ' glove down' : '') : ''; }, 90); });
+    setInterval(() => { const m = window.__game?.body?.sim; if (!m) { o.textContent = ''; return; } const a = Math.max(m.s.round || 0, Math.abs(m.s.slide)) * 57.3; o.textContent = a > 13 && m.s.speed > 1 ? Math.round(a) + '°' + (m.bio.s.gloveLoad > 20 ? ' glove down' : '') : ''; }, 90); });
 }` + s.slice(j);
 s = s.replace(/(<meta name="claude:search" content=")[^"]*/, '$1A downhill skateboarding game in 3D on one mountain road, steered with one thumb. A button switches between two ways of controlling slides, and the slide angle is shown while sliding.').replace(/<title>[^<]*<\/title>/, '<title>Slide control ride</title>');
 fs.writeFileSync(h, s); console.log(files);

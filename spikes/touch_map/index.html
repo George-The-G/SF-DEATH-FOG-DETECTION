@@ -23,7 +23,7 @@ dl{margin:0;display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr)}dt,
 <section id="play" aria-label="Try it"><canvas id="view"></canvas><canvas id="pad"></canvas></section>
 <section id="text">
 <h1>Your thumb is his weight and his shoulders</h1>
-<p>Swipe and hold in the touch area under the board, or watch an example. The board runs on the game’s own physics (beta’s, with the slide fix that is about to go there), on a straight 5 degree hill, seen from above.</p>
+<p>Swipe and hold in the touch area under the board, or watch an example. The board runs on the game’s own physics (beta’s, with the new slide control), on a straight 5 degree hill, seen from above.</p>
 <div class="row" id="who" role="group" aria-label="Controls"></div>
 <div class="row" id="demos" role="group" aria-label="Examples"></div>
 <p id="say" aria-live="polite"></p>
@@ -37,13 +37,17 @@ dl{margin:0;display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr)}dt,
 <dt>Thumb still</dt><dd>Shoulders still. He holds the angle, which slowly gives way.</dd>
 <dt>On outward</dt><dd>Shoulders follow through and the board turns further: a little push, a little further.</dd>
 <dt>Back a little</dt><dd>Shoulders turn against it. The angle stops, then closes.</dd>
-<dt>Out and back again</dt><dd>A pendulum, with the glove down or standing.</dd>
+<dt>Out and back again</dt><dd>Fine tuning: the drift angle, and with it his line.</dd>
 <dt>Back to the middle</dt><dd>The wheels grip and he rolls on.</dd></dl>
-<h2>Past the point of no return</h2><dl>
-<dt>Kept going</dt><dd>Near square, about 85 degrees, with the shoulders still turning, it carries on into a 180.</dd>
-<dt>Pulled back in time</dt><dd>He catches it before the board is square, and it is a check again.</dd>
+<h2>Past sideways: the pendulum</h2><dl>
+<dt>How far out</dt><dd>Sets how far round he goes. About 130 px from where you touched is still a check; 145 px is about 110 degrees, 155 about 125, 165 about 160. It takes a moment to get there.</dd>
+<dt>All the way out</dt><dd>About 180 px: he rolls backwards. Thumb in the upper half keeps his hand on the road.</dd>
+<dt>A little back</dt><dd>While he rolls backwards: he leans in harder, for a tighter line.</dd>
+<dt>Back to the middle</dt><dd>He kicks loose and swings back to regular, in one motion.</dd>
+<dt>Lift</dt><dd>He finishes the 180 and rides on in switch.</dd>
+<dt>One long sweep</dt><dd>From about 150 px in one go he passes sideways. A normal swipe stays a check.</dd>
 <dt>U and full circle</dt><dd>As today: 180 and 360.</dd></dl>
 <h2>What it still can't do well</h2>
-<p class="now">On a smooth slope an angle is still easy to hold; on a rough or bending road it wanders by itself, more for a new rider. With the glove down it wanders less. The body has not practised any of this yet.</p>
+<p class="now">On a smooth slope an angle is still easy to hold; on a rough or bending road it wanders by itself, more for a new rider. With the glove down it wanders less. A long backwards ride standing up falls far more often than with the hand down. The body has not practised any of this yet.</p>
 </section></main>
 <script type="module" src="map.js"></script></body></html>
