@@ -1,0 +1,5 @@
+import {run} from './f.mjs';const mix=(a,b,q)=>a+(b-a)*Math.min(1,Math.max(0,q));const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1]??NaN;let o=process.env.TAG+'\n';
+for(const [nm,y] of [['stand',775],['low',660]]){const go=X=>{const r=[];for(const v of [8,12,16])for(const st of [1,-1])for(const board of ['ryan_zm1','freeride','cruiser'])r.push(run({v,st,board,until:3000,path:T=>[T<500?0:T<1100?mix(0,90,(T-500)/100):X(T-1100),mix(700,y,T/350)]}));return r};
+const ro=r=>r.filter(q=>q.some(z=>z[5]&&z[0]>1100)).length,L=r=>r.reduce((s,q)=>s+q.at(-1)[4],0);o+=`  ${nm.padEnd(6)}`;
+for(const [a,m] of [[15,150],[30,150],[45,150],[60,250],[75,150],[75,400],[75,900]]){const r=go(T=>mix(90,90+a,T/m)),e=r.map(q=>q[119][1]);o+=`+${a}/${m}: ${ro(r)}${L(r)?'L'+L(r):''}${ro(r)<9?' '+med(e).toFixed(0)+'°':''} | `}
+for(const [a,m,w,b] of [[75,400,450,45],[60,200,300,45],[75,200,250,60]]){const r=go(T=>T<w?mix(90,90+a,T/m):mix(90+a,90+a-b,(T-w)/180));o+=`catch${a}/${w}: over ${ro(r)}${L(r)?'L'+L(r):''} peak ${med(r.map(q=>Math.max(...q.slice(66).map(z=>z[1])))).toFixed(0)} end ${med(r.map(q=>q[150][1])).toFixed(0)} | `}o+='\n'}console.log(o+' of 18');

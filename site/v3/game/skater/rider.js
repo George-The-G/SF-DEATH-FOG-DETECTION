@@ -20,6 +20,7 @@ import { persistence, nearestCar, KNEES } from '../sim/body.js';
 import { pickFlip, TRICKS, grabOf, canGrab, onHeels as heelside } from '../sim/tricks.js';
 import { STATE, BTN } from '../core/const.js';
 import { createSlider, BOARD } from './slide.js';
+import { CAUGHT } from './groove.js';
 
 const FLIPS = TRICKS.slice(0, 6).map((k) => (k ? [k.rollTurns, k.yawTurns, k.pitchTurns] : [0, 0, 0]));
 const G = 9.81, DT = 1 / 60, DECK = 0.115, FEET = 0.26, SIZE = 1.0625; // SIZE: the figure is drawn this much larger than life (SKATER_SCALE), and a foot on the road must stay where it is drawn
@@ -226,6 +227,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     m.gvy += (slope * s.speed - m.gvy) * 0.3; const top = y0 + m.hop + (m.vy - G * DT) * DT; m.vy -= G * DT; if (top <= s.y) { m.hop = 0; m.vy = m.gvy; } else m.hop = top - s.y;
     const up = clamp((m.gvy - was) / DT, RIDER.press[0], RIDER.press[1]); m.lift += (up - m.lift) * 0.5; if (m.move === MOVE.RIDE) { s.upV -= m.lift * RIDER.give * DT; s.up = clamp(s.up, -0.42, 0.2); }
     const u = course.look(s.x, s.z, s.h); if (!opt.rough && !(u.paved ?? u.onRoad) && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.rough * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; }
+    if (!opt.rough && u.drag && s.speed > 0.1) { const k = Math.max(0, 1 - (u.drag * G * DT) / s.speed); s.vx *= k; s.vz *= k; s.speed *= k; } // dirt (world/pave.js); the realistic skater's wheels feel it themselves
     if (u.steps && s.speed > 0.1) { const k = Math.max(0, 1 - (RIDER.steps[0] / s.speed + RIDER.steps[1]) * DT); s.vx *= k; s.vz *= k; s.speed *= k; }
     if (m.hop > KNEES && (m.move === MOVE.RIDE || m.move === MOVE.MANUAL || m.move === MOVE.PIVOT)) { s.swing = 0; const h = m.hop, b = m.th > 0.05 && m.move === MOVE.MANUAL ? m.b : 0, slid = s.on; start(0); m.move = MOVE.AIR; m.popped = false; m.slid = slid; m.A = h; m.b = h + b; m.vA = m.vb = m.vy; note('jump', m.vy - m.gvy, 1); m.ground = s.y; m.hop = 0; m.off = 0; home(); if (!slid) m.spun = wrap(s.psi - s.h - (s.fakie ? PI : 0)); }
   }
@@ -302,6 +304,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
     const was = s.on; sl.step(input1, tell); if (m.foot && !s.on && s.speed < RIDER.slow) turnBy(steer * 0.03 * (1 - s.speed / RIDER.slow)); // with a foot on the road he can still turn it
     if (m.move === MOVE.MANUAL) { manual(steer, thr); return; } if (m.move === MOVE.PIVOT) return; m.th *= 0.7; m.b *= 0.7;
     if (!m.foot && s.speed < 1.2 && was) s.vx = s.vz = s.speed = 0;
+    if (s.caught > CAUGHT.ticks) { s.caught = 0; fall(4); return; } // skater/groove.js
     m.lost = opt.falls && s.risk > RIDER.lost && s.speed > 3 ? m.lost + 1 : 0; if (m.lost > RIDER.lostFor) fall(s.on ? 1 : 4);
   }
   const glide = (steer) => { input1.steer = clamp(steer * 40, -40, 40); input1.thr = 0; input1.btn = 0; const up = s.up, upV = s.upV, low = s.low; sl.step(input1, null); s.up = up; s.upV = upV; s.low = low; };

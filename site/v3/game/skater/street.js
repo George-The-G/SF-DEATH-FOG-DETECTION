@@ -8,8 +8,9 @@ import { newSurface } from '../sim/body.js';
 export function createStreet(world) {
   const u = newSurface(), g = { y: 0, gx: 0, gz: 0, lift: 0 }, hit = { x: 0, z: 0, nx: 0, nz: 0, hits: 0, wedged: false }; let kx = NaN, kz = NaN, kh = NaN, ky = NaN, high;
   /** Everything about the ground at a spot, for someone going h. The same spot is asked about several times in a row, so the last answer is kept.
-      bump: how steeply something laid on the street (a hump, a ramp, steps) goes up that way, on top of the street's own slope. Whoever lays it in world.surface adds to it. */
-  const look = (x, z, h = 0) => { if (x !== kx || z !== kz || h !== kh || high !== ky) { u.bump = 0; world.surface(x, z, cos(h), sin(h), u, high); kx = x; kz = z; kh = h; ky = high; } return u; };
+      bump: how steeply something laid on the street (a hump, a ramp, steps) goes up that way, on top of the street's own slope. Whoever lays it in world.surface adds to it. shake: the same of a surface that is uneven all over (world/pave.js). */
+  const look = (x, z, h = 0) => { if (x !== kx || z !== kz || h !== kh || high !== ky) { u.bump = u.shake = 0; world.surface(x, z, cos(h), sin(h), u, high); kx = x; kz = z; kh = h; ky = high; } return u; };
+  const rails = [];
   return {
     world, street: true,
     /** Before a tick: how high the rider's ground is, and how hard it pushes up (m/s2) because it bends. */
@@ -18,6 +19,8 @@ export function createStreet(world) {
     /** How steeply it goes up the way the rider s goes. */
     slope: (x, s) => { const q = look(x, s.z, s.h); return q.ny > 0.2 ? -(q.nx * cos(s.h) + q.nz * sin(s.h)) / q.ny : 0; },
     at(x, z) { const q = look(x, z, kx === x && kz === z ? kh : 0), n = Math.max(0.2, q.ny); g.y = q.y; g.gx = -q.nx / n; g.gz = -q.nz / n; return g; },
+    /** The grooves of the rails near a board, or null (world/rails.js near). */
+    grooves: (x, z) => (world.rails && world.rails.near(x, z, 1.8, rails).length ? rails : null),
     keep: () => false, // nothing holds him on the road: houses and cars are met once a tick, in rider.js
     /** Houses, and parked cars where they are solid (world/parking.js). up: how far he is off the road, m. */
     walls: (x, z, r, up = 0) => { if (world.meet) world.meet(x, z, r, hit, high, up); else world.collide(x, z, r, hit); return hit; },

@@ -1,4 +1,5 @@
 /* Multiplayer without sockets: a real room, real clients and real games on the small test map, joined by a pretend network with delay and jitter. */
+import { inLine } from '../../server/relay/line.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -404,4 +405,11 @@ test('looking at the map: still in the crew and told of its moves, and the city 
   const L = lab(), [a, b] = await crewOf(L, ['Ann', 'Bo']); await L.run(3); let up = true; a.active = false; const pump = a.online.pump; a.online.pump = (on) => { if (up) a.online.doze(); else pump(on); return 1; }; await L.run(40);
   assert.equal(a.online.net.up, true); assert.equal(a.online.net.party.who.has(b.online.net.player), true); assert.ok(a.online.net.where(b.online.net.player)); assert.equal(a.online.stale, true); assert.equal(b.online.net.party.who.has(a.online.net.player), true); assert.equal(b.online.net.onMap(a.online.net.player), true, 'and Bo knows'); assert.equal(a.online.net.onMap(b.online.net.player), false); L.cut(); await L.run(60);
   up = false; await L.run(5); assert.equal(a.online.stale, false); assert.equal(b.online.net.onMap(a.online.net.player), true, 'not on the street yet'); assert.ok(Math.abs(a.online.tick - b.online.tick) < 60); a.active = true; a.begin(free); await L.run(3); assert.equal(b.online.net.onMap(a.online.net.player), false);
+});
+
+test('runs that come in together are checked one after the other, and none is refused', async () => {
+  let at = 0, most = 0; const order = [], check = inLine(async (j) => { most = Math.max(most, ++at); await new Promise((ok) => setTimeout(ok, 2)); at--; if (j === 3) throw new Error('gone'); if (j === 5) return new Promise(() => {}); order.push(j); return { ok: true }; }, { ms: 40 }), log = console.log; console.log = () => {};
+  try {
+    const r = await Promise.all([...Array(21).keys()].map(check)); assert.equal(most, 1); assert.deepEqual(order, [...Array(20).keys()].filter((j) => j !== 3 && j !== 5)); assert.equal(r[20].why, 'busy'); assert.equal(r[3].why, 'the checker stopped'); assert.equal(r[5].why, 'the checker stopped'); assert.equal(check.count(), 0); const one = check(30); assert.equal(check.count(), 1); assert.equal((await one).ok, true); assert.equal(check.count(), 0);
+  } finally { console.log = log; }
 });

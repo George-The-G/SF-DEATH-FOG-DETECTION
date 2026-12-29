@@ -5,6 +5,7 @@ import { createParking, PARKED_ID } from './parking.js';
 import { endZones, parkedAt } from './endzone.js';
 import { createEdge } from './edge.js';
 import { createHumps, levelHumps, HUMPS_ID } from './humps.js';
+import { createPave } from './pave.js';
 import { createWalks, listWidths, widthsOf } from './walks.js';
 
 const WALKS_ID = '-walks'; // in a level's worldId: a kerb is something to ride against and up
@@ -18,6 +19,6 @@ export function readyLevel(F, data) {
   if (data.sidewalks) { listWidths(world, widthsOf(data.sidewalks)); createWalks(world, null); data.worldId += `${WALKS_ID}.${data.sidewalks.id}`; } // before all that stands beside the road
   if (data.humps) { createHumps(world, levelHumps(data.humps)); data.worldId += `${HUMPS_ID}.${data.humps.id}`; } // before the cars, which stand on them
   world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
-  data.worldId += createEdge(world, data.edge || null);
+  data.worldId += createEdge(world, data.edge || null) + createPave(world, data.surface || null);
   return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run, closed: data.closed }) }, world };
 }

@@ -36,18 +36,25 @@ def clear(level: Path) -> None:
             (level / name).write_text(json.dumps(d, indent=1) if name == "meta.json" else json.dumps(d, separators=(",", ":")), encoding="utf-8")
 
 
+def run_steps(level: Path, lidar_dir: Path, *, skipped: str = "", log: Callable[[str], None] = print) -> None:
+    """Run the steps one after the other and write what came of each. skipped: why there is no laser survey; then only the steps that need none run."""
+    said: dict[str, list[str]] = {}
+    for step in STEPS:
+        if skipped and step.laser:
+            continue
+        lines = said.setdefault(step.id, [])
+        step.add()(level, lidar_dir, log=lambda m, lines=lines: (lines.append(m), log(m))[1])
+    write_report(level, lidar_dir, said, skipped)
+
+
 def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Callable[[str], None] = print) -> bool:
     """Add all of it to a level that was just built. -> False when the survey's points are not here and may not be downloaded."""
     clear(level)
     if not download and not all((lidar_dir / f).exists() for f in POINTS):
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
-        write_report(level, lidar_dir, skipped="The full laser survey was not downloaded")
+        run_steps(level, lidar_dir, skipped="The full laser survey was not downloaded", log=log)
         return False
-    said: dict[str, list[str]] = {}
-    for step in STEPS:
-        lines = said.setdefault(step.id, [])
-        step.add()(level, lidar_dir, log=lambda m, lines=lines: (lines.append(m), log(m))[1])
-    write_report(level, lidar_dir, said)
+    run_steps(level, lidar_dir, log=log)
     return True
 
 

@@ -5,6 +5,7 @@ import { createRoom, LIMIT } from '../relay/room.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
 import { cityFrom, cityIds, levelsIn } from './parts.mjs';
 import { LEVEL_ROOM } from '../relay/city.mjs';
+import { inLine } from '../relay/line.mjs';
 
 const ROUND_MS = 50, HELLO_MS = 5000, MAX_PENDING = 32;
 const QUIET_MS = 3000;              // a Worker cannot see how much waits on a socket, so whoever has been silent this long gets no poses until they speak
@@ -12,17 +13,14 @@ const TALK = 15, TALK_BURST = 300;  // messages a second: a phone sends about 11
 const WEIGHT = 2048, MAX_TEXT = 4096; // bytes that count as one more message, so nobody can send more than 600 kB at once; only finished runs are large, and they are binary
 
 export class Room extends DurableObject {
-  room = null; loading = null; timer = null; pending = 0; busy = 0;
+  room = null; loading = null; timer = null; pending = 0;
+  check = inLine((job) => this.env.CHECKER.getByName(job.level ? `level:${job.level}` : job.city ? `city:${job.city}` : 'checker').check(job));
 
   load(level, city) {
     return this.loading ||= cityFrom(this.env.FILES, { walls: false, level, city }).then((made) => {
-      const checker = { waiting: 0, check: (job) => this.check({ ...job, level, city }) }, how = level ? LEVEL_ROOM : {};
+      const line = this.check, checker = { get waiting() { return line.count(); }, check: (job) => this.check({ ...job, level, city }) }, how = level ? LEVEL_ROOM : {};
       this.room = createRoom({ city: made, now: () => performance.now(), density: Number(this.env.DENSITY ?? 1), ...how, limit: { players: Number(this.env.PLAYERS ?? 20), ...how.limit }, checker, log: console.log });
     }).catch((e) => { this.loading = null; throw e; });
-  }
-  async check(job) {
-    if (this.busy >= 4) return { ok: null, why: 'busy' }; this.busy++;
-    try { return await this.env.CHECKER.getByName(job.level ? `level:${job.level}` : job.city ? `city:${job.city}` : 'checker').check(job); } catch (e) { console.log(`run checker: ${e.message}`); return { ok: null, why: 'the checker stopped' }; } finally { this.busy--; }
   }
   /// The rounds run while there is a session. Without one nothing keeps this object awake, and it costs nothing. Its city goes too: the other sessions may share its 128 MB.
   wake() {

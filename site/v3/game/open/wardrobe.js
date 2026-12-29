@@ -11,11 +11,11 @@ import { createNav, reachable } from '../ui/pad.js';
 
 const WON = { jacket: JACKETS, deck: DECKS }, FULL = 'deathfog.skater.full', css = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
-export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, online = () => false, make = createStudio }) {
+export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, make = createStudio }) {
   const win = doc.defaultView, el = doc.createElement('section'); el.className = 'df-ward'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your skater');
   el.innerHTML = `<div class="df-ward-view"><h2>Your skater</h2><p></p><svg aria-hidden="true"></svg></div><div class="df-ward-side"><div class="df-ward-head"><div class="df-ward-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" id="df-ward-${t.id}" data-tab="${t.id}" aria-controls="df-ward-rows">${t.name}</button>`).join('')}</div><button type="button" class="df-ward-full" data-full></button></div><div class="df-ward-rows" id="df-ward-rows" role="tabpanel"></div><div class="df-ward-foot"><button type="button" class="df-btn primary" data-done>Done</button></div></div>`;
   root.appendChild(el); const [view, rows, tag, over] = ['.df-ward-view', '.df-ward-rows', 'p', '.df-ward-view > svg'].map((q) => el.querySelector(q));
-  const foot = el.querySelector('.df-ward-foot'), DONE = foot.innerHTML, bench = F?.sim2 && me.garage ? createBench({ garage: me.garage, away: online, redraw: (focus, scroll) => { const y = rows.scrollTop; draw(); if (scroll) rows.scrollTop = 0; else rows.scrollTop = y; (el.querySelector(focus) || stops()[0])?.focus({ preventScroll: true }); } }) : null; // the realistic skater's boards, on the Board tab
+  const foot = el.querySelector('.df-ward-foot'), DONE = foot.innerHTML, bench = F?.sim2 && me.garage ? createBench({ garage: me.garage, redraw: (focus, scroll) => { const y = rows.scrollTop; draw(); if (scroll) rows.scrollTop = 0; else rows.scrollTop = y; (el.querySelector(focus) || stops()[0])?.focus({ preventScroll: true }); } }) : null; // the realistic skater's boards, on the Board tab
   let studio = null, tab = TABS[0].id, back = null, on = false; const nav = createNav(win, doc), free = { x: 0, y: 0, w: 1, h: 1 };
 
   /* the settings over the whole page, without the picture of him. Remembered on this device */
