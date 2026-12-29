@@ -37,11 +37,21 @@ function lean(s) {
   const m = /if \(edge\) \{/.exec(s); if (!m || !/\be\[8\]/.test(s)) return s; const e = close(s, m.index + m[0].length - 1), body = s.slice(m.index + m[0].length, e), at = s.indexOf('void passMain()');
   return `${s.slice(0, at)}vec3 edgeOf(vec3 c, vec2 px, vec2 un, vec2 uf, float an, float af){ ${body} return c; }\n${s.slice(at, m.index)}if (edge) { c = edgeOf(c, px, un, uf, an, af); }${s.slice(e + 1)}`;
 }
+/* Less work for the same picture, in the last pass: the careful reading of the fog is for the edges of things, and most pixels lie on none */
+export function faster(s) {
+  if (!/\bvec4 fogUp\(vec2 uv\)/.test(s)) return s; const swap = (a, b) => { if (s.split(a).length !== 2) throw new Error('faster(): the game\'s text has changed: ' + a.slice(0, 60)); s = s.replace(a, () => b); };
+  // all four fog points around belong to the same thing: then the sum is what the texture's own filter gives
+  swap('float a0 = away(uv), W = 0.', `float a0 = away(uv); { vec2 u0 = (i + .5) / uFogN, u1 = (i + 1.5) / uFogN; vec4 a = vec4(away(u0 + uFogAt), away(vec2(u1.x, u0.y) + uFogAt), away(vec2(u0.x, u1.y) + uFogAt), away(u1 + uFogAt)); if (all(lessThan(abs(a - vec4(a0)), .1 * min(a, vec4(a0))))) return texture(uFog, uv); }
+    float W = 0.`);
+  // near and far among the nine points: where they are is only asked at an edge
+  const loop = 'for (int k = 0; k < 9; k++) { vec2 u = vUv + vec2(float(k % 3 - 1), float(k / 3 - 1)) * px; float a = k == 4 ? af : away(u); if (a < an) { an = a; un = u; } if (a > af) { af = a; uf = u; } }';
+  swap(loop, 'vec2 r9 = range_uDepthC(vUv); an = 1. / (1.0001 - r9.x); af = 1. / (1.0001 - r9.y);'); s = s.replace(/if \(edge\) \{/, (m) => `${m} an = away(vUv); af = an; ${loop}`); return s;
+}
 /** GLSL 450 as naga reads it. mips: textures that are read with a blur of their own choosing. */
-export function forNaga(P, mips = new Set()) {
-  let s = lean(P.code).replace(/\bgl_FragColor\b/g, 'passColor').replace(/\bgl_FragCoord\b/g, 'passAt'), head = '', b = 0;
+export function forNaga(P, mips = new Set(), quick = false) {
+  let s = lean(quick ? faster(P.code) : P.code).replace(/\bgl_FragColor\b/g, 'passColor').replace(/\bgl_FragCoord\b/g, 'passAt'), head = '', b = 0;
   for (const t of P.textures) {
-    if (t.depth) { head += `float depth_${t.name}(vec2 uv){ return uv.x + 17.25; }\nvec4 depth4_${t.name}(vec2 uv){ return vec4(depth_${t.name}(uv)); }\nivec2 size_${t.name}(){ return ivec2(17, 25); }\n`; s = s.replace(new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`, 'g'), `depth4_${t.name}(`).replace(new RegExp(`\\btextureSize\\s*\\(\\s*${t.name}\\s*,\\s*0\\s*\\)`, 'g'), `size_${t.name}()`); continue; }
+    if (t.depth) { head += `float depth_${t.name}(vec2 uv){ return uv.x + 17.25; }\nvec4 depth4_${t.name}(vec2 uv){ return vec4(depth_${t.name}(uv)); }\nivec2 size_${t.name}(){ return ivec2(17, 25); }\n${new RegExp(`range_${t.name}`).test(s) ? `vec2 range_${t.name}(vec2 uv){ return vec2(uv.x + 3.5, uv.y); }\n` : ''}`; s = s.replace(new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`, 'g'), `depth4_${t.name}(`).replace(new RegExp(`\\btextureSize\\s*\\(\\s*${t.name}\\s*,\\s*0\\s*\\)`, 'g'), `size_${t.name}()`); continue; }
     head += `layout(set = 0, binding = ${b++}) uniform texture${t.dim}D ${t.name};\nlayout(set = 0, binding = ${b++}) uniform sampler ${t.name}_sampler;\n`; const pair = `sampler${t.dim}D(${t.name}, ${t.name}_sampler)`;
     s = s.replace(new RegExp(`\\b(textureLod|textureSize|texelFetch)\\s*\\(\\s*${t.name}\\s*,`, 'g'), `$1(${pair},`);
     for (let m; (m = new RegExp(`\\btexture\\s*\\(\\s*${t.name}\\s*,`).exec(s));) { if (mips.has(t.name)) throw new Error('plain read of ' + t.name); const o = s.indexOf('(', m.index), e = close(s, o), uv = s.slice(m.index + m[0].length, e); s = `${s.slice(0, m.index)}textureLod(${pair}, ${t.scene ? `flipY(${uv})` : uv}, 0.)${s.slice(e + 1)}`; }

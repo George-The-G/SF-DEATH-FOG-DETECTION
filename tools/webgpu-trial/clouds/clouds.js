@@ -10,8 +10,8 @@ import { createSky } from '../../../site/v3/game/render/sky.js';
 import { VIEW_EX } from '../../../site/v3/game/render/scale.js';
 import { portTHREE, likeWebGL } from './pass.js';
 
-export const SIZE = [550, 1050], VERSION = 1, PICTURES = 8;
-export const WAYS = [['today', 'Today\'s renderer'], ['webgpu', 'WebGPU'], ['fallback', 'WebGL fallback of the new renderer']];
+export const SIZE = [550, 1050], VERSION = 2, PICTURES = 8;
+export const WAYS = [['today', 'Today\'s renderer'], ['webgpu', 'WebGPU'], ['quick', 'WebGPU, faster'], ['fallback', 'WebGL fallback of the new renderer']];
 const WHEN = Date.UTC(2026, 11, 28, 23, 0), now = () => performance.now(), nap = (ms) => new Promise((ok) => setTimeout(ok, ms)); // three in the afternoon
 const road = (k) => POSES[k].poses.slice(0, PICTURES);
 /* where the camera is and how high the fog reaches (m above the sea) */
@@ -36,11 +36,16 @@ async function photos(level, say) {
   const light = JSON.parse(JSON.stringify(sky.dome)); R.setRenderTarget(null); R.dispose(); R.forceContextLoss?.(); return { out, light };
 }
 
-async function engine(kind, level, shots, { offscreen, passes, onMissing }) {
-  const old = kind === 'today', gpu = kind === 'webgpu', canvas = document.createElement('canvas'); [canvas.width, canvas.height] = SIZE; canvas.style.cssText = 'height:100%;max-width:100%;display:block;margin:auto'; let R, T, target = null;
+/* the steps of the clouds in a picture, told apart by their uniforms */
+export const STEPS = ['march', 'blend', 'last'];
+const stepOf = (scene) => { const u = scene.children[0]?.material?.uniforms; return !u ? '' : u.uNewD ? 'blend' : u.uDeckW ? 'march' : u.uScene ? 'last' : ''; };
+
+async function engine(kind, level, shots, { offscreen, passes: all, quick, onMissing }) {
+  const passes = kind === 'quick' ? { ...all, ...quick } : all, old = kind === 'today', gpu = kind === 'webgpu' || kind === 'quick', canvas = document.createElement('canvas'); [canvas.width, canvas.height] = SIZE; canvas.style.cssText = 'height:100%;max-width:100%;display:block;margin:auto'; let R, T, target = null;
   if (old) { T = OLD; if (globalThis.__shaders) T = { ...OLD, ShaderMaterial: class extends OLD.ShaderMaterial { constructor(p) { super(p); globalThis.__shaders.push({ fs: p.fragmentShader, defines: p.defines || {} }); } } }; R = new OLD.WebGLRenderer({ canvas, antialias: false, stencil: false, powerPreference: 'high-performance' }); }
   else { if (gpu && !(navigator.gpu && await navigator.gpu.requestAdapter())) throw new Error('this browser has no WebGPU'); R = new W.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: !gpu }); await R.init(); if (gpu !== !!R.backend.isWebGPUBackend) throw new Error(gpu ? 'WebGPU did not start' : 'the fallback did not start'); R.outputColorSpace = W.LinearSRGBColorSpace; likeWebGL(R); T = portTHREE({ gpu, passes, onMissing }); }
   const targets = []; if (globalThis.__targets) { const spy = (C) => class extends C { constructor(...a) { super(...a); targets.push(this); } }; T = { ...T, WebGLRenderTarget: spy(T.WebGLRenderTarget), WebGLMultipleRenderTargets: spy(T.WebGLMultipleRenderTargets) }; } // for checks: every target the clouds make
+  let skip = null; { const real = R.render; R.render = (sc, c) => { if (!skip || stepOf(sc) !== skip) real.call(R, sc, c); }; } // one step of the clouds left out, to see what it costs
   R.setPixelRatio(1); R.setSize(...SIZE, false); if (offscreen && gpu) target = new W.RenderTarget(...SIZE);
   /* the photo as the scene: one triangle that writes color and depth */
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(...eye()), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); let mat, set; const [w, h] = SIZE;
@@ -59,16 +64,25 @@ async function engine(kind, level, shots, { offscreen, passes, onMissing }) {
   function bare(i) { aim(camera, view.poses[i]); set(pics[i]); rt(); R.render(scene, camera); } // the photo alone, without clouds
   const done = () => (gpu ? R.backend.device.queue.onSubmittedWorkDone() : gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px));
   async function pixels(i) { draw(i); if (target) { await done(); const raw = new Uint8Array((await R.readRenderTargetPixelsAsync(target, 0, 0, ...SIZE)).buffer), s = raw.length === w * h * 4 ? w * 4 : Math.ceil(w * 4 / 256) * 256, q = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) q.set(raw.subarray(y * s, y * s + w * 4), y * w * 4); return q; } const f = new Uint8Array(w * h * 4), q = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, f); for (let y = 0; y < h; y++) q.set(f.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return q; } // first row on top
-  return { kind, gpu, offscreen: !!target, R, canvas, targets, show, draw, bare, done, pixels, get clouds() { return clouds; } };
+  return { kind, gpu, offscreen: !!target, R, canvas, targets, show, draw, bare, set skip(v) { skip = v; }, done, pixels, get clouds() { return clouds; } };
 }
 
-export async function start({ base, passes = {}, say = () => {}, offscreen = false, only = null, onMissing }) {
+export async function start({ base, passes = {}, quick = {}, say = () => {}, offscreen = false, only = null, onMissing }) {
   say('Loading the road'); const level = await loadLevel(base); for (const v of VIEWS) v.ground = v.poses[0][9] / VIEW_EX - (v.id === 'above' ? 0 : 0);
   const shots = await photos(level, say), S = { engines: {}, failed: [], shots }; const f = Object.values(shots.out)[0][0], mk = (T, d, F, ty) => { const t = new T.DataTexture(d, ...SIZE, F, ty); t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t; }; shots.first = { c: mk(W, f.color, W.RGBAFormat, W.UnsignedByteType), d: mk(W, f.d, W.RedFormat, W.FloatType) }; shots.first.c.colorSpace = W.SRGBColorSpace;
-  for (const [id, name] of WAYS) { if (only && !only.includes(id)) continue; say(`Starting: ${name}`); try { const E = await engine(id, level, shots, { offscreen, passes, onMissing }); if (!await E.show(VIEWS[0])) throw new Error('the clouds did not come up'); S.engines[id] = E; } catch (e) { console.error(e); S.failed.push({ id, why: String(e?.message || e).slice(0, 300) }); } }
+  for (const [id, name] of WAYS) { if (only && !only.includes(id)) continue; say(`Starting: ${name}`); try { const E = await engine(id, level, shots, { offscreen, passes, quick, onMissing }); if (!await E.show(VIEWS[0])) throw new Error('the clouds did not come up'); S.engines[id] = E; } catch (e) { console.error(e); S.failed.push({ id, why: String(e?.message || e).slice(0, 300) }); } }
   return S;
 }
 
+/** What each step costs: the same pictures with it and without it. */
+export async function parts(S, { slot, say = () => {}, rounds = 5, warm = 200, turns = 4, ready = async () => {}, hidden = () => 0, views: only = 9 }) {
+  const out = [], seq = Array.from({ length: turns }, () => THERE_AND_BACK).flat();
+  for (const v of VIEWS.filter((q) => q.id !== 'edge').slice(0, only)) { const got = WAYS.filter(([id]) => S.engines[id]).map(([id]) => ({ view: v.id, id, all: [], march: [], blend: [], last: [] })); for (const g of got) { const E = S.engines[g.id]; if (slot) slot.replaceChildren(E.canvas); await E.show(v); }
+    for (let k = 0; k < rounds;) { const seen = hidden(), turn = []; for (const g of k % 2 ? [...got].reverse() : got) { await ready(); const E = S.engines[g.id], r = [g]; if (slot) slot.replaceChildren(E.canvas); say(`${v.name}, step by step, round ${k + 1} of ${rounds}`); await nap(20); const w = now(); do { for (let i = 0; i < 6; i++) E.draw(i); await E.done(); } while (now() - w < warm);
+      for (const step of [null, ...STEPS]) { E.skip = step; const a = now(); for (const i of seq) E.draw(i); await E.done(); r.push((now() - a) / seq.length); } E.skip = null; turn.push(r); } if (hidden() !== seen) continue; for (const [g, a, ...w] of turn) { g.all.push(a); STEPS.forEach((n, i) => g[n].push(a - w[i])); } k++; }
+    for (const g of got) out.push({ view: g.view, id: g.id, all: r2(med(g.all)), ...Object.fromEntries(STEPS.map((n) => [n, r2(med(g[n]))])) }); }
+  return out;
+}
 const r2 = (v) => Math.round(v * 100) / 100, med = (a) => { const b = [...a].sort((x, y) => x - y), n = b.length; return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; };
 const THERE_AND_BACK = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1]; // the camera moves on every picture, as in a ride, and never jumps
 /** The timing. In each round every way draws the same 28 pictures, with clouds and then the bare photo; the ways take turns, there and back. hidden(): how often the page was away or turned. */
