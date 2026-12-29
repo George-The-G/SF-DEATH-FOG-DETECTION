@@ -19,7 +19,7 @@ test('the skater gets down every road, without a jump, slower in a bend, the sam
 });
 test('every run has a page, and a level of the catalogue is in without being named here', async () => {
   const all = await allRuns(async (u) => json(u)); assert.ok(all.some((e) => e.city === 'potrero')); for (const t of json('game/tracks/catalog.json').tracks) assert.ok(all.some((e) => e.track === t.id && e.route), t.id);
-  assert.match(pageOf({ track: 'a', route: 'b' }), /^game\.html\?track=a&route=b&.*beta=1&bench=ride$/); assert.match(pageOf({ city: 'x,y' }, true), /^index\.html\?runs=x%2Cy&beta=1&bench=ride&full=1$/);
+  assert.match(pageOf({ track: 'a', route: 'b' }), /^game\.html\?track=a&route=b&.*beta=1&bench=ride&feat=-outlook$/); assert.match(pageOf({ city: 'x,y' }, true), /^index\.html\?runs=x%2Cy&beta=1&bench=ride&feat=-outlook&full=1$/);
   for (const e of all) assert.doesNotMatch(pageOf(e), /friends|online|undefined/); // nobody else may be in the picture
 });
 test('a thing belongs to the nearest part that is known', () => {

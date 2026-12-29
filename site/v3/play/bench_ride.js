@@ -139,14 +139,14 @@ export async function allRuns(get = (u) => fetch(new URL(u, new URL('../', impor
 /** What starts it: every run in the quick way, or one in full. The runs of San Francisco share a page. */
 export function begin(list, { full = false, back = location.href } = {}) {
   const city = list.filter((e) => e.city).map((e) => e.city), pages = [...(city.length ? [{ city: city.join() }] : []), ...list.filter((e) => e.track)];
-  if (!writeQueue({ full, back, pages, at: 0, runs: [], lost: [], interrupted: 0 })) throw new Error('this browser keeps nothing between pages, as in a private window'); go(pageOf(pages[0], full));
+  if (!writeQueue({ full, back, pages, at: 0, runs: [], lost: [], interrupted: 0, wide: innerWidth > innerHeight })) throw new Error('this browser keeps nothing between pages, as in a private window'); go(pageOf(pages[0], full));
 }
 /** What "Skate the runs" in the settings opens. */
 export async function offer() {
   if (document.querySelector('.bench.card')) return; const list = await allRuns(), last = lastRide(), pick = el('select', { ariaLabel: 'Run' }), note = el('p', {}); note.setAttribute('role', 'status'); pick.append(...list.map((e, i) => el('option', { value: i, textContent: e.name.replace(/ \(.*/, '') })));
   const start = (which, full) => { try { begin(which, { full }); } catch (e) { note.textContent = `It could not start: ${e.message}.`; } };
   const c = card('Skate the runs', el('p', { textContent: 'A simulated skater goes down the real runs. Quick stops at places along every run and times a few pictures there, which takes about five minutes. Full rides one run from top to bottom, as long as a real ride takes.' }),
-    el('p', { textContent: 'Leave the page open and don\'t touch it. On a phone, turn off low power mode. Afterwards you can share or copy the results.' }), el('label', {}, el('span', { textContent: 'Full ride' }), pick), note,
+    el('p', { textContent: 'Leave the page open and don\'t touch it. On a phone, turn off low power mode and keep it upright. Afterwards you can share or copy the results.' }), el('label', {}, el('span', { textContent: 'Full ride' }), pick), note,
     el('div', { className: 'row' }, button('Quick, every run', () => start(list, false), true), button('Full, this run', () => start([list[+pick.value]], true)), ...(last ? [button('Last results', () => { c.remove(); show(last, true); })] : []), button('Cancel', () => c.remove())));
 }
 const LAST = 'deathfog.benchride.last';
@@ -162,10 +162,12 @@ async function deviceOf(gl) {
 async function page(q, makeHosts, common) {
   const runs = [], lost = []; let hidden = 0, stopped = false, lock = null; style(); const queue = readQueue(), full = q.get('full') === '1', count = q.get('count') === '1', say = el('span', { textContent: 'Getting ready…' }), stop = button('Stop', () => { stopped = true; top.remove(); quit(runs, lost, hidden); });
   const head = (t) => { say.textContent = queue ? `${queue.at + 1} of ${queue.pages.length}: ${t}` : t; }, top = el('div', { className: 'bench now' }, say, stop); say.setAttribute('role', 'status'); document.body.append(top);
+  /* a phone that is turned draws another picture: the measuring waits until it is back as it was when the runs began, and does that place again */
+  const wide = queue?.wide ?? innerWidth > innerHeight, turned = () => matchMedia('(pointer: coarse)').matches && innerWidth > innerHeight !== wide, next = async () => { let t = await common.next(); if (turned()) { hidden++; head(`Turn the phone ${wide ? 'back on its side' : 'upright again'} to go on`); while (turned() && !stopped) t = await common.next(); } return t; };
   const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { /* the screen may go dark here */ } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
   const { renderer, clock } = common; Math.random = seeded(SEED); performance.now = () => clock.now;
   try {
-    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
+    for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
   } catch (e) { console.error(e); lost.push({ name: queue ? queue.pages[queue.at].track || 'San Francisco' : 'this page', why: String(e.message || e) }); }
   delete performance.now; lock?.release().catch(() => {}); document.removeEventListener('visibilitychange', away); top.remove();
   if (!stopped) await onward(runs, lost, hidden, await deviceOf(renderer.getContext()), full);
@@ -231,7 +233,7 @@ export function brief(R) {
 }
 export function show(R, old = false) {
   const shaky = R.runs.reduce((n, run) => n + unsteady(run), 0), places = R.runs.reduce((n, run) => n + run.stops.length, 0);
-  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background for a while: the ride has a gap there.' : 'The page was in the background for a while. The place it was at was measured again.') : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
+  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background or the phone was turned: the ride has a gap there.' : 'The page was in the background or the phone was turned. The place it was at was measured again.') : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
   const cells = (tag, list) => el('tr', {}, ...list.map((t) => el(tag, { textContent: t }))), label = (id) => (id === 'clouds' ? 'clouds' : (PARTS.find((p) => p[0] === id)?.[1] || '').toLowerCase());
   const table = el('table', {}, cells('th', ['', ...(R.way === 'full' ? ['Frames per second'] : []), 'Room for', 'Slowest place']), ...R.runs.map((run) => { const t = typical(run), s = slowest(run, 1)[0]; return cells('td', [run.name.replace(/ \(.*/, ''), ...(R.way === 'full' ? [run.ride?.all.fps ? String(Math.round(run.ride.all.fps)) : '–'] : []), t ? `${Math.round(1000 / t.median)} fps` : '–', s ? `${s.fps} fps at ${(s.m / 1000).toFixed(1)} km${s.most ? `, mostly ${label(s.most)}` : ''}` : '–']); }));
   const text = JSON.stringify(R), name = `deathfog-rides-${R.made.replace(/[-:Z]/g, '').replace('T', '-')}-${R.way}`; let file = null; try { const f = new File([text], name + '.txt', { type: 'text/plain' }); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) file = f; } catch { /* no sharing here */ }
