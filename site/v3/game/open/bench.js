@@ -46,7 +46,7 @@ const skid = (g) => (g > 0 ? (900 - 225) * MPH * MPH / (2 * 9.81 * g) : 0);
 /** One line about a board. */
 export const about = (b) => `${facts(b).axles.toFixed(1)} in · ${n1(b.front.angle, 0)}/${n1(b.rear.angle, 0)}° · ${n1(b.wheels.dia)} mm`;
 
-export function createBench({ garage, redraw, tryout: given }) {
+export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }) { // gear(): his skill and strength, for the rides
   const tryout = given || createTryout({ done: () => fresh() });
   let view = 'boards', part = 'deck', end = 'front'; const plain = { lean: 10, mph: 5, front: 60 }, trial = { ...plain }; // front: about what your skater does in a turn // trial: what the turn is tried with
   let doubt = '', shown = '', root = null, held = null, rest = null, rim = null; const opened = new Set(['bs', 'rs', 'urethane', 'core']); // rest: for the length of the deck (setDeck). rim: how much wider than its patch the wheel was before the patch was moved. view: 'boards' | 'new' | 'bench'. held: the setting that was touched last, { key, path }, for the picture. doubt: what a second tap confirms
@@ -78,20 +78,20 @@ export function createBench({ garage, redraw, tryout: given }) {
   }
   /* the four of them: { now, was } as numbers, was null where nothing changed that one would notice, and both null while it is being ridden */
   function does(t0 = trial) {
-    const q = garage.bench, now = turned(q.build, t0), was = turned(q.was, t0), a = tryout.of(q.build, garage.lb, 'now'), z = tryout.of(q.was, garage.lb, 'was'), far = (i, x, y) => x !== null && y !== null && Math.abs(x - y) >= DOES[i][2];
-    const two = (i, key, to = (v) => v) => { const x = a ? a[key] : null, y = z ? z[key] : null; return { now: x === null ? null : to(x), was: far(i, x, y) ? to(y) : null }; }, other = now.holds !== was.holds || (now.holds && Math.abs(now.radius / was.radius - 1) >= DOES[0][2]);
+    const q = garage.bench, now = turned(q.build, t0), was = turned(q.was, t0), a = tryout.of(q.build, garage.lb, 'now', gear()), z = tryout.of(q.was, garage.lb, 'was', gear()), far = (i, x, y) => x !== null && y !== null && Math.abs(x - y) >= DOES[i][2];
+    const two = (i, key, to = (v) => v) => { const x = a ? a[key] : null, y = z ? z[key] : null; return { lost: a === false, now: x === null ? null : to(x), was: far(i, x, y) ? to(y) : null }; }, other = now.holds !== was.holds || (now.holds && Math.abs(now.radius / was.radius - 1) >= DOES[0][2]);
     return { turn: { now: now.radius, was: other ? was.radius : null, gives: now.gives }, lean: two(1, 'lean'), slide: two(2, 'slow', skid), wobble: two(3, 'wobble') };
   }
   const SAY = { turn: (v) => (v === Infinity ? 'Lets go' : metres(v)), lean: (v) => `${n1(v)}°`, slide: (v) => (v > 0 ? `${Math.round(v)} m` : 'None'), wobble: (v) => (v >= 100 ? 'Never' : `${Math.round(v)} mph`) };
-  const DRAW = { turn: turnDrawing, lean: leanDrawing, slide: slideDrawing, wobble: wobbleDrawing }, said1 = (k, v) => (v === null ? (tryout.off ? '–' : '…') : SAY[k](v));
+  const DRAW = { turn: turnDrawing, lean: leanDrawing, slide: slideDrawing, wobble: wobbleDrawing }, said1 = (k, d) => (d.now === null ? (d.lost ? '–' : '…') : SAY[k](d.now));
   /* small, over the picture, whatever part he works on: always the same slow turn, whatever he tried on the Ride page */
-  const strip = () => { const d = does(plain); return DOES.map(([k, name]) => `<button type="button" data-do="ride1" data-v="${k}" aria-label="${name} ${said1(k, d[k].now)}${d[k].was === null ? '' : `, was ${SAY[k](d[k].was)}`}">${DRAW[k](d[k].now, d[k].was, 74, 38)}<span>${name}</span><b>${said1(k, d[k].now)}</b><small>${d[k].was === null ? '' : `was ${SAY[k](d[k].was)}`}</small></button>`).join(''); };
+  const strip = () => { const d = does(plain); return DOES.map(([k, name]) => `<button type="button" data-do="ride1" data-v="${k}" aria-label="${name} ${said1(k, d[k])}${d[k].was === null ? '' : `, was ${SAY[k](d[k].was)}`}">${DRAW[k](d[k].now, d[k].was, 74, 38)}<span>${name}</span><b>${said1(k, d[k])}</b><small>${d[k].was === null ? '' : `was ${SAY[k](d[k].was)}`}</small></button>`).join(''); };
   /* large, on the Ride page, each with what it means */
   function large(k) {
     const d = does()[k], v = d.now, w = 150, h = k === 'turn' ? 100 : 84, was = d.was === null ? '' : `<small>was ${SAY[k](d.was)}</small>`;
-    const text = { turn: () => (v === Infinity ? `At ${trial.mph} mph the ${d.gives === 'front' ? 'front' : 'back'} wheels let go. It holds up to ${n1((mostLean(B(), garage.lb, { lean: (leans() * Math.PI) / 180, v: trial.mph * MPH, front: trial.front / 100 }) * 180) / Math.PI)}°.` : `At ${leans()}° and ${trial.mph} mph it turns round in ${n1(2 * v)} m of road.${trial.front === plain.front ? '' : ` With the usual ${plain.front}% in front: ${SAY.turn(turned(B(), { ...trial, front: plain.front }).radius).toLowerCase()}.`}`),
-      lean: () => 'How far a half lean tips the deck at 9 mph. Seen from the front, twice as steep.', slide: () => 'The marks of a slide from 30 mph down to 15, from above.', wobble: () => (v >= 100 ? 'It stays calm up to 100 mph.' : 'From this speed it wobbles by itself, if you do nothing.') }[k]();
-    return `${DRAW[k](v, d.was, w, h, true)}<div><h3>${DOES.find((q) => q[0] === k)[1]}</h3><b>${said1(k, v)}</b>${was}<p>${v === null ? (tryout.off ? 'Could not be ridden here.' : 'Riding it…') : text}</p></div>`;
+    const text = { turn: () => (v === Infinity ? `At ${trial.mph} mph the ${d.gives === 'front' ? 'front' : 'back'} wheels let go. It holds up to ${n1(Math.min(leans() - 0.1, Math.floor((mostLean(B(), garage.lb, { lean: (leans() * Math.PI) / 180, v: trial.mph * MPH, front: trial.front / 100 }) * 1800) / Math.PI) / 10))}°.` : `At ${leans()}° and ${trial.mph} mph it turns round in ${n1(2 * v)} m of road.${trial.front === plain.front ? '' : ` With the usual ${plain.front}% in front: ${SAY.turn(turned(B(), { ...trial, front: plain.front }).radius).toLowerCase()}.`}`),
+      lean: () => 'How far a half lean tips the deck at 9 mph. Seen from the front, twice as steep.', slide: () => 'The marks of a slide from 30 mph down to 15, from above.', wobble: () => (v >= 100 ? 'It stays calm up to 100 mph.' : 'From this speed it wobbles by itself, with your skill, if you do nothing.') }[k]();
+    return `${DRAW[k](v, d.was, w, h, true)}<div><h3>${DOES.find((q) => q[0] === k)[1]}</h3><b>${said1(k, d)}</b>${was}<p>${v === null ? (d.lost ? 'Could not be ridden here.' : 'Riding it…') : text}</p></div>`;
   }
   function warned() {
     const a = facts(B(), garage.lb), b = B(), notes = [];

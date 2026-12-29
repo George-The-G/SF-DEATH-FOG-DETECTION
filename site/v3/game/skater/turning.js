@@ -18,7 +18,7 @@ export function loadOf(build, hw, front = 0.5) {
 }
 
 /** lean: rad of the deck, to the right. v: m/s; slower than walking is as good as standing. front: the share of his weight on the front foot. */
-export function turnAt(build, lb = STOCK_LB, { lean, v = 0, front = 0.5 }) {
+function rolled(build, lb = STOCK_LB, { lean, v = 0, front = 0.5 }) {
   const sim = createBoardSim(FLAT, specOf(build, lb)), { hw, s } = sim, m = lb * LB, load = loadOf(build, hw, front), V = Math.max(ROLLS.still, v), seen = [];
   const w = { riderMass: m, legForceN: m * G, xCop: load * hw.wheelbaseAxle - hw.lr, footRollDamp: HOLD.damp, cda: 0.13, pushAx: 0, footRollTorqueF: 0, footRollTorqueR: 0 };
   sim.place(0, 0, 0, V); let push = 0, holds = true;
@@ -27,10 +27,15 @@ export function turnAt(build, lb = STOCK_LB, { lean, v = 0, front = 0.5 }) {
     w.footRollTorqueF = T * load; w.footRollTorqueR = T * (1 - load); w.pushAx = (V - now) * 20; sim.step(w);
     if (Math.abs(s.slide) > ROLLS.slid && V > 1.5) { holds = false; break; } if (k >= n - ROLLS.look) seen.push(s.r / Math.max(0.1, now));
   }
-  const bend = seen.reduce((a, q) => a + q, 0) / Math.max(1, seen.length), uF = (s.uFL + s.uFR) / 2, uR = (s.uRL + s.uRR) / 2; if (Math.max(uF, uR) > 1) holds = false; // past what its wheels can hold: it drifts, and more lean no longer turns it tighter
+  const bend = seen.reduce((a, q) => a + q, 0) / Math.max(1, seen.length), uF = (s.uFL + s.uFR) / 2, uR = (s.uRL + s.uRR) / 2; const most = Math.max(uF, uR); if (most > 1) holds = false; // past what its wheels can hold: it drifts
   if (holds && (bend * lean <= 0 || Math.max(...seen) - Math.min(...seen) > ROLLS.calm * Math.abs(bend))) holds = false;
-  return { holds, gives: holds ? '' : uF > uR ? 'front' : 'rear', radius: holds ? Math.abs(1 / bend) : Infinity, lean: [s.phiF, s.phiR], load, g: holds ? V * V * Math.abs(bend) / G : 0 };
+  return { holds, most, gives: uF > uR ? 'front' : 'rear', radius: holds ? Math.abs(1 / bend) : Infinity, lean: [s.phiF, s.phiR], load, g: holds ? V * V * Math.abs(bend) / G : 0 };
+}
+/* near its limit a board drifts a little and leans on: from there more lean turns it wider, and that counts as let go */
+export function turnAt(build, lb, how) {
+  const r = rolled(build, lb, how); if (r.holds && r.most > 0.5) for (const k of [0.9, 0.8, 0.7, 0.6, 0.5]) if (!(rolled(build, lb, { ...how, lean: how.lean * k }).radius > r.radius)) { r.holds = false; r.radius = Infinity; r.g = 0; break; }
+  if (r.holds) r.gives = ''; return r;
 }
 export function mostLean(build, lb, { lean, v = 0, front = 0.5 }) {
-  let lo = 0, hi = lean; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (turnAt(build, lb, { lean: m, v, front }).holds) lo = m; else hi = m; } return lo;
+  let at = 0, tight = Infinity, step = lean / 8; for (let i = 0; i < 3; i++, step /= 3) for (let q = at + step; q < lean + 1e-9; q += step) { const r = rolled(build, lb, { lean: q, v, front }); if (!r.holds || r.radius >= tight) break; at = q; tight = r.radius; } return at;
 }

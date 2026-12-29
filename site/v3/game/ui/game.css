@@ -355,7 +355,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward :is(button, input, summary):focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 2px; }
 .df-ward-view { flex: 1; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(var(--ui-edge), env(safe-area-inset-right, 0px)) 0 max(var(--ui-edge), env(safe-area-inset-left, 0px)); touch-action: none; cursor: grab; text-shadow: var(--ui-halo); }
 .df-ward-view:active { cursor: grabbing; }
-.df-ward-view h2 { margin: 0; font-size: var(--ui-t5); line-height: 1.1; font-weight: 600; }
+.df-ward-view h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-t5); line-height: 1.1; font-weight: 600; }
 .df-ward-view p { margin: 2px 0 0; font-size: var(--ui-t2); }
 .df-ward-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .df-ward-view > svg path { stroke: var(--ui-ink); stroke-width: 2.5; }
