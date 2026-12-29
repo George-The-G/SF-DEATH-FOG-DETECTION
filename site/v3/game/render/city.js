@@ -592,7 +592,7 @@ export function createCity(opts) {
   };
 }
 
-function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null }) {
+function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -640,7 +640,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   if (!hosted && meta && meta.ground_albedo && trackDir) {
     const ga = meta.ground_albedo;
     const loader = new THREE.TextureLoader();
-    albedoTex = loader.load(new URL(trackDir + ga.file, base).href);
+    albedoTex = loader.load(srcOf(trackDir + ga.file));
     albedoTex.colorSpace = THREE.SRGBColorSpace;
     albedoTex.wrapS = albedoTex.wrapT = THREE.ClampToEdgeWrapping;
     albedoTex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -653,7 +653,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const m = meta.near_color, sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
     const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
     nearAt = new THREE.DataTexture(no, w, d, THREE.RGFormat); nearAt.unpackAlignment = 1; nearAt.needsUpdate = true; // which square lies where; none = 0
-    nearTex = new THREE.TextureLoader().load(new URL(trackDir + m.file, base).href);
+    nearTex = new THREE.TextureLoader().load(srcOf(trackDir + m.file));
     nearTex.colorSpace = THREE.SRGBColorSpace; nearTex.flipY = false; nearTex.generateMipmaps = false; nearTex.minFilter = nearTex.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
     Object.assign(groundLook, { uNearColor: { value: nearTex }, uNearAt: { value: nearAt }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
   }
@@ -695,7 +695,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       // Cut out only the deep interior of terrain-far; smooth ramp from true DEM height at border down to -18 m inside eliminates steps & cracks
       const vistaHole = { value: new THREE.Vector4(cx0 + 420, cz0 + 420, cx1 - 420, cz1 - 420) };
       const vistaMat = material(GND_VS, GND, { ...groundLook, uHole: vistaHole }, { side: THREE.DoubleSide, defines: { LEVEL: 1, VISTA: 1 } });
-      get(new URL(trackDir + meta.vista, base).href).then((buf) => {
+      (async () => (await read?.(trackDir + meta.vista)) || get(new URL(trackDir + meta.vista, base).href))().then((buf) => {
         if (!group.parent) return;
         const vt = parseTerrain(buf);
         const vg = new THREE.BufferGeometry();
