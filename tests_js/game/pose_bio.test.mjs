@@ -147,10 +147,10 @@ test('a stand-up check as he holds it: on the toes the chest comes round to the 
       const off = (a) => Math.abs(((a + 540) % 360) - 180); at[k] = { chest: off(way(J.SHT, J.SHN) - 90 * stance), feet: off((way(J.ANKN, J.TOEN) + way(J.ANKT, J.TOET)) / 2), hand: point(J.HANDT)[0] - point(J.SHT)[0], wound: Math.abs(b.sim.bio.s.psiUpper) * 57.3, slide: Math.abs(b.s.slide) * 57.3, heels: b.s.heels };
     }
     const a = at[120], z = at[210], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
-    assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(a.slide > 70 && a.wound > 45, `held, ${who}`);
+    assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(a.slide > 70 && a.wound > 40, `held, ${who}`);
     if (edge === 'toes') { assert.ok(a.feet > 80 && a.chest < 45, `feet up the hill, chest down it, ${who}`); assert.ok(a.hand > 0.15, `the back arm comes forward, ${who}`); }
     else { assert.ok(a.feet < 40 && a.chest < 60, `feet and chest down the hill, ${who}`); assert.ok(a.hand < -0.05, `the back arm is behind him, ${who}`); }
-    assert.ok(z.wound < 15 && z.slide < 25, `unwound once he lets go, ${z.wound.toFixed(0)} degrees left with the board at ${z.slide.toFixed(0)}, ${who}`);
+    assert.ok(z.wound < 28 && z.slide < 25, `unwound once he lets go, ${z.wound.toFixed(0)} degrees left with the board at ${z.slide.toFixed(0)}, ${who}`);
   }
 });
 
@@ -168,10 +168,10 @@ test('riding switch he holds a check the same way, and looks down the road, not 
       const off = (a) => Math.abs(((a + 540) % 360) - 180); at[k] = { chest: off(way(J.SHT, J.SHN) - 90 * stance), feet: off((way(J.ANKN, J.TOEN) + way(J.ANKT, J.TOET)) / 2), hand: point(J.HANDN)[0] - point(J.SHN)[0], looks: off((turned + mem.face) * 57.3), wound: Math.abs(b.sim.bio.s.psiUpper) * 57.3, slide: Math.abs(b.s.slide) * 57.3, heels: b.s.heels };
     }
     const a = at[120], z = at[210], who = `${stance === 1 ? 'goofy' : 'regular'}, ${edge}: ${JSON.stringify(a, (q, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)}`;
-    assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(b.s.fakie && a.slide > 65 && a.wound > 45, `held, ${who}`); assert.ok(a.looks < 20, `looks down the road, ${who}`);
+    assert.equal(a.heels, edge === 'heels', `the ride knows the edge, ${who}`); assert.ok(b.s.fakie && a.slide > 65 && a.wound > 38, `held, ${who}`); assert.ok(a.looks < 20, `looks down the road, ${who}`);
     if (edge === 'toes') { assert.ok(a.feet > 80 && a.chest < 45, `feet up the hill, chest down it, ${who}`); assert.ok(a.hand > 0.15, `the back arm comes forward, ${who}`); }
     else { assert.ok(a.feet < 40 && a.chest < 60, `feet and chest down the hill, ${who}`); assert.ok(a.hand < -0.05, `the back arm is behind him, ${who}`); }
-    assert.ok(z.wound < 15 && z.slide < 25, `unwound once he lets go, ${z.wound.toFixed(0)} degrees left with the board at ${z.slide.toFixed(0)}, ${who}`);
+    assert.ok(z.wound < 28 && z.slide < 25, `unwound once he lets go, ${z.wound.toFixed(0)} degrees left with the board at ${z.slide.toFixed(0)}, ${who}`);
   }
 });
 

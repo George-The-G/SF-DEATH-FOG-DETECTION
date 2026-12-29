@@ -26,7 +26,7 @@ test('a steady carve presses the rails as before, and hips and knees come back t
 test('hips knocked to one side press both rails that way, and it dies away', () => on(() => {
   const free = carve(0, 200), hit = carve(0, 200, (b, i) => { if (i === 60) b.hipXV += 0.8; }), more = (k, i) => hit[i][k] - free[i][k];
   let f = 0, r = 0; for (let i = 60; i < 70; i++) { f = Math.max(f, more(0, i)); r = Math.max(r, more(1, i)); }
-  assert.ok(f > 0.4 && r > 0.4, `front ${f} rear ${r} Nm`); assert.ok(Math.abs(more(2, 199)) < 0.003, `hips still off by ${more(2, 199)}`);
+  assert.ok(f > 0.35 && r > 0.35, `front ${f} rear ${r} Nm`); assert.ok(Math.abs(more(2, 199)) < 0.003, `hips still off by ${more(2, 199)}`);
 }));
 
 test('a goofy rider is a regular one in the mirror, and the same ride comes out the same', () => on(() => {

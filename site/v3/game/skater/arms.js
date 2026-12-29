@@ -58,9 +58,9 @@ export function wantArms(o, { spread, low, slid, turn, road, out, on, still, han
   const save = (x) => { const over = x - clamp(x, -ARMS.save[3], ARMS.save[3]); return clamp(over * ARMS.save[0], -ARMS.save[1], ARMS.save[1]) * free; };
   const pull = turn > 0 ? Math.sqrt(turn) : 0, thrown = turn < 0 ? -turn : 0, base = 24 * (1 - 0.6 * slim) + 60 * wide * (1 - 0.45 * hand), up = (e, high) => e + (Math.max(e, high) - e) * tall, easy = 30 - 22 * spread - 52 * low * (1 - slid), point = clamp(-road / R + 90, -20, 95), bent = 62 * (1 - 0.45 * slim) * (1 - 0.35 * tall);
   o[0] = up(base, 80 - 14 * back) * R + save(out); o[3] = up(base - 22 * thrown * slid, 80 + 8 * back) * R - save(out);
-  o[1] = (easy + (point - easy) * 0.6 * slid + 24 * back) * R + save(on); o[4] = (easy - 14 * slid * (1 - Math.min(1, 2 * thrown)) - 30 * hand * heels + (70 * thrown - 60 * pull) * slid + 30 * back) * R + save(on);
-  if (tall > 0) o[4] += (Math.max(o[4], -25 * R) - o[4]) * tall; // held out wide it goes back only so far
-  o[2] = bent * (0.85 - 0.6 * wide) * R; o[5] = bent * (1.15 - 0.3 * wide) * R;
+  o[1] = (easy + (point - easy) * 0.6 * slid + 24 * back) * R + save(on); o[4] = (easy - 14 * slid * (1 - Math.min(1, 2 * thrown)) - 30 * hand * heels + (70 * thrown - 60 * pull) * slid - 40 * back) * R + save(on);
+  if (tall > 0) o[4] += (Math.max(o[4], (-25 - 30 * heels) * R) - o[4]) * tall; // held out wide it goes back only so far
+  o[2] = bent * (0.85 - 0.6 * wide) * R; o[5] = bent * (1.15 - 0.3 * wide) * (1 - 0.6 * back) * R;
   for (let i = 0; i < 6; i++) o[i] = clamp(o[i], LOW[i % 3], HIGH[i % 3]);
   return o;
 }
