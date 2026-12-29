@@ -35,6 +35,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 - **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into checkpoints, and its best scores stay.
 - **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
 - **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has checkpoints of its own. Traffic, other skaters and so the events are on the longest road only.
+- **Beside the road.** What the last build made of each step of the generator: from measurements, by rule, or missing and why. A step that is newer than the build asks for a new build; that is how an older level gets what was added since.
 - **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
 
 ## The folder of a level
@@ -45,6 +46,7 @@ A road is refused when it is no descent (it climbs more than 4 m above its start
 |---|---|
 | `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
 | `source/level.toml` | Where the road is, its checkpoints (`[[checkpoint]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
+| `source/report.json` | What the last build got from each step of the generator, and what is missing |
 | `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
 
 Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
