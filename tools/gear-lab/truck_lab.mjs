@@ -2,12 +2,13 @@
      node tools/gear-lab/truck_lab.mjs trucks                           the trucks of trucks.mjs side by side
      node tools/gear-lab/truck_lab.mjs truck <name>                     one truck, lean by lean
      node tools/gear-lab/truck_lab.mjs sweep <field> <v1,v2,...>        one setting from low to high, all else left alone; bs.duro and the like reach the bushings, deck.* and wheels the surroundings (deck.width, deck.concave, deck.wheelDia ...)
+     node tools/gear-lab/truck_lab.mjs points                           where pivot, kingpin, bushings and axle of each truck sit
      node tools/gear-lab/truck_lab.mjs check                            does the model do what geometry, makers and riders say?
      node tools/gear-lab/truck_lab.mjs path <name> [--out f.json]       how the hanger moves on its bushings, for the bushing model
      node tools/gear-lab/truck_lab.mjs table <name> [--out f.json]      steer, height and holding torque over lean, load and side force, in the shared table form
    Options: --load N on this truck (490), --side N, --of <name> for sweep (caliber44), --bushings standin|model (model when bushing.mjs is there) */
 import { existsSync, writeFileSync } from 'node:fs';
-import { truckOf, sweep, summary, standIn, fromStack } from './truck.mjs';
+import { truckOf, pointsOf, sweep, summary, standIn, fromStack } from './truck.mjs';
 import { TRUCKS, CLAIMS } from './trucks.mjs';
 import { tabulate } from './table.mjs';
 
@@ -23,6 +24,7 @@ const leans = Array.from({ length: 13 }, (_, i) => i * 2);
 
 if (cmd === 'trucks') { console.log(`${''.padEnd(42)}${HEAD}`); for (const s of Object.values(TRUCKS)) console.log(s.name.padEnd(42) + row(sum(s))); console.log(`\n${KEY}`); }
 else if (cmd === 'truck') { const t = make(specOf(a)); console.log(`${specOf(a).name}, ${load} N, side ${side} N\n${['lean', 'steer', 'ideal', 'height', 'hold Nm', 'BS mm', 'RS mm', 'pitch', 'to deck', 'touch'].map((h) => h.padStart(8)).join('')}`); for (const q of sweep(t, { load, side, leans: leans.map((v) => v * DEG), bushings: bushingsOf(t) })) console.log(f(q.lean / DEG, 0) + f(q.steer / DEG) + f(q.ideal / DEG) + f(q.height / MM) + f(q.hold, 1) + f(q.squeezeBs / MM) + f(q.squeezeRs / MM) + f(q.pose[4] / DEG) + f(q.bite / MM, 1) + `  ${q.waist > 0 ? 'kingpin ' : ''}${q.rim > 0 ? 'seat ' : ''}${q.bite < 0 ? 'wheel' : ''}`); }
+else if (cmd === 'points') { const keys = ['axle', 'bushings', 'kingpinAtDeck', 'seatBoard', 'seatRoad', 'pivotMouth', 'pivotTip']; console.log(`mm outward from the closest bolts, mm below the deck\n${''.padEnd(42)}${keys.map((k) => k.padStart(15)).join('')}`); for (const s of Object.values(TRUCKS)) { const p = pointsOf(make(s)); console.log(s.name.padEnd(42) + keys.map((k) => p[k].map((v) => v.toFixed(1)).join(', ').padStart(15)).join('')); } }
 else if (cmd === 'sweep') { console.log(`${a.padEnd(12)}${HEAD}`); for (const v of b.split(',')) console.log(v.padEnd(12) + row(sum(withField(specOf(of), a, Number.isNaN(+v) ? v : +v)))); console.log(`\n${KEY}`); }
 else if (cmd === 'check') { let bad = 0; const get = (spec, o) => sum(spec, o); for (const c of CLAIMS) { const ok = c.ask(get, TRUCKS, withField); if (!ok) bad++; console.log(`${ok ? 'holds ' : 'NOT SO'}  [${c.from}] ${c.says}`); } console.log(`\n${CLAIMS.length - bad} of ${CLAIMS.length} hold.`); }
 else if (cmd === 'path' || cmd === 'table') {
