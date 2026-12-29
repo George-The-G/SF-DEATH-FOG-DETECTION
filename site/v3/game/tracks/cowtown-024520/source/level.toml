@@ -1,5 +1,6 @@
 # Auto-generated Overworld track spec
 [track]
+closed = true
 id = "cowtown-024520"
 name = "Cowtown"
 has_ocean = false

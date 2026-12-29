@@ -28,17 +28,18 @@ export function createHilltop({ storage = null, menu, go, outlook = null }) {
     const cars = !o && p.traffic.set && p.traffic.per5 !== value.traffic, people = p.crowd && p.crowd.full !== value.crowd;
     if (cars) p.traffic.set(value.traffic, at); if (people) p.crowd.set(value.crowd); if (cars || people) go.changed();
   }
+  const closed = () => !!go.parts()?.traffic.closed; // a road closed to traffic: none is offered, and the choice made elsewhere is kept
   const api = {
-    get value() { return { ...value }; }, apply, /** cars on the road now: everybody's when online */ get cars() { const p = go.shared?.() && !slid ? go.parts() : null; return p && p.traffic.set ? p.traffic.per5 : value.traffic; },
+    get value() { return { ...value }; }, apply, /** cars on the road now: everybody's when online */ get cars() { if (closed()) return 0; const p = go.shared?.() && !slid ? go.parts() : null; return p && p.traffic.set ? p.traffic.per5 : value.traffic; },
     /// Take another choice, whole or in part.
     set(o) { value = hilltopOf({ ...value, ...o }); try { storage?.setItem(KEY, JSON.stringify(value)); } catch { /* blocked: kept for this visit */ } },
     /// In a few words, for the button that opens the panel.
-    get label() { const n = api.cars; return `${n ? `${n} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}${outlook?.words ? ` · ${outlook.words}` : ''}`; },
+    get label() { const n = api.cars; return `${closed() ? 'Road closed to traffic' : n ? `${n} cars` : 'No traffic'} · ${value.crowd === 'none' ? 'No' : CROWDS.find((c) => c[0] === value.crowd)[1]}${value.crowd === 'event' ? '' : ' crowd'}${outlook?.words ? ` · ${outlook.words}` : ''}`; },
     /// The panel. sections: shown first, as in menu.showPanel; onPick(kind, id) comes once the panel is closed and the game goes on, with the choice in place.
     open({ head, sections = [], onPick = () => {} }) {
       const done = () => { menu.hide(); go.resume(); apply(); };
       const show = (focus) => menu.showPanel({ head, buttons: [{ id: 'go', label: 'Drop in', primary: true }], onButton: done, onBack: done,
-        sections: [...sections, { title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }, { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(go.company?.() ? [{ title: 'Skate with', kind: 'hilltop-company', sel: value.company, cards: COMPANY.map(([id, name, blurb]) => ({ id, name, blurb })) }] : []), ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
+        sections: [...sections, ...(closed() ? [] : [{ title: go.shared?.() ? 'Uphill traffic, for everyone here' : 'Uphill traffic', slide: { id: 'traffic', lo: 'Off', hi: String(MOST), min: 0, max: MOST, step: 5, value: api.cars, words: trafficWords } }]), { title: 'Crowd', kind: 'hilltop-crowd', sel: value.crowd, cards: CROWDS.map(([id, name, blurb]) => ({ id, name, blurb })) }, ...(go.company?.() ? [{ title: 'Skate with', kind: 'hilltop-company', sel: value.company, cards: COMPANY.map(([id, name, blurb]) => ({ id, name, blurb })) }] : []), ...(outlook ? outlook.sections(!!go.shared?.()) : [])],
         onSlide: (_, v) => { slid = true; api.set({ traffic: v }); },
         onPick: (kind, id) => { if (kind === 'hilltop-crowd') { api.set({ crowd: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (kind === 'hilltop-company') { api.set({ company: id }); show(`[data-pick="${kind}"][data-id="${id}"]`); } else if (outlook?.picked(kind, id)) show(`[data-pick="${kind}"][data-id="${id}"]`); else { done(); onPick(kind, id); } } }, focus);
       go.hold(); show();
