@@ -4,11 +4,11 @@ name: Muni rails and cable car slots
 where: Playground only, the whole city
 date: 2026-12-29
 status: open
-how: Rails lie flush in the streets where Muni's streetcars run, and rails with the cable's slot between them where the cable cars run. Their places come from the city's route lines and the laser survey, one rule for the whole city. Where the line runs in a tunnel there are none.
-good: 89 km of streetcar track and 14 km of cable car track, on Judah, Church, Market, 3rd Street, The Embarcadero, Hyde, Powell, California and the rest. They follow whatever street lies there, also after streets change. A median that carries tracks is level with the street, so nobody hits a curb between two rails.
-bad: The survey sees the rails clearly on a quarter of the way only; elsewhere they lie at the usual distance around the city's line, which can be off by some decimeters. No switches, no yards, no stops or boarding islands. J through Dolores Park and M beside its own street near St Francis Circle are missing, because no street runs there.
+how: Rails lie flush in the streets where Muni's streetcars run, and rails with the cable's slot between them where the cable cars run. Their places come from the city's route lines and the laser survey, one rule for the whole city. Where the line runs in a tunnel there are none. Every wire of the city now ends at a pole, a house or a wire across the street, by the rules made for the San Marcos level, and the streetcar's wire follows its track.
+good: 89 km of streetcar track and 14 km of cable car track, on Judah, Church, Market, 3rd Street, The Embarcadero, Hyde, Powell, California and the rest. They follow whatever street lies there, also after streets change. A median that carries tracks is level with the street, so nobody hits a curb between two rails. Wires that end at nothing: 3, before 20,620. Streetcar track with a wire over it: 99 %, before 10 %.
+bad: The survey sees the rails clearly on a quarter of the way only; elsewhere they lie at the usual distance around the city's line, which can be off by some decimeters. No switches, no yards, no stops or boarding islands. J through Dolores Park and M beside its own street near St Francis Circle are missing, because no street runs there. 3,728 of the 23,165 poles were put there by a rule, not measured.
 score: 2 to 10 % more triangles in the street meshes at five places with tracks, none elsewhere, no extra draws. Not timed on a phone.
-looks: George has not seen it yet.
+looks: George, 2026-12-29: "Looks good continue".
 decision: George, 2026-12-29: yes to the missing San Francisco details, of which this was the first.
 ---
 

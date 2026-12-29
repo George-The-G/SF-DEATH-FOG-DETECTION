@@ -18,8 +18,6 @@ import { pathToFileURL } from 'node:url';
 import { KIND, ADDED, endOf, parseHeld, parsePoles } from '../../site/v3/city/poles.js';
 import { loadLaser, loadLaserGround } from '../../site/v3/city/laser.js';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
-import { createWalks } from '../../site/v3/game/world/walks.js';
-import { createRails } from '../../site/v3/game/world/rails.js';
 import { ROOT, faults, linkFaults } from '../../site/v3/game/world/build.js';
 
 const SITE = new URL('../../site/v3/', import.meta.url);
@@ -211,7 +209,7 @@ const cut = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), op
 /** The world of a variant, its tracks with heights, and who to ask about it. */
 export async function siteOf(name) {
   const get = async (p) => cut(readFileSync(new URL(p, SITE))), land = await loadLaserGround(get, name), data = await loadWorld({ base: 'c|', read: async (u) => { const p = u.split('|')[1]; return land.get(p) || get(p); } }), L = await loadLaser(get, name), world = createWorld({ ...data, graph: Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: L.passages }), walls: L.walls() });
-  world.brush = world.barriers = null; if (L.drives) createWalks(world, await L.drives()); const R = L.rails ? createRails(world, await L.rails()) : null, tracks = R ? [...new Set(R.of(0, data.graph.nEdges).map((q) => q.t))] : []; return { world, tracks, look: surveyor(world, tracks), poles: L.poles };
+  world.brush = world.barriers = null; for (const p of (await L.parts()).list) p.put(world, p.what); const R = world.rails, tracks = R ? [...new Set(R.of(0, data.graph.nEdges).map((q) => q.t))] : []; return { world, tracks, look: surveyor(world, tracks), poles: L.poles };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

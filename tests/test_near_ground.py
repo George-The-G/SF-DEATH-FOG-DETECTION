@@ -75,13 +75,15 @@ class NearGround(unittest.TestCase):
             (f / "near.bin").write_bytes(gzip.compress(pack_near(G, parts, base)))
             (f / "in.json").write_text(json.dumps({"x0": float(G["x"][0]), "z0": float(G["z"][0]), "cell": CELL_M, "nx": c.shape[1], "nz": c.shape[0], "h": c.ravel().tolist(), "q": q}))
             js = """import { readFileSync } from 'node:fs'; import { makeTerrain } from '%s'; import { withNear } from '%s';
-const [dir] = process.argv.slice(1), t = JSON.parse(readFileSync(dir + '/in.json')), b = readFileSync(dir + '/near.bin');
-const T = await withNear(makeTerrain(t, () => 49), b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); let off = 0, crack = 0;
+const [dir, own] = process.argv.slice(1), t = JSON.parse(readFileSync(dir + '/in.json')), b = readFileSync(dir + '/near.bin');
+const whole = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), T = await withNear(makeTerrain(t, () => 49), whole); let off = 0, crack = 0, other = 0;
+if (own) { const L = await withNear(makeTerrain(t, () => 49), whole, { lazy: true }); for (let x = t.x0; x < t.x0 + t.nx * 10; x += .83) for (let z = t.z0; z < t.z0 + t.nz * 10; z += .71) if (!Object.is(L.at(x, z), T.at(x, z))) other++; }
 for (const [x, z, h] of t.q) off = Math.max(off, Math.abs(T.at(x, z) - h));
 for (let i = 1; i < t.nx - 1; i++) for (let a = 0; a < (t.nz - 1) * 10; a += .31) { const x = t.x0 + i * 10, z = t.z0 + a; crack = Math.max(crack, Math.abs(T.at(x - 1e-6, z) - T.at(x + 1e-6, z))); }
 for (let j = 1; j < t.nz - 1; j++) for (let a = 0; a < (t.nx - 1) * 10; a += .31) { const x = t.x0 + a, z = t.z0 + j * 10; crack = Math.max(crack, Math.abs(T.at(x, z - 1e-6) - T.at(x, z + 1e-6))); }
-console.log(JSON.stringify({ off, crack, triangles: T.near.triangles }));""" % ((ROOT / "site/v3/game/world/terrain.js").as_uri(), (ROOT / "site/v3/game/world/near.js").as_uri())
-            got = json.loads(subprocess.run(["node", "--input-type=module", "-e", js, d], check=True, capture_output=True, text=True).stdout)
+console.log(JSON.stringify({ off, crack, other, triangles: T.near.triangles }));""" % ((ROOT / "site/v3/game/world/terrain.js").as_uri(), (ROOT / "site/v3/game/world/near.js").as_uri())
+            got = json.loads(subprocess.run(["node", "--input-type=module", "-e", js, d, *(["own"] if base is not None else [])], check=True, capture_output=True, text=True).stdout)
+        self.assertEqual(got["other"], 0)  # laid square by square, for the online server
         self.assertLess(got["off"], 0.03)
         self.assertLess(got["crack"], 0.01)
         self.assertEqual(got["triangles"], int(2 * (parts[parts > 1] ** 2).sum()))

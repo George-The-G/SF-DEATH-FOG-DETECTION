@@ -4,7 +4,6 @@
 export const GAUGE = [1.435, 1.067];      // m between the rails: streetcars, cable cars
 const NEAR = 60;                          // m: a track farther from any street than this is left out
 const CELL = 16, FOOT = 4, CLIFF = 0.25;  // m: look-up squares; how often the ground is looked at; steeper than this no rail lies (an edge in the ground, at bridges and walls)
-export const RAILS_ID = '-rails';         // at the end of session.worldId: medians with tracks are ridden level
 
 /** Tracks: Int32, "SFRL", how many, then of each: points, kind (0 streetcar, 1 cable car), x and z of the first point (cm), then steps (cm). -> [{ kind, p: [[x, z]] }], the middle of every track in scene metres. */
 export function parseRails(buffer) {

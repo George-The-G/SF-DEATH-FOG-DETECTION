@@ -3,7 +3,7 @@
     python spikes/pointcloud/city_near.py <out> --over <variant> --points <folder of city_points.py> [--error 0.5] [--stairs /mnt/project-files/sidewalks/stairs-survey.json]
 
 The same step as on the generated roads (tools/tracks/near.py), a piece of TILE m at a time: 10 m cells are divided where the city's own ground is more than --error m off. Freeways on the ground are laid on the city's ground (city/laser_roads.js), so it stays as it is round them.
-out: the file NEAR of a variant, before gzip, as "DFN2": cells bring their own corners, as most of the city has only a 20 m ground.
+out: the file NEAR of a variant, before gzip, as "DFN3": cells bring their own corners, as most of the city has only a 20 m ground.
 """
 import argparse
 import concurrent.futures as cf
