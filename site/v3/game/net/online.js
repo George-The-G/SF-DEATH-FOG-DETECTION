@@ -7,7 +7,7 @@ import { makeSession, mismatch } from '../core/session.js';
 import { createInputLog, cleanInput } from '../core/inputlog.js';
 import { createClient, webSocketOpener } from './client.js';
 import { createCityClock, cityHash } from './sync.js';
-import { createCrowd } from '../npc/crowd.js';
+import { createCrowd, baysOf } from '../npc/crowd.js';
 import { readState, packInputs, cleanName, MAX_RUN_TICKS } from './protocol.js';
 
 const FAR = 2 * TICK_HZ;            // further than this from where we should be: fetch the city instead of hurrying
@@ -41,7 +41,7 @@ export async function join({ url, open = webSocketOpener(url), F, data, world, w
 
   function build() {
     const session = makeSession(net.session), bad = mismatch(session, { ...session, worldId: data.worldId, weatherId }); if (bad) throw new Error(`${bad} differs from the relay`);
-    sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
+    sessionOf = session; const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes }); world.bays = baysOf(world, traffic);
     parts = { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createPlayerBody: F.createPlayerBody, createScore: F.createScore };
     if (crowd) parts.crowd = createCrowd({ graph: data.graph, session, world, traffic, size: crowd, ...(data.run ? { crowds, run: data.run } : {}) }); // everyone meets their own: it is no part of what is shared
     city = createCityClock(parts, net.drain); game = null; playing = false; stale = true; run = null; hashAt = -1; ask();
