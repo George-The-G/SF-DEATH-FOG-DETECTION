@@ -23,7 +23,7 @@ export function putRoofs(squares, buffer) {
 /// ground: with the true cliffs; before: as the trees of the file stand on it.
 export async function loadReal({ F, get, read, ground: had = null }) { // had: the files of the ground, if they are loaded already
   const [files, patch, near, bushes, picture] = await Promise.all([had || get(F.GROUND, F.GROUND_BYTES).then(parseGround), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush), read(F.PHOTO)]);
-  const [x, z, w, d] = F.photoBox, from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p)); bushes.covers = (a, b) => a >= x && a < x + w && b >= z && b < z + d;
+  const from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p));
   const before = (await loadGround(from(files))).terrain, ground = (await loadGround(from(new Map([...files, [F.patch, patch]])), near)).terrain;
   return { box: F.photoBox, bushes, ground, before, photo: await createImageBitmap(new Blob([picture], { type: 'image/webp' }), { colorSpaceConversion: 'none' }) };
 }
@@ -34,8 +34,8 @@ export function standBushes(B, { at }) {
 }
 
 /// Trees of the file stand on the ground of before, or on a sidewalk over it. Where a cliff moved the ground they go along; one on a sidewalk stays, unless the ground is above it now.
-export function seatTrees(S, { ground, before, bushes }) {
-  for (let i = 0; i < S.n; i++) if (bushes.covers(S.x[i], S.z[i])) { const g = ground.at(S.x[i], S.z[i]), b = before.at(S.x[i], S.z[i]), d = g - b; if (Math.abs(d) > .05) S.y[i] = S.y[i] - b > .2 ? Math.max(S.y[i], g) : S.y[i] + d; }
+export function seatTrees(S, { ground, before }) {
+  for (let i = 0; i < S.n; i++) { const g = ground.at(S.x[i], S.z[i]), b = before.at(S.x[i], S.z[i]), d = g - b; if (Math.abs(d) > .05) S.y[i] = S.y[i] - b > .2 ? Math.max(S.y[i], g) : S.y[i] + d; }
   return S;
 }
 
