@@ -1,5 +1,5 @@
 /* What a row of measurements means. Two boards are compared ride by ride and the differences averaged; `steps` is that average over the least a rider would notice (MEASURES in rides.mjs). No file access. */
-import { MEASURES } from './rides.mjs';
+import { MEASURES } from '../../site/v3/game/open/rides.js';
 
 export const mean = (v) => { if (!Array.isArray(v)) return v; const a = v.filter(Number.isFinite); return a.length ? a.reduce((n, x) => n + x, 0) / a.length : NaN; };
 /** The average difference, over the rides that both have a number for. */
