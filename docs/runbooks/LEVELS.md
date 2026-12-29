@@ -1,8 +1,10 @@
-# New Levels From Real Roads
+# Levels From Real Roads
 
-Purpose: How to build roads into levels on George's computer, several at once, and put them on beta. For people and agents.
+Purpose: How to build roads into levels on George's computer, manage each one (its drop-ins, ends and sources), and put them on beta. For people and agents.
 Status: current
-Last verified: 2026-12-26
+Last verified: 2026-12-28
+
+**George's rules (2026-12-28).** One generator makes every level: no hand edits and nothing written for one road. A new kind of object must work on any road, and wires start and end where they could really be fixed. Nothing should pop in or float. Get as much of the real place as we lawfully can; Google's maps and Street View are not used, because their terms forbid taking such things from them. A video is used only as an original file with the filmer's agreement, never downloaded from YouTube. If a road needs more sources, tell George which.
 
 Players cannot order roads themselves. George takes requests and builds them in batches (his decision, 2026-12-26).
 
@@ -14,25 +16,49 @@ In the folder of the checkout, with the Python that has the map packages (the `.
 C:/Users/George/source/repos/SF-DEATH-FOG-DETECTION/.venv/Scripts/python.exe tools/preview.py --serve --port 8147
 ```
 
-Open http://localhost:8147/overworld.html. "New road" is there only on this computer.
+Open http://localhost:8147/overworld.html. "New road" and "Manage" are there only on this computer.
 
 1. **New road:** tap the start at the top and the finish at the bottom, then **Add to batch**. Repeat for each road.
 2. **Build all.** The page may be closed meanwhile; the window with the server must stay open. After a restart, press it again.
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
-4. **Online play** is a switch on the level's card under "Roads". It is off for a new level.
+4. **Online play** is a switch under **Manage**. It is off for a new level.
 
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
 
+## Manage a level
+
+**Manage** on the card of a level opens everything about it. Names, drop-ins, ends and sources are kept at once; only another road needs a build.
+
+- **Drop-ins and ends.** "Add a drop-in" or "Add an end", then tap the road on the map or in the picture of its heights. Drag them later. Every drop-in goes with every end below it, and each pair is a run with best scores of its own. A pickup car stands at every end. A pair shorter than 300 m, or one that climbs, is left out, and the page says so.
+- **A longer or shorter road.** Drag the top or the bottom of the road. "Point to pass" makes it take a certain way. "Build this road" puts it on the list. "Keep today's run" turns the old top and bottom into a drop-in and an end, and its best scores stay.
+- **View** opens the road in the world geometry playground, with a free camera; **Skate** rides it.
+- **More roads.** The map shows every paved public road around the level: solid white is built already as a side road, faint is not. "Add a route", tap its top and its bottom, then "Build this road". Each road has drop-ins and ends of its own. Traffic, other skaters and so the events are on the longest road only.
+- **Your sources.** "Open the folder" shows `data/raw/levels/<id>/` on this computer. Put original videos, photos and recorded rides there, then "Add". Say who made each and whether they agree: without their yes it is not used. Mark the pieces of a video to use, and draw a box over titles. The generator does not read these yet.
+
+## The folder of a level
+
+`site/v3/game/tracks/<id>/` holds the whole level, in git:
+
+| File | What it is |
+|---|---|
+| `*.bin`, `*.json`, `*.jpg` | The built level, what players download, about 2 MB |
+| `source/level.toml` | Where the road is, its drop-ins (`[[start]]`), ends (`[[end]]`) and named runs (`[[run]]`). Nothing else can be set, so that one generator makes every level |
+| `source/sources.json` | Everything that went in: links, licences, dates, and how to fetch it again. It is public |
+
+Laser scans, photos, videos and recordings are too large or too private for a public repository. They stay in `data/raw/`, which git ignores.
+
 ## Put it on beta
 
-A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Copy its spec from `data/raw/tracks/<id>.toml` to `tracks/<id>.toml`, commit these three, and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Edit**, then **Delete**).
+A ready level is the folder `site/v3/game/tracks/<id>/` and its entry in `site/v3/game/tracks/catalog.json`. Commit both and release as in [RELEASE.md](RELEASE.md). Every level in the list must have its folder on beta, so delete a level you do not want first (**Manage**, then **Delete the level**).
 
-A switch of "Online play" alone changes `meta.json`, `catalog.json` and `tracks/<id>.toml`. Release those.
+A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/level.toml`. Release those.
 
 ## How it works
 
 - `tools/tracks/batch.py` runs the list, one road at a time, each with `tools/tracks/build_all.py`. What a build printed is in `data/raw/tracks/<id>_build.log`.
 - While a level is built, `.building` stands in its folder and the list of levels leaves it out. If the build fails or is cut off, the level is as it was before.
 - After the last road, the tests of the game that ride every level run once over all of them. A new level that fails one is taken out.
-- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in the level's `.toml`.
+- `online` is true or false in the level's `meta.json` (the game reads it) and in `catalog.json` (the server reads it). It comes from `online = true` under `[track]` in `source/level.toml`.
+- `tools/tracks/level_api.py` does the work of **Manage**, `levels.py` the drop-ins, ends and runs, `sources.py` the list of sources.
+- `routes.json` holds the line of the road once. Its `runs` say where on it each run begins and ends; the page and the server cut them out alike (`site/v3/game/world/runs.js`).
 - A level is about 2 MB in about 18 files, kept in git, and every rebuild adds that much again to the history. From about 100 levels on they belong in a storage bucket; that needs George's yes.

@@ -1,17 +1,19 @@
-/* Death Fog Overworld: interactive global map for choosing worlds, flying over 3D previews, and dropping/editing custom roads.
+/* Death Fog Overworld: interactive global map for choosing worlds, flying over 3D previews, and dropping custom roads. What George manages a level with is overworld_level.js, on his own computer only.
    Self-contained Web Mercator canvas + OSRM road/name snapping + Open-Meteo elevation gravity check + live Three.js flyover. */
 import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
   analyzeElevationProfile,
   buildCommand,
-  buildPlayUrl,
+  buildPlayUrl, buildViewUrl,
   mergeCatalogs,
   pointToPolylineDist,
   readOverworldConfig,
   smartRoadName,
   trackSpec,
 } from './game/tracks/registry.js';
+import { choices } from './game/world/runs.js';
+import { flight } from './overworld_fly.js';
 import { createFlyoverStage } from './overworld_flyover.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +23,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /* Background maps: The National Map of the US Geological Survey, which may be used freely and needs no key. It covers the United States; elsewhere the grid shows. Dark is its relief in the night blue of the city map with its water on top. */
 const USGS = (name) => (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/${name}/MapServer/tile/${z}/${y}/${x}`;
 const LAYERS = { dark: [USGS('USGSShadedReliefOnly'), USGS('USGSHydroCached')], aerial: [USGS('USGSImageryOnly')], topo: [USGS('USGSTopo')] }, MAX_TILE_Z = 16;
-/* Building and editing roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "+ New Road" and "Edit" are left out. */
+/* Building roads needs a build server: the one of tools/preview.py on this computer, or a deployed one. Without it "New road" is left out. "Manage" is on this computer only. */
 const BETA = !['0', null].includes(new URLSearchParams(location.search).get('beta')), SIM2 = !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-sim2'), SF_PAGE = buildPlayUrl(null, { beta: BETA, sim2: SIM2 }); // the city this page came from
 const HOME = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
@@ -48,8 +50,7 @@ const state = {
   tracks: [SF_ENTRY],
   selectedId: 'mt-hamilton',
   selectedRouteId: {},
-  editingId: null,
-  editOrigWaypoints: null,
+  level: null, // the level that is being managed (overworld_level.js)
   userNamed: false,
   start: null,
   end: null,
@@ -99,13 +100,22 @@ function darkTile([relief, water]) {
   return out;
 }
 
-function getTile(layer, z, x, y) {
+/** What is already here of a tile that is still on its way: a piece of a coarser one, or the four finer ones. */
+function standIn(layer, z, x, y, sx, sy, size) {
+  const n = 1 << z, wx = ((x % n) + n) % n; let any = false;
+  for (let up = 1; up <= 6 && z - up >= 2; up++) { const t = tileCache.get(`${layer}/${z - up}/${wx >> up}/${y >> up}`), part = TILE / (1 << up); if (t?.ok) { ctx.drawImage(t.img, (wx & ((1 << up) - 1)) * part, (y & ((1 << up) - 1)) * part, part, part, sx, sy, size + 0.6, size + 0.6); any = true; break; } }
+  for (let k = 0; k < 4; k++) { const t = tileCache.get(`${layer}/${z + 1}/${wx * 2 + (k & 1)}/${y * 2 + (k >> 1)}`); if (t?.ok) { ctx.drawImage(t.img, sx + (k & 1) * size / 2, sy + (k >> 1) * size / 2, size / 2 + 0.6, size / 2 + 0.6); any = true; } }
+  return any;
+}
+
+/** A tile, asked for if it isn't here yet; with ask false only what is here or on its way. */
+function getTile(layer, z, x, y, ask = true) {
   const n = 1 << z;
   const wx = ((x % n) + n) % n;
   if (y < 0 || y >= n) return null;
   const key = `${layer}/${z}/${wx}/${y}`;
   const cached = tileCache.get(key);
-  if (cached) return cached;
+  if (cached || !ask) return cached || { ok: false };
   for (const old of tileCache.keys()) { if (tileCache.size <= 640) break; tileCache.delete(old); } // the oldest first
   const entry = { img: null, ok: false };
   Promise.all(LAYERS[layer].map((at) => loadTile(at(z, wx, y)))).then((all) => {
@@ -115,6 +125,12 @@ function getTile(layer, z, x, y) {
   });
   tileCache.set(key, entry);
   return entry;
+}
+
+/** Ask for the tiles of a view before it shows, `coarser` levels below its own. */
+function askTiles(v, coarser = 0) {
+  const z = clamp(Math.round(v.zoom) - coarser, 2, MAX_TILE_Z), px = TILE * 2 ** (v.zoom - z), cx = lon2x(v.lon, v.zoom), cy = lat2y(v.lat, v.zoom), w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  for (let y = Math.floor((cy - h / 2) / px); y <= Math.floor((cy + h / 2) / px); y++) for (let x = Math.floor((cx - w / 2) / px); x <= Math.floor((cx + w / 2) / px); x++) getTile(state.layer, z, x, y);
 }
 
 function worldToScreen(lat, lon, w, h) {
@@ -129,14 +145,41 @@ function screenToLatLon(sx, sy, w, h) {
   return [y2lat(cy + (sy - h / 2), z), x2lon(cx + (sx - w / 2), z)];
 }
 
-/** Frame the map smoothly over points, keeping them clear of the desktop left panel or mobile bottom sheet. */
-function fitPoints(points) {
-  if (!points || !points.length) return;
+/* A device that asks for no animations gets a map that jumps, and a button to have it glide all the same. George's own tool glides from the start */
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), GLIDE = 'overworld-glide';
+let glide = null; try { glide = localStorage.getItem(GLIDE); } catch { /* not kept */ }
+const glides = () => !calm.matches || (glide ? glide === 'on' : state.localApi);
+function showGlide() { const b = $('ow-glide'); b.hidden = !calm.matches; b.classList.toggle('on', glides()); b.setAttribute('aria-pressed', glides()); }
+$('ow-glide').onclick = () => { glide = glides() ? 'off' : 'on'; try { localStorage.setItem(GLIDE, glide); } catch { /* not kept */ } showGlide(); };
+calm.addEventListener('change', showGlide);
+const move = { id: 0, zoom: null, until: 0 }; // id: a new move ends the one before; zoom: where the wheel or a button is zooming to; until: when a flight is over (ms)
+const halt = () => { move.id++; move.zoom = null; if (move.until) { move.until = 0; queueDraw(); } };
+/** Go to a view: out, across and in, or at once for whoever wants no motion. A hand on the map ends it. */
+function flyTo(to, wait = 0) {
+  halt(); const mine = move.id, f = flight({ lat: state.lat, lon: state.lon, zoom: state.zoom }, to, canvas.clientWidth || innerWidth);
+  if (!glides() || !f.ms) { Object.assign(state, to); queueDraw(); return; }
+  for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) askTiles(f.at(t), 2); askTiles(to, 2); askTiles(to);
+  const t0 = performance.now() + wait; move.until = t0 + f.ms; const step = (t) => { if (mine !== move.id) return; const over = t >= t0 + f.ms; if (over) move.until = 0; Object.assign(state, f.at((t - t0) / f.ms)); drawMap(); if (!over) requestAnimationFrame(step); }; requestAnimationFrame(step);
+}
+/** Zoom by some steps with the place under (px, py) staying there; more steps on the way are added to it. then() at the end. */
+function zoomBy(d, px, py, then) {
+  const to = clamp((move.zoom ?? state.zoom) + d, 2, 17); halt(); const mine = move.id; if (!glides()) { zoomAt(to, px, py); then?.(); return; }
+  move.zoom = to; let last = performance.now(); const step = (t) => {
+    if (mine !== move.id) return; const left = to - state.zoom, done = Math.abs(left) < 0.004; zoomAt(done ? to : state.zoom + left * (1 - Math.exp(-Math.max(0, t - last) / 70)), px, py); last = t;
+    if (done) { move.zoom = null; then?.(); } else requestAnimationFrame(step);
+  }; requestAnimationFrame(step);
+}
+
+/** Go to where all the points show. */
+const fitPoints = (points) => { const v = viewOf(points); if (v) flyTo(v); };
+/** The view that shows all the points, clear of the desktop left panel or mobile bottom sheet. */
+function viewOf(points) {
+  if (!points || !points.length) return null;
   const lats = points.map((p) => p[0]), lons = points.map((p) => p[1]);
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   const mobile = w <= 720;
-  const padL = mobile ? 40 : 420, padR = 60, padT = mobile ? 130 : 90, padB = mobile ? $('ow-panel').offsetHeight + 40 : 60;
+  const padL = mobile ? 40 : $('ow-panel').offsetWidth + 44, padR = 60, padT = mobile ? 130 : 90, padB = mobile ? $('ow-panel').offsetHeight + 40 : 60;
   const availW = Math.max(180, w - padL - padR), availH = Math.max(140, h - padT - padB);
 
   let bestZ = 12.5;
@@ -147,11 +190,10 @@ function fitPoints(points) {
       if (dx <= availW * 0.72 && dy <= availH * 0.72) { bestZ = z; break; }
     }
   }
-  state.zoom = clamp(bestZ, 4, 15);
+  const zoom = clamp(bestZ, 4, 15);
   const midLat = (la0 + la1) / 2, midLon = (lo0 + lo1) / 2;
   const shiftX = (padL - padR) / 2, shiftY = (padT - padB) / 2;
-  state.lon = clamp(x2lon(lon2x(midLon, state.zoom) - shiftX, state.zoom), -179.9, 179.9);
-  state.lat = clamp(y2lat(lat2y(midLat, state.zoom) - shiftY, state.zoom), -84, 84);
+  return { zoom, lon: clamp(x2lon(lon2x(midLon, zoom) - shiftX, zoom), -179.9, 179.9), lat: clamp(y2lat(lat2y(midLat, zoom) - shiftY, zoom), -84, 84) };
 }
 
 const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
@@ -231,16 +273,17 @@ function drawMap() {
   const cx = lon2x(state.lon, state.zoom), cy = lat2y(state.lat, state.zoom);
   const xStart = Math.floor((cx - w / 2) / tilePx), xEnd = Math.floor((cx + w / 2) / tilePx);
   const yStart = Math.floor((cy - h / 2) / tilePx), yEnd = Math.floor((cy + h / 2) / tilePx);
+  const flying = performance.now() < move.until; // what only passes by is not asked for: flyTo has asked for what the way needs
   let anyTile = false;
   for (let ty = yStart; ty <= yEnd; ty++) {
     for (let tx = xStart; tx <= xEnd; tx++) {
-      const t = getTile(state.layer, tz, tx, ty);
+      const t = getTile(state.layer, tz, tx, ty, !flying);
       const sx = w / 2 + tx * tilePx - cx;
       const sy = h / 2 + ty * tilePx - cy;
       if (t && t.ok) {
         ctx.drawImage(t.img, sx, sy, tilePx + 0.6, tilePx + 0.6);
         anyTile = true;
-      }
+      } else if (t && standIn(state.layer, tz, tx, ty, sx, sy, tilePx)) anyTile = true;
     }
   }
   if (!anyTile) {
@@ -261,7 +304,7 @@ function drawMap() {
   const MERGE_PX = 48;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
   for (const t of ordered) {
-    if (state.tab === 'drop' && t.id === state.editingId) continue;
+    if (state.tab === 'level' && t.id === state.level?.id) continue;
     const sel = t.id === state.selectedId && state.tab === 'tracks';
     const g = trackScreenGeometry(t, w, h);
     const shortTitle = t.name.replace(/\s*\(.*?\)\s*$/, '');
@@ -304,7 +347,8 @@ function drawMap() {
     }
   }
 
-  // Draw active Drop / Edit road and draggable Start/End pins
+  if (state.tab === 'level') state.level?.draw(ctx, w, h, drawPin);
+  // Draw active Drop road and draggable Start/End pins
   if (state.tab === 'drop') {
     if (state.routeCoords && state.routeCoords.length > 1) {
       ctx.save();
@@ -361,7 +405,7 @@ async function loadCatalog() {
     if (r.ok) { apiCat = await r.json(); state.localApi = true; }
   } catch { /* ignore */ }
   $('tab-drop').hidden = !canBuild(); $('ow-tabs').hidden = !canBuild(); // one list alone needs no tabs
-  if (state.localApi) askBatch();
+  showGlide(); if (state.localApi) askBatch();
   if (state.cfg.r2CatalogUrl) {
     try {
       const r = await fetch(state.cfg.r2CatalogUrl, { cache: 'no-store' });
@@ -375,14 +419,17 @@ async function loadCatalog() {
   queueDraw();
 }
 
+/** The whole region of the roads, coarse: a few tiles, so that no flight passes over an empty map. */
+function askRegion() { const v = viewOf(state.tracks.flatMap((t) => pointsOf(t).slice(0, 1))); if (v) { askTiles(v); askTiles(v, 2); } }
+const pointsOf = (t) => (t.id === 'sf' && Array.isArray(t.areaBounds)
+  ? t.areaBounds
+  : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]))).filter((p) => p && Number.isFinite(p[0]));
+
 function selectTrack(trackId, { frameMap = true } = {}) {
   state.selectedId = trackId;
   const t = state.tracks.find((x) => x.id === trackId);
   if (t && frameMap) {
-    const pts = t.id === 'sf' && Array.isArray(t.areaBounds)
-      ? t.areaBounds
-      : (t.path_ll && t.path_ll.length ? t.path_ll : (t.start_ll ? [t.start_ll, ...(t.end_ll ? [t.end_ll] : [])] : [[t.lat, t.lon]]));
-    fitPoints(pts.filter((p) => p && Number.isFinite(p[0])));
+    fitPoints(pointsOf(t));
   }
   renderTrackList();
   queueDraw();
@@ -422,8 +469,7 @@ function renderTrackList() {
     const playHref = t.id === 'sf'
       ? SF_PAGE
       : buildPlayUrl(t, { routeId: r?.id || '', beta: BETA, sim2: SIM2 });
-    const canEdit = canBuild() && (!!t.editable || (t.id !== 'sf' && Array.isArray(t.waypoints) && t.waypoints.length >= 2));
-    const editBtn = canEdit ? '<button type="button" class="ow-btn ghost" data-action="edit">Edit</button>' : '';
+    const ways = r && choices(t.routes, r), pick = (k, label, all, sel) => (all.length > 1 ? `<label class="ow-field"><span>${label}</span><select class="ow-route-pick" data-pick="${k}">${all.map((q) => `<option value="${esc(q.run.id)}"${q.id === sel ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : '');
 
     card.innerHTML = `${headHtml}
       <div class="ow-stage-wrap">
@@ -431,26 +477,16 @@ function renderTrackList() {
         <div class="ow-stage-fly"></div>
       </div>
       <div class="ow-card-foot">
+        ${ways && t.routes.filter((q) => !q.of).length > 1 ? pick('road', 'Road', t.routes.filter((q) => !q.of).map((q) => ({ id: q.id, name: q.name, run: q })), r.of || r.id) : ''}${ways ? pick('from', 'Drop in at', ways.starts, ways.from) + pick('to', 'Ride down to', ways.ends, ways.to) : ''}
         <div class="ow-card-actions">
           <a class="ow-btn primary" href="${esc(playHref)}">${ICON_SKATER}${t.id === 'sf' ? 'Go to the city' : 'Start skating'}</a>
-          ${editBtn}
+          ${state.localApi && t.id !== 'sf' ? `<a class="ow-btn ghost" href="${esc(buildViewUrl(t.id, r ? r.of || r.id : ''))}">View</a><button type="button" class="ow-btn ghost" data-action="manage">Manage</button>` : ''}
         </div>
-        ${state.localApi && t.id !== 'sf' ? `<label class="ow-check"><input type="checkbox" data-action="online"${t.online ? ' checked' : ''}><span><b>Online play</b><small>For everyone, once this is on beta</small></span></label>` : ''}
       </div>`;
 
-    const editEl = card.querySelector('[data-action="edit"]');
-    if (editEl) {
-      editEl.onclick = (e) => {
-        e.stopPropagation();
-        openEditorForTrack(t);
-      };
-    }
-    const onlineEl = card.querySelector('[data-action="online"]');
-    if (onlineEl) onlineEl.onchange = async () => {
-      onlineEl.disabled = true;
-      try { await post('/api/online', { id: t.id, online: onlineEl.checked }); t.online = onlineEl.checked; } catch (e) { onlineEl.checked = !onlineEl.checked; onlineEl.parentElement.querySelector('small').textContent = `Not saved: ${e.message}`; }
-      onlineEl.disabled = false;
-    };
+    const manage = card.querySelector('[data-action="manage"]');
+    if (manage) manage.onclick = () => openLevel(t.id);
+    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; renderTrackList(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
     activeStageEl = card.querySelector('.ow-stage-fly');
     activeTrack = t;
     box.appendChild(card);
@@ -458,13 +494,23 @@ function renderTrackList() {
   }
 
   if (activeStageEl && activeTrack && state.tab === 'tracks') {
-    flyover.mount(activeStageEl, activeTrack).then((ok) => {
-      if (!ok && activeStageEl.parentElement) activeStageEl.style.display = 'none';
-    });
+    setTimeout(() => { // the picture in the card is made once the map has arrived, so that neither stutters
+      if (!activeStageEl.isConnected || state.tab !== 'tracks') return;
+      flyover.mount(activeStageEl, activeTrack).then((ok) => {
+        if (!ok && activeStageEl.parentElement) activeStageEl.style.display = 'none';
+      });
+    }, Math.max(0, move.until - performance.now()));
   }
 }
 
-// @sec: Smart road naming, Drop Anywhere, & Edit existing track
+// @sec: managing one level, on this computer only
+async function openLevel(id) {
+  const { createLevelTool } = await import('./overworld_level.js');
+  state.level?.close(); state.level = createLevelTool({ id, pane: $('pane-level'), post, showBatch, fitPoints, queueDraw, worldToScreen, reload: loadCatalog, leave: () => setTab('tracks'), play: (routeId) => buildPlayUrl({ id }, { routeId, beta: BETA, sim2: SIM2 }), look: (routeId) => buildViewUrl(id, routeId) });
+  state.selectedId = id; setTab('level'); await state.level.open();
+}
+
+// @sec: Smart road naming & Drop Anywhere
 function isRoughlyUS(lat, lon) {
   return (lat >= 24.4 && lat <= 49.5 && lon >= -125.0 && lon <= -66.8) ||
     (lat >= 51.0 && lat <= 71.5 && lon >= -170.0 && lon <= -130.0) ||
@@ -488,47 +534,8 @@ function renderSparkline(pts) {
 function updateCliPreview() {
   if (!state.start || !state.end) return;
   const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = state.editingId || makeSlug(name, state.start, state.end);
-  $('drop-cmd').textContent = `# First save the .toml file as tracks/${id}.toml\n${buildCommand(id, $('drop-lidar').checked)}`;
-}
-
-function syncEditButtons() {
-  const isEditing = !!state.editingId;
-  $('drop-edit-banner').hidden = !isEditing;
-  $('drop-presets').hidden = isEditing;
-  $('btn-delete').hidden = !(isEditing && state.localApi && state.tracks.find((t) => t.id === state.editingId)?.editable);
-  $('btn-save-name').hidden = !(isEditing && state.localApi);
-  $('btn-batch').hidden = isEditing || !state.localApi; $('btn-generate').classList.toggle('primary', $('btn-batch').hidden); // one solid button
-  $('btn-generate').textContent = isEditing ? 'Rebuild World' : 'Generate & Skate';
-}
-
-function openEditorForTrack(t) {
-  const wps = (t.waypoints || []).map((w) => String(w).split(',').map(Number)).filter((p) => p.length === 2 && p.every(Number.isFinite));
-  const s = wps[0] || t.start_ll || [t.lat, t.lon];
-  const e = wps[wps.length - 1] || t.end_ll || s;
-  state.editingId = t.id;
-  state.editOrigWaypoints = t.waypoints || null;
-  state.start = s;
-  state.end = e;
-  const isGeneric = /^custom hill$/i.test(t.name || '');
-  state.userNamed = !isGeneric;
-  $('drop-name').value = t.name || '';
-  $('drop-edit-label').textContent = t.name || t.id;
-  $('drop-lidar').checked = t.tier === 'lidar-hd';
-  $('drop-status').hidden = true;
-  syncEditButtons();
-  setTab('drop');
-  fitPoints([s, e]);
-  previewDrop();
-}
-
-function clearEditState() {
-  state.editingId = null;
-  state.editOrigWaypoints = null;
-  state.userNamed = false;
-  $('drop-name').value = '';
-  $('drop-status').hidden = true;
-  syncEditButtons();
+  const id = makeSlug(name, state.start, state.end);
+  $('drop-cmd').textContent = `# First save the .toml file as site/v3/game/tracks/${id}/source/level.toml\n${buildCommand(id, $('drop-lidar').checked)}`;
 }
 
 async function reverseRoadName(lat, lon) {
@@ -633,61 +640,10 @@ async function previewDrop() {
   updateCliPreview();
 }
 
-async function saveTrackNameOnly() {
-  if (!state.editingId || !state.localApi) return;
-  const name = $('drop-name').value.trim() || state.editingId;
-  const st = $('drop-status');
-  st.hidden = false;
-  st.className = 'ow-status';
-  st.textContent = 'Saving name…';
-  try {
-    const r = await fetch('/api/update-track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: state.editingId, name }),
-    });
-    const res = await r.json();
-    if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
-    const savedId = state.editingId;
-    clearEditState();
-    await loadCatalog();
-    state.selectedId = savedId;
-    setTab('tracks');
-    selectTrack(savedId, { frameMap: true });
-  } catch (e) {
-    st.className = 'ow-status bad';
-    st.textContent = `Rename failed: ${e.message}`;
-  }
-}
-
-async function deleteEditedTrack() {
-  if (!state.editingId || !state.localApi) return;
-  const st = $('drop-status');
-  st.hidden = false;
-  st.className = 'ow-status';
-  st.textContent = 'Deleting track…';
-  try {
-    const r = await fetch('/api/delete-track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: state.editingId }),
-    });
-    const res = await r.json();
-    if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
-    clearEditState();
-    state.start = state.end = null;
-    await loadCatalog();
-    setTab('tracks');
-  } catch (e) {
-    st.className = 'ow-status bad';
-    st.textContent = `Delete failed: ${e.message}`;
-  }
-}
-
 async function generateDrop() {
   if (!state.start || !state.end) return;
   const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = state.editingId || makeSlug(name, state.start, state.end);
+  const id = makeSlug(name, state.start, state.end);
   const payload = {
     id,
     name,
@@ -696,13 +652,12 @@ async function generateDrop() {
       `${state.end[0].toFixed(5)},${state.end[1].toFixed(5)}`,
     ],
     lidar: $('drop-lidar').checked,
-    rebuild: !!state.editingId,
   };
   const st = $('drop-status');
   st.hidden = false;
   st.className = 'ow-status';
   const endpoint = state.localApi
-    ? (state.editingId ? '/api/update-track' : '/api/build-track')
+    ? '/api/build-track'
     : state.cfg.builderUrl ? `${state.cfg.builderUrl.replace(/\/$/, '')}/api/build` : '';
   if (!endpoint) {
     st.textContent = 'Remote cloud builder URL not configured yet — copy the CLI command below or download the .toml spec to build & preview locally.';
@@ -711,14 +666,13 @@ async function generateDrop() {
   }
 
   $('btn-generate').disabled = true;
-  st.textContent = `${state.editingId ? 'Rebuilding' : 'Building'} "${name}" (${payload.lidar ? 'Tier 2 LiDAR HD' : 'Tier 1 Global DEM + Satellite'})…`;
+  st.textContent = `Building "${name}" (${payload.lidar ? 'Tier 2 LiDAR HD' : 'Tier 1 Global DEM + Satellite'})…`;
   try {
     const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     const res = await r.json();
     if (!r.ok || !res.ok) throw new Error(res.error || `HTTP ${r.status}`);
     if (res.status === 'ready') {
       const builtId = res.id || id;
-      clearEditState();
       await loadCatalog();
       st.textContent = 'Ready! Launching skate world…';
       location.href = buildPlayUrl({ id: builtId, baseUrl: res.baseUrl || '' }, { beta: BETA, sim2: SIM2 });
@@ -783,7 +737,7 @@ async function addToBatch() {
   if (!state.start || !state.end) return;
   const wp = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
   if (!await batchDo({ do: 'add', name: $('drop-name').value.trim(), waypoints: [wp(state.start), wp(state.end)], lidar: $('drop-lidar').checked })) return;
-  clearEditState(); state.start = state.end = null; previewDrop(); // ready for the next road
+  $('drop-name').value = ''; state.userNamed = false; state.start = state.end = null; previewDrop(); // ready for the next road
 }
 
 // @sec: UI events & map interactions
@@ -794,34 +748,32 @@ function setTab(tab) {
   $('tab-tracks').setAttribute('aria-selected', String(tab === 'tracks'));
   $('tab-drop').setAttribute('aria-selected', String(tab === 'drop'));
   $('pane-tracks').hidden = tab !== 'tracks';
-  $('pane-drop').hidden = tab !== 'drop';
+  $('pane-drop').hidden = tab !== 'drop'; $('pane-level').hidden = tab !== 'level'; $('ow-panel').classList.toggle('wide', tab === 'level');
+  if (tab !== 'level' && state.level) { state.level.close(); state.level = null; }
   canvas.classList.toggle('picking', tab === 'drop');
   if (tab === 'tracks') renderTrackList();
   else flyover.stop();
   queueDraw();
 }
 
-$('tab-tracks').onclick = () => { clearEditState(); setTab('tracks'); };
-$('tab-drop').onclick = () => { syncEditButtons(); setTab('drop'); };
-$('btn-cancel-edit').onclick = () => { clearEditState(); state.start = state.end = null; previewDrop(); };
+$('tab-tracks').onclick = () => setTab('tracks');
+$('tab-drop').onclick = () => { $('btn-batch').hidden = !state.localApi; $('btn-generate').classList.toggle('primary', !state.localApi); setTab('drop'); }; // one solid button
 /** The buttons zoom around the middle of the map one can see: above the list on a phone, beside it elsewhere. */
-const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomAt(state.zoom + d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
+const zoomStep = (d) => { const w = canvas.clientWidth, b = $('ow-panel').getBoundingClientRect(), low = b.left < 1; zoomBy(d, low ? w / 2 : (b.right + w) / 2, low ? b.top * 0.6 : canvas.clientHeight / 2); };
 $('z-in').onclick = () => zoomStep(1);
 $('z-out').onclick = () => zoomStep(-1);
 $('btn-swap').onclick = () => { [state.start, state.end] = [state.end, state.start]; previewDrop(); };
-$('btn-clear').onclick = () => { state.start = state.end = null; if (!state.editingId) state.userNamed = false; previewDrop(); };
+$('btn-clear').onclick = () => { state.start = state.end = null; state.userNamed = false; previewDrop(); };
 $('btn-generate').onclick = generateDrop;
 $('btn-batch').onclick = addToBatch;
 $('btn-batch-start').onclick = () => batchDo({ do: 'start' });
 $('batch-list').onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) batchDo({ do: b.dataset.do, id: b.closest('li').dataset.id }); };
-$('btn-save-name').onclick = saveTrackNameOnly;
-$('btn-delete').onclick = deleteEditedTrack;
 $('drop-lidar').onchange = updateCliPreview;
 $('drop-name').oninput = () => { state.userNamed = !!$('drop-name').value.trim(); updateCliPreview(); };
 $('btn-dl-toml').onclick = () => {
   if (!state.start || !state.end) return;
   const name = $('drop-name').value.trim() || 'Custom Hill';
-  const id = state.editingId || makeSlug(name, state.start, state.end);
+  const id = makeSlug(name, state.start, state.end);
   const blob = new Blob([trackSpec({ id, name, waypoints: [state.start, state.end] })], { type: 'text/plain' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -831,7 +783,7 @@ $('btn-dl-toml').onclick = () => {
 
 document.querySelectorAll('[data-layer]').forEach((b) => {
   b.onclick = () => {
-    state.layer = b.dataset.layer;
+    state.layer = b.dataset.layer; askRegion();
     document.querySelectorAll('[data-layer]').forEach((x) => x.classList.toggle('on', x === b));
     queueDraw();
   };
@@ -840,8 +792,7 @@ document.querySelectorAll('[data-layer]').forEach((b) => {
 document.querySelectorAll('[data-jump]').forEach((b) => {
   b.onclick = () => {
     const [la, lo, z] = b.dataset.jump.split(',').map(Number);
-    state.lat = la; state.lon = lo; state.zoom = z;
-    queueDraw();
+    flyTo({ lat: la, lon: lo, zoom: z });
   };
 });
 
@@ -854,16 +805,14 @@ $('ow-search-form').onsubmit = async (e) => {
     if (!r.ok) return;
     const [hit] = await r.json();
     if (hit) {
-      state.lat = Number(hit.lat);
-      state.lon = Number(hit.lon);
-      state.zoom = 12.5;
+      flyTo({ lat: Number(hit.lat), lon: Number(hit.lon), zoom: 12.5 });
       $('ow-coords').textContent = hit.display_name.split(',').slice(0, 2).join(',');
-      queueDraw();
     }
   } catch { /* ignore */ }
 };
 
 function hitActivePin(sx, sy, w, h) {
+  if (state.tab === 'level') return state.level?.hit(sx, sy, w, h) || null;
   if (state.tab !== 'drop') return null;
   let best = null, bestD = 26;
   for (const [key, pt] of [['start', state.start], ['end', state.end]]) {
@@ -931,7 +880,7 @@ const lift = (e) => { fingers.delete(e.pointerId); if (!pinch) return false; if 
 canvas.addEventListener('pointercancel', (e) => { lift(e); drag = dragPin = null; });
 
 canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId);
+  halt(); canvas.setPointerCapture(e.pointerId);
   if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (fingers.size === 2) { drag = dragPin = null; pinch = { ...pair(), zoomedIn: false }; }
   if (pinch) return;
@@ -960,6 +909,7 @@ canvas.addEventListener('pointermove', (e) => {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const [la, lo] = screenToLatLon(e.clientX, e.clientY, w, h);
   if (state.tab === 'drop') $('ow-coords').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)} · z${state.zoom.toFixed(1)}`;
+  if (dragPin && state.tab === 'level') { state.level.move(dragPin, la, lo); return; }
   if (dragPin) {
     state[dragPin] = [clamp(la, -84, 84), clamp(lo, -179.9, 179.9)];
     $(dragPin === 'start' ? 'pin-start' : 'pin-end').textContent = `${la.toFixed(4)}, ${lo.toFixed(4)}`;
@@ -983,6 +933,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', (e) => {
   if (lift(e)) return;
   canvas.classList.remove('panning');
+  if (dragPin && state.tab === 'level') { const key = dragPin; dragPin = null; state.level.drop(key); return; }
   if (dragPin) {
     dragPin = null;
     previewDrop();
@@ -1004,13 +955,14 @@ canvas.addEventListener('pointerup', (e) => {
     previewDrop();
     return;
   }
+  if (state.tab === 'level') { state.level.tap(la, lo); return; }
   const hit = hitTestTrack(e.clientX, e.clientY, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
 });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  zoomAt(state.zoom + (e.deltaY < 0 ? 0.65 : -0.65), e.clientX, e.clientY);
-  if (e.deltaY < 0) intoCity(e.clientX, e.clientY);
+  const d = clamp(-e.deltaY * (e.deltaMode ? 33 : 1) * 0.0065, -0.65, 0.65), { clientX: x, clientY: y } = e; // a notch of a wheel, or the small steps of a touchpad
+  zoomBy(d, x, y, d > 0 ? () => intoCity(x, y) : null);
 }, { passive: false });
 
 window.addEventListener('resize', queueDraw);
@@ -1018,17 +970,13 @@ window.addEventListener('resize', queueDraw);
 function arrive() {
   const near = state.tracks.filter((t) => t.id !== 'sf' && Math.hypot(t.lat - SF_ENTRY.lat, t.lon - SF_ENTRY.lon) < 4);
   selectTrack(state.selectedId, { frameMap: false });
-  fitPoints([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)]);
-  const to = { lat: state.lat, lon: state.lon, zoom: state.zoom };
-  if (new URLSearchParams(location.search).get('from') !== 'sf' || matchMedia('(prefers-reduced-motion: reduce)').matches) { queueDraw(); return; }
-  fitPoints(SF_ENTRY.areaBounds); const at = { lat: state.lat, lon: state.lon, zoom: state.zoom }, t0 = performance.now(); let mine = true;
-  for (const type of ['pointerdown', 'wheel']) canvas.addEventListener(type, () => { mine = false; }, { once: true });
-  const step = (t) => { if (!mine) return; const u = clamp((t - t0 - 350) / 1300, 0, 1), k = u * u * (3 - 2 * u); for (const q of ['lat', 'lon', 'zoom']) state[q] = at[q] + (to[q] - at[q]) * k; queueDraw(); if (u < 1) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
+  const to = viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)]);
+  if (new URLSearchParams(location.search).get('from') !== 'sf') { Object.assign(state, to); queueDraw(); return; }
+  Object.assign(state, viewOf(SF_ENTRY.areaBounds)); queueDraw(); flyTo(to, 350);
 }
 document.getElementById('ow-back').href = SF_PAGE;
 const asked = location.hash.slice(1); // ids are plain letters, digits and dashes
-loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) selectTrack(asked, { frameMap: true }); else arrive(); });
+loadCatalog().then(() => { if (state.tracks.some((t) => t.id === asked)) { const at = state.tracks.find((t) => t.id === asked); Object.assign(state, viewOf(pointsOf(at))); selectTrack(asked, { frameMap: false }); } else arrive(); setTimeout(askRegion, 600); });
 new ResizeObserver(() => document.documentElement.style.setProperty('--ow-panel', `${$('ow-panel').offsetHeight}px`)).observe($('ow-panel')); // what stands on the panel moves with it
-window.__overworld = { state, setTab, previewDrop, selectTrack, openEditorForTrack, worldToScreen };
+window.__overworld = { state, setTab, previewDrop, selectTrack, openLevel, worldToScreen };
 window.__ready = true;

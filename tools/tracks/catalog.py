@@ -13,7 +13,6 @@ import re
 import struct
 import sys
 import time
-import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from microclimate.paths import data_dir  # noqa: E402
+from tools.tracks.levels import spec_text  # noqa: E402
 
 
 # @sec: spec validation & deterministic track id
@@ -70,21 +69,10 @@ def dynamic_spec(
 ) -> str:
     """The text of a safe TOML track spec for tools/tracks/build_track.py / build_all.py."""
     safe_name = re.sub(r'["\\\r\n]+', " ", name).strip()[:80] or track_id
-    wp_lines = "\n".join(f'  "{la:.5f},{lo:.5f}",' for la, lo in waypoints)
-    return f"""# Auto-generated Overworld track spec
-[track]
-{"online = true" + chr(10) if online else ""}id = "{track_id}"
-name = "{safe_name}"
-has_ocean = {"true" if has_ocean else "false"}
-
-[[route]]
-id = "{track_id}-run"
-name = "{safe_name}"
-color = "#5ef2ff"
-waypoints = [
-{wp_lines}
-]
-"""
+    return spec_text({
+        "track": {"online": online, "id": track_id, "name": safe_name, "has_ocean": has_ocean},
+        "route": [{"id": f"{track_id}-run", "name": safe_name, "color": "#5ef2ff", "waypoints": [f"{la:.5f},{lo:.5f}" for la, lo in waypoints]}],
+    })
 
 
 def write_dynamic_spec(out_toml: Path, **spec) -> Path:
@@ -191,22 +179,6 @@ def _route_wgs84(meta: dict, poly: list, max_pts: int = 38) -> list[list[float]]
     return [[round(float(la), 5), round(float(lo), 5)] for la, lo in zip(lats, lons)]
 
 
-def _find_spec_waypoints(tid: str) -> tuple[list[str] | None, bool]:
-    """Return (waypoints, editable) if a track has a matching .toml spec in data/raw/tracks/ or tracks/."""
-    raw_toml = Path(data_dir()) / "raw" / "tracks" / f"{tid}.toml"
-    repo_toml = REPO_ROOT / "tracks" / f"{tid}.toml"
-    for p, editable in ((raw_toml, True), (repo_toml, False)):
-        if p.exists():
-            try:
-                spec = tomllib.loads(p.read_text(encoding="utf-8"))
-                routes = spec.get("route") or []
-                if routes and routes[0].get("waypoints"):
-                    return list(routes[0]["waypoints"]), editable
-            except Exception:
-                pass
-    return None, False
-
-
 # @sec: catalog generation
 def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: bool = False) -> dict:
     """Scan built track subdirectories under tracks_dir and assemble an Overworld catalog JSON."""
@@ -220,13 +192,14 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
         meta = json.loads(meta_p.read_text(encoding="utf-8"))
         laser = json.loads((sub / "laser.json").read_text(encoding="utf-8")) if (sub / "laser.json").exists() else None
         routes_path = sub / "routes.json"
-        full_routes = json.loads(routes_path.read_text(encoding="utf-8")).get("routes", []) if routes_path.exists() else []
+        built = json.loads(routes_path.read_text(encoding="utf-8")) if routes_path.exists() else {}
+        full_routes = built.get("routes", [])
         sig_route = max(full_routes, key=lambda r: (r.get("drop", 0), r.get("length", 0))) if full_routes else None
         preview_file = render_track_preview(sub, meta, [sig_route] if sig_route else full_routes, force=refresh_previews)
         total_bytes = sum(p.stat().st_size for p in sub.iterdir() if p.is_file())
 
         routes = []
-        for r in full_routes:
+        for r in full_routes + built.get("runs", []):
             routes.append({
                 "id": r.get("id"),
                 "name": r.get("name"),
@@ -235,20 +208,15 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
                 "drop": r.get("drop", 0),
                 "climb_m": r.get("climb_m", 0),
                 "pushed_m": r.get("pushed_m", 0),
+                **{k: r[k] for k in ("of", "from", "to", "a", "b") if k in r},
             })
         if not routes and meta.get("routes"):
             routes = meta["routes"]
 
         path_ll = _route_wgs84(meta, sig_route.get("poly", [])) if sig_route else []
         tid = meta["id"]
-        spec_wps, editable = _find_spec_waypoints(tid)
-        if not editable and tid.startswith("custom-"):
-            editable = True
         start_ll = path_ll[0] if path_ll else ([float(meta["lat"]), float(meta["lon"])] if meta.get("lat") is not None else None)
         end_ll = path_ll[-1] if path_ll else start_ll
-        if not spec_wps and start_ll and end_ll:
-            spec_wps = [f"{start_ll[0]:.5f},{start_ll[1]:.5f}", f"{end_ll[0]:.5f},{end_ll[1]:.5f}"]
-
         entry = {
             "id": tid,
             "name": meta.get("name", tid),
@@ -257,8 +225,6 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
             "start_ll": start_ll,
             "end_ll": end_ll,
             "path_ll": path_ll,
-            "waypoints": spec_wps,
-            "editable": editable,
             "online": meta.get("online") is True,
             "min_elev_m": meta.get("min_elev_m"),
             "max_elev_m": meta.get("max_elev_m"),

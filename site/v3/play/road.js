@@ -2,7 +2,10 @@
    tools/play/build.mjs, names them: { <level id>: [{ id: <folder>, name, how }, ...] }, the old one first; without it there is only the level itself. Each version has a ground of its own,
    so the page starts again with the other one, at the same camera. The chart shows slope and camber of both along the road, and the views are the places where they differ most. */
 import { loadStreets, createRoadSurface } from '../game/world/roads.js';
+import { createWorld, loadWorld } from '../game/world/index.js';
 import { parse, fetcher, COLS, SOLID } from '../city/laser_parts.js';
+import { POST_OUT } from '../game/world/edge.js';
+import { strands } from '../game/world/power.js';
 
 const STEP = 4, HALF = 1.6; // m: between the places compared, and to each side of the middle for the camber
 const TURN = 1 / 200, OFF = 2; // a bend tighter than 200 m; camber (%) from which a bend counts as leaning the wrong way
@@ -40,6 +43,16 @@ export function differences(A, B, n = 5) {
   for (const c of all) { if (out.length === n || c.d < 4) break; if (out.every((o) => Math.abs(o.p.s - c.p.s) > 150)) out.push(c); }
   return out.sort((a, b) => a.p.s - b.p.s);
 }
+/// Up to n places where the ground beside the road differs most between two worlds, at least 300 m apart, down the road: { p, d: metres, side }. P in A's metres; ox, oz: from those to B's.
+export function besides(A, B, P, ox = 0, oz = 0, n = 6) {
+  const all = P.map((p, i) => {
+    const q = P[Math.min(P.length - 1, i + 1)], o = P[Math.max(0, i - 1)], l = Math.hypot(q.x - o.x, q.z - o.z) || 1, rx = -(q.z - o.z) / l, rz = (q.x - o.x) / l; let d = 0, side = 1;
+    for (const r of [-10, -8, -6, 6, 8, 10]) { const x = p.x + rx * r, z = p.z + rz * r, e = Math.abs(A.surface(x, z, 0, 0, {}).y - B.surface(x + ox, z + oz, 0, 0, {}).y); if (e > d) { d = e; side = Math.sign(r); } }
+    return { p, d, side };
+  }).sort((a, b) => b.d - a.d), out = [];
+  for (const c of all) { if (out.length === n || c.d < 2) break; if (out.every((o) => Math.abs(o.p.s - c.p.s) > 300)) out.push(c); }
+  return out.sort((a, b) => a.p.s - b.p.s);
+}
 
 /// The same places in another version's metres. A level's zero point (meta.json) is the corner of its land, so two versions with more and less land around the road have different ones.
 export const moved = (P, from, to) => P.map((p) => ({ ...p, x: p.x + from.x0 - to.x0, z: p.z + to.y0 - from.y0 }));
@@ -63,6 +76,44 @@ export default async function road(host) {
   const see = (i, back = 5, up = 2.2) => { const a = mine[Math.max(0, i - back)], b = mine[Math.min(mine.length - 1, i + 5)]; return { p: [a.x, a.y + up, a.z], t: [b.x, b.y + .6, b.z] }; };
   const spot = (p) => mine.reduce((m, r, i) => { const d = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1];
   const views = differences(PA, PB).map(({ p, q: r, up }, k) => ({ id: `d${k}`, name: up ? `${Math.round(p.s)} m: uphill before` : lean(r) !== null && lean(p) !== null && lean(p) < -OFF && lean(r) > 0 ? `${Math.round(p.s)} m: a bend leaning the wrong way` : `${Math.round(p.s)} m: different shape`, ...see(spot(p)) }));
+  if (!views.length && sides.A !== sides.B) { // the same road on another ground
+    const [a, b] = await Promise.all([sides.A, sides.B].map(async (v) => createWorld(await loadWorld({ drawn: true, dataDir: `game/tracks/${v}/`, buildings: null })))), za = zero.get(sides.A), zb = zero.get(sides.B);
+    for (const [k, { p, d, side }] of besides(a, b, moved(PA, zero.get(id), za), za.x0 - zb.x0, zb.y0 - za.y0).entries()) views.push({ id: `g${k}`, name: `${Math.round(p.s)} m: ground ${side < 0 ? 'left' : 'right'} off by ${Math.round(d)} m`, ...see(spot(moved([p], za, zero.get(id))[0])) });
+    const [z, list_] = b.barriers ? [zb, b.barriers] : [za, a.barriers || []], what = { stone: 'stone wall', krail: 'concrete barrier', parapet: 'concrete parapet' }; // the longest of each kind of wall found beside it
+    const long = list_.map((w) => ({ w, n: w.pts.length })).sort((u, v) => v.n - u.n), some = ['stone', 'krail', 'parapet', 'stone', 'krail'].map((kind) => { const i = long.findIndex((l) => l.w.kind === kind); return i < 0 ? null : long.splice(i, 1)[0].w; }).filter(Boolean);
+    for (const [k, w] of some.entries()) { const m = w.pts[w.pts.length >> 1], i = spot(moved([{ x: m[0], y: m[2], z: m[1] }], z, zero.get(id))[0]); views.push({ id: `w${k}`, name: `${Math.round(mine[i].s)} m: ${what[w.kind]}`, ...see(Math.max(0, i - 3)) }); }
+    const wired = b.poles ? [zb, b.poles] : a.poles ? [za, a.poles] : null, seen = []; // poles that the survey shows, nearest to the road first, 400 m apart
+    if (wired) for (const { i } of wired[1].poles.map((o) => { const [m] = moved([{ x: o[0], y: 0, z: o[1] }], wired[0], zero.get(id)), i = spot(m); return { i, d: Math.hypot(mine[i].x - m.x, mine[i].z - m.z) }; }).filter((o) => o.d < 25).sort((u, v) => u.d - v.d)) {
+      if (seen.length === 3) break; if (seen.some((k) => Math.abs(mine[k].s - mine[i].s) < 400)) continue; seen.push(i);
+    }
+    for (const [k, i] of seen.sort((u, v) => u - v).entries()) views.push({ id: `o${k}`, name: `${Math.round(mine[i].s)} m: poles and wires`, ...see(Math.max(0, i - 7)) });
+  }
+  try { // curbs, turnouts and posts of the newest version (game/world/edge.js), the longest first
+    const last = list.at(-1).id, { graph, meta } = await loadStreets({ dataDir: `game/tracks/${last}/` }), E = meta.edge && await get(`../game/tracks/${last}/${meta.edge}`);
+    if (E) {
+      const road = createRoadSurface(graph), big = (l, size, n) => l.map((o) => [size(o), o]).sort((a, b) => b[0] - a[0]).slice(0, n), P = {};
+      const from = (e, s, lat, up) => { road.along(e, Math.min(graph.edgeLen[e], Math.max(0, s)), lat, P); const [q] = moved([P], zero.get(last), zero.get(id)); return [q.x, q.y + up, q.z]; }; // a place on that street, in this version's metres
+      const look = (id2, name, e, side, s, out) => { const hw = graph.edgeHalfW[e], k = s > 14 ? 1 : -1; views.push({ id: id2, name, p: from(e, s - k * 13, 0, 1.6), t: from(e, s, side * (hw + out) * 0.7, 0.3) }); };
+      for (const [k, [m, [e, side, a2, b2]]] of big(E.curbs, (c) => c[3] - c[2], 4).entries()) look(`c${k}`, `Curb, ${Math.round(m)} m long`, e, side, (a2 + b2) / 2, 0);
+      for (const [k, [, [e, side, from, wide, step]]] of big(E.turnouts, (t) => t[3].reduce((a2, w) => a2 + w, 0), 4).entries()) look(`t${k}`, `Turnout, ${Math.round((wide.length - 1) * step)} m long`, e, side, from + wide.length * step / 2, 2);
+      for (const [k, [, [e, side, s2]]] of big(E.posts, (o) => E.posts.filter((r) => r[0] === o[0] && r[1] === o[1] && Math.abs(r[2] - o[2]) < 30).length, 200).filter((o, i) => i % 66 === 0).slice(0, 3).entries()) look(`p${k}`, 'Marker posts in a bend', e, side, s2, POST_OUT);
+    }
+  } catch (e) { console.warn('no views of the road edge:', e); }
+  try { // high-voltage lines of the newest version (game/render/power.js): the towers nearest to the road, seen from it, and where the wires cross it
+    const last = list.at(-1).id, f = await get(`../game/tracks/${last}/roads.json`), W = f && f.power && await get(`../game/tracks/${last}/${f.power}`), here = (x, y, z) => { const [q] = moved([{ x, y, z }], zero.get(last), zero.get(id)); return [q.x, q.y, q.z]; };
+    if (W) {
+      const T = W.towers.map(([x, z, foot, top, deg]) => { const [a, , b] = here(x, 0, z), d = (r) => Math.hypot(r.x - a, r.z - b), r = mine.reduce((m, q) => (d(q) < d(m) ? q : m)); return { x: a, z: b, foot, top, deg, d: d(r), r }; }).sort((a, b) => a.d - b.d), seen = [];
+      for (const t of T) {
+        if (seen.length === 4 || t.d > 700) break; if (seen.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 100)) continue; seen.push(t);
+        const high = t.top - t.foot, to = (q) => Math.hypot(t.x - q.x, t.z - q.z); let r = t.r, best = Infinity; // seen from where the road runs towards it, far enough away to see all of it
+        for (let i = 0; i + 3 < mine.length; i++) { const q = mine[i], n = mine[i + 3], d = to(q), l = Math.hypot(n.x - q.x, n.z - q.z) || 1; if (d < high * 1.6 || d > high * 12) continue; const turn = Math.acos(Math.min(1, Math.abs((n.x - q.x) * (t.x - q.x) + (n.z - q.z) * (t.z - q.z)) / l / d)), c = turn + d / high * 0.05; if (c < best) { best = c; r = q; } }
+        views.push({ id: `l${seen.length - 1}`, name: `Tower ${Math.round(t.top - t.foot)} m high, ${Math.round(t.d)} m from the road`, p: [r.x, r.y + 2.2, r.z], t: [t.x, t.foot + (t.top - t.foot) * 0.6, t.z] });
+      }
+      for (const [k, t] of seen.slice(0, 3).entries()) { const a = (t.deg + 68) * Math.PI / 180; views.push({ id: `h${k}`, name: `Tower ${k + 1}: where its wires hang`, p: [t.x + Math.cos(a) * 24, t.top + 1, t.z + Math.sin(a) * 24], t: [t.x, t.top - 2.5, t.z] }); }
+      const over = strands(W).flatMap((s) => s.map((p) => here(...p))).map((p) => { const i = spot({ x: p[0], z: p[2] }); return [Math.hypot(mine[i].x - p[0], mine[i].z - p[2]), i, p]; }).sort((a, b) => a[0] - b[0])[0];
+      if (over && over[0] < 15) { const a = mine[Math.max(0, over[1] - 22)]; views.push({ id: 'x0', name: `${Math.round(mine[over[1]].s)} m: wires over the road`, p: [a.x, a.y + 2.2, a.z], t: [over[2][0], (over[2][1] + a.y) / 2 + 4, over[2][2]] }); }
+    }
+  } catch (e) { console.warn('no views of the power lines:', e); }
   try { // the same buildings in both versions: they are looked up in the newest one
     const last = list.at(-1).id, m = await get(`../game/tracks/${last}/laser.json`);
     if (m && m.city) {
@@ -98,6 +149,7 @@ export default async function road(host) {
       const up = (p) => near(roads.get(to), p) - near(mine, p), there = (p) => { const [q] = moved([p], zero.get(id), zero.get(to)); return [q.x, p.y + up(p), q.z]; }; api.restart({ track: to, ...(c.distanceTo(t) > .1 ? { cam: [...there(c), ...there(t)].map((v) => v.toFixed(1)).join() } : {}) });
     },
     extra(box) {
+      const roads_ = Object.entries(named); if (roads_.length > 1) box.append(el('h3', { textContent: 'Road' }), ...roads_.map(([k, l]) => el('button', { type: 'button', textContent: k.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), disabled: l === family, onclick: () => api.restart({ track: l.at(-1).id, side: 'B', a: null, b: null, cam: null }) })));
       const head = el('tr', {}, ...['', 'Uphill', 'Bends leaning away', 'Worst'].map((s) => el('td', { textContent: s })));
       const ride = el('button', { type: 'button', textContent: 'Ride this one', onclick: () => host.ride(id) }); box.append(el('h3', { textContent: 'Along the road' }), el('table', {}, head, row('A', PA), row('B', PB)), chart(), ride); if (host.extra) host.extra(box);
     },

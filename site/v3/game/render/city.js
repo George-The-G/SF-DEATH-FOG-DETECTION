@@ -5,16 +5,18 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
 import { parseTerrain } from '../world/terrain.js';
+import { farGround, BAND } from './farground.js';
 
-export const QUALITY = {
-  low: { draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
-  med: { draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
-  high: { draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
+export const QUALITY = { // off: m, how far a level's far ground may be off the real one (farground.js)
+  low: { off: 4, draw: 900, detail: 250, ring: 1, cell: 12, lamps: 90, windows: 1 },
+  med: { off: 3, draw: 1500, detail: 450, ring: 2, cell: 8, lamps: 220, windows: 1 },
+  high: { off: 2, draw: 2600, detail: 800, ring: 3, cell: 8, lamps: 420, windows: 1 },
 };
 
-const BAND = 140;         // m, over which the fine ground turns into the coarse one
+const LAP = 4;            // m, how far a level's coarse ground goes on under the edge of the fine one. Without it their border, which moves with the camera, is a dotted white line: hairline cracks with the haze behind them
 const CHUNK = 240;        // m, near terrain chunk (a multiple of both cell sizes)
 const TILE = 250;         // m, building tile
 const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
@@ -353,7 +355,7 @@ const GND_VS = `${HEAD}
 
 const GND_FS = `#include <common>
   #include <fog_pars_fragment>
-  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole;
+  uniform vec3 uKey, uKeyDir, uSkyLight, uGround; uniform float uNight, uViewEx, uHasOcean, uForest; uniform vec4 uHole; uniform float uLap;
   ${MAP_GLSL}
   /*WATER*/
   #ifdef LAND
@@ -362,7 +364,14 @@ const GND_FS = `#include <common>
   #ifdef ALBEDO
   uniform sampler2D uAlbedo; uniform vec4 uAlbedoBox; // x0, z0, 1 / width, 1 / depth
   #endif
+  #ifdef NEAR_COLOR
+  uniform sampler2D uNearColor, uNearAt; uniform vec4 uNearBox, uNearTile; uniform vec2 uNearSheet; // first square's x and z, squares across and down; m per square, pixels inside, pixels of edge, squares per row of the sheet
+  #endif
   varying vec3 vN, vW; varying float vRoad;
+  #ifdef NEAR_COLOR
+  float h12(vec2 p); float vns(vec2 p);
+  float sides(vec3 p, vec3 w){ return vns(p.zy) * w.x + vns(p.xz) * w.y + vns(p.xy + 31.) * w.z; } // a pattern seen from the side the ground faces, so a wall does not smear it
+  #endif
   float h12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h12(i), h12(i + vec2(1., 0.)), f.x), mix(h12(i + vec2(0., 1.)), h12(i + vec2(1., 1.)), f.x), f.y); }
   vec3 vistaTone(vec2 xz, float h, float ny){
@@ -378,7 +387,7 @@ const GND_FS = `#include <common>
     return b * (.82 + .36 * nMid);
   }
   void main(){
-    if (vW.x > uHole.x && vW.x < uHole.z && vW.z > uHole.y && vW.z < uHole.w) discard; // the fine chunks cover this square
+    if (vW.x > uHole.x + uLap && vW.x < uHole.z - uLap && vW.z > uHole.y + uLap && vW.z < uHole.w - uLap) discard; // the fine chunks cover this square
     vec3 n = normalize(vN); if (n.y < 0.) n = -n;
     float speck = h12(floor(vW.xz * .7)) * .5 + h12(floor(vW.xz / 9.)) * .5;
     float h = vW.y / uViewEx;
@@ -413,6 +422,24 @@ const GND_FS = `#include <common>
     base = mix(mix(alb, dryGrass, dryMix), forestFloor, duffMix) * clamp(1. + micro, .58, 1.44);
     float rockMask = smoothstep(.14, .44, slope + (nMed - .5) * .12);
     base = mix(base, rock, rockMask * mix(.86, .68, uForest));
+    float seen = 0., relief = 0.;
+    #ifdef NEAR_COLOR // beside a level's own road the color of the ground is measured (tools/tracks/near_color.py)
+    vec2 sq = (vW.xz - uNearBox.xy) / uNearTile.x, cell = floor(sq);
+    if (all(greaterThanEqual(cell, vec2(0.))) && all(lessThan(cell, uNearBox.zw))) {
+      vec2 k = floor(texture2D(uNearAt, (cell + .5) / uNearBox.zw).rg * 255. + .5); float no = k.x + k.y * 256. - 1.;
+      if (no >= 0.) {
+        float side = uNearTile.y + 2. * uNearTile.z, row = uNearTile.w; vec2 at = vec2(mod(no, row), floor(no / row)) * side + uNearTile.z + (sq - cell) * uNearTile.y;
+        vec4 m = texture2D(uNearColor, at / uNearSheet);
+        vec3 w = n * n; w *= w; w /= w.x + w.y + w.z; vec3 q = vW * vec3(1., 2.2, 1.);                       // rock lies in beds: flatter than wide
+        float bank = smoothstep(.10, .34, slope) * fMed, bold = smoothstep(.30, .58, slope) * fMed;           // a cut in earth is rough; only what stands steeper is broken rock
+        float a2 = sides(q * 1.7 + 9., w), a3 = fFine > 0. ? mix(.5, sides(vW * 6.3, w), fFine) : .5, a4 = fFine > 0. ? mix(.5, sides(vW * 14.7 + 5., w), fFine) : .5;
+        float a1 = sides(q * .55 + (a2 - .5) * 1.5 + (a3 - .5) * .5, w), edge = abs(a1 - .5);                 // bent by the finer ones, so that creases break up instead of closing into rings
+        relief = ((a2 * .42 + a3 * .2 + a4 * .09) * bank + edge * .8 * bold) * m.a;
+        float shade = mix(mix(1. + (nFin - .5) * .4 + (nGrn - .5) * .25, .46 + .5 * a2 + .38 * a3 + .2 * a4, bank), .42 + 1.1 * edge + .6 * a2 + .42 * a3, bold); // photos: the middle half of a cliff's points runs from half to twice the usual
+        seen = m.a; base = mix(base, m.rgb * clamp(shade, .45, 1.8), seen);
+      }
+    }
+    #endif
     #ifdef HAS_VISTA
     // Feather outer 700 m of terrain-far smoothly into distant vista tone so no rectangular border shows
     vec2 boxSize = 1. / max(uAlbedoBox.zw, vec2(1e-6));
@@ -421,7 +448,13 @@ const GND_FS = `#include <common>
     base = mix(base, vistaTone(vW.xz, h, n.y), rimFade);
     #endif
     // Subtle micro-bump lighting relief on close hillsides & stratified rock ledges
-    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42, 0., (nGrn - .5) * .35) * max(fMed, .15));
+    vec3 nBump = normalize(n + vec3((nFin - .5) * .35 + (beds - .5) * rockMask * .42 * (1. - seen), 0., (nGrn - .5) * .35) * max(fMed, .15));
+    #ifdef NEAR_COLOR
+    if (seen > 0.) { // light on the creases: the slope of the relief across the screen
+      vec3 px_ = dFdx(vW), py_ = dFdy(vW), r1 = cross(py_, n), r2 = cross(n, px_); float det = dot(px_, r1), rx = dFdx(relief), ry = dFdy(relief);
+      vec3 g = sign(det) * (rx * r1 + ry * r2); if (abs(det) > 1e-9) nBump = normalize(mix(nBump, normalize(abs(det) * n - g * .55), step(1e-4, relief)));
+    }
+    #endif
     #else
     base = mix(base, vec3(.17, .17, .18) * (.9 + .2 * speck), 1. - smoothstep(${(SIDEWALK - 0.4).toFixed(2)}, ${(SIDEWALK + 0.4).toFixed(2)}, vRoad)); // pavement
     vec3 nBump = n;
@@ -568,7 +601,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
-  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 } }; // the ground keeps the map's look longer than the walls do
+  const groundLook = { ...shared, uMap: { value: 0 }, uTime: { value: 0 }, uLap: { value: trackDir ? LAP : 0 } }; // the ground keeps the map's look longer than the walls do
   const material = (vs, fs, uniforms, extra = {}) => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uniforms), vertexShader: vs, fragmentShader: fs, fog: true, ...extra,
   });
@@ -597,20 +630,37 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     groundLook.uAlbedo = { value: albedoTex };
     groundLook.uAlbedoBox = { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) };
   }
+  let nearTex = null, nearAt = null;
+  if (albedoTex && meta.near_color) {
+    const m = meta.near_color, sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
+    const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
+    nearAt = new THREE.DataTexture(no, w, d, THREE.RGFormat); nearAt.unpackAlignment = 1; nearAt.needsUpdate = true; // which square lies where; none = 0
+    nearTex = new THREE.TextureLoader().load(new URL(trackDir + m.file, base).href);
+    nearTex.colorSpace = THREE.SRGBColorSpace; nearTex.flipY = false; nearTex.generateMipmaps = false; nearTex.minFilter = nearTex.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
+    Object.assign(groundLook, { uNearColor: { value: nearTex }, uNearAt: { value: nearAt }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
+  }
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
-  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
+  const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };
   const ring = { value: new THREE.Vector4(1, 1, 0, 0) };
   const gndMat = material(`#define NEAR\n${GND_VS}`, GND, { ...groundLook, uHole: noHole, uRing: ring }, sided);
   const farMat = material(GND_VS, GND, { ...groundLook, uHole: farHole }, sided);
 
   // @sec: far terrain
+  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn; the city's is asked for with the first chunk
   if (!hosted) {
-    const g = new THREE.BufferGeometry(), { position: p, index } = pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index };
+    const level = pressed && trackDir && !(meta && meta.far === 'grid') ? farGround(pressed, hAt, { graph, off: Q.off }) : null; // far: 'grid' in meta.json: the even grid of before, to compare with in the road playground
+    const g = new THREE.BufferGeometry(), { position: p, index } = level || (pressed ? sampleGround(pressed.city || pressed, hAt, 60, !!trackDir) : { position: terr.position.slice(), index: terr.index });
     for (let k = 1; k < p.length; k += 3) p[k] = (p[k] - (pressed ? 0.5 : 1.5)) * VIEW_EX; // a little low: it must not cover roads far away
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
-    g.computeVertexNormals();
+    if (level) { // light from the real slope at each corner; how everything else finds this ground
+      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = hAt(x, z); return Number.isFinite(y) ? y : lie; };
+      for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+      farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };
+      world.farGround = { ring, at: hAt, /** how much higher (drawn space) the far ground is here than the real one */ low: (x, z) => { const y = hAt(x, z) * VIEW_EX; return Number.isFinite(y) ? farAt(x, z, fo)[0] - y : 0; } }; // for plants: SEAT in farground.js
+    } else g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, farMat); mesh.name = 'terrain-far'; group.add(mesh); far = () => mesh;
     if (hasVista) {
       const ct = pressed ? (pressed.city || pressed) : null;
@@ -652,13 +702,16 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const chunks = new Map(); // key -> mesh
   // a whole number of cells, so chunks meet on the terrain's own vertices whatever its cell size
   const chunkSize = () => (pressed ? Math.max(1, Math.round(CHUNK / pressed.cell)) * pressed.cell : CHUNK);
-  let farAt = null; const fo = new Float32Array(4); // the coarse ground as it is drawn, asked for with the first chunk
   function buildChunk(i, j) {
     if (!farAt && far && far()) { const g = far().geometry; farAt = meshSurface(g.attributes.position.array, g.attributes.normal.array, g.index.array); }
     // vertices sit on the terrain's own grid, and cells split from (i+1, j) to (i, j+1) like terrain.at()
     const size = chunkSize(), cell = pressed ? pressed.cell : Q.cell, n = Math.round(size / cell), m = n + 1, reach = cell * 1.45;
     const ox = pressed ? mod(pressed.x0, cell) : 0, oz = pressed ? mod(pressed.z0, cell) : 0;
-    const count = m * m + m * 4, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
+    // measured ground (world/near.js): its cells are divided, each with points of its own; the flat ones keep the grid's
+    const near = pressed && pressed.near, split = [];
+    if (near) for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = near.parts(ox + i * size + (a + 0.5) * cell, oz + j * size + (b + 0.5) * cell); if (k > 1) split.push([a, b, k]); }
+    const divided = new Set(split.map(([a, b]) => b * n + a)), extra = split.reduce((t, [, , k]) => t + (k + 1) * (k + 1), 0);
+    const count = m * m + m * 4 + extra, pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), low = new Float32Array(count * 4), road = new Float32Array(count), idx = [];
     // heights with one more row all round, so that slopes agree with the chunk next door
     const M = m + 2, H = new Float32Array(M * M), E = new Float32Array(M * M);
     for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) {
@@ -672,14 +725,27 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       if (farAt) farAt(x, z, fo); else { fo[0] = H[w]; fo.set(nor.subarray(v * 3, v * 3 + 3), 1); }
       low.set(fo, v * 4);
     }
-    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { if (divided.has(b * n + a)) continue; const v = b * m + a; idx.push(v, v + m, v + 1, v + 1, v + m, v + m + 1); }
     // skirt: a short wall down each side, for the pixel that rounding may leave open
     let w = m * m;
-    for (const [start, step] of [[0, 1], [m * n, 1], [0, m], [n, m]]) {
+    for (const [start, step, cell0, along] of [[0, 1, 0, 1], [m * n, 1, (n - 1) * n, 1], [0, m, 0, n], [n, m, n - 1, n]]) {
       for (let a = 0; a < m; a++, w++) {
         const v = start + a * step;
         pos.set([pos[v * 3], pos[v * 3 + 1] - 9, pos[v * 3 + 2]], w * 3); road[w] = road[v]; nor.copyWithin(w * 3, v * 3, v * 3 + 3); low.copyWithin(w * 4, v * 4, v * 4 + 4); low[w * 4] -= 9;
-        if (a) idx.push(v - step, v, w, v - step, w, w - 1);
+        if (a && !divided.has(cell0 + (a - 1) * along)) idx.push(v - step, v, w, v - step, w, w - 1); // not under a divided cell: the straight line between its corners can be far above its ground
+      }
+    }
+    // the slope at a point is taken over the same distance in every cell that shares it, so the light has no seams
+    const e = near ? near.step : 0, slope = (x, z, v) => { const nx = (hAt(x - e, z) - hAt(x + e, z)) * VIEW_EX, nz = (hAt(x, z - e) - hAt(x, z + e)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); nor[v * 3] = nx / l; nor[v * 3 + 1] = 2 * e / l; nor[v * 3 + 2] = nz / l; };
+    for (const [a, b, k] of split) {
+      const x0 = ox + i * size + a * cell, z0 = oz + j * size + b * cell;
+      for (const [c, d] of [[0, 0], [1, 0], [0, 1], [1, 1]]) slope(x0 + c * cell, z0 + d * cell, (b + d) * m + a + c);
+      for (let q = 0; q <= k; q++) for (let p = 0; p <= k; p++, w++) {
+        const x = x0 + p * cell / k, z = z0 + q * cell / k, y = hAt(x, z) * VIEW_EX;
+        pos[w * 3] = x; pos[w * 3 + 1] = y; pos[w * 3 + 2] = z; road[w] = 99; slope(x, z, w);
+        if (farAt) farAt(x, z, fo); else { fo[0] = y; fo.set(nor.subarray(w * 3, w * 3 + 3), 1); }
+        low.set(fo, w * 4);
+        if (p < k && q < k) idx.push(w, w + k + 1, w + 1, w + 1, w + k + 1, w + k + 2);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -693,6 +759,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     const size = chunkSize(), ox = pressed ? mod(pressed.x0, pressed.cell) : 0, oz = pressed ? mod(pressed.z0, pressed.cell) : 0;
     const ci = Math.floor((x - ox) / size), cj = Math.floor((z - oz) / size), key = ci + ':' + cj;
     ring.value.set(ox + (ci - Q.ring) * size, oz + (cj - Q.ring) * size, ox + (ci + Q.ring + 1) * size, oz + (cj + Q.ring + 1) * size); farHole.value.copy(ring.value); // every time: high above, the host closes the hole
+    if (world && world.farGround) { const R = Q.ring * size; ring.value.set(x - R, z - R, x + R, z + R); } // in a level the band moves with the camera, not a chunk at a time: the ground never jumps
     if (key === chunkAt) return;
     chunkAt = key;
     const want = new Set();
@@ -873,6 +940,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     }
     for (let i = 0; i < full.length; i++) if (full[i] > 0) data[i * 2] = Math.max(data[i * 2], Math.min(255, full[i] * 255)); landTex.needsUpdate = true;
   }
+  if (world && world.poles && !world.overhead) world.overhead = plantPoles(world.poles, world); // a level's poles, as tools/tracks/overhead.py found them; the city hangs its own (city/join.js)
   const dress = world && world.road && world.road.along ? createDressing({ THREE, parent: group, above: scene, woods, world, quality, dressing: drs }) : null;
 
   return {
@@ -893,7 +961,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const m of [boxMat, polyMat, gndMat, farMat, haloMat, poolMat, poles.material]) m.dispose();
       if (landTex) landTex.dispose();
-      if (albedoTex) albedoTex.dispose();
+      if (albedoTex) albedoTex.dispose(); if (nearTex) { nearTex.dispose(); nearAt.dispose(); }
     },
   };
 }
