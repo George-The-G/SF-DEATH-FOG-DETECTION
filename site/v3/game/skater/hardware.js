@@ -287,7 +287,7 @@ export function mountBoard(spec) {
   const riderMassRef = spec.riderMass ?? 75;
   // (a board built in the workshop says for whom its wheels' grip table holds, so that a heavier rider presses them past it)
   const refWheelLoad = (((spec.gripMass ?? riderMassRef) + boardMass) * 9.81) * 0.25;
-  if (spec.leverArms) for (const t of [front, rear]) t.leverArm = leverArm(t, deck);
+  for (const t of [front, rear]) t.leverArm = leverArm(t, deck);
 
   return {
     id: spec.id || 'custom',
