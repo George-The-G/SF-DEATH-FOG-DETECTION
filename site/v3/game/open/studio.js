@@ -30,7 +30,7 @@ export const MOVES = {
 /* which moves show a setting, and from where. Chosen by measuring how far apart the joints are with the slider at its two ends (tests_js/game/studio.test.mjs). */
 export const SHOWS = {
   stance: { moves: ['roll', 'carve'] }, strength: { moves: ['carve', 'heelUp'] }, push: { moves: ['push'], view: 'whole' }, skill: { moves: ['toe', 'link'] }, arms: { moves: ['carve', 'toe'] },
-  height: { moves: ['ollie'], view: 'jump' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
+  height: { moves: ['roll', 'carve', 'heel'], view: 'whole' }, wind: { moves: ['fast', 'toeUp'] }, kick: { moves: ['heelUp', 'toe'] }, width: { moves: ['roll', 'carve'], view: 'feet' }, front: { moves: ['roll', 'heel'], view: 'feet' }, back: { moves: ['heelUp', 'toe'], view: 'feet' },
 };
 /* where the camera stands: how much of the window's free height the picture is (m), the height looked at, the first turn round him (rad, 0 = ahead of him) and up, and how wide it has to be beside that height */
 const VIEWS = {

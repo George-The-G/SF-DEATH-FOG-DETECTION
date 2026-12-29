@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MOVES, SHOWS, boardShown } from '../../site/v3/game/open/studio.js';
-import { TABS, FRESH, rideOf, styleOf } from '../../site/v3/game/open/gear.js';
+import { TABS, FRESH, rideOf, styleOf, wearOf } from '../../site/v3/game/open/gear.js';
+import { grow } from '../../site/v3/game/render/tall.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 import { createBody, dress } from '../../site/v3/game/skater/player2.js';
 import { freshBuild, facts, heightOf, EIGHTH } from '../../site/v3/game/skater/workshop.js';
@@ -18,7 +19,7 @@ function ride(list, g, stance = 1) {
   for (const id of list) for (const [n, steer, thr, btn] of MOVES[id].steps) for (let t = 0; t < n; t++) {
     const s = b.s, v = MOVES[id].v; Object.assign(s, r); if (!MOVES[id].free && s.speed > 0.3 && !(btn & BTN.SLIDE)) { const k = 1 + Math.max(-0.02, Math.min(0.03, (v - s.speed) * 0.02)); s.vx *= k; s.vz *= k; }
     b.step({ steer: steer * stance, thr, btn }, { tick: out.length, wetMinute: 0, cars: null }); assert.ok(!s.afoot && s.state !== STATE.BAIL, `${id} ${JSON.stringify(g)}: he fell`);
-    const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...m.j, s.speed]));
+    const { ownBody, ownFree, ownDeck, ownStyle, ownBio } = p; Object.assign(p, s, { ownBody, ownFree, ownDeck, ownStyle, ownBio }); dress(p, st); p.body(m, p, 1 / 60, p.slide || 0); out.push(Float32Array.from([...grow(m.j, wearOf(g).tall, 0, 0.115, 0, false, new Float32Array(51)), s.speed]));
   } return out;
 }
 
