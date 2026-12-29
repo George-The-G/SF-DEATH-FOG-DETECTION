@@ -197,7 +197,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xc2a67e : 0xffffff, false, smoke.life * (dirt ? 2.4 : 1), dirt ? 0.7 : 0.9);
+    if (amount >= 1.5) for (let k = Math.min(dirt && smoke === TYRES ? 1.2 : 3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xc2a67e : 0xffffff, false, smoke.life * (dirt ? 2.4 : 1), dirt ? 0.7 : 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }

@@ -34,18 +34,18 @@ const FS_PAINT = `
   float hw0 = vA.z, px = max(fwidth(vW.x), fwidth(vW.z)), g1 = 1. - smoothstep(.05, .12, px), g2 = 1. - smoothstep(.25, .7, px), g3 = 1. - smoothstep(.12, .35, px); // detail smaller than a pixel would sparkle: it fades to its mean, and is not worked out
   float grain = (g1 > 0. ? mix(.5, vn(vW.xz * 6.), g1) : .5) * .5 + (g2 > 0. ? mix(.5, vn(vW.xz * 1.1), g2) : .5) * .5, patchy = vn(vW.xz * .13);
   vec3 col = vec3(.215, .225, .25) * (.86 + .2 * grain + .16 * patchy);
-  float kind = hw0 > 0. ? floor(floor(vB.w + .5) / 16.) : 0.;
+  float kind = hw0 > -.5 ? floor(floor(vB.w + .5) / 16.) : 0.;
   float lat = vA.x, s = vA.y, hw = vA.z, len = vA.w, dA = s - vPad.x, dB = len - vPad.y - s, d = min(dA, dB);
   float wx = max(fwidth(lat), .012), wy = max(fwidth(s), .012);
   if (kind > 1.5) { // dirt: two firm, pale tracks where the wheels go, loose stones between and beside them, dark damp spots, and ripples across the road
     float track = band(abs(lat + .35 * (vn(vec2(s * .06, 3.)) - .5)), .5, 1.3, .3) * (.65 + .35 * vn(vec2(s * .21, lat))), stone = g1 > 0. ? mix(.5, smoothstep(.6, .8, vn(vW.xz * 13.)), g1) : .5, wash = g3 > 0. ? sin((s + .5 * vn(vW.xz * .7)) * 7.5) * g3 * smoothstep(.3, .7, vn(vW.xz * .09 + 7.)) : 0.;
     float damp = smoothstep(.5, .85, vn(vW.xz * vec2(.33, .33) + 40.)) * (1. - track), side = smoothstep(hw - 1.1, hw, abs(lat) + .9 * (vn(vW.xz * .8) - .5));
     col = mix(vec3(.37, .262, .155), vec3(.225, .162, .105), uForest) * (.7 + .34 * grain + .26 * patchy);
-    col = mix(col, col * 1.38 + .015, track); col *= (1. + .45 * (stone - .5) * (1. - .7 * track) + .13 * wash) * (1. - .34 * damp); col = mix(col, vec3(.3, .25, .15) * (.7 + .5 * grain), .6 * side);
+    col = mix(col, col * 1.38 + .015, track); col *= (1. + .45 * (stone - .5) * (1. - .7 * track) + .13 * wash) * (1. - .34 * damp); if (hw > 0.) col = mix(col, vec3(.3, .25, .15) * (.7 + .5 * grain), .6 * side);
   } else if (kind > .5) { // bad pavement: gray with age, cracked like a dry lake bed, mended with darker squares, broken through to the dirt in places
-    float at = smoothstep(.34, .58, vn(vW.xz * .23 + 3.)), net = g3 > 0. && at > 0. ? cracks(vW.xz * 2.1 + .5 * vn(vW.xz * 2.)) : 1., far = g2 > 0. ? cracks(vW.xz * .3 + .35 * vn(vW.xz * .9)) : 1.;
-    float crack = max(g3 * at * (1. - smoothstep(.03, .1 + px * 2., net)), g2 * (1. - smoothstep(.004, .012 + px * .3, far)));
-    vec2 sq = vec2(floor(lat / 1.7 + 40.), floor(s / 3.1)), mend = vec2(fract(lat / 1.7 + 40.), fract(s / 3.1)); float patched = step(.82, h21(sq)) * band(mend.x, .06, .94, .02) * band(mend.y, .05, .8, .02) * g2;
+    float at = smoothstep(.34, .58, vn(vW.xz * .23 + 3.)), net = g3 > 0. && at > 0. ? cracks(vW.xz * 3.1 + 1.6 * vec2(vn(vW.xz * .8), vn(vW.xz * .8 + 31.)) + .3 * vn(vW.xz * 4.)) : 1., far = g2 > 0. ? cracks(vW.xz * .3 + .35 * vn(vW.xz * .9)) : 1.;
+    float crack = max(g3 * at * (1. - smoothstep(.02, .05 + .09 * vn(vW.xz * 1.3 + 9.) + px * 2.5, net)), g2 * (1. - smoothstep(.004, .012 + px * .3, far)));
+    vec2 sq = vec2(floor(lat / 1.7 + 40.), floor(s / 3.1)), mend = vec2(fract(lat / 1.7 + 40.), fract(s / 3.1)); float patched = step(.82, h21(sq)) * band(mend.x, .06, .94, .02) * band(mend.y, .05, .8, .02) * g2 * step(.01, hw);
     float hole = smoothstep(.76, .8, vn(vW.xz * .62 + 21.) + .16 * (grain - .5));
     col = mix(col * 1.1 + .02, col * .66, patched); col *= 1. - .6 * crack * (1. - patched) - .14 * at * (1. - patched); col = mix(col, vec3(.27, .2, .13) * (.6 + .5 * grain), hole);
   }
@@ -176,15 +176,18 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     for (let e = T.first; e < T.first + T.count; e++) for (const end of [0, 1]) { // a street wider than its junction ends round, as the surface has it
       const n = end ? g.edgeB[e] : g.edgeA[e], hw = g.edgeHalfW[e], s = end ? g.edgeLen[e] : 0, o = end ? g.polyOff[e + 1] - 1 : g.polyOff[e], i = end ? o - 1 : o, dx = g.px[i + 1] - g.px[i], dz = g.pz[i + 1] - g.pz[i], l = (Math.hypot(dx, dz) || 1) * (end ? 1 : -1), ux = dx / l, uz = dz / l;
       const F = []; let out = false; for (let k = 0; k <= 12; k++) { const t = (k / 12 - 0.5) * Math.PI, c = Math.cos(t) * ux - Math.sin(t) * uz, w = Math.cos(t) * uz + Math.sin(t) * ux; F.push([c * hw, w * hw]); if (rim(n, c, w) < hw - 0.1) out = true; }
-      if (!out) continue;
-      const gx = g.nodeGx[n], gz = g.nodeGz[n], put = (a, b) => { const r = height(g.px[o] + a, g.pz[o] + b, 0, 0, g.py[o] + gx * a + gz * b); return M.vert(g.px[o] + a, (r ? r.y : g.py[o] + gx * a + gz * b) * VIEW_EX, g.pz[o] + b, r ? r.gx : gx, r ? r.gz : gz, ZERO4, ZERO4, ZERO2, e, s); };
+      if (!out) continue; const bare = [0, 0, 0, world.pave ? 16 * world.pave.kindAt(e, end ? s - 0.01 : s) : 0];
+      const gx = g.nodeGx[n], gz = g.nodeGz[n], put = (a, b) => { const r = height(g.px[o] + a, g.pz[o] + b, 0, 0, g.py[o] + gx * a + gz * b); return M.vert(g.px[o] + a, (r ? r.y : g.py[o] + gx * a + gz * b) * VIEW_EX, g.pz[o] + b, r ? r.gx : gx, r ? r.gz : gz, ZERO4, bare, ZERO2, e, s); };
       const c = put(0, 0), v = F.map((f) => put(...f)); for (let k = 0; k < 12; k++) M.idx.push(c, v[k + 1], v[k]);
     }
     for (const n of T.nodes) {
       const x = g.nodeX[n], y = g.nodeY[n], z = g.nodeZ[n], gx = g.nodeGx[n], gz = g.nodeGz[n], e = g.nodeEdge[g.nodeOff[n]], s = g.edgeA[e] === n ? 0 : g.edgeLen[e], spot = (dx, dz) => weather.atNode(n, dx, dz);
-      const c = M.vert(x, y * VIEW_EX, z, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(0, 0), 4);
-      for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(dx, dz), 4); }
-      for (let i = 0; i < PAD_SEG; i++) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i);
+      /* the junction itself: each slice shows the surface that is ridden there, that of the nearest street */
+      const under = {}, kindOf = (i) => { if (!world.pave) return 0; const t = (i + 0.5) / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)) * 0.6; return world.surface(x + r * Math.cos(t), z + r * Math.sin(t), 0, 0, under, y).pave; }, kinds = Array.from({ length: PAD_SEG }, (_, i) => kindOf(i));
+      for (const kind of new Set(kinds)) { const bare = [0, 0, 0, 16 * kind];
+      const c = M.vert(x, y * VIEW_EX, z, gx, gz, ZERO4, bare, ZERO2, e, s, spot(0, 0), 4);
+      for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, bare, ZERO2, e, s, spot(dx, dz), 4); }
+      for (let i = 0; i < PAD_SEG; i++) if (kinds[i] === kind) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i); }
     }
     return M.mesh(THREE, mat);
   }

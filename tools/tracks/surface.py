@@ -36,7 +36,8 @@ SHORT_M = 15.0  # a shorter stretch in the map is not worth a change
 
 def way_kind(tags: dict) -> str:
     """What the map says a way is."""
-    if tags.get("surface", "").lower() in UNPAVED_SURFACES or ("tracktype" in tags and tags["tracktype"] != "grade1") or (tags.get("highway") == "track" and "surface" not in tags):
+    ground = tags.get("surface", "").lower()  # where it is said, it counts more than what kind of track it is
+    if ground in UNPAVED_SURFACES | {"compacted"} or (not ground and (tags.get("tracktype", "grade1") != "grade1" or (tags.get("highway") == "track" and "tracktype" not in tags))):
         return "dirt"
     return "bad" if tags.get("smoothness", "").lower() in BAD_SMOOTHNESS else "good"
 
@@ -91,11 +92,10 @@ def spans(t: np.ndarray, kind: np.ndarray) -> list[list]:
     return [[round(float(t[i]), 1), round(float(ends[j]), 1), KINDS[kind[i]]] for i, j in zip(cut, cut[1:]) if kind[i] and ends[j] > t[i]]
 
 
-def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], osm: dict | None, to_scene) -> dict[str, list]:
-    """{street: [[from, to, kind], ...]} of a level."""
-    facts = [(cKDTree(p), k) for p, k in said(rows, runs, to_scene)]
-    ways = from_map(osm, to_scene) if osm else None
-    tree = cKDTree(ways[0]) if ways is not None and len(ways[0]) else None
+def of_map(streets: list[dict], osm: dict, to_scene) -> dict[str, list]:
+    """{street: [[from, to, kind], ...]} as the map has it."""
+    ways = from_map(osm, to_scene)
+    tree = cKDTree(ways[0]) if len(ways[0]) else None
     out = {}
     for n, s in enumerate(streets):
         if "node" in s:
@@ -108,6 +108,22 @@ def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], osm:
             for a, b, _ in spans(t, kind):
                 if b - a < min(SHORT_M, 0.8 * t[-1]):
                     kind[(t >= a) & (t < b)] = 0
+        if kind.any():
+            out[str(n)] = spans(t, kind)
+    return out
+
+
+def surfaces(streets: list[dict], runs: list[np.ndarray], rows: list[dict], mapped: dict[str, list], to_scene) -> dict[str, list]:
+    """The same with what people say on top of what the map has."""
+    facts = [(cKDTree(p), k) for p, k in said(rows, runs, to_scene)]
+    out = {}
+    for n, s in enumerate(streets):
+        if "node" in s:
+            continue
+        t, q = along(np.asarray(s["pts"], float)[:, :2])
+        kind = np.zeros(len(q), int)
+        for a, b, k in mapped.get(str(n), []):
+            kind[(t >= a - STEP_M / 4) & (t < b - STEP_M / 4)] = KINDS.index(k)
         for tr, k in facts:
             kind[tr.query(q)[0] < 1.5] = k
         if kind.any():
@@ -122,12 +138,21 @@ def add_surface(level: Path, lidar_dir: Path | None = None, *, log: Callable[[st
     spec = level / "source" / "level.toml"
     rows = read_spec(spec).get("surface", []) if spec.exists() else []
     osm = lidar_dir.parent / f"{meta['id']}_osm.json" if lidar_dir else None
-    found = surfaces(level_streets(level), runs, rows, json.loads(osm.read_text(encoding="utf-8")) if osm and osm.exists() else None, scene_of(meta))
+    old, streets = level / "surface.json", level_streets(level)
+    if osm and osm.exists():
+        mapped = of_map(streets, json.loads(osm.read_text(encoding="utf-8")), scene_of(meta))
+    elif old.exists():
+        mapped = json.loads(old.read_text(encoding="utf-8")).get("map", {})
+        log("surface: the map's data for this road is not on this computer; what the map said at the last build is kept")
+    else:
+        mapped = {}
+        log("surface: the map's data for this road is not on this computer; only level.toml counts")
+    found = surfaces(streets, runs, rows, mapped, scene_of(meta))
     head = json.loads((level / "roads.json").read_text(encoding="utf-8"))
     head.pop("surface", None)
-    (level / "surface.json").unlink(missing_ok=True)
-    if found:
-        (level / "surface.json").write_text(json.dumps({"v": 1, "streets": found}, separators=(",", ":")), encoding="utf-8")
+    old.unlink(missing_ok=True)
+    if found or mapped:  # the map's part stays on its own, so that level.toml can change without the map's data
+        old.write_text(json.dumps({"v": 1, "streets": found, **({"map": mapped} if mapped else {})}, separators=(",", ":")), encoding="utf-8")
         head["surface"] = "surface.json"
     (level / "roads.json").write_text(json.dumps(head, separators=(",", ":")), encoding="utf-8")
     total = {k: sum(b - a for l in found.values() for a, b, q in l if q == k) for k in KINDS[1:]}

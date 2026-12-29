@@ -1,4 +1,5 @@
 """tools/tracks/surface.py: where a road is dirt or bad pavement, from the map's tags and from someone who knows it."""
+import json
 import unittest
 
 try:
@@ -24,20 +25,37 @@ def way(tags, *pts):
 
 def test_the_map_says_dirt_and_a_person_wins():
     osm = {"elements": way({"surface": "asphalt"}, (0, 1), (400, 1)) + way({"surface": "gravel"}, (400, 1), (700, 1)) + way({"smoothness": "very_bad"}, (700, 1), (1000, 1))}
-    got = surface.surfaces(ROAD, RUN, [], osm, scene)
-    assert list(got) == ["0"] and [k for _, _, k in got["0"]] == ["dirt", "bad"] and abs(got["0"][0][0] - 400) < 2 and abs(got["0"][0][1] - 700) < 2
-    got = surface.surfaces(ROAD, RUN, [{"kind": "good", "from": "0,500", "to": "0,600"}, {"kind": "dirt", "from": "0,900", "to": "0,800"}], osm, scene)["0"]
+    mapped = surface.of_map(ROAD, osm, scene)
+    got = surface.surfaces(ROAD, RUN, [], mapped, scene)
+    assert got == mapped and list(got) == ["0"] and [k for _, _, k in got["0"]] == ["dirt", "bad"] and abs(got["0"][0][0] - 400) < 2 and abs(got["0"][0][1] - 700) < 2
+    got = surface.surfaces(ROAD, RUN, [{"kind": "good", "from": "0,500", "to": "0,600"}, {"kind": "dirt", "from": "0,900", "to": "0,800"}], mapped, scene)["0"]
     assert [(round(a, -1), round(b, -1), k) for a, b, k in got] == [(400, 500, "dirt"), (600, 700, "dirt"), (700, 800, "bad"), (800, 900, "dirt"), (900, 1000, "bad")]
 
 
 def test_good_roads_get_nothing_and_wrong_facts_are_refused():
-    assert surface.surfaces(ROAD, RUN, [], {"elements": way({}, (0, 1), (1000, 1))}, scene) == {}
-    assert surface.surfaces(ROAD, RUN, [], None, scene) == {}
+    assert surface.of_map(ROAD, {"elements": way({}, (0, 1), (1000, 1))}, scene) == {}
+    assert surface.surfaces(ROAD, RUN, [], {}, scene) == {}
     for row in ({"kind": "mud", "from": "0,1", "to": "0,9"}, {"kind": "dirt", "from": "0,1", "to": "500,500"}):
         with pytest.raises(ValueError):
-            surface.surfaces(ROAD, RUN, [row], None, scene)
+            surface.surfaces(ROAD, RUN, [row], {}, scene)
 
 
 def test_what_the_tags_mean():
-    for tags, kind in (({"surface": "asphalt"}, "good"), ({}, "good"), ({"surface": "dirt"}, "dirt"), ({"highway": "track"}, "dirt"), ({"tracktype": "grade3"}, "dirt"), ({"surface": "asphalt", "smoothness": "bad"}, "bad")):
+    for tags, kind in (({"surface": "asphalt"}, "good"), ({}, "good"), ({"surface": "dirt"}, "dirt"), ({"highway": "track"}, "dirt"), ({"tracktype": "grade3"}, "dirt"), ({"surface": "asphalt", "smoothness": "bad"}, "bad"), ({"surface": "asphalt", "tracktype": "grade2"}, "good"), ({"surface": "compacted"}, "dirt"), ({"highway": "track", "tracktype": "grade1"}, "good")):
         assert surface.way_kind(tags) == kind, tags
+
+
+def test_what_the_map_said_is_kept_where_its_data_is_missing(tmp_path, monkeypatch):
+    level, lidar = tmp_path / "road", tmp_path / "raw" / "road_lidar"
+    level.mkdir()
+    lidar.mkdir(parents=True)
+    for name, d in (("meta", {"id": "road"}), ("roads", {}), ("routes", {"routes": [{"poly": [[0, 0, 0], [1000, 0, 0]]}]})):
+        (level / f"{name}.json").write_text(json.dumps(d))
+    monkeypatch.setattr(surface, "level_streets", lambda lv: ROAD)
+    monkeypatch.setattr(surface, "scene_of", lambda meta: scene)
+    osm = lidar.parent / "road_osm.json"
+    osm.write_text(json.dumps({"elements": way({"surface": "gravel"}, (400, 1), (700, 1)) + way({}, (0, 1), (400, 1)) + way({}, (700, 1), (1000, 1))}))
+    first, said = surface.add_surface(level, lidar, log=lambda m: None), []
+    osm.unlink()
+    assert first and surface.add_surface(level, lidar, log=said.append) == first and "not on this computer" in said[0]
+    assert json.loads((level / "roads.json").read_text())["surface"] == "surface.json"

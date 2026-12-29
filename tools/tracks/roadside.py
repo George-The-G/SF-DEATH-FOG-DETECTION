@@ -50,6 +50,7 @@ def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Ca
     clear(level)
     if not download and not all((lidar_dir / f).exists() for f in POINTS):
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
+        add_surface(level, lidar_dir, log=log)  # needs no survey
         return False
     for step in (add_near_ground, add_near_color, add_barriers, add_brush, add_power, add_overhead, add_paint, add_edge, add_fences, add_surface):  # the street wires leave out what add_power has found
         step(level, lidar_dir, log=log)
