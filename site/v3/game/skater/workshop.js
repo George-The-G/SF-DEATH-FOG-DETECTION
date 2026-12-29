@@ -67,12 +67,14 @@ const ROUND = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
 /** How wide a wheel is with such lips, and how round their edge. */
 export const lipped = (w) => ({ width: Math.min(75, Math.round(w.patch + 1.4 * ROUND[w.lip])), lipR: ROUND[w.lip] });
 export const HIGH = { standard: 14, tall: 17 }; // mm, bushings as they are sold
+/** Only the short ones run on bearings: what a truck of this kingpin to cup length (mm) carries for that. */
+const ballOf = (kpb) => (kpb < 35 ? { pivot: 'ball', guide: 'ball' } : {});
 /** The pivot of a truck whose kingpin stands `to` mm from the mouth of its cup, along the pivot line: the tip reaches 12.5 mm in on cast trucks, 8.5 on the short precision ones (Riot's measurements, tools/gear-lab/TRUCK.md). The short ones run on bearings: `pivot` and `guide` 'ball' tell the truck model there so; no ride knows it yet. */
 const cupOf = (to) => { const deep = to < 35 ? 8.5 : 12.5; return { piv: Math.round((to + deep) * 2) / 2, cupDepth: deep, cupDia: 17.8 }; };
 /** A ready-made board (PRESETS) taken apart. */
 export function buildOf(spec, shape) {
   const side = (b) => ({ duro: b.duroA, shape: b.shape, dia: (b.diameter ?? BUSHING_D) / MM, reb: r2(b.rebound * 100), washer: b.washer, cupH: 4, wall: 12 });
-  const truck = (t) => ({ angle: t.angleDeg + (t.wedgeDeg || 0), rake: r2(t.rake / MM), hanger: r2(t.hangerWidth / MM), riser: round((t.riser || 0) / MM / EIGHTH, 1), offset: r2(t.axleOffset / MM), kpb: r2(t.kpToBp / MM), bpa: r2(t.bpToPa / MM + (t.riser || 0) / MM - EIGHTH * round((t.riser || 0) / MM / EIGHTH, 1)), gap: r2(t.distBetweenBushings / MM), seat: t.seat, kpo: r2((t.innerBoltToKp ?? 0.026) / MM), seatDepth: 2, ...cupOf(r2(t.kpToBp / MM)), cupDuro: 90, ...(t.kpToBp < 0.035 && { pivot: 'ball', guide: 'ball' }), nut: round(t.preload / 0.02, 1), tall: t.bushingHeight, bs: { ...side(t.bs), high: HIGH[t.bushingHeight] }, rs: { ...side(t.rs), high: HIGH[t.bushingHeight] } });
+  const truck = (t) => ({ angle: t.angleDeg + (t.wedgeDeg || 0), rake: r2(t.rake / MM), hanger: r2(t.hangerWidth / MM), riser: round((t.riser || 0) / MM / EIGHTH, 1), offset: r2(t.axleOffset / MM), kpb: r2(t.kpToBp / MM), bpa: r2(t.bpToPa / MM + (t.riser || 0) / MM - EIGHTH * round((t.riser || 0) / MM / EIGHTH, 1)), gap: r2(t.distBetweenBushings / MM), seat: t.seat, kpo: r2((t.innerBoltToKp ?? 0.026) / MM), seatDepth: 2, ...cupOf(r2(t.kpToBp / MM)), cupDuro: 90, ...ballOf(r2(t.kpToBp / MM)), nut: round(t.preload / 0.02, 1), tall: t.bushingHeight, bs: { ...side(t.bs), high: HIGH[t.bushingHeight] }, rs: { ...side(t.rs), high: HIGH[t.bushingHeight] } });
   const w = spec.wheels, d = spec.deck;
   return { name: '', shape, length: round(d.length / IN, 0.25), width: round(d.widthMid / IN, 0.125), wb: r2(d.wheelbaseInner / IN), micro: r2((d.dropHeight || 0) / MM), flush: 0, concave: r2((d.concaveDepth ?? 0.012) / MM), contour: 'radial', rocker: 0, footF: 2, footR: 1, stiff: round(clamp((d.torsionStiff - 400) / 15, 0, 100), 5), front: truck(spec.front), rear: truck(spec.rear), wheels: { dia: r2(w.diameter / MM), patch: r2(w.contactPatch / MM), duro: w.duroA, lip: w.lipProfile, core: w.coreOffsetPct, reb: r2(w.rebound * 100), ...lipped({ patch: w.contactPatch / MM, lip: w.lipProfile }), coreDia: 34, coreW: 28, skin: 'stone' }, weights: [] };
 }
@@ -125,7 +127,7 @@ export function cleanBuild(o) {
   const out = (k) => (o && [1, 2, 3].includes(o[k]) ? o[k] / 2 : 0), more = out('holesF') + out('holesR'); if (more) b.wb = Math.min(WB.max, b.wb + more); return roomy(b);
 }
 export const pack = (b) => RIDDEN.map(([path, f]) => { const v = at(b, path)[f.key]; return f.list ? f.list.findIndex((q) => q[0] === v) : v; });
-export function unpack(a) { const b = freshBuild('none'); RIDDEN.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); return b; }
+export function unpack(a) { const b = freshBuild('none'); RIDDEN.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); for (const e of ENDS) { delete b[e].pivot; delete b[e].guide; Object.assign(b[e], ballOf(b[e].kpb)); } return b; }
 
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
 export function specOf(b, lb = STOCK_LB) {
