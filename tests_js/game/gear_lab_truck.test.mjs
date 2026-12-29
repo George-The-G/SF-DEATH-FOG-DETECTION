@@ -1,7 +1,7 @@
 /** The 3D truck of the gear test bench (tools/gear-lab/truck.mjs): it is a truck of the right size, it turns as a perfect axis does when nothing gives, forces and energy agree, left mirrors right, and the bushing model fits in through its interface. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { truckOf, sweep, limits, standIn, fromStack, rotation } from '../../tools/gear-lab/truck.mjs';
+import { truckOf, pointsOf, sweep, limits, standIn, fromStack, rotation } from '../../tools/gear-lab/truck.mjs';
 import { TRUCKS } from '../../tools/gear-lab/trucks.mjs';
 import { mountTruck } from '../../site/v3/game/skater/hardware.js';
 
@@ -57,4 +57,12 @@ test('an offset core puts the wheel further out, and the rider feels a flush mou
 
 test('bushings set off the pivot line leave the unloaded truck where it was', () => {
   const place = (bias) => { const t = truckOf({ ...TRUCKS.caliber44, bias }); return [0, 1, 2].map((i) => t.K[i] + t.X[i] * t.axle[0] + t.Z[i] * t.axle[2]); }; place(3).forEach((v, i) => near(v, place(0)[i], 1e-12, 'axle'));
+});
+
+test('a truck has the shape of a real one: pivot outside and close under the deck, then the kingpin, the axle inside and lowest', () => {
+  for (const [k, s] of Object.entries(TRUCKS)) {
+    const t = truckOf(s), p = pointsOf(t), up = (s.riser ?? 0) * 3.175; assert.ok(p.pivotTip[0] > p.bushings[0] && p.axle[1] > p.pivotTip[1] && p.pivotTip[1] > 5 + up, k); if (s.angle > 40) assert.ok(t.axle[0] < 0 && t.nose.mouth > 0 && p.axle[1] > p.bushings[1], k); // along the pivot line; a long rake may bring the axle back out
+  }
+  // measured by two different people, Riot the parts and Nelson the whole truck: the pivot comes to lie in the plate all the same
+  for (const k of ['caliber44', 'paris50', 'bear50', 'atlas48']) { const [out, up] = pointsOf(truckOf(TRUCKS[k])).pivotTip; assert.ok(up > 6 && up < 14 && out > 55 && out < 72, `${k} ${out} ${up}`); }
 });
