@@ -145,12 +145,15 @@ test('a level with sidewalks.json has a kerb where the list says so, for rider, 
   const base = new URL('../../site/v3/', import.meta.url), dir = 'game/tracks/jamison-creek/', read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, enc = (o) => new TextEncoder().encode(JSON.stringify(o)).buffer;
   const bare = await loadWorld({ base, dataDir: dir, buildings: null, read }), g = bare.graph, plain = readyLevel({ createWorld }, bare).world, r = plain.nearestRoad(bare.routes[0].poly[200][0], bare.routes[0].poly[200][2], 30), P = {};
   const lines = []; for (let p = g.polyOff[r.edge]; p < g.polyOff[r.edge + 1] - 1; p++) lines.push([g.px[p], g.pz[p], g.px[p + 1], g.pz[p + 1], 0, 1.5]); // on the right only
-  const list = async (u) => { const s = String(u); if (s.endsWith('/sidewalks.json')) return enc({ v: 1, id: 'abc', lines, rest: 0 }); const b = await read(u); return s.endsWith(`${dir}roads.json`) ? enc({ ...JSON.parse(new TextDecoder().decode(b)), sidewalks: 'sidewalks.json' }) : b; };
+  let cut = null; const list = async (u) => { const s = String(u); if (s.endsWith('/driveways.json')) return enc({ v: 1, id: 'def', cuts: [cut] }); if (s.endsWith('/sidewalks.json')) return enc({ v: 1, id: 'abc', lines, rest: 0 }); const b = await read(u); return s.endsWith(`${dir}roads.json`) ? enc({ ...JSON.parse(new TextDecoder().decode(b)), sidewalks: 'sidewalks.json', ...(cut ? { driveways: 'driveways.json' } : {}) }) : b; };
   const data = await loadWorld({ base, dataDir: dir, buildings: null, read: list, keep: false }), world = readyLevel({ createWorld }, data).world, s = g.edgeLen[r.edge] / 2; // drawn is off, as on the server
   assert.equal(world.walks.fullAt(r.edge, 1), 1.5); assert.equal(world.walks.fullAt(r.edge, -1), 0);
   const lift = (w, side) => { plain.road.along(r.edge, s, side * (g.edgeHalfW[r.edge] + 0.8), P); return w.surface(P.x, P.z, 0, 0, {}, P.y).lift || 0; };
   assert.ok(lift(world, 1) > 0.05 && lift(world, -1) === 0 && lift(plain, 1) === 0, `${lift(world, 1)} ${lift(world, -1)}`);
   assert.match(data.worldId, /-walks\.abc/); assert.ok(!/walks/.test(bare.worldId));
+  plain.road.along(r.edge, s, g.edgeHalfW[r.edge], P); cut = [P.x, P.z, 4]; // and with a driveway there the curb is low, for 4 m
+  const own = await loadWorld({ base, dataDir: dir, buildings: null, read: list, keep: false }), open = readyLevel({ createWorld }, own).world, edge = (w, at) => { plain.road.along(r.edge, at, g.edgeHalfW[r.edge] + 0.1, P); return w.surface(P.x, P.z, 0, 0, {}, P.y).lift || 0; };
+  assert.ok(edge(open, s) < 0.04 && edge(world, s) > 0.05 && edge(open, s + 5) > 0.05 && edge(open, s - 5) > 0.05, `${edge(open, s)} ${edge(world, s)} ${edge(open, s + 5)}`); assert.match(own.worldId, /-walks\.abc\.def/);
 });
 
 test('what is drawn as sidewalk is ridden as sidewalk, also a wide one behind a narrower street', () => {

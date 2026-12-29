@@ -9,7 +9,7 @@ try:
 except ImportError as e:  # the release check has neither pytest nor the map packages
     raise unittest.SkipTest(f"needs pytest and the map packages: {e}") from e
 
-STEPS = ("sidewalks", "near", "color", "barriers", "brush", "power", "overhead", "edge", "paint", "fences", "surface", "humps", "signs")
+STEPS = ("sidewalks", "driveways", "near", "color", "barriers", "brush", "power", "overhead", "edge", "paint", "fences", "surface", "humps", "signs")
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def test_every_land_gets_every_step_in_order(level, style):
 
 def test_without_the_survey_an_offline_build_keeps_the_coarse_ground(level):
     lv, build, ran = level
-    assert not build("california_dry", download=False) and ran == ["sidewalks", "surface", "humps", "signs"], "those need no survey"
+    assert not build("california_dry", download=False) and ran == ["sidewalks", "driveways", "surface", "humps", "signs"], "those need no survey"
     assert sorted(f.name for f in lv.iterdir()) == ["meta.json", "roads.json", "source"]
     assert json.loads((lv / "roads.json").read_text()) == {"streets": []}
     assert "near_color" not in json.loads((lv / "meta.json").read_text())

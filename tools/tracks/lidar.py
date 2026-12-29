@@ -655,6 +655,30 @@ def _process_one_square(job: tuple) -> dict | None:
     }
 
 
+def tree_looks(all_t: np.ndarray, raw_tracks: Path, tid: str, meta: dict, corner: tuple[float, float], log: Callable[[str], None] = print) -> tuple[np.ndarray, np.ndarray, dict]:
+    """The kind and leaf color of each measured tree: from the plant map and the aerial photo, from the photo alone if the map could not be had, else a plain leaf green (kind 255: the game's own choice). -> kinds, colors, how many of each kind"""
+    from tools.tracks.biome import BIOME_LEAF_SRGB, KINDS, BiomeSampler, parse_inat_signals
+
+    evt_tif, evt_csv, photo, seen = raw_tracks / f"{tid}_evt.tif", raw_tracks / "LF2025_EVT.csv", raw_tracks / f"{tid}_naip.jpg", raw_tracks / f"{tid}_inat.json"
+    x, y, h, r = all_t[:, 0], all_t[:, 1], all_t[:, 3], all_t[:, 4]
+    if not photo.exists():
+        log(f"no aerial photo for {tid}: all trees in a plain leaf green")
+        return np.full(len(all_t), 255, dtype=np.uint8), np.tile(np.rint(np.array(BIOME_LEAF_SRGB["oak"]) * 255).astype(np.uint8), (len(all_t), 1)), {}
+    signals = parse_inat_signals(json.loads(seen.read_text(encoding="utf-8"))) if seen.exists() else {}
+    if evt_tif.exists() and evt_csv.exists():
+        frame = {"x0": corner[0], "y0": corner[1], "nx": meta["nx"], "ny": meta["ny"], "cell": meta["cell_m"]}
+        kinds, rgb, _ = BiomeSampler(evt_tif, evt_csv, photo, frame).classify_trees(x, y, h, r, all_t[:, 5], all_t[:, 6], inat_signals=signals or None)
+        how = "LANDFIRE+NAIP+LiDAR"
+    else:
+        from tools.tracks.foliage import _global_classify_trees
+
+        kinds, rgb, _ = _global_classify_trees(x, y, h, photo, (meta["nx"] - 1) * meta["cell_m"], (meta["ny"] - 1) * meta["cell_m"], meta["lat"], signals)
+        how = "the aerial photo and LiDAR alone, without LANDFIRE"
+    counts = {KINDS[k]: int((kinds == k).sum()) for k in range(len(KINDS)) if (kinds == k).any()}
+    log(f"classified {len(all_t):,} trees via {how}: {counts}")
+    return kinds, rgb, counts
+
+
 def compress_track_lidar(
     track_dir: Path,
     lidar_dir: Path,
@@ -813,22 +837,9 @@ def compress_track_lidar(
         taper_u8 = np.clip(np.rint(all_t[:, 6] * 255.0), 0, 255).astype(np.uint8)
         raw_tracks = lidar_dir.parent
         tid = meta["id"]
-        evt_tif = raw_tracks / f"{tid}_evt.tif"
-        evt_csv = raw_tracks / "LF2025_EVT.csv"
-        naip_jpg = raw_tracks / f"{tid}_naip.jpg"
-        if evt_tif.exists() and evt_csv.exists() and naip_jpg.exists():
-            from tools.tracks.biome import KINDS as B_KINDS, BiomeSampler, parse_inat_signals
-            frame_info = {"x0": x0, "y0": y0, "nx": meta["nx"], "ny": meta["ny"], "cell": meta["cell_m"]}
-            inat_p = raw_tracks / f"{tid}_inat.json"
-            inat_sig = parse_inat_signals(json.loads(inat_p.read_text(encoding="utf-8"))) if inat_p.exists() else None
-            bs = BiomeSampler(evt_tif, evt_csv, naip_jpg, frame_info)
-            kinds_u8, rgb_u8, _ = bs.classify_trees(all_t[:, 0], all_t[:, 1], all_t[:, 3], all_t[:, 4], all_t[:, 5], all_t[:, 6], inat_signals=inat_sig)
-            k_counts = {B_KINDS[k]: int((kinds_u8 == k).sum()) for k in range(len(B_KINDS)) if (kinds_u8 == k).any()}
-            log(f"classified {n_trees:,} trees via LANDFIRE+NAIP+LiDAR: {k_counts}")
+        kinds_u8, rgb_u8, k_counts = tree_looks(all_t, raw_tracks, tid, meta, (x0, y0), log)
+        if k_counts:
             manifest["tree_kinds"] = k_counts
-        else:
-            kinds_u8 = np.full(n_trees, 255, dtype=np.uint8)
-            rgb_u8 = np.zeros((n_trees, 3), dtype=np.uint8)
         # Compact sidecar: "TRT1" + u32 n + 6*n uint8 [kind, foot, taper, r, g, b]
         traits_raw = b"TRT1" + struct.pack("<I", n_trees) + np.column_stack([kinds_u8, foot_u8, taper_u8, rgb_u8[:, 0], rgb_u8[:, 1], rgb_u8[:, 2]]).tobytes()
         (lidar_dir / "tree_traits.bin").write_bytes(traits_raw)
