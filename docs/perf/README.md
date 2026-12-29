@@ -41,7 +41,7 @@ Settings > Performance > Run benchmark > **Skate the runs instead** (beta only; 
 
 The ride is not the player's: while the benchmark has the page, nothing the game keeps (metres, place, hints) changes. If the page is hidden or the phone is turned, the ride waits, goes on when it is back as it was, and quick measures that place again. Stop shows the runs that are done.
 
-The file has one entry a run: `stops` (ms, page's own code, game work, triangles, draw calls, each part's `without`), `ride` (full only), `memory` (shapes and pictures of the scene), `load` (time and download). `read` in the file explains the fields. Whoever changes what is measured raises `RIDE_BENCH`.
+The file has one entry a run: `stops` (ms, page's own code, game work, triangles, draw calls, each part's `without`), `ride` (full only), `memory` (shapes and pictures of the scene), `load` (time and download). `read` in the file explains the fields. Whoever changes what is measured raises `RIDE_BENCH`. `screenKeptOn` false: the browser let the screen go dark by itself (as in low power mode); set the phone's auto-lock to never.
 
 `node tools/play/ride_bench.mjs` works without a device:
 - `count out.json` counts triangles, draw calls, memory and download on every run, several at once, in about 75 seconds. The same code always gives the same counts. It times nothing.
