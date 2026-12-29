@@ -463,6 +463,10 @@ const GND_FS = `#include <common>
     float seaMask = 0., seaSpec = 0.;
     if (uHasOcean > .5) {
       float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
+      float glint = 1.;
+      #ifdef AFAR
+      float px = length(fwidth(vW.xz)); w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
+      #endif
       float wave = w1 * .45 + w2 * .35 + w3 * .20;
       vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
       vec3 sea = mix(deepSea, shallowSea, smoothstep(-.35, 1.5, h) * .72 + wave * .22);
@@ -474,7 +478,7 @@ const GND_FS = `#include <common>
         vec3 nSea = normalize(vec3((w2 - .5) * .18, 1., (w3 - .5) * .18));
         vec3 V = normalize(cameraPosition - vW);
         vec3 H = normalize(uKeyDir + V);
-        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight);
+        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight) * glint;
       }
     }
     vec3 nLit = mix(nBump, vec3(0., 1., 0.), seaMask);
@@ -593,7 +597,7 @@ const noMap = (THREE) => ({ uMap: { value: 0 }, uMapSky: { value: new THREE.Colo
 export function levelGround({ THREE, meta, dir, srcOf }) {
   const photos = groundPhotos({ THREE, meta, dir, srcOf }); if (!photos.albedo) return null;
   const look = { uKey: { value: new THREE.Color() }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uSkyLight: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uNight: { value: 0 }, uViewEx: { value: VIEW_EX }, uMaxElev: { value: meta.max_elev_m || 260 }, uHasOcean: { value: meta.has_ocean === false ? 0 : 1 }, uForest: { value: styleOf(meta) }, ...noMap(THREE), uLap: { value: 0 }, uHole: { value: new THREE.Vector4(1, 1, 0, 0) }, ...photos.uniforms };
-  const make = (defines) => new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), look), vertexShader: GND_VS, fragmentShader: GND_FS, fog: true, side: THREE.DoubleSide, defines: { LEVEL: 1, ...defines } });
+  const make = (defines) => new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), look), vertexShader: GND_VS, fragmentShader: GND_FS, fog: true, side: THREE.DoubleSide, defines: { LEVEL: 1, AFAR: 1, ...defines } });
   const own = make({ ALBEDO: 1, ...(photos.near ? { NEAR_COLOR: 1 } : {}), ...(meta.vista ? { HAS_VISTA: 1 } : {}) }), around = meta.vista ? make({ VISTA: 1 }) : null;
   return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
 }
