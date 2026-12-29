@@ -11,6 +11,7 @@ import { BTN, STATE } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { createBoardSim } from './board_sim.js';
+import { ARMS } from './arms.js';
 import { createBiomech, RIDER_BODY, ZERO_INTENT, CHEST } from './biomech.js';
 
 const RAD_TO_DEG = 180 / PI;
@@ -162,6 +163,7 @@ export function createSim2(course, opts = {}) {
       legF0: r.legF0, legF1: r.legF1, // N on his leading and on his trailing leg
       psiPelvis: r.psiPelvis,
       psiUpper: r.psiUpper,
+      arms: ARMS.on ? [r.el0, r.f0, r.b0, r.el1, r.f1, r.b1] : null, // the joints of his arms, the leading one first (arms.js)
       wUpper: r.wUpper,
       armSpread: r.armSpread,
       gloveLoad: r.gloveLoad,

@@ -16,6 +16,7 @@
 import { PI, sin, cos, atan, clamp } from '../core/dmath.js';
 import { persistence } from '../sim/body.js';
 import { G, RHO_AIR } from './board_sim.js';
+import { ARMS, swapArms, freshArms, wantArms, stepArms, armTarget } from './arms.js';
 
 const DT = 1 / 60;
 
@@ -201,6 +202,7 @@ const fresh = () => ({
   armSpread: 0.22, armSpreadV: 0,
   // Middle of both arms' weight to one side of him (m, + right), and the balance point as he feels it (rad)
   armSide: 0, armSideV: 0, balFelt: 0,
+  ...freshArms(), // the joints of both arms (arms.js)
   ease: 1, // how much of the rail he presses in a carve: less while the board drifts
   // Slide glove variable normal support force (N) & board-frame puck position
   gloveLoad: 0, gloveSide: 0, gloveX: 0.12, gloveY: 0, holdErr: 0, will: 0, lead: 0, follow: 0, hold: 0, holding: 0,
@@ -392,7 +394,7 @@ export function createBiomech(opts = {}) {
     const gloveTargetN = rest * reachGate * pressCurve * over * m * gEff * cfg.gloveMaxFrac;
     // Asymmetric human arm press: smooth press-in (+1200 N/s), crisp release back onto wheels (-1800 N/s)
     s.gloveLoad += clamp(gloveTargetN - s.gloveLoad, -1800 * DT, 1200 * DT);
-    s.gloveLoad = Math.max(0, s.gloveLoad);
+    s.gloveLoad = Math.max(0, ARMS.on ? Math.min(s.gloveLoad, ARMS.press * str) : s.gloveLoad);
     s.gloveSide = s.gloveLoad > 5 ? gloveSide : 0;
     const chestOff0 = intent.led && intent.round ? -intent.round * CONTROL.palm : clamp(slide + (CHEST.on ? s.chestSeen : s.psiUpper) - s.lead, -1, 1); // going on round, the hand helps his shoulders round instead of holding them back
     const handDes = 0.06 + 0.12 * clamp(absSlide, 0, 0.9) + clamp(-chestOff0 * (bs.gloveFy > 0 || !bs.gloveFy && tipSide < 0 ? 1 : -1) * HOLD.hand, -0.75, 0.40);
@@ -459,7 +461,7 @@ export function createBiomech(opts = {}) {
     }
     if (s.end !== fSign) { // the other end leads now: slid round he hasn't moved, but put down riding switch he already stands that way
       s.end = fSign;
-      if (absSlide > 0.5) { s.xCop = -s.xCop; s.share = 1 - s.share; const f = s.legF0; s.legF0 = s.legF1; s.legF1 = f; }
+      if (absSlide > 0.5) { s.xCop = -s.xCop; s.share = 1 - s.share; const f = s.legF0; s.legF0 = s.legF1; s.legF1 = f; if (ARMS.on) swapArms(s); }
     }
     const tyreFy = fSign * ((bs.fyBoard || 0) - (bs.gloveFy || 0));
     const roadAt = -clamp(slide, -RIDER_BODY.maxWaistYaw - RIDER_BODY.maxPelvisYaw, RIDER_BODY.maxWaistYaw + RIDER_BODY.maxPelvisYaw);
@@ -565,7 +567,7 @@ export function createBiomech(opts = {}) {
     const armAcc = clamp(wnArm * wnArm * (armWant - s.armSide) - 1.8 * wnArm * s.armSideV, -12, 12);
     s.armSideV += armAcc * DT;
     s.armSide = clamp(s.armSide + s.armSideV * DT, -RIDER_BODY.armReach, RIDER_BODY.armReach);
-    const armT = armM * (G * s.armSide - armAcc * hEff);
+    const armT = ARMS.on ? s.armLat : armM * (G * s.armSide - armAcc * hEff); // with real joints: what swinging them has just given him
     const tauWant = clamp(tauNeed - armT, -maxBodyBalT, maxBodyBalT);
 
     // 5b. The same pendulum along his path. Only forces at the road tip him (the wind pushes on his middle); one on the hand has its own arm.
@@ -575,7 +577,7 @@ export function createBiomech(opts = {}) {
       : -atan(HILL.mu * Math.abs(sin(slideWant))) * clamp(Math.max(wantsSlide, intent.slideTarget ? 1 : 0), 0, 1);
     const lonDes = clamp(s.lonFelt + (intent.looks ? AHEAD.brake[1] : HILL.ready) * cfg.skill * (soonLon - s.lonFelt) + 0.3 * clamp(intent.leanBack ?? 0, -1, 1) + xCopDes * alongLon / hEff, -maxLeanLim, 0.35);
     const wnLon = (QUICK.back[0] + QUICK.back[1] * cfg.skill) * (1 - HILL.easy[1] * grip);
-    const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT) / iPend;
+    const lonFree = (m * gEff * hEff * sin(s.thetaLon) - m * brakeA * hEff * cos(s.thetaLon) + handLonT + (ARMS.on ? s.armLon : 0)) / iPend;
     const lonWant = clamp(wnLon * wnLon * (lonDes - s.thetaLon) - (1.9 * grip + QUICK.back[2] * (1 - grip)) * wnLon * s.thetaLonV, -14, intent.looks && !intent.wish && absSlide > 0.3 ? AHEAD.rise : 14), needLon = (lonWant - lonFree) * iPend;
 
     // 5c. What his feet, hips and waist make of it. Along the board he shifts the load from leg to leg, which takes a moment, and across it he has the
@@ -697,7 +699,12 @@ export function createBiomech(opts = {}) {
     const legsMax = Math.min(RIDER_BODY.tauLegsMax * str * massScale, FOOT_GRIP * fLeg);
     const feetPush = clamp(tauBackFootKick + tauSlideTrim * (1 - drift * (1 - lettingGo)) + holdErr * HOLD.feet * massScale * (1 - drift) + (under + CHECK.twist * check * massScale * clamp(slideWant - slide, -0.6, 0.6) + (s.holding ? C.feet * massScale * clamp(slideWant - slide, -0.6, 0.6) : 0)) * drift * (1 - lettingGo), -legsMax, legsMax);
     const gloveTurn = (s.gloveX - s.xCom) * (bs.gloveFy || 0) - s.gloveY * (bs.gloveFx || 0); // the hand on the road turns his shoulders, not the board
-    const YAW_SUB = 4, dtYaw = DT / YAW_SUB;
+    const YAW_SUB = 4, dtYaw = DT / YAW_SUB, gamma = slide + s.psiUpper, cg = cos(gamma), sg = sin(gamma), iChest = iUpper - RIDER_BODY.iUpperArms * s.armSpread * massScale, fold = 1.2 * clamp((0.7 - s.hCom) / 0.24, 0, 1) * (1 - 0.6 * clamp(absSlide * 1.5, 0, 1));
+    if (ARMS.on) { // where he wants his arms, with how far he is off his balance seen from his chest
+      const eLat = thetaDes - s.thetaLat - ARMS.save[2] * s.thetaLatV, eLon = lonDes - s.thetaLon - ARMS.save[2] * s.thetaLonV;
+      wantArms(armTarget, { spread: s.armSpread, low: clamp((0.78 - s.hCom) / 0.26, 0, 1), slid: clamp(absSlide * 1.5, 0, 1), turn: clamp((s.chestSeen / RIDER_BODY.maxWaistYaw) * toes, -1, 1), road: gamma * toes, out: (eLon * sg - eLat * cg) * toes, on: eLon * cg + eLat * sg });
+    }
+    const outWas = s.swingOut, onWas = s.swingOn;
     let tauWaist = 0, footYawT = 0;
     for (let i = 0; i < YAW_SUB; i++) {
       const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
@@ -708,12 +715,15 @@ export function createBiomech(opts = {}) {
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
-      s.wUpper = clamp(s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
       tauWaist += waist / YAW_SUB;
       footYawT -= hip / YAW_SUB;
+    }
+    if (ARMS.on) { // swinging his arms one way tips the rest of him the other way
+      const o = clamp((outWas - s.swingOut) / DT, -150, 150), a = clamp((onWas - s.swingOn) / DT, -150, 150); s.armLat = a * sg - o * toes * cg; s.armLon = o * toes * sg + a * cg;
     }
     const wRel = s.wUpper - s.wPelvis;
     footYawT = clamp(footYawT, -FOOT_GRIP * fLeg, FOOT_GRIP * fLeg);
