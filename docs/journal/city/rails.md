@@ -37,3 +37,5 @@ In the game `site/v3/game/world/rails.js` reads the file and `game/render/rails.
 - Beside real photos (`tools/game/photos.py`): at Judah, Hyde and 3rd Street the tracks lie where the photos show them. On Market the photo looks across the street and only shows that there are tracks.
 
 **Open.** Wheels do not feel the rails. Whether a groove should catch a wheel is George's choice. Switches and curves at junctions where lines part are drawn only as far as the routes run them.
+
+**Next.** Since 2026-12-29 every wire names what holds it: [wires held](2026-12-29-wires-held.md).

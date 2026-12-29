@@ -1,0 +1,32 @@
+# Every wire in San Francisco is held at both ends
+
+**Question.** "Make sure the muni lines and power wires follow similar rules where they need to be connected to something like a pole or tower, or building in such a way that it makes sense. They should not be floating and our improvements from San Marcos should apply" (George, 2026-12-29).
+
+**Idea.** The rule from San Marcos ([build rules](../../BUILD_RULES.md)): a wire has no coordinates of its own, it names two holds on two different things. `tools/game/wires.mjs` reads the measured poles and wires ([poles](poles.md)) and the tracks ([rails](rails.md)) and writes a file ("LPN2", `site/v3/city/poles.js`) in which each wire is two holds: a pole with an offset, a place on a house wall, or a wire across the street. The same `faults` and `linkFaults` that check San Marcos check the city (`--check`).
+
+1. A pole on a street, on a track or in a wall steps aside by up to 8 m, or goes. Two within 1.2 m become one.
+2. A wire along the street lies on the pole or on a crossarm; a pole without the arm gets one.
+3. A line to a house ends at the first wall on its way. No wall, no line.
+4. A wire across the street goes from a pole or a house to a pole or a house. Without a measured support it takes a pole that stands there, else a new one behind the kerb, else the wall.
+5. Streetcars: the contact wire follows the middle of the track, 5.7 m above it (the middle value measured). Measured hangers stay where they cross; gaps over 36 m get one more, bends get pull-offs to the outside. Cable cars have no wire.
+6. Trolley buses: a line that stops at a junction goes on to the one across it, or is tied to a pole or a house ahead.
+
+**Measured** (whole city, variant `rails`)
+
+| | before | after |
+|---|---|---|
+| Wire ends at nothing (beside a pole, in the air, over a roof) | 20,620 of 159,768 | 3 of 192,930 (counted by a separate script; the build rules find 0) |
+| Streetcar track with a wire over it | 10 % | 99 % |
+| Poles on a street / in a wall | 144 / 23 | 0 / 0 |
+| Poles | 19,708 | 22,832; 3,392 are placed by rule 4, not measured |
+| Drawn within 300 m, the fullest of 600 places: poles, arms, line pieces | 225, 281, 2,105 | about 270, 220, 2,100; the limits are 400, 450, 5,000 |
+| File | 0.61 MB | 0.64 MB, made in 6 seconds |
+
+- Beside street photos: on Market, Church and Judah the wires hang as in the photos. No wire over the cable car on Hyde, as in reality.
+- Stop signs and traffic lights (PR 383): 296 of 13,681 posts would stand within 1.2 m of a wire pole (272 with the old poles). They should hang on that pole; handed to that thread.
+
+**Open.** 61 pieces of contact wire are longer than 60 m, because nothing beside the track can hold a hanger there. 13 pieces hang lower than 4.2 m over some street, mostly where that street crosses over the track on a bridge. About 450 measured power wires still pass through the edge of a house: they are held at both ends, but the house or the pole is slightly off. Speed on a phone was not measured.
+
+**What failed.** Reading the height of a track only at its points: it has points only where it bends, so the wire cut through the hills between them. Ending a house line at the wall nearest to its measured end: 63 ended inside the house.
+
+**Run it again.** `node tools/game/wires.mjs <variant> --from poles.6754a3b800.bin`, after anything that moves streets, houses or tracks; `--check` alone lists faults. Test: `tests_js/game/wires.test.mjs`.

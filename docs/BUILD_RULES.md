@@ -34,6 +34,7 @@ A level draws its ground twice: finely around the camera, and as large triangles
 | --- | --- |
 | Houses | `rootsOf` in `site/v3/city/laser_parts.js`: every wall goes down, so no underside is ever seen |
 | Towers, tall poles, wooden poles | their legs end at `world.foot` |
+| San Francisco's poles and wires | `tools/game/wires.mjs` builds them and checks the whole city with the same rules (`--check`) |
 | Marker posts, curbs | `postFoot` and `curbBack` in `world/edge.js` |
 | Rubble walls, barriers, parapets | `dips` in `render/barriers.js` |
 | Steel rails, the road's own side | `render/roads.js` (made from the road, so there is no file to check) |
