@@ -234,7 +234,7 @@ export function createTraffic({ graph, session, world = null, routes = null }) {
     },
     /// Car i between its last two steps. Heights are true metres. parked cars are indoors: near() leaves them out.
     view(i, alpha, out) {
-      out.id = i; out.x = lerp(x0[i], x[i], alpha); out.y = lerp(y0[i], y[i], alpha); out.z = lerp(z0[i], z[i], alpha); out.h = wrap(h0[i] + wrap(h[i] - h0[i]) * alpha);
+      out.id = i; out.x = lerp(x0[i], x[i], alpha); out.y = lerp(y0[i], y[i], alpha); out.z = lerp(z0[i], z[i], alpha); out.h = wrap(h0[i] + wrap(h[i] - h0[i]) * alpha); if (world && world.humps) out.y += world.humps.over(out.x, out.z, out.y);
       const mv = st[i] === LANE || st[i] === BOX; out.speed = mv ? v[i] : st[i] === PARKED ? 0 : DRIVE_V; out.braking = mv && (acc[i] < -0.8 || v[i] < 0.2); out.kind = kind[i];
       out.held = hold[i] > 0 && v[i] < 0.8 && st[i] === LANE; out.honk = creep[i] === 1 || (out.held && kind[i] !== KIND.WAYMO && hold[i] > 60); out.parked = st[i] === PARKED;
       out.signal = mv && st[i] === LANE && !final(i, ri[i]) && roadLen[laneRoad[lane[i]]] - s[i] < 35 ? [0, 1, -1][turnOf(laneRoad[lane[i]], roadAt(i, ri[i] + 1))] : 0; return out;
