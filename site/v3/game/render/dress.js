@@ -1,6 +1,7 @@
 /* Street dressing (P1-D): parked cars, street trees, overhead wires and crosswalks at stop junctions. Scenery only, except
    the cars where world.parking stands: then they are the solid ones of world/parking.js. Four draws: cars and trees instanced, wires one line buffer, crossings one mesh. What stands on a street is worked out the first
    time the player comes near it, from the street's number alone, so it is the same on every device. */
+import { DIRT } from '../world/pave.js';
 import { VIEW_EX, ENTITY_SCALE } from './scale.js';
 import { createWires } from './wires.js';
 import { createTrees } from './trees.js';
@@ -66,7 +67,7 @@ export function dressEdge(world, e, dressing = {}) {
   }
   // crosswalks where there is a stop sign (roads.js paints the signalled ones)
   for (const [node, from, dir] of [[a, 0, 1], [b, len, -1]]) {
-    if (g.nodeCtl[node] !== 1 || len < g.nodeR[a] + g.nodeR[b] + 10) continue;
+    if (g.nodeCtl[node] !== 1 || len < g.nodeR[a] + g.nodeR[b] + 10) continue; if (world.pave && world.pave.kindAt(e, from + dir * (g.nodeR[node] + 2)) === DIRT) continue; // nobody paints dirt
     const near = from + dir * (g.nodeR[node] + 0.7), far = from + dir * (g.nodeR[node] + 3);
     for (let lat = -half + 0.5; lat + 0.55 <= half - 0.4; lat += 1.15) {
       const v = [];

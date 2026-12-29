@@ -87,6 +87,16 @@ test('no weight is too much: kept as given, with muscles and bushings to match',
   for (const lb of [60, 350, 9999]) { const c = createBody(hill(-0.08)); c.setPreset(null, { build: W.bushingsFor(b, lb), lb }); c.place(0, 0, 0, 10); for (let k = 0; k < 240; k++) c.step({ steer: k % 80 < 40 ? 90 : -90, thr: 0, btn: 0 }, {}, () => {}); assert.ok(Number.isFinite(c.s.x + c.s.speed + c.s.lean), `${lb} lb`); }
 });
 
+test('every board the workshop makes is taken from somebody else, through JSON; anything outside its limits is not', () => {
+  const rnd = lots(11), sent = (m) => JSON.parse(JSON.stringify(W.packOwn(m)));
+  for (let i = 0; i < 3000; i++) {
+    const b = anyBuild(rnd), F = W.DECK.filter((f) => !f.soon && !f.list); for (let k = 0; k < 3; k++) { const f = F[Math.floor(rnd() * F.length)]; W.setDeck(b, f.key, f.min + rnd() * (f.max - f.min)); }
+    const own = sent({ build: b, lb: 60 + 900 * rnd() }); assert.ok(W.soundOwn(own), JSON.stringify(own)); assert.deepEqual(W.packOwn({ build: W.unpack(own.slice(2)), lb: own[0] }), own);
+    const at = 2 + Math.floor(rnd() * W.PACKED); for (const v of [1e4, -1e4, null, '1']) { const bad = [...own]; bad[at] = v; assert.equal(W.soundOwn(bad), false, `${at}: ${v}`); }
+  }
+  assert.ok(W.soundOwn(sent({ lb: 9999 }))); assert.equal(W.packOwn(null), null); assert.equal(W.packOwn({ build: null, lb: null }), null); for (const a of [null, [], [59, 0, ...new Array(W.PACKED).fill(0)], [0, 0, ...new Array(W.PACKED).fill(0)], [200, 0, 1, ...new Array(W.PACKED - 1).fill(0)]]) assert.equal(W.soundOwn(a), false);
+});
+
 test('whatever is built, the ride stays numbers', () => {
   const rnd = lots(3); for (let i = 0; i < 30; i++) {
     const b = createBody(hill(-0.12)); b.setPreset(null, { build: anyBuild(rnd), lb: 130 + 140 * rnd() }); b.place(0, 0, 0, 12);
