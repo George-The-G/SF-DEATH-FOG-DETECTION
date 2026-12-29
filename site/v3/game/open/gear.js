@@ -51,15 +51,15 @@ export const TABS = [
   { id: 'skater', name: 'Skater', rows: [
     { key: 'height', then: 'weight', name: 'Height', kind: 'range', from: 0.65, ends: ['Short', 'Tall'], say: (g) => `${feetOf(g)}. How tall you look; the ride stays the same` },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
+    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How practised you are' },
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
     { key: 'stance', name: 'Stance', kind: 'pick', old: true, head: 'Feet', say: () => 'Goofy has the right foot in front, regular the left' },
     { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'], say: () => 'How far apart you stand on the deck' },
     { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'], say: () => 'Which way it points: along the board or across it' },
     { key: 'back', name: 'Back foot', kind: 'range', from: 0.5, ends: ['Angled', 'Across'], say: () => 'Which way it points: a little ahead or straight across' },
-    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier', head: 'Style' },
-    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], say: () => 'How much they swing and reach out' },
+    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], say: () => 'How much they swing and reach out', head: 'Style' },
     { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
-    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'], say: () => 'How sharply your body throws the board round' },
+    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'], say: () => 'How sharply your body moves into a slide. Only how it looks' },
   ] },
 ];
 const ROWS = TABS.flatMap((t) => t.rows), NEW = ROWS.filter((r) => !r.old), row = (key) => ROWS.find((r) => r.key === key);
