@@ -1,7 +1,7 @@
 ---
 id: humps
 name: Speed humps on the streets
-where: Playground only, the whole city
+where: Beta, the whole city
 date: 2026-12-29
 status: open
 how: The city lists which blocks have speed humps, cushions and raised crossings, but not where on the block. The laser survey shows them as bumps a hand high, so a program finds each one there. Blocks where they were built after the survey get theirs evenly spread. You ride the same shape that is drawn, with the white arrowheads San Francisco paints on them.
@@ -38,4 +38,4 @@ decision: George, 2026-12-29: yes to the missing San Francisco details, speed hu
 
 **Left as it is.** Across the side of a cushion a wheel can sink 3 cm into the drawing, 6 cm standing still, because the board tilts with the slope under its middle.
 
-**Online play.** Humps make another world, so a city with them has no online play for now, like the sidewalks.
+**Online play.** Humps are one line in `PARTS` of `site/v3/city/made.js`. Whoever checks a run lays them, the server of a session only names them, because cars and buses go the same way with or without them. The version of the file is part of the city's name, so players with and without humps never meet.

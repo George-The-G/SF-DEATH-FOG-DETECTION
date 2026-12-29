@@ -4,7 +4,7 @@ The relay of [server/relay](../relay/README.md) on Cloudflare's free plan, as tw
 
 | Worker | Does | Public address |
 |---|---|---|
-| `deathfog-relay` | Durable Object `Room`: the one open session | `deathfog-relay.<account>.workers.dev`, with `/relay` for players and `/status` |
+| `deathfog-relay` | Durable Object `Room`: one for each place somebody is online in: the old city, a measured city (`/relay?city=<id>`, `HOSTED` in `site/v3/city/cities.js`) or a level (`/relay?level=<id>`) | `deathfog-relay.<account>.workers.dev`, with `/relay` for players and `/status` |
 | `deathfog-check` | Durable Object `Checker`: replays finished runs | none |
 
 They are two Workers because objects of one Worker can share a thread and 128 MB of memory. A check takes up to 1.7 s, and the session would stand still for it. Both carry 8 MB of map files, copied from `site/v3` by `files.mjs`. Nothing is stored about players.
@@ -14,7 +14,7 @@ They are two Workers because objects of one Worker can share a thread and 128 MB
 ```bash
 cd server/cloud
 npm ci --ignore-scripts && npx wrangler dev -c relay.jsonc -c check.jsonc --port 8930
-node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60   # in another terminal, after npm ci in server/relay
+node ../relay/bots.mjs --url ws://127.0.0.1:8930/relay --n 8 --sec 60 --city beta   # in another terminal, after npm ci in server/relay
 ```
 
 ## Put it on Cloudflare, and take it away
@@ -51,6 +51,15 @@ Looked up on 2026-12-23 in Cloudflare's [pricing](https://developers.cloudflare.
 | 128 MB of memory | See below |
 
 ## Measured
+
+2026-12-29, the measured city (`?city=widths`), in `wrangler dev` with 20 scripted players for 3 minutes. Heap and buffers of the session: 70 to 77 MB after a clean-up, 114 MB at most. Of the checker: 78 MB when it starts, 120 to 126 MB at most. All finished runs were confirmed. The old city in the same test: 62 and 104, the checker 74 and 85. What keeps it that small:
+
+- The checker makes walls only near the rider (`createNearWalls` in `site/v3/game/world/walls.js`). They answer to the last digit as the phone's do.
+- The session reads only what traffic feels. Every other part of the city is just named (`PARTS` in `site/v3/city/made.js`).
+- A city goes when its session closes, because sessions can share the 128 MB.
+
+There is little room left in the checker, so measure again when the city gets something new that a rider feels.
+
 
 2026-12-23, in Cloudflare's own runtime on a cloud container (`wrangler dev`), not on Cloudflare. 20 scripted players on hill runs at Low traffic: the session held 65 MB after a clean-up and 100 MB at most in between. The checker held 72 MB, at most 99. Both together used about a tenth of one core. All 13 finished runs were confirmed. The local runtime does not enforce the 128 MB limit, so the first test on Cloudflare must watch it.
 

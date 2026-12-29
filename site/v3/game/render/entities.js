@@ -248,7 +248,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* The same with the kerb: the sidewalk is drawn higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
   const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.kerb ? y + drawY(o.kerb) : y; }; };
   /** How much higher than p.y a rider's board is drawn (m): on a sidewalk, not on a bridge over it. */
-  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y); return Math.abs(g - p.y) < 2.5 ? groundAt.o.kerb || 0 : 0; };
+  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y), o = groundAt.o; return Math.abs(g - p.y) < 2.5 ? o.kerb || (o.lift > 0 ? Math.min(o.lift, Math.max(0, g - p.y)) : 0) : 0; }; // where sidewalks are ground to ride on (lift): what is missing under those whose height comes from the street, the crowd at the kerb
   const fallOn = (p, kerb) => { const road = roadAt(p); return (x, z) => road(x, z) + drawY(kerb); }; // a fall lays one plane under the whole body, so the kerb must not be a step in it
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
@@ -284,7 +284,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, lift: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), grown: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
-    const lift = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
+    const own = (!plain && groundAt && groundAt.o && groundAt.o.lift) || 0, lift = own ? own - kerb : 0; if (!jumped && lift !== mem.lift) mem.kerb -= lift - mem.lift; mem.lift = lift; // a kerb he rides up himself is taken as softly
     mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;

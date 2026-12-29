@@ -7,12 +7,10 @@
      world.overhead = await L.overhead(world);             drawing only: the measured wires and their poles, like the trees
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
-import { parseDriveways } from '../game/world/walks.js';
-import { parseStairs } from '../game/world/stairs.js';
-import { parseHumps } from '../game/world/humps.js';
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
 import { SETS } from './sets.js';
+import { PARTS, partsOf } from './made.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, rootsOf, parse, fetcher } from './laser_parts.js';
@@ -98,11 +96,12 @@ const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_
 export async function filesOf(read, name = '') {
   if (!name) return OWN; if (Object.hasOwn(SETS, name)) return SETS[name]; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
   const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
-  for (const k of ['STAND', 'POLES', 'DRIVES', 'STAIRS', 'HUMPS']) if (typeof s[k] === 'string' && /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
+  for (const k of ['STAND', 'POLES', ...PARTS.map((p) => p.key)]) if (typeof s[k] === 'string' && /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
 }
-let kept = null; // the ground of a city with cliffs, as it was without them: the trees stand on it (real.js)
-/** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); kept = new Map(files); files.set(F.patch, patch).set('near', near); } return files; }; // near: cliffs (real.js), laid over it in app.js
+const laid = new Map(); // city -> its finished ground. app.js hands it in (done() of the files), so that nobody lays the finer one a second time
+/** The measured ground, all of its files or an error. read(path) -> ArrayBuffer. If it has finer ground beside the streets: .fine = its versions, for the city's name (made.js), and .plain if that did not load.
+    ridden: false where nobody rides: the finer ground is then only named, because cars, buses and city skaters stay on the streets. */
+export const loadLaserGround = async (read, name = '', { ridden = true } = {}) => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { files.done = (terrain) => { laid.set(name, terrain); }; files.fine = ['NEAR', 'PATCH'].map((k) => /([0-9a-f]+)\.bin$/.exec(F[k])[1]).join('.'); if (ridden) try { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } catch (e) { console.warn('finer ground left out:', e); files.plain = true; } } return files; }; // near: cliffs (real.js), laid over it in app.js
 
 /** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
 export async function loadTrackLaser(read, manifest, prefix = '') {
@@ -126,17 +125,35 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
-  const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) putRoofs(city.squares, await get(F.ROOFS, F.ROOFS_BYTES));
-  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: kept })) : null; // the ground's color, cliffs and bushes
-  return { ...city, real, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], drives: F.DRIVES ? async () => parseDriveways(await get(F.DRIVES, F.DRIVES_BYTES)) : null, humps: F.HUMPS ? async () => parseHumps(await get(F.HUMPS, F.HUMPS_BYTES)) : null, stairs: F.STAIRS ? async () => parseStairs(await get(F.STAIRS, F.STAIRS_BYTES)) : null /* driveways: with them its sidewalks can be ridden */, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+  const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) await get(F.ROOFS, F.ROOFS_BYTES).then((b) => putRoofs(city.squares, b)).catch((e) => { for (const q of city.squares) delete q.roof; console.warn('roof colors left out:', e); });
+  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: laid.get(name) })) : null; // the ground's color, cliffs and bushes
+  return { ...city, real, name, files: F, parts: () => partsOf(F, get), poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
-    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real()) : S }; // tried twice: working it out here takes long
+    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real().then(async (R) => ({ ground: R.ground, before: await R.before() }))) : S }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
 
 /* ------------------------------------------------------------------ the picture */
-function shapes(THREE) {
+/** The same shape with every corner once, and a list of who uses it. */
+export function shared(THREE, g) {
+  const list = Object.entries(g.attributes), n = g.attributes.position.count, seen = new Map(), kept = [], index = new Uint16Array(n);
+  for (let i = 0; i < n; i++) { const key = list.map(([, a]) => a.array.slice(i * a.itemSize, (i + 1) * a.itemSize).join()).join(); let k = seen.get(key); if (k === undefined) { seen.set(key, k = kept.length); kept.push(i); } index[i] = k; }
+  const out = new THREE.BufferGeometry(); for (const [name, a] of list) { const to = new a.array.constructor(kept.length * a.itemSize); kept.forEach((i, k) => to.set(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize), k * a.itemSize)); out.setAttribute(name, new THREE.BufferAttribute(to, a.itemSize)); }
+  out.setIndex(new THREE.BufferAttribute(index, 1)); out.boundingSphere = g.boundingSphere; return out;
+}
+/* Nobody sees more than two walls of a box, and its roof. So it brings those three faces, and the shader turns each wall to the side the camera is on (normal.y = -.6 marks such a wall): the same picture from 12 corners instead of 30.
+   On a phone most of the time for a city street went into the corners of its buildings (docs/architecture/webgpu.md). */
+const TURN = `void turned(inout vec3 p, inout vec3 n) {
+  if (n.y < -.5) {
+    n.y = 0.; vec3 to = cameraPosition - (modelMatrix * instanceMatrix[3]).xyz, along = mat3(modelMatrix) * (n.x > .5 ? instanceMatrix[0].xyz : instanceMatrix[2].xyz);
+    if (dot(to, along) < 0.) { p.xz = -p.xz; n.xz = -n.xz; }
+  }
+}
+`;
+const turning = (s) => { s.vertexShader = TURN + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 turnedAt = position, objectNormal = normal; turned(turnedAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = turnedAt;'); };
+/** old: every triangle brings its own corners and a box all its faces, as before 2026-12-29. */
+function shapes(THREE, old = false) {
   const geo = (p, n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return g; };
   const make = (...faces) => { const P = [], N = []; for (const [n, ...v] of faces) for (let i = 2; i < v.length; i++) for (const q of [v[0], v[i - 1], v[i]]) { P.push(...q); N.push(...n); } return geo(P, N); };
   /* Roofs stand on y = .5, because the wall shader sends everything lower into the ground. Their normals are not of length 1 on purpose: it stretches them with the
@@ -144,7 +161,7 @@ function shapes(THREE) {
   /* A solid: up to five bands from the foot to the middle, bent by the shader (BEND): wall, three for a dome's curve (one if `straight`), top. position: a spot on the outline, and which ring; normal: the side it belongs to (round ones: the angle, and 2), and which band */
   const bent = (n, curved, straight = false) => { const P = [], N = []; for (const band of straight ? [0, 1, 4] : [0, 1, 2, 3, 4]) for (let i = 0; i < n; i++) { const next = straight && band === 1 ? 4 : band + 1; const at = (k) => (curved ? [Math.cos(k * 2 * Math.PI / n), Math.sin(k * 2 * Math.PI / n)] : [[1, -1], [1, 1], [-1, 1], [-1, -1]][k % 4]), v = (k, r) => { const [x, z] = at(k); P.push(x, r, z); N.push(...(curved ? [k * 2 * Math.PI / n, band, 2] : [[1, band, 0], [0, band, 1], [-1, band, 0], [0, band, -1]][i])); }; v(i, band); v(i + 1, next); v(i + 1, band); if (band < 4) { v(i, band); v(i, next); v(i + 1, next); } } /* the top ends in one point */ const g = geo(P, N); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), .87); return g; };
   const a = .5, b = 1.5, A = [-.5, a, .5], B = [.5, a, .5], C = [.5, a, -.5], D = [-.5, a, -.5], ring = Array.from({ length: 12 }, (_, i) => [Math.cos(i * Math.PI / 6) / 2, Math.sin(i * Math.PI / 6) / 2]);
-  return {
+  const all = {
     solid: bent(4, false), solid_straight: bent(4, false, true), round_solid: bent(16, true), round_straight: bent(16, true, true), round_small: bent(8, true), round_plain: bent(8, true, true),
     box: make([[0, 0, 1], [-.5, 0, .5], [.5, 0, .5], [.5, 1, .5], [-.5, 1, .5]], [[0, 0, -1], [.5, 0, -.5], [-.5, 0, -.5], [-.5, 1, -.5], [.5, 1, -.5]], [[1, 0, 0], [.5, 0, .5], [.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5]], [[-1, 0, 0], [-.5, 0, -.5], [-.5, 0, .5], [-.5, 1, .5], [-.5, 1, -.5]], [[0, 1, 0], [-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5], [-.5, 1, -.5]]),
     gable: make([[0, 1, 2], A, B, [.5, b, 0], [-.5, b, 0]], [[0, 1, -2], C, D, [-.5, b, 0], [.5, b, 0]], [[1, 0, 0], B, C, [.5, b, 0]], [[-1, 0, 0], D, A, [-.5, b, 0]]), // the ridge runs along the width
@@ -154,6 +171,8 @@ function shapes(THREE) {
       const r = Math.max(0, .5 - k / 2), R = [r, b, 0], L = [-r, b, 0]; return make([[0, 1, 2], A, B, R, L], [[0, 1, -2], C, D, L, R], [[2 / k, 1, 0], B, C, R], [[-2 / k, 1, 0], D, A, L]); },
     far: (() => { const y = (v, w) => [[-w, v, w], [w, v, w], [w, v, -w], [-w, v, -w]], g = make([[0, 1, 0], ...y(1, .5)], [[0, 1, 0], ...y(.01, .75)]); g.setAttribute('color', new THREE.Float32BufferAttribute([...new Array(18).fill(1), ...new Array(18).fill(.3)], 3)); return g; })(), // roof and a dark patch for the shade at its foot, as in app.js
   };
+  if (old) return all; all.box = make([[0, -.6, 1], [-.5, 0, .5], [.5, 0, .5], [.5, 1, .5], [-.5, 1, .5]], [[1, -.6, 0], [.5, 0, .5], [.5, 0, -.5], [.5, 1, -.5], [.5, 1, .5]], [[0, 1, 0], [-.5, 1, .5], [.5, 1, .5], [.5, 1, -.5], [-.5, 1, -.5]]);
+  const hip = all.hip; for (const k in all) if (k !== 'hip') all[k] = shared(THREE, all[k]); all.hip = (k) => shared(THREE, hip(k)); return all;
 }
 
 const BEND = `attribute vec4 aCap; // share, power, profile, height of the rim (whole height = 1)
@@ -182,6 +201,7 @@ export function together(mat, roof = false, solid = false) {
     put('void main(){', `${BEND}void main(){`); put('vec3 p = position, n = normal;', 'vec3 p, n; bend(p, n);'); put('if (p.y < .5)', 'if (position.y < .5)'); put('step(.7, abs(normal.y))', 'step(.6, abs(n.y))');
     put('(abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x)', '(normal.z > 1.5 ? normal.x * (sc.x + sc.z) * .25 : abs(normal.x) > .5 ? p.z * sc.z : p.x * sc.x)');
   }
+  if (!roof && !solid && m.vertexShader.includes('vec3 p = position, n = normal;')) m.vertexShader = m.vertexShader.replace('void main(){', `${TURN}void main(){`).replace('vec3 p = position, n = normal;', 'vec3 p = position, n = normal; turned(p, n);');
   if (roof || solid) m.vertexShader = m.vertexShader.replace('vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'vRoofAt = vec2(0.); vSize = vec3(5.9, 5.9, sc.y);'); // no rim and no machines on a pitched roof
   // the wall under a gable: no windows, no shopfront, no light from the street. As "very tall" it also goes where a modelled landmark stands (LANDMARK_CUTS)
   if (roof) m.vertexShader = m.vertexShader.replace(/\}\s*$/, '  vUv.y = 22.2; vTop = 1000.;\n}');
@@ -190,17 +210,18 @@ export function together(mat, roof = false, solid = false) {
 
 /// Far away only roofs are drawn: theirs in their own color, as the wall material shows them on the map.
 function farRoofs(THREE, m) { const o = m.instanceColor.array.slice(), R = m.userData.roofs; for (let i = 0; i < o.length; i += 3) if (R[i]) for (let c = 0; c < 3; c++) o[i + c] = o[i + c] * .15 + (R[i + c] / 255) ** 2.2 * .68; return new THREE.InstancedBufferAttribute(o, 3); }
+/// old: corners and faces as before 2026-12-29 (&corners=old in the address), to time the difference.
 /// later: start empty; the squares come one by one through userData.add(square) (overworld_build.js), and there are no numbers for the bus camera.
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
-export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false }) {
-  const G = shapes(THREE), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
+export function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null, later = false, old = false }) {
+  const G = shapes(THREE, old), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
   const lo = new THREE.Color(warm ? 0xb5a694 : 0x56647f), hi = new THREE.Color(warm ? 0xe8e3d8 : 0xaabcdf), col = new THREE.Color(), hips = [.2, .4, .6, .8, 1].map((k) => [k, G.hip(k)]);
   let wall = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: warm ? 0x050504 : 0x0b1224 }), slope = warm ? new THREE.MeshLambertMaterial({ color: 0x8f7a68, emissive: 0x040302 }) : wall, solid = new THREE.MeshLambertMaterial({ color: warm ? 0xf2eee6 : 0xffffff, emissive: warm ? 0x060605 : 0x0b1224 }); const matFar = wall.clone(); matFar.color.setScalar(farTint); matFar.vertexColors = true; matFar.polygonOffset = true; matFar.polygonOffsetFactor = matFar.polygonOffsetUnits = -1;
-  solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
+  wall.onBeforeCompile = turning; solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
   function mesh(list, geometry, home, pitched, caps = null, paint = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), own = paint && new Uint8Array(list.length * 3), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); g.setIndex(geometry.index); const at = new Float32Array(list.length * 2), own = paint && new Uint8Array(list.length * 3), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
     list.forEach((p, i) => { M.compose(pos.set(p[0], p[1], p[2]), Q.setFromAxisAngle(UP, p[3]), size.set(p[4], p[5], p[6])); m.setMatrixAt(i, M); m.setColorAt(i, tint(p[8], p[7])); at[i * 2] = home[p[7] * 2]; at[i * 2 + 1] = home[p[7] * 2 + 1]; if (own) for (let c = 0; c < 3; c++) own[i * 3 + c] = paint[p[7] * 3 + c]; });
     if (own) { g.setAttribute('aRoof', new THREE.InstancedBufferAttribute(own, 3, true)); m.userData.roofs = own; }
     g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.userData.solid = !!caps; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; return m;
@@ -233,7 +254,7 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
     let next = null, best = FINE, changed = false;
     for (const t of tiles) {
       const d = Math.hypot(Math.max(t.x0 - c.x, 0, c.x - t.x1), Math.max(t.z0 - c.z, 0, c.z - t.z1), tall ? Math.max(0, c.y - t.yBase * group.scale.y) : c.y) /* tall: a level may lie 1,300 m up */;
-      if (t.fine && d > FINE * 1.3) { swap(t, t.plain); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
+      if (t.fine && d > FINE * 1.3) { swap(t, t.plain); for (const m of t.fine) { group.remove(m); m.geometry.deleteAttribute('position'); m.geometry.deleteAttribute('normal'); m.geometry.setIndex(null); m.geometry.dispose(); m.dispose(); } t.fine = null; changed = true; }
       else if (!t.fine && d < best) { best = d; next = t; }
     }
     if (next) { next.fine = meshes(next.q.parts, next.q); for (const m of next.fine) group.add(m); swap(next, next.fine); changed = true; }
@@ -242,7 +263,7 @@ export function build(squares, { THREE, far: lod = true, farTint = .92, warm = f
   const wear = (a, b, c) => { wall = a; slope = b; solid = c; for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; }, bare = [wall, slope, solid]; let worn = bare, model = null;
   group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (squares.some((q) => q.roof)) worn.forEach(paintRoofs); if (!model) wear(...worn); };
   /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
-  group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
+  group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[0].onBeforeCompile = bare[0].onBeforeCompile; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;
   if (!later) { // for the bus camera (skate.js): numbers in the form of buildings.bin, in plain metres
     const P = squares.map((q) => ({ q, p: simple(q) })), n = P.reduce((s, { p }) => s + p.length / COLS, 0), c = { nb: n, np: 0, xyQ: 1, hQ: 1, wdQ: 1, pnv: [], pv: [], pb: [], ph: [] }; for (const k of ['cx', 'cn', 'bw', 'bd', 'ba', 'bb', 'bh']) c[k] = new Float32Array(n);

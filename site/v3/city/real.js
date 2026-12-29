@@ -1,7 +1,7 @@
 /* What the level generator's steps bring to a part of the city (spikes/pointcloud/photo.py): the color of every roof, the color of the ground, true cliffs, and bushes that can be seen from a street.
    Only a city whose file names ROOFS, PHOTO, NEAR, PATCH and BUSHES has them (city/laser.js filesOf); for any other city nothing here is loaded.
      putRoofs(squares, buffer)          gives squares[i].roof, three bytes a building, 0 0 0 = not known; laser.js draws them
-     const R = await loadReal({ F, get, read })   { box, photo: a picture, bushes, ground, before }
+     const R = await loadReal({ F, get, read })   { box, photo: a picture, bushes, ground, before }; photo and bushes are null if they did not load
      world.photo = R; world.bushes = R.bushes     for game/render/city.js and dress.js */
 import { readBrush } from '../game/render/brush.js';
 import { loadGround } from './ground.js';
@@ -20,12 +20,12 @@ export function putRoofs(squares, buffer) {
   for (let i = 0, n = dv.getUint32(4, true), o = 8; i < n; i++) { const q = squares[dv.getUint32(o, true)], k = dv.getUint32(o + 4, true); if (!q || q.foot.length !== k) throw new Error('roof colors: made for another city'); q.roof = new Uint8Array(buffer, o + 8, k * 3); o += 8 + k * 3 + (4 - k * 3 % 4) % 4; }
 }
 
-/// ground: with the true cliffs; before: as the trees of the file stand on it.
-export async function loadReal({ F, get, read, ground: had = null }) { // had: the files of the ground, if they are loaded already
-  const [files, patch, near, bushes, picture] = await Promise.all([had || get(F.GROUND, F.GROUND_BYTES).then(parseGround), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush), read(F.PHOTO)]);
-  const from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p));
-  const before = (await loadGround(from(files))).terrain, ground = (await loadGround(from(new Map([...files, [F.patch, patch]])), near)).terrain;
-  return { box: F.photoBox, bushes, ground, before, photo: await createImageBitmap(new Blob([picture], { type: 'image/webp' }), { colorSpaceConversion: 'none' }) };
+/// ground: with the true cliffs; before(): as the trees of the file stand on it. It is read when asked for and kept by nobody.
+export async function loadReal({ F, get, read, ground: had = null }) { // had: the ground with the cliffs, if it is laid already
+  const files = () => get(F.GROUND, F.GROUND_BYTES).then(parseGround), from = (m) => (p) => (m.has(p) ? Promise.resolve(m.get(p)) : read(p)), before = async () => (await loadGround(from(await files()))).terrain;
+  const lay = async () => { const [own, patch, near] = await Promise.all([files(), get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); return (await loadGround(from(own.set(F.patch, patch)), near)).terrain; }, without = (what, or = () => null) => (e) => { console.warn(`${what} left out:`, e); return or(); }; // the city opens without any of these files
+  const [ground, bushes, photo] = await Promise.all([had || lay().catch(without('finer ground', before)), get(F.BUSHES, F.BUSHES_BYTES).then(readBrush).catch(without('bushes')), read(F.PHOTO).then((b) => createImageBitmap(new Blob([b], { type: 'image/webp' }), { colorSpaceConversion: 'none' })).catch(without('the colors of the ground'))]);
+  return { box: F.photoBox, bushes, ground, before, photo };
 }
 
 /// Bushes as the street draws things: heights stretched, on the ground at(x, z) that is drawn there.
@@ -42,6 +42,7 @@ export function seatTrees(S, { ground, before }) {
 // @sec: how it is drawn
 /// The ground's picture for the ground shader (GND_FS in game/render/city.js, PHOTO).
 export function groundLook(THREE, R) {
+  if (!R.photo) return { defines: {}, uniforms: {}, dispose() {} };
   const t = new THREE.Texture(R.photo), [x, z, w, d] = R.box; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
   return { defines: { PHOTO: 1 }, uniforms: { uPhoto: { value: t }, uPhotoBox: { value: new THREE.Vector4(x, z, 1 / w, 1 / d) } }, dispose() { t.dispose(); } };
 }

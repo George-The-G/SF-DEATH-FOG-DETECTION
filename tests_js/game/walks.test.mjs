@@ -7,6 +7,7 @@ import { APRON, FLARE, LIP, createWalks, parseDriveways, walkWidth } from '../..
 import { KERB_M } from '../../site/v3/game/world/roads.js';
 import { parkedOn } from '../../site/v3/game/world/parking.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
+import { createVehicle } from '../../site/v3/game/sim/vehicle.js';
 import { BTN, STATE } from '../../site/v3/game/core/const.js';
 
 const base = new URL('../../site/v3/', import.meta.url), read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -89,4 +90,13 @@ test('the wall between two roadways stops him on the upper one and on the lower 
     if (f > 0) up++; else low++; const w = world.walks.wide(k, s, o), lat = g.edgeHalfW[k] + w - 0.05; world.road.along(k, s, o * lat, P); const y = P.y; world.collide(P.x, P.z, r, H, y); const at = world.road.at(H.x, H.z, 0, 0, y);
     if (!(H.hits > 0 && Math.abs(at.lat) < lat - 0.3)) miss++; // in a hairpin the other end of the same street may be meant
   } assert.ok(miss <= (up + low) * 0.01, `${miss} missed`); assert.ok(up > 60 && low > 60 && free > 1000, `${up} ${low} ${free}`);
+});
+
+test('walls push the same way whoever looked at the street first', () => {
+  const at = []; for (let k = 0; k < g.nEdges; k++) for (const o of [-1, 1]) for (let s = 4; s < g.edgeLen[k]; s += 24) if (world.walks.fence(k, s, o)) { plain.road.along(k, s, o * (g.edgeHalfW[k] + world.walks.wide(k, s, o) - 0.05), P); at.push([P.x, P.z, P.y]); }
+  const [a, b] = [at, [...at].reverse()].map((l) => { const w = createWorld(data), m = new Map(); createWalks(w); for (const q of l) { const h = w.collide(q[0], q[1], 0.35, {}, q[2]); m.set(q, `${h.x} ${h.z}`); } return m; }); assert.ok(at.length > 60); for (const q of at) assert.equal(a.get(q), b.get(q));
+});
+
+test('a car rolls off a kerb on its springs, that is no jump', () => {
+  for (const kind of ['car', 'bus']) { const v = createVehicle(world, kind); let jumps = 0; spot(walks.cutsOf(e)[0].s + 15, hw + 2); v.place(P.x, P.z, Math.atan2(P.tz, P.tx) - Q90, 3); for (let t = 0; t < 90; t++) v.step({ steer: 0, thr: 30, btn: 0 }, { emit: (k) => { if (k === 'jump') jumps++; } }, (k) => { if (k === 'jump') jumps++; }); assert.ok(world.surface(v.s.x, v.s.z, 0, 0, {}).onRoad, kind); assert.equal(jumps, 0, kind); }
 });
