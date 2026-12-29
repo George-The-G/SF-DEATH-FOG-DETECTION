@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGPU road test</title>
+<meta name="claude:search" content="Speed test of one mountain road from a downhill skateboarding game. It draws the same road with WebGL and with WebGPU, taking turns, and shows how long each way needs for a picture on this device. Full screen road view with a start button, then a bar for each way.">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap");
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#96b9e2;color:#10161f;color-scheme:light;font:500 17px/1.45 "Barlow Semi Condensed",system-ui,sans-serif}
+#road{position:fixed;inset:0;background:#96b9e2 url(road.jpg) center bottom/cover no-repeat;text-align:center}
+#road canvas{height:100%}
+main{position:fixed;left:0;right:0;bottom:0;max-height:100%;overflow:auto;background:#fff;padding:22px max(20px,calc(50vw - 300px)) 28px}
+main[hidden],#run[hidden]{display:none}
+h1{margin:0 0 8px;font-size:34px;line-height:1.05;font-weight:700}
+p,ul{margin:0 0 12px}
+ul{padding-left:20px}
+button{min-height:52px;width:100%;border:0;border-radius:6px;background:#10161f;color:#fff;font:700 19px "Barlow Semi Condensed",system-ui,sans-serif}
+button:focus-visible{outline:3px solid #d9480f;outline-offset:3px}
+button:disabled{opacity:.6}
+#run{position:fixed;left:0;right:0;top:0;background:#fff;padding:12px 20px}
+#run p{margin:0 0 8px}
+#run i{display:block;height:6px;background:#d9480f;width:0}
+.way{margin:0 0 14px}.way div{display:flex;justify-content:space-between;gap:12px}
+.way b{white-space:nowrap;flex:none;font-weight:700}.way i{display:block;height:14px;background:#5c7da6;margin-top:3px}.way.gpu i{background:#d9480f}
+</style>
+<script>{ // the road's files travel in one file
+  const D = /*DIR*/{}, base = new URL('site/', document.baseURI).href, real = window.fetch.bind(window); let all = null;
+  window.fetch = (u, o) => { const a = new URL(String(u && u.url || u), document.baseURI).href.split('?')[0], k = a.startsWith(base) ? D[a.slice(base.length)] : null; if (!k) return real(u, o);
+    all ||= real('pack.bin').then((r) => { if (!r.ok) throw new Error('the road did not load (' + r.status + ')'); return r.arrayBuffer(); }); return all.then((b) => new Response(b.slice(k[0], k[0] + k[1]), { status: 200 })); };
+}</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+</head>
+<body>
+<div id="road"></div>
+<div id="run" role="status" hidden><p id="say"></p><i id="bar"></i></div>
+<main id="intro">
+  <h1>WebGPU on Old San Marcos</h1>
+  <p>Draws the slowest part of the road five ways that take turns, twice with today's renderer and three times with WebGPU. It takes about two to three minutes.</p>
+  <ul>
+    <li>Normal power mode, phone upright, Auto-Lock on Never.</li>
+    <li>Keep this page open and don't touch the screen.</li>
+  </ul>
+  <p>Left out on purpose: the skater, people, cars and clouds. The sky is one flat blue. Rock on steep banks can look a touch smoother with WebGPU.</p>
+  <button id="go">Start</button>
+</main>
+<main id="end" hidden><h1 id="head"></h1><p id="note"></p><div id="ways"></div><p id="sent"></p><button id="copy">Copy results</button></main>
+<script type="module">{
+  const $ = (i) => document.getElementById(i), opt = window.__opt || {}; let away = 0, lock = null;
+  const bad = () => document.hidden || (!opt.offscreen && innerWidth > innerHeight && matchMedia('(pointer:coarse)').matches);
+  const awake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch {} };
+  document.addEventListener('visibilitychange', () => { away++; if (!document.hidden && lock) awake(); }); addEventListener('resize', () => away++);
+  const ready = async () => { while (bad()) { $('say').textContent = 'Paused. Hold the phone upright to go on.'; await new Promise((ok) => setTimeout(ok, 400)); } };
+  const store = () => Promise.race([Promise.resolve(window.claude?.use('db')), new Promise((ok) => setTimeout(ok, 20000, null))]).catch(() => null);
+  function show(R, V) {
+    $('ways').replaceChildren(...V.map((v) => { const d = document.createElement('div'), t = document.createElement('div'), n = document.createElement('span'), b = document.createElement('b'), i = document.createElement('i'); d.className = 'way' + (v.id.startsWith('webgpu') ? ' gpu' : ''); n.textContent = v.name; b.textContent = v.ms.toFixed(1) + ' ms'; i.style.width = 100 * v.ms / Math.max(...V.map((q) => q.ms)) + '%'; t.append(n, b); d.append(t, i); return d; }));
+    const w = V.filter((v) => v.id.startsWith('webgpu')).sort((a, b) => a.share - b.share)[0], p = w && Math.round(Math.abs(1 - w.share) * 100);
+    $('head').textContent = !w ? 'WebGPU did not run here' : w.high < 1 ? `WebGPU needs ${p} % less time a picture` : w.low > 1 ? `WebGPU needs ${p} % more time a picture` : 'No clear difference';
+    $('note').textContent = !w ? R.failed.map((f) => f.why).join('. ') : `That is its best way, "${w.name}", next to today's renderer in the same round. Shorter bars are better. 60 pictures a second allow 16.7 ms.`;
+  }
+  $('go').onclick = async () => {
+    $('go').disabled = true; awake(); $('intro').hidden = true; $('run').hidden = false; const say = (t) => { $('say').textContent = t; };
+    try {
+      const M = await import('./trial.js'), S = await M.start({ base: new URL('site/', document.baseURI).href, say, offscreen: opt.offscreen });
+      const R = await M.measure(S, { slot: $('road'), say, hidden: () => away, ready, step: (f) => { $('bar').style.width = f * 100 + '%'; }, ...opt }), V = M.verdict(R); say('Comparing the pictures'); const seen = await M.compare(S).catch((e) => [{ why: String(e) }]); R.same = seen.map(({ jpg, ...q }) => q); Object.assign(R, { made: new Date().toISOString(), agent: navigator.userAgent, away, verdict: V }); window.__result = R;
+      $('run').hidden = true; $('end').hidden = false; show(R, V); const text = JSON.stringify(R);
+      $('copy').onclick = () => navigator.clipboard.writeText(text).then(() => { $('copy').textContent = 'Copied'; }, () => { $('sent').textContent = 'Copying was refused by the browser.'; });
+      $('sent').textContent = 'Sending the results'; const db = await store(), id = R.made.replace(/\W/g, '').slice(0, 15) + Math.random().toString(36).slice(2, 6);
+      try { if (!db) throw 0; await db.doc('runs/' + id).set({ json: text }); $('sent').textContent = 'The results are sent. You can close this page.'; for (const q of seen) if (q.jpg) await db.doc('pictures/' + id + '-' + q.id).set({ jpg: q.jpg }).catch(() => {}); } catch { $('sent').textContent = 'The results could not be sent. Press "Copy results" and paste them into the chat.'; }
+    } catch (e) { console.error(e); say('The test stopped: ' + (e?.message || e) + '. Reload the page to try again.'); }
+  };
+}</script>
+</body>
+</html>
