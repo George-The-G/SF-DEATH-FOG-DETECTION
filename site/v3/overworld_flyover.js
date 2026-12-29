@@ -133,7 +133,7 @@ export function createStage(go) {
   let level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
   go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; hide(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
-  function drop() { if (!level) return; for (const a of level.air) a.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); level = null; }
+  function drop() { if (!level) return; for (const a of level.air) a.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
   const heightAt = (x, z) => { let y = level.files.city.at(x, z); if (y !== y && level.files.vista) y = level.files.vista.at(x, z); return y === y ? y * level.ex : 0; };
 
   /** Bring a level in, out of sight. -> whether it can be shown. */
