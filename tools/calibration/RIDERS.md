@@ -84,7 +84,7 @@ about 28 strokes in a second copy of the simulation and plays the best. During t
 - Why it left the road: a slide can move the middle of the thumb's ball, and the rider steered from where the middle had been. It now steers from where it is.
 - Still off: too fast on road B, where the recorded rider simply rolls slower; about three times his slides on road C; up to 5.5 s of a ride with the board
   past the edge of the asphalt.
-- A ride takes 20 to 50 s to work out, so it can't ride live in the game yet.
+- A ride takes 20 to 50 s to work out. For one that can ride live see the end of this file.
 - To watch one: `dump.mjs` writes the simulation's state at every tick; load those into `game.body.sim` tick by tick on the game page (`&test=1&clipcam=1`),
   and save the ride there as a clip.
 
@@ -125,3 +125,33 @@ straight, medians, recorded / rider: 63 / 39 cm²/kg on road B, 53 / 40 on A, 43
 was set from his coasting, so that match is a consistency check. With his typical drag the rider takes 299 s instead of 268 s (he: 314 s). In gripped corners on road B
 he pulls 0.71 g, the rider 0.58 g. He also loses more while carving (88 / 65, 71 / 56 and 69 / 54 on A, B and C): posture or a carving loss that is too small, not known.
 The road's height is doubtful on about 750 m of road B.
+
+**On the new body** (e36b041d, one body for physics and drawing). As close as before: 5.1, 8.8 and 3.5 km/h apart on roads A, B and C. All 36 recorded slides still
+have a thumb stroke that recreates them (1.1 km/h, 0.08 s), but the widest come out too narrow (76, 71 and 95 degrees become 52, 50 and 78).
+
+**Sitting up** (`rest`). He now sits up while rolling, some seconds more, some less. That alone brought his drag in carves to 86 cm²/kg on road A (recorded: 88), so the
+loss there was posture, not the wheels. One habit doesn't fit all roads: rolling nearly straight, recorded / rider, 53 / 55 on A, 63 / 47 on B, 43 / 59 on C.
+Not tuned per road, since B and C are one or two recordings each.
+
+**A mistake in what he imagined, now fixed.** He replayed only his last 1.2 s of thumb and left out his pushes, so what he expected was up to 10 m off. Now 7 s,
+and what he imagines is exactly what then happens.
+
+## A rider that can ride live (03bc56f9)
+`instinct.mjs`: two small nets that suggest when to slide, with which stroke, and how long to hold. They learned from 468 slides of the thinking rider on simulated
+rides (`watch.mjs`, `learn.mjs copy`); nothing in `instinct.json` comes from a recording. `glance()` in `rider.mjs` imagines 6 strokes near the suggestion and rolling
+on, and plays the best; if all look bad he thinks from scratch. Add `--fast` to `compare`, `setup`, `why_faster` or `dump`.
+
+| recorded rider's roads, 8, 8 and 4 rides | road A | road B | road C |
+| --- | --- | --- | --- |
+| speed apart, fast / thinking, km/h | 4.4 / 4.4 | 7.6 / 7.4 | 3.7 / 3.9 |
+| the recorded rider against himself | 3.7 | | |
+| time, fast / thinking / recorded, s | 197 / 197 / 205 to 211 | 281 / 284 / 314 | 760 / 764 / 733 |
+| longest time past the edge in a ride, fast / thinking, s | 2.7 / 1.4 | 0.7 / 0.3 | 0 / 0 |
+
+- All 40 of these rides finish. On the branch's own five roads, whole and with fresh seeds, 15 of 20 do. The others miss a tight corner: Montevina at 1.2, 3.3 and 4.9 km,
+  Jamison Creek at 1.5 km, Mount Hamilton at 0.8 km. The thinking rider wasn't run on those five roads since the fix above.
+- Still off: 0.2 s before a slide he carves at 0.49, 0.45 and 0.52 g, the recorded rider at 0.68, 0.89 and 0.73 g.
+- He takes about 3 % of a cloud core, the thinking rider 12 to 15 %. **But he thinks in bursts** (`pause.mjs`): half his steps take 0.03 ms, the longest 130 to 200 ms,
+  and a phone is slower. So he must not run in the drawing loop. He needs nothing from the player, so he can ride a second or two ahead in a worker and the game draws from
+  what is ready. Not built or measured yet.
+- Practice by trial and error (`learn.mjs ride`) made him blunt and worse on unseen roads. The nets alone, without the look ahead, leave the road.

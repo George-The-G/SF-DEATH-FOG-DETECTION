@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadTrackCourse } from '../../tools/calibration/loss.mjs';
 import { mach1Gear } from '../../tools/calibration/riders.mjs';
-import { fast } from './instinct.mjs';
+import { fast } from './fast.mjs';
 import { createRider } from './rider.mjs';
 
 const [track, seed, out] = process.argv.slice(2), { spec, grip } = mach1Gear(); spec.wheels.urethane = grip;

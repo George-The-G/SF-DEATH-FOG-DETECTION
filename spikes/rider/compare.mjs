@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadRuns, mach1Gear, slidesOf } from '../../tools/calibration/riders.mjs';
-import { fast } from './instinct.mjs';
+import { fast } from './fast.mjs';
 import { createRider, STYLE } from './rider.mjs';
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d), STEP = 5, NEAR = 25;

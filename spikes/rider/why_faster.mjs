@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadRuns, mach1Gear, slidesOf } from '../../tools/calibration/riders.mjs';
-import { fast } from './instinct.mjs';
+import { fast } from './fast.mjs';
 import { createRider, STYLE } from './rider.mjs';
 import { cornersOf, lookAt } from './road_ahead.mjs';
 
