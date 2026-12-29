@@ -113,7 +113,7 @@ export function createWalks(world, drives = null) {
   // the wall is solid from both sides
   world.collide = (x, z, r, out = {}, y = undefined) => {
     houses(x, z, r, out, y); const o = road.at(out.x, out.z, 0, 0, y); if (!o.found || o.edge < 0) return out;
-    const { edge, s } = o, side = o.lat < 0 ? -1 : 1; if (!fence(edge, s, side)) return out; const over = (side * o.lat - g.edgeHalfW[edge]) - (wide(edge, s, side) - WALL_W - r); if (over <= 0) return out;
+    const { edge, s, lat } = o /* copied: fence() asks road.at() again, which answers in the same object */, side = lat < 0 ? -1 : 1; if (!fence(edge, s, side)) return out; const over = (side * lat - g.edgeHalfW[edge]) - (wide(edge, s, side) - WALL_W - r); if (over <= 0) return out;
     road.along(edge, s, 0, V); const nx = V.tz * side, nz = -V.tx * side; out.x += nx * over; out.z += nz * over; out.nx += nx; out.nz += nz; out.hits++; const l = Math.sqrt(out.nx * out.nx + out.nz * out.nz) || 1; out.nx /= l; out.nz /= l; return out;
   };
   world.walks = walks; return walks;

@@ -8,7 +8,7 @@ import world from '../../site/v3/play/world.js';
 const q = (s) => new URLSearchParams(s), OWN = { ...own };
 
 test('the public page gets its default or the old city with online play, whatever else the address says', () => {
-  assert.deepEqual(DEFAULT, { live: 'widths', beta: 'widths' }); assert.deepEqual(pickCity(false, q('city=today')), { id: 'today', laser: false, name: '' });
+  assert.deepEqual(DEFAULT, { live: 'widths', beta: 'whole' }); assert.deepEqual(pickCity(false, q('city=today')), { id: 'today', laser: false, name: '' });
   for (const s of ['', 'city=laser', 'city=some-idea', 'play=world&city=laser', 'feat=lasercity']) assert.deepEqual(pickCity(false, q(s)), { id: DEFAULT.live, laser: DEFAULT.live !== 'today', name: DEFAULT.live });
 });
 
@@ -35,7 +35,7 @@ globalThis.window = { __ready: true };
 const soon = () => new Promise((r) => setTimeout(r, 20));
 
 test('other buildings are swapped in while the app runs, made once, and at most two cities are kept', async () => {
-  const { host, city, log } = app(), G = await world(host, city); assert.deepEqual(G.list.map((x) => x.id), ['laser', 'idea', 'streets', 'widths', 'today']); assert.match(G.list[1].where, /2 of 532/);
+  const { host, city, log } = app(), G = await world(host, city); assert.deepEqual(G.list.map((x) => x.id), ['laser', 'idea', 'streets', 'widths', 'whole', 'today']); assert.match(G.list[1].where, /2 of 532/);
   await G.show('A'); await G.use('idea', 'B'); assert.deepEqual(log, ['show first']); // the side that is not in the picture waits
   await G.show('B'); await G.show('A'); await G.show('B'); assert.deepEqual(log.splice(0), ['show first', 'make idea', 'show idea', 'show first', 'show idea']);
   await G.use('laser', 'B'); assert.deepEqual(log, ['show first', 'drop idea']);

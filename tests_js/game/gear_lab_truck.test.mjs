@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { truckOf, pointsOf, sweep, limits, standIn, fromStack, rotation } from '../../tools/gear-lab/truck.mjs';
 import { TRUCKS } from '../../tools/gear-lab/trucks.mjs';
+import { stackOf } from '../../tools/gear-lab/bushing.mjs';
 import { mountTruck } from '../../site/v3/game/skater/hardware.js';
 
 const D = Math.PI / 180, MM = 1e-3, near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
@@ -65,4 +66,11 @@ test('a truck has the shape of a real one: pivot outside and close under the dec
   }
   // measured by two different people, Riot the parts and Nelson the whole truck: the pivot comes to lie in the plate all the same
   for (const k of ['caliber44', 'paris50', 'bear50', 'atlas48']) { const [out, up] = pointsOf(truckOf(TRUCKS[k])).pivotTip; assert.ok(up > 6 && up < 14 && out > 55 && out < 72, `${k} ${out} ${up}`); }
+});
+
+test('with the real bushings every truck comes to rest, left mirrors right, and a firmer hold turns nearer to the perfect axis', () => {
+  for (const k in TRUCKS) {
+    const t = truckOf(TRUCKS[k]), at = (firm, lean) => { const q = sweep(t, { leans: [lean * D], side: lean * 10, bushings: fromStack(stackOf(t.spec).force, firm) })[0]; assert.ok(q.off < 0.01, `${k} rests, off by ${q.off}`); return q; };
+    const r = at(0, 10), l = at(0, -10), firm = at(1e6, 10); near(r.steer / D, -l.steer / D, 1e-3, `${k} mirrored`); assert.ok(r.steer > 0 && r.steer < firm.steer + 0.02 * D && firm.steer < firm.ideal, `${k}: ${r.steer / D}, firmer ${firm.steer / D}, perfect ${firm.ideal / D}`);
+  }
 });

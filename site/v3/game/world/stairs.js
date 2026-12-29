@@ -14,6 +14,7 @@ const RAILED = 3;                                       // m from the first to t
 const UNEVEN = 0.8, OTHER = 1;                          // m: a landing is not levelled where the game's hill differs more from the survey under it; where hill and survey disagree by more than this (and 0.15 of its height) along a stairway, it lies on the hill
 const MEET = 0.8;                                        // m: a stairway that ends on another one takes its height, if that is no farther from the hill
 const LEVEL = 0.12, PLATFORM = 12, HANG = 8;            // a measured stretch flatter than this and not longer (m) than that is a landing; a longer climb takes the hill's height again every HANG m
+const BURIED = 0.2;                                     // m: where a landing would lie deeper than this in the hill, the stairway climbs along with the hill instead
 const TURN = 1;                                         // m it goes down again before that is another flight and not a dip in the hill
 
 const far = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
@@ -58,13 +59,13 @@ export function createStairs(world, list) {
     const L = at[at.length - 1]; if (!(L > 0.6)) return out; const n = Math.max(2, Math.ceil(L / EVERY) + 1), d = L / (n - 1), x = [], z = [], y = [], street = [], paved = [];
     for (let i = 0, q = 1; i < n; i++) { const s = i * d; while (q < P.length - 1 && at[q] < s) q++; const t = Math.min(1, Math.max(0, (s - at[q - 1]) / (at[q] - at[q - 1] || 1))); x.push(P[q - 1][0] + t * (P[q][0] - P[q - 1][0])); z.push(P[q - 1][1] + t * (P[q][1] - P[q - 1][1])); under(x[i], z[i], 0, 0, U); street.push(U.onRoad); paved.push(!!U.paved); const y0 = U.y; let v = y0;
       const px = P[q][0] - P[q - 1][0], pz = P[q][1] - P[q - 1][1], l = f.half / (far(px, pz) || 1); for (const o of f.h && joins ? [-.5, .5] : [-.5, .5, -1, 1]) { under(x[i] - pz * l * o, z[i] + px * l * o, 0, 0, U, y0); if (!U.onRoad && U.y < v + (o * o < 1 ? 2 : 1)) v = Math.max(v, U.y); } y.push(v); }
-        const f0 = Math.min(n >> 1, Math.floor(a0 / d)), f1 = Math.max(n >> 1, n - 1 - Math.floor(a1 / d)), a = from === null ? 0 : from - y[f0], b = to === null ? 0 : to - y[f1];
+        const ground = y.slice(), f0 = Math.min(n >> 1, Math.floor(a0 / d)), f1 = Math.max(n >> 1, n - 1 - Math.floor(a1 / d)), a = from === null ? 0 : from - y[f0], b = to === null ? 0 : to - y[f1];
     if (f.h) fit(y, f.h, d, L, from, to, f0, f1, joins ? 1e9 : PLATFORM); else for (let i = 0; i < n; i++) y[i] = from !== null && i <= f0 ? from : to !== null && i >= f1 ? to : y[i] + Math.max(0, 1 - (i - f0) * d / 4) * a + Math.max(0, 1 - (f1 - i) * d / 4) * b;
     if (joins && Math.max(...y) - Math.min(...y) < LEAST) y.fill(from === null && to === null ? Math.max(...y) : from === null ? to : from);
     ends.push(y[0], y[n - 1]); // on a slope to the side it lies on the higher edge of the ground, so that no grass comes through
     for (let i = 0; i < n;) { if (street[i]) { i++; continue; } let j = i; while (j < n && !street[j]) j++; // from street to street
       let a = i, b = j; while (a < b && paved[a]) a++; while (b > a && paved[b - 1]) b--; if (a > i) a--; if (b < j) b++; // it begins half a metre on the sidewalk, or where the street ends
-      for (const [p, q] of turns(y, a, b - 1)) { const o = flight(k, f.half, joins, d, x.slice(p, q + 1), z.slice(p, q + 1), y.slice(p, q + 1)); if (o) out.push(o); } i = j; }
+      for (const [p, q] of turns(y, a, b - 1)) { const o = flight(k, f.half, joins, d, x.slice(p, q + 1), z.slice(p, q + 1), y.slice(p, q + 1), ground.slice(p, q + 1)); if (o) out.push(o); } i = j; }
     return out;
   }
   /** The measured shape on the game's hill: landings stay level, the climbs between them take up the difference, and it is nowhere below the hill. y: the hill on the way, becomes the stairway. h: measured heights. */
@@ -86,10 +87,10 @@ export function createStairs(world, list) {
     cut.push(b); const out = []; for (let i = 1; i < cut.length; i++) if (cut[i] - cut[i - 1] > 1) out.push([cut[i - 1], cut[i]]); return out;
   }
   /** One flight: { x, z, tx, tz, y (from the bottom, every d metres), n, d, half, lo, hi, up (height of a step), noses: [[s, y]] }, or null where it does not fit the hill or the houses. */
-  function flight(k, half, joins, d, x, z, y) {
+  function flight(k, half, joins, d, x, z, y, ground) {
     const n = x.length; let wall = 0; for (let i = 0; i < n; i++) if (houses(x[i], z[i], 0.25, H).hits) wall++; if (wall > n * WALLED) return null;
-    let bars = list[k].rails; if (!bars) bars = 7; if (y[0] > y[n - 1]) { for (const l of [x, z, y]) l.reverse(); bars = (bars & 9) | (bars & 2) << 1 | (bars & 4) >> 1; } const lo = y[0], hi = y[n - 1]; if (!(hi - lo >= LEAST)) { if (!joins) return null; } else if ( (hi - lo) / ((n - 1) * d) > STEEP) return null; const level = !(hi - lo >= LEAST);
-    const hill = y; let top = lo; y = Float64Array.from(y, (v) => (top = Math.min(hi, Math.max(top, v)))); y[n - 1] = hi; if (y.some((v, i) => v - hill[i] > STILTS)) return null;
+    let bars = list[k].rails; if (!bars) bars = 7; if (y[0] > y[n - 1]) { for (const l of [x, z, y, ground]) l.reverse(); bars = (bars & 9) | (bars & 2) << 1 | (bars & 4) >> 1; } const lo = y[0], hi = y[n - 1]; if (!(hi - lo >= LEAST)) { if (!joins) return null; } else if ( (hi - lo) / ((n - 1) * d) > STEEP) return null; const level = !(hi - lo >= LEAST);
+    const hill = y; let top = lo; y = Float64Array.from(y, (v, i) => (top = Math.min(hi, Math.max(top, i > 0 && ground[i] > v + BURIED ? ground[i] : v)))); y[n - 1] = hi; if (y.some((v, i) => v - hill[i] > STILTS)) return null;
     const m = level ? 0 : Math.max(2, Math.round((hi - lo) / STEP_UP)), up = level ? STEP_UP : (hi - lo) / m, noses = []; for (let i = 1; i < n; i++) while (noses.length < m && y[i] > lo + noses.length * up + 1e-9) { const v = lo + noses.length * up, s = (i - 1 + Math.max(0, v - y[i - 1]) / (y[i] - y[i - 1])) * d; noses.push([s, v + up]); }
     const out = { k, rails: bars, x, z, y, n, d, half, lo, hi, up, noses, tx: [], tz: [] }; if (level) { out.lo = hi; out.rails = 0; } else if (noses[noses.length - 1][0] - noses[0][0] < RAILED) out.rails = 0; for (let i = 0; i < n; i++) { const p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1), l = far(x[q] - x[p], z[q] - z[p]) || 1; out.tx.push((x[q] - x[p]) / l); out.tz.push((z[q] - z[p]) / l); }
     return out;
