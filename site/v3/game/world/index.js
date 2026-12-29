@@ -32,7 +32,7 @@ export async function loadWorld({ base = './', dataDir = 'game/data/', buildings
 
 /// Build the world queries. walls: parseWalls(), or { find, x0, z0 } for walls made near whoever rides (walls.js createNearWalls). wet is null or { data: Uint8Array [frame][column], frames, cols, stepMin } (day0.u8 layout, 255 = no data).
 export function createWorld({ graph, terrain, walls = null, wet = null, barriers = null, brush = null, overhead = null, paint = null }) {
-  const road = createRoadSurface(graph, terrain && terrain.near ? { side: 1, fade: 1.5 } : {}), g = graph; // the measured ground begins 1 m beside the asphalt (EDGE_M in tools/tracks/near.py)
+  const road = createRoadSurface(graph, terrain && terrain.near && !terrain.near.walks ? { side: 1, fade: 1.5 } : {}), g = graph; // the measured ground begins 1 m beside the asphalt (EDGE_M in tools/tracks/near.py)
   const ground = (x, z) => { const y = terrain ? terrain.at(x, z) : 0; return y === y ? y : 0; };
   const hit = walls && walls.find ? createNearWalls(walls, terrain ? ground : null) : walls ? createWalls(terrain ? groundWalls(walls, ground) : walls, g.passages) : null;
 

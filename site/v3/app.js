@@ -93,8 +93,8 @@ const overlay = $('overlay');
 /* Where the player was and how the last visit ended (city/trail.js). If the page went away during a ride, the cover stays up until they stand on that street again. */
 const TRAIL = createTrail({ page: (import.meta.url.match(/\d{10}-[0-9a-f]{4,}/) || [''])[0] }), GOBACK = !!TRAIL.back && UI2 && !BENCH && QP.get('street') !== '0' && !QP.has('route');
 const BUILT = pickCity(BETA, QP); // how the city is built (city/cities.js: one word there rolls another one out); on beta ?city=<id> picks, ?city=today on both pages
-/* On beta one rides with others in the page's own city; ?feat=-owncity: in the old one, as on the normal page. PLACE: whom one meets in this page's city (cities.js placeOf), null: nobody */
-const OWNCITY = featOn('owncity', true), PLACE = placeOf(BUILT.id, BETA, OWNCITY);
+/* ?feat=owncity on beta: one rides with others in the page's own city. Without it in the old one, as on the normal page, until the server has room for the finer ground (docs/journal/city/whole.md). PLACE: whom one meets in this page's city (cities.js placeOf), null: nobody */
+const OWNCITY = featOn('owncity', false), PLACE = placeOf(BUILT.id, BETA, OWNCITY);
 /* A friend's link (?crew=<code>, game/net/invite.js): straight down to the street, online, where the game takes the player to their friend. If online play is in another city than this page's, the page opens again there first */
 const FRIENDS = shipped('friends'), LINK = FRIENDS && UI2 && !BENCH && QP.get('street') !== '0' ? takeLink(location.search) : null;
 if (LINK) {
@@ -326,7 +326,7 @@ async function loadMeshes() {
   const bld = Promise.resolve(LASER).then((l) => (l ? null : withTimeout(getBuf('data/buildings.bin'), 60000, 'buildings'))); bld.catch(() => {});
   try {
     const roads = withTimeout(loadStreets(streetFiles()), 60000, 'streets').catch(() => null); // the ground is laid under the streets
-    GROUND = await withTimeout(loadGround(streetFiles().read), 60000, 'terrain'); GROUND.measured = !!(await LAND); const under = await roads;
+    GROUND = await withTimeout(LAND ? LAND.then((own) => loadGround(streetFiles().read, own && own.get('near'))) : loadGround(streetFiles().read), 60000, 'terrain'); { const own = await LAND; GROUND.measured = !!own; GROUND.plain = !!own?.plain; GROUND.fine = own?.fine || ''; if (own) { own.delete('near'); own.done?.(GROUND.terrain); } } const under = await roads; // plain: without its finer ground, so another world to ride in (city/made.js)
     const { geometry: g, step, ni, nj } = groundGeometry(THREE, GROUND, EX, under && under.graph);
     const p = g.attributes.position, col = new Float32Array(p.count * 3), lo = new THREE.Color(.045, .085, .08), hi = new THREE.Color(.114, .178, .125), c = new THREE.Color();
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) / EX; c.copy(lo).lerp(hi, clamp(y / 260, 0, 1)); if (y < 0.6) c.set('#10263f'); col.set([c.r, c.g, c.b], k * 3); }

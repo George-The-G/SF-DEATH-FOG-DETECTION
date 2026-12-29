@@ -19,18 +19,18 @@ import { loadCity } from '../../server/relay/world.mjs';
 import { startRelay } from '../../server/relay/relay.mjs';
 
 const site = new URL('../../site/v3/', import.meta.url), read = async (p) => { const b = readFileSync(new URL(p, site)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const NAME = HOSTED[0], F = await loadParts({ stub: ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio'] });
+const NAME = DEFAULT.beta, F = await loadParts({ stub: ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio'] });
 /* as app.js and city/join.js do it */
-async function onPhone() {
-  const land = await loadLaserGround(read, NAME), get = async (p) => land.get(p) || read(p), ground = await loadGround(get), laser = await loadLaser(read, NAME), files = new Map(ground.files);
-  const data = await loadWorld({ base: '', keep: false, buildings: null, read: async (p) => files.get(p) || get(p) }); data.terrain = ground.terrain; return { F, data, ...await makeCity({ F, data, measured: true, laser, parking: true }) };
+async function onPhone(open = read) {
+  const land = await loadLaserGround(open, NAME), get = async (p) => land.get(p) || read(p), ground = await loadGround(get, land.get('near')), laser = await loadLaser(read, NAME), files = new Map(ground.files);
+  const data = await loadWorld({ base: '', keep: false, buildings: null, read: async (p) => files.get(p) || get(p) }); data.terrain = ground.terrain; return { F, data, ...await makeCity({ F, data, measured: true, fine: land.fine, plain: land.plain, laser, parking: true }) };
 }
 const phone = await onPhone(), checker = await loadCity({ city: NAME }), relay = await loadCity({ city: NAME, walls: false }), old = await loadCity({ walls: false });
 let seed = 7; const rnd = () => (seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9 | 0, (seed >>> 0) / 4294967296);
 const g = phone.data.graph, spot = () => { const p = Math.floor(rnd() * g.px.length); return [g.px[p] + 60 * (rnd() - 0.5), g.pz[p] + 60 * (rnd() - 0.5), 0.3 + 1.7 * rnd()]; };
 
 test('phone, server and checker give the city the same name, the old city another, and all can be had at once', () => {
-  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land-laser-\w+-[0-9a-f]{10}\.[0-9a-f]{10}.*-cars$/);
+  assert.ok(phone.whole); assert.equal(checker.data.worldId, phone.data.worldId); assert.equal(relay.data.worldId, phone.data.worldId); assert.match(phone.data.worldId, /-land\.[0-9a-f]{10}\.[0-9a-f]{10}-laser-\w+-[0-9a-f]{10}\.[0-9a-f]{10}.*-cars$/);
   assert.notEqual(old.data.worldId, phone.data.worldId); assert.ok(!old.data.worldId.includes('-')); assert.notEqual(old.data.graph, relay.data.graph);
 });
 
@@ -40,6 +40,13 @@ test('walls made near a rider push exactly as all of them do, also over the edge
   at.push([NaN, 0, 1], [-1e6, 1e6, 1]); at.sort((p, q) => Math.floor(p[0] / 512) - Math.floor(q[0] / 512) || p[1] - q[1]); // in order, so that a piece is not made anew for every point
   for (const [x, z, r] of at) { const y = rnd() < 0.5 ? phone.world.surface(x, z).y : undefined; phone.world.collide(x, z, r, a, y); checker.world.collide(x, z, r, b, y); assert.deepEqual(b, a); assert.equal(checker.world.roofAt(x, z), phone.world.roofAt(x, z)); if (a.hits) hits++; if (a.hits > 1) deep++; }
   assert.ok(hits > 3000 && deep > 200, `${hits} hits, ${deep} of several walls`);
+});
+
+test('the finer ground, which the checker lays only near a rider, is the same to the last digit; without it the city has another name and is not whole', async () => {
+  let fine = 0; const a = {}, b = {}; for (let i = 0; i < 40000; i++) { const [x, z] = spot(); assert.ok(Object.is(checker.data.terrain.at(x, z), phone.data.terrain.at(x, z))); phone.world.surface(x, z, 0, 0, a); checker.world.surface(x, z, 0, 0, b); assert.deepEqual(b, a); if (phone.data.terrain.near?.parts(x, z) > 1) fine++; }
+  assert.ok(fine > 10000, `${fine} on finer ground`); assert.ok(!relay.data.terrain.near);
+  const warn = console.warn; console.warn = () => {}; const { NEAR } = await filesOf(read, NAME), bare = await onPhone(async (p) => { if (p === NEAR) throw new Error('404'); return read(p); }); console.warn = warn;
+  assert.equal(bare.whole, false); assert.match(bare.data.worldId, /-land-plain-laser-/); assert.ok(!bare.data.terrain.near);
 });
 
 test('the same parked cars for phone and checker, with bus stops kept free', () => {
