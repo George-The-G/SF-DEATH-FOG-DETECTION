@@ -88,7 +88,10 @@ FAR = 5.     # m; where the survey's ground lies further from today's street, it
 
 
 def measured(path):
-    """Heights of street_heights.py -> laser(x, z): height (nan: not seen) and how much it counts, 0 on the edge of the box and outside."""
+    """Heights of street_heights.py (a file, one box) or of city_points.py (a folder, the whole city) -> laser(x, z): height (nan: not seen) and how much it counts, 0 on the edge of the box and outside."""
+    if Path(path).is_dir():     # city_points.py: the whole city
+        from city_points import Ground
+        all_of_it = Ground(path); return lambda x, z: (all_of_it.at(x, z), np.ones(np.broadcast(x, z).shape))
     f = np.load(path); G, box, c = f["heights"].astype(float), f["box"], float(f["cell"]); h, w = G.shape
 
     def laser(x, z):

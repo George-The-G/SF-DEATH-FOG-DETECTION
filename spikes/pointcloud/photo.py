@@ -351,6 +351,7 @@ def main():
     a.add_argument("--over", default="widths")
     a.add_argument("--box", default="6080,-8240,7360,-6320", help="x0,z0,x1,z1 in scene metres, multiples of 40")
     a.add_argument("--error", type=float, default=ERROR_M, help="m the ground beside the streets may be off before its 10 m cell is divided")
+    a.add_argument("--near", type=Path, help="ground beside the streets made before (city_near.py, the whole city) instead of the box's own")
     a.add_argument("--cache", type=Path, required=True)
     a = a.parse_args()
     box = tuple(float(v) for v in a.box.split(","))
@@ -380,7 +381,11 @@ def main():
     seen = ~nd.maximum_filter(roof, 5) & ~wide_road & ~crown
     sheet, share = ground_color(col, seen)
     say(f"{len(colors)} roofs have a color; {share:.0%} of the box is ground that the photo shows")
-    blob, moved, patch, info = cliffs(pts, now, box, tmp, a.error)
+    if a.near:  # it brings its own corners, so the 10 m ground file stays as it is
+        blob, patch, info = a.near.read_bytes(), "terrain_ggh.bin", "from " + a.near.name
+        moved = (tmp / "game/data" / patch).read_bytes()
+    else:
+        blob, moved, patch, info = cliffs(pts, now, box, tmp, a.error)
     say(f"cliffs: {info}")
     b, every = bushes(pts, now, box, plant, roof, np.where(roof, top, -1e9), ground)
     say(f"bushes: {every} beside streets, {len(b)} of them seen from one")
