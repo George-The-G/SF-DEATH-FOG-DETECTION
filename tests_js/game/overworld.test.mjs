@@ -196,6 +196,8 @@ test('the chosen road: its lettering stays on the map, and its drawing grows int
   assert.equal(layout({ pin: { x: 200, y: 340 }, ...map }).side, 'up'); assert.equal(layout({ pin: { x: 200, y: 140 }, ...map }).side, 'down', 'under the search bar it hangs below');
   assert.equal(layout({ pin: { x: 200, y: 260 }, ...map, side: 'down' }).side, 'down', 'stays where it was');
   assert.equal(layout({ pin: { x: 200, y: 270 }, ...map, side: 'down' }).side, 'up', 'no room for the road below');
+  assert.equal(layout({ pin: { x: 200, y: 150 }, ...map, bottom: 190 }), null, 'too short a map');
+  assert.ok(layout({ pin: { x: 380, y: 340 }, ...map, w: 1280, left: 370 }).box.x0 >= 370, 'clear of the list');
   const from = [[0, 0], [10, 5]], box = { x: 100, y: 100, w: 100, h: 80 }, real = [[0, 0], [300, 300]];
   assert.deepEqual(shapeOf(from, box, real, 0), [[100, 115], [200, 165]], 'the small drawing keeps the road\'s shape'); assert.deepEqual(shapeOf(from, box, real, 1), real);
   assert.equal(grown(20), 0); assert.equal(grown(90), 1); assert.ok(grown(55) > 0.3 && grown(55) < 0.7);
