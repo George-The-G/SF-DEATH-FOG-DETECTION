@@ -41,7 +41,7 @@ async function browser() {
   const problems = [], addresses = new Map(); let files = 0; const said = [];
   await ctx.route(/cdn\.jsdelivr\.net\/npm\/three@/, (r) => r.fulfill({ path: path.join(THREE, new URL(r.request().url()).pathname.replace(/^\/npm\/three@[^/]+\//, '')), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
   page.on('pageerror', (e) => problems.push('script error: ' + e.message.slice(0, 200)));
-  page.on('console', (m) => { if (/error|warning/.test(m.type()) && !/GL Driver|ReadPixels/.test(m.text())) said.push(m.text().slice(0, 160)); });
+  page.on('console', (m) => { if (/map file not in the measured city|(laser city|laser ground|finer ground) left out/.test(m.text())) problems.push('part of the city is missing: ' + m.text().slice(0, 160)); if (/error|warning/.test(m.type()) && !/GL Driver|ReadPixels/.test(m.text())) said.push(m.text().slice(0, 160)); });
   page.on('response', (r) => {
     const u = new URL(r.url()); if (u.host !== host) return;       // the bus feed only answers the live page, so other hosts are not judged here
     files++;

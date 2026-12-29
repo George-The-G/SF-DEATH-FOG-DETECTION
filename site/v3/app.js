@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadGround, groundGeometry, footings } from './city/ground.js';
+import { loadGround, groundGeometry, footings, readFrom } from './city/ground.js';
 import { createFog } from './fog.js';
 import { GPU, createRenderer } from './gpu/index.js'; // ?gpu=1: WebGPU, off for everyone
 import { pickCity, placeOf, withOthers } from './city/cities.js'; // the ways to build the city
@@ -317,7 +317,7 @@ function heightGrid(geom, step, ni, nj) { // geom: city/ground.js, stretched alr
 let DRAWN = null, DRESS = null, terrainMesh = null, buildingsMesh = null, GROUND = null; // GROUND: city/ground.js, true metres. The map, the buildings and the skaters all stand on it
 
 let LAND = null; // Map(path -> buffer) of the streets and the ground measured by laser (city/laser.js), or null
-const streetFiles = () => (LAND ? { base: './', read: async (u) => { const own = await LAND; return (own && own.get(u.replace(/^\.\//, ''))) || getBuf(u); } } : { base: './', read: getBuf });
+const streetFiles = () => ({ base: './', read: LAND ? readFrom(LAND, getBuf) : getBuf });
 
 async function loadMeshes() {
   let drawn; DRAWN = new Promise((r) => { drawn = r; }); // the laser city once it stands in the picture, or null: the streets get its walls only then
