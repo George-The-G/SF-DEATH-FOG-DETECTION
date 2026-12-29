@@ -2,10 +2,10 @@
    finished runs are binary. Shared by the browser and the relay, so no DOM and no Node here. */
 import { NET } from '../core/const.js';
 
-export const PROTO = 4;
+export const PROTO = 5;
 export const FRAME = Object.freeze({ POSES: 1, SNAPSHOT: 2, RUN: 3 }); // first byte of a binary message; one without it, POSE_BYTES or BODY_BYTES long, is one pose
 export const POSE_BYTES = 24, POSE_EVERY = 6;       // a device sends its pose every 6th tick
-export const FIGURE = 43, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
+export const FIGURE = 58, FINE = 2000, BODY_BYTES = POSE_BYTES + 4 + 2 * FIGURE; // the new skater sends what his drawing needs too: body.figure (MORE numbers, skater/player.js) in steps of 1 / FINE
 export const RELAY_DELAY = 30;                         // ticks from the relay's now to the moment everyone applies an event: 500 ms, so that one lost packet (200 to 300 ms) is not too late
 export const MAX_NAME = 32, MAX_RUN_TICKS = 72000, MAX_MESSAGE = 512 * 1024;
 export const CREW_ID = 2e6, CREW_SPAN = 16;         // a player's own crew or rivals count as people CREW_ID + 16 * player + k in junctions
