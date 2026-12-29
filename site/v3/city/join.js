@@ -31,8 +31,9 @@ export async function createCityView(host, { show = true } = {}) {
   if (laser) files.set('data/buildings.bin', NO_WALLS); // the walls come with the laser city, so the old one's are not fetched
   const [F, , , data] = await Promise.all([loadParts({ newSkater: !!host.newSkater, sim2: !!host.sim2 }), css(BASE + 'city/city.css'), css(BASE + 'game/ui/game.css'), import('../game/world/index.js').then((m) => m.loadWorld({ base: '', read: (p) => files.get(p) || fetched(BASE + p) }))]);
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
-  const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
+  const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, fine: host.ground().fine, plain: !!host.ground().plain, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
   if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load
+  if (laser && laser.real) { const R = await laser.real().catch((e) => { console.warn('colors and bushes left out:', e); return null; }); if (R) { world.photo = R; world.bushes = R.bushes; } } // for the eye only (real.js)
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
   if (laser) laid.push((host.poles ? import('./poles.js').then((m) => m.loadPoles((f) => fetched(BASE + f), world, laser.poles)).catch((e) => { console.warn('real poles left out:', e); return laser.overhead(world); }) : laser.overhead(world)).then((w) => { world.overhead = w; host.invalidate(4); }).catch((e) => console.warn('measured wires left out:', e)));
