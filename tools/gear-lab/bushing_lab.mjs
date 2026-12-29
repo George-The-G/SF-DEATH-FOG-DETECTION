@@ -8,7 +8,8 @@
      node tools/gear-lab/bushing_lab.mjs table --out t.json [--truck ...]   moment over lean, lean rate and load, in the shared table form
    A truck: { gap, seat, seatDepth, nut (eighths of a turn), bs: { duro, shape, dia, high, reb, washer, cupH, wall, insert }, rs: {...} }. --slow solves instead of using the fast form. */
 import { writeFileSync } from 'node:fs';
-import { placed, stackOf, leanCurve, assemble, MOONEY, settle } from './bushing.mjs';
+import { stackOf, leanCurve, settle } from './bushing.mjs';
+import { placed, assemble, MOONEY } from './bushing_solve.mjs';
 import { STEPS, HELD, PLACED } from './bushing_plan.mjs';
 import { solve, get, quick } from './store.mjs';
 import { solid } from './solid.mjs';

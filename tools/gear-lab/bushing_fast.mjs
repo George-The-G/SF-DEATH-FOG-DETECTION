@@ -1,6 +1,6 @@
 /* Any bushing at once, from the ones the slow solver worked out (bushing_plan.mjs): the usual bushing's table, plus what each setting on its own changed in every cell. Forces are first divided by what size alone does, (D^2 - bore^2) / height, and moments by (D^4 - bore^4) / height.
    Good to about the error `bushing_lab.mjs fast` reports, on combinations it was not made from. No file access here: the solved tables come in as `solved` (name -> table). */
-import { assemble, WASHERS } from './bushing.mjs';
+import { assemble, WASHERS } from './bushing_solve.mjs';
 import { STEPS } from './bushing_plan.mjs';
 const { min, max } = Math, KEYS = ['Fy', 'Fz', 'M'], BORE = 9.9, clamp = (v, a, b) => min(b, max(a, v));
 const size = (p) => { const a = (p.dia ** 2 - BORE ** 2) / p.high; return { Fy: a, Fz: a, M: (p.dia ** 4 - BORE ** 4) / p.high }; };

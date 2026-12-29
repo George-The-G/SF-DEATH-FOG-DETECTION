@@ -1,5 +1,5 @@
 /* Which bushings the slow solver works out, so that every setting on the tuning page can be answered at once (bushing_fast.mjs). Each entry differs from BASE in what it names. */
-import { placed } from './bushing.mjs';
+import { placed } from './bushing_solve.mjs';
 export const BASE = {};
 /** One setting at a time, and the pairs that act on each other. */
 export const STEPS = {

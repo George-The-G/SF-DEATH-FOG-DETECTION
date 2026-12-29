@@ -13,7 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
-import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
+import { WEATHERS, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
 import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, shapeOf, grown, dot, dusk, callout, drawing, NAME_FONT, FIG_FONT } from './overworld_callout.js';
@@ -554,6 +554,7 @@ function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords')
 const ahead = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
 const loadAhead = (t) => ahead?.want(t && t.id !== 'sf' && !t.baseUrl ? t.id : null);
 async function goTo(t, how) {
+  stayUp();
   loadAhead(t);
   /* there: the map has arrived; here: the ground is loaded */
   const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
@@ -568,7 +569,7 @@ const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes h
 /** Back to the flat map, then on from there, unless a hand took hold of the map meanwhile. */
 function leave3d(then = null) { const hand = move3d.id; stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); if (hand === move3d.id) then?.(); }); }
 /** All roads, from above. */
-function allRoads() { newVisit(); const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
+function allRoads() { stayUp(); newVisit(); const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
 function show3d() { const on = !!stage?.on; $('ow-in3d').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
 $('ow-again').onclick = () => { if (stage?.on) stage.again(); };
 $('ow-all').onclick = allRoads;
@@ -1016,10 +1017,31 @@ const intoCity = (px, py) => {
   if (la > s && la < n && lo > w && lo < e) toCity();
 };
 let leaving = false;
+/* on beta Skate goes down into the street without a new page: overworld_drop.js */
+const DROPS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null, going = null;
+const DROPPING = 'Dropping in…', stayUp = () => { if (!going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
+/** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
+const hourAt = (t) => (!t || t.id === 'sf' || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
+  const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
+}).catch(() => null));
+const dropOf = (m) => (drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }));
+/* While one looks at a place its game gets ready under the map, once the place stands. Not where memory is short, and not when playing online is on: it would join there. */
+const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
+function getReady() {
+  if (leaving || going || drop?.on) return; const a = $('ow-panel').querySelector('a.primary'), id = state.selectedId; let online = false; try { online = store?.getItem('deathfog.online') === '1'; } catch { /* blocked */ }
+  if (document.hidden || online || !a || state.tab !== 'tracks' || !stage?.on || stage.id !== id) { drop?.cool(); return; } if (!stage.resting || stage.build?.done === false) return;
+  import('./overworld_drop.js').then((m) => { if (!leaving && !going && !document.hidden && stage?.on && stage.id === id && state.selectedId === id) dropOf(m).warm(a.href, id, skyKey()); }).catch(() => {});
+}
+if (PREPARES) { setInterval(getReady, 600); document.addEventListener('visibilitychange', getReady); }
+function goDown(href, id) {
+  if (leaving) return; leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING;
+  import('./overworld_drop.js').then((m) => { if (going !== mine) return; newVisit(); halt(); dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey()); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
+}
+if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId); });
 function toCity() {
   if (leaving) return; leaving = true;
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
-  if (back) history.back(); else location.href = SF_PAGE;
+  if (back) history.back(); else if (DROPS) { leaving = false; goDown(SF_PAGE, 'sf'); } else location.href = SF_PAGE;
 }
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
 onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); location.reload(); }); // back on a map that was left open: today's roads and names

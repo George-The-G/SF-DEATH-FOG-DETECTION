@@ -7,11 +7,11 @@ import { createHash } from 'node:crypto';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { GRID, row, gather, tableOf } from './bushing.mjs';
+import { GRID, row, gather, tableOf } from './bushing_solve.mjs';
 import { fastForm } from './bushing_fast.mjs';
 import { STEPS, PLACED } from './bushing_plan.mjs';
 
-const DIR = fileURLToPath(new URL('./tables/bushings/', import.meta.url)), seen = new Map(), VERSION = 1; // raise it when solid.mjs or bushing.mjs would answer differently
+const DIR = fileURLToPath(new URL('./tables/bushings/', import.meta.url)), seen = new Map(), VERSION = 1; // raise it when solid.mjs or bushing_solve.mjs would answer differently
 const fileOf = (p) => { const key = JSON.stringify([VERSION, p, GRID]); return { key, file: `${DIR}${createHash('sha256').update(key).digest('hex').slice(0, 12)}.json` }; };
 const keep = (p, t) => { mkdirSync(DIR, { recursive: true }); writeFileSync(fileOf(p).file, JSON.stringify(t)); seen.set(fileOf(p).key, t); return t; };
 export const has = (p) => existsSync(fileOf(p).file);

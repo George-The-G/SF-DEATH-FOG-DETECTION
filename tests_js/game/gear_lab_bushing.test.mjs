@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ring, solid, floor } from '../../tools/gear-lab/solid.mjs';
-import { assemble, placed, stackOf, leanCurve, settle, GRID } from '../../tools/gear-lab/bushing.mjs';
+import { stackOf, leanCurve, settle } from '../../tools/gear-lab/bushing.mjs';
+import { assemble, placed, GRID } from '../../tools/gear-lab/bushing_solve.mjs';
 import { get, quick, has } from '../../tools/gear-lab/store.mjs';
 import { PLACED } from '../../tools/gear-lab/bushing_plan.mjs';
 import { KNOWN, USUAL } from '../../tools/gear-lab/bushing_reference.mjs';

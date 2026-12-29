@@ -11,7 +11,8 @@ node tools/gear-lab/bushing_lab.mjs known | fast | loop | solve | table --out t.
 | File | What it does |
 |---|---|
 | `solid.mjs` | A ring of nearly incompressible rubber between rigid parts, in 3D at large deformation: finite elements, contact and friction. Knows nothing of bushings |
-| `bushing.mjs` | Shapes, washers, seats; one bushing's table over squeeze, shift and tilt; `stackOf(truck)`, both bushings as `truck.mjs` asks for them |
+| `bushing_solve.mjs` | Shapes, washers, seats; one bushing's table over squeeze, shift and tilt |
+| `bushing.mjs` | `stackOf(truck)`: both bushings and the nut, as `truck.mjs` asks for them |
 | `bushing_plan.mjs`, `store.mjs`, `tables/bushings/` | The 30 bushings that were solved, and the solved tables (about 45 minutes on four cores). Raise `VERSION` in `store.mjs` when the solver would answer differently |
 | `bushing_fast.mjs` | Any other setting at once, put together from those |
 | `bushing_reference.mjs` | Textbook answers, a maker's load figures, George's bushings, rankings by makers and riders |

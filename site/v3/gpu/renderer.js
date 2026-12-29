@@ -15,9 +15,13 @@ export async function createGPURenderer(W, opt, webgl = false) {
   /// (where, texture) as it was in 0.160, also after the picture is done.
   renderer.copyFramebufferToTexture = (at, texture) => { const held = renderer._currentRenderContext; if (!held && renderer.getRenderTarget() === null) renderer._currentRenderContext = SCREEN; try { copy(texture, at); } finally { renderer._currentRenderContext = held; } };
   old(renderer);
+  /// Targets that are drawn in one go (once: true) need no samples and no depth afterwards. Not storing them saves a phone's chip some memory traffic: 4 samples of colour and depth are 32 bytes a pixel.
+  const begin = renderer.backend.beginRender.bind(renderer.backend); renderer.backend.beginRender = (context) => { const t = context.renderTarget; if (t && t.once) t.storeMultisampledColorBuffer = t.storeMultisampledDepthBuffer = t.storeMultisampledStencilBuffer = renderer.gpu.keep; begin(context); };
+  /// The chip's own clock, for speed tests. clock(true) -> whether there is one; took() -> milliseconds of the pictures since the last took().
+  const clock = (on) => { const b = renderer.backend; return b.trackTimestamp = !!(on && b.isWebGPUBackend && b.device.features.has('timestamp-query')); }, took = async () => { await Promise.race([renderer.resolveTimestampsAsync('render'), new Promise((r) => setTimeout(r, 1000))]); let ms = 0; const q = renderer.backend.timestampQueryPool?.render; for (const v of q?.timestamps.values() || []) ms += v; q?.timestamps.clear(); return ms; };
   /// Resolves when the graphics chip has drawn all it was given, for speed tests.
   const gl = renderer.backend.gl, px = new Uint8Array(4), done = () => { if (!gl) return renderer.backend.device.queue.onSubmittedWorkDone(); const at = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, at); };
-  renderer.gpu = { ...B, W, done, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
+  renderer.gpu = { ...B, W, done, clock, took, keep: false, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
 }
 

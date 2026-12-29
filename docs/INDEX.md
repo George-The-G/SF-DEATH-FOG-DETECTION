@@ -23,7 +23,7 @@ Last verified: 2026-11-18
 - [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
 - [`../tools/physics-bench/README.md`](../tools/physics-bench/README.md) — **Physics benchmark:** what a good one has to do, scoring the skating physics against recorded rides, adding a rider's RaceBox files.
 - [`../tools/gear-test/README.md`](../tools/gear-test/README.md) — **Gear test:** what every board and skater setting does to the ride, measured in the simulation; run before and after a change to the skating physics.
-- [`../tools/gear-lab/README.md`](../tools/gear-lab/README.md) — **Gear test bench:** slow, detailed models of the parts (urethane, road friction, wheel so far) and the tables the game is to read from them; where every input comes from.
+- [`../tools/gear-lab/README.md`](../tools/gear-lab/README.md) — **Gear test bench:** slow, detailed models of the parts (urethane, road friction, wheel, truck, deck and feet, weights so far) and the tables the game is to read from them; where every input comes from.
 - [`game/TRAINING.md`](game/TRAINING.md) — How the skater's trained part is trained, repeated and compared, and the proposed rules for adding data.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.

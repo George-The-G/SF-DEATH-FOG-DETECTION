@@ -29,7 +29,7 @@ MOST = 6             # checkpoints a road may have beside its top and bottom
 TOP, BOTTOM = "top", "bottom"
 SPOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEYS = {
-    "track": ("online", "id", "name", "has_ocean"),
+    "track": ("online", "closed", "id", "name", "has_ocean"),
     "route": ("id", "name", "color", "start_label", "end_label", "waypoints"),
     "checkpoint": ("id", "name", "at", "route"),
     "run": ("id", "name", "start", "end", "route"),
@@ -57,12 +57,12 @@ def _value(v) -> str:
 
 
 def spec_text(spec: dict) -> str:
-    """A level.toml from what tomllib reads out of one. `online` is written only when it is on."""
+    """A level.toml from what tomllib reads out of one. `online` and `closed` (to traffic) are written only when true."""
     out = ["# Auto-generated Overworld track spec\n"]
     for table, keys in KEYS.items():
         for row in [spec.get(table) or {}] if table == "track" else spec.get(table) or []:
             head = "[track]" if table == "track" else f"\n[[{table}]]"
-            out.append(head + "\n" + "".join(f"{k} = {_value(row[k])}\n" for k in keys if k in row and not (k == "online" and row[k] is not True)))
+            out.append(head + "\n" + "".join(f"{k} = {_value(row[k])}\n" for k in keys if k in row and not (k in ("online", "closed") and row[k] is not True)))
     return "".join(out)
 
 
