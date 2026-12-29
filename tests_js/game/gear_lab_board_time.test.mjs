@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boardOf, turn, GRID } from '../../tools/gear-lab/board.mjs';
-import { truckTables, rider, wheelsOver, ride, answer, slide } from '../../tools/gear-lab/board_time.mjs';
+import { truckTables, rider, wheelsOver, ride, answer, slide, BODY_SPIN } from '../../tools/gear-lab/board_time.mjs';
 import { sweep } from '../../tools/gear-lab/truck.mjs';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 
@@ -29,6 +29,9 @@ test('a slide: what the wheels take out is what the board loses, at any step', (
   assert.ok(s.reached > 55 * D && s.reached < 65 * D, 'it got out to about 60 degrees'); assert.ok(s.breaks > 30 && s.breaks < 120); assert.ok(s.holds < s.breaks / 4, 'holding a slide takes far less twist than starting it'); assert.ok(s.lost > 2 && s.back != null && s.back < 1);
   const h = run({ dt: 5e-4 }), q = run({ settle: 15e-3 }); for (const k of ['breaks', 'lost', 'hooks']) { near(h[k] / s[k], 1, 0.01, `half the step, ${k}`); near(q[k] / s[k], 1, 0.01, `three times the settling, ${k}`); }
   const mid = s.rows.find((r) => r.t >= 1), all = (mid.used[0] * (mid.loads[0][0] + mid.loads[0][1]) + mid.used[1] * (mid.loads[1][0] + mid.loads[1][1])) / (who.kg * G); near(Math.hypot(mid.across, mid.along), all, 0.03, 'sliding, the board is slowed and pushed aside by its wheels\' side force alone');
+  // what he twists the board with turns his own body the other way: its turning is the twist summed twice, and it is far more than any rider turns
+  let rate = 0, turned = 0; for (let i = 1; i < s.rows.length; i++) { const dt = s.rows[i].t - s.rows[i - 1].t; rate -= (s.rows[i - 1].twist + s.rows[i].twist) / 2 / BODY_SPIN * dt; turned += rate * dt; } near(e.body / turned, 1, 0.03, 'his body, turned by the twist');
+  assert.ok(s.turned[0] > 45 * D && s.turned[1] > s.turned[0], `turned back ${s.turned[0] / D} degrees when the board is out`); near(run({ top: -60 * D }).turned[0], s.turned[0], 1e-6, 'and the same to the left');
   const l = run({ top: -60 * D }); near(l.breaks, s.breaks, 1e-6, 'a slide to the left is the mirror image'); near(l.hooks, s.hooks, 1e-9, 'hooks'); near(l.rows.at(-1).y, -s.rows.at(-1).y, 1e-6, 'path');
 });
 
