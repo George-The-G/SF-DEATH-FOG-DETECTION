@@ -106,12 +106,12 @@ test('the film car films somebody on a road without a crowd', () => {
 });
 
 test('the choice: safe from anything stored, kept, put in place after the panel, and an event starts after that', () => {
-  assert.deepEqual(hilltopOf(null), FIRST); assert.deepEqual(hilltopOf({ traffic: 1e9, crowd: 'constructor' }), { traffic: MOST, crowd: FIRST.crowd }); assert.deepEqual(hilltopOf({ traffic: 'x', crowd: 'large' }), { traffic: 0, crowd: 'large' });
+  assert.deepEqual(hilltopOf(null), FIRST); assert.deepEqual(hilltopOf({ traffic: 1e9, crowd: 'constructor' }), { ...FIRST, traffic: MOST }); assert.deepEqual(hilltopOf({ traffic: 'x', crowd: 'large' }), { ...FIRST, traffic: 0, crowd: 'large' });
   assert.equal(trafficWords(0), 'Off'); assert.match(trafficWords(20), /^20 cars in 5 minutes, about one every 15 seconds$/); assert.match(trafficWords(1), /^1 car /); assert.deepEqual(CROWDS.map((c) => c[0]).sort(), Object.keys(FULL).sort());
   const kept = new Map(), storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }, log = [], traffic = { per5: 0, set(v) { this.per5 = v; log.push(`cars ${v}`); } }, crowd = { full: 'event', set(v) { this.full = v; log.push(v); } }; let panel;
   const h = createHilltop({ storage, menu: { showPanel: (p) => { panel = p; }, hide: () => log.push('hide') }, go: { parts: () => ({ traffic, crowd }), at: () => ({ x: 0, z: 0 }), hold: () => log.push('hold'), resume: () => log.push('resume'), changed: () => log.push('changed') } });
   h.apply(); assert.deepEqual(log.splice(0), ['medium', 'changed']); h.apply(); assert.deepEqual(log, []);
   h.open({ head: 'Top', sections: [{ kind: 'act', cards: [{ id: 'race', name: 'Race' }] }], onPick: (_, id) => log.push(id) }); assert.equal(panel.sections[0].kind, 'act');
   panel.onSlide('traffic', 35); panel.onPick('hilltop-crowd', 'light'); assert.deepEqual(log.splice(0), ['hold']); panel.onPick('act', 'race'); assert.deepEqual(log, ['hide', 'resume', 'cars 35', 'light', 'changed', 'race']);
-  assert.deepEqual(createHilltop({ storage, menu: {}, go: {} }).value, { traffic: 35, crowd: 'light' }); assert.equal(h.label, '35 cars · Light crowd');
+  assert.deepEqual(createHilltop({ storage, menu: {}, go: {} }).value, { traffic: 35, crowd: 'light', company: 'none' }); assert.equal(h.label, '35 cars · Light crowd');
 });
