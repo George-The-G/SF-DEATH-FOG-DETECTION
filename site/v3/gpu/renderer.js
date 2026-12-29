@@ -1,11 +1,11 @@
 /* A WebGPURenderer that the game can use where it uses a WebGLRenderer today: the same colours, the same names. */
-import { bridge } from './bridge.js'; import { fitObjects } from './objects.js';
+import { bridge } from './bridge.js'; import { fitObjects } from './objects.js'; import { createPools } from './pool.js';
 
 export async function createGPURenderer(W, opt, webgl = false) {
   const renderer = new W.WebGPURenderer({ canvas: opt.canvas, antialias: opt.antialias !== false, powerPreference: opt.powerPreference, forceWebGL: webgl, alpha: false, trackTimestamp: false }); await renderer.init();
   Object.defineProperty(renderer.backend, 'coordinateSystem', { get: () => W.WebGLCoordinateSystem }); // depth stays -1 to 1 for the game, in its shaders and its cameras; the bridge halves it at the very end
   renderer.outputColorSpace = W.LinearSRGBColorSpace; // each material writes sRGB itself when it draws to the screen, as today: three's own way is one more pass over the whole picture, and it blends in other colours
-  const B = bridge(W, renderer), draw = renderer.render.bind(renderer), back = new W.Color(), was = new W.Color(); fitObjects(W, renderer);
+  const B = bridge(W, renderer), draw = renderer.render.bind(renderer), back = new W.Color(), was = new W.Color(); fitObjects(W, renderer); const pools = renderer.backend.isWebGPUBackend && !/[?&]pool=0(&|$)/.test(location.search) ? createPools(W, renderer) : null;
   renderer.render = (scene, camera) => {
     const bg = scene.background, screen = renderer.getRenderTarget() === null; let alpha = 1;
     if (screen) { if (bg && bg.isColor) scene.background = back.copy(bg).convertLinearToSRGB(); else { renderer.getClearColor(was); alpha = renderer.getClearAlpha(); renderer.setClearColor(back.copy(was).convertLinearToSRGB(), alpha); } }
@@ -15,7 +15,7 @@ export async function createGPURenderer(W, opt, webgl = false) {
   /// (where, texture) as it was in 0.160, also after the picture is done.
   renderer.copyFramebufferToTexture = (at, texture) => { const held = renderer._currentRenderContext; if (!held && renderer.getRenderTarget() === null) renderer._currentRenderContext = SCREEN; try { copy(texture, at); } finally { renderer._currentRenderContext = held; } };
   old(renderer);
-  renderer.gpu = { ...B, W, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
+  renderer.gpu = { ...B, W, pools: pools?.stats, name: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl' };
   return renderer;
 }
 
