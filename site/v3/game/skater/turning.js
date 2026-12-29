@@ -9,6 +9,7 @@ import { specOf, STOCK_LB } from './workshop.js';
 
 const IN = 0.0254, LB = 0.45359237, G = 9.81, FLAT = { y: () => 0, slope: () => 0 };
 const HOLD = { stiff: 3000, damp: 400, learn: 0.1 }; // Nm/rad, Nm s/rad, and the share of what is missing that is added each tick: firm enough to hold any deck at a lean, no part of a rider
+const STEP = 0.5 * 0.017453292519943295; // rad
 const ROLLS = { secs: 4, look: 45, still: 1, slid: 0.35, calm: 0.03 }; // how long it rolls, ticks looked at in the end, the slowest it can be tried at (m/s), rad of sliding from which it has let go, and how much the turn may still change to count as steady
 
 /** The share of his weight (0 to 1) that the front truck carries when `front` of it stands on the front foot: by where the feet stand between the axles. A foot over a truck puts all it carries on that one, one in the middle half. */
@@ -36,6 +37,8 @@ export function turnAt(build, lb, how) {
   const r = rolled(build, lb, how); if (r.holds && r.most > 0.5) for (const k of [0.9, 0.8, 0.7, 0.6, 0.5]) if (!(rolled(build, lb, { ...how, lean: how.lean * k }).radius > r.radius)) { r.holds = false; r.radius = Infinity; r.g = 0; break; }
   if (r.holds) r.gives = ''; return r;
 }
+/* up in steps of half a degree, no wider: between two of them the turn could begin to widen unseen. Then a tenth at a time, and what comes out is asked of turnAt itself */
 export function mostLean(build, lb, { lean, v = 0, front = 0.5 }) {
-  let at = 0, tight = Infinity, step = lean / 8; for (let i = 0; i < 3; i++, step /= 3) for (let q = at + step; q < lean + 1e-9; q += step) { const r = rolled(build, lb, { lean: q, v, front }); if (!r.holds || r.radius >= tight) break; at = q; tight = r.radius; } return at;
+  let at = 0, tight = Infinity; for (const step of [STEP, STEP / 5]) for (let q = at + step; q < lean + 1e-9; q += step) { const r = rolled(build, lb, { lean: q, v, front }); if (!r.holds || r.radius >= tight) break; at = q; tight = r.radius; }
+  while (at > STEP / 5 && !turnAt(build, lb, { lean: at, v, front }).holds) at -= STEP / 5; return at;
 }

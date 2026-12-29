@@ -76,6 +76,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
     const how = { lean: (leans(t0) * Math.PI) / 180, v: t0.mph * MPH, front: t0.front / 100 }, k = JSON.stringify([{ ...build, name: '' }, garage.lb, how]); let t = rolled.get(k);
     if (!t) { t = turnAt(build, garage.lb, how); if (rolled.size > 30) rolled.clear(); rolled.set(k, t); } return t;
   }
+  function holdsTo() { const how = { lean: (leans() * Math.PI) / 180, v: trial.mph * MPH, front: trial.front / 100 }, k = `most ${JSON.stringify([{ ...B(), name: '' }, garage.lb, how])}`; if (!rolled.has(k)) rolled.set(k, mostLean(B(), garage.lb, how)); return rolled.get(k); }
   /* the four of them: { now, was } as numbers, was null where nothing changed that one would notice, and both null while it is being ridden */
   function does(t0 = trial) {
     const q = garage.bench, now = turned(q.build, t0), was = turned(q.was, t0), a = tryout.of(q.build, garage.lb, 'now', gear()), z = tryout.of(q.was, garage.lb, 'was', gear()), far = (i, x, y) => x !== null && y !== null && Math.abs(x - y) >= DOES[i][2];
@@ -89,7 +90,7 @@ export function createBench({ garage, redraw, tryout: given, gear = () => ({}) }
   /* large, on the Ride page, each with what it means */
   function large(k) {
     const d = does()[k], v = d.now, w = 150, h = k === 'turn' ? 100 : 84, was = d.was === null ? '' : `<small>was ${SAY[k](d.was)}</small>`;
-    const text = { turn: () => (v === Infinity ? `At ${trial.mph} mph the ${d.gives === 'front' ? 'front' : 'back'} wheels let go. It holds up to ${n1(Math.min(leans() - 0.1, Math.floor((mostLean(B(), garage.lb, { lean: (leans() * Math.PI) / 180, v: trial.mph * MPH, front: trial.front / 100 }) * 1800) / Math.PI) / 10))}°.` : `At ${leans()}° and ${trial.mph} mph it turns round in ${n1(2 * v)} m of road.${trial.front === plain.front ? '' : ` With the usual ${plain.front}% in front: ${SAY.turn(turned(B(), { ...trial, front: plain.front }).radius).toLowerCase()}.`}`),
+    const text = { turn: () => (v === Infinity ? `At ${trial.mph} mph the ${d.gives === 'front' ? 'front' : 'back'} wheels let go. It holds up to ${n1(Math.min(leans() - 0.1, Math.floor((holdsTo() * 1800) / Math.PI + 1e-6) / 10))}°.` : `At ${leans()}° and ${trial.mph} mph it turns round in ${n1(2 * v)} m of road.${trial.front === plain.front ? '' : ` With the usual ${plain.front}% in front: ${SAY.turn(turned(B(), { ...trial, front: plain.front }).radius).toLowerCase()}.`}`),
       lean: () => 'How far a half lean tips the deck at 9 mph. Seen from the front, twice as steep.', slide: () => 'The marks of a slide from 30 mph down to 15, from above.', wobble: () => (v >= 100 ? 'It stays calm up to 100 mph.' : 'From this speed it wobbles by itself, with your skill, if you do nothing.') }[k]();
     return `${DRAW[k](v, d.was, w, h, true)}<div><h3>${DOES.find((q) => q[0] === k)[1]}</h3><b>${said1(k, d)}</b>${was}<p>${v === null ? (d.lost ? 'Could not be ridden here.' : 'Riding it…') : text}</p></div>`;
   }
