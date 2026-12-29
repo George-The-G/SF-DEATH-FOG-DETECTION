@@ -3,6 +3,8 @@
 What the generator downloads by itself is written here after every build (record). Videos, photos and recordings of riders are added by hand in the level
 tool: the file lies in data/raw/levels/<id>/ on this computer and only its name, who made it and whether they agreed go into the list.
 
+What somebody saw at the place is kind "seen", written into the list by hand: gates: [[lat, lon, lat, lon], ...], the two ends of each (tools/tracks/fences.py).
+
 An entry: id, kind, name, use (George's switch), changed (when it was last added or switched), and as far as known url, license, credit, taken, fetched, how
 (what fetches it again), bytes, sha256, local (the file's name in the folder on this computer), items (photos: [[image id, date, lat, lon, sequence], ..], only
 those used in the built level), and for what somebody filmed or recorded: filmed_by, permission (yes, no, unknown), camera, lens,
@@ -51,7 +53,7 @@ def now() -> str:
 
 def usable(s: dict) -> bool:
     """May the generator read this source? What somebody filmed or recorded needs their yes."""
-    return s.get("use") is True and (s["kind"] in AUTO or s.get("permission") == "yes" or (s["kind"] == "photos" and bool(s.get("license"))))
+    return s.get("use") is True and (s["kind"] in (*AUTO, "seen") or s.get("permission") == "yes" or (s["kind"] == "photos" and bool(s.get("license"))))
 
 
 # @sec: what the generator fetched

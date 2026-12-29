@@ -216,7 +216,7 @@ def build_level(spec_text: str | Callable[[], str], tid: str, *, lidar: bool, fo
         return notes
 
 
-# @sec: online play, chosen for each level
+# @sec: online play: on for every level (build_track.py), unless it is switched off
 def spec_online(text: str, on: bool) -> str:
     """The text of a .toml with `online` set under [track]."""
     head, sep, rest = text.partition("[track]\n")
@@ -225,7 +225,7 @@ def spec_online(text: str, on: bool) -> str:
     end = re.search(r"^\[", rest, re.M)
     cut = end.start() if end else len(rest)
     track, after = re.sub(r"^online\s*=.*\n", "", rest[:cut], flags=re.M), rest[cut:]
-    return f"{head}{sep}{'online = true' + chr(10) if on else ''}{track}{after}"
+    return f"{head}{sep}online = {'true' if on else 'false'}\n{track}{after}"
 
 
 def not_building(tid: str, tracks_dir: Path = TRACKS_DIR) -> None:
