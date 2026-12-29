@@ -101,8 +101,11 @@ test('a skater who cannot get back up a real bank is put back on the road, and n
   assert.equal(wait(s, push, () => false), null, 'nor in an end zone'); assert.equal(wait(s, push, () => true, 0.02), null, 'nor while he gets on');
 
   /* on a bank: home is up metres above him and far metres away, and comes nearer by `nearer` a second */
-  const bank = (up, { nearer = 0, speed = 1, move = 0.02, input = push } = {}) => { const k = { x: 0, z: 0, t: 0, tried: false }, q = { ...s, speed }; for (let t = 0; t < 30 * TICK_HZ; t++) { q.x += move; if (stranded(k, q, input, () => true, () => ({ up, far: 100 - nearer * t / TICK_HZ }))) return t / TICK_HZ; } return null; };
+  const bank = (up, { nearer = 0, speed = 1, move = 0.02, input = push, far = null } = {}) => { const k = { x: 0, z: 0, t: 0, tried: false }, q = { ...s, speed }; for (let t = 0; t < 30 * TICK_HZ; t++) { q.x += move; if (stranded(k, q, input, () => true, () => ({ up, far: far ? far(t / TICK_HZ) : 100 - nearer * t / TICK_HZ }))) return t / TICK_HZ; } return null; };
   assert.ok(Math.abs(bank(3, { move: 0 }) - STRANDED.bank) < 0.1, 'sooner under a bank'); assert.ok(bank(3) < STRANDED.bank + 0.2, 'slipping about is no better than standing');
   assert.equal(bank(0.5), null, 'on level ground he may go where he likes'); assert.equal(bank(3, { nearer: 1.5 }), null, 'nor one who climbs'); assert.equal(bank(3, { speed: 8, move: 0.13 }), null, 'nor one who rides');
+  assert.equal(bank(9, { speed: 8, move: 0.13, nearer: 1 }), null, 'nor one far below who keeps getting nearer');
+  assert.equal(bank(9, { speed: 8, move: 0.13, far: (t) => (t < 9 ? 5 + 4 * t : 41 - 1.2 * (t - 9)) }), null, 'nor one who fell far first and then climbs back');
+  assert.ok(bank(9, { speed: 8, move: 0.13, far: (t) => 30 + 3 * Math.sin(t) }) < 20, 'going to and fro is not getting nearer'); assert.ok(Math.abs(bank(1.5, { move: 0 }) - STRANDED.secs) < 0.1 && bank(1.5) === null, 'a low bank is no bank');
   assert.ok(Math.abs(bank(9, { speed: 8, move: 0.13 }) - STRANDED.long) < 0.1, 'far below he comes back after a while, riding or not'); assert.equal(bank(9, { input: idle }), null, 'one who looks at the view stays');
 });

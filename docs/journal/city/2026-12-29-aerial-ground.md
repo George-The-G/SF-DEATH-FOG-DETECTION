@@ -32,4 +32,6 @@
 - No bush stands in a parked car or in a turnout (`makeRoom()` in `brush.js`).
 - Not checked: how many real plants the survey misses under dense trees.
 
-**Riders stuck under a bank (same day).** The review counted 45 of 182 riders over Montevina's edge who needed the Reset. The number stays, because the banks are real; the wait was the problem. 19 of them were slipping about first, up to 58 s in all, which did not count as standing still. Now it does when the road is over them and they come no nearer (`stranded()` in `world/endzone.js`). Longest wait on Montevina 18 s, 90 % within 13 s (18 before); at most 28 s on all seven roads.
+**Riders stuck under a bank (same day).** The review counted 45 of 182 riders over Montevina's edge who needed the Reset. The number stays, because the banks are real; the wait was the problem. 19 of them were slipping about first, up to 58 s in all, which did not count as standing still. Now it does when the road is over them and they come no nearer (`stranded()` in `world/endzone.js`). Longest wait on Montevina 35 s, 90 % within 13 s (18 before); no longer than that on the other six roads.
+
+- More than 4 m under the road he is also put back after 12 s in which he came no nearer. The first version counted 12 s flat, and the longest wait was 18 s, but it took riders who were climbing back by themselves (found in the review). Starting the count anew while he still falls left one rider of 296 on Tuna Canyon out for more than 60 s, so that is not done.
