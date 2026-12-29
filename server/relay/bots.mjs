@@ -27,6 +27,9 @@ function step(b) { // pump() asks for a speed; here it is enough to follow the t
   b.online.pump(true); let k = 0; while (b.game.tick < b.online.net.target() && k++ < 30) { b.game.step(b.rider.next(b.game.mode.body.s)); b.game.takeEvents(); }
   if (b.game.mode.done) { if (!b.endAt) b.endAt = now() + 1500; else if (now() > b.endAt) begin(b); }
 }
+/* While one joins, those before it stand still for most of a second each time. They fall behind, fetch the city again, and the run they were on has a hole and is not confirmed. So the runs that count begin once all are in. */
+for (let t = now() + 10000; now() < t && bots.some((b) => b.online.stale || b.game.tick < b.online.net.target() - 6);) { for (const b of bots) step(b); await nap(16); }
+for (const b of bots) begin(b);
 console.log(`${n} players in, playing ${sec} s`); const t0 = now(), cpu = process.cpuUsage(); let last = t0;
 while (now() - t0 < sec * 1000) {
   const a = now(); if (a - last > 100) sum.slow++; last = a;

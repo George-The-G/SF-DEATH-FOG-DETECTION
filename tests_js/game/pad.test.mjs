@@ -39,6 +39,9 @@ test('kept pushed on into the slide the board comes round: a 180, and longer a 3
   const { at } = ride((k) => ({ rx: during(k, 20, 100) ? 1 : 0 }), { v: 15 }); assert.ok(at.some((q) => q.fakie) && !at[200].fakie);
 });
 test('pushed the other way, and at rest, it does not', () => { for (const way of [0, -0.8]) { const { at } = ride((k) => ({ rx: flick(k) + (during(k, 60, 50) ? way : 0), lx: during(k, 18, 110) ? 1 : 0 })); assert.ok(at.every((q) => !q.fakie || q.speed < 2)); } });
+test('flicked from one slide into the next, his hand down, the board swings over', () => { // he held on to the old angle, because `turn` was at zero
+  for (const v of [12, 15]) for (const side of [1, -1]) { const { at } = ride((k) => ({ rx: flick(k, side) + flick(k, -side, 65), lx: during(k, 18, 45) ? side : during(k, 63, 60) ? -side : 0, rt: 1 }), { v }); assert.ok(Math.min(...at.slice(70, 130).map((q) => q.angle * side)) < -25, `to ${side} at ${v} m/s: ${Math.min(...at.slice(70, 130).map((q) => q.angle * side)).toFixed(0)}`); assert.ok(!at[220].fakie); }
+});
 test('`turn` goes to the body on every tick, fine near the middle', () => {
   const p = createPad(); p.reset(gamepad()); Object.assign(p.s, { speed: 12 }); for (let k = 0; k < 3; k++) assert.equal(p.read(gamepad()).intent.turn, 0);
   p.read(gamepad({ rx: 1 })); assert.equal(p.view.slide, 1); p.s.sliding = true; let i; for (let k = 0; k < 20; k++) i = p.read(gamepad({ lx: 1 })); assert.equal(i.intent.turn, 0);

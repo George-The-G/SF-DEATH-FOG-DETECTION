@@ -18,7 +18,7 @@ rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true 
 
 const skip = /\/(play\/rides|play\/weather|game\/tracks\/[^/]+|game\/data\/[^/]+|data\/[^/]+|lasercity)$/, slash = (p) => p.replaceAll('\\', '/'); // the city's own files are not needed on a level
 for (const f of readdirSync(V3)) if (/\.(js|css)$|^stars\.bin$/.test(f)) cpSync(join(V3, f), join(out, f));
-for (const d of ['game', 'city', 'ui', 'clouds', 'play', 'data']) if (existsSync(join(V3, d))) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !skip.test(slash(p)) || /registry\.js$/.test(p) });
+for (const d of ['game', 'city', 'ui', 'clouds', 'play', 'data', 'gpu']) if (existsSync(join(V3, d))) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !skip.test(slash(p)) || /registry\.js$/.test(p) });
 const named = {}, far = (i) => JSON.parse(readFileSync(join(out, TRACKS, i, 'meta.json'))).far === 'grid'; // render/city.js
 for (const [id, ...others] of groups) {
   const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${id}-v${k + 1}`, name: o.slice(0, at), from: o.slice(at + 1) }; });

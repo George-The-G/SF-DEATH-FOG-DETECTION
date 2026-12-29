@@ -265,6 +265,12 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     return 0;
   }
 
+  /// The streets that a point at height y lies beside, no farther than their sidewalk may reach: out gets [street, s, side, metres past its kerb] of each, one after the other.
+  function flanks(x, z, y, out) {
+    out.length = 0; collect(x, z); for (let i = 0; i < n; i++) if (cE[i] >= 0 && cQ[i] < 0 && Math.abs(cY[i] - y) < LEVEL) { const o = cL[i] < 0 ? -1 : 1; if (-cQ[i] <= (wide ? wide[cE[i] * 2 + (o > 0 ? 1 : 0)] : side)) out.push(cE[i], cS[i], o, -cQ[i]); }
+    return out;
+  }
+
   /// Closest centre-line point within maxR.
   function nearest(x, z, maxR) {
     const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), rings = Math.ceil(maxR / CELL) + 1;
@@ -304,5 +310,5 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     let most = side; wide = Float32Array.from(own, (w) => { w = Math.min(MOST_W, w || side); most = Math.max(most, w); return w; }); nodes = new Float32Array(g.nNodes).fill(side); reach = most + fade;
     for (let v = 0; v < g.nNodes; v++) for (let k = g.nodeOff[v]; k < g.nodeOff[v + 1]; k++) { const e = g.nodeEdge[k]; nodes[v] = Math.max(nodes[v], wide[e * 2], wide[e * 2 + 1]); }
   }
-  return { side, beside, last: O, at, twin, nearest, along, mx, mz, grid, pads };
+  return { side, beside, last: O, at, twin, flanks, nearest, along, mx, mz, grid, pads };
 }

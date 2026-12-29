@@ -11,8 +11,8 @@ const FOOT = '<path d="M1 -23C9 -23 11 -14 10 -6C9 0 7 3 7 7H-5C-5 3 -8 0 -9 -7C
 const SIDE = 46;                           // px from the side of the screen to the push hints
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null, slides = false }) { // slides: how the thumb is read for the new skater (skater/player.js)
-  const thumb = slides ? Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }) : createThumb(), el = doc.createElement('div'); el.className = slides ? 'df-thumb feet' : 'df-thumb'; el.hidden = true;
+export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null, slides = false, follow = false }) { // slides: how the thumb is read for the new skater (skater/player.js); follow: it keeps turning him in a slide, for the realistic one
+  const thumb = slides ? Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1, follow }) : createThumb(), el = doc.createElement('div'); el.className = slides ? 'df-thumb feet' : 'df-thumb'; el.hidden = true;
   if (onTouch) for (const [k, name] of ['down', 'move', 'up'].entries()) { const f = thumb[name]; thumb[name] = (id, x, y, t) => { if (k < 2) onTouch(k, id, x, y, t); else onTouch(2, id, 0, 0, x); f(id, x, y, t); }; } // kept with the ride
   el.setAttribute('aria-label', 'Steer with one thumb along the bottom. Thumb forward to get low, back to stand tall. Swipe down at the side of the screen to push, swipe sideways to slide, swipe up to ollie');
   el.innerHTML = '<svg aria-hidden="true"><path class="under"/><path class="arc"/><path class="tie"/><path class="grip" d="M0 -13V13"/><g class="ring"><circle class="under" r="30"/><circle class="line" r="30"/></g><circle class="ball" r="15"/><g class="foot l"><g>' + FOOT + '</g></g><g class="foot r"><g>' + FOOT + '</g></g></svg><span class="pose"></span><span class="side l">Push</span><span class="side r">Push</span>';
@@ -53,7 +53,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
       if (slides) { thumb.foot = !!s.afoot; el.classList.toggle('walk', thumb.foot); }
-      thumb.feel(s.state === 1, s.state === 2); thumb.stance = s.stance || 1;
+      thumb.feel(s.state === 1, s.state === 2, s.round || 0, s.slide || 0); thumb.stance = s.stance || 1;
       const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : v.home ? v.home.y : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
       const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * (v.free ? v.free.bak : v.back) : up * (v.free ? v.free.fore : v.rise)), top + 4, H - 16);
       if (thumb.foot) { onFoot(d); return; }
