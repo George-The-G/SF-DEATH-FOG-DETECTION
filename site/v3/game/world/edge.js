@@ -5,7 +5,7 @@ import { thin } from './endzone.js';
 import { ROOT } from './build.js';
 import { cos, sin } from '../core/dmath.js';
 
-/// A minor street with measured curbs along this share of its two sides is one of a town: it has no marker posts, no guard rails (render/roads.js) and no white edge lines (TOWN in tools/tracks/paint.py), whose bright strip is its gutter.
+/// A minor street with measured curbs or a sidewalk along this share of its two sides is one of a town: it has no marker posts, no guard rails (render/roads.js) and no white edge lines (TOWN in tools/tracks/paint.py), whose bright strip is its gutter.
 export const TOWN = 0.3;
 export const CURB_LAT = 0.05, CURB_W = 0.3; // m: a curb's road side beyond the edge of the asphalt, and its width at the foot
 export const POST_OUT = 0.9, POST_H = 1.1, POST_R = 0.06; // m: a post beyond the edge, its height and half its width
@@ -40,7 +40,8 @@ export function createEdge(world, file) {
   const at = (e, s, side, out) => { world.along(e, s, side * (g.edgeHalfW[e] + out), P); return { x: P.x, y: P.y, z: P.z, tx: P.tx, tz: P.tz, side }; };
 
   const parked = roomy(world), share = new Map(); for (const [e, , from, to] of file.curbs) share.set(e, (share.get(e) || 0) + (to - from) / (2 * g.edgeLen[e]));
-  const town = (e) => g.edgeClass[e] === 0 && (share.get(e) || 0) >= TOWN;
+  const paved = (e) => (world.walks ? [-1, 1].filter((side) => world.walks.fullAt(e, side) > 0).length / 2 : 0); // a sidewalk has a curb of its own, which the file leaves out
+  const town = (e) => g.edgeClass[e] === 0 && (share.get(e) || 0) + paved(e) >= TOWN;
 
   const curbs = file.curbs.flatMap(([e, side, from, to, cm]) => {
     const n = Math.max(1, Math.ceil((to - from) / STEP)), line = [];

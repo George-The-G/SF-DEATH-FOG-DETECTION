@@ -114,9 +114,11 @@ def gutters(found: dict[str, list], level: Path) -> None:
     if not f.exists():
         return
     minor, streets, curb = roads_arrays((level / "roads.bin").read_bytes())[1]["edgeClass"], _read_roads_bin(level / "roads.bin")[0], json.loads(f.read_text(encoding="utf-8"))["curbs"]
+    listed = (level / "roads.json").exists() and "sidewalks" in json.loads((level / "roads.json").read_text(encoding="utf-8"))
+    walk = [sum(w > 0 for w in s["walk"]) for s in level_streets(level) if "pts" in s] if listed else [0] * len(minor)  # sides with a sidewalk: they have a curb, which edge.py leaves out
     for e, parts in found.items():
         long = float(np.hypot(*np.diff(streets[int(e)][0], axis=0).T).sum())
-        if minor[int(e)] == 0 and sum(c[3] - c[2] for c in curb if c[0] == int(e)) >= TOWN * 2 * long and not any(p[2] > 0 for p in parts):
+        if minor[int(e)] == 0 and sum(c[3] - c[2] for c in curb if c[0] == int(e)) + walk[int(e)] * long >= TOWN * 2 * long and not any(p[2] > 0 for p in parts):
             for p in parts:
                 p[3] = min(p[3], 0)
 

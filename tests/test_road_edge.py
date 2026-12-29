@@ -99,3 +99,8 @@ def test_a_gutter_is_no_edge_line(tmp_path, monkeypatch):
     found = {str(e): [[0, 100, int(e == 2), 1]] for e in range(4)}  # with curbs; with few; with a center line; a larger road
     paint.gutters(found, tmp_path)
     assert [found[str(e)][0][3] for e in range(4)] == [0, 1, 1, 1]
+    (tmp_path / "roads.json").write_text('{"sidewalks": "sidewalks.json"}')
+    monkeypatch.setattr(paint, "level_streets", lambda level: [{"pts": [], "walk": [0, 1.5 * (e == 1)]} for e in range(4)] + [{"node": []}])
+    found["1"][0][3] = 1
+    paint.gutters(found, tmp_path)
+    assert found["1"][0][3] == 0  # a sidewalk has a curb of its own
