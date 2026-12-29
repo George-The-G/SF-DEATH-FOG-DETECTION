@@ -29,7 +29,7 @@ function tick() {
   else if (demo >= 0) { const p = DEMOS[demo][2], end = p.at(-1)[0]; if (clock <= end) { const [x, y] = along(p, clock); at = [PW / 2 + side * x, y]; } else if (clock > end + 1300) { side = -side; start(); return; } }
   if (at && !was) thumb.down(1, at[0], at[1], clock); else if (at) thumb.move(1, at[0], at[1], clock); else if (was) thumb.up(1, clock);
   was = at; if (at) trail.push([at[0], at[1], clock]); while (trail.length && clock - trail[0][2] > 700) trail.shift();
-  thumb.feel(body.s.air > 0, body.s.on, body.sim.s.turned || 0); const i = thumb.read(clock), it = thumb.intent(clock, body.s.speed); turning = it.turn || 0;
+  thumb.feel(body.s.air > 0, body.s.on, body.sim.s.round || 0); const i = thumb.read(clock), it = thumb.intent(clock, body.s.speed); turning = it.turn || 0;
   body.step({ steer: i.steer, thr: i.thr, btn: i.btn, ...(was ? { intent: it } : {}) }, {});
   const b = body.sim.s; if (Math.abs(b.slide) > 0.25 && b.speed > 1) marks.push([b.x, b.z, b.psi]); if (marks.length > 500) marks.shift();
   if (mine && b.speed < 3.2 && !was) { if (++wait > 50) { wait = 0; start(); } } else wait = 0;
