@@ -24,6 +24,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `wheel3d.mjs`, `wheel3d_store.mjs`, `tables/wheels3d/` | The urethane between core and road as one piece of rubber in 3D: where the load sits across the wheel at any load and side force, lips, overhang and core set included. `wheel.mjs` reads it for every shape that was solved | Finite elements at large deformation with contact and friction (`solid.mjs`, built for the bushings), checked against Hertz's line contact |
 | `summary.mjs` | A wheel's numbers as a rider asks for them, and in the form `compileWheel` in the live game uses | |
 | `warm.mjs` | How warm the urethane is through a ride: heat from sliding, holding and rolling, soaking in, cooling to road and air. Command `warm_lab.mjs` | Carslaw & Jaeger (conduction), Hilpert (air); depth of the inner heat and the cooling are guesses |
+| `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`). Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -158,6 +159,75 @@ The share agrees, though both rest on the same textbook idea. The bench's surfac
 
 **Not in it.** Warm urethane being softer (only friction reads the temperature). A wheel that stops turning: square to its path it is taken to turn at 2 % of its speed, so a flat spot cannot form. Heat into the core and bearings, and out of the side walls. The road warmed by the wheel in front.
 
+## The whole board in a turn
+
+```
+node tools/gear-lab/board_lab.mjs turn none --lean 4 --speed 8      one turn: radius, slip of each end, load on each wheel, what the feet hold
+node tools/gear-lab/board_lab.mjs show [none single double]         each start board's handling in a few numbers per speed
+node tools/gear-lab/board_lab.mjs what none --speed 8               one setting changed at a time
+```
+
+`board.mjs` is where the parts meet. It takes a build as the tuning page keeps it and a rider (weight, share on the front foot), and for a lean of the deck and a speed finds the steady turn: both ends need the same sideways pull per load; each end's two wheels give that at some slip angle, each wheel read at its own load; each truck steers by its lean, its load and that side force; where the two ends then point is the turn. The acceleration is searched until it agrees with itself. Nothing here was tested on a real board.
+
+**How the wheels of one truck share its load.** The bushings press the inner wheel down as the deck leans (`roll` of `truck.mjs`), and the side force, which acts at the road, a wheel's radius under the axle, presses the outer one down. On the race board at 8 m/s and 0.86 g (4 degrees of lean) the front truck, 100 mm wide on 76 mm wheels with soft bushings, has 88 N on its inner wheel and 416 N on its outer one; the rear truck, 20 degrees with hard bushings, has 199 and 227 N, because its bushings push back as hard as the turn pushes.
+
+**Checks.** At a crawl the radius is what the two axles point to, within 0.4 %. The wheel is read from a grid of 28 angles by 10 loads per speed (`sideForce` is too slow to ask thousands of times): off the grid it is within 1.1 % of the wheel model, and half the grid changes a turn's g by under 0.5 %. Every end's two wheels add up to its load, and what they give at the slip found is what the turn takes (`tests_js/game/gear_lab_board.test.mjs`, 7 tests). The same truck at both ends under even weight: both ends steer, slip and load alike.
+
+**Found, race board (the page's start board without kicks), 200 lb, 60 % on the front foot.** All of it is what the models say together, untested.
+
+| m/s | g per degree of lean | lean for 0.4 g | radius over the trucks' own | slip front, rear | feet hold | most it turns | which end gives |
+|---|---|---|---|---|---|---|---|
+| 4 | 0.08 | 4.8 | 1.04 | 2.9, 2.7 | 33 Nm | 0.99 g at 12 degrees | rear |
+| 8 | 0.31 | 1.3 | 1.15 | 2.9, 2.7 | 22 Nm | 0.94 g at 7 | front |
+| 14 | 0.61 | 0.5 | 1.45 | 2.9, 2.6 | 19 Nm | 0.89 g at 5 | front |
+
+- *At speed a turn takes very little lean.* 0.4 g at 14 m/s is a radius of 50 m: the two axles together need 0.6 degrees of steer for it, which this board gives at 0.4 degrees of lean without slip and 0.5 with.
+- *Slip widens the turn more the faster it goes*, by 4 % at 4 m/s and 45 % at 14: the front slips a few tenths of a degree more than the rear, and at speed that is a large part of all the steer there is. Why the front: it carries 54 % of the weight, and in the wheel model a wheel's side force near straight grows far slower than its load (at 2 degrees of slip, 0.57 of the load at 50 N, 0.32 at 200 N, 0.23 at 420 N). This rests on that one property of the wheel model, which nothing has tested; a wheel whose side force grew in step with its load would give 1.00 in that column.
+- *The front lets go first at speed*, for the same reason and because its outer wheel carries nearly all of its load (most held by one wheel of this board: 1.09 of its load at 50 N, 0.92 at 420 N). At 4 m/s it is the rear instead: the turn there needs 12 degrees of lean, and at that lean the rear truck's hard bushings have put 372 of its 426 N on the inner wheel.
+- *What the feet hold* (`hold`, and `toRail`: how far from the middle of the deck toward the rail his weight has to press) is mostly the turn's side force on the lever from the road to his soles, less the bushings.
+
+**Found, the three start boards side by side** (`show`, same rider). The race board has ball pivots and ball guides on its kingpins; the two kick boards have cast trucks with cup pivots.
+
+| | m/s | g per degree of lean | lean for 0.4 g | radius over the trucks' own | most it turns | what ends it |
+|---|---|---|---|---|---|---|
+| race board | 4 | 0.084 | 4.8 | 1.04 | 0.99 g at 12 degrees | rear lets go |
+| | 8 | 0.307 | 1.3 | 1.15 | 0.94 g at 7 | front lets go |
+| | 14 | 0.608 | 0.5 | 1.45 | 0.89 g at 5 | front lets go |
+| single kick | 4 | 0.048 | 9.3 | 1.35 | 1.00 g at 17 | a front wheel meets the deck |
+| | 8 | 0.113 | 4.9 | 2.77 | 1.12 g at 11 | front lets go |
+| | 14 | 0.164 | 3.5 | 5.75 | 1.10 g at 8 | front lets go |
+| double kick | 4 | 0.048 | 9.1 | 1.25 | 0.99 g at 16 | his weight would have to press past the rail |
+| | 8 | 0.116 | 4.6 | 2.26 | 1.14 g at 9 | front lets go |
+| | 14 | 0.175 | 3.2 | 4.96 | 1.14 g at 7 | front lets go |
+
+- **On cast trucks the turn's own side force steers both axles out of the turn, and at speed that takes most of the steer away.** `truck.mjs` already says so for one truck (TRUCK.md, "Cornering force steers cast trucks further out of the turn"): the single kick's front truck, level, turns 1.9 degrees out under 200 N sideways, its rear 1.4; the race board's trucks turn 0.00. Put together as a board: the single kick needs 4.9 degrees of lean for 0.4 g at 8 m/s where its trucks' geometry says 1.8, and its turn per degree of lean grows only from 0.11 to 0.16 g between 8 and 14 m/s where the race board's doubles. Slip is the smaller part of that (the race board's 1.15 at the same speed).
+- **That rests on the truck model's least certain number**, how firmly seat and bushings hold the hanger sideways on the kingpin (about 130 to 160 N per mm, unmeasured). With 125 N per mm more (`--firm 125`) the single kick needs 3.4 degrees for 0.4 g at 8 m/s, with 1,000 more 1.9. So whether a board on cast trucks needs twice or four times the lean its geometry says at speed is not known; MEASURE.md number 5 (slop of a truck) would say, and so would number 6 ridden: lean against radius at a known speed.
+- The kick boards' softer, lower-rebound wheels (78A, rebound 0.70 and 0.68) hold more than the race board's 76A of rebound 0.90: 1.12 and 1.14 g against 0.94 at 8 m/s.
+- At 4 m/s neither kick board reaches its wheels' limit: the single kick's front wheel meets the deck at 17 degrees (72 mm wheels, no risers), and the double kick's bushings (94A and 91A) take more torque than a 200 lb rider standing on the rail has.
+
+**One setting at a time** (`what none --speed 8`):
+
+| | g per degree | lean for 0.4 g | radius over the trucks' own | feet hold, Nm | most it turns, g |
+|---|---|---|---|---|---|
+| as it is | 0.307 | 1.3 | 1.15 | 21.6 | 0.94 |
+| front truck 5 degrees steeper | 0.360 | 1.1 | 1.14 | 20.5 | 0.94 |
+| rear truck 5 degrees steeper | 0.322 | 1.3 | 1.16 | 21.5 | 0.94 |
+| hangers 20 mm wider | 0.308 | 1.3 | 1.14 | 21.6 | 0.94 |
+| axles 2 in further apart | 0.281 | 1.5 | 1.15 | 22.0 | 0.94 |
+| 1/4 in risers | 0.307 | 1.3 | 1.15 | 23.8 | 0.94 |
+| rider 50 lb heavier | 0.297 | 1.4 | 1.18 | 25.7 | 0.91 |
+| weight 10 % further back | 0.375 | 1.1 | 0.94 | 21.4 | 0.94 |
+| 3 lb under the deck behind the front truck | 0.304 | 1.3 | 1.16 | 21.9 | 0.94 |
+| rear bushings 5A harder (beside the fast form's 21.5) | 0.306 | 1.3 | 1.15 | 26.3 | 0.93 |
+| rear bushings 5A softer | 0.305 | 1.3 | 1.15 | 19.2 | 0.94 |
+| wheels 4A harder (beside the unsolved wheel's 0.96) | 0.306 | 1.3 | 1.15 | 21.6 | 0.83 |
+| wheels of 15 points less rebound | 0.305 | 1.3 | 1.17 | 21.7 | 1.15 |
+| mold skin all over | 0.302 | 1.3 | 1.16 | 21.6 | 1.01 |
+
+What a steady turn can show: truck angles, wheelbase and where the weight stands change how hard the board turns for a lean; bushings and risers change what the feet hold; the wheel's urethane and the rider's weight change the most it can turn. Weight moved 10 % toward the back foot is the largest single change: 22 % more turn per degree, and the rear now slips more than the front, so the turn tightens instead of widening. Hanger width, wheel size, patch width, core set and a 3 lb plate change next to nothing here. That is not a finding that they do not matter: what riders say of them is about how a board lets go, hooks up and shakes, which a steady turn does not hold. On the single kick (`what single`, slow: the truck model takes about a second per answer where hard bushings meet a large side force, a quarter of an hour for the table) 5 degrees more truck angle at either end change the turn per degree only from 0.113 to 0.119 at 8 m/s, because there the side force's steer is larger than the geometry's.
+
+**Taken for granted, each a guess.** The side force is shared between the ends as the weight is: the rider does not twist the board with his feet. The deck does not twist, so both trucks lean alike. Both wheels of a truck slip at the same angle, on a level axle. No slope, no air, no braking, which all move weight forward. Wheels at the air's temperature. When a wheel's load comes down to nothing the model ends (`lifts`), it does not tip the hanger.
+
 ## Open
 
 - **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. A more exact solve of the same shape will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape. What is known from elsewhere, 2026-12-29: (1) Fortunato, Ciaravola, Furno, Scaraggi, Lorenz and Persson, "On the dependency of rubber friction on the normal force or load: theory and experiment" (arXiv:1512.01359), go through five reasons why rubber friction on roads falls with pressure and find that in most cases it is mainly frictional heating, which also makes friction depend on the slide's history. That is the pressure dependence this bench has, and since `warm.mjs` the history too. The paper is about friction against the nominal pressure, so it speaks against a further law for even pressure; it says nothing on an edge digging in or urethane tearing, and those stay open. (2) A shop's guide says lips change grip itself, through flex, and so backs George's report: "a sharp lip will flex and dig into the pavement when turning, providing more grip", rounded lips "generally offer less traction", and with square lips "the thickness of the lips will determine how much they grip"; a lip with more urethane behind it "allows for smoother slides as the lips aren't digging into the pavement as hard" and makes "the kickout of the slide easier with less hookup" ([Motion Boardshop](https://motionboardshop.com/pages/how-lip-shape-and-profile-effects-wheels); a shop's account, not a measurement). The bench's slice has straight side walls, so it knows no thin or thick lip. Since a thin lip flexing is a claim about shape, that shape (a `lipThick`) is tried first, with the limit and the loop of a slide (`warm_lab.mjs loop`) as the measures; a law for edges that dig in or tear is the other candidate and stays open. Whether the shape alone will show anything is open too, for the reason above: this friction law gives little for moving load across the width. Two wheels that differ only in their lips, through MEASURE.md number 1, would say whether there is an effect to explain.
@@ -176,5 +246,5 @@ The share agrees, though both rest on the same textbook idea. The bench's surfac
 - Wear and break-in: the surface a slid wheel gets depends on the pavement's grit (George), and skin wears off; here skin is either on or off (`skin`). The warmth of a wheel is worked out by `warm.mjs` but `summary.mjs` and the live tables still take a wheel at the air's temperature.
 - Any shape a player builds: a new shape takes 13 minutes to solve in 3D. The tuning page needs a fast form fitted to solved shapes, as the bushings have.
 - Wet roads.
-- Hook-up after a slide as a process in time. The curves are steady states.
+- Hook-up after a slide as a process in time. The curves are steady states. `board.mjs` is steady too: letting go, hooking up and wobble of the whole board in time are next.
 - The live game reads nothing from here yet.
