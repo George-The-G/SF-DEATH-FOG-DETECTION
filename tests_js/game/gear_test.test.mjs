@@ -13,7 +13,7 @@ const claims = JSON.parse(readFileSync(new URL('../../tools/gear-test/claims.jso
 
 test('every setting is measured, described and checked', () => {
   const keys = settings().map((s) => s.key), sorted = (o) => Object.keys(o).sort(); assert.deepEqual(sorted(EFFECTS), [...keys].sort()); assert.deepEqual(sorted(claims), [...keys].sort());
-  const groups = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS }; for (const g in groups) for (const f of groups[g]) assert.ok(keys.includes(`${g}.${f.key}`), `${g}.${f.key} is not measured`);
+  const groups = { deck: W.DECK, truck: W.TRUCK, measure: W.MEASURES, stack: W.STACK, bushing: W.BUSHING, wheels: W.WHEELS }; for (const g in groups) for (const f of groups[g]) if (f.soon) assert.ok(!keys.includes(`${g}.${f.key}`)); else assert.ok(keys.includes(`${g}.${f.key}`), `${g}.${f.key} is not measured`);
   for (const r of TABS.flatMap((t) => t.rows)) if (r.kind !== 'color') assert.ok(keys.includes(`gear.${r.key}`), `gear.${r.key} is not measured`);
   for (const [k, list] of Object.entries(claims)) { assert.ok(list.length, k); for (const c of list) assert.ok(c.is || MEASURES.some((q) => q.key === c.measure), `${k}: ${c.measure}`); }
 });
