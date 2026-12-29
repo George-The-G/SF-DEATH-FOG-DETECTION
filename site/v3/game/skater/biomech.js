@@ -451,7 +451,7 @@ export function createBiomech(opts = {}) {
     // Exact kinematics: board wheel velocity gets +yOutV -> immediately increases slip angle alpha past alphaPeak!
     const steerDir = leanSide;
     const pushOutAmp = clamp(kickIn * KICK.out, 0, RIDER_BODY.maxPushOut);
-    const yOutDes = -steerDir * pushOutAmp * clamp((sp - 2.2) / 3.0, 0, 1);
+    const yOutDes = -steerDir * pushOutAmp * clamp((sp - 1.5) / 2, 0, 1);
     const wnOut = 11.0 + 7.0 * kickIn;
     const yOutAcc = clamp(wnOut * wnOut * (yOutDes - s.yOut) - (2 * 0.85 * wnOut) * s.yOutV, -22, 22);
     s.yOutV = clamp(s.yOutV + yOutAcc * DT, -3.2, 3.2);
@@ -614,7 +614,7 @@ export function createBiomech(opts = {}) {
     const kickSnap = clamp(kickIn * 1.15 + Math.max(0, -yOutAcc * steerDir) * 0.045, 0, 1.35);
     const kickSpeedCap = clamp(1 - (bs.r * steerDir) / 3.4, 0, 1);
     const kickShare = 1 - 0.55 * Math.abs(twistIn); // avoids double-counting when torso twist is already driving board yaw
-    const tauBackFootKick = steerDir * kickSnap * kickSpeedCap * kickMore * kickShare * (KICK.turn * massScale * str) * clamp((sp - 2.5) / 4.0, 0, 1);
+    const tauBackFootKick = steerDir * kickSnap * kickSpeedCap * kickMore * kickShare * (KICK.turn * massScale * str) * clamp((sp - 2) / 2, 0, 1);
     // While holding a slide with glove/lean, gentle back-foot push trims the drift angle; releasing lean pulls tail back cleanly!
     const tauSlideTrim = sliding * activeSlideIntent * (
       steerDir * Math.abs(leanIn) * (18.0 + 16.0 * gloveWanted) * massScale * kickMore * kickSpeedCap

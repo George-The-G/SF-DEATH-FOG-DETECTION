@@ -4,7 +4,7 @@
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { createThumb } from '../../site/v3/game/ui/thumb.js';
 import { endWish, freshWish, readWish, sense } from '../../site/v3/game/skater/slide_sense.js';
-import { WEIGHTS } from '../../site/v3/game/skater/slide_weights_body.js';
+import { WEIGHTS } from '../../site/v3/game/skater/slide_weights.js';
 import { rng } from '../controller/practice.mjs';
 import { cornersOf, lookAt, smoothest } from './road_ahead.mjs';
 
@@ -72,7 +72,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     c.thumb.feel(false, Math.abs(b.slide) > 0.22); c.thumb.move(1, x, y, now); c.thumb.read(now);
     const intent = c.thumb.intent(now, b.speed); readWish(c.wish, intent, b.speed); if (!c.plan && Math.abs(x - (c.thumb.view.deck ? c.thumb.view.deck.ox : X)) < 20) endWish(c.wish);
     if (b.speed < 5 && c === me) intent.push = 0.8;
-    c.sim.stepIntent(sense(intent, c.wish, c.sim.bio.s, b, WEIGHTS, 'body'), env);
+    c.sim.stepIntent(sense(intent, c.wish, c.sim.bio.s, b, WEIGHTS), env);
     const r = c.sim.bio.s, at = near(c, b); c.s = at.s; c.lat = at.lat;
     c.lost = b.speed > 2.8 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? c.lost + 1 : 0; if (c.lost > 12) c.fell++;
     return c;

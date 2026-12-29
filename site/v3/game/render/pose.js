@@ -236,7 +236,20 @@ export function createPose(style = {}) {
 
   /* sim2 only: leaning far back into a low slide a leg lies almost level, and then which way its knee points can change from one frame to the next. The knee swings round the line from hip to ankle instead, no
      faster than a knee can. The same for an elbow, when a hand comes close by its shoulder. Remembered for the end of the board it is on: the way it points out from that line */
-  const jointWay = new Float64Array(12), KNEES = 14, ELBOWS = 14, armWas = new Float64Array(12), ARMSPEED = 9; let armSeen = false; // rad/s, and m/s from the shoulder [ASSUMED]
+  const jointWay = new Float64Array(12), KNEES = 14, ELBOWS = 14, armWas = new Float64Array(12), ARMSPEED = 4.5; let armSeen = false; // rad/s, and m/s from the shoulder [ASSUMED]
+  /** The bone from joint h to joint k swings round to where it should be, no faster than ARMSPEED at its end. Remembers where it pointed at armWas[m]. Returns how far short its end stays, or null. */
+  const short = [0, 0, 0];
+  function swing(o, h, k, m, still, dt) {
+    const d = [o[k] - o[h], o[k + 1] - o[h + 1], o[k + 2] - o[h + 2]], l = hyp(d[0], d[1], d[2]) || 1e-6; let nx = d[0] / l, nu = d[1] / l, nt = d[2] / l, held = null; const px = armWas[m], pu = armWas[m + 1], pt = armWas[m + 2], most = (ARMSPEED * dt) / l;
+    if (!still && armSeen) {
+      const c = clamp(nx * px + nu * pu + nt * pt, -1, 1); let sx = nx - c * px, su = nu - c * pu, st = nt - c * pt, r = hyp(sx, su, st);
+      if (Math.acos(c) > most) {
+        if (r < 1e-3) { sx = pt; su = 0; st = -px; r = hyp(sx, su, st) || 1; } const C = Math.cos(most), S1 = Math.sin(most) / r; nx = px * C + sx * S1; nu = pu * C + su * S1; nt = pt * C + st * S1; // straight across: round the side
+        held = short; short[0] = d[0] - nx * l; short[1] = d[1] - nu * l; short[2] = d[2] - nt * l; o[k] = o[h] + nx * l; o[k + 1] = o[h + 1] + nu * l; o[k + 2] = o[h + 2] + nt * l;
+      }
+    }
+    armWas[m] = nx; armWas[m + 1] = nu; armWas[m + 2] = nt; return held;
+  }
   function swingJoints(o, still, dt) {
     for (let i = 0; i < 4; i++) {
       const s = i & 1, arm = i > 1, h = ((arm ? J.SHN : J.HIPN) + s) * 3, k = ((arm ? J.ELBN : J.KNEEN) + s) * 3, a = ((arm ? J.HANDN : J.ANKN) + s) * 3, m = i * 3; let ex = o[a] - o[h], eu = o[a + 1] - o[h + 1], et = o[a + 2] - o[h + 2]; const l = hyp(ex, eu, et) || 1e-6; ex /= l; eu /= l; et /= l;
@@ -248,16 +261,11 @@ export function createPose(style = {}) {
       }
       jointWay[m] = nx; jointWay[m + 1] = nu; jointWay[m + 2] = nt;
     }
-    // and an arm is not quicker than an arm: where elbow and hand were last, as seen from the shoulder. Both bones keep their length
+    // and an arm is not quicker than an arm: upper arm and forearm each swing round toward where they should be, no faster than that. Both bones keep their length
     for (let s = 0; s < 2; s++) {
-      const h = (J.SHN + s) * 3, k = (J.ELBN + s) * 3, a = (J.HANDN + s) * 3, m = s * 6; let dx = o[k] - o[h], du = o[k + 1] - o[h + 1], dt1 = o[k + 2] - o[h + 2]; const upper = hyp(dx, du, dt1) || 1e-6;
-      let fx = o[a] - o[h], fu = o[a + 1] - o[h + 1], ft = o[a + 2] - o[h + 2]; const fore = hyp(fx - dx, fu - du, ft - dt1) || 1e-6, most = ARMSPEED * dt;
-      if (!still && armSeen) {
-        const near = (x, y, z, n) => { const p = armWas[n], q = armWas[n + 1], r = armWas[n + 2], l = hyp(x - p, y - q, z - r), g = l > most ? most / l : 1; spot[0] = p + (x - p) * g; spot[1] = q + (y - q) * g; spot[2] = r + (z - r) * g; return g < 1; };
-        const slow = near(dx, du, dt1, m); if (slow) { const g = upper / (hyp(spot[0], spot[1], spot[2]) || 1e-6); dx = spot[0] * g; du = spot[1] * g; dt1 = spot[2] * g; }
-        if (near(fx, fu, ft, m + 3) || slow) { const x = spot[0] - dx, y = spot[1] - du, z = spot[2] - dt1, g = fore / (hyp(x, y, z) || 1e-6); fx = dx + x * g; fu = du + y * g; ft = dt1 + z * g; o[k] = o[h] + dx; o[k + 1] = o[h + 1] + du; o[k + 2] = o[h + 2] + dt1; o[a] = o[h] + fx; o[a + 1] = Math.max(0.03, o[h + 1] + fu); o[a + 2] = o[h + 2] + ft; }
-      }
-      armWas[m] = dx; armWas[m + 1] = du; armWas[m + 2] = dt1; armWas[m + 3] = fx; armWas[m + 4] = fu; armWas[m + 5] = ft;
+      const h = (J.SHN + s) * 3, k = (J.ELBN + s) * 3, a = (J.HANDN + s) * 3, m = s * 6, upper = swing(o, h, k, m, still, dt);
+      if (upper) for (let i = 0; i < 3; i++) o[a + i] -= upper[i]; // the hand goes along with the elbow
+      if (swing(o, k, a, m + 3, still, dt) || upper) o[a + 1] = Math.max(0.03, o[a + 1]);
     }
     armSeen = true;
   }
@@ -395,7 +403,7 @@ export function createPose(style = {}) {
     mem.bow = want.sim > 0 ? arch(o, st, lead) : null;
     tameWaist(o); for (let i = 0; i < 12; i++) raw[i] = o[ARM[i]];
     tameArms(o, st); { const f = still ? 1 : 1 - Math.exp(-dt * 14); for (let i = 0; i < 12; i++) { eased[i] += (o[ARM[i]] - raw[i] - eased[i]) * f; o[ARM[i]] = raw[i] + eased[i]; } } // a shoulder at its limit lets go gradually, not from one frame to the next
-    if (bio && free.off < 0.5) swingJoints(o, still, dt); else { jointWay.fill(0); armSeen = false; }
+    if (bio) swingJoints(o, still, dt); else { jointWay.fill(0); armSeen = false; }
     const face = clamp(want.look - x[CY], -1.35, 1.35) + x[CY]; mem.face = Math.atan2(Math.sin(face) * zs, Math.cos(face) * lead);
   }
   body.facts = facts; body.counter = counter; body.flight = flight; body.hold = hold; body.seen = () => seen; body.want = want; body.at = x; body.style = S; body.goal = goal; body.joints = j; body.res = res1; body.from = (list, steps = 40) => { goal.set(list); search(steps); return total(res); }; return body;
