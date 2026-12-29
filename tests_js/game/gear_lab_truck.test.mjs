@@ -68,6 +68,18 @@ test('a truck has the shape of a real one: pivot outside and close under the dec
   for (const k of ['caliber44', 'paris50', 'bear50', 'atlas48']) { const [out, up] = pointsOf(truckOf(TRUCKS[k])).pivotTip; assert.ok(up > 6 && up < 14 && out > 55 && out < 72, `${k} ${out} ${up}`); }
 });
 
+test('a new truck turns as its geometry says: on cup and seated bushings as on bearings, with load and side force; play is a setting', () => {
+  for (const k of ['caliber44', 'paris50', 'bear50', 'atlas48', 'aera46']) {
+    const of = (more) => { const t = truckOf({ ...TRUCKS[k], ...more }), bushings = fromStack(stackOf(t.spec).force); return (load, side, lean = 10) => { const q = sweep(t, { load, side, leans: [lean * D], bushings })[0]; assert.ok(q.off < 0.01, `${k} rests`); return q; }; };
+    const cup = of({}), ball = of({ pivot: 'ball', guide: 'ball' }), loose = of({ play: 0.3 }), old = of({ hold: 0 });
+    for (const [load, side] of [[490, 0], [245, 0], [490, 196], [490, -196]]) { const a = cup(load, side), b = ball(load, side); near(a.steer / b.steer, 1, 0.07, `${k} at ${load} N and ${side} N sideways, cup against bearings`); near(a.hold, b.hold, 1.5, `${k}: what holds the lean, Nm`); near(a.roll / b.roll, 1, 0.06, `${k}: the bushings' torque is all there, holding the hanger sideways takes none of it over`); }
+    near(cup(490, 196, 0).steer / D, 0, 0.2, `${k} level: 0.4 of the load sideways hardly steers it`);
+    assert.ok(old(490, 196, 0).steer / D < 2 * cup(490, 196, 0).steer / D - 0.3, `${k}: held by the bushings' own shear alone, as before 2026-12-29, the same side force steers it far out of the turn`);
+    assert.ok(loose(490, 0).steer < cup(490, 0).steer && loose(490, 196, 0).steer < cup(490, 196, 0).steer - 0.2 * D, `${k}: with play it turns less and gives more`);
+    assert.ok(old(490, 0).steer <= loose(490, 0).steer + 1e-6, `${k}: play never gives more than no hold at all`);
+  }
+});
+
 test('with the real bushings every truck comes to rest, left mirrors right, and a firmer hold turns nearer to the perfect axis', () => {
   for (const k in TRUCKS) {
     const t = truckOf(TRUCKS[k]), at = (firm, lean) => { const q = sweep(t, { leans: [lean * D], side: lean * 10, bushings: fromStack(stackOf(t.spec).force, firm) })[0]; assert.ok(q.off < 0.01, `${k} rests, off by ${q.off}`); return q; };

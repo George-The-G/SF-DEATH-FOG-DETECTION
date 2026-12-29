@@ -4,7 +4,7 @@
      node tools/gear-lab/board_time_lab.mjs trace [board] [--speed 10] [--deg 60] [--secs 1]  the same slide, every 0.05 s
      node tools/gear-lab/board_time_lab.mjs wheels [board] [--speed 10]                     that slide on the same board with other urethane
    board: none, single or double (the tuning page's start boards; none is the race board) or a build as JSON. --lb 200, --share 0.6, --high 0.9, --wheel '{"duro":82}' changes the board's wheels (such a wheel has no solved shape and is read without one).
-   The first run works out the trucks' grid and the wheel's at five speeds: about a minute and a half on the race board, several minutes with cast trucks. */
+   The first run works out the trucks' grid and the wheel's at five speeds: about a minute and a half on the race board, two on a kick board. */
 import { boardOf } from './board.mjs';
 import { SLIDE, truckTables, rider, wheelsOver, answer, slide } from './board_time.mjs';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';

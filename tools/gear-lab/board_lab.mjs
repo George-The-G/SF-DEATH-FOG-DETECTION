@@ -2,8 +2,8 @@
      node tools/gear-lab/board_lab.mjs turn [board] [--lean 5] [--speed 8]     one turn: radius, slip of each end, load on each wheel, what the feet hold
      node tools/gear-lab/board_lab.mjs show [board ...] [--speeds 4,8,14]      each board's handling in a few numbers per speed
      node tools/gear-lab/board_lab.mjs what [board] [--speed 8]                one setting changed at a time: what it does to those numbers
-   board: none, single or double (the tuning page's start boards; none is the race board) or a build as JSON. --lb 200 the rider, --share 0.6 of his weight on the front foot, --firm 125 that many N per mm more holding the hangers sideways on their kingpins (the truck model's least certain number), --high 0.9 m from the road to the middle of his weight (0: the turn's drag moves no load forward).
-   The first run at a speed works out the wheel's grid, a quarter of a minute. `what` takes 4 minutes on the race board and about 15 on a board with cast trucks: truck.mjs needs up to a second per answer where hard bushings meet a large side force. */
+   board: none, single or double (the tuning page's start boards; none is the race board) or a build as JSON. --lb 200 the rider, --share 0.6 of his weight on the front foot, --firm 125 that many N per mm more holding the hangers sideways on their kingpins inside their play, --high 0.9 m from the road to the middle of his weight (0: the turn's drag moves no load forward).
+   The first run at a speed works out the wheel's grid, a quarter of a minute. `what` takes 4 minutes on the race board and about 6 on a kick board. How firmly a new hanger is held past its play is the truck's `hold`, and the play its `play` (TRUCK.md): set them in a build's front and rear, as JSON. */
 import { boardOf, turn, character } from './board.mjs';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 const args = process.argv.slice(2), cmd = args.shift(), opt = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args.splice(i, 2)[1]; };
