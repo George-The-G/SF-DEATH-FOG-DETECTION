@@ -41,7 +41,7 @@ export const TABS = [
   { id: 'board', name: 'Board', rows: [
     { key: 'setup', name: 'Ready-made boards', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'Sliders']], say: (g) => (g.setup === 'own' ? '' : 'Set up like real ones') },
     { key: 'board', name: 'Board', kind: 'pick', own: true, from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
-    { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
+    { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
     { key: 'wheels', name: 'Wheels', kind: 'range', own: true, old: true, ends: ['Grippy', 'Slidy'] },
     { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS, head: 'Colours' },
