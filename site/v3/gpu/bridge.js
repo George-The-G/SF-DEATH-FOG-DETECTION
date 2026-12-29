@@ -169,10 +169,18 @@ export function bridge(W, renderer) {
   // @sec: into the renderer
   const plain = renderer.library.fromMaterial.bind(renderer.library), grey = (e, m) => { stats.failed.push(`${m.name || m.type}: ${e.message}`); console.error('gpu: ' + (m.name || m.type) + ': ' + e.message); };
   renderer.library.fromMaterial = (m) => (m.isNodeMaterial ? plain(m) : { isNodeMaterial: true, build(builder) {
-    let n; try { n = build(m, builder); } catch (e) { grey(e, m); n = { vertex: TSL.vec4(0, 0, 0, 1), fragment: TSL.vec4(1, 0, 1, 1) }; }
+    let n; watch(m); try { n = build(m, builder); } catch (e) { grey(e, m); n = { vertex: TSL.vec4(0, 0, 0, 1), fragment: TSL.vec4(1, 0, 1, 1) }; }
     for (const stage of ['vertex', 'fragment']) { builder.addStack(); builder.stack.outputNode = n[stage]; builder.addFlow(stage, builder.removeStack()); } builder.observer = ALWAYS;
   } });
   const ALWAYS = { needsRefresh: () => FULL }, FULL = 2;
+  /// How a shader reads a texture is written into it: which row is on top, how many samples, filtered or not. A uniform may get another kind later (smooth edges switched off, a target where nothing was): then its material is written anew.
+  const WHOLE = [W.RedIntegerFormat, W.RGIntegerFormat, W.RGBIntegerFormat, W.RGBAIntegerFormat], watched = new Map(), kindOf = (t) => (t && t.isTexture ? [!!t.isDepthTexture, !!(t.isRenderTargetTexture || t.isFramebufferTexture || t.isDepthTexture), many(t), t.type === W.FloatType, WHOLE.includes(t.format), t.magFilter, t.minFilter, !t.generateMipmaps && !t.mipmaps?.length].join() : '');
+  function watch(m) {
+    if (!gpu || !m.isShaderMaterial) return; const seen = Object.values(m.uniforms).filter((u) => u && (u.value === null || u.value?.isTexture)).map((u) => ({ u, kind: kindOf(u.value) })); if (!seen.length) return;
+    if (!watched.has(m)) { const gone = () => { watched.delete(m); m.removeEventListener('dispose', gone); }; m.addEventListener('dispose', gone); } watched.set(m, seen);
+  }
+  /// Before a picture: is every shader still right for its textures?
+  function check() { for (const [m, seen] of watched) { let other = false; for (const s of seen) { const k = kindOf(s.u.value); if (k !== s.kind) { s.kind = k; other = true; } } if (other) m.needsUpdate = true; } }
   const N = renderer._nodes, key = N.getCustomProgramCacheKey.bind(N); N.getCustomProgramCacheKey = (m, scene) => (m.isNodeMaterial ? key(m, scene) : `${m.uuid}${JSON.stringify(m.defines || '')}${toScreen() ? 's' : 'l'}${m.version}`);
-  return { stats };
+  return { stats, check };
 }
