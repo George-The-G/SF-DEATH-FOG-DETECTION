@@ -15,7 +15,7 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.tracks.frames import fit, within  # noqa: E402
+from tools.tracks.frames import fit, off_streets, within  # noqa: E402
 from tools.tracks.towers import _apart, find_lines, find_wires, ground_box, in_air  # noqa: E402
 
 
@@ -95,3 +95,12 @@ def test_a_line_ends_at_its_last_tower_on_the_levels_ground():
     assert [t[0] for t in got["towers"]] == [200, 500, 800] and got["designs"] == [{"hold": "b"}] and {t[5] for t in got["towers"]} == {0}
     assert got["wires"] == [[0, 0, 1, 0, 5.0], [1, 0, 2, 0, 5.0]]
     assert within({**file, "towers": [[-9, 0, 0, 30, 0, 0], *towers[1:]], "wires": file["wires"][:1]}, lo, hi)["towers"] == []  # one tower alone is no line
+
+
+def test_a_tower_beside_a_street_stands_on_narrower_feet():
+    file = {"v": 2, "designs": [{"kind": "lattice"}, {"kind": "pole"}], "wires": [],
+            "towers": [[0, 7, 0, 33, 0.0, 0], [100, 7, 0, 33, 0.0, 1], [200, 30, 0, 33, 0.0, 0], [300, 1, 0, 33, 0.0, 0]]}
+    street = (np.array([[-50.0, 0.0], [350.0, 0.0]]), 3.0)
+    got = [t[6:] for t in off_streets(file, [street])["towers"]]
+    assert got == [[3.25], [], [], []]  # the pole and the far tower need nothing, and the last stands on the street itself
+    assert off_streets(file, [])["towers"] == file["towers"]

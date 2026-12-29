@@ -32,7 +32,8 @@ from scipy.spatial import cKDTree
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
-from tools.tracks.frames import fit, within  # noqa: E402
+from tools.tracks.foliage import _read_roads_bin  # noqa: E402
+from tools.tracks.frames import fit, off_streets, within  # noqa: E402
 
 AROUND = 1500.0  # m beyond the runs that are looked at
 HIGH, AIR = 12.0, 5.0  # m: least height of a wire above the ground, and of the open air under it
@@ -441,6 +442,7 @@ def add_power(track_dir: Path, lidar_dir: Path, *, log: Callable[[str], None] = 
         return float(np.median(y[low.query((x, z), 9)[1]]))
 
     got = within(fit(find_lines(find_wires(in_air(P, floor)), ground), ground), *ground_box(json.loads((track_dir / "meta.json").read_text(encoding="utf-8"))))
+    got = off_streets(got, _read_roads_bin(track_dir / "roads.bin")[0])
     rj = track_dir / "roads.json"
     roads = json.loads(rj.read_text(encoding="utf-8"))
     had = roads.pop("power", None)
