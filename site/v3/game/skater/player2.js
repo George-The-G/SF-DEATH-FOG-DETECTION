@@ -84,6 +84,7 @@ export function createBody(world, kind = 'skater') {
     charge: 0, chargeLvl: 0, flip: 0, grab: 0, spin: 0, kick: 0, kickF: 0, crouch: 0,
     bal: 0, dab: 0, airbrake: 0, foot: -1, mongo: 0, move: undefined, afoot: false,
     rawSlide: true,
+    check: { n: 0, hand: 0, up: 0, wide: 0, round: false }, // the slide he is in or was in last (noteSlide)
     body: createPose(),
     free: null,
     deckAt: null,
@@ -205,6 +206,14 @@ export function createBody(world, kind = 'skater') {
     d.h = bs.h;
   }
 
+  /* What the slide he is in has been, for the lessons (ui/lessons.js), in ticks so that a slow phone counts the same. n: ticks of it; hand, up: with his hand on the road, stood up;
+     wide: the furthest the board went across (rad); round: it came round into switch. A new one for every slide, and it keeps what it says after the slide. Nothing rides by it, so no save holds it. */
+  function noteSlide(was) {
+    if (s.state !== STATE.SLIDE) return;
+    if (was !== STATE.SLIDE) s.check = { n: 0, hand: 0, up: 0, wide: 0, round: false };
+    const c = s.check, b = sim.bio.s; c.n++; if (b.gloveLoad > 5) c.hand++; if (b.hCom > 0.75) c.up++; c.wide = Math.max(c.wide, Math.abs(sim.s.slide)); c.round ||= !!sim.s.turned;
+  }
+
   /** Fill body.s from the ride. */
   function show(still = false) {
     const bs = sim.s, b = sim.bio.s, m = r.m, u = course.look(ride.s.x, ride.s.z, ride.s.h), air = m.move === MOVE.AIR, riding = m.move === MOVE.RIDE && m.foot !== FOOT.REST;
@@ -249,7 +258,7 @@ export function createBody(world, kind = 'skater') {
   }
 
   function step(input, env, emitFn = () => {}) {
-    emit = emitFn; tune(); ride.refresh();
+    const stood = s.state; emit = emitFn; tune(); ride.refresh();
     const bs = sim.s, m = r.m, q = ride.s, btn = input.btn || 0, pressed = btn & ~m.btn, was = m.move;
     if (pressed & BTN.RESPAWN) { m.btn = btn; respawn(); m.btn = btn; show(true); emit = () => {}; return; }
     // The thumb drew a U (ui/thumb.js): the slide he is in goes the whole way round. A full circle (with BOOST): and round once more.
@@ -272,7 +281,7 @@ export function createBody(world, kind = 'skater') {
     if (was === MOVE.MANUAL && m.move !== MOVE.MANUAL && !down(m.move)) trick(T.MANUAL, heldPoints(T.MANUAL, manual, q.speed));
     nearMiss(cars); show(); updateDrifts();
     s.on = s.edging = d.on; if (s.state === STATE.RIDE || s.state === STATE.SLIDE) s.state = d.on ? STATE.SLIDE : STATE.RIDE;
-    s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT;
+    s.driftPts = d.on ? d.driftPts : 0; s.slideDir = d.slideDir; s.linkT = d.linkT; noteSlide(stood);
     s.toldState = d.toldState; s.toldBoost = d.toldBoost; announce(emit, s); d.toldState = s.toldState; d.toldBoost = s.toldBoost;
     emit = () => {};
   }

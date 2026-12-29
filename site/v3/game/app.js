@@ -58,7 +58,7 @@ import { createCrowdView } from './render/crowd.js';
 import { createLead } from './open/lead.js';
 import { createLeadView } from './render/lead.js';
 import { createLeadHud, leadWords } from './ui/lead.js';
-import { createLessons, LESSONS, NEW_LESSONS } from './ui/lessons.js';
+import { createLessons, LESSONS, NEW_LESSONS, REAL_LESSONS } from './ui/lessons.js';
 import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
 import { createSpeedBlur, RIDERS, SHAKE } from './render/feel.js';
@@ -205,7 +205,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
-  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
+  const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.sim2 ? REAL_LESSONS : F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
   let firstRide = !!setup.tidy, offered = false; try { firstRide = firstRide && !!store && !store.getItem('deathfog.hintsOffered'); } catch { firstRide = false; }
   const offerHints = () => {
