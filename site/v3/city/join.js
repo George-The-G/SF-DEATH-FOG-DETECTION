@@ -56,6 +56,8 @@ export async function createCityView(host, { show = true } = {}) {
     /// The player is on the street.
     get street() { return !!life && life.state === 'street'; },
     get world() { return world; },
+    /// Once the page has drawn the picture: the blur of speed goes over it.
+    over() { if (life && life.state === 'street') life.app?.smear(); },
     get state() { return life ? life.state : 'above'; }, get app() { return life && life.app; },
     /// Camera height over the ground (m).
     get height() { return one.height; },
@@ -130,7 +132,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function ensureApp() {
     return making || (making = import('../game/app.js').then((m) => m.createGameApp({
       renderer, canvas, scene, camera, render() {}, root, base: BASE, quality,
-      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
+      F: { ...F, createSky: () => still, createCity: () => still, createRoads: () => still, createEntities: () => entities, createFx: (o) => { const fx = F.createFx(o); fx.setWeather(weather.state); return fx; }, createChaseCamera: trips.wrap(F.createChaseCamera), createAudio: (o) => (audio = F.createAudio(o)) }, data, world, meta: host.meta(), session: city, setup: { online: new URLSearchParams(location.search).get('online'), clipCam: !!host.clipCam, fastCam: !!host.fastCam, report: !!host.report, crowds: !!host.crowds, tidy: !!host.tidyMenus, friends: host.friends, sim2: !!host.sim2 }, others,
       sky: { epochMs: host.epochMs, fogAt: () => weather.state.fog }, onExit: () => leave(), notes: host.trail, graphics: host.graphics, sharp: (k) => { life.sharp = k; host.invalidate(4); },
     })).then((a) => (app = a)).catch((e) => { making = null; throw e; }));
   }
@@ -143,7 +145,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   /* where the game's camera will sit for a body standing at `at` */
   const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); if (host.fastCam && app) chase.setFeel?.(app.me.feel); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {

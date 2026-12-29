@@ -50,9 +50,8 @@
   "name": "Camera and sense of speed",
   "link": "https://claude.ai/artifact/QubaJuDGHDt8mhBsQgvY4k",
   "covers": "The follow camera, blur, wind and shake at speed",
-  "paths": ["site/v3/game/render/camera.js","site/v3/game/render/feel.js","site/v3/game/render/fx.js"],
-  "build": {"run":"tools/play/ride.mjs {out}","needs":"<level id>"},
-  "waits": "tools/play/ride.mjs comes with PR 305"
+  "paths": ["site/v3/game/render/camera.js","site/v3/game/render/feel.js","site/v3/game/render/bend.js","site/v3/game/render/fx.js"],
+  "build": {"run":"tools/play/ride.mjs {out}","needs":"<level id>"}
  },
  {
   "id": "animations",
