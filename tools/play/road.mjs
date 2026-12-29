@@ -23,7 +23,7 @@ const named = {}, far = (i) => JSON.parse(readFileSync(join(out, TRACKS, i, 'met
 for (const [id, ...others] of groups) {
   const list = others.map((o, k) => { const at = o.indexOf('='); return { id: `${id}-v${k + 1}`, name: o.slice(0, at), from: o.slice(at + 1) }; });
   for (const v of list) cpSync(v.from, join(out, TRACKS, v.id), { recursive: true });
-  cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
+  cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true, filter: (p) => !/[\\/]source$/.test(p) }); // not how it was made
   if (!list.length) { named[id] = [{ id, name: 'As it is now', how: 'The road as it is in the game.' }]; continue; }
   const built = JSON.parse(readFileSync(join(V3, TRACKS, id, 'roads.json'))), near = !!built.near, edge = !!built.edge, power = !!built.power; // the measured ground beside the road, if this level has it
   named[id] = [...list.map(({ id: i, name }) => ({ id: i, name, how: far(i) ? 'The same road with the far ground of before: an even grid of 60 m that cuts ridges off, so plants on far hills hang in the air. How plants thin out with distance is new on both sides.' : 'An earlier build of this road.' })),
@@ -41,8 +41,8 @@ const play = `track=${cam ? id : named[id][0].id}&beta=1&play=world&day=fair&at=
 const boot = `<script>{ // a published page has no address of its own: what the game reads from it comes from here, or from the playground when it starts the page again
   let q = null; try { q = sessionStorage.getItem('deathfog.play'); } catch (e) { q = null; }
   window.__playq = q || '${play}'; const S = URLSearchParams; window.URLSearchParams = class extends S { constructor(a) { super(a === location.search ? window.__playq : a); } };
-  if (!/(^|&)play=/.test(window.__playq)) addEventListener('DOMContentLoaded', () => { const b = document.createElement('button'); b.textContent = '${groups.some(([, ...o]) => o.length) ? 'Compare the roads' : 'Look around'}'; b.style.cssText = 'position:fixed;right:8px;top:calc(64px + env(safe-area-inset-top));z-index:99;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:rgba(9,15,30,.75);color:#fff;font:600 14px system-ui';
-    b.onclick = () => { const t = new S(window.__playq).get('track'); try { sessionStorage.setItem('deathfog.play', '${play.replace(/&side=.*/, '')}'.replace(/track=[^&]+/, 'track=' + t + '&side=' + (/-v[0-9]+$/.test(t) ? 'A' : 'B'))); } catch (e) { /* storage blocked */ } location.reload(); }; document.body.append(b); });
+  if (!/(^|&)(play|ride)=/.test(window.__playq)) addEventListener('DOMContentLoaded', () => { const b = document.createElement('button'); b.textContent = '${groups.some(([, ...o]) => o.length) ? 'Compare the roads' : 'Look around'}'; b.style.cssText = 'position:fixed;right:8px;top:calc(64px + env(safe-area-inset-top));z-index:99;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:rgba(9,15,30,.75);color:#fff;font:600 14px system-ui';
+    b.onclick = () => { const t = new S(window.__playq).get('track'); const roads = ${JSON.stringify(Object.fromEntries(Object.entries(named).map(([k, l]) => [k, l.length])))}; try { sessionStorage.setItem('deathfog.play', '${play.replace(/&side=.*/, '')}'.replace(/track=[^&]+/, 'track=' + t + (roads[t.replace(/-v[0-9]+$/, '')] > 1 ? '&side=' + (/-v[0-9]+$/.test(t) ? 'A' : 'B') : ''))); } catch (e) { /* storage blocked */ } location.reload(); }; document.body.append(b); });
 }</script>
 `;
 writeFileSync(join(out, 'index.html'), html.replace(/(<meta name="claude:search" content=")[^"]*/, '$1Road playground of a downhill skating game: two builds of each road in 3D, compared by slope and camber along the way, with views at the places that differ most. Either build can be ridden.').replace(title, `<title>Road playground${groups.length > 1 ? '' : `: ${name.replace(/[<&]/g, '')}`}</title>`).replace(mark, boot + mark));

@@ -21,7 +21,7 @@ export async function show(app, q) {
   const hide = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.df-sim2-hud{display:none!important}' })); // the numbers of a rider who stands still
   const b = document.body.appendChild(Object.assign(document.createElement('button'), { textContent: 'Look around' }));
   b.style.cssText = 'position:fixed;right:8px;top:calc(64px + env(safe-area-inset-top));z-index:29;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:rgba(9,15,30,.75);color:#fff;font:600 15px "Barlow Semi Condensed",system-ui,sans-serif';
-  b.onclick = () => go(new URLSearchParams({ track: q.get('track'), route: q.get('route') || '', beta: '1', play: 'world' }));
+  b.onclick = () => go(new URLSearchParams({ track: q.get('track'), route: q.get('route') || '', beta: '1', play: 'world', ...(window.__playq ? { day: 'fair', at: '12' } : {}) })); // a published page can't ask for the forecast
   const r = await fetch(at(file)); if (!r.ok) throw new Error(`${file}: ${r.status}`);
   const clip = openRide(unpack(await r.text()));
   await app.showClip(clip, clip.ground === app.ground ? '' : 'Ridden on another build of this road', () => hide.remove());

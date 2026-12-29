@@ -39,7 +39,7 @@ export function createPath({ at, len, ground, roof }) {
 }
 
 // @sec: numbers
-const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+export const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
 export function spread(list) {
   const a = list.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y); if (!a.length) return null; const q = (p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
   return { mean: r1(a.reduce((s, v) => s + v, 0) / a.length), median: r1(q(.5)), p95: r1(q(.95)), p99: r1(q(.99)), worst: r1(a[a.length - 1]) };
@@ -55,7 +55,7 @@ export function sizesOf(rows) { const n = {}; for (const r of rows) for (const k
 /// ms: what one picture took, once a round. The middle of them, and how far apart they were.
 export function settle(ms) { const a = [...ms].sort((x, y) => x - y), h = a.length >> 1; return { ms: r1(a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2), swing: r1(a[a.length - 1] - a[0]) }; }
 /* time on the graphics chip, where the browser tells it (Chrome, not Safari). Answers come a few pictures later */
-function gpuTimer(gl) {
+export function gpuTimer(gl) {
   const X = gl.getExtension('EXT_disjoint_timer_query_webgl2'), open = []; let q = null;
   return {
     there: !!X, begin() { if (!X || open.length > 40) return; q = gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); }, end(row) { if (q) { gl.endQuery(X.TIME_ELAPSED_EXT); open.push([q, row]); q = null; } },
@@ -65,17 +65,17 @@ function gpuTimer(gl) {
     }, get waiting() { return open.length; },
   };
 }
-function still(gl) { // the picture as a JPEG. Read back pixel by pixel: the fog leaves an alpha in the canvas that spoils a direct copy
+export function still(gl) { // the picture as a JPEG. Read back pixel by pixel: the fog leaves an alpha in the canvas that spoils a direct copy
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, a = new Uint8Array(w * h * 4), c = el('canvas', { width: w, height: h }), x = c.getContext('2d'), m = x.createImageData(w, h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a);
   for (let y = 0; y < h; y++) m.data.set(a.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); for (let i = 3; i < m.data.length; i += 4) m.data[i] = 255; x.putImageData(m, 0, 0); return c.toDataURL('image/jpeg', .85);
 }
-function browser() { // name and version only
+export function browser() { // name and version only
   const u = navigator.userAgent, m = [['Edge', /Edg\w*\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/([\d.]+).*Safari/]].map(([n, r]) => [n, r.exec(u)]).find(([, r]) => r);
   const os = [['iOS', /iPhone|iPad/], ['Android', /Android/], ['Windows', /Windows/], ['Mac', /Mac OS/], ['Linux', /Linux/]].find(([, r]) => r.test(u)); return { browser: m ? `${m[0]} ${m[1][1]}` : 'unknown', system: os ? os[0] : 'unknown' };
 }
 
 // @sec: panel
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+export const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const CSS = `
 body.benching>:not(#mid):not(#overlay):not(.bench){display:none!important}
 body.benching #stage>:not(#gl){display:none!important}
@@ -96,9 +96,9 @@ body.benching #stage>:not(#gl){display:none!important}
 .bench :is(th,td){padding:6px 0;text-align:right;font-weight:400;border-bottom:1px solid var(--ui-hush)}
 .bench :is(th,td)+:is(th,td){padding-left:12px}
 .bench th{vertical-align:bottom;color:var(--ui-soft)}.bench tr>:first-child{text-align:left}`;
-const style = () => { if (!document.getElementById('benchcss')) document.head.append(el('style', { id: 'benchcss', textContent: CSS })); };
-const button = (text, onclick, main) => el('button', { type: 'button', textContent: text, onclick, className: main ? 'main' : '' });
-const card = (title, ...kids) => { style(); const c = el('section', { className: 'bench card' }, el('h2', { textContent: title }), ...kids); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', title); document.body.append(c); return c; };
+export const style = () => { if (!document.getElementById('benchcss')) document.head.append(el('style', { id: 'benchcss', textContent: CSS })); };
+export const button = (text, onclick, main) => el('button', { type: 'button', textContent: text, onclick, className: main ? 'main' : '' });
+export const card = (title, ...kids) => { style(); const c = el('section', { className: 'bench card' }, el('h2', { textContent: title }), ...kids); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', title); document.body.append(c); return c; };
 
 /** The address of the benchmark, from the page's own: what would change the flight goes, the choices come in, and `back` holds the page's own address. */
 export function there(q, picks = {}) {
@@ -128,7 +128,7 @@ export function brief(R) {
   if (R.costs.length) { out.push(`ms for one picture without ${WITHOUT.join(' / ')}, ~ largest swing between rounds`); for (const l of R.legs) out.push(`${l.id}: ` + SPOTS.map(([s]) => `${s} ${WITHOUT.map((w) => n(R.costs.find((c) => c.weather === l.id && c.spot === s && c.without === w)?.ms)).join('/')}~${n(Math.max(...R.costs.filter((c) => c.weather === l.id && c.spot === s).map((c) => c.swing || 0)))}`).join(', ')); }
   return out.join('\n');
 }
-async function copy(text) {
+export async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* not allowed here: the old way */ }
   const t = el('textarea', { value: text, readOnly: true }); t.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; document.body.append(t); t.focus(); t.setSelectionRange(0, text.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* no */ } t.remove(); return ok;
 }
@@ -143,6 +143,7 @@ export async function offer({ beta, now }) {
     const cities = [...CITIES, ...own.map((id) => ({ id, name: id }))]; if (!cities.some((x) => x.id === now.city)) cities.push({ id: now.city, name: now.city });
     for (const [key, label, list] of [['clouds', 'Clouds', CLOUDS], ['city', 'City', cities]]) { const s = el('select'); for (const x of list) s.append(el('option', { value: x.id, textContent: x.name, selected: x.id === now[key] })); picks[key] = s; c.append(el('label', {}, el('span', { textContent: label }), s)); }
   }
+  if (beta) c.append(el('div', { className: 'row' }, button('Skate the runs instead', async () => { c.remove(); const m = await import('./bench_ride.js'); m.offer().catch((e) => { console.warn(e); }); })));
   const start = button('Start', () => go(there(here(), Object.fromEntries(Object.entries(picks).map(([k, s]) => [k, s.value])))), true);
   c.append(el('div', { className: 'row' }, start, ...(last ? [button('Last results', () => { c.remove(); show(last, true); })] : []), button('Cancel', () => c.remove()))); start.focus();
 }
