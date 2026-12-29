@@ -6,6 +6,8 @@
 const SCALAR = { float: 'f32', int: 'i32', uint: 'u32', bool: 'bool' }, COMP = { v: 'float', i: 'int', u: 'uint', b: 'bool' };
 const vecOf = (t) => { const m = /^([biu]?)vec([234])$/.exec(t); return m ? { c: COMP[m[1] || 'v'], n: +m[2] } : t in SCALAR ? { c: t, n: 1 } : null; };
 const matOf = (t) => { const m = /^mat([234])$/.exec(t); return m ? +m[1] : 0; }, vec = (c, n) => (n === 1 ? c : ({ float: '', int: 'i', uint: 'u', bool: 'b' })[c] + 'vec' + n), arrOf = (t) => { const m = /^(.*)\[(\d*)\]$/.exec(t); return m ? { of: m[1], n: +m[2] } : null; };
+/// Of the four depths in a smoothed pixel, the one WebGL hands on: its first, which lies near the lower edge of the picture. WebGPU counts from the top; its first would take a horizon for sky.
+export const LOWEST = 3;
 export function wgslType(t) {
   const a = arrOf(t); if (a) return `array<${wgslType(a.of)}, ${a.n}>`; const v = vecOf(t); if (v) return v.n === 1 ? SCALAR[v.c] : `vec${v.n}<${SCALAR[v.c]}>`; const m = matOf(t); if (m) return `mat${m}x${m}<f32>`;
   if (t === 'sampler2D') return 'texture_2d<f32>'; if (t === 'sampler3D') return 'texture_3d<f32>'; return t + '_';
@@ -107,25 +109,25 @@ export function toWGSL(tree, { outside, stage, texel = () => null }) {
   }
   function sample(e) {
     const s = expr(e.args[0]); if (!s.tex) fail('not a texture'); const A = e.args.slice(1).map(expr), o = s.tex.o || {}, deep = s.t === 'sampler3D', flip = o.flip, one = o.depth;
-    const back = (c) => ({ t: 'vec4', c: one ? `vec4<f32>(${c}, 0., 0., 1.)` : c }), uvOf = (q) => (flip ? `vec2<f32>(${hold(q).c}.x, 1. - ${hold(q).c}.y)` : strip(q.c));
-    if (e.name === 'textureSize') return { t: deep ? 'ivec3' : 'ivec2', c: `vec${deep ? 3 : 2}<i32>(textureDimensions(${s.c}, u32(${strip(A[0].c)})))` };
-    if (e.name === 'texelFetch') { let p = A[0]; if (flip) { p = hold(p); p = { t: p.t, c: `vec2<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y)` }; } return back(`textureLoad(${s.c}, ${strip(p.c)}, ${strip(A[1].c)})`); }
+    const back = (c) => ({ t: 'vec4', c: one ? `vec4<f32>(${c}, 0., 0., 1.)` : c }), uvOf = (q) => { if (!flip) return strip(q.c); const h = hold(q).c; return deep ? `vec3<f32>(${h}.x, 1. - ${h}.y, ${h}.z)` : `vec2<f32>(${h}.x, 1. - ${h}.y)`; }; // each layer of a 3D target has its first row on top, like a flat one
+    if (e.name === 'textureSize') return { t: deep ? 'ivec3' : 'ivec2', c: `vec${deep ? 3 : 2}<i32>(textureDimensions(${s.c}${o.many ? '' : `, u32(${strip(A[0].c)})`}))` };
+    if (e.name === 'texelFetch') { let p = A[0]; if (flip) { p = hold(p); p = { t: p.t, c: deep ? `vec3<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y, ${p.c}.z)` : `vec2<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y)` }; } return back(`textureLoad(${s.c}, ${strip(p.c)}, ${o.many ? LOWEST : strip(A[1].c)})`); }
     const own = texel(s.tex.o); if (own) return back(`${own}(${s.c}, ${flip ? uvOf(hold(A[0])) : strip(A[0].c)})`); // a texture that the chip cannot smooth by itself
-    const kind = SAMPLE[e.name], uv = flip ? uvOf(hold(A[0])) : strip(A[0].c);
-    if (kind === 'textureLod' || stage === 'vertex') return back(`textureSampleLevel(${s.c}, ${s.tex.s}, ${uv}, ${one ? `i32(${kind === 'textureLod' ? A[1].c : '0'})` : kind === 'textureLod' ? cast(A[1], 'float') : '0.'})`);
+    const kind = s.tex.o && o.flat && SAMPLE[e.name] === 'texture' ? 'flat' : SAMPLE[e.name], uv = flip ? uvOf(hold(A[0])) : strip(A[0].c);
+    if (kind === 'textureLod' || kind === 'flat' /* one size only: the same picture, and allowed inside an if */ || stage === 'vertex') return back(`textureSampleLevel(${s.c}, ${s.tex.s}, ${uv}, ${one ? `i32(${kind === 'textureLod' ? A[1].c : '0'})` : kind === 'textureLod' ? cast(A[1], 'float') : '0.'})`);
     if (kind === 'textureGrad') return back(`textureSampleGrad(${s.c}, ${s.tex.s}, ${uv}, ${strip(A[1].c)}, ${strip(A[2].c)})`);
     return back(A.length > 1 ? `textureSampleBias(${s.c}, ${s.tex.s}, ${uv}, ${strip(A[1].c)})` : `textureSample(${s.c}, ${s.tex.s}, ${uv})`);
   }
   /// A call of one of the shader's functions. What it hands back through its arguments goes through variables of its own.
   function own(e) {
     const A = e.args.map((q) => (q.k === 'id' ? name(q.name) : null)), T = e.args.map((q, i) => A[i] || aside(() => expr(q))[0]), L = F.get(e.name).filter((f) => f.params.length === e.args.length), f = L.length === 1 ? L[0] : L.find((q) => q.params.every((p, i) => p.type === T[i].t)); if (!f) fail(`no ${e.name}(${T.map((q) => q.t).join(', ')})`);
-    const P = [], after = [], back = f.params.some((p) => p.out);
+    const P = [], after = [], given = [], back = f.params.some((p) => p.out);
     f.params.forEach((p, i) => {
-      if (/^sampler/.test(p.type)) { const s = A[i]; if (!s || !s.tex) fail('a texture is handed over by its name'); if (s.tex.o && (s.tex.o.flip || s.tex.o.depth || texel(s.tex.o))) fail('this texture cannot be handed to a function'); P.push(s.c, s.tex.s); return; }
+      if (/^sampler/.test(p.type)) { const s = A[i]; if (!s || !s.tex) fail('a texture is handed over by its name'); if (s.tex.o) { given.push([p.name, s]); return; } P.push(s.c, s.tex.s); return; }
       if (!p.out) { P.push(wide(expr(e.args[i]), p.type)); return; }
       const n = 't' + tmp++; put(p.given ? `var ${n} : ${wgslType(p.type)} = ${wide(expr(e.args[i]), p.type)};` : `var ${n} : ${wgslType(p.type)};`); P.push('&' + n); after.push([e.args[i], { t: p.type, c: n }]);
     });
-    const c = `${define(f)}(${P.join(', ')})`; if (!back) return { t: f.type, c }; let r = { t: f.type, c }; if (f.type === 'void') { put(c + ';'); r = { t: 'void', c: '' }; } else { const n = 't' + tmp++; put(`let ${n} = ${c};`); r = { t: f.type, c: n }; } for (const [to, v] of after) assign(to, '=', v); return r;
+    const c = `${define(f, given)}(${P.join(', ')})`; if (!back) return { t: f.type, c }; let r = { t: f.type, c }; if (f.type === 'void') { put(c + ';'); r = { t: 'void', c: '' }; } else { const n = 't' + tmp++; put(`let ${n} = ${c};`); r = { t: f.type, c: n }; } for (const [to, v] of after) assign(to, '=', v); return r;
   }
 
   // @sec: statements
@@ -161,10 +163,11 @@ export function toWGSL(tree, { outside, stage, texel = () => null }) {
   }
   /// The names a function writes to: all others can be constants.
   function writes(f) { const W = new Set(), root = (e) => { while (e.k === 'dot' || e.k === 'at') e = e.of; if (e.k === 'id') W.add(e.name); }, see = (e) => { if (!e || typeof e !== 'object') return; if (Array.isArray(e)) { e.forEach(see); return; } if (e.k === 'set') root(e.to); if (e.k === 'step') root(e.of); if (e.k === 'call' && F.has(e.name)) e.args.forEach((a, i) => { if (F.get(e.name).some((q) => q.params[i] && q.params[i].out)) root(a); }); for (const v of Object.values(e)) see(v); }; see(f.body); return W; }
-  function define(f) {
-    const list = F.get(f.name), id = `${f.name}_${list.length > 1 ? list.indexOf(f) + '_' : ''}`, key = 'f ' + id; if (made.has(key)) return id; made.set(key, null); const saved = [line, scope, fn, changed]; line = []; scope = { up: null, names: new Map() }; fn = f; changed = writes(f); const P = [];
+  /// given: textures of the page that are handed over, [parameter, texture]. The function is written once for each, since each may be read in its own way.
+  function define(f, given = []) {
+    const list = F.get(f.name), id = `${f.name}_${list.length > 1 ? list.indexOf(f) + '_' : ''}${given.map(([, s]) => s.c.replace(/\W/g, '_') + '_').join('')}`, key = 'f ' + id; if (made.has(key)) return id; made.set(key, null); const saved = [line, scope, fn, changed]; line = []; scope = { up: null, names: new Map() }; fn = f; changed = writes(f); const P = [];
     for (const p of f.params) {
-      const n = p.name + '_'; if (/^sampler/.test(p.type)) { P.push(`${n} : ${wgslType(p.type)}`, `${n}s : sampler`); bind(p.name, { t: p.type, c: n, tex: { s: n + 's' } }); continue; }
+      const n = p.name + '_', tex = given.find((q) => q[0] === p.name); if (tex) { bind(p.name, { t: p.type, c: tex[1].c, tex: tex[1].tex }); continue; } if (/^sampler/.test(p.type)) { P.push(`${n} : ${wgslType(p.type)}`, `${n}s : sampler`); bind(p.name, { t: p.type, c: n, tex: { s: n + 's' } }); continue; }
       if (p.out) { P.push(`${n} : ptr<function, ${wgslType(p.type)}>`); bind(p.name, { t: p.type, c: n, ptr: true }); continue; }
       if (changed.has(p.name)) { P.push(`${n}in : ${wgslType(p.type)}`); put(`var ${n} = ${n}in;`); } else P.push(`${n} : ${wgslType(p.type)}`); bind(p.name, { t: p.type, c: n });
     }
