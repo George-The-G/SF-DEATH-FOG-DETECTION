@@ -602,7 +602,8 @@ export function levelGround({ THREE, meta, dir, srcOf }) {
   return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
 }
 
-function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null }) {
+// rim: the light at the land's edge comes from its own slope (seen from the map of a level)
+function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null, rim = false }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
   const surf = {};
@@ -661,7 +662,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(index, 1));
     g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(99), 1));
     if (level) { // light from the real slope at each corner; how everything else finds this ground
-      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = hAt(x, z); return Number.isFinite(y) ? y : lie; };
+      const n = new Float32Array(p.length), e = Math.max(level.step, 15), o = new Float32Array(6), on = (x, z, lie) => { const y = rim ? pressed.at(x, z) : hAt(x, z); return Number.isFinite(y) ? y : lie; };
       for (let k = 0; k < p.length; k += 3) { const x = p[k], z = p[k + 2], y = hAt(x, z), nx = (on(x - e, z, y) - on(x + e, z, y)) * VIEW_EX, nz = (on(x, z - e, y) - on(x, z + e, y)) * VIEW_EX, l = Math.hypot(nx, 2 * e, nz); n[k] = nx / l; n[k + 1] = 2 * e / l; n[k + 2] = nz / l; }
       g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
       farAt = (x, z, out) => { level.surface(x, z, o); out[0] = out[1] = out[2] = out[3] = 0; for (let q = 0; q < 3; q++) { const v = o[q] * 3; out[0] += o[3 + q] * p[v + 1]; for (let c = 0; c < 3; c++) out[c + 1] += o[3 + q] * n[v + c]; } return out; };

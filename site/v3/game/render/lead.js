@@ -24,6 +24,20 @@ const FRAG = `
     if (a < .02) discard; gl_FragColor = vec4(mix(uCol, vec3(.03, .06, .11), smoothstep(.62, .85, x)), a * .92);   // a dark edge, to read on wet streets and in bright fog
   }`;
 
+const OVER = VERT.replace('(.12 +', '(35. +'); // seen from above: also over the treetops beside the road, but not over a hill
+
+/* a strip along a way, as wide as VERT makes it */
+function ribbon(THREE, way) {
+  const { n } = way, P = new Float32Array(n * 6), O = new Float32Array(n * 4), I = new Float32Array(n * 4), idx = new Uint32Array(Math.max(0, n - 1) * 6);
+  for (let i = 0; i < n; i++) {
+    let near = 0; for (const t of way.turns) { const d = way.s[i] - t.s; near = Math.max(near, d < -BEFORE || d > PAST ? 0 : Math.min(1, (d + BEFORE) / 8, (PAST - d) / 5)); }
+    for (let k = 0; k < 2; k++) { const v = i * 2 + k, sd = k * 2 - 1; P.set([way.x[i], drawY(way.y[i]) + 0.05, way.z[i]], v * 3); O.set([-way.tz[i] * sd, way.tx[i] * sd], v * 2); I.set([way.s[i], near], v * 2); }
+    if (i) { const v = i * 2; idx.set([v - 2, v - 1, v, v - 1, v + 1, v], (i - 1) * 6); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aOff', new THREE.BufferAttribute(O, 2)); g.setAttribute('aInfo', new THREE.BufferAttribute(I, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
 export function createLeadView({ THREE, scene, camera, pixels = () => 800 }) {
   const uniforms = { uCol: { value: new THREE.Color() }, uFrom: { value: 0 }, uTo: { value: 0 }, uT: { value: 0 }, uShow: { value: 0 }, uPx: { value: 0.001 } };
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
@@ -36,16 +50,7 @@ export function createLeadView({ THREE, scene, camera, pixels = () => 800 }) {
   const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(); group.name = 'lead'; group.visible = false; group.add(line, ...heads); scene.add(group);
   let drawn = null, show = 0;
 
-  function build(way) {
-    const { n } = way, P = new Float32Array(n * 6), O = new Float32Array(n * 4), I = new Float32Array(n * 4), idx = new Uint32Array(Math.max(0, n - 1) * 6);
-    for (let i = 0; i < n; i++) {
-      let near = 0; for (const t of way.turns) { const d = way.s[i] - t.s; near = Math.max(near, d < -BEFORE || d > PAST ? 0 : Math.min(1, (d + BEFORE) / 8, (PAST - d) / 5)); }
-      for (let k = 0; k < 2; k++) { const v = i * 2 + k, sd = k * 2 - 1; P.set([way.x[i], drawY(way.y[i]) + 0.05, way.z[i]], v * 3); O.set([-way.tz[i] * sd, way.tx[i] * sd], v * 2); I.set([way.s[i], near], v * 2); }
-      if (i) { const v = i * 2; idx.set([v - 2, v - 1, v, v - 1, v + 1, v], (i - 1) * 6); }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aOff', new THREE.BufferAttribute(O, 2)); g.setAttribute('aInfo', new THREE.BufferAttribute(I, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-    line.geometry.dispose(); line.geometry = g; drawn = way;
-  }
+  function build(way) { line.geometry.dispose(); line.geometry = ribbon(THREE, way); drawn = way; }
   return {
     /// c = what createLead().look() returned, or null for nothing. color: the run's. speed in m/s, t in seconds.
     update(c, color, speed, dt, t) {
@@ -65,4 +70,21 @@ export function createLeadView({ THREE, scene, camera, pixels = () => 800 }) {
     dispose() { scene.remove(group); line.geometry.dispose(); for (const m of heads) { m.geometry.dispose(); m.dispose(); } for (const m of [mat, glow, dark]) m.dispose(); },
   };
   function c1(color, k) { return c.set(color).multiplyScalar(k); }
+}
+
+/** Whole roads as lines, for the map of a level (open/aloft.js): the line of the run guide from end to end, and faint where a hill hides it. ways: [{ way, color }], way as open/lead.js layWay() makes it.
+    show(k): how strong, 0 to 1. Two draws a road. */
+export function createRoadLines({ THREE, scene, camera, pixels, ways }) {
+  const group = new THREE.Group(), all = []; group.name = 'road-lines'; group.visible = false; scene.add(group);
+  for (const { way, color } of ways) {
+    const g = ribbon(THREE, { ...way, turns: [] });
+    for (const seen of [false, true]) {
+      const mat = new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(color) }, uFrom: { value: -9 }, uTo: { value: way.length * 3 + 99 }, uT: { value: 0 }, uShow: { value: 0 }, uPx: { value: 0.001 } }, vertexShader: OVER, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: seen, side: THREE.DoubleSide, toneMapped: false });
+      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = seen ? 11 : 10; group.add(m); all.push([mat, seen ? 1 : 0.28]);
+    }
+  }
+  return {
+    show(k) { group.visible = k > 0.01; const px = Math.tan(camera.fov * Math.PI / 360) * 2 / Math.max(200, pixels()); for (const [m, part] of all) { m.uniforms.uShow.value = k * part; m.uniforms.uPx.value = px; } },
+    dispose() { scene.remove(group); for (const m of group.children) m.geometry.dispose(); for (const [m] of all) m.dispose(); },
+  };
 }

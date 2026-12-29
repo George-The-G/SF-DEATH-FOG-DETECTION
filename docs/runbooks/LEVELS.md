@@ -101,6 +101,15 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - Choosing another place while the game still loads calls it off. A failed start, a script that does not come, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
 - Off: `&feat=-drop`.
 
+## The map of a level (beta)
+
+`site/v3/game/open/aloft.js`. Pause, Map lifts the camera from the skater to a view over the road. One flies around as over San Francisco and comes down anywhere: Start skating (the middle of the picture), a checkpoint or parked cars, zooming in close, or Back to where the skater was left. No page loads; it is the level itself with the same renderer.
+- Shared with San Francisco, so a change there reaches both: the way up and down (`city/arrive.js`), bar, pins and cards (`city/guide.js`, its `level` option), skaters and cars from above (`city/above.js`), the way out to the Overworld by zooming out or World (`city/outward.js`). The camera's handling is `play/camera.js`; its test holds the numbers to the map's.
+- Pins come from the level's own checkpoints and parked cars. A level needs nothing extra.
+- Where the land ends: the spot one looks at stays within `MARGIN` m of the roads, with a soft pull back, and `landOf()` limits how far out one can zoom.
+- Cost: from above the level draws about half the triangles of the street, because the haze is thinner but nothing new is built above `DETAIL` m. Far up and still, it draws about ten pictures a second. The road lines are two draws a road.
+- Off: `&feat=-map`.
+
 ## Roads on the device (beta)
 
 `site/v3/held.js`. The road one chooses on the map is loaded in the background once the map is still and has its pictures: first the scripts of the game (once per version), then the files of that road, 1.1 to 3.6 MB. Choosing another road stops it.

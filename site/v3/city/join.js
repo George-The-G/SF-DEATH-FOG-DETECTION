@@ -6,10 +6,10 @@ import { createCitySession, WARM_TICKS } from '../game/net/city.js';
 import { wetMinute } from '../game/core/clock.js';
 import { makeRoute } from '../game/core/routes.js';
 import { createActivities } from '../game/world/activities.js';
-import { createAbove } from './above.js';
+import { createAbove, onTap } from './above.js';
 import { CROWD } from '../game/npc/crowd.js';
 import { createFogReader, createStreetAir, wetWindow, localMinute, CLEAR } from './weather.js';
-import { createTrips, poseOf } from './arrive.js';
+import { createTrips, createLanding, poseOf, DROP, REARM } from './arrive.js';
 import { createOneWorld } from './oneworld.js';
 import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
@@ -17,7 +17,6 @@ import { withOthers } from './cities.js';
 import { createParking, PARKED_ID } from '../game/world/parking.js';
 import { keepWanted } from '../game/net/switch.js';
 
-const DROP = 72, REARM = 260;      // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
 const BASE = new URL('../', import.meta.url).href;
 const css = (href) => new Promise((ok) => { const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: ok, onerror: ok }); document.head.append(l); });
@@ -114,14 +113,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   async function visit(id) { const q = app && app.crew && app.crew.spot(id); if (!q) { guide.message('No sign of them on the street right now.'); return; } const route = hereRoute(q); await join({ modeId: 'roam', route, at: route.start }); if (state === 'street') app.crew.goTo(id); } // they rode on meanwhile
 
   // @sec: taps on the map
-  let down = null;
-  const onDown = (e) => { down = state === 'above' && on() && e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; };
-  const onUp = (e) => {
-    if (!down || state !== 'above') return; const d = down; down = null;
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || e.timeStamp - d.t > 440) return;
-    const o = above.pick(e.clientX, e.clientY, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close();
-  };
-  canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointerup', onUp);
+  onTap(canvas, () => state === 'above' && on(), (x, y) => { const o = above.pick(x, y, innerWidth, innerHeight, camera); if (o) guide.thing({ ...o }); else guide.close(); });
 
   /* phones start sound only inside a touch, and the tap that led here was over before the game had loaded */
   const sound = () => { if (audio && app && app.phase === 'play') audio.unlock(); };
@@ -144,8 +136,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
   function dropIn() { const t = controls.target, route = spotRoute(world, t.x, t.z); if (route) land(route); else guide.message('No street here. Move the map over a street and try again.'); }
 
   /* where the game's camera will sit for a body standing at `at` */
-  const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = F.createChaseCamera({ THREE, camera: probe, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5 });
-  function landingPose(b) { if (host.tidyMenus && app) chase.setView?.(app.me.view); if (host.fastCam && app) chase.setFeel?.(app.me.feel); chase.reset(b); for (let i = 0; i < 3; i++) chase.update(b, 0.1); return poseOf(probe); }
+  const landingPose = createLanding({ THREE, create: F.createChaseCamera, groundAt, roofAt: (x, z) => world.roofAt(x, z) * 1.5, tune: (chase) => { if (host.tidyMenus && app) chase.setView?.(app.me.view); if (host.fastCam && app) chase.setFeel?.(app.me.feel); } });
   const VEHICLE = { bus_line: 'bus', bus_crazy: 'bus', film: 'car', car: 'car' };
 
   async function join({ modeId, route, at, activity, goal, street, cut = false }) {
