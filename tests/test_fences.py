@@ -98,7 +98,7 @@ def test_a_mapped_gate_stands_across_the_way_it_closes(tmp_path):
         pts = [{"type": "node", "id": i, "lon": lo, "lat": la, "tags": t} for i, a, b, t in nodes for lo, la in [back.transform(x0 + a, y0 - b)]]
         N._read_roads_bin, old = (lambda _: ([(q, hw) for q, hw in [(p, 3.0), *side]], [])), N._read_roads_bin
         try:
-            return N.mapped_gates(tmp_path, {"elements": [*pts, {"type": "way", "nodes": [2, 1, 3], "tags": {"highway": "track"}}]}, road)
+            return N.mapped_gates(tmp_path, {"elements": [*pts, *({k: v for k, v in q.items() if k != "tags"} for q in pts), {"type": "way", "nodes": [2, 1, 3], "tags": {"highway": "track"}}]}, road)
         finally:
             N._read_roads_bin = old
 
@@ -110,6 +110,14 @@ def test_a_mapped_gate_stands_across_the_way_it_closes(tmp_path):
     assert gates(100, 5, south) == []  # a turned gate would reach onto the asphalt
     assert gates(100, 60, south) == []  # far off
     assert gates(100, 10, south, [(np.array([[100.0, 0], [100, 40]]), 2.5)]) == []  # across a side street of the level
+
+
+def test_a_gate_the_map_gives_twice_is_still_a_gate():
+    """Overpass gives the points of a way a second time, without their tags."""
+    gate = {"type": "node", "id": 1, "lat": 1.0, "lon": 2.0, "tags": {"barrier": "gate"}}
+    bare = {k: v for k, v in gate.items() if k != "tags"}
+    for some in ([gate, bare], [bare, gate]):
+        assert N._nodes({"elements": some})[1] == gate
 
 
 def test_a_fence_leaves_a_mapped_gate_open():
