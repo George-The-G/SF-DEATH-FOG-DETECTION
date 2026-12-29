@@ -58,6 +58,13 @@ test('straight into a kerb costs speed, a driveway hardly any, off a kerb none, 
   assert.ok(up.u.paved && !up.u.onRoad && ramp.u.paved && !ramp.u.onRoad && off.u.onRoad); assert.ok(up.lost > 1.2 && up.lost < 2.2, `${up.lost}`); assert.ok(ramp.lost < 0.4, `${ramp.lost}`); assert.ok(off.lost < 0.2, `${off.lost}`); assert.ok(!up.fell && !ramp.fell && !off.fell);
 });
 
+test('his knees take up a driveway\'s ramp and a kerb, and the world says how steep the ramp is that way', () => {
+  const s = walks.cutsOf(e)[0].s, look = (at, past, turn) => { spot(at, hw + past); const h = Math.atan2(P.tz, P.tx) + turn, u = { bump: 0 }; world.surface(P.x, P.z, Math.cos(h), Math.sin(h), u); return u.bump; };
+  const steep = look(s, APRON / 2, Q90); assert.ok(steep > 0.03, `${steep}`); assert.ok(Math.abs(look(s, APRON / 2, -Q90) + steep) < 1e-6); assert.ok(Math.abs(look(s, APRON / 2, 0)) < 1e-6); for (const [at, past] of [[s + 15, 0.5], [s, 2.5], [s, -1]]) assert.equal(Math.abs(look(at, past, Q90)), 0);
+  const low = (at, turn) => { const b = createBody(world, 'skater'), l = []; spot(at, hw - 0.5); b.place(P.x, P.z, Math.atan2(P.tz, P.tx) + turn, 5); for (let t = 0; t < 30; t++) { b.step({ steer: 0, thr: 0, btn: 0 }, { emit() {} }); l.push(b.sim.bio.s.hCom); } return l; };
+  const street = low(s, 0), into = (l) => Math.max(...l.map((v, i) => street[i] - v)); for (const [what, d] of [['ramp', into(low(s, Q90))], ['kerb', into(low(s + 15, Q90))]]) assert.ok(d > 0.01 && d < 0.12, `${what} ${d}`);
+});
+
 test('an ollie clears the kerb and keeps the speed', () => {
   const s = walks.cutsOf(e)[0].s + 15, hop = ride(world, s, -3, Q90, 5, 60, (t) => (t < 8 ? BTN.JUMP : 0)), bump = ride(world, s, -3, Q90, 5, 60);
   assert.ok(!hop.fell && hop.lost < 0.6 && bump.lost > 1.3, `${hop.lost} ${bump.lost}`);

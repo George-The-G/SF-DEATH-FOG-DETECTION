@@ -475,6 +475,10 @@ const GND_FS = `#include <common>
     float seaMask = 0., seaSpec = 0.;
     if (uHasOcean > .5) {
       float w1 = vns(vW.xz * .035), w2 = vns(vW.xz * .14), w3 = vns(vW.xz * .48);
+      float glint = 1.;
+      #ifdef AFAR
+      float px = length(fwidth(vW.xz)); w2 = mix(w2, .5, smoothstep(.2, .7, px * .14)); w3 = mix(w3, .5, smoothstep(.2, .7, px * .48)); glint = mix(1., .06, smoothstep(1., 6., px)); // waves smaller than a pixel would only be grain, and a sun without waves a white sheet
+      #endif
       float wave = w1 * .45 + w2 * .35 + w3 * .20;
       vec3 deepSea = vec3(.012, .052, .115), shallowSea = vec3(.024, .118, .168);
       vec3 sea = mix(deepSea, shallowSea, smoothstep(-.35, 1.5, h) * .72 + wave * .22);
@@ -486,7 +490,7 @@ const GND_FS = `#include <common>
         vec3 nSea = normalize(vec3((w2 - .5) * .18, 1., (w3 - .5) * .18));
         vec3 V = normalize(cameraPosition - vW);
         vec3 H = normalize(uKeyDir + V);
-        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight);
+        seaSpec = pow(max(dot(nSea, H), 0.), 72.) * seaMask * (1. - uNight) * glint;
       }
     }
     vec3 nLit = mix(nBump, vec3(0., 1., 0.), seaMask);
@@ -593,6 +597,30 @@ export function createCity(opts) {
   };
 }
 
+/** What a level's ground is coloured with: its air photo, and the fine photos of the squares beside its road. -> { uniforms, albedo, near, at: textures or null } */
+export function groundPhotos({ THREE, meta, dir, srcOf }) {
+  const out = { uniforms: {}, albedo: null, near: null, at: null }, ga = meta && meta.ground_albedo, m = meta && meta.near_color; if (!ga) return out;
+  const albedo = out.albedo = new THREE.TextureLoader().load(srcOf(dir + ga.file)); albedo.colorSpace = THREE.SRGBColorSpace; albedo.wrapS = albedo.wrapT = THREE.ClampToEdgeWrapping; albedo.minFilter = THREE.LinearMipmapLinearFilter; albedo.magFilter = THREE.LinearFilter;
+  Object.assign(out.uniforms, { uAlbedo: { value: albedo }, uAlbedoBox: { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) } }); if (!m) return out;
+  const sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
+  const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
+  const at = out.at = new THREE.DataTexture(no, w, d, THREE.RGFormat); at.unpackAlignment = 1; at.needsUpdate = true; // which square lies where; none = 0
+  const near = out.near = new THREE.TextureLoader().load(srcOf(dir + m.file)); near.colorSpace = THREE.SRGBColorSpace; near.flipY = false; near.generateMipmaps = false; near.minFilter = near.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
+  Object.assign(out.uniforms, { uNearColor: { value: near }, uNearAt: { value: at }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
+  return out;
+}
+
+const styleOf = (meta) => { const s = meta && meta.biome && meta.biome.under ? meta.biome.under.style : ''; return s === 'redwood_forest' ? 1 : s === 'coastal_moist' ? 0.55 : 0; }; // how much of a damp wood a level is
+const noMap = (THREE) => ({ uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) } });
+/** A level's ground just as it is drawn here, for the Overworld (../../overworld_flyover.js), which puts it on its own mesh of the same heights: { own, around: materials (around: the land beyond, or null), light(L), end() }. L = { key, dir, sky, ground, night }, colours as strong as the lamps of sky.js (1.6 and 2.2 times the light the ground takes). A mesh needs aRoad. */
+export function levelGround({ THREE, meta, dir, srcOf }) {
+  const photos = groundPhotos({ THREE, meta, dir, srcOf }); if (!photos.albedo) return null;
+  const look = { uKey: { value: new THREE.Color() }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uSkyLight: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uNight: { value: 0 }, uViewEx: { value: VIEW_EX }, uMaxElev: { value: meta.max_elev_m || 260 }, uHasOcean: { value: meta.has_ocean === false ? 0 : 1 }, uForest: { value: styleOf(meta) }, ...noMap(THREE), uLap: { value: 0 }, uHole: { value: new THREE.Vector4(1, 1, 0, 0) }, ...photos.uniforms };
+  const make = (defines) => new THREE.ShaderMaterial({ uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), look), vertexShader: GND_VS, fragmentShader: GND_FS, fog: true, side: THREE.DoubleSide, defines: { LEVEL: 1, AFAR: 1, ...defines } });
+  const own = make({ ALBEDO: 1, ...(photos.near ? { NEAR_COLOR: 1 } : {}), ...(meta.vista ? { HAS_VISTA: 1 } : {}) }), around = meta.vista ? make({ VISTA: 1 }) : null;
+  return { own, around, light(L) { look.uKey.value.copy(L.key).multiplyScalar(1 / 1.6); look.uKeyDir.value.copy(L.dir).normalize(); look.uSkyLight.value.copy(L.sky).multiplyScalar(1 / 2.2); look.uGround.value.copy(L.ground).multiplyScalar(1 / 2.2); look.uNight.value = L.night; }, end() { for (const t of [photos.albedo, photos.near, photos.at]) t?.dispose(); own.dispose(); around?.dispose(); } };
+}
+
 function buildCity({ THREE, scene, meta = null, assets, world = null, graph = world && world.graph, quality = 'med', hosted = false, glsl = {}, far = null, base = './', trackDir = null, srcOf = (path) => new URL(path, base).href, read = null }) {
   const group = new THREE.Group(); group.name = 'city'; scene.add(group);
   let Q = QUALITY[quality] || QUALITY.med;
@@ -609,14 +637,12 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const data = hosted || !assets.buildings ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
   const nearRoad = roadIndex(pressed ? null : graph), posts = drs.lamps === false ? [] : lampPosts(graph), rq = { edge: 99, bed: null };
 
-  const bStyle = meta && meta.biome && meta.biome.under ? meta.biome.under.style : '';
-  const forestAmt = bStyle === 'redwood_forest' ? 1.0 : bStyle === 'coastal_moist' ? 0.55 : 0.0;
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
     uSkyLight: { value: new THREE.Color(0.2, 0.23, 0.34) }, uGround: { value: new THREE.Color(0.07, 0.05, 0.045) },
     uNight: { value: 1 }, uLit: { value: 0.32 }, uDetail: { value: Q.windows },
-    uViewEx: { value: VIEW_EX }, uMaxElev: { value: (meta && meta.max_elev_m) || 260 }, uHasOcean: { value: meta && meta.has_ocean === false ? 0 : 1 }, uForest: { value: forestAmt },
-    uMap: { value: 0 }, uMapSky: { value: new THREE.Color() }, uMapGnd: { value: new THREE.Color() }, uMapKey: { value: new THREE.Color() }, uMapKeyDir: { value: new THREE.Vector3(0, 1, 0) },
+    uViewEx: { value: VIEW_EX }, uMaxElev: { value: (meta && meta.max_elev_m) || 260 }, uHasOcean: { value: meta && meta.has_ocean === false ? 0 : 1 }, uForest: { value: styleOf(meta) },
+    ...noMap(THREE),
     uClear: landmarkClear,
     ...(hosted ? { uPal: { value: PALETTE.map((h) => new THREE.Color(h)) } } : {}),
   };
@@ -637,27 +663,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     landTex.magFilter = landTex.minFilter = THREE.LinearFilter; landTex.needsUpdate = true;
     groundLook.uLand = { value: landTex }; groundLook.uLandBox = { value: new THREE.Vector4(t.x0, t.z0, 1 / (m.nx * LAND_CELL), 1 / (m.nz * LAND_CELL)) };
   }
-  let albedoTex = null;
-  if (!hosted && meta && meta.ground_albedo && trackDir) {
-    const ga = meta.ground_albedo;
-    const loader = new THREE.TextureLoader();
-    albedoTex = loader.load(srcOf(trackDir + ga.file));
-    albedoTex.colorSpace = THREE.SRGBColorSpace;
-    albedoTex.wrapS = albedoTex.wrapT = THREE.ClampToEdgeWrapping;
-    albedoTex.minFilter = THREE.LinearMipmapLinearFilter;
-    albedoTex.magFilter = THREE.LinearFilter;
-    groundLook.uAlbedo = { value: albedoTex };
-    groundLook.uAlbedoBox = { value: new THREE.Vector4(ga.x0, ga.z0, 1 / Math.max(1, ga.width_m), 1 / Math.max(1, ga.depth_m)) };
-  }
-  let nearTex = null, nearAt = null;
-  if (albedoTex && meta.near_color) {
-    const m = meta.near_color, sq = m.tiles.split(' ').map((t) => t.split(',').map(Number)), xs = sq.map((t) => t[0]), zs = sq.map((t) => t[1]), i0 = Math.min(...xs), j0 = Math.min(...zs), w = Math.max(...xs) - i0 + 1, d = Math.max(...zs) - j0 + 1, side = m.px + 2 * m.gutter;
-    const no = new Uint8Array(w * d * 2); sq.forEach(([i, j], k) => { const o = ((j - j0) * w + i - i0) * 2; no[o] = (k + 1) & 255; no[o + 1] = (k + 1) >> 8; });
-    nearAt = new THREE.DataTexture(no, w, d, THREE.RGFormat); nearAt.unpackAlignment = 1; nearAt.needsUpdate = true; // which square lies where; none = 0
-    nearTex = new THREE.TextureLoader().load(srcOf(trackDir + m.file));
-    nearTex.colorSpace = THREE.SRGBColorSpace; nearTex.flipY = false; nearTex.generateMipmaps = false; nearTex.minFilter = nearTex.magFilter = THREE.LinearFilter; // squares would run into each other in small copies
-    Object.assign(groundLook, { uNearColor: { value: nearTex }, uNearAt: { value: nearAt }, uNearBox: { value: new THREE.Vector4(i0 * m.tile_m, j0 * m.tile_m, w, d) }, uNearTile: { value: new THREE.Vector4(m.tile_m, m.px, m.gutter, m.cols) }, uNearSheet: { value: new THREE.Vector2(m.cols * side, m.rows * side) } });
-  }
+  const photos = !hosted && trackDir ? groundPhotos({ THREE, meta, dir: trackDir, srcOf }) : null, albedoTex = photos && photos.albedo, nearTex = photos && photos.near, nearAt = photos && photos.at; if (photos) Object.assign(groundLook, photos.uniforms);
   const GND = glsl.water ? GND_FS.replace('/*WATER*/', `uniform float uTime;\n${glsl.water}`) : GND_FS;
   const hasVista = !!(trackDir && meta && meta.vista);
   const sided = { side: THREE.DoubleSide, defines: { ...(glsl.water ? { WATER: 1 } : {}), ...(landTex ? { LAND: 1 } : {}), ...(trackDir ? { LEVEL: 1 } : {}), ...(albedoTex ? { ALBEDO: 1 } : {}), ...(nearTex ? { NEAR_COLOR: 1 } : {}), ...(hasVista ? { HAS_VISTA: 1 } : {}) } };

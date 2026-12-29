@@ -10,8 +10,9 @@ import { build } from './city/laser.js';
 import { loadGround } from './city/ground.js';
 import { createStreets } from './city/streets.js';
 import { createTrees } from './game/render/trees.js';
+import { levelGround } from './game/render/city.js';
 
-export { landTint, steady };
+export { landTint, levelGround, steady };
 /** Start what gets the files ready, as early as one knows where one goes: { THREE, sf, dir, ex, read }. */
 export const prepare = (o) => { const p = besideThePage(o); p.catch(() => {}); return p; };
 const EDGE = { street: 260, house: 900, tree: 700, ground: 500, wire: 400 }; // m over which a wave grows what it reaches
@@ -77,7 +78,8 @@ function* makeGround(c, d, wave) {
 }
 function* makeStreets(c, { arrays, graph }, wave) {
   const S = createStreets({ THREE: c.THREE, scene: c.root, camera: c.camera, graph, routes: [], EX: c.ex, glslRamp: PLAIN_RAMP, arrays }); yield; S.setPlain(true); S.setLook(1, 0); if (S.lines) S.lines.visible = false;
-  wear(S.mesh.children[0].material, wave, 'own'); c.each.push((v) => { S.setLod(v.far, v.high); }); c.ends.push(() => S.dispose());
+  const m = S.mesh.children[0].material; if (c.asphalt) { m.fragmentShader = m.fragmentShader.replace('uniform float uMode', 'uniform vec3 uAsphalt; uniform float uMode').replace('vec3(.25, .28, .34) :', 'uAsphalt :'); m.uniforms.uAsphalt = c.asphalt; } // as bright as in the game
+  wear(m, wave, 'own'); c.each.push((v) => { S.setLod(v.far, v.high); }); c.ends.push(() => S.dispose());
 }
 function* makeFreeways(c, tiles, wave) {
   const T = c.THREE, mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0x070a12 }), over = Object.assign(mat.clone(), { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40 }), made = []; wear(mat, wave, 'line'); wear(over, wave, 'line'); // as in laser_roads.js
@@ -113,10 +115,10 @@ const PARTS = [
 ];
 
 // @sec: the building site
-/** at(x, z) -> height in true metres; box: [x0, z0, x1, z1] of the place; heart: [x, z]; reach: m from there to its far end; beyond: how far the land goes on behind it; prepared: what prepare() gave; touch: a phone; changed(): draw again soon. */
-export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, prepared }) {
+/** at(x, z) -> height in true metres; box: [x0, z0, x1, z1] of the place; heart: [x, z]; reach: m from there to its far end; beyond: how far the land goes on behind it; prepared: what prepare() gave; touch: a phone; asphalt: a uniform with the colour of a level's streets, or null; changed(): draw again soon. */
+export function createBuild({ THREE, parent, camera, sf, dir, meta, at, box, ex, heart, reach, beyond = 0, touch, changed, prepared, asphalt = null }) {
   setViewEx(ex); const root = new THREE.Group(), work = createWork(), low = heightMap(THREE, at, box), state = { done: [], left: null, failed: [] }, waves = []; root.name = 'build'; parent.add(root);
-  const c = { THREE, root, camera, at, ex, heart, touch, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
+  const c = { THREE, root, camera, at, ex, heart, touch, asphalt, warm: !sf, biome: meta.biome || null, // warm: the walls' colours by day, as in the levels
     each: [], ends: [] }; const roughs = []; let gone = false, quick = false, was = 0, clock = 0;
   const wave = (edge) => { const w = { upTo: Infinity, front: 0, t: 0, pace: (reach + edge) / CROSS ** 2, from: Math.max(clock, (waves.at(-1)?.from ?? -GAP) + GAP), end: reach + edge, uniforms: { uHeart: { value: new THREE.Vector2(...heart) }, uFront: { value: 0 }, uEdge: { value: edge }, uLow: { value: low }, uBox: { value: new THREE.Vector4(...box) } } }; return w; };
   const first = wave(EDGE.ground); first.end += beyond; first.least = SCANNED; waves.push(first); // the scan: it begins at once, over what is known of the land already

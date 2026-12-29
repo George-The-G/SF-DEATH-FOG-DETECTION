@@ -234,7 +234,7 @@ export function createRider(course, opt0 = {}, make = createSlider) {
   function kerb(from) {
     const u = course.look(s.x, s.z, s.h), up = (u.lift || 0) - from; if (up < RIDER.kerb[0] || m.move === MOVE.AIR || m.move === MOVE.WALK) return;
     const o = u.lat < 0 ? -1 : 1, nx = -u.tz * o, nz = u.tx * o, into = s.vx * nx + s.vz * nz; if (into <= 0.05) return; const take = Math.min(into * 0.7, RIDER.kerb[1] + RIDER.kerb[2] * into) * Math.min(1, up / 0.1);
-    s.vx -= nx * take; s.vz -= nz * take; const h = atan2(s.vz, s.vx), d = wrap(h - s.h); s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz); s.h = h; s.psi = wrap(s.psi + d); s.upV -= Math.min(RIDER.kerb[3], 0.3 * into); note('kerb', into, 0);
+    s.vx -= nx * take; s.vz -= nz * take; const h = atan2(s.vz, s.vx), d = wrap(h - s.h); s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz); s.h = h; s.psi = wrap(s.psi + d); const knock = Math.min(RIDER.kerb[3], 0.3 * into); s.upV -= knock; if ('knock' in s) s.knock += knock; note('kerb', into, 0);
   }
 
   /** Thrown against something: n points away from it, rel is how fast they met. The board is turned with him, so a brush is not a slide. */

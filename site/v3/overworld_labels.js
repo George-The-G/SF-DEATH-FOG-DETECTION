@@ -10,51 +10,46 @@ export function lineHits(ax, ay, bx, by, q) {
 }
 const cross = (a, b) => { const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])), [p, q, r, s] = [a.slice(0, 2), a.slice(2), b.slice(0, 2), b.slice(2)]; return side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q); };
 
-const PILL = { x: 8, top: 3, bottom: 4 }; // how far the pill around the chosen place stands off what it holds
-/** The box around a place, its name and the line between them: what a tap takes and what the pill goes round. */
+/** The box around a place, its name and the line between them: what a tap takes. */
 export function around(p, q) { return { x0: Math.min(q.x0, p.x - p.r - 2), x1: Math.max(q.x1, p.x + p.r + 2), y0: Math.min(q.y0, p.y - p.r - 2), y1: Math.max(q.y1, p.y + p.r + 2) }; }
-/** The pill of the chosen place. */
-export function pill(p, q) { const b = around(p, q); return { x0: b.x0 - PILL.x, x1: b.x1 + PILL.x, y0: b.y0 - PILL.top, y1: b.y1 + PILL.bottom }; }
 
-/** pins: [{ key, x, y, chosen: it gets a pill, which the others keep off, r: half its size, gap: from its middle to its name, label, wide: of the name }], the one that matters most first. go = { w, h, blocks: [{ x0, y0, x1, y1 }] nothing goes there, road: [[x, y], ..] better not on it, last: Map key -> slot of the picture before, so that names stay where they are while the map moves }.
-    -> [{ pin, x0, y0, x1, y1, line: [from x, from y, to x, to y], from the line under the name to the square }]. The chosen place always has its name, where need be with the pill over its neighbours' squares. A name for which there is no room at all is left out. */
+/** pins: [{ key, x, y, r: half its size, gap: from its middle to its name, label, wide: of the name }], the one that matters most first. go = { w, h, blocks: [{ x0, y0, x1, y1 }] nothing goes there, avoid: boxes of the same kind that names and lines keep off, while a place in one still gets its name, road: [[x, y], ..] better not on it, last: Map key -> slot of the picture before, so that names stay where they are while the map moves }.
+    -> [{ pin, x0, y0, x1, y1, line: [from x, from y, to x, to y], from the line under the name to the square }]. A name for which there is no room at all is left out. */
 export function placeLabels(pins, go) {
   /* one after the other, each where it is best; when some find no room, those choose first in another try */
   const last = go.last || new Map(); let order = pins, best = null;
   for (let k = 0; k < 12; k++) {
-    const one = inTurn(order, { blocks: [], road: [], ...go, last, squaresOf: pins }); if (!best || one.lost.length < best.lost.length) best = one; if (!one.lost.length) break;
-    const next = [...one.lost, ...order.filter((p) => !one.lost.includes(p))].sort((a, b) => !!b.chosen - !!a.chosen); order = next.every((p, i) => p === order[i]) ? [...next.slice(1), next[0]].sort((a, b) => !!b.chosen - !!a.chosen) : next;
+    const one = inTurn(order, { blocks: [], avoid: [], road: [], ...go, last, squaresOf: pins }); if (!best || one.lost.length < best.lost.length) best = one; if (!one.lost.length) break;
+    const next = [...one.lost, ...order.filter((p) => !one.lost.includes(p))]; order = next.every((p, i) => p === order[i]) ? [...next.slice(1), next[0]] : next;
   }
   last.clear(); for (const [k, v] of best.slots) last.set(k, v);
   return best.out;
 }
-function inTurn(pins, { w, h, blocks, road, last, squaresOf }) {
+function inTurn(pins, { w, h, blocks, avoid, road, last, squaresOf }) {
   const lost = [], out = [], squares = squaresOf.map((p) => ({ p, x0: p.x - p.r - 2, x1: p.x + p.r + 2, y0: p.y - p.r - 2, y1: p.y + p.r + 2 })), slots = new Map();
   for (const p of pins) {
     if (!p.label || p.x < 0 || p.x > w || p.y < 0 || p.y > h || blocks.some((b) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1)) continue;
     const box = (x0, y0) => ({ x0, x1: x0 + p.wide, y0, y1: y0 + HIGH }); let best = null;
-    const tryIt = (slot, q, cost, crowded) => { // crowded: the chosen name found no free ground, so it may lie over a square
+    const inside = avoid.some((b) => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1); // its line has to come out of there
+    const tryIt = (slot, q, cost) => {
       if (last.get(p.key) === slot) cost -= 22; if (best && cost >= best.cost) return;
       /* the line: from the end of the name's underline that is nearer the place, or from right above a place below the name, to the edge of its square */
       const fy = q.y0 + UNDER, fx = p.y > fy && p.x > q.x0 && p.x < q.x1 ? p.x : p.x < (q.x0 + q.x1) / 2 ? q.x0 : q.x1, l = Math.hypot(p.x - fx, fy - p.y), end = p.r + 2; if (l < end + 2) return;
-      const line = [fx, fy, p.x + (fx - p.x) / l * end, p.y + (fy - p.y) / l * end], room = p.chosen ? pill(p, q) : q;
+      const line = [fx, fy, p.x + (fx - p.x) / l * end, p.y + (fy - p.y) / l * end];
       if (lineHits(...line, { x0: q.x0 + 1, x1: q.x1 - 1, y0: q.y0, y1: q.y1 - 3 })) return; // never through its own name
-      if (room.x0 < 2 || room.x1 > w - 2 || q.x0 < 4 || q.x1 > w - 4 || q.y0 < 4 || q.y1 > h - 4 || blocks.some((b) => hit(q, b, GAP)) || (!crowded && squares.some((s) => s.p !== p && hit(q, s, GAP)))) return;
-      /* a line may run into the pill to reach a square that lies under it, but not through the name in it */
-      if (out.some((o) => hit(room, o.room, GAP) || lineHits(...o.line, room) || lineHits(...line, hit(squares.find((s) => s.p === p), o.room) ? o : o.room) || cross(line, o.line))) return;
-      if (p.chosen) for (const s of squares) if (s.p !== p && hit(room, s, GAP)) cost += hit(q, s, GAP) ? 200 : 25; // better not over another place
+      if (q.x0 < 4 || q.x1 > w - 4 || q.y0 < 4 || q.y1 > h - 4 || blocks.some((b) => hit(q, b, GAP)) || squares.some((s) => s.p !== p && hit(q, s, GAP))) return;
+      if (avoid.some((b) => hit(q, b, GAP) || (!inside && lineHits(...line, b)))) return;
+      if (out.some((o) => hit(q, o, GAP) || lineHits(...o.line, q) || lineHits(...line, o) || cross(line, o.line))) return;
       for (const s of squares) if (s.p !== p && lineHits(...line, s)) cost += 14; // it may lead past another place only where there is no other way
       for (const [x, y] of road) if (x > q.x0 - 3 && x < q.x1 + 3 && y > q.y0 - 3 && y < q.y1 + 3) { cost += 24; break; }
-      if (!best || cost < best.cost) best = { cost, slot, q, line, room };
+      if (!best || cost < best.cost) best = { cost, slot, q, line };
     };
-    const all = (crowded) => { tryIt('right', box(p.x + p.gap, p.y - UNDER), 0, crowded); tryIt('left', box(p.x - p.gap - p.wide, p.y - UNDER), 5, crowded);
-    if (p.chosen) tryIt('over', box(p.x - p.wide / 2, p.y - p.r - 7 - UNDER), 12, crowded); // close above its square, so the pill stays low
+    tryIt('right', box(p.x + p.gap, p.y - UNDER), 0); tryIt('left', box(p.x - p.gap - p.wide, p.y - UNDER), 5);
     RINGS.forEach((far, i) => { for (let k = 0; k < TURNS; k++) {
       const a = k / TURNS * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), d = far + p.gap - 13, ex = p.x + c * d, ey = p.y + s * d, side = Math.abs(c) < 0.3 ? 0.5 : c > 0 ? 0 : 1;
-      tryIt(`${i}/${k}`, box(ex - side * p.wide, ey - BASE + (side === 0.5 ? Math.sign(s) * 8 : 0)), 30 + far * (p.chosen ? 1.2 : 0.4) + (Math.abs(s) > 0.95 ? 6 : 0), crowded); // a pill looks better round a name that is near
-    } }); };
-    all(false); if (!best && p.chosen) all(true);
-    if (best) { out.push({ pin: p, ...best.q, line: best.line, room: best.room }); slots.set(p.key, best.slot); } else lost.push(p);
+      tryIt(`${i}/${k}`, box(ex - side * p.wide, ey - BASE + (side === 0.5 ? Math.sign(s) * 8 : 0)), 30 + far * 0.4 + (Math.abs(s) > 0.95 ? 6 : 0));
+    } });
+    if (best) { out.push({ pin: p, ...best.q, line: best.line }); slots.set(p.key, best.slot); } else lost.push(p);
   }
   return { out, lost, slots };
 }

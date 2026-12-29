@@ -55,13 +55,24 @@ class NearGround(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_game_reads_the_same_heights_without_cracks(self):
+        self.read_back(self.parts, None)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_ground_that_keeps_its_corners(self):
+        """A city's ground is not written again: the cells bring their own corners."""
+        c = self.G["H"][::PARTS, ::PARTS]
+        base = np.where(self.G["moved"], c - 2.0, c)
+        self.assertGreater(int(self.G["moved"].sum()), 20)
+        self.read_back(np.where(self.G["near"], np.maximum(self.parts, 2), self.parts), base)
+
+    def read_back(self, parts, base):
         G = self.G
-        c = G["H"][::PARTS, ::PARTS]
-        jj, ii = np.nonzero(self.parts == PARTS)
+        c = G["H"][::PARTS, ::PARTS] if base is None else base
+        jj, ii = np.nonzero(parts == PARTS)
         q = [[float(G["x"][i * PARTS + 3]), float(G["z"][j * PARTS + 5]), float(G["H"][j * PARTS + 5, i * PARTS + 3])] for j, i in zip(jj, ii)]
         with tempfile.TemporaryDirectory() as d:
             f = Path(d)
-            (f / "near.bin").write_bytes(gzip.compress(pack_near(G, self.parts)))
+            (f / "near.bin").write_bytes(gzip.compress(pack_near(G, parts, base)))
             (f / "in.json").write_text(json.dumps({"x0": float(G["x"][0]), "z0": float(G["z"][0]), "cell": CELL_M, "nx": c.shape[1], "nz": c.shape[0], "h": c.ravel().tolist(), "q": q}))
             js = """import { readFileSync } from 'node:fs'; import { makeTerrain } from '%s'; import { withNear } from '%s';
 const [dir] = process.argv.slice(1), t = JSON.parse(readFileSync(dir + '/in.json')), b = readFileSync(dir + '/near.bin');
@@ -73,7 +84,7 @@ console.log(JSON.stringify({ off, crack, triangles: T.near.triangles }));""" % (
             got = json.loads(subprocess.run(["node", "--input-type=module", "-e", js, d], check=True, capture_output=True, text=True).stdout)
         self.assertLess(got["off"], 0.03)
         self.assertLess(got["crack"], 0.01)
-        self.assertEqual(got["triangles"], int(2 * (self.parts[self.parts > 1] ** 2).sum()))
+        self.assertEqual(got["triangles"], int(2 * (parts[parts > 1] ** 2).sum()))
 
 
 if __name__ == "__main__":

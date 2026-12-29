@@ -1,0 +1,40 @@
+/* The WebGPU port (site/v3/gpu): its translator on small shaders, the room it hands out in shared buffers, and that nobody gets it without asking. Pictures are compared in a browser: tools/gpu/shots.cjs. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { preprocess, parse } from '../../site/v3/gpu/glsl.js';
+import { toWGSL } from '../../site/v3/gpu/wgsl.js';
+import { toGLSL } from '../../site/v3/gpu/fallback.js';
+import { createRoom } from '../../site/v3/gpu/pool.js';
+import { GPU, createRenderer } from '../../site/v3/gpu/index.js';
+import { CHUNKS, LIB } from '../../site/v3/gpu/chunks.js';
+
+const outside = (n, g) => (g && g.kind !== 'const' && g.kind ? { type: g.type, code: `in_${n}` } : n === 'gl_FragColor' ? { type: 'vec4', code: 'colour' } : null);
+const both = (text) => { const tree = () => parse(preprocess(text)); return [toWGSL(tree(), { outside, stage: 'fragment' }), toGLSL(tree(), { outside })]; };
+
+test('without gpu= in the address the page gets the renderer it always had', async () => {
+  class Old { constructor(o) { this.o = o; } } assert.equal(GPU, false); const r = await createRenderer({ WebGLRenderer: Old }, { a: 1 }); assert.ok(r instanceof Old); assert.equal(r.o.a, 1);
+  for (const page of ['index.html', 'game.html']) { const s = readFileSync(new URL(`../../site/v3/${page}`, import.meta.url), 'utf8'), line = s.split('\n').filter((l) => l.includes('gpu/map.js')); assert.equal(line.length, 1); assert.ok(line[0].includes('if (/[?&]gpu=(1|webgl)(&|$)/.test(location.search))')); assert.ok(s.indexOf('gpu/map.js') < s.indexOf('"importmap"'), 'the first map wins'); }
+});
+test('conditions of the preprocessor are worked out, and loops of three.js unrolled', () => {
+  const s = preprocess('#define A 2\n#if A > 1 && defined( B )\nyes\n#elif A == 2\nmaybe\n#else\nno\n#endif\n#include <x>', { B: '' }, { x: 'chunk A' }); assert.match(s, /yes/); assert.doesNotMatch(s, /maybe|\bno\b/); assert.match(s, /chunk 2/);
+});
+test('GLSL becomes WGSL: mixed whole numbers and floats, swizzles that are written to, out parameters, mod', () => {
+  const [w, g] = both(`uniform float k; uniform vec3 tint; varying vec2 vUv;
+    void split(in float a, out float b, inout vec2 c) { b = a * 2.; c.x += b; }
+    float pick(float a) { return a > .5 ? mod(a, .3) : 0.; }
+    void main() { vec2 p = vUv; float b; split(k, b, p); for (int i = 0; i < 3; i++) { if (i == 1) continue; p.yx = p.xy * float(i); } vec4 c = vec4(tint, 1); c.rgb *= pick(b) + p.x; gl_FragColor = c; }`);
+  assert.match(w.code, /mod_float/); assert.match(w.code, /ptr<function/); assert.match(w.code, /in_tint/); assert.doesNotMatch(w.code, /\?|undefined|\bvec4\(/); assert.match(g.code, /in_tint/); assert.match(g.code, /colour/); assert.equal((w.code.match(/{/g) || []).length, (w.code.match(/}/g) || []).length);
+});
+test('a word the translator does not know stops it, instead of drawing something else', () => { assert.throws(() => both('void main() { gl_FragColor = nothing(1.); }')); });
+test('the shaders it starts from are complete: every part they ask for is there', () => {
+  for (const s of [...Object.values(LIB).flatMap((l) => [l.vertexShader, l.fragmentShader]), ...Object.values(CHUNKS)]) for (const m of s.matchAll(/#include +<(\w+)>/g)) assert.ok(CHUNKS[m[1]] !== undefined, m[1]);
+});
+test('room in a shared buffer: nothing overlaps, and what is given back is joined again', () => {
+  const R = createRoom(1000), live = new Map(); let seed = 5; const dice = (n) => (seed = seed * 16807 % 2147483647) % n;
+  for (let i = 0; i < 3000; i++) {
+    if (dice(5) < 3) { const n = 1 + dice(60), at = R.take(n); if (at < 0) continue; for (const [a, k] of live) assert.ok(at + n <= a || a + k <= at); assert.ok(at + n <= R.size); live.set(at, n); } else if (live.size) { const [a, n] = [...live][dice(live.size)]; live.delete(a); R.give(a, n); }
+    if (i === 1500) R.grow(1500);
+  }
+  for (const [a, n] of live) R.give(a, n); assert.equal(R.take(1500), 0); assert.equal(R.take(1), -1);
+});

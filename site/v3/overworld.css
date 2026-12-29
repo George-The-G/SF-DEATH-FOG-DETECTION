@@ -251,6 +251,7 @@ html, body {
 .ow-pane { scrollbar-width: thin; scrollbar-color: var(--ui-line) transparent; }
 /* Bare view (docs/DESIGN_LANGUAGE.md), as on the city map: lettering and thin lines straight on the map, white controls, colour only for places, one solid button. */
 #ow-wrap::before { content: ""; position: absolute; inset: 0 0 auto; height: 190px; z-index: 1; pointer-events: none; background: linear-gradient(rgba(var(--ui-deep), .88), rgba(var(--ui-deep), .55) 90px, rgba(var(--ui-deep), 0)); }
+#ow-wrap.titled::before { height: 140px; } /* the chosen road's name stands at the head of the map, clear of the shade */
 #ow-top { gap: 6px 14px; text-shadow: var(--ui-halo); }
 .ow-title { line-height: 1.2; }
 .ow-title h1 { letter-spacing: 0; }
@@ -392,3 +393,9 @@ html, body {
   .ow-search { flex: 1 1 100%; }
   .ow-search input { flex: 1; width: auto; }
 }
+
+/* on the way down into the street: only the ground is left */
+#ow-wrap.dropping > *, #ow-wrap.dropping::before { transition: opacity .5s; }
+#ow-wrap.dropping > :not(#ow-ground, .ow-stay), #ow-wrap.dropping::before { opacity: 0; pointer-events: none; }
+.ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+.ow-stay[hidden] { display: none; }
