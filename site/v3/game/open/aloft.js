@@ -41,7 +41,8 @@ export function whereabouts(roads, x, z) {
 
 export function createAloft({ canvas, camera, scene, renderer, world, routes, box, entities, groundAt, trips, createChaseCamera, go }) {
   const roads = routes.filter((r) => !r.of), { inside, far } = landOf(roads, box), heightAt = (x, z) => groundAt(x, z) * VIEW_EX, near0 = camera.near, V = () => new THREE.Vector3();
-  const controls = new OrbitControls(camera, canvas), look = mapCamera({ controls, ground: heightAt, clear: 12, far, inside }); controls.enabled = false; canvas.style.touchAction = 'none';
+  const facing = camera.quaternion.clone(), controls = new OrbitControls(camera, canvas); camera.quaternion.copy(facing); // it turns the camera as it is made
+  const look = mapCamera({ controls, ground: heightAt, clear: 12, far, inside }); controls.enabled = false; canvas.style.touchAction = 'none';
   const lines = createRoadLines({ THREE, scene, camera, pixels: () => innerHeight, ways: roads.map((r) => ({ way: layWay(world, r.px.map((x, i) => [x, r.pz[i]]), 0), color: r.color })) });
   const landing = createLanding({ THREE, create: createChaseCamera, groundAt, roofAt: world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined, tune: go.tune });
   const people = Object.assign(Object.create(entities), { dispose() {} }), covered = { covered: true, air: 0 }, focus = { x: 0, y: 0, z: 0 }, was = { p: V(), q: new THREE.Quaternion() };
