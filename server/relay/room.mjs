@@ -8,7 +8,7 @@ import { TICK_HZ, SLOW_EVERY, NET } from '../../site/v3/game/core/const.js';
 import { makeSession } from '../../site/v3/game/core/session.js';
 import { createEventQueue } from '../../site/v3/game/core/events.js';
 import { createCityClock, cityHash } from '../../site/v3/game/net/sync.js';
-import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, isParty, PARTY_MAX, PARTY_REACH, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs } from '../../site/v3/game/net/protocol.js';
+import { RELAY_DELAY, PROTO, FRAME, isPose, MAX_RUN_TICKS, cleanName, isParty, PARTY_MAX, PARTY_REACH, cleanEvent, ownsWho, unpackPose, packPoses, packFrame, packState, readFrame, readInputs, readMinds } from '../../site/v3/game/net/protocol.js';
 import { cleanLook } from '../../site/v3/game/open/gear.js';
 import { makeParts } from './city.mjs';
 import { createMatches } from './match.mjs';
@@ -159,11 +159,12 @@ export function createRoom({ city, now, density = 1, todStartMin = 1290, checker
     const say = (r) => { if (r.ok) { stats.confirmed++; if (run.match && players.get(p.id) === p) matches.proved(p, run.match.id, score, timeMs); } const o = { t: 'run', id: p.id, name: p.name, mode: String(h.mode).slice(0, 32), route: String(h.route).slice(0, 32), score, timeMs, checked: r.ok, why: r.why }; if (r.ok) all(o); else if (players.get(p.id) === p) tell(p, o); log(`run by ${p.name}: ${score} in ${timeMs} ms, ${r.ok ? 'confirmed' : `not confirmed (${r.why})`}`); };
     stats.runs++;
     if (!checker) return say({ ok: null, why: 'checking is off' });
+    if (h.long === true) return say({ ok: null, why: 'too long to check' });
     if (!run || !h.whole || run.from !== h.tick || run.mode !== h.mode || run.route !== h.route) return say({ ok: null, why: 'the connection had a gap during the run' });
-    const runs = readInputs(body); let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
+    const { runs, minds } = h.minds === true ? readMinds(body) : { runs: readInputs(body), minds: [] }; let ticks = 0; for (let i = 0; i < runs.length; i += 4) ticks += runs[i]; const end = run.from + ticks;
     if (ticks > MAX_RUN_TICKS) return say({ ok: null, why: 'too long to check' });
     if (end > tickNow() + RELAY_DELAY || end < tickNow() - RUN_SLACK) return say({ ok: false, why: 'the run did not take as long as it says' });
-    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, match: run.match, stance: h.stance, skater: h.skater, runs, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
+    p.checking = true; return checker.check({ session: S.session, player: p.id, start: run.start, events: S.events.filter((e) => e.tick >= run.start.tick && e.tick <= end), from: run.from, mode: run.mode, route: run.route, match: run.match, stance: h.stance, skater: h.skater, preset: h.preset ?? null, runs, minds, claim: { score, timeMs, hash: h.hash } }).then(say).finally(() => { p.checking = false; });
   }
   /// One message. Returns the player it belongs to, or null after a refusal. Throws on nonsense, and the caller then drops the connection.
   function message(conn, p, m) {
