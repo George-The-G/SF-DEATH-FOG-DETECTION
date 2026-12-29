@@ -187,6 +187,15 @@ test('names of crowded places move aside, their lines lead back, and none covers
   assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
 });
 
+test('the chosen place always has its name, however close its neighbours', async () => {
+  const { placeLabels } = await import('../../site/v3/overworld_labels.js'), pin = (key, x, y, chosen) => ({ key, x, y, r: 5, gap: chosen ? 16 : 13, label: key, wide: 130, chosen });
+  for (const d of [10, 14, 20]) for (const around of [4, 8]) {
+    const pins = [pin('chosen', 200, 200, true), ...Array.from({ length: around }, (_, i) => pin(`n${i}`, 200 + Math.cos(i / around * 2 * Math.PI) * d * (1 + i % 2), 200 + Math.sin(i / around * 2 * Math.PI) * d * (1 + i % 2)))];
+    const out = placeLabels(pins, { w: 390, h: 440 }), o = out.find((q) => q.pin.key === 'chosen'); assert.ok(o, `named with ${around} neighbours ${d} px away`);
+    for (const p of pins.slice(1)) assert.ok(p.x + 7 < o.x0 || p.x - 7 > o.x1 || p.y + 7 < o.y0 || p.y - 7 > o.y1, `${p.key} is not under the name`);
+  }
+});
+
 test('the list goes by area, from north to south', async () => {
   const { byArea, SF_ENTRY } = await import('../../site/v3/game/tracks/registry.js'), { readFileSync } = await import('node:fs'), { tracks } = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)));
   const all = byArea([...tracks, SF_ENTRY, { id: 'far', lat: 46.5, lon: 10.4 }]), where = (id) => all.find((g) => g.tracks.some((t) => t.id === id)).area;

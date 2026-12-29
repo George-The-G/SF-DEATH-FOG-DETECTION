@@ -208,7 +208,7 @@ function viewOf(points) {
 
 const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 let pins = []; // the places of this frame; drawLabels() names them once all stand
-let taps = []; // what a tap can take in the picture as it was last drawn: { x0, y0, x1, y1, act }
+let taps = []; // what a tap can take in the picture as it was last drawn: { box: of a name or a square, line: from a name to its square, square: [x, y], act }
 
 /** A place as the city map writes it: a small square in its own colour; its name follows in drawLabels(). */
 function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, chosen = false } = {}) {
@@ -232,21 +232,24 @@ function drawLabels(road = []) {
   for (const o of names) if (o.pin.chosen) {
     const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (b.y1 - b.y0) / 2);
     ctx.fillStyle = 'rgba(9, 15, 30, .72)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
+    for (const p of pins) drawSquare(p); // the pill may lie over its own and its neighbours'
   }
   ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff';
   for (const { pin, x0, x1, y0, line: [ax, ay, bx, by] } of names) {
-    ctx.beginPath(); ctx.moveTo(ax === x0 ? x1 : x0, ay); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.stroke();
     ctx.fillText(pin.label, x0, y0 + 9); ctx.fillText(pin.label, x0, y0 + 9);
   }
-  ctx.shadowBlur = 0; for (const p of pins) if (p.chosen) drawSquare(p); // the pill lies over it
-  taps = [...names.filter((o) => o.pin.act).map((o) => ({ ...around(o.pin, o), act: o.pin.act })),
-    ...pins.filter((p) => p.act).map((p) => ({ ...around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), act: p.act }))];
+  taps = [...names.filter((o) => o.pin.act).map((o) => ({ box: o, line: o.line, act: o.pin.act })),
+    ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
   ctx.restore(); pins = [];
 }
-/** What a tap at (x, y) takes: the nearest name or square within a thumb's reach. */
+/** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
 function tapped(x, y) {
   let best = null, near = 10;
-  for (const t of taps) { const d = Math.hypot(Math.max(t.x0 - x, 0, x - t.x1), Math.max(t.y0 - y, 0, y - t.y1)); if (d < near) { near = d; best = t; } }
+  const off = (b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
+  for (const t of taps) if (t.square && !off(t.box)) { const d = Math.hypot(t.square[0] - x, t.square[1] - y); if (d < near) { near = d; best = t; } }
+  if (best) return best;
+  for (const t of taps) { const d = Math.min(off(t.box), t.line ? pointToPolylineDist(x, y, [t.line.slice(0, 2), t.line.slice(2)]) : Infinity); if (d < near) { near = d; best = t; } }
   return best;
 }
 document.fonts?.ready.then(() => { textWide.clear(); queueDraw(); });
