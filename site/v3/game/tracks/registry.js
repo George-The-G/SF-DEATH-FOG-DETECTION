@@ -194,7 +194,7 @@ export function trackSpec({ id, name, waypoints }) {
 export const buildCommand = (id, lidar) => `python tools/tracks/build_all.py site/v3/game/tracks/${id}/source/level.toml${lidar ? '' : ' --sd'}\npython tools/tracks/catalog.py`;
 
 /** Build the playable game.html URL for a catalog entry or route (defaults to roam: you stand at the top and choose what to do there). */
-export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, from = 'overworld' } = {}) { // sim2: false when the realistic skating, on by itself on beta, was switched off
+export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false, sim2 = true, outlook = true, from = 'overworld' } = {}) { // sim2, outlook: false when the realistic skating, or the choice of weather, on by themselves on beta, were switched off
   if (!track || track.id === 'sf') return `index.html${beta ? `?beta=1${sim2 ? '' : '&feat=-sim2'}` : ''}`;
   const p = new URLSearchParams();
   p.set('track', track.id);
@@ -204,7 +204,7 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);
   if (beta) p.set('beta', '1');
-  if (beta && !sim2) p.set('feat', '-sim2');
+  const off = [!sim2 && '-sim2', !outlook && '-outlook'].filter(Boolean); if (beta && off.length) p.set('feat', off.join());
   return `game.html?${p.toString()}`;
 }
 
