@@ -23,6 +23,8 @@ Open http://localhost:8147/overworld.html. "New road" and "Manage" are there onl
 3. The list says for each road "Ready", or "Failed" and why. "Try again" puts a failed road back in the list.
 4. **Online play** is a switch under **Manage**. It is off for a new level.
 
+A build ends with a check that everything stands in the ground, on every side ([BUILD_RULES.md](../BUILD_RULES.md)). Curbs come from street photos: they need `pip install mapbox-vector-tile` and a `MAPILLARY_TOKEN`; without them a road gets marker posts and turnouts but no curbs, and the build says so.
+
 A road is refused when it is no descent (it climbs more than 4 m above its start, or ends more than 4 m above its lowest point) or when USGS has no aerial photo of it, which leaves out everything beyond the United States.
 
 ## Manage a level

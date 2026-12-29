@@ -1,8 +1,11 @@
 /* The file of a city measured by laser, read: the recipe of every building -> its parts -> the walls one bumps into. No DOM, no three.js, no drawing: laser.js draws them,
    and the server that checks runs on a level needs the same walls (server/relay/city.mjs). */
+import { ROOT, corners, lowest } from '../game/world/build.js';
+
 export const S = 0.5;                  // m: a recipe's grid
 export const FLAT = 1, GABLE_U = 2, GABLE_V = 3, HIP = 4, SHED_U = 5, SHED_V = 6, ROUND = 7;
 export const SOLID = 16, POWER = [2, 2.5, 3.2, 4.5, 7, 12]; // kinds from SOLID on: 16 + share (sixteenths) + 17 x roundness + 102 x profile, see solidOf()
+const NO_GROUND = 6;                   // m a house goes down where the level has no ground
 export const COLS = 9;                 // a part: x, z (scene metres), angle, width, depth, height to the eaves, rise of the roof above them, kind of roof, number of the building in its square
 
 /** What the kind of a solid says (spikes/pointcloud/solids.py): the outline |x|^power + |z|^power = 1, full height inside `share` of it, `eaves` high at its rim. profile 0: straight from there, 1: like a dome, 2: a ring at full height round a middle at eaves height. */
@@ -29,6 +32,15 @@ export function unpack(buf, count) {
   }
   return { parts: new Float32Array(out), home, foot };
 }
+
+/// How far each part of a square's houses goes down below its building's measured foot (m), so that its walls end in the ground on every side. ground(x, z): the lowest ground drawn there.
+export function rootsOf(P, foot, ground) {
+  const out = new Float32Array(P.length / COLS);
+  for (let k = 0, i = 0; k < P.length; k += COLS, i++) { const y = foot[P[k + 8]], low = lowest(ringOf(P, k), ground); out[i] = low === low ? Math.max(ROOT, y - low + ROOT) : NO_GROUND; }
+  return out;
+}
+/// The outline of the part at k.
+export const ringOf = (P, k) => corners(P[k], P[k + 1], Math.cos(P[k + 2]), Math.sin(P[k + 2]), P[k + 3], P[k + 4]);
 
 /// Parts -> the walls of game/world/walls.js: every part a turned box, its foot on the ground of the game.
 export function wallsOf(squares) {

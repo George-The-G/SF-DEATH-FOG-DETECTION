@@ -1,6 +1,7 @@
 """Curbs, marker posts and turnouts beside a generated road (tools/tracks/edge.py)."""
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 try:
     import numpy as np
     import pyproj  # noqa: F401
+    import pytest
     import scipy  # noqa: F401
     import shapely  # noqa: F401
     from PIL import Image  # noqa: F401
@@ -17,8 +19,10 @@ except ImportError as e:  # the map packages are not installed everywhere the te
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.tracks.edge import _runs, curbs, posts, turnouts  # noqa: E402
+from tools.tracks.edge import _runs, curbs, posts, streets, turnouts  # noqa: E402
 from tools.tracks.pavement import _normals, resample  # noqa: E402
+
+LEVELS = ROOT / "site" / "v3" / "game" / "tracks"
 
 
 def _street(xy: np.ndarray) -> dict:
@@ -71,3 +75,14 @@ def test_runs_close_holes_and_drop_short_ones():
     on = np.zeros(60, bool)
     on[10:20] = on[23:30] = on[50:52] = True
     assert _runs(on, 8.0, 10.0) == [(10, 29)]
+
+
+@pytest.mark.parametrize("tid", ["tuna-canyon", "old-san-marcos", "hwy35-skyline-r4w", "mt-hamilton", "san-jose-r4w", "jamison-creek", "montevina-road"])
+def test_every_level_has_the_street_its_run_goes_down(tid):
+    """Also where the run uses less than half of a long street (Skyline Boulevard), and only there."""
+    road = streets(LEVELS / tid)
+    runs = json.loads((LEVELS / tid / "routes.json").read_text())["routes"]
+    long = max(sum(np.hypot(b[0] - a[0], b[2] - a[2]) for a, b in zip(r["poly"], r["poly"][1:], strict=False)) for r in runs)
+    near = sum(int(st["near"].sum()) for st in road) * 2.0
+    assert near > 0.8 * long
+    assert all(not (st["free"] & ~st["near"]).any() for st in road)

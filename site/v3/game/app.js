@@ -146,9 +146,10 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (clearAir) { sky.setClear?.(true); sky.setBright?.(true); }
   const NO_WALLS = new Uint32Array([0x31444c42, 0, 0, 0, 0, 0, 0]).buffer;
   const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings: useLaserCity ? NO_WALLS : buildings, terrain: null }, quality, base, trackDir }));
+  if (trackDir) await city.ready; // what stands on a level's ground goes down to the ground that is drawn (world.foot)
   let laserGroup = null;
   if (useLaserCity && !hostScene) {
-    laserGroup = trackLaser.build({ THREE, far: true, warm: clearAir, tall: true });
+    laserGroup = trackLaser.build({ THREE, far: true, warm: clearAir, tall: true, ground: world.foot });
     if (laserGroup) {
       laserGroup.scale.y = VIEW_EX;
       scene.add(laserGroup);
