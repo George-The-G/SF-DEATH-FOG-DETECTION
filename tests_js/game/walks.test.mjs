@@ -133,6 +133,13 @@ test('the file of widths comes back as written, and a broken one is refused', ()
   assert.throws(() => parseWidths(v.buffer.slice(0, 40))); assert.throws(() => parseWidths(new ArrayBuffer(3)));
 });
 
+test('with rest given, a street no line speaks of gets that, even if other parts of the same road have a sidewalk; a long one goes by most of its length', () => {
+  const names = new Map(); for (let k = 0; k < g.nEdges; k++) if (!(g.edgeFlags[k] & 3) && g.edgeStreet[k]) { const l = names.get(g.edgeStreet[k]); if (l) l.push(k); else names.set(g.edgeStreet[k], [k]); }
+  const own = [...names.values()].find((l) => l.length > 8 && l.every((k) => g.edgeLen[k] > 60)), piece = (k, a, b) => { const l = []; for (let q = 0; q < 8; q++) { const u = { ...plain.road.along(k, g.edgeLen[k] * (a + (b - a) * q / 8), 0, {}) }, v = { ...plain.road.along(k, g.edgeLen[k] * (a + (b - a) * (q + 1) / 8), 0, {}) }; l.push([u.x, u.z, v.x, v.z, 2, 2]); } return l; };
+  const lines = [...own.slice(0, 5).flatMap((k) => piece(k, 0, 1)), ...piece(own[6], 0, 0.35)], w = listed(widthsOf({ lines, rest: 0 })).walks, free = listed(widthsOf({ lines })).walks;
+  for (const side of [-1, 1]) { for (const k of own.slice(0, 5)) assert.equal(w.fullAt(k, side), 2); for (const k of own.slice(6)) assert.equal(w.fullAt(k, side), 0, `street ${k}`); assert.equal(free.fullAt(own[7], side), 2, 'without rest it takes that of the same road'); }
+});
+
 test('a level with sidewalks.json has a kerb where the list says so, for rider, checker and server alike, under a name of its own', async () => {
   const { readyLevel } = await import('../../site/v3/game/world/level.js');
   const base = new URL('../../site/v3/', import.meta.url), dir = 'game/tracks/jamison-creek/', read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, enc = (o) => new TextEncoder().encode(JSON.stringify(o)).buffer;

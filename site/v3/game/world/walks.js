@@ -54,6 +54,7 @@ export function sidewalkWidths(g, road, list = null) {
 
 /// The numbers alone, so that nothing of the list or the look-up is kept.
 function ownWidths(g, road, list) {
+  const rest = list && typeof list.rest === 'number' ? list.rest : null; // given: a street has a sidewalk only where the list says so, not because another part of the same road has one
   const own = new Float32Array(g.nEdges * 2).fill(-1), P = {}, cells = new Map(), key = (x, z) => Math.floor(x / PIECE) * 65536 + Math.floor(z / PIECE);
   if (list) for (let i = 0; i < list.n; i++) { const [ax, az, bx, bz] = list.p.subarray(i * 4, i * 4 + 4), k = Math.max(1, Math.ceil(Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) / (PIECE / 2))); let last = null; for (let q = 0; q <= k; q++) { const c = key(ax + (bx - ax) * q / k, az + (bz - az) * q / k); if (c === last) continue; last = c; const l = cells.get(c); if (l) l.push(i); else cells.set(c, [i]); } }
   /// What the list says beside a point of a street, out: [left, right], -1 unknown. The nearest line that says something about a side counts, because a block may have a line for each.
@@ -64,10 +65,11 @@ function ownWidths(g, road, list) {
       const d = Math.abs((P.x - ax) * dz - (P.z - az) * dx) / L; for (const q of [0, 1]) { const w = list.w[turn > 0 ? q : 1 - q][k]; if (w && d < near[q]) { near[q] = d; out[q] = w === NONE ? 0 : w / 10; } }
     }
   };
-  const same = new Map(), W = [0, 0]; if (list) for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue; const L = g.edgeLen[e], got = [[], []]; for (const f of [0.5, 0.25, 0.75]) { at(e, L * f, W); for (const q of [0, 1]) if (W[q] >= 0) got[q].push(W[q]); if (got[0].length && got[1].length) break; }
+  const same = new Map(), W = [0, 0]; if (list) for (let e = 0; e < g.nEdges; e++) { if (g.edgeFlags[e] & 3) continue; const L = g.edgeLen[e], got = [[], []]; for (const f of [0.5, 0.25, 0.75]) { at(e, L * f, W); for (const q of [0, 1]) if (W[q] >= 0 || rest !== null) got[q].push(W[q] < 0 ? rest : W[q]); if (rest === null && got[0].length && got[1].length) break; }
+    if (rest !== null) for (const l of got) l.sort((a, b) => a - b).shift(); // what most of it has
     for (const q of [0, 1]) if (got[q].length) { const w = own[e * 2 + q] = got[q][0] && Math.min(MOST_W, Math.max(LEAST_W, got[q][0])), n = g.edgeStreet ? g.edgeStreet[e] : 0; if (n) { const l = same.get(n); if (l) l.push(w); else same.set(n, [w]); } } }
   for (const l of same.values()) l.sort((a, b) => a - b);
-  for (let e = 0; e < g.nEdges; e++) for (const q of [0, 1]) if (own[e * 2 + q] < 0) { const l = g.edgeStreet && same.get(g.edgeStreet[e]); own[e * 2 + q] = l && l.length > 2 ? l[l.length >> 1] : list && typeof list.rest === 'number' ? list.rest : USUAL[Math.min(4, g.edgeClass ? g.edgeClass[e] : 0)]; }
+  for (let e = 0; e < g.nEdges; e++) for (const q of [0, 1]) if (own[e * 2 + q] < 0) { const l = g.edgeStreet && same.get(g.edgeStreet[e]); own[e * 2 + q] = rest !== null ? rest : l && l.length > 2 ? l[l.length >> 1] : USUAL[Math.min(4, g.edgeClass ? g.edgeClass[e] : 0)]; }
   return own;
 }
 
