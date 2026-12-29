@@ -91,7 +91,7 @@ world.terrain                    // { x0, z0, cell, nx, nz, h, at(x, z) }: groun
 
 - `yHint` (optional) is the body's current ground height. It picks the level where a bridge or tunnel crosses a street. Leave it out when placing.
 - `tx, tz` agree with `hx, hz` when given, `lat` is to the right of `tx, tz`, `grade` is along them (positive uphill), and `s` is always measured from `edgeA`.
-- The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m.
+- The 3 m sidewalk beyond `halfW` is at road height with `onRoad` false, then the surface blends to the ground over 2 m. It is drawn a kerb higher: `surface().kerb` says how much (0.11 m, 0 on the road and on levels without sidewalks), and whatever is drawn standing there adds it to `y`.
 - `terrain.at` also answers outside its grid, from a 20 m city grid (`terrain.city`) that is pressed under the streets too.
 - Buildings stand on the drawn ground: `createWorld` sets each base to the mean of `terrain.at` under its corners and moves the roof with it, the same rule as `render/city.js`. Change both together. `walls.base` and `walls.top` from `loadWorld` stay as surveyed.
 - `loadWorld({ district })` takes `'all'` (default: both districts' fine ground, with `terrain.h` null, so use `at`), one district, or null.

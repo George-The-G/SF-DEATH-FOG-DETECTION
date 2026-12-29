@@ -35,7 +35,7 @@ export function createMates({ doc = document, root = doc.body, camera, canvas, g
       for (const [id, t] of tags) if (!list.some((q) => q.id === id)) drop(id, t);
       for (const q of list) {
         const { p } = q, t = tags.get(q.id) || make(q.id), d = Math.hypot(p.x - me.x, p.z - me.z); if (d > APART || q.map) apart = true;
-        at.set(p.x, drawY(p.y ?? groundAt(p.x, p.z), p.air || 0) + (HEAD[p.kind] || HEAD.skater), p.z); v.copy(at.applyMatrix4(camera.matrixWorldInverse)); at.applyMatrix4(camera.projectionMatrix);
+        at.set(p.x, drawY(p.y ?? groundAt(p.x, p.z), p.air || 0) + (HEAD[p.kind] || HEAD.skater * (p.tall || 1)), p.z); v.copy(at.applyMatrix4(camera.matrixWorldInverse)); at.applyMatrix4(camera.projectionMatrix);
         const { edge, turn } = q.map ? { edge: 'right', turn: 0 } : findMate(v, at, t.edge); t.node.classList.toggle('away', !!q.map); t.edge = edge; const go = can && !q.map && d > APART && (!!edge || at.y > 0); order.push({ t, d, edge });
         say(t.name, q.name); say(t.far, q.map ? 'on the map' : d > NEAR || edge ? farWords(d) : ''); t.node.classList.toggle('edge', !!edge); t.node.classList.toggle('go', go); t.node.tabIndex = go ? 0 : -1; const label = go ? `Go to ${q.name}, ${farWords(d)}` : `${q.name}, ${q.map ? 'on the map' : farWords(d)}`; if (t.node.getAttribute('aria-label') !== label) t.node.setAttribute('aria-label', label);
         if (edge) { t.arrow.style.transform = `rotate(${turn.toFixed(2)}rad)`; t.node.style.transform = ''; } else t.node.style.transform = `translate(${((at.x + 1) * w / 2).toFixed(1)}px, ${((1 - at.y) * h / 2).toFixed(1)}px) translate(-50%, -100%)`;

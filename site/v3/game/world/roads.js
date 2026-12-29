@@ -8,7 +8,7 @@
 import { cutRuns, runsId } from './runs.js';
 
 const CELL = 16, SIDE = 3, FADE = 2, REACH = SIDE + FADE; // sidewalk width, then the blend down to the ground (m)
-export const SIDEWALK_M = SIDE;
+export const SIDEWALK_M = SIDE, KERB_M = 0.11;               // and how much higher than the street the sidewalk is (m)
 const LEVEL = 1.6;                                        // surfaces further apart than this in height are different levels
 const TYPES = { i4: Int32Array, u4: Uint32Array, u2: Uint16Array, i2: Int16Array, u1: Uint8Array, i1: Int8Array };
 
@@ -211,11 +211,11 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     }
   }
 
-  const O = { found: false, w: 0, y: 0, gx: 0, gz: 0, edge: -1, node: -1, s: 0, lat: 0, tx: 1, tz: 0, grade: 0, onRoad: false };
+  const O = { found: false, past: 0, w: 0, y: 0, gx: 0, gz: 0, edge: -1, node: -1, s: 0, lat: 0, tx: 1, tz: 0, grade: 0, onRoad: false };
   /// Mixed street height at a point. w is 1 on the street and its sidewalk and falls to 0 over the next metres (fade).
   function at(x, z, hx, hz, yHint) {
     collect(x, z);
-    O.found = false; O.w = 0; O.edge = -1; O.node = -1; O.onRoad = false; O.y = 0; O.gx = 0; O.gz = 0; O.s = 0; O.lat = 0; O.tx = 1; O.tz = 0; O.grade = 0;
+    O.found = false; O.past = Infinity; O.w = 0; O.edge = -1; O.node = -1; O.onRoad = false; O.y = 0; O.gx = 0; O.gz = 0; O.s = 0; O.lat = 0; O.tx = 1; O.tz = 0; O.grade = 0;
     if (!n) return O;
     // which street is meant: nearest the middle, along the heading, on the level we are on
     const hl = Math.sqrt(hx * hx + hz * hz), have = hl > 1e-6, hint = yHint === yHint && yHint !== undefined && yHint !== null;
@@ -238,7 +238,7 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
       if (m > 0) { sw += m; sy += m * cY[i]; sgx += m * cGx[i]; sgz += m * cGz[i]; }
       if (o * lf * t > w) w = o * lf * t;
       if (q > 0 && cE[i] < 0 && (node < 0 || q > nq)) { node = -1 - cE[i]; nq = q; }
-      if (q >= 0) O.onRoad = true;
+      if (q >= 0) O.onRoad = true; if (-q < O.past) O.past = Math.max(0, -q); // past: how far beside the nearest street or junction (m)
     }
     if (sw <= 0) return O;
     O.found = true; O.w = w; O.node = node;

@@ -16,7 +16,7 @@ export function createNameTags({ doc = document, root = doc.body, camera, canvas
     /// p: a player as net.peers() gives it, { id, name, x, y, z, air, kind }.
     add(p) {
       if (!p.name) return;
-      at.set(p.x, drawY(p.y, p.air || 0) + (HEAD[p.kind] || HEAD.skater), p.z); const d = at.distanceTo(eye); if (d > FAR) return;
+      at.set(p.x, drawY(p.y, p.air || 0) + (HEAD[p.kind] || HEAD.skater * (p.tall || 1)), p.z); const d = at.distanceTo(eye); if (d > FAR) return;
       if (at.applyMatrix4(camera.matrixWorldInverse).z > -0.1) return; at.applyMatrix4(camera.projectionMatrix); if ( Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1) return;
       let t = tags.get(p.id);
       if (!t) { t = { node: doc.createElement('span'), name: '', seen: 0 }; t.node.className = 'df-name-tag'; t.node.dir = 'auto'; el.appendChild(t.node); tags.set(p.id, t); }
