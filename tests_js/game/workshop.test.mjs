@@ -113,3 +113,11 @@ test('rebound is felt: dead bushings swallow a lean, lively ones give it back', 
     for (let k = 0; k < 330; k++) { b.step({ steer: Math.floor(k / 40) % 2 ? 60 : -60, thr: 0, btn: 0 }, {}, () => {}); out.push(b.sim.board.s.tilt); } return out; };
   const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.35, `${off} degrees apart`);
 });
+
+test('the picture is told what is in hand, and a tap on it takes a part in hand', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), press = (d) => bench.click({ dataset: d });
+  assert.equal(bench.at, null); press({ do: 'new' }); assert.deepEqual(bench.at, { shapes: true }); bench.tap({ shape: 'single' }); assert.equal(garage.riding.shape, 'single'); assert.equal(bench.at.part, 'trucks'); assert.equal(bench.at.key, null);
+  press({ b: 'angle', at: 'front', by: '-1' }); assert.deepEqual([bench.at.key, bench.at.end, bench.at.say], ['angle', 'front', '49°']); press({ b: 'lean', at: '', by: '1' }); assert.match(bench.at.say, /^\d\.\d\d m$/); assert.equal(bench.at.was.front.angle, 50);
+  bench.tap({ part: 'bushings', end: 'rear' }); assert.deepEqual([bench.at.part, bench.at.end, bench.at.key], ['bushings', 'rear', null]); press({ b: 'dia', at: 'rear.rs', by: '1' }); assert.deepEqual([bench.at.key, bench.at.side], ['dia', 'rs']); press({ do: 'part', v: 'wheels' }); press({ b: 'dia', at: 'wheels', by: '1' }); assert.equal(bench.at.key, 'wheel');
+  press({ do: 'part', v: 'deck' }); press({ b: 'riser', at: 'rear', by: '1' }); assert.deepEqual([bench.at.end, bench.at.say], ['rear', '⅛ in']); press({ do: 'save' }); assert.equal(bench.at, null); bench.tap({ part: 'wheels', end: 'front' }); assert.equal(bench.at.part, 'wheels', 'a tap on the board that is ridden opens it');
+});
