@@ -171,6 +171,19 @@
    "decision": "George, 2026-12-29: in a playground first, San Francisco before and after, because of what it may cost in speed.",
    "file": "docs/journal/city/photo.md"
   },
+  "rails": {
+   "name": "Muni rails and cable car slots",
+   "where": "Playground only, the whole city",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "Rails lie flush in the streets where Muni's streetcars run, and rails with the cable's slot between them where the cable cars run. Their places come from the city's route lines and the laser survey, one rule for the whole city. Where the line runs in a tunnel there are none. Every wire of the city now ends at a pole, a house or a wire across the street, by the rules made for the San Marcos level, and the streetcar's wire follows its track.",
+   "good": "89 km of streetcar track and 14 km of cable car track, on Judah, Church, Market, 3rd Street, The Embarcadero, Hyde, Powell, California and the rest. They follow whatever street lies there, also after streets change. A median that carries tracks is level with the street, so nobody hits a curb between two rails. Wires that end at nothing: 3, before 20,620. Streetcar track with a wire over it: 99 %, before 10 %.",
+   "bad": "The survey sees the rails clearly on a quarter of the way only; elsewhere they lie at the usual distance around the city's line, which can be off by some decimeters. No switches, no yards, no stops or boarding islands. J through Dolores Park and M beside its own street near St Francis Circle are missing, because no street runs there. 3,728 of the 23,165 poles were put there by a rule, not measured.",
+   "score": "2 to 10 % more triangles in the street meshes at five places with tracks, none elsewhere, no extra draws. Not timed on a phone.",
+   "looks": "George, 2026-12-29: \"Looks good continue\".",
+   "decision": "George, 2026-12-29: yes to the missing San Francisco details, of which this was the first.",
+   "file": "docs/journal/city/rails.md"
+  },
   "roads": {
    "name": "Joined freeways",
    "where": "In beta's city since 2026-12-24",
@@ -196,6 +209,19 @@
    "looks": "2026-12-23, on two neighborhoods: has the best looks.",
    "decision": "2026-12-24: George chose to prepare it for beta.",
    "file": "docs/journal/city/shapes.md"
+  },
+  "signs": {
+   "name": "Stop signs and traffic lights",
+   "where": "Whole San Francisco (`whole` in city/sets.js), beta when PR 383 goes in",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "Stop signs stand where the city's list has them. Traffic lights stand where street photos show them, on a post or on an arm over the street, with the lights for walkers; one set of rules builds them all. A lamp shows what the game's cars obey at that junction. Only for the eye, nothing collides.",
+   "good": "You see a junction coming on a hill, with the lights it really has. 9,833 stop signs at their real corners; 5,586 lights for drivers, 566 of them on arms, and 2,763 for walkers on 6,678 posts. Three drawing steps.",
+   "bad": "1,756 lights (3 in 10) stand by rule, because no photo shows one for that way in. Photos of 48 random arms and 48 random posts show 4 of each to be the other kind. 1,190 places had no free spot. Where the game's traffic has no lights the lamps flash. He rolls through the posts.",
+   "score": "Placement, build-rule and determinism tests pass. No post stands on a street or off the ground. Not timed on a phone.",
+   "looks": "George on the first version, 2026-12-29: \"That looks about right.\" He then asked for the real kinds of lights. He has not seen those yet.",
+   "decision": "George, 2026-12-29: yes to stop signs and traffic lights; generate the lights from a record of their places and kinds.",
+   "file": "docs/journal/city/signs.md"
   },
   "smooth": {
    "name": "Round bends",
