@@ -58,6 +58,12 @@ export function createBoard(THREE) {
     /* something turned on a lathe: [radius, height] in mm, standing on p and pointing along d */
     const turned = (to, line, p, d, m, sides = 28) => { const o = add(to, new T.LatheGeometry(line.map(([r, h]) => new T.Vector2(r * MM, h * MM)), sides), m); o.position.set(p[0] * MM, p[1] * MM, p[2] * MM); o.quaternion.setFromUnitVectors(Y, new T.Vector3(...d).normalize()); };
 
+    /* nothing of a truck but its bolts comes up through its baseplate, however it was set: what would is cut off level with the plate's top, at a height of y mm */
+    const under = (group, end, y) => group.traverse((o) => {
+      if (!o.isMesh || o.userData.end !== end || o.userData.bolt || (o.userData.part !== 'trucks' && o.userData.part !== 'bushings')) return;
+      const m = new T.Matrix4(); for (let q = o; q !== group; q = q.parent) { q.updateMatrix(); m.premultiply(q.matrix); }
+      const p = o.geometry.attributes.position, v = new T.Vector3(), back = m.clone().invert(); for (let i = 0; i < p.count; i++) if (v.fromBufferAttribute(p, i).applyMatrix4(m).y > y * MM) { v.y = y * MM; v.applyMatrix4(back); p.setXYZ(i, v.x, v.y, v.z); }
+    });
     /* a flat piece cut to a shape in mm, `thick` through, its edges broken by `soft`; its middle lies in the plane of the shape */
     const slab = (to, shape, thick, soft, m) => { const g = new T.ExtrudeGeometry(shape, { depth: Math.max(0.1, thick - 2 * soft), bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 2, curveSegments: 10 }); g.translate(0, 0, -(thick / 2 - soft)); g.scale(MM, MM, MM); return add(to, g, m); };
 
@@ -83,7 +89,7 @@ export function createBoard(THREE) {
       const inSeat = lap(-15, 0, sit), outSeat = lap(15, 0, sit), dip = [(outSeat[0] + lipIn[0]) / 2, pad + 9];
       slab(group, sideOf(({ move, line, curve }) => { move([Math.min(-6, inSeat[0] - 6), pad + 3]); line([Math.min(-4, inSeat[0] - 2), pad + 12]); line(inSeat); line(outSeat); curve(lap(6, -14, outSeat), dip); curve([lipIn[0] - 2, pad + 7], lipIn); line(lipOut); curve(lap(6, 1, lipOut), back); line([far - 4, pad + 3]); }), 2 * wall - 4, 1.8, body);
       rod(group, along(-(t.gap / 2 + t.bs.high + 9)), along(-(t.gap / 2 + t.bs.high + 2)), 15.5, 15, body, 28); rod(group, nose(5), nose(-0.8), C + 3, C + 2, body, 28); rod(group, nose(t.cupDepth), nose(-1.6), C, C, mat(rubber1(t.cupDuro, 75, 100), 30), 28); // the seat, and the cup's urethane, which stands out a little
-      for (const z of [-20.5, 20.5]) for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); }
+      tag = { ...tag, bolt: true }; for (const z of [-20.5, 20.5]) for (const x of BOLTS) { rod(group, [x0 + dir * x, 6, z], [x0 + dir * x, 8, z], 4.6, 4, steel, 10); rod(group, P(x, pad + 5, z), P(x, pad + 12, z), 5, 5, steel, 6); }
       // the stack on the kingpin
       tag = { part: 'bushings', end: e }; const foot = t.gap / 2 + t.rs.high + 9, slip = (far) => { const g = new T.Group(); group.add(g); off.push({ g, e, far, way: new T.Vector3(...kp).multiplyScalar(MM) }); return g; };
       rod(group, along(-(t.gap / 2 + t.bs.high + 8)), along(foot + 3), 4.6, 4.6, steel); rod(slip(50), along(foot - 6), along(foot), 8, 8, steel, 6);
@@ -111,6 +117,7 @@ export function createBoard(THREE) {
         turned(inner, bar, o, [0, 0, z], see(mat(c.wheels, 30)), 40); const cz = z * zc + hubs, at1 = (n) => [A[0], A[1], cz + z * n]; turned(inner, [[core * 0.74, -coreW / 2], [core + 0.3, -coreW / 2], [core + 0.3, coreW / 2], [core * 0.74, coreW / 2]], at1(0), [0, 0, z], see(mat(CORE), 'c'), 28);
         rod(inner, at1(-coreW / 2 + 2), at1(coreW / 2 - 2), core * 0.76, core * 0.76, see(steel, 'c'), 24); rod(inner, at1(coreW / 2 - 2), at1(coreW / 2 + 4), 6.5, 6.5, steel, 6);
       }
+      under(group, e, b.flush - 5.7 - pad);
     }
   }
   /* what a measure is drawn along: lines through points in mm of the deck's own frame, and where its number goes. Null for what has no place to point at. */

@@ -199,3 +199,13 @@ test('the truck drawn is the truck ridden, and a reverse kingpin one: axle, bush
     }
   }
 });
+
+test('nothing of a truck but its bolts comes up through its baseplate, on the boards one starts from and on odd ones', { skip: !process.env.THREE_PATH && 'THREE_PATH not set' }, async () => {
+  const T = await import(process.env.THREE_PATH), { createBoard } = await import('../../site/v3/game/render/board.js'), rnd = lots(7);
+  const builds = [...['none', 'single', 'double'].map(W.freshBuild), ...Object.entries(W.SHAPE_OF).map(([k, shape]) => W.buildOf(PRESETS[k], shape)), ...Array.from({ length: 12 }, () => anyBuild(rnd))];
+  for (const b of builds) {
+    const all = createBoard(T); all.set(b, { deck: 1, wheels: 2, trucks: 3 }); all.group.updateMatrixWorld(true); const v = new T.Vector3(); let worst = -Infinity, n = 0;
+    all.group.traverse((o) => { const d = o.userData; if (!o.isMesh || d.bolt || (d.part !== 'trucks' && d.part !== 'bushings')) return; n++; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) worst = Math.max(worst, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y * 1000 - (b.flush - 5.5 - b[d.end].riser * 3.175)); });
+    assert.ok(n > 20); assert.ok(worst < 0, `${b.shape}: ${worst} mm above the plate`);
+  }
+});
