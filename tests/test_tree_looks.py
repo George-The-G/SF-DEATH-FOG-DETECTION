@@ -1,8 +1,13 @@
 """Measured trees keep a leaf color when a source can't be reached (tools/tracks/lidar.py)."""
-import numpy as np
-from PIL import Image
+import unittest
 
-from tools.tracks.lidar import tree_looks
+try:
+    import numpy as np
+    from PIL import Image
+
+    from tools.tracks.lidar import tree_looks
+except ImportError as e:  # the release check has no map packages
+    raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
 META = {"nx": 11, "ny": 11, "cell_m": 10.0, "lat": 34.4}
 
