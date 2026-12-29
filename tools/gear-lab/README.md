@@ -27,6 +27,7 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`), and the load the turn's own drag moves to the front wheels. Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
 | `board_time.mjs` | The whole board in time, seen from above: it runs along and across its own length and turns, with its own weight and turning weight, on the same trucks and wheels. How it answers a lean; a slide twisted out, held and let back. Command `board_time_lab.mjs` | Planar motion of a two-axle vehicle (Gillespie ch. 6; Pacejka, *Tyre and Vehicle Dynamics*, ch. 1), with this bench's own parts |
 | `wobble.mjs` | Speed wobble: whether a small shake of a board rolling straight dies or grows, by speed, and how fast it swings. The deck leans on its trucks, the rider above the deck on his ankles, the wheels slip. The rider is a passenger, or rights himself with his ankles some time late. Command `wobble_lab.mjs` | Hubbard, *Lateral dynamics and stability of the skateboard*, J. Appl. Mech. 46 (1979); Kremnev and Kuleshov (2008); Varszegi, Takacs, Stepan and Hogan, J. R. Soc. Interface 13 (2016), https://pmc.ncbi.nlm.nih.gov/articles/PMC5014061; Stepan, *Delay effects in the human sensory system during balancing*, Phil. Trans. R. Soc. A 367 (2009), for an upside-down pendulum held by late reactions |
+| `against_live.mjs` | The bench beside the game as it rides today: the same boards and rides, read from a file `tools/gear-test` saved | |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -389,6 +390,79 @@ node tools/gear-lab/wobble_lab.mjs reacts-tight none                     kingpin
 
 **Guesses.** How the rider reacts (what he feels, that he answers with his ankles alone, that he is one reaction time late in all of it), and that his habits are those that hold him best at 2 m/s. The ankles (measured on people standing still, not on skaters), the body as one stiff piece with its turning weight scaled by how high he stands, `RELAX`, where the bushings' loss is read (at each shake's own rate, from `urethane.mjs`), and all of `truck.mjs`'s and `wheel.mjs`'s own.
 
+## Beside the live game
+
+`against_live.mjs` puts the bench beside the game as it rides today (the realistic skater, `tools/gear-test`): the same boards, the same 200 lb rider, the same rides. It reads a file the gear test saved and runs nothing of the game.
+
+```
+node tools/gear-test/gear.mjs run --only deck.wb,truck.angle,truck.hanger,bushing.duro,wheels,weight --full --save live.json
+node tools/gear-lab/against_live.mjs boards live.json      the three start boards (5 minutes)
+node tools/gear-lab/against_live.mjs settings live.json    each of those settings over its usual range, race board (half a minute a line)
+```
+
+Neither side is the truth. The live game was compared with one rider's recorded runs as whole rides (speed and sideways g along the road); what its gear settings do is written by rule (`hardware.js`, marked assumed there). The bench is built from parts and compared with no real board. Where they agree, two unlike models agree. Where they differ, a measurement has to say which.
+
+**The three start boards, 2026-12-29.** A lean held at half thumb: the live game's deck lean and radius, and the bench at that same lean.
+
+| | mph | deck lean | live game: m, g | bench at that lean: m, g | lean the bench needs for the game's g |
+|---|---|---|---|---|---|
+| race board | 9 | 7.05 | 2.4, 0.67 | no steady turn past 7.0 (0.73 g) | 6.88 |
+| | 18 | 2.10 | 8.5, 0.78 | 9.5, 0.69 | 2.29 |
+| | 31 | 0.69 | 27.6, 0.71 | 37.4, 0.52 | 0.98 |
+| single kick | 9 | 7.05 | 2.7, 0.61 | 2.9, 0.57 | 7.51 |
+| | 18 | 1.80 | 11.0, 0.60 | 13.0, 0.51 | 2.07 |
+| | 31 | 0.58 | 36.3, 0.54 | 51.6, 0.38 | 0.83 |
+| double kick | 9 | 6.72 | 2.7, 0.60 | 3.0, 0.56 | 7.20 |
+| | 18 | 1.69 | 11.2, 0.59 | 13.5, 0.49 | 2.00 |
+| | 31 | 0.55 | 36.3, 0.54 | 53.8, 0.36 | 0.82 |
+
+| | hardest turn held, g | a slide slows him, g | a shake grows by itself from |
+|---|---|---|---|
+| race board, live game | 1.02 to 1.07 | 0.43 down a 6 % hill, at 42 degrees | 70 mph |
+| race board, bench | 0.78 to 0.81, rear lets go | 0.43 to 0.54 on the flat at 42 degrees, from 10 m/s | 16 mph under a passenger, doubling within a swing from 33 |
+| single kick, live game | 0.80 to 0.92 | 0.33, at 49 degrees | 55 mph |
+| single kick, bench | 0.77 to 0.90, rear lets go | 0.44 to 0.71 | 10 mph, 32 |
+| double kick, live game | 0.79 to 0.90 | 0.38, at 49 degrees | 53 mph |
+| double kick, bench | 0.83 to 0.95, rear lets go | 0.45 to 0.73 | 9 mph, 31 |
+
+- *Turning.* At 9 mph the two agree within 7 % of the lean. The faster it goes, the wider the bench turns for the same lean: 12 to 20 % at 18 mph, 36 to 48 % at 31 mph. In the bench a side force steers the trucks back and the wheels slip; how much of that the game has is the open question, and a board with a lean sensor and GPS would answer it.
+- *Hardest turn.* The kick boards agree (0.8 to 0.9 g). The race board does not: 1.04 g in the game, 0.8 in the bench, where the turn's drag unloads the rear until it lets go (with the rider's weight at road height the bench says 0.94). Recorded runs hold sideways g, so the highest g carved without a slide on a race board decides this one.
+- *Slides.* The race board brakes alike (the game's 0.43 down a hill is about 0.49 from the road; the bench 0.43 to 0.54). The kick boards brake more in the bench. The game's number is a mean over 9 to 19 m/s and the bench's is from 10 m/s, and the bench's slide fades faster with speed (Open, below), so this is not yet like for like.
+- *Wobble* cannot be compared as it stands: the game's rider firms his ankles with speed (`CALM`), the bench's first number is a passenger. With a rider who reacts 0.2 s late and loosely, the bench also holds the race board at every speed tried (Wobble, above). Both have the race board shake latest when nobody holds it. For a late rider the bench says the opposite: the single kick is the one he can still hold when he is 0.4 s late.
+
+**One setting at a time, race board** (`settings`; live game | bench). Turn: sideways g per degree of deck lean at 18 mph. Most: hardest turn held. Slide: what a slide slows him (game) and one wheel's side force over its load in a slide (bench). Limit: one wheel's most side force over its load. Shake: from which speed it grows (game: its own rider; bench: a passenger), and how fast at 15 m/s.
+
+| | turn | most, g | slide | wheel's limit | shake from, mph | grows, 1/s |
+|---|---|---|---|---|---|---|
+| wheelbase 17 in | 0.416 \| 0.371 | 1.05 \| 0.80 | 0.46 \| 0.54 | 0.96 | 68 \| 14 | 1.88 |
+| wheelbase 26 in | 0.291 \| 0.243 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 80 \| 19 | 1.48 |
+| both baseplates 8 degrees flatter | 0.269 \| 0.225 | 0.98 \| 0.80 | 0.45 \| 0.54 | 0.96 | 85 \| 16 | 1.65 |
+| both 8 degrees steeper | 0.461 \| 0.404 | 1.07 \| 0.80 | 0.47 \| 0.54 | 0.96 | 63 \| 16 | 1.79 |
+| hangers 105 mm | 0.370 \| 0.320 | 1.05 \| 0.79 | 0.44 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| hangers 180 mm | 0.371 \| 0.322 | 1.05 \| 0.80 | 0.45 \| 0.54 | 0.96 | 70 \| 16 | 1.78 |
+| bushings 8A softer | 0.367 \| 0.306 | 1.06 \| 0.79 | 0.43 \| 0.54 | 0.96 | 68 \| 16 | 1.75 |
+| bushings 8A harder | 0.371 \| 0.329 | 1.03 \| 0.82 | 0.45 \| 0.54 | 0.96 | 73 \| 15 | 1.69 |
+| rider 140 lb | 0.372 \| 0.330 | 1.03 \| 0.87 | 0.50 \| 0.56 | 0.98 | 90 \| 18 | 1.22 |
+| rider 260 lb | 0.367 \| 0.309 | 1.03 \| 0.82 | 0.41 \| 0.54 | 0.94 | 63 \| 15 | 2.07 |
+| wheels 65 mm | 0.370 \| 0.318 | 1.05 \| 0.79 | 0.44 \| 0.55 | 0.97 | 70 \| 14 | 2.13 |
+| wheels 80 mm | 0.369 \| 0.315 | 1.04 \| 0.80 | 0.44 \| 0.55 | 0.97 | 70 \| 15 | 1.85 |
+| contact patch 36 mm | 0.367 \| 0.315 | 0.99 \| 0.68 | 0.39 \| 0.54 | 0.92 | 70 \| 13 | 2.42 |
+| contact patch 65 mm | 0.370 \| 0.320 | 1.04 \| 0.80 | 0.43 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| wheels 75A | 0.369 \| 0.318 | 1.05 \| 0.89 | 0.45 \| 0.57 | 0.99 | 70 \| 16 | 1.79 |
+| wheels 86A | 0.372 \| 0.324 | 0.89 \| 0.54 | 0.30 \| 0.31 | 0.64 | 68 \| 20 | 0.90 |
+| rebound 55 % | 0.372 \| 0.335 | 1.09 \| 1.12 | 0.49 \| 0.69 | 1.55 | 73 \| 16 | 1.72 |
+| rebound 90 % | 0.370 \| 0.320 | 1.04 \| 0.80 | 0.43 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| square lips | 0.372 \| 0.320 | 1.06 \| 0.80 | 0.43 \| 0.54 | 0.96 | 73 \| 16 | 1.72 |
+| round lips | 0.359 \| 0.320 | 0.92 \| 0.80 | 0.34 \| 0.54 | 0.96 | 70 \| 16 | 1.72 |
+| core set -60, 100 | 0.370, 0.368 \| 0.314, 0.314 | 1.04, 1.03 \| 0.80, 0.79 | 0.43, 0.44 \| 0.55, 0.57 | 0.99, 0.95 | 70, 70 \| 14, 13 | 2.08, 2.35 |
+
+- *Agree in direction and about in size:* wheelbase (26 against 17 in turns 0.70 as much in the game, 0.65 in the bench; plain geometry says 0.65), baseplate angle (8 degrees steeper against 8 flatter: 1.71 against 1.80 times), rider weight, a narrow contact patch gripping less, and that hanger width, wheel size and core set hardly change a turn. Bushings change how far a thumb leans the deck in the game, and the turn per degree of lean hardly in either.
+- *Same direction, bench far stronger:* wheel hardness (86A against 75A: the game's hardest turn falls 15 %, the bench's 39 %; in a slide 33 against 46 %) and rebound (55 against 90 %: the game's hardest turn rises 5 %, the bench's 40 %, its wheel's limit 61 %). The bench's size for rebound is George's report fed back through one fitted number (`perLoss`), so neither size is measured.
+- *Only the game has it:* lips. Round lips cost 13 % of the hardest turn and 21 % in a slide there; in the bench the lip's radius does nothing (Open, below). Here the game is the one that says what riders say.
+- *Only the bench has it:* at 18 mph the bench turns 10 to 17 % less per degree of lean on every line, and a passenger's shake grows faster with a heavier rider, a shorter wheelbase, narrower or smaller wheels, and softer wheels. (Wheel shapes that were not solved in 3D, here every size, width and set but the usual, read about 0.3 a second higher than the solved one: compare them among themselves.)
+
+**What this means for tables.** The game's wheel already takes its numbers from one place (`compileWheel`, which accepts a `urethane` block in place of its rules), and `summary.mjs` gives a bench wheel in that form (`lab.mjs live`). So wheels can go first, with the usual wheel scaled to ride as it does today. Truck tables, taken "on bearings" so that no guessed hold reaches the game (review of PR 444), would change little: the geometry already agrees. What would change the ride most is what is least sure: wider turns at speed, the race board's rear letting go at 0.8 g, and rebound's size. Each is a proposal to George before it is built, and each has a measurement that would settle it first.
+
 ## Open
 
 - **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. A more exact solve of the same shape will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape. What is known from elsewhere, 2026-12-29: (1) Fortunato, Ciaravola, Furno, Scaraggi, Lorenz and Persson, "On the dependency of rubber friction on the normal force or load: theory and experiment" (arXiv:1512.01359), go through five reasons why rubber friction on roads falls with pressure and find that in most cases it is mainly frictional heating, which also makes friction depend on the slide's history. That is the pressure dependence this bench has, and since `warm.mjs` the history too. The paper is about friction against the nominal pressure, so it speaks against a further law for even pressure; it says nothing on an edge digging in or urethane tearing, and those stay open. (2) A shop's guide says lips change grip itself, through flex, and so backs George's report: "a sharp lip will flex and dig into the pavement when turning, providing more grip", rounded lips "generally offer less traction", and with square lips "the thickness of the lips will determine how much they grip"; a lip with more urethane behind it "allows for smoother slides as the lips aren't digging into the pavement as hard" and makes "the kickout of the slide easier with less hookup" ([Motion Boardshop](https://motionboardshop.com/pages/how-lip-shape-and-profile-effects-wheels); a shop's account, not a measurement). The bench's slice has straight side walls, so it knows no thin or thick lip. Since a thin lip flexing is a claim about shape, that shape (a `lipThick`) is tried first, with the limit and the loop of a slide (`warm_lab.mjs loop`) as the measures; a law for edges that dig in or tear is the other candidate and stays open. Whether the shape alone will show anything is open too, for the reason above: this friction law gives little for moving load across the width. Two wheels that differ only in their lips, through MEASURE.md number 1, would say whether there is an effect to explain.
@@ -409,4 +483,4 @@ node tools/gear-lab/wobble_lab.mjs reacts-tight none                     kingpin
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states. `board_time.mjs` rides a whole board through a slide on those steady curves; a wheel's own build-up of side force and warmth during the slide are not in it.
 - A rider who steers. `wobble.mjs` has a passenger and a rider who rights himself with late ankles; the slide of `board_time.mjs` a twist that follows an angle. None of them looks where he is going, shifts his weight or uses his arms.
-- The live game reads nothing from here yet.
+- The live game reads nothing from here yet. What it would change: "Beside the live game".
