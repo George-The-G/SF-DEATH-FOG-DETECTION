@@ -191,7 +191,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
-  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.s.preset; b.setPreset(setup.preset || street.me.setup.preset); if (b.s.preset !== was) rides.changed(); };
+  const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
   const sim2Hud = F.sim2 && new URLSearchParams(location.search).has('physics') ? own(createSim2Hud({ doc, root }), 'destroy') : null;
   const store = (() => { try { return win.localStorage; } catch { return null; } })(), lessons = own(createLessons({ doc, root, storage: store, list: F.createPlayerBody ? NEW_LESSONS : LESSONS, lift: !!F.createPlayerBody, where: () => input.place?.() || null, onLearned: (q) => hud.toast(`★ ${q.name} learned`, 'good'), onDid: (q) => practise?.did(q) }), 'destroy');
   /* beta: the first time one skates, the hints can be turned off right there, under the speed */
@@ -249,7 +249,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     let n = 0; const add = (o) => { if (n < RIDERS && (!o.kind || o.kind === 'skater')) { const q = sharpest[n] ||= {}; q.x = o.x; q.z = o.z; q.y = drawY(o.y, o.air || 0) + 0.85; n++; } };
     add(pose); for (const o of mates) add(o); for (const p of peers) if (m2(p, pose) < CREW * CREW) add(p); sharpest.length = n; blur.draw(sharpest);
   }
-  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
+  const wardrobe = newSkater ? own(createWardrobe({ THREE, renderer, me: street.me, F, doc, root, summary: street.summary, nickname: ONLINE ? nickname : null, online: () => !!game?.parts.net.online, onClose: () => { stand(); setBoard(); showLook(); } }), 'destroy') : null; // the skater page, for the new skater only
   const SMOOTH = ['x', 'y', 'z', 'air', 'lean', 'pitch', 'speed', 'vx', 'vz', 'crouch', 'tuck', 'carve', 'sh', 'low'], TURNS = ['h', 'yaw', 'slide', 'spin', 'flip', 'kick']; // TURNS: angles and phases that wrap or restart
   const keep = (s, prev) => { for (const k of SMOOTH) prev[k] = s[k]; for (const k of TURNS) prev[k] = s[k]; if (s.figure) (prev.figure ||= new Float32Array(s.figure.length)).set(s.figure); };
   /* a body between two ticks */
@@ -384,7 +384,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (!game.parts.net.online) rides.begin(game, { modeId: m.meta.id, route: open ? { x: route.start.x, z: route.start.z, h: route.start.h } : { id: route.id }, city: !!city1 || !!host, steer: street.me.board.steer }); // with others the city is not this device's to save
     log.rec = createInputLog(); tview = F.createTrafficView({ THREE, scene, traffic: game.parts.traffic, entities, quality, wrecks: world.parking || null });
     lead.set(((open && !trackDir) || HILL_MODES.includes(m.meta.id)) && route.length > 60 ? route : null); // in the open world: when you came down at the top of a run
-    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); }
+    seen.length = 0; const same = c.on && c.on.kind === 'skater'; if (same) { game.mode.body.load(c.on.body); game.mode.body.s.safeT = 0; stand(); setBoard(); /* the load brought back the board he had, which may not be the one for here: online his own stays at home */ }
     keepAll(); cam.setMode(setup.cam || m.meta.camera || 'chase'); finishAt = 0; if (same) { hud.show(true); return; } // the thumb stays on the stick
     cam.reset(game.mode.body.s); input.reset(); resume();
     const how = lessons.hints && driveHint(m.meta.id, !!input.schemes()); if (how) message.hint(...how);

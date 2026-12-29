@@ -4,14 +4,16 @@
 import { TABS } from './gear.js';
 import { JACKETS, DECKS, STANCES } from './me.js';
 import { createStudio } from './studio.js';
+import { createBench } from './bench.js';
 import { MENU_ICONS } from '../../icons.js';
 
 const WON = { jacket: JACKETS, deck: DECKS }, FULL = 'deathfog.skater.full', css = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
-export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, make = createStudio }) {
+export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = () => '', nickname = null, onClose = () => {}, online = () => false, make = createStudio }) {
   const win = doc.defaultView, el = doc.createElement('section'); el.className = 'df-ward'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Your skater');
   el.innerHTML = `<div class="df-ward-view"><h2>Your skater</h2><p></p></div><div class="df-ward-side"><div class="df-ward-head"><div class="df-ward-tabs" role="tablist">${TABS.map((t) => `<button type="button" role="tab" id="df-ward-${t.id}" data-tab="${t.id}" aria-controls="df-ward-rows">${t.name}</button>`).join('')}</div><button type="button" class="df-ward-full" data-full></button></div><div class="df-ward-rows" id="df-ward-rows" role="tabpanel"></div><div class="df-ward-foot"><button type="button" class="df-btn primary" data-done>Done</button></div></div>`;
   root.appendChild(el); const [view, rows, tag] = ['.df-ward-view', '.df-ward-rows', 'p'].map((q) => el.querySelector(q));
+  const foot = el.querySelector('.df-ward-foot'), DONE = foot.innerHTML, bench = F?.sim2 && me.garage ? createBench({ garage: me.garage, away: online, redraw: (focus, scroll) => { const y = rows.scrollTop; draw(); if (scroll) rows.scrollTop = 0; else rows.scrollTop = y; (el.querySelector(focus) || stops()[0])?.focus({ preventScroll: true }); } }) : null; // the realistic skater's boards, on the Board tab
   let studio = null, tab = TABS[0].id, back = null, on = false, prev = 0; const free = { x: 0, y: 0, w: 1, h: 1 };
 
   /* the settings over the whole page, without the picture of him. Remembered on this device */
@@ -21,8 +23,9 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
 
   // @sec: rows
   const get = me.chosen, gear = () => new Proxy({}, { get: (_, k) => get(k) }), stars = () => me.stars();
-  const shown = (r) => (!r.only || F?.[r.only]) && (!r.own || !F?.sim2 || get('setup') === 'own') && (!r.when || r.when(gear()));
-  const pick = (r, list) => `<div class="df-ward-picks" role="group" aria-label="${r.name}">${list.map(([id, name]) => `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}">${name}</button>`).join('')}</div>`;
+  const built = () => !!(bench && me.garage.riding);
+  const shown = (r) => !(r.own && built()) && (!r.only || F?.[r.only]) && (!r.own || !F?.sim2 || get('setup') === 'own') && (!r.when || r.when(gear()));
+  const pick = (r, list) => `<div class="df-ward-picks" role="group" aria-label="${r.name}">${list.map(([id, name]) => `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id && !(r.key === 'setup' && built())}">${name}</button>`).join('')}</div>`;
   const colours = (r) => { const have = stars(); return `<div class="df-ward-colours" role="group" aria-label="${r.name}">${(WON[r.key] || r.list).map(([id, name, c, need = 0]) => { const no = need > have; return `<button type="button" data-key="${r.key}" data-v="${id}" aria-pressed="${get(r.key) === id}" aria-label="${name}${no ? `, needs ${need} stars` : ''}" title="${name}"${no ? ' disabled' : ''}><i class="${c === null ? 'none' : ''}"${c === null ? '' : ` style="background:${css(c)}"`}></i>${no ? `<small>★${need}</small>` : ''}</button>`; }).join('')}</div>`; };
   const range = (r) => `<div class="df-wheels"><small>${r.ends[0]}</small><input type="range" data-key="${r.key}" min="0" max="100" step="5" value="${Math.round(get(r.key) * 100)}" aria-label="${r.name}, from ${r.ends[0].toLowerCase()} to ${r.ends[1].toLowerCase()}"><small>${r.ends[1]}</small></div>`;
   const nameOf = (r) => { if (r.kind !== 'color') return ''; const q = (WON[r.key] || r.list).find((c) => c[0] === get(r.key)); return q && r.key !== 'skin' ? q[1] : ''; };
@@ -33,26 +36,27 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
   function draw(focus) {
     keepName();
     const t = TABS.find((q) => q.id === tab), top = rows.scrollTop; for (const b of el.querySelectorAll('[data-tab]')) { const sel = b.dataset.tab === tab; b.setAttribute('aria-selected', String(sel)); b.tabIndex = sel ? 0 : -1; }
-    rows.setAttribute('aria-labelledby', `df-ward-${tab}`); rows.innerHTML = (t === TABS[0] ? called() : '') + t.rows.filter(shown).map(one).join(''); const f = el.querySelector('[data-name]'); if (f) f.value = nickname.get(); rows.scrollTop = top; if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
+    rows.setAttribute('aria-labelledby', `df-ward-${tab}`); const mine = bench && t.id === 'board'; rows.innerHTML = (t === TABS[0] ? called() : '') + (mine ? bench.html() : '') + (mine && bench.busy ? '' : t.rows.filter(shown).map(one).join('')); bench?.into(el); foot.innerHTML = (mine && bench.foot()) || DONE; el.classList.toggle('bench', !!(mine && bench.busy)); const f = el.querySelector('[data-name]'); if (f) f.value = nickname.get(); rows.scrollTop = top; if (focus) el.querySelector(focus)?.focus({ preventScroll: true });
   }
-  function turnTo(id, focus) { tab = id; rows.scrollTop = 0; draw(focus && `[data-tab="${id}"]`); studio?.show(id); }
+  function turnTo(id, focus) { if (id !== tab) bench?.home(); tab = id; rows.scrollTop = 0; draw(focus && `[data-tab="${id}"]`); studio?.show(id); }
   function choose(key, v) { if (me.choose(key, v)) draw(`[data-key="${key}"][data-v="${v}"]`); }
 
-  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('full' in b.dataset) { setFull(!full); try { win.localStorage.setItem(FULL, full ? '1' : '0'); } catch { /* storage blocked */ } } else if ('done' in b.dataset) close(true); });
-  el.addEventListener('input', (e) => { const k = e.target.dataset.key; if (!k) return; me.choose(k, e.target.value / 100); const r = TABS.flatMap((t) => t.rows).find((q) => q.key === k), p = r?.say && e.target.closest('.df-ward-row')?.querySelector('p'); if (p) p.textContent = r.say(gear()); }); // not drawn again: the handle stays under the finger
+  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) { const p = e.target.closest('.df-bench-draw [data-part]'); if (p) { if (p.dataset.end) bench.click({ dataset: { do: 'end', v: p.dataset.end } }); bench.click({ dataset: { do: 'part', v: p.dataset.part } }); } return; } if (bench?.click(b)) return; if (b.dataset.tab) turnTo(b.dataset.tab, true); else if (b.dataset.key) choose(b.dataset.key, b.dataset.v); else if ('full' in b.dataset) { setFull(!full); try { win.localStorage.setItem(FULL, full ? '1' : '0'); } catch { /* storage blocked */ } } else if ('done' in b.dataset) close(true); });
+  el.addEventListener('toggle', (e) => bench?.toggled(e.target), true);
+  el.addEventListener('input', (e) => { if (bench?.input(e.target, false)) return; const k = e.target.dataset.key; if (!k) return; me.choose(k, e.target.value / 100); const r = TABS.flatMap((t) => t.rows).find((q) => q.key === k), p = r?.say && e.target.closest('.df-ward-row')?.querySelector('p'); if (p) p.textContent = r.say(gear()); }); // not drawn again: the handle stays under the finger
 
-  el.addEventListener('change', (e) => { if (e.target.dataset.name !== undefined) keepName(); });
+  el.addEventListener('change', (e) => { if (bench?.input(e.target, true)) return; if (e.target.dataset.name !== undefined) keepName(); });
 
   // @sec: turning him round, keys and gamepad
   let finger = null;
   view.addEventListener('pointerdown', (e) => { if (finger) return; finger = { id: e.pointerId, x: e.clientX, y: e.clientY }; view.setPointerCapture?.(e.pointerId); });
   view.addEventListener('pointermove', (e) => { if (!finger || e.pointerId !== finger.id) return; studio?.turn((e.clientX - finger.x) * 0.011, (e.clientY - finger.y) * 0.006); finger.x = e.clientX; finger.y = e.clientY; });
   for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, (e) => { if (finger && e.pointerId === finger.id) finger = null; });
-  const stops = () => [...el.querySelectorAll('button:not(:disabled), input')].filter((b) => b.tabIndex >= 0);
+  const stops = () => [...el.querySelectorAll('button:not(:disabled), input, summary')].filter((b) => b.tabIndex >= 0);
   const move = (d) => { const f = stops(), i = f.indexOf(doc.activeElement); f[(i + d + f.length) % f.length].focus(); };
-  const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; me.choose(a.dataset.key, a.value / 100); } else move(d); };
+  const side = (d) => { const a = doc.activeElement; if (a?.dataset?.tab) { const i = TABS.findIndex((t) => t.id === tab); turnTo(TABS[(i + d + TABS.length) % TABS.length].id, true); } else if (a?.dataset?.b && a.type === 'range') { a.value = +a.value + d * a.step; bench.input(a, true); } else if (a?.type === 'range') { a.value = +a.value + d * 5; me.choose(a.dataset.key, a.value / 100); } else move(d); };
   const onKey = (e) => {
-    if (!on) return; if (e.target?.dataset?.name !== undefined && e.code !== 'Tab') { e.stopPropagation(); if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
+    if (!on) return; if (e.target?.type === 'text' && e.code !== 'Tab') { e.stopPropagation(); if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); keepName(); e.target.blur(); } return; } // every other key is typing
     if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); close(true); return; } const sideways = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
     if (sideways && e.target.type !== 'range') { e.preventDefault(); side(sideways); } else if (e.code === 'Tab') { const f = stops(), last = e.shiftKey ? f[0] : f[f.length - 1]; if (doc.activeElement === last || !el.contains(doc.activeElement)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); } } // nothing behind the page can be reached
     e.stopPropagation(); // the game behind it hears nothing
@@ -63,7 +67,7 @@ export function createWardrobe({ THREE, renderer, me, F, doc, root, summary = ()
     const now = m & ~prev; prev = m; if (now & 1) move(1); if (now & 2) move(-1); if (now & 4) side(1); if (now & 8) side(-1); if (now & 16 && doc.activeElement?.type !== 'range') doc.activeElement?.click?.(); if (now & 32) close(true);
   }
 
-  function close(told) { if (!on) return; keepName(); rows.innerHTML = ''; on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
+  function close(told) { if (!on) return; if (el.contains(doc.activeElement)) doc.activeElement.blur(); keepName(); bench?.home(); rows.innerHTML = ''; on = false; finger = null; el.hidden = true; studio?.dispose(); studio = null; onClose(); const f = back; back = null; if (told && f) f(); }
   return {
     get on() { return on; }, get studio() { return studio; }, el,
     open(done, id = TABS[0].id) { if (on) close(false); on = true; back = done; prev = 63; tag.textContent = summary(); studio = make({ THREE, renderer, me, F }); el.hidden = false; turnTo(id, true); },
