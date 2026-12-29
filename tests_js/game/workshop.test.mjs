@@ -180,3 +180,8 @@ test('weights under the deck: put on, moved, kept, taken off, and the ride knows
   const far = W.cleanBuild({ ...kept, weights: [{ lb: 3, behind: 30, below: 30 }] }), short = structuredClone(far), end = W.weightsOf(far)[0].behind; W.setDeck(short, 'length', 28); assert.ok(W.weightsOf(short)[0].behind < end); W.setDeck(short, 'length', far.length); near(W.weightsOf(short)[0].behind, end, 0.26, 'there and back');
   for (const bad of [null, 7, 'x', [null, 3, { lb: 'x' }], { length: 9 }]) assert.ok(W.cleanBuild({ ...kept, weights: bad }).weights.every((w) => Number.isFinite(w.lb + w.behind + w.below))); const old = structuredClone(kept); delete old.weights; assert.deepEqual(W.cleanBuild(old).weights, []);
 });
+
+test('a new weight goes where there is room, clear of the trucks', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), at = () => garage.bench.build.weights.map((w) => w.behind);
+  DO('new'); bench.tap({ shape: 'double' }); DO('part', 'deck'); DO('load'); bench.input({ dataset: { b: 'behind', at: 'weights.0' }, value: '-2' }, true); DO('load'); assert.deepEqual(at(), [-2, 4]); DO('load'); assert.deepEqual(at(), [-2, 4, 9]); DO('unload', '0'); DO('unload', '0'); DO('load'); assert.deepEqual(at(), [9, 4]);
+});
