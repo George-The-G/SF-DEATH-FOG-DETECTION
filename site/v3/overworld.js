@@ -4,7 +4,7 @@ import { ICON_SKATER } from './icons.js';
 import {
   SF_ENTRY,
   analyzeElevationProfile,
-  buildCommand,
+  buildCommand, byArea,
   buildPlayUrl, buildViewUrl,
   mergeCatalogs,
   pointToPolylineDist,
@@ -509,7 +509,8 @@ function renderTrackList() {
   const box = $('ow-list');
   box.innerHTML = '';
 
-  for (const t of state.tracks) {
+  for (const g of byArea(state.tracks)) for (const t of g.tracks) {
+    if (t === g.tracks[0]) { const h = document.createElement('h2'); h.className = 'ow-area'; h.textContent = g.area; box.appendChild(h); }
     const sel = t.id === state.selectedId;
     const card = document.createElement('div');
     card.className = `ow-card${sel ? ' sel' : ''}`;

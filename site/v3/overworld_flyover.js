@@ -9,20 +9,16 @@ import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor 
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
-const CITY_EX = 1.5, WIDE = 16000, SKIRT = 60, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m); how far its edge hangs down
+const CITY_EX = 1.5, WIDE = 16000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m); how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
-/** A grid of ground as a mesh. at(x, z) -> height; pic(x, z) -> [u, v] in its picture. skip(x, z): no ground there. */
-function sheet({ x0, z0, nx, nz, cell }, at, pic, { skip = null, skirt = false, tint = null } = {}) {
-  const pos = [], uv = [], col = [], idx = [], add = (x, y, z) => { pos.push(x, y, z); uv.push(...pic(x, z)); col.push(...(tint ? tint(y) : [1, 1, 1])); return pos.length / 3 - 1; };
+/** A grid of ground as a mesh. at(x, z) -> height; pic(x, z) -> [u, v] in its picture. skip(x, z): no ground there; solid(x, z): how solid it is, 0 to 1. */
+function sheet({ x0, z0, nx, nz, cell }, at, pic, { skip = null, solid = null } = {}) {
+  const pos = [], uv = [], col = [], idx = [], add = (x, y, z) => { pos.push(x, y, z); uv.push(...pic(x, z)); if (solid) col.push(1, 1, 1, solid(x, z)); };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + j * cell; add(x, at(x, z), z); }
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (skip && skip(x0 + i * cell, z0 + j * cell) && skip(x0 + (i + 1) * cell, z0 + (j + 1) * cell)) continue; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry();
-  if (skirt) { // hangs from the edge, so that no gap shows where the finer ground meets the wide land
-    const edge = []; for (let i = 0; i < nx; i++) edge.push(i); for (let j = 1; j < nz; j++) edge.push(j * nx + nx - 1); for (let i = nx - 2; i >= 0; i--) edge.push((nz - 1) * nx + i); for (let j = nz - 2; j >= 0; j--) edge.push(j * nx);
-    const low = edge.map((k) => add(pos[k * 3], pos[k * 3 + 1] - SKIRT, pos[k * 3 + 2])); for (let k = 0; k < edge.length - 1; k++) idx.push(edge[k], edge[k + 1], low[k], edge[k + 1], low[k + 1], low[k]);
-  }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (solid) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 
@@ -90,7 +86,7 @@ function buildMiniCityBoxes(buf, yEx = 1.5, maxCount = 6500) {
   const n = Math.min(idxs.length, maxCount);
   const mesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshLambertMaterial({ color: 0x3a4d6b }),
+    new THREE.MeshLambertMaterial({ color: 0x8d949c }),
     n,
   );
   const dummy = new THREE.Object3D();
@@ -149,13 +145,14 @@ export function createStage(go) {
     const step = Math.max(1, Math.ceil(Math.max(city.nx, city.nz) / 440)), fine = { x0: city.x0, z0: city.z0, nx: Math.floor((city.nx - 1) / step) + 1, nz: Math.floor((city.nz - 1) / step) + 1, cell: city.cell * step }, a = files.meta.ground_albedo;
     const heights = (x, z) => Math.max(sf ? 0 : -50, city.h[clamp(Math.round((z - city.z0) / city.cell), 0, city.nz - 1) * city.nx + clamp(Math.round((x - city.x0) / city.cell), 0, city.nx - 1)]) * ex;
     let map = files.picture, pic = a && ((x, z) => [(x - a.x0) / a.width_m, 1 - (z - a.z0) / a.depth_m]); if (!map) { const p = airPhoto(ground, [city.x0, city.z0, x1, z1], 13, go.tile, changed); air.push(p); map = p.tex; pic = p.pic; }
-    group.add(new THREE.Mesh(sheet(fine, heights, pic, { skirt: true }), new THREE.MeshLambertMaterial({ map })));
+    const deep = (x, z) => Math.min(x - city.x0, x1 - x, z - city.z0, z1 - z); // m from the edge of its own ground
+    group.add(new THREE.Mesh(sheet(fine, heights, pic, { solid: (x, z) => smoothstep(0, RIM, deep(x, z)) }), new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true })));
     /* the land around it: the level's own wide view, or a plain */
     const cell = vista ? vista.cell : 1000, wx0 = vista ? vista.x0 : city.x0 - 20000, wz0 = vista ? vista.z0 : city.z0 - 20000, i0 = Math.max(0, Math.floor((city.x0 - WIDE - wx0) / cell)), j0 = Math.max(0, Math.floor((city.z0 - WIDE - wz0) / cell));
     const wide = { x0: wx0 + i0 * cell, z0: wz0 + j0 * cell, cell, nx: Math.min(vista ? vista.nx - i0 : 1e9, Math.ceil((x1 - city.x0 + 2 * WIDE) / cell)), nz: Math.min(vista ? vista.nz - j0 : 1e9, Math.ceil((z1 - city.z0 + 2 * WIDE) / cell)) };
-    const inside = (x, z, m) => x > city.x0 + m && x < x1 - m && z > city.z0 + m && z < z1 - m, low = (x, z) => (vista ? vista.at(clamp(x, vista.x0, vista.x0 + (vista.nx - 1) * vista.cell), clamp(z, vista.z0, vista.z0 + (vista.nz - 1) * vista.cell)) - (inside(x, z, 0) ? 40 : 0) : -4);
+    const low = (x, z) => (vista ? vista.at(clamp(x, vista.x0, vista.x0 + (vista.nx - 1) * vista.cell), clamp(z, vista.z0, vista.z0 + (vista.nz - 1) * vista.cell)) - 40 * smoothstep(0, RIM, deep(x, z)) : -4);
     const far = airPhoto(ground, [wide.x0, wide.z0, wide.x0 + (wide.nx - 1) * cell, wide.z0 + (wide.nz - 1) * cell], 12, go.tile, changed); air.push(far);
-    group.add(new THREE.Mesh(sheet(wide, low, far.pic, { skip: (x, z) => inside(x, z, cell) }), new THREE.MeshLambertMaterial({ map: far.tex })));
+    group.add(new THREE.Mesh(sheet(wide, low, far.pic, { skip: (x, z) => deep(x, z) > RIM }), new THREE.MeshLambertMaterial({ map: far.tex })));
     if (sf) {
       const boxes = files.houses && buildMiniCityBoxes(files.houses, ex); if (boxes) group.add(boxes);
       for (const r of files.routes) { line(r.poly.map((q) => [q[0], q[1] * ex + 8, q[2]]), r.color || '#5ef2ff', 4); level.places.push({ name: r.name.replace(/^.*?: /, ''), at: [r.start.p[0], r.start.p[1] * ex + 8, r.start.p[2]], color: r.color || '#5ef2ff' }); }

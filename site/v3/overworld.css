@@ -345,6 +345,8 @@ html, body {
 .lv-link { display: flex; gap: 10px; }
 .lv-link input { flex: 1; }
 
+.ow-area { margin: 14px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--ui-hush); color: var(--ui-soft); font-size: var(--ui-t1); font-weight: 600; }
+.ow-area:first-child { margin-top: 4px; }
 /* The line between the map and the list: overworld.js, setSplit() */
 #ow-grip { position: absolute; z-index: 2; touch-action: none; outline-offset: -4px; }
 #ow-grip::after { content: ""; position: absolute; border-radius: 2px; background: var(--ui-line); transition: background .15s; }
@@ -366,6 +368,7 @@ html, body {
   .sized #ow-panel { width: var(--ow-size); }
   .peek #ow-peek { padding: 12px 24px 12px var(--ui-edge); }
   .sized:not(.peek) .ow-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 28px; align-items: start; }
+  .sized:not(.peek) .ow-area { grid-column: 1 / -1; }
   .sized:not(.peek) .ow-card { border-top: 0; border-bottom: 1px solid var(--ui-hush); }
 }
 

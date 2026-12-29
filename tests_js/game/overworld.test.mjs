@@ -186,3 +186,10 @@ test('names of crowded places move aside with an arrow, and none covers another'
   const again = placeLabels(pins.map((p) => ({ ...p, x: p.x + 1 })), { w: 400, h: 700, blocks, last }); for (const o of again) { const was = out.find((q) => q.pin.key === o.pin.key); assert.ok(Math.abs(o.x0 - was.x0 - 1) < 0.01 && Math.abs(o.y0 - was.y0) < 0.01, 'stays where it was while the map moves'); }
   assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
 });
+
+test('the list goes by area, from north to south', async () => {
+  const { byArea, SF_ENTRY } = await import('../../site/v3/game/tracks/registry.js'), { readFileSync } = await import('node:fs'), { tracks } = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)));
+  const all = byArea([...tracks, SF_ENTRY, { id: 'far', lat: 46.5, lon: 10.4 }]), where = (id) => all.find((g) => g.tracks.some((t) => t.id === id)).area;
+  assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(all[0].tracks[0].id, 'sf'); assert.equal(all.at(-1).area, 'Elsewhere');
+  assert.equal(where('hwy35-skyline-r4w'), 'San Francisco and Peninsula'); assert.equal(where('jamison-creek'), 'Santa Cruz Mountains'); assert.equal(where('mt-hamilton'), 'South Bay'); assert.equal(where('old-san-marcos'), 'Santa Barbara'); assert.equal(where('tuna-canyon'), 'Los Angeles');
+});

@@ -212,3 +212,13 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
 export function buildViewUrl(id, routeId = '') {
   return `game.html?${new URLSearchParams({ track: id, ...(routeId ? { route: routeId } : {}), beta: '1', play: 'world' })}`;
 }
+
+/* The parts of California, each by a place in its middle: a road belongs to the nearest one. */
+const AREAS = [['Far north', 41, -122.4], ['North Coast', 39.8, -123.6], ['Sacramento Valley', 39, -121.6], ['Tahoe and Gold Country', 38.9, -120.4], ['North Bay', 38.2, -122.6], ['East Bay', 37.85, -122.05], ['San Francisco and Peninsula', 37.6, -122.4], ['South Bay', 37.3, -121.75], ['Santa Cruz Mountains', 37.15, -122.1],
+  ['Sierra Nevada', 37.2, -119.1], ['Monterey and Big Sur', 36.4, -121.6], ['Central Valley', 36.4, -119.9], ['San Luis Obispo', 35.3, -120.6], ['Santa Barbara', 34.5, -119.8], ['Desert', 34.6, -116.4], ['Los Angeles', 34.15, -118.4], ['Orange County and Inland', 33.8, -117.4], ['San Diego', 32.95, -116.9]];
+/** The levels by area, both from north to south: [{ area, tracks }]. Roads outside California come last. */
+export function byArea(tracks) {
+  const far = (t, a) => Math.hypot(t.lat - a[1], (t.lon - a[2]) * Math.cos(t.lat * Math.PI / 180)), groups = new Map();
+  for (const t of tracks) { const a = AREAS.reduce((p, q) => (far(t, q) < far(t, p) ? q : p)), [name, lat] = far(t, a) < 1.5 ? a : ['Elsewhere', -90]; if (!groups.has(name)) groups.set(name, { area: name, lat, tracks: [] }); groups.get(name).tracks.push(t); }
+  return [...groups.values()].sort((a, b) => b.lat - a.lat).map((g) => ({ area: g.area, tracks: g.tracks.sort((a, b) => b.lat - a.lat) }));
+}
