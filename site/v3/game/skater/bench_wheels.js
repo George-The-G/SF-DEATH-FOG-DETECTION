@@ -39,7 +39,8 @@ export function benchRatios(w) {
     Each number is the rules' own times (the bench's over the rules') to the power share: the rules' at 0, the bench's at 1, and at any share exactly the rules' where the two agree,
     as they do for the usual wheel. The bench's is the rules' number for the usual wheel with this wheel's lips, times the bench's ratio.
     The stiffness near straight is not handed over: the rules work it out from the limit and its slip angle, so the curve keeps its shape. The bench's stiffness comes in through that angle
-    (the limit over the stiffness; the bench's own angles are read off whole degrees). Sliding grip never passes the limit. */
+    (the limit over the stiffness; the bench's own angles are read off whole degrees). Sliding grip never passes the limit.
+    The bench's sliding ratio is for 10 m/s and goes onto the grip at walking pace; the rules' fade with speed then works on top, so at 10 m/s hardness counts a little more than in the bench (guide). */
 export function benchUrethane(wheel, byRule, share = BENCH.share, range = null) {
   const now = byRule({ ...wheel, urethane: null }), base = byRule({ diameter: USUAL.dia / 1000, contactPatch: USUAL.patch / 1000, duroA: USUAL.duro, rebound: USUAL.rebound, lipProfile: wheel.lipProfile });
   const mm = (m) => Math.round(m * 1e6) / 1e3; // to the thousandth of a mm: a 72 mm wheel written 0.07200000000000001 m is the usual wheel, to the last bit
