@@ -44,23 +44,32 @@ export function gains(runs, parts = ['plants', 'buildings', 'road', 'people', 'g
 }
 
 // @sec: tables
-const read = (f) => JSON.parse(readFileSync(f, 'utf8')), pc = (v) => `${Math.round(v * 100)}%`, line = (...c) => console.log(c.map((t, i) => String(t ?? '-').slice(0, i ? 60 : 38).padEnd(i ? 13 : 40)).join(''));
+/** A file of the ride benchmark, or an error that says what is wrong with it. timed: it has to come from a device, not from `count`. */
+export function valid(text, name, timed = false) {
+  let R = null; try { R = JSON.parse(text); } catch { throw new Error(`${name} is ${text.trim() ? 'not a results file (no JSON in it; the copied text does not work, use the saved or shared file)' : 'empty'}`); }
+  if (!Array.isArray(R?.runs)) throw new Error(R?.legs ? `${name} comes from the flyover benchmark: use tools/play/bench.cjs for it` : `${name} is not a file of the ride benchmark`);
+  const runs = R.runs.filter((r) => r.stops?.length); if (!runs.length) throw new Error(`${name} has no measured run in it`);
+  if (timed && !runs.some((r) => r.stops.some((s) => s.ms > 0))) throw new Error(`${name} holds counts, no times: the first file has to come from a device`); return { ...R, runs };
+}
+/** Runs that two files drew at different sizes: [{ name, a, b }]. City and levels each have their own size, so run by run. */
+export const sizesApart = (A, B) => A.runs.flatMap((r) => { const o = B.runs.find((q) => q.id === r.id), a = r.stops[0].size, b = o?.stops[0].size; return o && Math.abs(pixels(a) / pixels(b) - 1) > .02 ? [{ name: r.name, a, b }] : []; });
+const read = (f, timed) => valid(readFileSync(f, 'utf8'), f, timed), pc = (v) => `${Math.round(v * 100)}%`, line = (...c) => console.log(c.map((t, i) => String(t ?? '-').slice(0, i ? 60 : 38).padEnd(i ? 13 : 40)).join(''));
 const usual = (run, f) => median(run.stops.map(f)), change = (a, b) => (a && b ? `${b >= a ? '+' : ''}${Math.round((b / a - 1) * 100)}%` : '');
 function same(...R) { if (new Set(R.map((r) => r.bench)).size > 1) throw new Error('made by different versions of the benchmark: they cannot be compared'); }
 function estimate(device, counts, before) {
-  const D = read(device), w = fit(D.runs.flatMap(samplesOf)), c = check(D.runs); console.log(`Prices on ${D.device.browser}, ${D.device.system}, ${D.device.gpu} (ms):`); TERMS.forEach((t, i) => console.log(`  ${t}: ${w[i].toFixed(2)}`));
+  const D = read(device, true), w = fit(D.runs.flatMap(samplesOf)), c = check(D.runs); console.log(`Prices on ${D.device.browser}, ${D.device.system}, ${D.device.gpu} (ms):`); TERMS.forEach((t, i) => console.log(`  ${t}: ${w[i].toFixed(2)}`));
   if (c) { console.log(`\nChecked by estimating each run from the others: usually ${pc(c.off)} off, at worst ${pc(c.worst)}. Saying the usual time of the others would be ${pc(c.plain)} off.${c.off > .8 * c.plain ? ' So the counts tell next to nothing here: measure on the device.' : ''}`); line('run', 'measured ms', 'estimated ms', 'off'); for (const p of c.per) line(p.name, p.measured.toFixed(1), p.estimated.toFixed(1), pc(p.off)); }
   const g = gains(D.runs); if (g.length) { console.log('\nThe same for a gain: ms saved by leaving a part out.'); line('run, part', 'measured', 'estimated'); for (const e of g) line(`${e.name.slice(0, 26)}, ${e.part}`, e.measured.toFixed(1), e.estimated.toFixed(1)); console.log(`usually ${median(g.map((e) => Math.abs(e.measured - e.estimated))).toFixed(1)} ms off`); }
   if (!counts) return; const C = read(counts), B = before ? read(before) : null; same(D, C, ...(B ? [B] : [])); const ms = (run) => run.stops.map((s) => price(w, row(s, pixels(s.size), true)));
-  const there = pixels(D.runs[0].stops[0].size), here = pixels(C.runs[0].stops[0].size); if (Math.abs(there / here - 1) > .02) console.log(`\nThe counts are for ${C.runs[0].stops[0].size}, the device draws ${D.runs[0].stops[0].size}: use --size so that they agree.`);
+  for (const d of sizesApart(C, D)) console.log(`\n${d.name}: the counts are for ${d.a}, the device drew ${d.b}. Use --size so that they agree.`);
   console.log(''); line('estimate', ...(B ? ['before ms'] : []), 'ms', 'fps', 'slowest fps', ...(B ? ['change'] : []));
   for (const run of C.runs) { const m = ms(run), o = B?.runs.find((r) => r.id === run.id), was = o && median(ms(o)); line(run.name, ...(B ? [was?.toFixed(1)] : []), median(m).toFixed(1), Math.round(1000 / median(m)), Math.round(1000 / Math.max(...m)), ...(B ? [change(was, median(m))] : [])); }
 }
 function compare(a, b) {
   const [A, B] = [read(a), read(b)]; same(A, B); for (const [n, R] of [['A', A], ['B', B]]) console.log(`${n}: ${R.made}, ${R.app?.commit || '-'}, ${R.device.browser} on ${R.device.system}, ${R.device.gpu}, ${R.runs[0]?.stops[0]?.size}${R.interrupted ? ', INTERRUPTED' : ''}`);
   for (const run of A.runs) {
-    const o = B.runs.find((r) => r.id === run.id); if (!o) continue; console.log(''); line(run.name, 'A', 'B', 'change'); const show = (name, f, digits = 1) => { const [x, y] = [f(run), f(o)]; if (x != null && y != null && Number.isFinite(x + y)) line(`  ${name}`, x.toFixed(digits), y.toFixed(digits), change(x, y)); };
-    if (run.stops[0].ms && o.stops[0].ms) { show('ms, usual', (r) => usual(r, (s) => s.ms)); show('ms, slowest place', (r) => Math.max(...r.stops.map((s) => s.ms))); show('cpu ms', (r) => usual(r, (s) => s.cpu)); show('noise ms (swing)', (r) => usual(r, (s) => s.swing)); }
+    const o = B.runs.find((r) => r.id === run.id); if (!o) continue; console.log(''); line(run.name, 'A', 'B', 'change'); const show = (name, f, digits = 1, noise = 0) => { const [x, y] = [f(run), f(o)]; if (x != null && y != null && Number.isFinite(x + y)) line(`  ${name}`, x.toFixed(digits), y.toFixed(digits), change(x, y) + (noise && Math.abs(x - y) <= noise ? ', within the swing' : '')); };
+    if (run.stops[0].ms && o.stops[0].ms) { const sw = Math.max(...[run, o].map((r) => usual(r, (s) => s.swing || 0))), top = (r) => r.stops.reduce((a, s) => (s.ms > a.ms ? s : a)); show('ms, usual', (r) => usual(r, (s) => s.ms), 1, sw); show('ms, slowest place', (r) => top(r).ms, 1, Math.max(top(run).swing || 0, top(o).swing || 0)); show('cpu ms', (r) => usual(r, (s) => s.cpu)); show('swing ms', (r) => usual(r, (s) => s.swing)); }
     show('ride fps', (r) => r.ride?.all.fps); show('ride, slowest 1% ms', (r) => r.ride?.all.ms?.p99); show('draw calls', (r) => usual(r, (s) => s.calls), 0); show('triangles', (r) => usual(r, (s) => s.triangles), 0);
     show('ready ms', (r) => (run.stops[0].ms ? r.load.readyMs : null), 0); show('downloaded MB', (r) => r.load.network.MB); show('shapes MB', (r) => r.memory?.shapesMB); show('pictures MB', (r) => r.memory?.picturesMB);
   }

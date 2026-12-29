@@ -39,6 +39,8 @@ Settings > Performance > Run benchmark > **Skate the runs instead** (beta only; 
   A phone's chip runs up to three times slower while little is asked of it, so every stop is drawn for a moment before it is timed. Still look at `swing` before believing a small difference.
 - **Full, this run**: also the whole ride at the screen's own pace, with the frame rate per 100 m and the slowest places. As long as a real ride.
 
+The ride is not the player's: while the benchmark has the page, nothing the game keeps (metres, place, hints) changes. If the page is hidden, the ride goes on when it is back and quick measures that place again. Stop shows the runs that are done.
+
 The file has one entry a run: `stops` (ms, page's own code, game work, triangles, draw calls, each part's `without`), `ride` (full only), `memory` (shapes and pictures of the scene), `load` (time and download). `read` in the file explains the fields. Whoever changes what is measured raises `RIDE_BENCH`.
 
 `node tools/play/ride_bench.mjs` works without a device:

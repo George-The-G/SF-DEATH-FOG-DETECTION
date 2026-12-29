@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allRuns, binsOf, brief, pageOf, partOf, slowest, stopsOf } from '../../site/v3/play/bench_ride.js';
+import { allRuns, binsOf, brief, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
 import { forecast } from '../../site/v3/clouds/madeup.js';
-import { check, gains, fit, price, samplesOf } from '../../tools/play/ride_bench.mjs';
+import { check, gains, fit, price, samplesOf, sizesApart, valid } from '../../tools/play/ride_bench.mjs';
 
 const V3 = new URL('../../site/v3/', import.meta.url), json = (p) => JSON.parse(readFileSync(new URL(p, V3)));
 const line = (len, turn = 0) => ({ length: len, at(m, o) { if (!turn || m < 400) { o.x = m; o.z = 0; } else { const a = (m - 400) / turn; o.x = 400 + Math.sin(a) * turn; o.z = (1 - Math.cos(a)) * turn; } return o; } });
@@ -42,4 +42,27 @@ test('the slowest place names what costs most there; the copied text has every r
 });
 test('the made-up weather answers as the service does', async () => {
   const get = forecast('fair', undefined, Date.UTC(2026, 9, 1, 22)), many = await (await get('https://a.b/?latitude=1,2')).json(), one = await (await get('https://a.b/?latitude=1')).json(); assert.equal(many.length, 25); assert.equal(one.hourly.time.length, many[0].hourly.time.length); assert.ok(one.hourly.geopotential_height_900hPa.length);
+});
+
+test('nothing the game keeps changes while the benchmark has the page, and its results do get through', () => {
+  class Store { #m = new Map(); getItem(k) { return this.#m.get(k) ?? null; } setItem(k, v) { this.#m.set(k, String(v)); } removeItem(k) { this.#m.delete(k); } }
+  const local = new Store(), session = new Store(); local.setItem('deathfog.me', 'his'); guard(local);
+  local.setItem('deathfog.me', 'moved'); local.setItem('deathfog.hintsOffered', '1'); local.removeItem('deathfog.me'); local.setItem('deathfog.benchride.last', 'R'); session.setItem('q', '1'); session.removeItem('q');
+  assert.deepEqual(['deathfog.me', 'deathfog.hintsOffered', 'deathfog.benchride.last'].map((k) => local.getItem(k)), ['his', null, 'R']); assert.equal(session.getItem('q'), null);
+});
+test('a ride that the game paused goes on by itself; Stop ends the measurement at the next picture', async () => {
+  let resumed = 0; const app = { phase: 'pause', resume() { resumed++; this.phase = 'play'; } }, host = { app, next: async () => 7 };
+  assert.equal(await inPlay(host), 7); assert.equal(await inPlay(host), 7); assert.equal(resumed, 1); await assert.rejects(inPlay(host, { stopped: () => true }), /stopped/);
+});
+test('Stop with nothing finished empties the queue and goes back', async (t) => {
+  const m = new Map([['deathfog.benchride', JSON.stringify({ full: false, back: 'there', pages: [1, 2], at: 0, runs: [], lost: [], interrupted: 0 })]]);
+  globalThis.sessionStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; t.after(() => { delete globalThis.sessionStorage; });
+  let to = ''; await quit([], [], 0, (u) => { to = u; }); assert.equal(to, 'there'); assert.equal(readQueue(), null);
+});
+test('files that cannot be used say why; sizes are held against each other run by run', () => {
+  const run = (id, size, ms) => ({ id, name: id, stops: [{ size, ms, swing: 1, without: {} }] }), file = (...runs) => JSON.stringify({ runs });
+  for (const [text, why] of [['', /empty/], ['x', /not a results file/], ['{}', /not a file of the ride/], ['{"legs":[],"runs":null}', /flyover/], ['{"runs":[]}', /no measured run/], [file(run('a', '1x1', null)), /holds counts/]]) assert.throws(() => valid(text, 'f', true), why);
+  assert.equal(valid(file(run('a', '1x1', null)), 'f').runs.length, 1);
+  const A = { runs: [run('city', '344x745', 5), run('level', '487x1055', 5)] }; assert.deepEqual(sizesApart({ runs: [A.runs[1]] }, A), []); assert.deepEqual(sizesApart({ runs: [run('level', '344x745', 5)] }, A).map((d) => d.name), ['level']);
+  assert.equal(unsteady({ stops: [{ ms: 8, swing: 3 }, { ms: 8, swing: 1 }, { ms: null, swing: 9 }] }), 1);
 });
