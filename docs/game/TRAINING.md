@@ -1,7 +1,7 @@
 # Training the skater's body
 
 Purpose: how the realistic skater's trained part is trained today, how to repeat and compare a training, and what is proposed for adding data. Read before training, or before adding recordings or poses.
-Status: current for "Today"; "Proposed" waits for George's yes
+Status: current. George agreed to the rules on 2026-12-29
 Last verified: 2026-12-29, against the integration branch at 656a1bb2
 
 History and results of each training: [`spikes/controller/README.md`](../../spikes/controller/README.md). What good skating is: [`SKATING.md`](SKATING.md).
@@ -22,17 +22,35 @@ History and results of each training: [`spikes/controller/README.md`](../../spik
 
 Evolution strategies: 40 small random changes of the weights are each tried forwards and backwards on the same 24 made-up slides, and the weights move toward what rode better. `practice.mjs` makes the slides and scores them. No recording and no pose is used in training; the recorded slides only judge (`ryan.mjs`).
 
-    node spikes/controller/train.mjs out.json 900 spikes/controller/weights.json 85
+    node spikes/controller/train.mjs out.json 120 spikes/controller/weights.json 85 corners
 
-Where to write, seconds, where to start (`-` for nothing), seed. It writes `out.json` and `out.json.js`; the second replaces `slide_weights.js`.
+Where to write, rounds, where to start (`-` for nothing), seed, what to practise on (`straight` or `corners`). A round takes about two seconds on four cores. It writes `out.json`, `out.json.js` (replaces `slide_weights.js` in the game) and `out.record.json`. Until 2026-12-29 the second number was seconds, so older commands in the README can't be repeated as written.
+
+### What he practises on
+
+- `straight`: one slope of 3 to 12 %, the same for the whole slide, that always points where he is heading. No camber, no corner, nothing that pulls him sideways. Every training until 2026-12-29.
+- `corners`: half the slides as before, a quarter in made-up corners (radius 10 to 80 m, banked or off camber, changing slope), a quarter in pieces cut from five of our roads, half of them mirrored. `spikes/controller/corners.mjs` cuts them when `corners.json` is missing, and again when a road or the code that cuts has changed. Jamison Creek and Tuna Canyon are never practised on.
+
+The ground under him is always a flat piece that turns, tips and steepens with the distance down the road. It has no edge, and it leaves out the push a dip gives. His thumb is made up and does not steer to stay in the lane: half the rides end more than 27 degrees off the way the road goes.
+
+### How it is scored
+
+    node spikes/controller/score.mjs out.json                                  one or more
+    node spikes/controller/score.mjs new_1.json ... --against old_1.json ...   pair by pair, same seeds in the same order
+
+Falls, slides past 95 degrees and spirals after a knock, on straight slides and in corners; and made-up thumbs through the game itself: linked slides, low slides, plain carves. About a minute per training on four cores. The scores go into the record, and beside them (`scored`) a fingerprint of the code and of the corners, and how many rides. Under five pairs it calls nothing better or worse. `--exam` adds the two roads kept back: once, for the version already picked. Of about 20 measures one can win five of five by luck, so name the one you want to improve before you look.
+
+Not in it: recorded slides (`ryan.mjs`, `tools/physics-bench/`) and the tests `player2`, `pose_bio`, `one_body`.
 
 ### How repeatable it is
 
-Measured 2026-12-29 on one machine with 4 cores and Node 22, on private copies of the trainer:
+The same code, start, rounds, seed and mix give the identical file (`tests_js/game/training.test.mjs`). Measured 2026-12-29 with Node 22:
 
-- **As it stands it can't be repeated.** It stops by the clock, and the learning rate follows the clock (the balance weight too when it starts from nothing). Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights now in the game can't be made again exactly.
+- **The trainer before that day can't be repeated.** It stopped by the clock, and the learning rate followed the clock (the balance weight too when it started from nothing). Same start, seed 85, 40 seconds: 18 rounds once, 17 the next time, different weights. So the weights in the game up to then can't be made again exactly.
 - **With a fixed number of rounds** the same seed gives the identical file. A single ride does not depend on the rides before it (80 slides in both orders, all equal).
-- **With another number of cores** the file differs, because results are summed grouped by core. Sorted by seed before the ranking and the sum, 2, 3 and 4 cores give the identical file (8 rounds).
+- **The machine did not matter**: the same five rounds gave the identical file on a cloud machine with one core and in a Linux VM on a Windows PC with four. Other processors or Node versions are not tried.
+- **In pieces**: `PART=60` stops after 60 rounds, and the same command again goes on from there, to the identical file. It refuses when the code or the corners changed in between.
+- **The number of cores** no longer matters: results are added up in the order of their seeds. Before, 2, 3 and 4 cores gave different files.
 - **Any small change gives another skater.** One weight changed by 1e-9: other weights after 12 rounds, about as good.
 - **Seeds differ a lot.** Five trainings of 60 rounds from the same weights, each judged on the same 6,000 slides nobody practised on:
 
@@ -47,9 +65,23 @@ Measured 2026-12-29 on one machine with 4 cores and Node 22, on private copies o
 
 The average of the five is no better than the start. One training alone could have been reported as a fifth fewer falls, or as a quarter more. The trainer's cost differed by less than 1.5 % between all of them.
 
-### What practice does not contain
+### Practice in corners, against straight practice
 
-The practice road (`practice.mjs`) is a slope of 3 to 12 %, the same for the whole slide, that always points where he is heading (`slope()` in `board_sim.js`, so `bank` is always 0). He never practises a hill or a camber that pulls him sideways, a slope that changes, or a corner. The simulation can do it: roads with `at()` give the real surface under each wheel, as the levels do.
+Measured 2026-12-29: ten trainings of 120 rounds from the weights of 8329f0a1, seeds 1 to 5, each seed once with `straight` and once with `corners`, judged on the same 6,000 made-up slides. Falls in corners were named as the measure to improve before anyone looked.
+
+| | start | straight practice, average (range) | corner practice, average (range) | corners better in |
+|---|---|---|---|---|
+| corner, linked: would have fallen | 2.79 % | 2.59 % (2.26 to 2.76) | 2.53 % (2.43 to 2.69) | 4 of 5 |
+| corner, one slide: would have fallen | 0.40 % | 0.44 % (0.37 to 0.47) | 0.49 % (0.47 to 0.53) | 0 of 5 |
+| straight, linked: would have fallen | 2.69 % | 2.77 % (2.59 to 3.12) | 2.65 % (2.39 to 2.86) | 3 of 5 |
+| corner, linked: spirals after a knock | 3.02 % | 3.12 % (2.96 to 3.39) | 2.81 % (2.46 to 3.06) | 5 of 5 |
+
+- **It did not do what it was meant to do**, so by rule 5 it is not kept as an improvement and none of the ten goes into the game. The exam stayed closed.
+- He already rode corners he had never practised about as safely as straight slides. There was little to gain.
+- Spirals after a knock got rarer in all five, in linked slides in corners and in single straight slides. Nobody had named them beforehand, and among 19 measures one or two such rows can be luck. To claim it, name it first and train five new pairs.
+- Recorded slides (`tools/physics-bench/`, riders' slides ridden by the game's rider): speed lost is off by 2.6 on average after straight practice and 2.8 after corner practice, the widest angle by 10.2 and 10.5 degrees. The range of a single result is far wider than that, so they can't tell the two apart.
+
+Corners stay in the scores, because a later change of the physics could break them.
 
 ### What decides which version is used
 
@@ -59,12 +91,12 @@ The recorded slides are looked at while choosing, so they are a check, not an ex
 
 The last real gains came from reading single rides and fixing the mechanics; extra rounds of practice changed little.
 
-## Proposed (us, not yet approved by George)
+## Rules
 
-The reasons are in the plan George has. The rules:
+**(G)** George agreed on 2026-12-29 to repeatable training, five against five, and corners in practice. The details are ours.
 
-1. **Rounds, not seconds.** The trainer takes a number of rounds, and adds up its results in the order of their seeds.
-2. **One record per training**, beside the weights, in the same form as the physics benchmark: `what`, `commit`, `data` (neutral name and hash of each set), `road` build, `seed`, `settings` (with rounds and start weights), `node`, `scores` as a list of `{name, value, spread, n, unit, better, set}`. `set` is `practice`, `check` or `exam`.
+1. **Rounds, not seconds.** Done.
+2. **One record per training**, beside the weights, in the same form as the physics benchmark: `what`, `commit`, `data` (neutral name and hash of each set), `road` build, `seed`, `settings` (with rounds and start weights), `node`, `scores` as a list of `{name, value, spread, n, unit, better, set}`. `set` is `practice`, `check` or `exam`. `spread` is `[low, high]`, the 95 % range by the luck of the draw of these rides; between trainings with different seeds the numbers differ more.
 3. **Practise on real ground too.** Pieces of the generated roads (corner shape, slope, camber) beside even, made-up ones, from varied speeds, lines and poses. One or two whole roads stay out as the exam. Goals for a line (race line, placing the exit, longest drift in the lane through the apex) belong to the computer rider, who picks the line; the body learns to carry out any stroke.
 4. **Each source has one job.** Made-up slides teach. George's rules are the score. Recorded runs check. New runs are split before anyone looks, whole runs and riders at a time, and some become the exam. Video poses are first a score for form, later a target with a small weight. Physics and staying on always count for more.
 5. **Keep a change** only if the score it was meant to improve is better in all five of five trainings, old against new with the same seeds; if falls (3,600 rides or more), slides past 95 degrees, carves, recorded slides, form and the tests are not worse by more than the spread between seeds; and if George likes riding it. A fix of the physics without training is compared on the same rides instead.

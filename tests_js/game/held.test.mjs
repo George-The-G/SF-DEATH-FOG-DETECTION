@@ -47,6 +47,14 @@ test('three roads stay, 12 MB together, the one used longest ago goes first', ()
 test('without the list or a place to keep files the game loads as ever', async () => {
   const w = world({ a: road('a') }); w.none = true; assert.equal(await openRoad('a', BASE), null); delete globalThis.caches; assert.equal(await openRoad('a', BASE), null);
 });
+test('a storage that never answers does not keep a level from opening', async () => {
+  const never = () => new Promise(() => {}), w = world({ a: road('a') }); globalThis.caches = { open: never }; assert.equal(await openRoad('a', BASE, 30), null);
+  globalThis.caches = { open: async () => ({ match: never }) }; const r = await openRoad('a', BASE, 30); assert.equal(text(await r.read('game/tracks/a/meta.json')), '{"k":"a"}'); assert.equal((await r.pictures())('x.jpg'), `${BASE}x.jpg`); assert.ok(w.asked.includes('game/tracks/a/meta.json'));
+});
+test('a road that could not be loaded without a connection is loaded when it is chosen again', async () => {
+  const w = world({ a: road('a') }), h = w.ahead(), online = globalThis.fetch; let tries = 0; globalThis.fetch = async () => { tries++; throw new Error('offline'); };
+  h.want('a'); await w.until(() => tries > 0); await wait(30); assert.equal(h.state.ready, null); globalThis.fetch = online; h.want('a'); await w.until(() => h.state.ready === 'a');
+});
 test('data saver and slow connections are spared', () => { assert.ok(spared({ saveData: true })); assert.ok(spared({ effectiveType: '3g' })); assert.ok(!spared({ effectiveType: '4g' })); assert.ok(!spared(undefined)); });
 
 test('air photos: finer near the camera, never more than there is room for, coarse ones asked for first', () => {

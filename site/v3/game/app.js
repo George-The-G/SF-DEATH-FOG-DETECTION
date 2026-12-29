@@ -153,7 +153,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const defaultTod = setup.tod ?? (clearAir ? (isRedwoodTrack ? 945 : 960) : 1290);
   if (clearAir) { sky.setClear?.(true); sky.setBright?.(true); }
   const NO_WALLS = new Uint32Array([0x31444c42, 0, 0, 0, 0, 0, 0]).buffer;
-  const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings: useLaserCity ? NO_WALLS : buildings, terrain: null }, quality, base, trackDir, srcOf: await road?.pictures() }));
+  const city = own(F.createCity({ THREE, scene, meta, world, assets: { buildings: useLaserCity ? NO_WALLS : buildings, terrain: null }, quality, base, trackDir, srcOf: await road?.pictures(), read: road?.read }));
   if (trackDir) await city.ready; // what stands on a level's ground goes down to the ground that is drawn (world.foot)
   let laserGroup = null;
   if (useLaserCity && !hostScene) {
@@ -191,7 +191,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const seen = [], prev = {}, pose = {}, crew = [], mates = [], focus = { x: 0, y: 0, z: 0 }, peers = [], actorPose = [];
   if (!doc.querySelector('link[href$="game/ui/game.css"]')) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('game/ui/game.css', base).href; doc.head.append(l); undo.push(() => l.remove()); }
   const modes = F.modes.map((m) => m.meta), routeInfo = routes.map((r) => ({ id: r.id, name: r.name, color: r.color, blurb: `${Math.round(r.length)} m, ${Math.round(r.drop)} m down` }));
-  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
+  const input = own(F.createInput({ win, doc, root, isTouch, slides: !!F.createPlayerBody, sim2: !!F.sim2, tidy: !!setup.tidy, pads: !!setup.pads, onHints: setup.tidy ? () => { lessons.setHints(false); input.offerHints(false); hud.toast('Hints are off. Settings turns them back on.'); } : null, onPause: () => pause(), onExit: () => getOut(), onTouch: (...a) => { rides.touch(...a); practise?.touch(...a); } }), 'destroy');
   const hud = own(F.createHud({ doc, root, tidy: !!setup.tidy }), 'destroy');
   /* the realistic skater's board, from the skater page. ?physics=1 shows his numbers */
   const setBoard = () => { const b = game?.mode?.body; if (!F.sim2 || !b?.setPreset) return; const was = b.boardKey, { preset, own } = street.me.setup, alone = !game.parts.net.online; b.setPreset(setup.preset || preset, setup.preset || !alone ? null : own); if (b.boardKey !== was) rides.changed(); }; // with others a board he built stays at home: their results could not be checked
