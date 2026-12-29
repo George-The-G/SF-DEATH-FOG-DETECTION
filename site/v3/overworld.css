@@ -392,3 +392,9 @@ html, body {
   .ow-search { flex: 1 1 100%; }
   .ow-search input { flex: 1; width: auto; }
 }
+
+/* on the way down into the street: only the ground is left */
+#ow-wrap.dropping > *, #ow-wrap.dropping::before { transition: opacity .5s; }
+#ow-wrap.dropping > :not(#ow-ground, .ow-stay), #ow-wrap.dropping::before { opacity: 0; pointer-events: none; }
+.ow-stay { position: absolute; z-index: 9; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+.ow-stay[hidden] { display: none; }

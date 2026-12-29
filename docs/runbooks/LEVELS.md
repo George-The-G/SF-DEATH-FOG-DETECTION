@@ -90,10 +90,13 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 
 ## From the map into the street (beta)
 
-`site/v3/overworld_drop.js`. Skate (and Go for San Francisco) opens the game's own page, unchanged, in a frame under the map. The map's camera waits over the top of the road (`wait()` in `overworld_flyover.js`); when the game has drawn its first pictures, both cameras fly the same way down (`land()`) while the map fades.
+`site/v3/overworld_drop.js`. Skate (and Go for San Francisco) opens the game's own page, unchanged, in a frame under the map, and the map's camera sets off at the same moment: one zoom to the start of the road (`dive()` in `overworld_flyover.js`). The loading happens during it.
+- Speed: `PACE` doublings a second. While the game is not there the zoom slows down over the start (`WAITS`), without ever standing still; the browser also magnifies the last picture by itself (`GROW`), for the moments in which building the game keeps the page busy.
+- Light: the ground takes on the hour of the level on the way (`game/render/light.js`, the same numbers as the game's sky). San Francisco keeps its own.
+- When the game has drawn its first pictures, both cameras go on together, and close to the ground the map fades (`SEEN`). The buttons of the map go at the tap; after 5 s "Back to the map" appears.
 - The two pages share only numbers: `game/main.js` and `app.js` each tell the map where their camera stands and take its place on the way (`HOST`). Each keeps its own three.js.
 - Once down, the address is the game's: a reload opens its page by itself. Back, and the way out in the game's menu, lead up to the map; Forward opens the game's page.
-- Choosing another place while the game still loads calls it off. A failed start, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
+- Choosing another place while the game still loads calls it off. A failed start, a script that does not come, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
 - Off: `&feat=-drop`.
 
 ## Roads on the device (beta)

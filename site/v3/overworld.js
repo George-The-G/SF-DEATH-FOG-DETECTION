@@ -13,7 +13,7 @@ import {
   trackSpec,
 } from './game/tracks/registry.js';
 import { choices } from './game/world/runs.js';
-import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
+import { WEATHERS, TIMES, momentOf, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
 import { placeLabels, around } from './overworld_labels.js';
 import { layout as standAt, shapeOf, grown, dot, dusk, callout, drawing, NAME_FONT, FIG_FONT } from './overworld_callout.js';
@@ -1011,11 +1011,15 @@ const intoCity = (px, py) => {
 };
 let leaving = false;
 /* on beta Skate goes down into the street without a new page: overworld_drop.js */
-const DROPS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null;
-const DROPPING = 'Dropping in…', stayUp = () => { if (drop?.on && !drop.state.in) { drop.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; } };
+const DROPS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null, going = null;
+const DROPPING = 'Dropping in…', stayUp = () => { if (!going || drop?.state?.in) return; going = null; drop?.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; }; // another place was chosen meanwhile, or none
+/** The light of the hour one drops into, for the ground on the way there: that of the sky above it (game/render/sky.js). San Francisco keeps its own. */
+const hourAt = (t) => (!t || t.id === 'sf' || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
+  const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
+}).catch(() => null));
 function goDown(href, id) {
-  if (leaving) return; leaving = true;
-  import('./overworld_drop.js').then((m) => { newVisit(); halt(); drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, back: (id) => { leaving = false; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }); drop.open(href, id, !glides()); $('ow-coords').textContent = DROPPING; }).catch(() => { location.href = href; });
+  if (leaving) return; leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING;
+  import('./overworld_drop.js').then((m) => { if (going !== mine) return; newVisit(); halt(); drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }); drop.open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id))); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
 }
 if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId); });
 function toCity() {

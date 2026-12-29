@@ -9,7 +9,8 @@ import { createSharp, sharpen } from './overworld_sharp.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700, CROWNS = 38; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it; m the camera keeps above the ground beside a road on its way into the street
+const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
+const PACE = 2, WAITS = 260, LEVELS = 1.4, SEEN = 1000, GROW = 1.35, GROW_MS = 9000; // on the way into the street: doublings a second; half the height of the picture (m) near which it waits for the game; how many doublings before the end it levels out; ms the two pictures lie over each other; how much the last picture grows by itself while no new one comes, and over how long
 const CITY_EX = 1.5, LAND = 16000, FAR = 48000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
@@ -141,9 +142,9 @@ const close = (p, most) => p.flatMap((q, i) => { if (!i) return [q]; const o = p
 /** go = { sparing(): whether to load little, canvas, frame(): something changed, draw the map again (it calls draw()), soon(): the same with the next picture, once for all that ask, tile(z, x, y) -> an air photo of the map or null, view() -> { w, h: of the picture, cx, cy: the middle of what one sees of it, wide, high: how much of it is free } }. null where the device can't draw in 3D. */
 export function createStage(go) { // go.builds: places build themselves (overworld_build.js); go.flatTile(z, x, y): the same for the map one comes from
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: go.canvas, antialias: true, powerPreference: 'low-power' }); } catch { return null; }
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), v3 = new THREE.Vector3(), v4 = new THREE.Quaternion();
-  scene.background = new THREE.Color(NIGHT); scene.fog = new THREE.Fog(NIGHT, 1, 2); sun.position.set(-1, 1.15, -0.55); scene.add(sun, new THREE.HemisphereLight(0xd9ecff, 0x263244, 1.5));
-  let landing = null, level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), hemi = new THREE.HemisphereLight(0xd9ecff, 0x263244, 1.5), v3 = new THREE.Vector3(), v4 = new THREE.Quaternion();
+  scene.background = new THREE.Color(NIGHT); scene.fog = new THREE.Fog(NIGHT, 1, 2); sun.position.set(-1, 1.15, -0.55); scene.add(sun, hemi);
+  let landing = null, diving = null, level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
   go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; hide(); drop(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
   function drop() { if (!level) return; level.build?.end(); for (const a of [...level.air, level.sharp, level.near]) a?.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
@@ -206,7 +207,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   function choose(run) {
     if (!level || level.files.sf) return; const road = level.files.routes.find((r) => r.id === (run?.of || run?.id)) || level.files.routes.reduce((p, q) => ((q.drop || 0) > (p.drop || 0) ? q : p)), key = `${road.id}/${run?.a}/${run?.b}`; if (level.key === key) return; level.key = key;
     for (const l of level.lines) { level.group.remove(l); l.geometry.dispose(); l.material.dispose(); } level.lines = [];
-    const own = run?.of ? cut(road.poly, run.a, run.b) : road.poly, up = (p) => close(p, 15).map((q) => [q[0], Math.max(q[1], heightAt(q[0], q[2])) + 5, q[2]]); if (own !== road.poly) line(up(road.poly), '#5ef2ff', 2.5, 0.5); line(up(own), '#5ef2ff', 4.5);
+    const own = run?.of ? cut(road.poly, run.a, run.b) : road.poly, up = (p) => close(p, 15).map((q) => [q[0], Math.max(q[1], heightAt(q[0], q[2])) + 5, q[2]]); if (own !== road.poly) line(up(road.poly), '#5ef2ff', 2.5, 0.5); line(up(own), '#5ef2ff', 4.5); level.top = [own[0], close(own, 10)[1]];
     level.road = road.poly; const curve = new THREE.CatmullRomCurve3(own.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.15); level.spline = buildSmoothFlightSpline(curve); level.length = curve.getLength(); go.frame();
   }
 
@@ -290,18 +291,48 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       if (how === 'cut') { level.build?.atOnce(); rest(); go.frame(); } else if (how === 'tour') tour(from, true, going); else { const to = whole(); run(1300, (t) => ({ pose: between(from, to, ease(t / 1300)), flat: 1 - smoothstep(0, FADE, t) }), rest); }
     },
     /* on the way into the street (overworld_drop.js) */
-    /** Over the top of the road, drifting nearer, for as long as the game takes to load. */
-    wait() { if (!on || !pose) return; const from = pose, top = level.files.sf ? whole() : onRoad(0); faint(0); run(120000, (t) => { const k = 1 - Math.exp(-t / 9000); return { pose: between(from, { ...top, half: top.half * (1 - 0.35 * k) }, ease(clamp(t / 2200, 0, 1))) }; }, rest); },
-    /** Down to eye = { p, q, fov } of the game's camera in ms. each(view) gets the way as such a camera, shifted like this one: off = [w, h, x, y]. For the first `seen` ms this ground is drawn too. */
-    land(eye, ms, seen, each, then) {
-      const at = new THREE.Vector3(...eye.p), end = v4.set(...eye.q).clone(), to = new THREE.Vector3(0, 0, -1).applyQuaternion(end), mine = level, h1 = Math.max(3, at.y - heightAt(at.x, at.z)), high = h1 > 60; to.multiplyScalar(high ? h1 / Math.max(0.2, -to.y) : 14).add(at); /* what it looks at: the ground far below, or the rider */ aim(pose); const p0 = camera.position.clone(), far = p0.distanceTo(v3.set(pose.x, pose.y, pose.z)), look0 = v3.clone(), fov0 = camera.fov, look = new THREE.Vector3(); motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } const h0 = Math.max(3, p0.y - at.y + h1); let t = 0, was = 0; // the height shrinks evenly to the eye
+    /** One zoom from where one is down to the camera of the game, which loads meanwhile: it sets off at once, gets slower while the game takes its time but never stands still, and goes on once meet() is told where the game's camera is.
+        light: a promise of the hour down there (game/render/light.js, plus dir) or of null; the ground takes it on while one flies. -> { meet(eye, each, fade, then), up() } or null.
+        eye = { p, q, fov }; each(view) gets the way as such a camera, shifted and magnified as this one: off = what setViewOffset takes; fade(ms): the picture of the game is ready below, this one can go; then(): arrived. */
+    dive(light) {
+      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf, v0 = go.view(), mid = { cx: v0.w / 2, cy: v0.h / 2, wide: v0.wide, high: v0.high, w: v0.w, h: v0.h, seen: null };
+      const guess = high ? { ...whole(), fov: FOV } : (([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l; return poseOf([a[0] - ux * 4, a[1] + 2.4, a[2] - uz * 4], [a[0] + ux * 10, a[1] + 1, a[2] + uz * 10], 60); })(level.top); if (high) guess.half *= 0.55;
+      let litFrom = 0, end = guess, real = null, metAt = 0, s = 0, v = 0, was = 0, t = 0, told = 0, fading = 0, mag = 1, me = null; // s: how far it has zoomed, in doublings; v: doublings a second; mag: how much the picture itself is magnified
+      /* While the page is busy building the game no picture can be drawn; the browser goes on magnifying the last one by itself, so that the zoom does not stand still */
+      const grow = go.canvas.animate?.([{ transform: 'scale(1)' }, { transform: `scale(${GROW})` }], { duration: GROW_MS, easing: 'cubic-bezier(.3, .3, .5, 1)', fill: 'forwards' }), shown = () => { const m = grow && new DOMMatrixReadOnly(getComputedStyle(go.canvas).transform).a; return m > 0 ? m : 1; };
+      const day = { sun: sun.color.clone().multiplyScalar(sun.intensity), dir: sun.position.clone(), sky: hemi.color.clone().multiplyScalar(hemi.intensity), low: hemi.groundColor.clone().multiplyScalar(hemi.intensity) }, srgb = (c, k) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace).multiplyScalar(k);
+      let there = null; light?.then((light) => { there = light && { sun: srgb(light.keyColor, 1.6), dir: v3.set(...light.dir).normalize().multiplyScalar(day.dir.length()).clone(), sky: srgb(light.skyLight, 2.2), low: srgb(light.ground, 2.2) }; if (there) litFrom = t; });
+      const lit = (k) => { if (!there) return; sun.intensity = hemi.intensity = 1; sun.color.lerpColors(day.sun, there.sun, k); sun.position.lerpVectors(day.dir, there.dir, k); hemi.color.lerpColors(day.sky, there.sky, k); hemi.groundColor.lerpColors(day.low, there.low, k); };
+      const over = () => { diving = null; landing = null; grow?.cancel(); go.canvas.style.transform = ''; lit(0); };
       const step = (now) => {
-        if (!on || level !== mine) { then(); return; } t = Math.min(ms, t + (was ? Math.min(60, now - was) : 0)); was = now; const u = t / ms, v = go.view(), k = ease(u), over = high ? k : ease(clamp(u / 0.68, 0, 1)), down = high ? k : ease(clamp((u - 0.18) / 0.82, 0, 1)), w = { ...v, cx: v.cx + (v.w / 2 - v.cx) * k, cy: v.cy + (v.h / 2 - v.cy) * k };
-        /* first over the road, clear of the trees beside it, then down onto it */
-        const x = p0.x + (at.x - p0.x) * over, z = p0.z + (at.z - p0.z) * over, away = Math.hypot(at.x - x, at.z - z); camera.position.set(x, Math.max(at.y - h1 + h0 * (h1 / h0) ** down, away > 3 && !high ? heightAt(x, z) + CROWNS * smoothstep(3, 45, away) : -Infinity), z);
-        look.lerpVectors(look0, to, over); camera.up.set(0, 1, 0); camera.lookAt(look); if (u > 0.8) camera.quaternion.slerp(end, smoothstep(0.8, 1, u)); lens(w, fov0 + (eye.fov - fov0) * k, Math.max(0.5, far * 0.03 * (1 - k)), far + LAND + 12000); each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, off: [v.w, v.h, v.w / 2 - w.cx, v.h / 2 - w.cy] });
-        if (t < seen) { landing = w; go.frame(); landing = null; } if (t < ms) requestAnimationFrame(step); else then();
-      }; requestAnimationFrame(step);
+        if (diving !== me) return; if (!on || level !== mine) { over(); me.lost = true; real?.then(); return; }
+        const dt = was ? Math.min(60, now - was) : 16; was = now; t += dt; if (real) { metAt += dt; end = between(guess, real.pose, ease(clamp(metAt / 900, 0, 1))); }
+        const all = Math.log2(from.half / end.half), most = high ? Math.max(0.15, all / 2.4) : PACE, hold = high ? all * 0.6 : Math.log2(from.half / WAITS), left = all - s; // while it waits it comes to rest over the start, almost
+        const want = real ? Math.min(most, Math.sqrt(Math.max(0, left)) * 1.3 + left * 0.6) : Math.min(most, Math.max((hold - s) * 1.1, 0.06 * clamp((all * (high ? 0.8 : 1) - 3 * !high - s) / 0.5, 0, 1)));
+        v = want < v ? Math.max(want, v - (real ? 9 : 4) * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 350)); s = Math.min(all, s + v * dt / 1000); const there1 = real && all - s < 0.004 && metAt > 900; if (there1) s = all;
+        const k = clamp(s / all, 0, 1), p = between(from, end, k); pose = p;
+        if (!high) { const near = Math.log2(p.half / end.half); p.pitch = from.pitch + (1.36 - from.pitch) * smoothstep(0, 0.45, k); p.pitch += (end.pitch - p.pitch) * (1 - smoothstep(0, LEVELS, near)); const turn = Math.atan2(Math.sin(end.yaw - from.yaw), Math.cos(end.yaw - from.yaw)); p.yaw = from.yaw + turn * smoothstep(0, 0.72, k); }
+        const c = cameraOf(p), m = smoothstep(0, high ? 0.8 : 0.4, k), w = { ...mid, cx: v0.cx + (mid.cx - v0.cx) * m, cy: v0.cy + (mid.cy - v0.cy) * m }; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + (there1 ? 0 : 2)), c.at[2]); camera.lookAt(p.x, p.y, p.z);
+        if (there1) { camera.position.set(...real.eye.p); camera.quaternion.set(...real.eye.q); }
+        lit(ease(clamp((t - litFrom) / 2600, 0, 1))); const thin = 1 - clamp(t / 900, 0, 1); for (const l of level.lines) { l.material.opacity = (l.userData.own ??= l.material.opacity) * thin; l.visible = thin > 0; }
+        lens(w, p.fov, Math.max(0.5, c.far * 0.03), c.far + LAND + 12000); scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
+        if (real) {
+          const z = 1 + (mag - 1) * (1 - smoothstep(fading ? fading + SEEN : 1e9, (fading || 0) + SEEN + 1200, t)) * (there1 ? 0 : 1), x = w.w / 2 - w.cx, y = w.h / 2 - w.cy; // magnified about its middle, as the canvas is
+          real.each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, near: high ? 0 : c.far * Math.max(0.45 * smoothstep(0.3, 0.75, p.pitch), 0.28 * smoothstep(0.1, 0.3, p.pitch)) /* treetops between the camera and the rider are not flown through */, off: [w.w, w.h, x + w.w / 2 * (1 - 1 / z), y + w.h / 2 * (1 - 1 / z), w.w / z, w.h / z] });
+          if (!fading && ++told > 8 && (high || p.half < 450)) { fading = t; real.fade(SEEN); }
+        }
+        if (!fading || t < fading + SEEN) { landing = w; go.frame(); landing = null; }
+        if (there1 && fading && t >= fading + SEEN) { const f = real.then; over(); f(); return; } requestAnimationFrame(step);
+      };
+      motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } requestAnimationFrame(step);
+      return (diving = me = {
+        meet(eye, each, fade, then) {
+          const at = new THREE.Vector3(...eye.p), to = new THREE.Vector3(0, 0, -1).applyQuaternion(v4.set(...eye.q)), h = at.y - heightAt(at.x, at.z); to.multiplyScalar(high ? Math.max(3, h) / Math.max(0.2, -to.y) : 14).add(at); // what it looks at: the ground far below, or the rider
+          mag = shown(); grow?.cancel(); go.canvas.style.transform = `scale(${mag})`; real = { eye, each, fade, then, pose: poseOf(eye.p, to.toArray(), eye.fov) };
+        },
+        /** Not down after all: back up over the whole road. */
+        up() { if (diving !== me) return; over(); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (on && level === mine) api.whole(false); },
+      });
     },
     /** Nobody looks at it for a long while: give the memory back. */
     rest() { asked++; hide(); drop(); renderer.setSize(1, 1, false); },
@@ -331,7 +362,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     /** Point the camera, before anything is placed on the picture. */
     aim() { if (!on || !pose) return; if (resting) pose = whole(); if (landing) return; /* it is pointed already */ aim(pose); },
     draw() {
-      if (!on || !pose) return; const v = go.view(), dpr = Math.min(2, devicePixelRatio || 1), s = renderer.getSize(new THREE.Vector2()); if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr); if (s.x !== v.w || s.y !== v.h) renderer.setSize(v.w, v.h, false);
+      if (!on || !pose) return; const v = landing || go.view(), dpr = Math.min(2, devicePixelRatio || 1), s = renderer.getSize(new THREE.Vector2()); if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr); if (s.x !== v.w || s.y !== v.h) renderer.setSize(v.w, v.h, false);
       /* the ground as sharp as the screen shows it; coarser on the way, where it passes by too fast to look at */
       const thrifty = !!go.sparing?.(), more = level.sharp?.update(camera, v.h * dpr, (motion ? 2.6 : 1.2) * (thrifty ? 2 : 1), !!motion), near = level.near;
       if (near && !near.asked && !thrifty && (motion ? pose.fov === FOV : pose.half < 700)) { near.asked = true; const mine = level; new THREE.TextureLoader().setCrossOrigin('anonymous').loadAsync(`${level.files.dir}${level.files.meta.near_color.file}`).then((t) => { if (near.gone) { t.dispose(); return; } Object.assign(t, { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter }); near.uniforms.uNearColor.value = t; mine.nearAt = performance.now(); go.soon(); }).catch(() => {}); }

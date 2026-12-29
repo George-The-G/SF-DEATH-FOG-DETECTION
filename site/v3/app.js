@@ -104,7 +104,10 @@ const SHOW = UI2 && !BENCH && /^\d+$/.test(QP.get('clip') || '') ? +QP.get('clip
 let covered = GOBACK || INVITED || !!SHOW;
 const uncover = () => { if (!covered) return; covered = false; const c = document.documentElement.classList; c.replace('df-back', 'df-there'); setTimeout(() => c.remove('df-there'), 600); if (overlay.classList.contains('hide')) $('status').textContent = ''; };
 if (covered) { document.documentElement.classList.add('df-back'); setTimeout(uncover, 45000); }
+/* opened by the Overworld in a frame, on the way down from there (overworld_drop.js) */
+const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); HOST?.here();
 function setStatus(msg, err) {
+  if (err) HOST?.failed();
   $('status').textContent = msg;
   overlay.classList.toggle('err', !!err);
   $('retry').hidden = !err;
@@ -1172,11 +1175,11 @@ if (PERFON) {
 
 /* ------------------------------------------------------------------ main loop */
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
-/* opened by the Overworld in a frame, on the way down from there (overworld_drop.js): it holds the camera until both show the same */
-const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); let led = null;
+/* on the way down from the Overworld it holds the camera until both show the same */
+let led = null;
 addEventListener('popstate', () => { if (location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
-if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const eye = { p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }; HOST.ready({ eye, land() {}, fly(v) { led = v || { ...eye, off: [0, 0, 0, 0] }; if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
-const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off[2] || v.off[3]) camera.setViewOffset(...v.off, v.off[0], v.off[1]); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
+if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const eye = { p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }; HOST.ready({ eye, land() {}, fly(v) { led = v || eye; if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
+const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off) camera.setViewOffset(...v.off); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 function frame(ts) { requestAnimationFrame(frame); if (drive) drive(ts, draw); else draw(ts); }
 function draw(ts) {
   TRAIL.frame();
