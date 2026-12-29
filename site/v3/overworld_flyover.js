@@ -302,7 +302,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       if (!pose) return; api.stop(); const m = pose.half * 2 / go.view().h, fx = Math.sin(pose.yaw), fz = -Math.cos(pose.yaw), r = -dx * m, f = dy * m / Math.max(0.4, Math.sin(pose.pitch)), c = level.files.city, x = clamp(pose.x - fz * r + fx * f, c.x0, c.x0 + (c.nx - 1) * c.cell), z = clamp(pose.z + fx * r + fz * f, c.z0, c.z0 + (c.nz - 1) * c.cell); pose = { ...pose, x, z, y: heightAt(x, z) }; go.frame();
     },
     /** Nearer (d > 0) or further, in steps of the map's zoom. -> 'out' or 'in' when that goes past what this ground can show. */
-    zoom(d) { if (!pose) return ''; api.stop(); const all = whole().half, half = pose.half * 2 ** -d; if (d < 0 && half > all * 1.5) return 'out'; pose = { ...pose, half: Math.max(60, half) }; go.frame(); return level.files.sf && half < all * 0.4 ? 'in' : ''; },
+    zoom(d) { if (!pose) return ''; api.stop(); const w = whole(), all = w.half, k = 2 ** -d, half = pose.half * k; if ((d < 0 || !level.site) && half > all * 1.5) return 'out'; if (level.site && d > 0 && pose.half > all) pose = { ...pose, x: w.x + (pose.x - w.x) * k, z: w.z + (pose.z - w.z) * k }; /* from high above: towards the place */ pose = { ...pose, half: Math.max(60, half) }; go.frame(); return level.files.sf && half < all * 0.4 ? 'in' : ''; },
     /** Where a place stands in the picture, in px: [x, y]. Behind the camera: far outside. */
     project(lat, lon) { const p = spotOf(lat, lon); return api.spot([p.x, p.y + 5, p.z]); },
     spot(at) { const v = go.view(); v3.set(...at).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -1) return [-9999, -9999]; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) * v.w / 2, (1 - v3.y) * v.h / 2]; },
