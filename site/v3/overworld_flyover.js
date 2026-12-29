@@ -295,7 +295,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
         light: a promise of the hour down there (game/render/light.js, plus dir) or of null; the ground takes it on while one flies. -> { meet(eye, each, fade, then), up() } or null.
         eye = { p, q, fov }; each(view) gets the way as such a camera, shifted and magnified as this one: off = what setViewOffset takes; fade(ms): the picture of the game is ready below, this one can go; then(): arrived. */
     dive(light) {
-      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf, v0 = go.view(), mid = { cx: v0.w / 2, cy: v0.h / 2, wide: v0.wide, high: v0.high, w: v0.w, h: v0.h, seen: null };
+      if (!on || !pose || diving) return null; const mine = level, from = pose, high = level.files.sf;
       const guess = high ? { ...whole(), fov: FOV } : (([a, b]) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l; return poseOf([a[0] - ux * 4, a[1] + 2.4, a[2] - uz * 4], [a[0] + ux * 10, a[1] + 1, a[2] + uz * 10], 60); })(level.top); if (high) guess.half *= 0.55;
       let litFrom = 0, end = guess, real = null, metAt = 0, s = 0, v = 0, was = 0, t = 0, told = 0, fading = 0, mag = 1, me = null; // s: how far it has zoomed, in doublings; v: doublings a second; mag: how much the picture itself is magnified
       /* While the page is busy building the game no picture can be drawn; the browser goes on magnifying the last one by itself, so that the zoom does not stand still */
@@ -312,7 +312,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
         v = want < v ? Math.max(want, v - (real ? 9 : 4) * dt / 1000) : v + (want - v) * (1 - Math.exp(-dt / 350)); s = Math.min(all, s + v * dt / 1000); const there1 = real && all - s < 0.004 && metAt > 900; if (there1) s = all;
         const k = clamp(s / all, 0, 1), p = between(from, end, k); pose = p;
         if (!high) { const near = Math.log2(p.half / end.half); p.pitch = from.pitch + (1.36 - from.pitch) * smoothstep(0, 0.45, k); p.pitch += (end.pitch - p.pitch) * (1 - smoothstep(0, LEVELS, near)); const turn = Math.atan2(Math.sin(end.yaw - from.yaw), Math.cos(end.yaw - from.yaw)); p.yaw = from.yaw + turn * smoothstep(0, 0.72, k); }
-        const c = cameraOf(p), m = smoothstep(0, high ? 0.8 : 0.4, k), w = { ...mid, cx: v0.cx + (mid.cx - v0.cx) * m, cy: v0.cy + (mid.cy - v0.cy) * m }; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + (there1 ? 0 : 2)), c.at[2]); camera.lookAt(p.x, p.y, p.z);
+        const c = cameraOf(p), m = smoothstep(0, high ? 0.8 : 0.4, k), v0 = go.view() /* the phone may be turned on the way */, w = { ...v0, cx: v0.cx + (v0.w / 2 - v0.cx) * m, cy: v0.cy + (v0.h / 2 - v0.cy) * m, seen: null }; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], heightAt(c.at[0], c.at[2]) + (there1 ? 0 : 2)), c.at[2]); camera.lookAt(p.x, p.y, p.z);
         if (there1) { camera.position.set(...real.eye.p); camera.quaternion.set(...real.eye.q); }
         lit(ease(clamp((t - litFrom) / 2600, 0, 1))); const thin = 1 - clamp(t / 900, 0, 1); for (const l of level.lines) { l.material.opacity = (l.userData.own ??= l.material.opacity) * thin; l.visible = thin > 0; }
         lens(w, p.fov, Math.max(0.5, c.far * 0.03), c.far + LAND + 12000); scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
@@ -330,8 +330,8 @@ export function createStage(go) { // go.builds: places build themselves (overwor
           const at = new THREE.Vector3(...eye.p), to = new THREE.Vector3(0, 0, -1).applyQuaternion(v4.set(...eye.q)), h = at.y - heightAt(at.x, at.z); to.multiplyScalar(high ? Math.max(3, h) / Math.max(0.2, -to.y) : 14).add(at); // what it looks at: the ground far below, or the rider
           mag = shown(); grow?.cancel(); go.canvas.style.transform = `scale(${mag})`; real = { eye, each, fade, then, pose: poseOf(eye.p, to.toArray(), eye.fov) };
         },
-        /** Not down after all: back up over the whole road. */
-        up() { if (diving !== me) return; over(); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (on && level === mine) api.whole(false); },
+        /** Not down after all: back up over the whole road. away: at once, whoever calls shows it again. */
+        up(away = false) { if (diving !== me) return; over(); for (const l of mine.lines) { l.material.opacity = l.userData.own ?? l.material.opacity; l.visible = true; } if (!on || level !== mine) return; if (away) hide(); else api.whole(false); },
       });
     },
     /** Nobody looks at it for a long while: give the memory back. */

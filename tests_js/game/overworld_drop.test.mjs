@@ -33,3 +33,6 @@ test('the zoom sets off at the tap, hands the game its camera, and ends when it 
   const b = browser(); b.stage.on = true; b.stage.id = 'a'; b.open(false); const { dove } = b.stage; assert.ok(dove && !dove.met); globalThis.__drop.ready(game); assert.equal(dove.met[0], game.eye); assert.ok(!b.stage.rested); dove.met[3](); assert.ok(b.stage.rested);
   const c = browser(); c.stage.on = true; c.stage.id = 'a'; c.open(false); c.drop.cancel(); assert.ok(c.stage.dove.gone); assert.equal(c.drop.on, false);
 });
+test('Back in the middle of the way ends the zoom before the map is there again', () => {
+  const b = browser(); b.stage.on = true; b.stage.id = 'a'; b.open(false); globalThis.__drop.ready(game); b.back.push = function (id) { this[0] = [id, b.stage.dove.gone]; }; globalThis.__drop.leave(); assert.deepEqual([...b.back], [['a', true]]);
+});

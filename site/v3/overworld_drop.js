@@ -33,7 +33,7 @@ export function createDrop({ wrap, stage, stay, back }) { // stage(): the 3D gro
     wrap.classList.add('dropping'); me.way = document.createElement('button'); Object.assign(me.way, { className: 'ow-pill ow-stay', textContent: 'Back to the map', type: 'button', hidden: true, onclick: stay }); wrap.append(me.way); me.long = setTimeout(() => { me.way.hidden = false; }, LONG);
     me.dive = s.dive(Promise.resolve(light));
   }
-  function leave() { if (!now) return; const { id } = now; close(); document.title = title; back(id); }
+  function leave() { if (!now) return; const { id, dive } = now; close(); dive?.up(true); /* also in the middle of the way */ document.title = title; back(id); }
   const title = document.title; addEventListener('popstate', () => { if (now?.in) leave(); else if (!now && history.state?.drop) location.reload(); }); // Forward again: the address is the game's, so its page opens
   return { open, /** Another place was chosen while the game was still loading. */ cancel() { if (now && !now.in) { const { dive } = now; close(); dive?.up(); } }, get on() { return !!now; }, get state() { return now && { id: now.id, in: now.in }; } };
 }
