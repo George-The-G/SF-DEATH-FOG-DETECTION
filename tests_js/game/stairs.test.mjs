@@ -14,7 +14,7 @@ const file = (l) => new Int32Array([0x54534653, l.length, ...l.flatMap(([w, ...p
 
 /// Stairs for the test: 20 m straight up the hill beside streets, wherever that gives a stairway about as steep as real ones.
 const tries = []; { const u = {}, P = {}; for (let e = 11; e < g.nEdges && tries.length < 4000; e += 7) { if (g.edgeFlags[e] & 3 || g.edgeLen[e] < 60) continue; for (const o of [-1, 1]) { plain.road.along(e, g.edgeLen[e] / 2, o * (g.edgeHalfW[e] + 5), P); plain.surface(P.x, P.z, 0, 0, u); const l = Math.hypot(u.nx, u.nz); if (l < 0.2) continue; tries.push([0, [P.x, P.z], [P.x - u.nx / l * 20, P.z - u.nz / l * 20]]); } } }
-const world = createWorld(data); createWalks(world); const stairs = createStairs(world, parseStairs(file(tries))), made = tries.map((_, k) => stairs.lay(k)).filter(Boolean), good = made.filter((f) => { const s = (f.hi - f.lo) / ((f.n - 1) * f.d); return s > 0.25 && s < 0.45 && f.noses.length > 20; });
+const world = createWorld(data); createWalks(world); const stairs = createStairs(world, parseStairs(file(tries))), made = tries.flatMap((_, k) => stairs.lay(k)), good = made.filter((f) => { const s = (f.hi - f.lo) / ((f.n - 1) * f.d); return s > 0.25 && s < 0.45 && f.noses.length > 20; });
 
 test('the file comes back as written, and a broken one is refused', () => {
   const l = parseStairs(file([[30, [1.5, -2], [4, 6]], [0, [0, 0], [1, 1], [2, 5]]])); assert.equal(l.length, 2); assert.deepEqual(l[0], { half: 1.5, p: [[1.5, -2], [4, 6]] }); assert.equal(l[1].half, 1.2); assert.equal(l[1].p.length, 3);
@@ -49,4 +49,9 @@ test('rolling down stairs rattles him to a steady speed, up them he stops, and n
 
 test('an ollie over steps costs nothing: in the air the stairs do not brake', () => {
   const f = good[0], roll = ride(f, -1, 5, 40), hop = ride(f, -1, 5, 40, (t) => (t < 6 ? BTN.JUMP : 0)); assert.ok(hop.steps < roll.steps && hop.b.s.speed > 4.9, `${hop.b.s.speed} ${roll.b.s.speed}`);
+});
+
+test('a line drawn up one side and down the other, as the map has the two flights at Quintara Street, becomes a flight each way', () => {
+  const f = good[0], a = 0, b = f.n - 1, side = [-f.tz[a] * 6, f.tx[a] * 6], p = [[f.x[a], f.z[a]], [f.x[b], f.z[b]], [f.x[b] + side[0], f.z[b] + side[1]], [f.x[a] + side[0], f.z[a] + side[1]]], w = createWorld(data); createWalks(w); const l = createStairs(w, parseStairs(file([[0, ...p]]))).lay(0);
+  assert.equal(l.length, 2); for (const o of l) assert.ok(o.hi - o.lo > (f.hi - f.lo) * 0.5 && o.noses.length > 10, `${o.hi - o.lo}`); const mid = l.map((o) => [o.x[o.n >> 1], o.z[o.n >> 1]]); assert.ok(Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) > 3);
 });

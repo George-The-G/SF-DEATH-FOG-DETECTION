@@ -440,7 +440,7 @@ export function createTrees({ THREE, parent, world, quality = 'med', woods = nul
   const isNatural = isDryCA || isRedwood || underStyle === 'coastal_moist';
   const kerbPad = isNatural ? 2.4 : KERB;
   /// What grows under one tree of a wood, worked out when somebody first comes near: { tree, more } like a square's.
-  const sf = {}, hit = {}, paved = (x, z, pad = kerbPad) => { for (let q = 0; q < 6; q++) { world.surface(x + pad * Math.cos(q * 1.0472), z + pad * Math.sin(q * 1.0472), 0, 0, sf); if (sf.onRoad) return true; } world.surface(x, z, 0, 0, sf); return sf.onRoad; };
+  const sf = {}, hit = {}, paved = (x, z, pad = kerbPad) => { for (let q = 0; q < 6; q++) { world.surface(x + pad * Math.cos(q * 1.0472), z + pad * Math.sin(q * 1.0472), 0, 0, sf); if (sf.onRoad || sf.steps) return true; } world.surface(x, z, 0, 0, sf); return sf.onRoad || !!sf.steps; };
   /// In a level: how much smaller a plant of that kind and radius must be here, so that no leaf of it lies on the road. 1: it has room. The six points of paved() let a road come as near as .866 of their distance.
   const ROOMY = 1 / .866, free = kerbPad * .866 - GAP;
   function fits(x, z, k, rad) { const far = rad * SPREAD[k - FERN]; if (far <= free) return 1; const tight = paved(x, z, (far + GAP) * ROOMY); world.surface(x, z, 0, 0, sf); return tight ? free / far : 1; }

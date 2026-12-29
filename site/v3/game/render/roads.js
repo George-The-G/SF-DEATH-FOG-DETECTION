@@ -172,7 +172,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   let climbs = null; /// The stairways a tile draws: those whose middle is in it or, where that square has no street and so no tile, nearest to it.
   const stairsOf = (T) => {
     if (!climbs) { climbs = new Map(); world.stairs.middles.forEach(([x, z], k) => { let best = null, D = 1e9; for (const t of tiles) { const d = away(t, x, z); if (d < D) { D = d; best = t; } } if (best) climbs.set(best, [...(climbs.get(best) || []), k]); }); }
-    return (climbs.get(T) || []).map(world.stairs.lay).filter(Boolean);
+    return (climbs.get(T) || []).flatMap(world.stairs.lay);
   };
 
   function buildWalk(T) {

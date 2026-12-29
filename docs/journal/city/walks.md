@@ -5,7 +5,7 @@ where: Playground only, the whole city
 date: 2026-12-29
 status: open
 how: Sidewalks are part of the ground you ride, in the same shape as they are drawn. They roll like the street and stand a curb higher. The city's own list of driveways and corner ramps says where the curb goes down; there the pavement slopes up behind it. One set of rules for the whole city, no street is edited by hand.
-good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,199 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
+good: Along a sidewalk you keep your speed, where it used to be as slow as grass. You drop off a curb without losing speed and roll up at any of 148,892 driveways and corner ramps in their real places. 1,235 public stairways climb the hills where the open map has them; you can roll down their steps, which rattles you to a steady speed.
 bad: Every sidewalk is 3 m wide, though the city's list says 3.7 m for the middle one. The curb is a step, so riding straight into one costs speed. Stairs have no handrails, and short sets of steps in plazas are missing, because the hill's heights are too coarse for them. More triangles near the camera.
 score: Ridden and drawn sidewalk agree within 6 mm in 90 % of 7,301 places, against 110 mm before. Not timed on a phone yet.
 looks: George has not seen it yet.
@@ -30,10 +30,11 @@ Mountain roads have no sidewalks and stay as they are. Without the file the city
 **Stairways.** `site/v3/game/world/stairs.js` for riding, `game/render/stairs.js` for drawing; places from the open map (`highway=steps`, 2,703 ways; 2,365 outdoors and public), written by `tools/game/stairs.py` (36 kB). Rules:
 1. A stairway never goes down on its way up. Wherever the hill has risen by 0.16 m there is a step; a flat part becomes a landing.
 2. It ends on the sidewalk, or where the street begins, and lies on the higher edge of a slope to the side.
-3. Left out: what stands in a house, runs along a street, gains less than 0.32 m, is steeper than 0.85 or more than 3 m off the ground. 1,199 stay, with 33,724 steps.
-4. The board rolls over the noses. That costs 1 m/s² and 0.4 of the speed each second, so on 30 % he settles at about 4 to 6 m/s. In the air it costs nothing. Riding up, he stops after a meter or two. Nobody falls by rolling. An agent's choice that George can change.
+3. A line of the map is cut where it meets a street and where it turns from up to down by more than 1 m. George's check of Quintara Street and Fanning Way (2026-12-29) showed why: the map draws the two flights there as one line, up one side and down the other, and they came out as 3 steps instead of 83. 110 lines of the map turn like that.
+4. Left out: what stands more than a quarter in houses, runs along a street, gains less than 0.32 m, is steeper than 0.85 or more than 3 m off the ground. 1,235 stay, with 36,820 steps in 1,326 flights.
+5. The board rolls over the noses. That costs 1 m/s² and 0.4 of the speed each second, so on 30 % he settles at about 4 to 6 m/s. In the air it costs nothing. Riding up, he stops after a meter or two. Nobody falls by rolling. An agent's choice that George can change. Bushes on a stairway are left out.
 
-Vulcan Stairway comes out with 240 steps; the open map counts 219.
+Vulcan Stairway comes out with 246 steps; the open map counts 219.
 
 **Rides** (simulated, realistic skater, a flat block):
 
