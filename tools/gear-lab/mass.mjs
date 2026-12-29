@@ -13,7 +13,7 @@ export const DENSE = { urethane: 1130, steel: 7850, pad: 950 }; // kg/m3 [LIT: c
 export const GRIP = 0.75;        // kg/m2 of grip tape with its glue [GUESS: a 9 by 33 in sheet weighs about 0.14 kg]
 export const TRUCK = { baseplate: 0.14, perM: 0.9, axle: 8, past: 14, kingpin: 0.053, washers: 0.01, cup: 0.002 }; // kg: a cast baseplate; kg of hanger per m of its width, without the axle [GUESS: both split a 0.46 kg truck of 165 mm, which is what the live game takes]; mm across the steel axle, and how far it stands out past each wheel [LIT]; a 3/8 in kingpin with its nut [LIT: 70 mm of 3/8 in steel is 0.039 kg, a nut 0.008, the head 0.006]
 export const SMALL = { bearing: 0.012, spacer: 0.003, nut: 0.004, bolt: 0.0065 }; // kg: a 608 bearing, a spacer, an axle nut with its rings, a deck bolt with its nut [LIT]
-export const CORE = { kg: 0.03, fill: 0.9 }; // a wheel's plastic core [GUESS]; how much of the ring between core and tread is urethane once lips are rounded and sides dished [GUESS]
+export const CORE = { kg: 0.03, fill: 0.9 }; // a wheel's plastic core [GUESS]; how much of the ring between core and running surface is urethane once lips are rounded and sides dished [GUESS]
 /** Wheels on a maker's scale: mm, kg [MEASURED, loadedboards.com product pages, read 2026-12-29]. The core's size is not printed; the two big ones have a large open core [GUESS: 46 mm]. */
 export const SCALE = [{ name: 'Orangatang Stimulus 70 mm', dia: 70, width: 49, kg: 0.16 }, { name: 'Orangatang Kegel 80 mm', dia: 80, width: 56, coreDia: 46, kg: 0.23 }, { name: 'Orangatang Caguama 85 mm', dia: 85, width: 58.5, coreDia: 46, kg: 0.27 }];
 export const PLATE = { from: -14, to: 68 }; // mm a baseplate reaches from its closest bolts toward the middle (below 0) and toward the tip, as deck.mjs has it
@@ -25,8 +25,8 @@ const part = (name, kg, at, own = [0, 0, 0], more = {}) => ({ name, kg, at, own,
 /** One wheel without bearings: kg, how hard it is to spin about its axle (kg m2) and to turn about an upright line. Sizes in mm as the page has them. */
 export function wheelMass(w = {}) {
   const R = (w.dia ?? 72) / 2 * MM, rc = min(R - 0.004, (w.coreDia ?? 40) / 2 * MM), wide = (w.width ?? (w.patch ?? 52) + 7) * MM, rb = 0.011;
-  const tread = DENSE.urethane * PI * (R * R - rc * rc) * wide * CORE.fill, kg = tread + CORE.kg;
-  const spin = tread * (R * R + rc * rc) / 2 + CORE.kg * (rc * rc + rb * rb) / 2, turn = spin / 2 + kg * wide * wide / 12;
+  const ure = DENSE.urethane * PI * (R * R - rc * rc) * wide * CORE.fill, kg = ure + CORE.kg;
+  const spin = ure * (R * R + rc * rc) / 2 + CORE.kg * (rc * rc + rb * rb) / 2, turn = spin / 2 + kg * wide * wide / 12;
   return { kg, spin, turn, wide, R };
 }
 

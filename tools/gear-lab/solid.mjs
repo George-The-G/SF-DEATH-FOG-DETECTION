@@ -1,5 +1,5 @@
 /* A ring of nearly incompressible rubber, squeezed and tilted between rigid parts it may slide on and bulge into, solved in 3D by finite elements at large deformation.
-   Used for bushings. Lengths in mm and stresses in units of the rubber's own Young's modulus, so one solution serves every durometer: a force comes out in E x mm2, a moment in E x mm3.
+   Used for bushings, and for a slice of a wheel on the road (wheel3d.mjs), whose mesh names the nodes that are bonded to its core (`bond`). Lengths in mm and stresses in units of the rubber's own Young's modulus, so one solution serves every durometer: a force comes out in E x mm2, a moment in E x mm3.
    Half the ring is solved (x >= 0); the motion is symmetric about the plane x = 0: shift along y, squeeze along z, tilt about x.
      rubber: Mooney-Rivlin, kept at its volume by the mean pressure of each block (eight-node blocks with one pressure each) [LIT: Bonet & Wood, Nonlinear Continuum Mechanics for FEA]
      contact: nine points on every face of the ring's surface against rigid surfaces of revolution, by a stiff spring where it presses and Coulomb friction along the surface
@@ -7,11 +7,9 @@
 const { PI, sqrt, sin, cos, tan, abs, max, min, hypot } = Math;
 
 export const BULK = 200;   // bulk modulus over Young's modulus. Real urethane has 100 to 300 [LIT, 2 GPa over 7 to 20 MPa]
-const PRESS = 12, GRIP = 1; // contact springs, E per mm of overlap: into the surface, along it
-const SOFT = 0.03;          // mm over which a touch builds up, so that Newton sees no corner
-const HOLD = 1e-3;          // a faint drag toward the last step's place, E mm: a ring that nothing holds would float off. Up to 30 times that for a moment where a step won't settle
-/* overlap counted at distance d, and how fast it grows */
-const over = (d) => (d < -SOFT ? -d : ((SOFT - d) * (SOFT - d)) / (4 * SOFT)), grow = (d) => (d < -SOFT ? 1 : (SOFT - d) / (2 * SOFT));
+const PRESS0 = 12, GRIP0 = 1; // contact springs, E per mm of overlap: into the surface, along it
+const SOFT0 = 0.03;           // mm over which a touch builds up, so that Newton sees no corner
+const HOLD0 = 1e-3;          // a faint drag toward the last step's place, E mm: a ring that nothing holds would float off. Up to 30 times that for a moment where a step won't settle
 const G8 = [-1, 1].map((s) => s / sqrt(3)), CORNER = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
 
 /* rigid surfaces, in their own frame: r from the axis, z > 0 where the rubber is. Each returns [distance (below 0: overlap), d/dr, d/dz, curvature of the profile] */
@@ -34,8 +32,10 @@ export function ring({ H, outer, inner, hard = null, fillet = 0.6, nr = 3, nz = 
   return { X, n, E, mat, faces, flat, band: 3 * (2 * per) - 1, H };
 }
 
-/** A ring with its material and the surfaces around it. parts: [{ surface, seat }]; seat true: moves with the seat, false: stands still. mooney: the second constant's share of the stiffness. mu: friction. tight: how far (mm) the ring overlaps a wall before anything moves. glued: both ends held to their surfaces (for checks). */
-export function solid(mesh, { parts, mooney = 0.6, mu = 0.5, glued = false, tight = 0 } = {}) {
+/** A ring with its material and the surfaces around it. parts: [{ surface, seat }]; seat true: moves with the seat, false: stands still. mooney: the second constant's share of the stiffness. mu: friction. press, grip, soft, hold: the contact's springs, its smoothing and the faint drag, where the defaults (made for bushings) don't fit: a wheel on the road is pressed a hundred times less deep. tight: how far (mm) the ring overlaps a wall before anything moves. glued: both ends held to their surfaces (for checks). */
+export function solid(mesh, { parts, mooney = 0.6, mu = 0.5, glued = false, tight = 0, press: PRESS = PRESS0, grip: GRIP = GRIP0, soft: SOFT = SOFT0, hold: HOLD = HOLD0 } = {}) {
+  /* overlap counted at distance d, and how fast it grows */
+  const over = (d) => (d < -SOFT ? -d : ((SOFT - d) * (SOFT - d)) / (4 * SOFT)), grow = (d) => (d < -SOFT ? 1 : (SOFT - d) / (2 * SOFT));
   const { X, n, E, mat, faces, flat, H } = mesh, N = 3 * n, B = mesh.band, W = 2 * B + 1, G2 = 1 / 3, c10 = G2 / 2 * (1 - mooney), c01 = G2 / 2 * mooney; // G = 2 (c10 + c01) = E / 3
   // shape functions' slopes at the eight points of every block
   const S = E.map((e) => G8.flatMap((a) => G8.flatMap((b) => G8.map((c) => {
@@ -93,6 +93,7 @@ export function solid(mesh, { parts, mooney = 0.6, mu = 0.5, glued = false, tigh
         const an = anchors.get(i * 8 + q), kt = GRIP * A0, m = part.mu ?? mu; let tx = lx - an[0], ty = ly - an[1], tz = lz - an[2]; const nn = tx * nl[0] + ty * nl[1] + tz * nl[2]; tx -= nn * nl[0]; ty -= nn * nl[1]; tz -= nn * nl[2]; const t = hypot(tx, ty, tz), most = m * fn, yet = most / kt, far = sqrt(t * t + yet * yet + 1e-24), g = most / far; // sticks for small slips, reaches Coulomb's limit for long ones
         const fl = [fn * nl[0] - g * tx, fn * nl[1] - g * ty, fn * nl[2] - g * tz]; if (t > yet) slid += fn; held += fn;
         const gy = f.c * fl[1] - f.s * f.up * fl[2], gz = f.s * fl[1] + f.c * f.up * fl[2]; for (let m = 0; m < 4; m++) { const p = 3 * pt.n[m], w = pt.w[m]; R[p] -= w * fl[0]; R[p + 1] -= w * gy; R[p + 2] -= w * gz; } Fy -= gy; Fz -= gz; M -= dy * gz - dz * gy;
+        if (got?.spots) got.spots.push({ part: q, x: lx, y: spot(x, pt, 1), z: spot(x, pt, 2), from: [spot(X, pt, 0), spot(X, pt, 1), spot(X, pt, 2)], area: A0, p: fn / A0, s: [-g * tx / A0, -g * ty / A0, -g * tz / A0], slid: t > yet });
         if (!tangent) continue;
         const k = [0, 0, 0, 0, 0, 0, 0, 0, 0], tl = [tx, ty, tz]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const nab = nl[a] * nl[b], I0 = (a === b ? 1 : 0) - nab; k[3 * a + b] = kn * nab - fn * (curve * Tl[a] * Tl[b] + nr / r * Hl[a] * Hl[b]) + g * (I0 - tl[a] * tl[b] / (far * far)) - (m * kn / far) * (1 - (yet * yet) / (far * far)) * tl[a] * nl[b]; }
         const Q = [1, 0, 0, 0, f.c, f.s, 0, -f.up * f.s, f.up * f.c]; // local = Q world
@@ -102,8 +103,8 @@ export function solid(mesh, { parts, mooney = 0.6, mu = 0.5, glued = false, tigh
     }
   }
   /* glued ends, for checks: nodes of both ends move with their surface */
-  const ends = glued ? [...Array(n).keys()].filter((i) => X[3 * i + 2] < 1e-9 || X[3 * i + 2] > H - 1e-9) : [], isEnd = new Uint8Array(n); for (const i of ends) isEnd[i] = 1;
-  const place = (x, pose) => { for (const i of ends) if (X[3 * i + 2] > 1e-9) { const y = X[3 * i + 1]; x[3 * i + 1] = pose.shift + y * cos(pose.tilt); x[3 * i + 2] = H - pose.squeeze + y * sin(pose.tilt); } };
+  const bond = mesh.bond, ends = glued ? [...Array(n).keys()].filter((i) => X[3 * i + 2] < 1e-9 || X[3 * i + 2] > H - 1e-9) : bond ? [...Array(n).keys()].filter((i) => bond[i]) : [], moves = (i) => bond || X[3 * i + 2] > 1e-9, isEnd = new Uint8Array(n); for (const i of ends) isEnd[i] = 1;
+  const place = (x, pose) => { for (const i of ends) if (moves(i)) { const y = X[3 * i + 1], up = X[3 * i + 2] - H, c = cos(pose.tilt), s = sin(pose.tilt); x[3 * i + 1] = pose.shift + y * c - up * s; x[3 * i + 2] = H - pose.squeeze + y * s + up * c; } }; // as one rigid body with the seat, about its middle
   const fixed = (i, a) => (a === 0 && flat[i]) || isEnd[i];
 
   function remember(x, pose) { for (let q = 0; q < parts.length; q++) { const f = frame(parts[q], pose); for (let i = 0; i < points.length; i++) { const pt = points[i]; if ((parts[q].surface.kind === 'pin') !== pt.bore) continue; const dy = spot(x, pt, 1) - f.y, dz = spot(x, pt, 2) - f.z, l = [spot(x, pt, 0), f.c * dy + f.s * dz, f.up * (-f.s * dy + f.c * dz)], r = hypot(l[0], l[1]) || 1e-9, [d1, nr, nz] = parts[q].surface.at(r, l[2]), d = parts[q].surface.kind === 'wall' ? d1 + ease : d1, key = i * 8 + q, an = anchors.get(key);
@@ -143,8 +144,10 @@ export function solid(mesh, { parts, mooney = 0.6, mu = 0.5, glued = false, tigh
   }
   function state() {
     const got = []; R.fill(0); inside(x, false);
-    if (glued) { let Fy = 0, Fz = 0, M = 0; for (const i of ends) if (X[3 * i + 2] > 1e-9) { const g = [R[3 * i + 1], R[3 * i + 2]]; Fy -= 2 * g[0]; Fz -= 2 * g[1]; M -= 2 * ((x[3 * i + 1] - last.shift) * g[1] - (x[3 * i + 2] - H + last.squeeze) * g[0]); } return { Fy, Fz, M, parts: [], iterations }; }
+    if (ends.length) { let Fy = 0, Fz = 0, M = 0; for (const i of ends) if (moves(i)) { const g = [R[3 * i + 1], R[3 * i + 2]]; Fy -= 2 * g[0]; Fz -= 2 * g[1]; M -= 2 * ((x[3 * i + 1] - last.shift) * g[1] - (x[3 * i + 2] - H + last.squeeze) * g[0]); } if (bond) outside(x, last, false, got); return { Fy, Fz, M, parts: got, iterations }; }
     outside(x, last, false, got); const on = got.filter((_, q) => parts[q].seat), sum = (k) => on.reduce((s, g) => s + g[k], 0); return { Fy: sum('Fy'), Fz: sum('Fz'), M: sum('M'), parts: got, iterations };
   }
-  return { go, state, x, mesh, get pose() { return last; } };
+  /** Every point of the surface that touches now: where it is and where it was before anything moved (mm), the area it answers for (mm2, in the half that is solved), pressure and the friction on the rubber in the surface's own frame (E), and whether it slides. */
+  function touch() { const got = []; got.spots = []; R.fill(0); outside(x, last, false, got); return got.spots; }
+  return { go, state, touch, x, mesh, get pose() { return last; } };
 }

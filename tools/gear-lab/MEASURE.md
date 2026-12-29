@@ -29,7 +29,7 @@ Torque = pull x distance.
 
 Replaces: every rebound value, none of which a maker prints.
 
-1. Drop a steel ball (a bearing ball) from 30 cm onto the urethane, held on something heavy and hard. For a wheel, onto the flat of the tread.
+1. Drop a steel ball (a bearing ball) from 30 cm onto the urethane, held on something heavy and hard. For a wheel, onto the flat of the running surface.
 2. Film it in slow motion against a ruler and read how high it comes back.
 
 Rebound = height back / 30 cm. Do it 5 times.
@@ -38,7 +38,7 @@ Rebound = height back / 30 cm. Do it 5 times.
 
 Replaces: how stiff the wheel is under load, and how its lips carry.
 
-1. Ink or chalk the tread, set the loaded board straight down on paper, lift it straight up.
+1. Ink or chalk the running surface, set the loaded board straight down on paper, lift it straight up.
 2. Measure the print's length and width for each wheel.
 
 ## 5. Slop of a truck
@@ -96,4 +96,13 @@ Replaces: the guessed weight of trucks, wheel cores and grip tape, and says wher
 2. Each board weight: what it weighs, how long, wide and thick it is.
 3. Where it sits: from the front truck's closest bolts back to its middle, and from the deck's underside down to its middle.
 
-Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale).
+## 13. A wheel's core and lips
+
+Replaces: the guessed core (40 mm across, 30 mm wide) and side walls of every wheel. In the 3D solve, how far the urethane stands out past the core decides more than the lip's shape.
+
+1. With calipers or a ruler, wheel off the board: the core's diameter where the urethane starts, and the core's width from face to face.
+2. With a straight edge across the core's face: how far the urethane's edge stands out past the core, on the inner and on the outer side.
+3. After a session of slides: how far up the lip's rounding the surface is scuffed, measured from where the flat ends. Says how much of the lip a slide really rides.
+4. If you ever cut up a dead wheel: a photo of the cut face beside a ruler.
+
+Most valuable first: 1 (wheel grip), 6 (turn for a lean: a tape measure and a phone), 3 (rebound), 10 (ring-down), 5 (slop), 2 (bushing torque), 8 (deck). Quickest: 12 (a kitchen scale) and 13 (a ruler).

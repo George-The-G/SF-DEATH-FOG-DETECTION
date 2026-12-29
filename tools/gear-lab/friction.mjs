@@ -33,7 +33,7 @@ function spectrum(road) {
 }
 const PHI = Array.from({ length: NPHI }, (_, i) => cos((i + 0.5) * PI / 2 / NPHI));
 
-/** Friction at one state. m: urethane; p: pressure over the patch there (Pa); v: sliding speed (m/s); T0: temperature of the tread (C). Returns { mu, hyst, adh, area (share that really touches), flash (C above T0) }. */
+/** Friction at one state. m: urethane; p: pressure over the patch there (Pa); v: sliding speed (m/s); T0: temperature of the running surface (C). Returns { mu, hyst, adh, area (share that really touches), flash (C above T0) }. */
 export function frictionAt(m, road, p, v, T0 = road.T, spec = spectrum(road)) {
   const e = [0, 0], k = 1 / ((1 - NU * NU) * p), top = Math.max(0, SMEAR.to - T0 + 20);
   const at = (dT) => {
@@ -54,7 +54,7 @@ export function frictionAt(m, road, p, v, T0 = road.T, spec = spectrum(road)) {
 }
 
 const PS = Array.from({ length: 9 }, (_, i) => 0.04e6 * pow(4e6 / 0.04e6, i / 8)), VS = Array.from({ length: 28 }, (_, i) => 1e-4 * pow(40 / 1e-4, i / 27)), TS = [0, 20, 40, 60, 80, 100, 125, 150, 180, 220];
-/** A table of friction over pressure, sliding speed and tread temperature for one urethane on one road, and its reader: mu(p, v, T). Also .stick(p, T): the most it holds before it slides (the top of the curve at creeping speeds). */
+/** A table of friction over pressure, sliding speed and surface temperature for one urethane on one road, and its reader: mu(p, v, T). Also .stick(p, T): the most it holds before it slides (the top of the curve at creeping speeds). */
 export function frictionTable(m, road) {
   const spec = spectrum(road), t = TS.map((T) => PS.map((p) => VS.map((v) => frictionAt(m, road, p, v, T, spec).mu))), lp0 = log(PS[0]), dlp = log(PS[1] / PS[0]), lv0 = log(VS[0]), dlv = log(VS[1] / VS[0]);
   const stickAt = t.map((tp) => tp.map((row) => Math.max(...row.filter((_, j) => VS[j] <= 0.05))));
