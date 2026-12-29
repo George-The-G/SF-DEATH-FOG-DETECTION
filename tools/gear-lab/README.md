@@ -73,7 +73,7 @@ What it says, with that in mind:
 
 - **Rebound** moves the limit, not the slide: 0.55 holds 1.44 and slides at 0.56, 0.9 holds 0.88 and slides at 0.49. A lively wheel therefore loses less when it lets go. How much the limit moves is the calibrated `perLoss` (see `calibrate.mjs`): Persson's hysteresis by itself gives under a tenth of the grip, and with `perLoss` 0 rebound changes nothing at the limit. So this is George's report fed back, not a finding.
 - **Hardness** moves both: 73A holds 1.29 and slides at 0.74, 88A 0.74 and 0.29. Harder lets go at a smaller angle (8 against 21 degrees) and is 1.6 times as stiff near straight.
-- **Core set:** an offset core (1) holds 1.08, centerset 1.12, inset (-1) 1.13. The offset one reaches its limit at a larger angle (25 against 18 to 21 degrees). Both are softer near straight than centerset (7.1 and 7.2 against 8.4 per radian).
+- **Core set**, solved in 3D for the usual wheel: on the outside wheels of a turn an offset core (set 1) holds 1.11, half offset 1.10, centerset 1.06, inset (-1) 0.99. The inset one lets go later (21 against 16 degrees) and slides at 0.59 against 0.52 to 0.53. On the inside wheels the road pushes the other way, so there it is the other way round: offset 0.99, inset 1.11. Across an axle the set therefore nearly cancels; what is left goes with the outside wheel, which carries more: offset a little more grip and a sharper let-go. Near straight both ends are softer than the middle (7.7 and 7.4 against 8.8 per radian). The reason in the solve: side force moves the load onto the leading lip, and a lip with no core under it spreads that load while a lip on the core takes it on a narrow band. The strips' springs had it the other way round (1.08, 1.12, 1.13). Riders say sideset wheels slide easiest; the model does not show that, and its core's width is a guess.
 - **Slow slides grab.** Below about 6 m/s a sliding bit of the surface does not slide smoothly: the road takes hold of it, drags it along and lets it snap back, several times on its way through the patch. That is why a slide holds 0.93 at 4 m/s and 0.53 at 10 m/s. Riders know slow slides as grabby; nothing was fitted to that, and nothing has measured it.
 - **Contact patch, diameter, core diameter** hardly change grip. Diameter changes rolling resistance.
 - While sliding, the surface runs at 100 to 150 C and the slide is limited by heat. That is why the slide depends on pressure (hardness, patch) and little on rebound.
@@ -114,7 +114,8 @@ One table serves every durometer and rebound of a shape, because the solve is in
 
 ## What is not in it yet
 
-- Wear, break-in and the skin of a new wheel. Running surface that stays warm from one slide to the next (the table takes a surface temperature, nothing computes it).
+- Wear and break-in: the surface a slid wheel gets depends on the pavement's grit (George), and skin wears off; here skin is either on or off (`skin`). A surface that stays warm from one slide to the next (the table takes a surface temperature, nothing computes it; the live game has it, with assumed numbers).
+- Any shape a player builds: a new shape takes 13 minutes to solve in 3D. The tuning page needs a fast form fitted to solved shapes, as the bushings have.
 - Wet roads.
 - Hook-up after a slide as a process in time. The curves are steady states.
 - The live game reads nothing from here yet.
