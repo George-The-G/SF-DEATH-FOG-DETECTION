@@ -18,10 +18,11 @@ import { makeRoute } from '../../site/v3/game/core/routes.js';
 const base = new URL('../../site/v3/', import.meta.url).href, read = async (u) => { const b = readFileSync(fileURLToPath(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const STAY = ['jamison-creek', 'mt-hamilton'], IDS = JSON.parse(readFileSync(new URL('game/tracks/catalog.json', base))).tracks.map((t) => t.id).sort((a, b) => STAY.includes(b) - STAY.includes(a)); // LEVELS[0] and [1] stay the same roads however many levels there are
 const LEVELS = await Promise.all(IDS.map(async (id) => { const data = await W.loadWorld({ base, dataDir: `game/tracks/${id}/`, buildings: null, read }), run = data.routes.reduce((a, r) => (r.length > a.length ? r : a)); return { id, data, world: W.createWorld(data), run, route: makeRoute(run) }; }));
+const OPEN = LEVELS.filter((L) => !L.data.closed); // a road closed to traffic has no cars to check
 const session = (seed) => makeSession({ seed, density: 0, todStartMin: 960 }), climb = (L, per5, seed = 1) => createClimb({ graph: L.data.graph, session: session(seed), world: L.world, run: L.run, per5 });
 
 test('the way up is one smooth line on the road, in the cars\' own lane, from beyond the end of the run to beyond its start', () => {
-  for (const L of LEVELS) {
+  for (const L of OPEN) {
     const { way: w } = climb(L, 0), sf = {}, d = (i, q) => Math.hypot(w.x[i] - q.x, w.z[i] - q.z); let over = 0;
     assert.ok(d(0, L.route.end) > 150 && d(w.n - 1, L.route.start) > 150, `${L.id}: cars come and go out of sight of both ends`);
     for (let i = 1; i < w.n; i++) {
@@ -41,7 +42,7 @@ test('as many cars come up as the slider says, never through one another, with u
 });
 
 test('somebody coming down at 55 mph sees or hears the first cars in time, all but the odd one in a tight bend', () => {
-  for (const L of LEVELS) { const all = [], SEEDS = [4, 5, 6]; let n = 0, tooLate = 0; // how many cars one meets is chance: the mean of three rides
+  for (const L of OPEN) { const all = [], SEEDS = [4, 5, 6]; let n = 0, tooLate = 0; // how many cars one meets is chance: the mean of three rides
    for (const seed of SEEDS) {
     const t = climb(L, 30, seed), w = t.way, V = 24.6, warned = new Map(), first = new Map(), near = []; let met = 0, late = 0, k = w.n - 170;
     for (let i = 0, s = k * 2; s > 340; i++, s -= V / 10) {
@@ -56,6 +57,11 @@ test('somebody coming down at 55 mph sees or hears the first cars in time, all b
     assert.ok(met >= need, `${L.id}: met ${met} (< ${need})`);
     const total = all.reduce((a, m) => a + m); assert.ok(tooLate <= .02 * total, `${L.id}: ${tooLate} of ${total} without 1.3 s`); // on any road about 1 car in 200 comes round a tight bend late (40 rides each, 2026-12-28)
   }
+});
+
+test('a road closed to traffic never has a car, whatever is asked for', () => {
+  const L = LEVELS[0], t = createClimb({ graph: L.data.graph, session: session(1), world: L.world, run: L.run, per5: MOST, closed: true }), all = () => t.near(0, 0, 1e6, []).length;
+  t.set(MOST); t.floor(40); for (let i = 0; i < 3000; i++) t.step([]); assert.equal(all(), 0); assert.equal(t.per5, 0);
 });
 
 test('a new number changes nothing the player can see; Off leaves the rest of the road empty; floor adds cars and gives them back', () => {
