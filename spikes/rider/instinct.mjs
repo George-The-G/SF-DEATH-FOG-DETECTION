@@ -20,8 +20,8 @@ export function second(w, f, u) {
 }
 export function createInstinct(w) {
   return {
-    start(f) {
-      const o = first(w, f); if (o[0] < 0) return null;
+    start(f, from = 0) { // from: how sure he has to be
+      const o = first(w, f); if (o[0] < from) return null;
       const p = { side: o[2] >= 0 ? 1 : -1 }; NAMES.forEach((n, i) => { p[n] = clamp(STROKE[n][0] + STROKE[n][1] * o[3 + i], ...LIMIT[n]); });
       if (o[1] > 0) { p.quick = true; p.lead = Math.min(p.lead, 0.7); p.swing = -p.setUp; } else p.lead = Math.max(p.lead, p.carveFor + p.swingFor);
       return p;

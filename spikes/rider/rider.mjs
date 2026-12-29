@@ -29,6 +29,8 @@ export const STYLE = {
   hurry: 12,           // how much he minds a kick without a pre-carve, unless he comes out of another slide
   quit: 6,             // how much better rolling on has to look before he gives up a slide he is setting up
   rest: 0.9, restFor: 5, // how much he sits up while rolling (0 never), and how long he stays that way, s
+  alarm: 8,            // how bad things have to look before the fast rider thinks from scratch
+  after: 0.6,          // how much he minds still being too fast where his look ahead ends
   ahead: 3.2, see: 4,  // s: how far he looks for a corner that is too fast, and how far he imagines a plan
   edge: 2.6, fear: 80, // m from the middle where he gets worried, and how much
 };
@@ -46,13 +48,13 @@ function plansOf(course, style) {
   const road = lookAt(course), way = smoothest(road, style.room, style.middle || 0), o = { key, road, corners: cornersOf(road), line: way.lat, vRef: wanted(way.curve, style) }; known.set(course, o); return o;
 }
 
-export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, env = { windX: 0, windZ: 0, rhoAir: 1.17, airC: 18 }, imagine = 28, instinct = null, tell = null } = {}) {
+export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, env = { windX: 0, windZ: 0, rhoAir: 1.17, airC: 18 }, imagine = 28, instinct = null, checks = 0, tell = null } = {}) {
   const { road, corners, line, vRef } = plansOf(course, style), rand = rng(seed), gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
   const make = () => createSim2(course, opts), sim = make(), mind = make(), buf = sim.save(), row = (s) => clamp(Math.round(s), 0, road.length - 1);
   const newThumb = () => { const th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); th.size(393, 760, 560, 1); return th; };
   const me = { sim, thumb: newThumb(), wish: freshWish(), k: 0, x: X, y: Y, plan: null, s: 0, lat: 0, trail: [], fell: 0, lost: 0, force: 0, slid: -999 };
   me.thumb.down(1, X, Y, 0);
-  let nextThought = 0;
+  let nextThought = 0, nextCare = 0;
 
   /* how far he sits up while rolling, 0 a full tuck to 1 upright: some seconds this, some seconds that, more when slow. Fitted to what holds a
      recorded rider back while he rolls. The same at the same moment of a ride, so that he can imagine it too */
@@ -82,10 +84,10 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   }
   function tick(c) {
     const [x, y] = aim(c); c.k++; const now = c.k * MS, b = c.sim.s;
-    c.x = x; c.y = y; c.trail.push([now, x, y, Math.abs(b.slide) > 0.22]); if (c.trail.length > 70) c.trail.shift();
+    c.x = x; c.y = y; c.trail.push([now, x, y, Math.abs(b.slide) > 0.22]); if (c.trail.length > 420) c.trail.shift();
     c.thumb.feel(false, Math.abs(b.slide) > 0.22); c.thumb.move(1, x, y, now); c.thumb.read(now);
     const intent = c.thumb.intent(now, b.speed); readWish(c.wish, intent, b.speed); if (!c.plan && Math.abs(x - (c.thumb.view.deck ? c.thumb.view.deck.ox : X)) < 20) endWish(c.wish);
-    if (b.speed < 5 && c === me) intent.push = 0.8;
+    if (b.speed < 5 && Math.abs(b.slide) < 0.3) intent.push = 0.8;
     c.sim.stepIntent(sense(intent, c.wish, c.sim.bio.s, b, WEIGHTS), env);
     const r = c.sim.bio.s, at = near(c, b); c.s = at.s; c.lat = at.lat;
     c.lost = b.speed > 2.8 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? c.lost + 1 : 0; if (c.lost > 12) c.fell++;
@@ -111,15 +113,43 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
       if (c.fell) { cost += 60 * (n - i); break; }
       if (cost > beat * n) return { cost: Infinity, peak, v: 0 };
     }
-    cost /= n; if (plan) cost += 0.6 * ((peak - style.peak[0]) / style.peak[1]) ** 2; if (Math.abs(mind.s.slide) > 0.3) cost += 3;
+    cost /= n; if (!c.fell) cost += style.after * Math.max(0, mind.s.speed - vRef[row(c.s)]) ** 2; // still too fast at the end of what he imagines
+    if (plan) cost += 0.6 * ((peak - style.peak[0]) / style.peak[1]) ** 2; if (Math.abs(mind.s.slide) > 0.3) cost += 3;
     if (plan && force !== null) cost += style.minCarve * Math.max(0, style.kickAt - force); // no kick out of nothing
     if (plan?.quick) cost += me.k - me.slid < 150 ? 1 : style.hurry; else if (plan) cost += style.minSwing * Math.max(0, style.swingAt - Math.max(away, plan.away || 0)); // nor without the pre-carve
     return { cost, peak, v: mind.s.speed, away };
   }
   const draw = ([m, d], lo, hi) => clamp(m + d * gauss(), lo, hi);
   const stroke = (side, lead) => ({ side, t0: me.k * DT, x0: me.x, y0: me.y, lead, reach: draw(style.reach, 0.55, 1.1), ms: draw(style.swipeMs, 60, 190), height: draw(style.height, -70, 100), held: draw(style.held, 0.25, 1.9), swing: draw(style.swing, 0.2, 1), setUp: draw(style.carve, 0.3, 1), swingFor: draw(style.swingFor, 0.3, 1), carveFor: draw(style.carveFor, 0.45, 1.2), creep: draw(style.creep, -0.4, 0.3) });
+  /* a stroke out of nothing, his usual kind: for the corner he is in without a set-up, or for the next one with one */
+  function invent(here, next, early) {
+    const quick = !!here && rand() < 0.5, c = quick ? here : next, p = stroke((c ? c.side : 1) * (rand() < style.into ? 1 : -1), quick ? 0.15 + 0.55 * rand() : early + 0.75 * rand());
+    if (quick) Object.assign(p, { quick, swing: -p.setUp }); else p.lead = Math.max(p.lead, p.carveFor + p.swingFor); return p;
+  }
   const stats = { thoughts: 0, slides: [] };
 
+  /* the instinct with a quick look at what would come of it: `checks` strokes near the one it suggests, against rolling on */
+  function glance() {
+    const b = sim.s, t = me.k * DT, p = me.plan; if (t < nextThought) return;
+    if (p) {
+      const u = t - p.t0 - p.lead; if (u > p.held) return; let best = { cost: Infinity }; const see = u < -0.1 ? 2.8 : 1.6, tries = [p];
+      if (u < -0.1) { nextThought = t + 0.25; tries.push({ ...p, lead: t - p.t0 + 0.08 }, null); } else { if (u < 0.2) return; nextThought = t + 0.15; const h = clamp(u + instinct.hold(view(p.side), u), u, 2); tries.push({ ...p, held: u + 0.02 }, { ...p, held: h }); if (p.held < 1.9) tries.push({ ...p, held: p.held + 0.25 }); }
+      for (const q of tries) { const r = think(q, see, best.cost - (q ? 0 : style.quit)); stats.thoughts++; if (r.cost < best.cost - (q ? 0 : style.quit)) best = { ...r, q }; }
+      if (best.q) me.plan = best.q; else if (best.q === null) { me.plan = null; stats.slides.pop(); } return;
+    }
+    if (b.speed < 8 || Math.abs(b.slide) > 0.25) return; nextThought = t + 0.1; if (tooFast() < 1) return;
+    const side = sideAhead(), q = instinct.start(view(side), -1); if (!q && t < nextCare) return; nextThought = t + 0.2; nextCare = t + 0.3;
+    const S = style.see, plain = think(null, S), one = q && { ...q, side: q.side * side, t0: t, x0: me.x, y0: me.y }; let best = { cost: plain.cost - style.bother }; stats.thoughts++;
+    for (let i = 0; q && i < checks; i++) {
+      const z = i ? 1 : 0, o = best.p || one, c = { ...o, lead: Math.max(0.12, o.lead + 0.12 * z * gauss()), held: clamp(o.held + 0.2 * z * gauss(), 0.25, 1.9), reach: clamp(o.reach + 0.07 * z * gauss(), 0.55, 1.1), setUp: clamp(o.setUp + 0.12 * z * gauss(), 0.2, 1.1), swing: clamp(o.swing + 0.15 * z * gauss(), -1, 1) };
+      if (!c.quick) c.lead = Math.max(c.lead, c.carveFor + c.swingFor); const r = think(c, S, best.cost); stats.thoughts++; if (r.cost < best.cost) best = { ...r, p: c };
+    }
+    if (best.cost > style.alarm) { // his instinct has no good answer: think of strokes from scratch
+      const near = corners.find((c) => c.s1 > me.s + 3 && c.s0 < me.s + 5), next = corners.find((c) => c.s1 > me.s + b.speed * 1.2);
+      for (let i = 0; i < 12; i++) { const c = invent(near, next, 1.2), k = think(c, S, best.cost); stats.thoughts++; if (k.cost < best.cost) best = { ...k, p: c }; }
+    }
+    if (best.p) { me.plan = best.p; stats.slides.push({ s: me.s, v: b.speed * 3.6, side: best.p.side, plan: best.p }); }
+  }
   /* without thinking: what he learned to do from watching himself think (instinct.mjs) */
   function react() {
     const b = sim.s, t = me.k * DT, p = me.plan; if (t < nextThought) return;
@@ -166,11 +196,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     const S = style.see, early = 1.2, next = corners.find((c) => c.s1 > me.s + b.speed * early), plain = think(null, S); let best = { cost: plain.cost - style.bother }; stats.thoughts++;
     const here = corners.find((c) => c.s1 > me.s + 3 && c.s0 < me.s + 5); // already in a corner, carving: the kick needs no set-up of its own
     for (let i = 0; i < imagine; i++) {
-      let p;
-      if (best.p && i > imagine * 0.6) { const o = best.p, [lo, hi] = o.quick ? [0.15, 0.7] : [early, early + 0.75]; p = { ...o, held: clamp(o.held + 0.15 * gauss(), 0.25, 1.9), swing: clamp(o.swing + 0.12 * gauss(), -1, 1), reach: clamp(o.reach + 0.06 * gauss(), 0.55, 1.1), lead: clamp(o.lead + 0.08 * gauss(), lo, hi), height: o.height + 20 * gauss() }; } else {
-        const quick = !!here && rand() < 0.5, c = quick ? here : next; p = stroke((c ? c.side : 1) * (rand() < style.into ? 1 : -1), quick ? 0.15 + 0.55 * rand() : early + 0.75 * rand());
-        if (quick) Object.assign(p, { quick, swing: -p.setUp });
-      }
+      let p; if (!(best.p && i > imagine * 0.6)) p = invent(here, next, early); else { const o = best.p, [lo, hi] = o.quick ? [0.15, 0.7] : [early, early + 0.75]; p = { ...o, held: clamp(o.held + 0.15 * gauss(), 0.25, 1.9), swing: clamp(o.swing + 0.12 * gauss(), -1, 1), reach: clamp(o.reach + 0.06 * gauss(), 0.55, 1.1), lead: clamp(o.lead + 0.08 * gauss(), lo, hi), height: o.height + 20 * gauss() }; }
       if (!p.quick) p.lead = Math.max(p.lead, p.carveFor + p.swingFor); const r = think(p, S, best.cost); stats.thoughts++; if (r.cost < best.cost) best = { ...r, p };
     }
     if (best.p && best.p.lead < (best.p.quick ? 0.4 : best.p.carveFor + best.p.swingFor + 0.2)) { me.plan = best.p; stats.slides.push({ s: me.s, v: b.speed * 3.6, side: best.p.side, plan: best.p }); }
@@ -180,7 +206,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     sim, me, road, corners, vRef, line, stats,
     start(s, speed) { const i = row(s), q = road[i]; sim.place(q.x - Math.sin(q.h) * line[i], q.z + Math.cos(q.h) * line[i], q.h, speed, 0.72); me.s = s; me.lat = line[i]; },
     step() {
-      if (instinct) react(); else decide();
+      if (instinct && checks) glance(); else if (instinct) react(); else decide();
       const dir = Math.atan2(sim.s.vz, sim.s.vx); tick(me); if (Math.abs(sim.s.slide) > 0.25) me.slid = me.k; me.force += 0.15 * (wrap(Math.atan2(sim.s.vz, sim.s.vx) - dir) * 60 * sim.s.speed / G - me.force);
       if (me.plan) { const p = me.plan; p.away = Math.max(p.away || 0, -me.force * p.side); stats.slides.at(-1).plan = p; } return me;
     },
