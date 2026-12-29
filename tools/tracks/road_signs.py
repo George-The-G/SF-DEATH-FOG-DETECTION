@@ -108,9 +108,24 @@ def mapped(osm: dict, scene: Callable[[float, float], tuple[float, float]]) -> t
 
 
 # @sec: street photos
+def squares_beside(runs: np.ndarray, reach: float) -> list[tuple[int, int]]:
+    """Squares of BOX metres that hold everything within reach of the runs."""
+    return sorted({(int(i), int(j)) for d in ((-reach, -reach), (-reach, reach), (reach, -reach), (reach, reach)) for i, j in np.floor((runs + d) / BOX)})
+
+
+def in_squares(squares: list[tuple[int, int]], kinds: str, away: Callable[[float, float], tuple[float, float]], more: str = "") -> list[dict]:
+    """What Mapillary recognized there of these kinds, each thing once. more: further fields, each after a comma. away: x, z -> lon, lat."""
+    def one(q: tuple[int, int]) -> list[dict]:
+        a, b = away(q[0] * BOX, (q[1] + 1) * BOX), away((q[0] + 1) * BOX, q[1] * BOX)
+        return photo_lights.ask("map_features", fields="id,object_value,geometry,aligned_direction,last_seen_at" + more, bbox=f"{a[0]:.6f},{a[1]:.6f},{b[0]:.6f},{b[1]:.6f}", limit=2000, object_values=kinds)
+
+    with cf.ThreadPoolExecutor(6) as pool:
+        return list({f["id"]: f for page in pool.map(one, squares) for f in page}.values())
+
+
 def seen(runs: np.ndarray, signals: list[tuple], away: Callable[[float, float], tuple[float, float]], ground: Callable[[float, float], float], spot: Callable[[dict], tuple[float, float]], cache: Path, log: Callable[[str], None]) -> dict:
     """What Mapillary recognized: { stops, lights }, its features as it gives them, the lights with their height. Kept in cache as long as the same places are asked for. away: x, z -> lon, lat."""
-    squares = sorted({(int(i), int(j)) for d in ((-SIGHT, -SIGHT), (-SIGHT, SIGHT), (SIGHT, -SIGHT), (SIGHT, SIGHT)) for i, j in np.floor((runs + d) / BOX)})
+    squares = squares_beside(runs, SIGHT)
     asked = {"squares": [list(q) for q in squares], "signals": [[round(x), round(z)] for x, z, _ in signals]}
     if cache.exists():
         kept = json.loads(cache.read_text(encoding="utf-8"))
@@ -118,16 +133,12 @@ def seen(runs: np.ndarray, signals: list[tuple], away: Callable[[float, float], 
             return kept
     import mapbox_vector_tile  # noqa: F401  before anything is asked
 
-    def stops_in(q: tuple[int, int]) -> list[dict]:
-        a, b = away(q[0] * BOX, (q[1] + 1) * BOX), away((q[0] + 1) * BOX, q[1] * BOX)
-        return photo_lights.ask("map_features", fields="id,object_value,geometry,aligned_direction,last_seen_at", bbox=f"{a[0]:.6f},{a[1]:.6f},{b[0]:.6f},{b[1]:.6f}", limit=2000, object_values=STOP)
-
+    stops = in_squares(squares, STOP, away)
     with cf.ThreadPoolExecutor(6) as pool:
-        stops = {f["id"]: f for page in pool.map(stops_in, squares) for f in page}
         around = {f["id"]: f for page in pool.map(lambda s: photo_lights.around({"shape": {"coordinates": away(s[0], s[1])}}), signals) for f in page}
     if around:
         photo_lights.add_heights(around, ground, spot)
-    got = {"asked": asked, "stops": list(stops.values()), "lights": list(around.values())}
+    got = {"asked": asked, "stops": stops, "lights": list(around.values())}
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(got), encoding="utf-8")
     log(f"signs: {len(stops)} stop signs and {len(around)} lights recognized in street photos, asked in {len(squares)} squares")
