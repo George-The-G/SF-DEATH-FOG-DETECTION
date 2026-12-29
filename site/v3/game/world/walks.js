@@ -44,6 +44,16 @@ export const listWidths = (world, list) => { world.widthList = list; };
 
 /** How wide the sidewalk of each street wants to be: of(e, side), and around the corner of a junction, in the direction (dx, dz) from its middle: corner(n, dx, dz). */
 export function sidewalkWidths(g, road, list = null) {
+  const own = ownWidths(g, road, list), P = {};
+  const arms = new Map(), around = (n) => { let l = arms.get(n); if (l) return l; arms.set(n, l = []); for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], a = g.edgeA[e] === n, L = g.edgeLen[e], r = Math.min(9, L); road.along(e, a ? r : L - r, 0, P); l.push([atan2(P.z - g.nodeZ[n], P.x - g.nodeX[n]), own[e * 2 + (a ? 1 : 0)], own[e * 2 + (a ? 0 : 1)]]); } l.sort((p, q) => p[0] - q[0]); return l; }; // angle, width on its far side (growing angle) and on its near side
+  return {
+    own, of: (e, side) => own[e * 2 + (side > 0 ? 1 : 0)],
+    corner(n, dx, dz) { const l = around(n), T = 2 * PI; if (!l.length) return USUAL[0]; const h = atan2(dz, dx); let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k][0] <= h) i = k; if (h < l[0][0]) i = l.length - 1; const a = l[i], b = l[(i + 1) % l.length], gap = ((b[0] - a[0]) % T + T) % T || T, f = (((h - a[0]) % T + T) % T) / gap; return a[1] && b[2] && a[1] + (b[2] - a[1]) * Math.min(1, f); },
+  };
+}
+
+/// The numbers alone, so that nothing of the list or the look-up is kept.
+function ownWidths(g, road, list) {
   const own = new Float32Array(g.nEdges * 2).fill(-1), P = {}, cells = new Map(), key = (x, z) => Math.floor(x / PIECE) * 65536 + Math.floor(z / PIECE);
   if (list) for (let i = 0; i < list.n; i++) { const [ax, az, bx, bz] = list.p.subarray(i * 4, i * 4 + 4), k = Math.max(1, Math.ceil(Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) / (PIECE / 2))); let last = null; for (let q = 0; q <= k; q++) { const c = key(ax + (bx - ax) * q / k, az + (bz - az) * q / k); if (c === last) continue; last = c; const l = cells.get(c); if (l) l.push(i); else cells.set(c, [i]); } }
   /// What the list says beside a point of a street, out: [left, right], -1 unknown. The nearest line that says something about a side counts, because a block may have a line for each.
@@ -58,11 +68,7 @@ export function sidewalkWidths(g, road, list = null) {
     for (const q of [0, 1]) if (got[q].length) { const w = own[e * 2 + q] = got[q][0] && Math.min(MOST_W, Math.max(LEAST_W, got[q][0])), n = g.edgeStreet ? g.edgeStreet[e] : 0; if (n) { const l = same.get(n); if (l) l.push(w); else same.set(n, [w]); } } }
   for (const l of same.values()) l.sort((a, b) => a - b);
   for (let e = 0; e < g.nEdges; e++) for (const q of [0, 1]) if (own[e * 2 + q] < 0) { const l = g.edgeStreet && same.get(g.edgeStreet[e]); own[e * 2 + q] = l && l.length > 2 ? l[l.length >> 1] : list && typeof list.rest === 'number' ? list.rest : USUAL[Math.min(4, g.edgeClass ? g.edgeClass[e] : 0)]; }
-  const arms = new Map(), around = (n) => { let l = arms.get(n); if (l) return l; arms.set(n, l = []); for (let k = g.nodeOff[n]; k < g.nodeOff[n + 1]; k++) { const e = g.nodeEdge[k], a = g.edgeA[e] === n, L = g.edgeLen[e], r = Math.min(9, L); road.along(e, a ? r : L - r, 0, P); l.push([atan2(P.z - g.nodeZ[n], P.x - g.nodeX[n]), own[e * 2 + (a ? 1 : 0)], own[e * 2 + (a ? 0 : 1)]]); } l.sort((p, q) => p[0] - q[0]); return l; }; // angle, width on its far side (growing angle) and on its near side
-  return {
-    own, of: (e, side) => own[e * 2 + (side > 0 ? 1 : 0)],
-    corner(n, dx, dz) { const l = around(n), T = 2 * PI; if (!l.length) return USUAL[0]; const h = atan2(dz, dx); let i = l.length - 1; for (let k = 0; k < l.length; k++) if (l[k][0] <= h) i = k; if (h < l[0][0]) i = l.length - 1; const a = l[i], b = l[(i + 1) % l.length], gap = ((b[0] - a[0]) % T + T) % T || T, f = (((h - a[0]) % T + T) % T) / gap; return a[1] && b[2] && a[1] + (b[2] - a[1]) * Math.min(1, f); },
-  };
+  return own;
 }
 
 // @sec: width
@@ -125,7 +131,7 @@ export function createWalks(world, drives = null) {
     }
     spots.set(k, out); return out;
   }
-  road.beside(wants.own); // the ground keeps the street's height as far as its sidewalk goes
+  delete world.widthList; road.beside(wants.own); // the ground keeps the street's height as far as its sidewalk goes
   /** How wide it is where nothing is in the way; 0: this side of the street has none. */
   const fullAt = (e, side) => (g.edgeFlags[e] & 1 && wants.of(e, side) ? BRIDGE_W : wants.of(e, side));
   /** Width at s, from places every 2 m that are looked at when first needed. */
@@ -154,6 +160,12 @@ export function createWalks(world, drives = null) {
     for (let i = 0; i <= n; i++) { road.along(e, len * i / n, side * hw, V); if (world.rails.dist(V.x, V.z, 2 * full + HALF) === Infinity) continue; const w = wide(e, len * i / n, side); if (!(w > 0)) continue; const both = w < full - 0.05, half = both ? w : w / 2; road.along(e, len * i / n, side * (hw + half), V); if (world.rails.dist(V.x, V.z, half + HALF) < Infinity) (l || (l = new Float32Array(n + 1).fill(1)))[i] = 0; }
     if (l) { const k = len / n / EASE; for (let i = 1; i <= n; i++) l[i] = Math.min(l[i], l[i - 1] + k); for (let i = n - 1; i >= 0; i--) l[i] = Math.min(l[i], l[i + 1] + k); } level.set(key, l); return l;
   }
+  const F = [];
+  /// The sidewalk of a street that is not the nearest one: a wide one reaches behind a corner, or behind a narrower street. d: how far behind the nearest kerb.
+  const reached = (x, z, y, out) => {
+    road.flanks(x, z, y, F); let best = 0; for (let i = 0; i < F.length; i += 4) { const e = F[i], s = F[i + 1], side = F[i + 2], d = F[i + 3], w = g.edgeFlags[e] & 2 ? 0 : wide(e, s, side); if (!(w > 0) || d > w) continue; out.on = true; best = Math.max(best, heightAt(d, walks.raised(e, s, side, w), cutAt(e, s, side))); }
+    if (out.on) { out.y = best; out.slope = 0; } return out;
+  };
   const walks = {
     houses, fence,
     /** How high the kerb is at s, 0 to 1, where the sidewalk is w wide: rise(w), and none where a track of Muni runs (rails.js). */
@@ -164,13 +176,15 @@ export function createWalks(world, drives = null) {
     bends(e) { const out = new Set(); if (world.rails) for (const side of [-1, 1]) { const l = levels(e, side); if (l) for (let i = 1; i + 1 < l.length; i++) if (Math.abs(l[i - 1] + l[i + 1] - 2 * l[i]) > 1e-4) out.add(g.edgeLen[e] * i / (l.length - 1)); } return [...out].sort((a, b) => a - b); },
     real: !!drives, // are these the city's driveways?
     cutsOf, cutAt, heightAt, wide, fullAt, cornerWidth: wants.corner,
-    /** The sidewalk under a point (x, z) beside a street: what road.at() said of it goes in. out: { on, y, slope } above the street (m), rising away from it. */
-    at(e, s, side, d, out, x, z) {
+    /** The sidewalk under a point (x, z) beside a street: what road.at() said of it goes in, y: the street's height there. out: { on, y, slope } above the street (m), rising away from it. */
+    at(e, s, side, d, out, x, z, y) { own(e, s, side, d, out, x, z); return out.on || d <= 0 || y === undefined ? out : reached(x, z, y, out); },
+  };
+  /// The same for the nearest street alone.
+  function own(e, s, side, d, out, x, z) {
       out.on = false; out.y = out.slope = 0; if (g.edgeFlags[e] & 2 || d <= 0) return out; let most = fullAt(e, side); if (!side && x !== undefined && !(g.edgeFlags[e] & 1)) { const n = s * 2 < g.edgeLen[e] ? g.edgeA[e] : g.edgeB[e]; most = wants.corner(n, x - g.nodeX[n], z - g.nodeZ[n]); } if (!most || d >= most + EDGE) return out;
       const w = side ? wide(e, s, side) : most, up = side && w > 0 ? walks.raised(e, s, side, w) : x === undefined ? 1 : walks.corner(x, z), cut = side ? cutAt(e, s, side) : 0; // no width: the round corner of a junction, which has its kerb
       if (d > most) { out.y = heightAt(most, up, cut) * (1 - (d - most) / EDGE); return out; } out.on = true; out.y = heightAt(d, up, cut); if (d < APRON) out.slope = up * (KERB_M - LIP) * cut / APRON; return out;
-    },
-  };
+  }
   // the wall is solid from both sides
   world.collide = (x, z, r, out = {}, y = undefined) => {
     houses(x, z, r, out, y); const o = road.at(out.x, out.z, 0, 0, y); if (!o.found || o.edge < 0) return out;

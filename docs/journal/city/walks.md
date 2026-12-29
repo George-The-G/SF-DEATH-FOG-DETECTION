@@ -84,6 +84,8 @@ The street's height reaches as far as its sidewalk, and `city_near.py` presses t
 | Signs and lights without room | 1,190 | 1,205 |
 | Triangles of the ground file | 16.1 million | 16.5 million |
 
+A place counts as sidewalk if any street near it has one that reaches there, so a wide sidewalk goes on behind a corner or a narrower street (`road.flanks()`): it is ridden at all of the 3.8 million places where it is drawn.
+
 A house that reaches onto a sidewalk hides that part of it and is solid as before, so what is left is as wide as in the game's houses, which are up to about 1 m off themselves. On photos of eight places (wide: Divisadero, Baker, Santa Clara, Marston; narrow: Natoma, Linda; usual: Anza, Capitol) wide and narrow ones fit. The city counts planted strips as sidewalk: Santa Clara Avenue has trees and earth there, the game has pavement.
 
 ## What the review found (2026-12-29)

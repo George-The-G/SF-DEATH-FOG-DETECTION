@@ -132,3 +132,10 @@ test('the file of widths comes back as written, and a broken one is refused', ()
   const l = parseWidths(v.buffer); assert.deepEqual([...l.p], [1, 3, 5, 7, -2, 4, 6, 8]); assert.deepEqual([...l.w[0], ...l.w[1]], [37, 0, 255, 21]);
   assert.throws(() => parseWidths(v.buffer.slice(0, 40))); assert.throws(() => parseWidths(new ArrayBuffer(3)));
 });
+
+test('what is drawn as sidewalk is ridden as sidewalk, also a wide one behind a narrower street', () => {
+  const lines = []; for (let k = 0; k < g.nEdges; k++) { if (g.edgeFlags[k] & 3) continue; const a = { ...plain.road.along(k, 0, 0, {}) }, b = { ...plain.road.along(k, g.edgeLen[k], 0, {}) }; const w = k % 2 ? 5.5 : 1.5; lines.push([a.x, a.z, b.x, b.z, w, w]); }
+  const w = listed(widthsOf({ lines })); assert.ok(!w.widthList); let n = 0, bad = 0;
+  for (let k = 0; k < g.nEdges; k += 3) if (!(g.edgeFlags[k] & 3)) for (const side of [-1, 1]) for (let s = 2; s < g.edgeLen[k] - 2; s += 9) { const wd = w.walks.wide(k, s, side); for (let o = 0.3; o < wd - 0.1; o += 0.8) { w.road.along(k, s, side * (g.edgeHalfW[k] + o), P); const u = w.surface(P.x, P.z, 0, 0, {}, P.y); n++; if (!u.onRoad && !u.paved) bad++; } }
+  assert.ok(n > 5000 && bad <= n * 1e-4, `${bad} of ${n}`);
+});
