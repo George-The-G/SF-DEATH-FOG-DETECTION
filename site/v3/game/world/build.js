@@ -1,7 +1,7 @@
 /* The build rules for every made object of a level: towers, poles, posts, signs. An object is described once, as parts and places to hold something, and that description is
    both drawn (render/parts.js) and checked (faults). No DOM, no three.js, deterministic. How to add an object: docs/BUILD_RULES.md.
 
-     object: { parts: [{ a: [x, y, z], b: [x, y, z], w, w2?, c }], holds: { name: [x, y, z] }, feet: [[x, y, z]] }     metres; a part is a square bar from a to b, w wide (w2 at b), c its colour;
+     object: { parts: [{ a: [x, y, z], b: [x, y, z], w, w2?, c }], holds: { name: [x, y, z] }, feet: [[x, y, z]] }     metres; a part is a square bar from a to b, w wide (w2 at b), c its colour; a board also has d, its thickness, and way: [x, z], where its width points;
                                                                                                      feet: every place where it stands on the ground, at the end of the bar that goes into it
      link:   { from: [object, name], to: [object, name], ... }                                       a wire, chain or rail between two holds. It has no coordinates of its own. */
 

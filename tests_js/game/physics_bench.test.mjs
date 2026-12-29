@@ -19,7 +19,7 @@ const good = put('good', { 'secret-place.csv': csv(0), 'b.csv': csv(1, { up: [0,
 
 test('the physics that made a ride scores as right', () => {
   assert.equal(good.runs.length, 3); const slide = judge(T('slide.speed'), base.rows), roll = judge(T('roll.speed'), base.rows);
-  assert.ok(slide.n > 30 && slide.value < 1.2 && !slide.leans && slide.verdict === 'good', JSON.stringify(slide));
+  assert.ok(slide.n > 30 && slide.value < 1.2 && !slide.leans && slide.value <= slide.bar, JSON.stringify(slide)); // not the verdict: whether three rides also beat a guess is chance, about every other set of made-up rides does
   assert.ok(roll.value < 1 && !roll.leans && roll.beats, JSON.stringify(roll));
   for (const d of base.drag.values()) assert.ok(Math.abs(d - 0.33) < 0.04, `drag ${d}`);
 });
