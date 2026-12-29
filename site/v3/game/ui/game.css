@@ -424,3 +424,7 @@ body:has(.df-menu:not([hidden]):not(.df-peek)) .df-credit { bottom: 0; box-sizin
 @media (orientation: portrait) { .df-say { top: calc(env(safe-area-inset-top, 0px) + 20vh); } }
 @media (orientation: landscape) { .df-say { width: 54vw; height: 23vh; padding: 0 5vw; font-size: clamp(17px, 2.6vh, 26px); } }
 .df-ask.trip, body:has(.df-touch.thumb:not([hidden])) .df-ask.trip { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); transform: none; bottom: calc(var(--df-deck, 30vh) + 60px); } /* skip the drive: at the side, above the words Boost and Brake and clear of the car */
+
+/* ---------- a controller in the hand (ui/pad.js): nothing to touch, and what its buttons do in a menu. A touch on the screen brings the touch controls back */
+body[data-df-pad="on"] .df-touch { display: none !important; }
+body[data-df-pad="on"] .df-menu::after { content: 'A  Select      B  Back'; white-space: pre; position: fixed; right: max(var(--ui-edge), env(safe-area-inset-right, 0px)); bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 32px); color: var(--ui-soft); font-size: var(--ui-t2); pointer-events: none; }
