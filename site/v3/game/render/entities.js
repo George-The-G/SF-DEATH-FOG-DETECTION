@@ -40,7 +40,6 @@ const SKID_HOT = [0x1d5f8a, 0x9a5a10, 0x6e2c8c]; // the marks glow in the charge
 export function shownSlide(slide = 0, gain = 0.8) {
   return slide + gain * 0.568 * Math.sin(2 * slide); // nothing added at broadside, so a board swinging round has no jump in it
 }
-const KERB_M = 0.11, WALK_M = 3; // height of the kerb (KERB in render/roads.js) and width of the sidewalk (SIDEWALK_M in world/roads.js), true metres
 const BAIL_TIME = 100 / 60; // seconds on the ground, TUNE.bailTicks in sim/rider.js
 const ease01 = (t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 const gestureOf = (p) => (p.gesture === 2 || p.gesture === 'finger' ? 'finger' : p.gesture ? 'palm' : null);
@@ -243,8 +242,10 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   const memory = new Map(); // id -> { rig, board, joints (world), fall, seen }
   const world = new Float32Array(JOINTS * 3), sim = { x: 0, z: 0, vx: 0, vz: 0 }, simV = { x: 0, y: 0, z: 0 };
   const roadAt = (p) => (x, z) => { const g = groundAt ? groundAt(x, z) : p.y; return drawY(Math.abs(g - p.y) < 2.5 ? g : p.y); };
-  /* the same for feet: the sidewalk is drawn a kerb higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
-  const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.onRoad === false && o.edge >= 0 && Math.abs(o.lat) - o.halfW < WALK_M ? y + drawY(KERB_M) : y; }; };
+  /* The same with the kerb: the sidewalk is drawn higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
+  const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.kerb ? y + drawY(o.kerb) : y; }; };
+  /** How much higher than p.y a rider's board is drawn (m): on a sidewalk, not on a bridge over it. */
+  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z); return Math.abs(g - p.y) < 2.5 ? groundAt.o.kerb || 0 : 0; };
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
   /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
@@ -271,14 +272,15 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const dx = p.x - mem.x, dz = p.z - mem.z, sy = drawY(p.y, p.air || 0), dy = sy - mem.sy; mem.sy = sy; mem.lag += dtLast; mem.seen = frame; mem.x = p.x; mem.z = p.z; mem.py += dy; for (let i = 0; i < world.length; i += 3) { mem.joints[i] += dx; mem.joints[i + 1] += dy; mem.joints[i + 2] += dz; }
       const o = mem.boardAt.elements; o[12] += dx; o[13] += dy; o[14] += dz; simple(mem.joints, mem, p, mem.name); shade(p, mem.facing, mem.py); return;
     }
-    let name = poseName(p, mem ? mem.speed : null);
+    let name = poseName(p, mem ? mem.speed : null); const kerb = plain ? 0 : kerbUnder(p);
     const drawnExtra = p.rawSlide ? 0 : shownSlide(p.slide || 0) - (p.slide || 0), lead = p.fakie ? -1 : 1;
     // speed only changes on sim ticks, so hold a guessed push for a moment or it flickers between frames
     let pushHold = mem ? Math.max(0, mem.pushHold - dtLast) : 0;
     if (name === 'push') pushHold = 0.35; else if (name === 'ride' && !p.pose && p.kick == null && pushHold > 0) name = 'push';
-    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
+    const isNew = !mem; if (isNew) { mem = { rig: createRig(morePoses), lag: 0, kerb, boardAt: new THREE.Matrix4(), board: new Float32Array(7), joints: new Float32Array(JOINTS * 3), fall: null, x: p.x, z: p.z }; memory.set(id, mem); }
     mem.kit = !plain && p.kit && nK < KITS ? p.kit : null; if (mem.kit) nK++; // before the board is drawn, which comes first
     const jumped = isNew || (p.x - mem.x) ** 2 + (p.z - mem.z) ** 2 > 36 || frame - mem.seen > 30; // put somewhere else, or not drawn for a while
+    mem.kerb += (kerb - mem.kerb) * (jumped ? 1 : 1 - Math.exp(-dtLast * 25)); // up and down a kerb in a few pictures
     if (jumped) { mem.fall = null; mem.rig.fresh = true; if (mem.rig.walk) resetWalk(mem.rig.walk); }
     const bailing = name === 'bail', downT = bailing ? (p.downT != null ? p.downT / 60 : mem.fall ? mem.fall.t : 0) : 0, left = BAIL_TIME - downT;
     mem.rig.up = bailing && left < FALL.up + 0.15;
@@ -301,7 +303,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
 
     const n = typeof p.id === 'number' ? p.id : nS - 1;
     const hoodie = p.color ?? HOODIES[n % HOODIES.length], pants = p.pants ?? PANTS[n % PANTS.length];
-    const wk = rig.walk && rig.walk.active ? rig.walk : null, ow = wk ? rig.onFoot : 0, gy = drawY(p.y, 0), yy = wk ? drawY(p.y, p.air || 0) * (1 - ow) + wk.y * ow : drawY(p.y, p.air || 0);
+    const wk = rig.walk && rig.walk.active ? rig.walk : null, ow = wk ? rig.onFoot : 0, gy = drawY(p.y + mem.kerb, 0), onBoard = drawY(p.y + mem.kerb, p.air || 0), yy = wk ? onBoard * (1 - ow) + wk.y * ow : onBoard;
     // slope and lean belong to the direction of travel; the board and rider are then turned to s.yaw
     let facing = (p.yaw ?? p.h) + drawnExtra; if (wk) { const to = wk.h + (p.body && p.fakie ? Math.PI : 0) - facing; facing += Math.atan2(Math.sin(to), Math.cos(to)) * ow; }
     const turnedBy = Math.atan2(Math.sin(facing - p.h), Math.cos(facing - p.h));
@@ -332,7 +334,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     if (mem.fall) {
       const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
-      if (bailing) stepFall(f, sim, world, roadAt(p), dtLast); else f.left += dtLast;
+      if (bailing) stepFall(f, sim, world, footing(p), dtLast); else f.left += dtLast;
       const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
       if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, K, 3); } else world.set(f.at);
       if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's

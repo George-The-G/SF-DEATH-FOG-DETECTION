@@ -144,6 +144,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     renderer.getSize(size); camera.aspect = size.x / Math.max(1, size.y); camera.updateProjectionMatrix();
   };
   resize(); if (ownRenderer) on(win, 'resize', resize);
+  if (meta && meta.dressing && meta.dressing.sidewalks === false) world.kerbs = false;
   const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
   const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
   const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality, place: trackDir && meta && Number.isFinite(meta.lat) ? { lat: meta.lat, lon: meta.lon } : undefined }));
