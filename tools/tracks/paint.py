@@ -26,6 +26,7 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT)]
+from tools.tracks.foliage import _read_roads_bin, roads_arrays  # noqa: E402
 from tools.tracks.near import level_streets  # noqa: E402
 from tools.tracks.near_color import REACH_M, SPACING_M  # noqa: E402
 from tools.tracks.pavement import resample, road_points  # noqa: E402
@@ -36,6 +37,7 @@ DOUBLE = 0.045        # center stripe over the asphalt beside it (share of the a
 DASHED = 0.012        # a dashed one at least this, over a long stretch
 EDGE = 0.045          # ridge at the edge of the asphalt
 CENTER_M, DASH_M, EDGE_M = 250.0, 1000.0, 1000.0  # stretches over which each is decided: worn paint is faint
+TOWN = 0.3            # as TOWN in site/v3/game/world/edge.js: on a minor street with curbs along this share of its sides, and none but edge lines, the bright strip is the gutter
 SHORT_M = 100.0       # no change of paint for less than this
 
 
@@ -106,6 +108,19 @@ def lines_on(line: np.ndarray, pts: np.ndarray) -> np.ndarray:
     return out
 
 
+def gutters(found: dict[str, list], level: Path) -> None:
+    """Take back edge lines that are the concrete beside a town's street. Reads what edge.py found, which ran before."""
+    f = level / "edge.json"
+    if not f.exists():
+        return
+    minor, streets, curb = roads_arrays((level / "roads.bin").read_bytes())[1]["edgeClass"], _read_roads_bin(level / "roads.bin")[0], json.loads(f.read_text(encoding="utf-8"))["curbs"]
+    for e, parts in found.items():
+        long = float(np.hypot(*np.diff(streets[int(e)][0], axis=0).T).sum())
+        if minor[int(e)] == 0 and sum(c[3] - c[2] for c in curb if c[0] == int(e)) >= TOWN * 2 * long and not any(p[2] > 0 for p in parts):
+            for p in parts:
+                p[3] = min(p[3], 0)
+
+
 def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Callable[[str], None] = print) -> dict:
     """Read the paint on a finished level's runs and write it into the level, or into out."""
     meta = json.loads((level / "meta.json").read_text(encoding="utf-8"))
@@ -139,6 +154,7 @@ def add_paint(level: Path, lidar_dir: Path, *, out: Path | None = None, log: Cal
         v = np.where(on[:, None], what[k], -1)  # a run may cover only a part of a street
         cut = np.r_[0, np.flatnonzero((np.diff(v, axis=0) != 0).any(1)) + 1, len(v)]
         found[str(n)] = [[round(float(t[i]), 1), round(float(t[min(j, len(t) - 1)]), 1), *map(int, v[i])] for i, j in zip(cut, cut[1:])]
+    gutters(found, level)
     to = out or level
     (to / "paint.json").write_text(json.dumps(found, separators=(",", ":")), encoding="utf-8")
     head = json.loads((to / "roads.json").read_text(encoding="utf-8"))
