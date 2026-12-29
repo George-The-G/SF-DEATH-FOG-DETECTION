@@ -5,6 +5,8 @@
    lamps = three instanced meshes refilled when the player has moved 40 m. Heights are true metres in, VIEW_EX applied here. */
 import { VIEW_EX } from './scale.js';
 import { createDressing, LAMP_OUT } from './dress.js';
+import { placeLamps, lampObject } from '../world/lamps.js';
+import { ROOT } from '../world/build.js';
 import { createSigns } from './signs.js';
 import { plantPoles } from '../../city/poles.js';
 import { landMap, LAND_CELL } from '../../city/land.js';
@@ -24,7 +26,7 @@ const TILE = 250;         // m, building tile
 const SINK = 6;           // m a building reaches below its stored base (the fine terrain differs from the 60 m mesh the base came from)
 const BED = 0.12;         // m the terrain sits under the road surface
 const SIDEWALK = 3.5;     // m of pavement drawn beside the road edge
-const LAMP_STEP = 32, LAMP_H = 7.5, SEG_CELL = 60;
+const LAMP_STEP = 32, SEG_CELL = 60;
 
 // @sec: data parsing (no three.js, testable in Node)
 /** Positions and indices of the first mesh in a .glb (the viewer's data/terrain.glb layout). */
@@ -645,7 +647,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     : world && world.surface ? (x, z) => { world.surface(x, z, 0, 0, surf); return Number.isFinite(surf.y) ? surf.y : coarse(x, z); } : coarse;
   const mod = (v, m) => ((v % m) + m) % m;
   const data = hosted || !assets.buildings ? { tiles: new Map(), boxes: 0, polygons: 0 } : parseBuildings(assets.buildings);
-  const nearRoad = roadIndex(pressed ? null : graph), posts = drs.lamps === false ? [] : lampPosts(graph), rq = { edge: 99, bed: null };
+  const nearRoad = roadIndex(pressed ? null : graph), known = !!(world && world.lamps), rq = { edge: 99, bed: null };
 
   const shared = {
     uKey: { value: new THREE.Color(0.16, 0.2, 0.3) }, uKeyDir: { value: new THREE.Vector3(0.4, 0.8, 0.35).normalize() },
@@ -900,7 +902,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   const glowMat = (color, strength, sprite) => material(GLOW_VS, GLOW_FS, { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength } },
     { defines: sprite ? { SPRITE: 1 } : { MERGED: 1 }, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: !sprite, polygonOffsetFactor: -4 });
   const MAX_LAMPS = QUALITY.high.lamps;
-  const poleGeo = new THREE.BoxGeometry(0.16, LAMP_H, 0.16); poleGeo.translate(0, LAMP_H / 2, 0);
+  let posts = known || drs.lamps === false ? [] : lampPosts(graph), placed = !known; // a level has those of its list (world/lamps.js), the city has them by rule
   // light pools are one mesh laid point by point on the street, so a crest or a junction cannot cut them off
   const PG = 5, PV = PG * PG;
   const poolGeo = new THREE.BufferGeometry(), poolPos = new THREE.BufferAttribute(new Float32Array(MAX_LAMPS * PV * 3), 3);
@@ -914,7 +916,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     poolGeo.setAttribute('position', poolPos); poolGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); poolGeo.setIndex(index);
   }
   const haloMat = glowMat(0xffb45a, 0.9, true), poolMat = glowMat(0xff9a3c, 0.3, false);
-  const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS);
+  const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x20242c }), MAX_LAMPS * 3); // post, arm and head of each
   const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6), haloMat, MAX_LAMPS);
   const pools = new THREE.Mesh(poolGeo, poolMat); poolGeo.setDrawRange(0, 0);
   for (const m of [poles, halos]) m.count = 0;
@@ -931,7 +933,8 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
     return p.ok;
   }
   let lampX = Infinity, lampZ = Infinity;
-  const mat4 = new THREE.Matrix4();
+  const mat4 = new THREE.Matrix4(), barA = new THREE.Vector3(), barB = new THREE.Vector3(), barD = new THREE.Vector3(), barQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  const bar = ({ a, b, w }) => { barA.fromArray(a); barB.fromArray(b); barD.subVectors(barB, barA); const l = barD.length(); barQ.setFromUnitVectors(UP, barD.divideScalar(l || 1)); return mat4.compose(barA.add(barB).multiplyScalar(0.5), barQ, barD.set(w, l, w)); };
   /** The pool under one lamp: PG x PG points (world space), along its street and across it, each at the height of what is under it. */
   function layPool(p) {
     const R2 = Math.max(6, p.half * 1.8), across = Math.min(R2, p.half + 1), centre = p.lat - p.side * Math.min(p.half, 3);
@@ -953,18 +956,19 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
   }
   function updateLamps(x, z) {
     if (Math.abs(x - lampX) + Math.abs(z - lampZ) < 40) return;
-    lampX = x; lampZ = z;
+    lampX = x; lampZ = z; if (!placed) { placed = true; try { posts = placeLamps(world, world.lamps); } catch (e) { console.warn('street lamps left out:', e); } }
     const near = [], R = Q.detail * Q.detail;
     for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < R && standsClear(p)) near.push([d, p]); }
     near.sort((a, b) => a[0] - b[0]);
     const n = Math.min(Q.lamps, near.length);
+    let bars = 0;
     for (let i = 0; i < n; i++) {
-      const p = near[i][1], y = p.y * VIEW_EX;
-      poles.setMatrixAt(i, mat4.makeTranslation(p.x, y - 0.3, p.z));
-      halos.setMatrixAt(i, mat4.makeTranslation(p.x, y + LAMP_H - 0.3, p.z));
+      const p = near[i][1], low = known && world.foot ? world.foot(p.x, p.z) : p.y, o = lampObject(p, Math.min(p.y, Number.isFinite(low) ? low : p.y) - ROOT, VIEW_EX);
+      for (const q of o.parts) if (!q.there) poles.setMatrixAt(bars++, bar(q));
+      halos.setMatrixAt(i, mat4.makeTranslation(...o.holds.light));
       poolPos.array.set(p.pool || (p.pool = layPool(p)), i * PV * 3);
     }
-    for (const m of [poles, halos]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    poles.count = bars; halos.count = n; for (const m of [poles, halos]) m.instanceMatrix.needsUpdate = true;
     poolPos.needsUpdate = true; poolGeo.setDrawRange(0, n * (PG - 1) * (PG - 1) * 6);
   }
 
@@ -1004,7 +1008,7 @@ function buildCity({ THREE, scene, meta = null, assets, world = null, graph = wo
       Q = QUALITY[name] || Q; shared.uDetail.value = Q.windows; chunkAt = null; lampX = Infinity;
       for (const L of layers) dropChunks(L);
     },
-    stats() { return { chunks: layers[0].chunks.size, tiles: built.size, lamps: poles.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
+    stats() { return { chunks: layers[0].chunks.size, tiles: built.size, lamps: halos.count, boxes: data.boxes, polygons: data.polygons, drawDistance: Q.draw, ...(dress ? dress.stats() : {}) }; },
     dispose() {
       if (dress) dress.dispose();
       if (signs) signs.dispose();
