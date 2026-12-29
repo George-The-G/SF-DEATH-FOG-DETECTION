@@ -4,8 +4,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { smoothCourse } from './smooth_road.mjs';
-import { parseRoads, createRoadSurface } from '../../site/v3/game/world/roads.js';
+import { courseOf } from '../../site/v3/game/partner/course.js';
+import { parseRoads } from '../../site/v3/game/world/roads.js';
 import { createSim2 } from '../../site/v3/game/skater/sim2.js';
 import { PRESETS } from '../../site/v3/game/skater/hardware.js';
 import { wrap, clamp, atan2, cos, sin } from '../../site/v3/game/core/dmath.js';
@@ -40,63 +40,10 @@ export function loadTrackCourse(trackId = 'san-jose-r4w', { smooth = 1.5, route 
   const bin = readFileSync(resolve(tdir, 'roads.bin'));
   const ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
   const graph = parseRoads(ab);
-  const surf = createRoadSurface(graph);
   const routes = JSON.parse(readFileSync(resolve(tdir, 'routes.json'), 'utf8')).routes;
   const poly = (routes.find((r) => r.id === route) || routes[0]).poly; // [[x, y, z], ...]
   const { x0, y0 } = JSON.parse(readFileSync(resolve(tdir, 'meta.json'), 'utf8')); // the level's zero point, UTM metres
-
-  // Precompute arc lengths & unit tangents along route polyline for fast off-road fallback & projection
-  const n = poly.length;
-  const arc = new Float64Array(n);
-  for (let i = 1; i < n; i++) {
-    const dx = poly[i][0] - poly[i - 1][0];
-    const dz = poly[i][2] - poly[i - 1][2];
-    arc[i] = arc[i - 1] + Math.hypot(dx, dz);
-  }
-
-  /** Nearest point on route polyline (used as smooth fallback if a trial rollout drifts past the 3.7m shoulder). */
-  function projectRoute(x, z) {
-    let bestD2 = 1e18, bestS = 0, bestLat = 0, bestY = poly[0][1], bestGx = 0, bestGz = 0;
-    for (let i = 0; i < n - 1; i++) {
-      const ax = poly[i][0], ay = poly[i][1], az = poly[i][2];
-      const dx = poly[i + 1][0] - ax, dy = poly[i + 1][1] - ay, dz = poly[i + 1][2] - az;
-      const l2 = dx * dx + dz * dz || 1e-9;
-      const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
-      const px = ax + t * dx, pz = az + t * dz;
-      const ex = x - px, ez = z - pz;
-      const d2 = ex * ex + ez * ez;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        const L = Math.sqrt(l2);
-        const tx = dx / L, tz = dz / L;
-        bestS = arc[i] + t * L;
-        bestLat = ex * (-tz) + ez * tx; // + right of travel
-        bestY = ay + t * dy;
-        const grade = dy / L;
-        bestGx = grade * tx;
-        bestGz = grade * tz;
-      }
-    }
-    return { s: bestS, lat: bestLat, y: bestY, gx: bestGx, gz: bestGz, dist: Math.sqrt(bestD2) };
-  }
-
-  function at(x, z, vx = 0, vz = 0) {
-    const hit = surf.at(x, z);
-    if (hit && hit.found) {
-      return { y: hit.y, gx: hit.gx, gz: hit.gz, lift: 0, onRoad: hit.onRoad, s: hit.s, lat: hit.lat };
-    }
-    const pr = projectRoute(x, z);
-    return { y: pr.y, gx: pr.gx, gz: pr.gz, lift: 0, onRoad: false, s: pr.s, lat: pr.lat };
-  }
-
-  function y(x, z) {
-    const hit = surf.at(x, z);
-    if (hit && hit.found) return hit.y;
-    return projectRoute(x, z).y;
-  }
-
-  const course = { trackId, zero: [x0, y0], graph, surf, poly, arc, lengthM: arc[n - 1], at, y, projectRoute };
-  return smooth > 0 ? smoothCourse(course, smooth) : course;
+  return { trackId, zero: [x0, y0], ...courseOf(graph, poly, { smooth }) };
 }
 
 /** The runs of a recordings file (import_r4w.py) with their positions in `course`'s metres. A level's zero point is the corner
