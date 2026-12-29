@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boardOf, GRID } from '../../tools/gear-lab/board.mjs';
 import { truckTables, rider, wheelsOver, answer } from '../../tools/gear-lab/board_time.mjs';
-import { eig, terms, linear, modes, worst, onset, shape, backwards, holdsUpFrom, wobbleOf } from '../../tools/gear-lab/wobble.mjs';
+import { eig, terms, linear, modes, worst, onset, shape, backwards, holdsUpFrom, wobbleOf, grows, best, habit, onsetWith, slowest } from '../../tools/gear-lab/wobble.mjs';
 import { freshBuild } from '../../site/v3/game/skater/workshop.js';
 
 const D = Math.PI / 180, G = 9.81, near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
@@ -63,4 +63,23 @@ test('split angles calm a board: the same trucks at the same angle both ends sha
   const with_ = (front, rear) => { const x = freshBuild('none'); return wobbleOf(boardOf({ ...x, front: { ...x.front, angle: front }, rear: { ...x.rear, angle: rear } })); }, same = with_(40, 40), split = onset(p), o = onset(same);
   assert.ok(o.from || o.V < split.V - 3, `same angles shake from ${o.V} m/s, split from ${split.V}`); assert.ok(worst(same, 15).grows > 1.3 * worst(p, 15).grows, 'and faster at 15 m/s');
   assert.ok(onset(same, { per: Math.LN2 }).V < onset(p, { per: Math.LN2 }).V - 3, 'and double within a swing sooner'); assert.ok(worst(with_(55, 10), 15).grows < worst(p, 15).grows, 'a flatter rear truck calms it further');
+});
+
+// @sec: a rider who reacts
+test('late ankles on a deck that can neither lean nor steer: the textbook\'s edge of what holds an upside-down pendulum, met at its own swing', () => {
+  const m = 80, h = 0.9, I = 10, Ia = m * h * h + I, a = m * G * h / Ia; // x'' = a x - p x(t - tau) - d x'(t - tau) is on the edge at p = (w^2 + a) cos(w tau), d = (w^2 + a) sin(w tau) / w, swinging at w, and can be held at all only while tau < sqrt(2 / a) (Stepan)
+  const q = { kg: m, yaw: 0.5, a: 0.2, c: 0.3, rider: { kg: m, high: h, x: 0, turn: I }, deck: { sum: 0, cross: 0, turn: 0.02 }, ends: [0, 1].map((i) => ({ turn: 0, give: 0, spring: 2e5, bush: 2e5, tips: 0, arm: 0, x: i ? -0.3 : 0.2, kg: 0, load: m * G / 2 })), ankle: { stiff: 0, damp: 0 }, relax: 1e-4, stiffAt: () => [3e7, 3e7] };
+  for (const tau of [0.15, 0.3]) for (const w of [1, 2, 4, 6, 9]) { const P = (w * w + a) * Math.cos(w * tau) * Ia, Dd = (w * w + a) * Math.sin(w * tau) / w * Ia, e = eig(linear(q, 1, { hz: 3, react: { P, D: Dd, tau } })).filter((x) => x[1] > 0.3 && x[1] < 30).sort((x, y) => y[0] - x[0])[0]; near(e[0], 0, 1e-3, `on the edge it neither grows nor dies, ${tau} s late at ${w} rad/s`); near(e[1], w, 2e-3, 'and swings at the edge\'s own rate'); }
+  const t = slowest(q, 1, { most: { P: 6, D: 1500 }, n: 16 }), limit = Math.sqrt(2 / a); assert.ok(t <= 1.005 * limit && t > 0.88 * limit, `the slowest reaction that holds, ${t} s, is not beyond the limit of ${limit} s and within its last tenth, where what holds is a strip of gains under 1 % wide`);
+});
+
+test('a rider who rights himself late: damping at once calms the shake, the same damping late feeds it; walking-pace habits shake at speed; the best that late is to do little', () => {
+  const mgh = p.rider.kg * G * p.rider.high, alone = worst(p, 15).grows;
+  near(grows(p, 15, { P: 0, D: 0, tau: 0.2 }), alone, 0.05, 'a rider who does nothing is the passenger');
+  assert.ok(grows(p, 15, { P: 0, D: 50, tau: 1e-3 }) < 0, 'damping his lean with no delay calms it'); assert.ok(grows(p, 15, { P: 0, D: 50, tau: 0.2 }) > 2 * alone, '0.2 s late it feeds it');
+  const r = { P: mgh, D: 100, tau: 0.3 }; near(grows(p, 25, { ...r, parts: 6 }) / grows(p, 25, r), 1, 0.01, 'the delay in three pieces or in six');
+  const h = habit(p, 0.2), o = onsetWith(p, h); assert.ok(h.grows < -1, 'his habits hold him at walking pace'); assert.ok(grows(p, 1, { P: 0, D: 0, tau: 0.2 }) > 1, 'where a passenger falls over');
+  assert.ok(o && !o.from && o.V > 2.5 && o.V < 6, `kept, they start a shake at ${o?.V} m/s`); assert.ok(grows(p, 15, h) > 3 * alone, 'which at 15 m/s grows far faster than under a passenger');
+  const q = best(p, 15, 0.2); assert.ok(q.holds && q.grows < -1, 'the best that late holds it'); assert.ok(Math.abs(q.P) < 0.5 * mgh && Math.abs(q.D) < 40 && Math.abs(h.D) > 3 * Math.abs(q.D), `by doing little: P ${q.P / mgh} m g h, D ${q.D} against his habit's ${h.D}`);
+  assert.ok(best(tense(p, 2), 15, 0.2).grows > q.grows + 1, 'tense ankles leave even the best reaction less');
 });
