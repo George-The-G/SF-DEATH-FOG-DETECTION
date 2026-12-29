@@ -180,3 +180,32 @@ test('weights under the deck: put on, moved, kept, taken off, and the ride knows
   const far = W.cleanBuild({ ...kept, weights: [{ lb: 3, behind: 30, below: 30 }] }), short = structuredClone(far), end = W.weightsOf(far)[0].behind; W.setDeck(short, 'length', 28); assert.ok(W.weightsOf(short)[0].behind < end); W.setDeck(short, 'length', far.length); near(W.weightsOf(short)[0].behind, end, 0.26, 'there and back');
   for (const bad of [null, 7, 'x', [null, 3, { lb: 'x' }], { length: 9 }]) assert.ok(W.cleanBuild({ ...kept, weights: bad }).weights.every((w) => Number.isFinite(w.lb + w.behind + w.below))); const old = structuredClone(kept); delete old.weights; assert.deepEqual(W.cleanBuild(old).weights, []);
 });
+
+test('a new weight goes where there is room, clear of the trucks', async () => {
+  const { createBench } = await import('../../site/v3/game/open/bench.js'), garage = createGarage(null), bench = createBench({ garage, redraw() {} }), DO = (d, v) => bench.click({ dataset: { do: d, v } }), at = () => garage.bench.build.weights.map((w) => w.behind);
+  DO('new'); bench.tap({ shape: 'double' }); DO('part', 'deck'); DO('load'); bench.input({ dataset: { b: 'behind', at: 'weights.0' }, value: '-2' }, true); DO('load'); assert.deepEqual(at(), [-2, 4]); DO('load'); assert.deepEqual(at(), [-2, 4, 9]); DO('unload', '0'); DO('unload', '0'); DO('load'); assert.deepEqual(at(), [9, 4]);
+});
+
+test('the truck drawn is the truck ridden, and a reverse kingpin one: axle, bushings, pivot in that order, the pivot up at the plate', async () => {
+  const { truckPoints } = await import('../../site/v3/game/skater/truck_points.js');
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} is not ${b}`);
+  for (const shape of ['none', 'single', 'double']) for (const angle of [20, 35, 50, 60]) for (const more of [{}, { rake: 6, offset: -5, riser: 3 }, { piv: 25, cupDepth: 12, kpo: 10 }]) {
+    const b = W.freshBuild(shape); Object.assign(b.front, { angle }, more); Object.assign(b.rear, { angle }, more); const board = mountBoard(W.specOf(b, 160));
+    for (const e of ['front', 'rear']) {
+      const p = truckPoints(b[e]), m = board[e];
+      near(p.axle[0], m.dxAxle * 1000, 'axle, outward'); near(p.axle[1], m.rideHeight * 1000, 'axle, below the deck');
+      assert.ok(p.foot[0] < p.tip[0] && p.tip[0] > p.hub[0], 'the pivot is on the outside of the bushings'); assert.ok(p.tip[1] < p.hub[1] && p.hub[1] < p.nut[1], 'the pivot is up, the nut is down');
+      near(p.out[0] * p.down[0] + p.out[1] * p.down[1], 0, 'kingpin square to the pivot line');
+    }
+  }
+});
+
+test('nothing of a truck but its bolts comes up through its baseplate, on the boards one starts from and on odd ones', { skip: !process.env.THREE_PATH && 'THREE_PATH not set' }, async () => {
+  const T = await import(process.env.THREE_PATH), { createBoard } = await import('../../site/v3/game/render/board.js'), rnd = lots(7);
+  const builds = [...['none', 'single', 'double'].map(W.freshBuild), ...Object.entries(W.SHAPE_OF).map(([k, shape]) => W.buildOf(PRESETS[k], shape)), ...Array.from({ length: 12 }, () => anyBuild(rnd))];
+  for (const b of builds) {
+    const all = createBoard(T); all.set(b, { deck: 1, wheels: 2, trucks: 3 }); all.group.updateMatrixWorld(true); const v = new T.Vector3(); let worst = -Infinity, n = 0;
+    all.group.traverse((o) => { const d = o.userData; if (!o.isMesh || d.bolt || (d.part !== 'trucks' && d.part !== 'bushings')) return; n++; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) worst = Math.max(worst, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y * 1000 - (b.flush - 5.5 - b[d.end].riser * 3.175)); });
+    assert.ok(n > 20); assert.ok(worst < 0, `${b.shape}: ${worst} mm above the plate`);
+  }
+});
