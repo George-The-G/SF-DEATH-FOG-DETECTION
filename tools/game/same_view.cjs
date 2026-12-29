@@ -7,9 +7,9 @@ const TYPES = { '.js': 'text/javascript', '.json': 'application/json' };
 
 const page = async ({ city, jobs, EYE }) => {
   const THREE = await import('/three/build/three.module.js'), S = '/site/', on = async (m) => import(S + m), get = async (p) => { const r = await fetch(S + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.arrayBuffer(); };
-  const [{ loadWorld, createWorld }, { loadLaserGround, loadLaser }, { loadGround }, { createRoads }, { setViewEx, VIEW_EX }, { createWalks }, { createStairs }] = await Promise.all(['game/world/index.js', 'city/laser.js', 'city/ground.js', 'game/render/roads.js', 'game/render/scale.js', 'game/world/walks.js', 'game/world/stairs.js'].map(on));
+  const [{ loadWorld, createWorld }, { loadLaserGround, loadLaser }, { loadGround }, { createRoads }, { setViewEx, VIEW_EX }, { createWalks }, { createStairs }, { createRails }] = await Promise.all(['game/world/index.js', 'city/laser.js', 'city/ground.js', 'game/render/roads.js', 'game/render/scale.js', 'game/world/walks.js', 'game/world/stairs.js', 'game/world/rails.js'].map(on));
   const land = await loadLaserGround(get, city), read = async (p) => land.get(p) || get(p), d = await loadWorld({ base: 'v|', read: (u) => read(u.split('|')[1]) }); d.terrain = (await loadGround(read, land.get('near'))).terrain;
-  const w = createWorld(d), L = await loadLaser(get, city); w.brush = w.barriers = null; if (L.drives) createWalks(w, await L.drives()); if (L.stairs) createStairs(w, await L.stairs()); setViewEx(1);
+  const w = createWorld(d), L = await loadLaser(get, city); w.brush = w.barriers = null; if (L.drives) createWalks(w, await L.drives()); if (L.stairs) createStairs(w, await L.stairs()); if (L.rails) createRails(w, await L.rails()); setViewEx(1);
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 1.8); scene.background = new THREE.Color(0xb9cad8); scene.add(new THREE.HemisphereLight(0xffffff, 0x77808a, 1.9), sun); sun.position.set(3, 6, 2);
   const houses = L.build({ THREE, far: false }); scene.add(houses); houses.traverse((o) => { o.visible = true; }); const roads = createRoads({ THREE, scene, graph: d.graph, world: w, quality: 'high' }), R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), out = [];
   for (const j of jobs) {

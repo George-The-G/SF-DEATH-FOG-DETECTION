@@ -4,6 +4,7 @@
 import { ENTITY_SCALE, VIEW_EX } from './scale.js';
 import { SIDEWALK_M, KERB_M } from '../world/roads.js';
 import { buildRails, buildStairs } from './stairs.js';
+import { buildTracks } from './rails.js';
 import { APRON, FLARE, PARAPET, WALL_W, isFree, rise as riseOf, walkWidth } from '../world/walks.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
@@ -52,7 +53,11 @@ const FS_PAINT = `
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
   if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
-  if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
+  if (hw < -4.5) {                                                                                                      // Muni rails (render/rails.js): lat 0 to 1 across, from the outer edge of the rail to the inner edge of its groove, or across the steel with the cable's slot
+    float w = max(fwidth(lat), .001), dark = vA.w > .5 ? clamp((min(lat + w * .5, .64) - max(lat - w * .5, .36)) / w, 0., 1.) : clamp((lat + w * .5 - .6) / w, 0., 1.);
+    col = mix(mix(vec3(.37, .365, .36) * (.9 + .2 * grain), vec3(.045), dark), col * .8, .75 * smoothstep(.05, .5, px)); // far away they sink into the street, or they would sparkle
+  }
+  else if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
   else if (hw < -2.5) {
     float rib = sin(vA.x * 9.4248);                                                                                      // corrugated W-beam horizontal groove across beam height (-1..1)
     float shade = .84 + .24 * rib + .16 * grain;
@@ -77,7 +82,7 @@ function makeMaterial(THREE, uniforms, map) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms, map ? map.uniforms : {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + VS_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vA = aA; vB = aB; vPad = aPad; vWet = street(aSpot.xyz, false); vW = position;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, 1.);'); // where streets lie over each other, the same one always wins
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.z += projectionMatrix[3].z * aSpot.w * (.008 + .0003 * gl_Position.w) / max(gl_Position.w, 6.);'); // where streets lie over each other, the same one always wins. Below 6 m the shift must not grow, or a large triangle that begins at the camera is pulled over what lies on it
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FS_HEAD).replace('#include <color_fragment>', FS_PAINT)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  if (vA.z < 0.) normal = normalize(vNormal);') // kerbs, skirts and end caps are lit alike from both sides
       .replace('#include <opaque_fragment>', map ? map.glsl.mix + FS_WET.replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, mapped, uMap);\n  #include <opaque_fragment>') : FS_WET);
@@ -166,6 +171,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
       for (let i = 0; i < PAD_SEG; i++) { const t = i / PAD_SEG * Math.PI * 2, r = rim(n, Math.cos(t), Math.sin(t)), dx = r * Math.cos(t), dz = r * Math.sin(t); M.vert(x + dx, (y + gx * dx + gz * dz) * VIEW_EX, z + dz, gx, gz, ZERO4, ZERO4, ZERO2, e, s, spot(dx, dz), 4); }
       for (let i = 0; i < PAD_SEG; i++) M.idx.push(c, c + 1 + (i + 1) % PAD_SEG, c + 1 + i);
     }
+    if (world.rails) buildTracks(M, world.rails.of(T.first, T.count), world, T.first, T.count, T.nodes);
     return M.mesh(THREE, mat);
   }
 
