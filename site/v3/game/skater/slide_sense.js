@@ -13,8 +13,10 @@ const squash = (x) => x / (1 + (x < 0 ? -x : x));
     round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. */
 export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0 });
 export const KICK = 6; // ticks one kick lasts at speed, a tenth of a second [ASSUMED]. Short enough that it matters what the wheels carry at that moment: leaning into a turn, or light as he swings over from the other side, he needs up to half as much
-// The slower he rolls the longer he has to push until the wheels let go: from SLOW[1] m/s down, SLOW[2] ticks at SLOW[0] [ASSUMED]
-const SLOW = [4, 10, 14], pace = (v) => 1 / (1 + (SLOW[2] / KICK - 1) * clamp((SLOW[1] - v) / (SLOW[1] - SLOW[0]), 0, 1));
+// The slower he rolls the longer he has to push until the wheels let go: from SLOW[1] m/s down, SLOW[2] ticks at SLOW[0]. The same from a deep crouch, his middle LOW[1] to LOW[0] m
+// above the board: with no room left to drop he can't jab, he shoves [ASSUMED]
+const SLOW = [4, 10, 14], LOW = [0.5, 0.62],
+  pace = (v, h) => 1 / (1 + (SLOW[2] / KICK - 1) * clamp(Math.max((SLOW[1] - v) / (SLOW[1] - SLOW[0]), (LOW[1] - h) / (LOW[1] - LOW[0])), 0, 1));
 // On the way across his rail follows his lean instead of leading it, so the board carves out from under him; the faster he is moving, the more he
 // lets it lead again (share of a full lean per rad/s), or he throws himself past his balance [ASSUMED, the best of ten tried]
 const CROSS = 0.42;
@@ -24,7 +26,7 @@ const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next
-const HEAVY = [0.55, 0.2]; // share of his weight: with the road pushing back this much more than he weighs, as in a landing, he saves the kick; and how much lighter until he kicks fully [ASSUMED, the best of three]
+const HEAVY = [0.55, 0.2]; // share of his weight: with the road pushing back this much more than he weighs, as in a landing, he doesn't start to kick; and how much lighter until he kicks fully [ASSUMED, the best of three]
 const READY = [0, 0.1]; // rad, lean into the slide from which he starts to kick, and how much further until he kicks fully [ASSUMED]
 /** A quick swipe starts it, holding the lean keeps it, coming back to the middle ends it. */
 export function readWish(w, intent, speed) {
@@ -55,7 +57,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   if (w.round) { // half of the way with the end that led, the other half with the other one in front
     const past = (b.fakie ? 1 : -1) !== w.end, way = w.round, lean = ROUND.lean * (past ? -0.5 : clamp(1.4 - way * b.slide, 0, 1)), go = w.left > 0 && !past ? clamp((way * r.thetaLat - READY[0]) / READY[1], 0, 1) : 0; // drawn quickly it comes before he has slid: his body crosses first then too
     if (past && way * b.slide > -ROUND.done) { if (w.more) { w.more = 0; w.since = 0; w.end = b.fakie ? 1 : -1; } else { endWish(w); w.last = -way; } }
-    w.left = Math.max(0, w.left - go * pace(b.speed));
+    w.left = Math.max(0, w.left - go * pace(b.speed, r.hCom));
     return { ...intent, looks: 1, wish: way, round: way, more: w.more, turnTo: past ? (w.more ? way * 1.5 : way * 0.01) : way * 2.6, leanTarget: lean * way, twistTarget: ROUND.twist * way, kickUrgency: go * w.kick, slideTarget: 0 };
   }
   // From one slide straight into the next: first he lets the old one go, as if the thumb had come back to the middle, then he swings over.
@@ -72,10 +74,10 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   for (let j = 0; j < OUT; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
   // Kicking while he still leans the old way, the road shoves his feet out from under him. So his body comes across first, then he kicks as
   // hard as the thumb swiped, once. Whether he slides is not his to decide: trained with a say in it, he learned never to slide.
-  const go = w.side && w.left > 0 && !first ? clamp((d * r.thetaLat - READY[0]) / READY[1], 0, 1) * clamp((r.unweight + HEAVY[0]) / HEAVY[1], 0, 1) : 0, crossing = w.side && w.left === KICK;
+  const go = w.side && w.left > 0 && !first ? clamp((d * r.thetaLat - READY[0]) / READY[1], 0, 1) * (w.left === KICK ? clamp((r.unweight + HEAVY[0]) / HEAVY[1], 0, 1) : 1) : 0, crossing = w.side && w.left === KICK;
   // Until the board slides it is all the thumb's: leaning more, or into the hill early, breaks any board loose. Coming out of a slide he still needs his balance.
   const mine = w.side && !first ? clamp((Math.abs(b.slide) - LOOSE[0]) / LOOSE[1], 0, 1) : 1;
-  w.left = Math.max(0, w.left - go * pace(b.speed));
+  w.left = Math.max(0, w.left - go * pace(b.speed, r.hCom));
   return { // small corrections around the pose the thumb asks for
     ...intent, looks: 1, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),
     twistTarget: clamp(0.5 * mine * d * y[2] - w.side * 0.85 * go * w.kick, -1, 1), kickUrgency: go * w.kick, heightTarget: clamp(intent.heightTarget + 0.12 * mine * y[4], 0, 1),
