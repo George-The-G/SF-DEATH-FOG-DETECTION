@@ -5,9 +5,9 @@ where: Playground only, the whole city
 date: 2026-12-29
 status: open
 how: The city lists which blocks have speed humps, cushions and raised crossings, but not where on the block. The laser survey shows them as bumps a hand high, so a program finds each one there. Blocks where they were built after the survey get theirs evenly spread. You ride the same shape that is drawn, with the white arrowheads San Francisco paints on them.
-good: 1,566 humps on 1,028 blocks, two thirds of them in their measured place. They look like the street photos. Nobody falls from rolling straight over one, from walking speed to 49 mph, and it costs hardly any speed. A cushion has gaps that a board fits through.
+good: 1,566 humps on 1,028 blocks, two thirds of them in their measured place. They look like the street photos. His knees take them up. Nobody falls from rolling straight over one, from walking speed to 49 mph, and it costs hardly any speed. A cushion has gaps that a board fits through.
 bad: 511 humps are newer than the survey, so their place on the block is a guess. The yellow warning signs are missing, and so are raised crossings inside a junction. The finer street heights already hold a faint, smeared copy of some humps, until those heights are built again without them.
-score: Of 703 blocks from before the survey, 584 show exactly as many as the city lists. About 100 to 320 triangles each, no extra drawing steps. Not timed on a phone yet.
+score: Of 703 blocks from before the survey, 584 show exactly as many as the city lists. About 200 to 320 triangles each, 540 at most, no extra drawing steps. Not timed on a phone yet.
 looks: George has not seen it yet.
 decision: George, 2026-12-29: yes to the missing San Francisco details, speed humps among them, without getting in the way of the other work there.
 ---
@@ -32,6 +32,10 @@ decision: George, 2026-12-29: yes to the missing San Francisco details, speed hu
 - Riding, both skaters, flat to 18 %, 3 to 22 m/s, straight, tucked, carving and sliding: no fall. Rolling costs at most 0.1 m/s, carving 0.3. The older skater leaves the ground for a moment at 22 m/s. A slide across a raised crossing can end earlier, up to 4.3 m/s faster than without it.
 - Beside street photos: `python tools/game/photos.py 9661,-8901,9295,-12488 --city walks --n 1 --within 20`.
 
-**What failed.** Middle values per row of laser points missed about half of the humps, because gaps behind parked cars look like steps; fitting the profile and the row offsets in turns found them. Paint lying a few millimetres above the asphalt was cut up at flat viewing angles, because the depth offset grows with the slope of each triangle; it now lies further ahead in depth and follows the drawn asphalt.
+**His knees.** The realistic skater's body used to stay stiff over a hump: the push reached his legs but not his knees. Now `world.surface` says how much of a slope lies on top of the street (`bump`, `skater/street.js`), and his body goes on as it went while the board rises. His knees bend by 2 to 5 cm on the way up and stretch by as much on the way down, 4 cm in all at 9 mph, 8 at 31 mph. A kerb's knock now reaches them too. Rides on plain streets are the same to the last digit (114 rides compared).
+
+**What failed.** Middle values per row of laser points missed about half of the humps, because gaps behind parked cars look like steps; fitting the profile and the row offsets in turns found them. Paint lying a few millimetres above the asphalt was cut up at flat viewing angles, for two reasons in the street material's depth offset: it grows with the slope of each triangle, and it is far too big for large triangles near the camera. Drawing the paint further ahead hid the wheels. Now the paint is cut along the asphalt's corners and lies in the same planes, and no asphalt triangle is wider than 2.5 m.
+
+**Left as it is.** Across the side of a cushion a wheel can sink 3 cm into the drawing, 6 cm standing still, because the board tilts with the slope under its middle.
 
 **Online play.** Humps make another world, so a city with them has no online play for now, like the sidewalks.

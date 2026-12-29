@@ -68,7 +68,7 @@ export function createHumps(world, list) {
     under(x, z, hx, hz, out, yHint); if (!out.onRoad) return out; const q = find(x, z, out.y); if (!q) return out;
     along(q, at.a, A); across(q, at.b, B); const up = q.h * A[0] * B[0]; if (!(up > 0)) return out;
     const da = q.h * A[1] * B[0], db = q.h * A[0] * B[1], gx = -out.nx / out.ny + da * q.tx - db * q.tz, gz = -out.nz / out.ny + da * q.tz + db * q.tx, l = Math.sqrt(1 + gx * gx + gz * gz);
-    out.y += up; out.nx = -gx / l; out.ny = 1 / l; out.nz = -gz / l; out.grade = gx * out.tx + gz * out.tz; return out;
+    out.y += up; out.nx = -gx / l; out.ny = 1 / l; out.nz = -gz / l; out.grade = gx * out.tx + gz * out.tz; if ('bump' in out) out.bump += (da * q.tx - db * q.tz) * hx + (da * q.tz + db * q.tx) * hz; return out;
   };
   world.humps = { list: laid, over, /** those of a street */ on: (e) => laid.filter((q) => q.e === e) };
   return world.humps;
