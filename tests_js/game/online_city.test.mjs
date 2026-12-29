@@ -52,7 +52,7 @@ test('the finer ground, which the checker lays only near a rider, is the same to
 test('sidewalks, driveways and stairways are the same for phone and checker, whatever each looked at first', () => {
   const W = phone.world, at = []; for (let k = 0; k < W.stairs.count; k += 6) for (const f of W.stairs.lay(k)) for (let i = 0; i < f.n; i += 4) at.push([f.x[i], f.z[i], f.y[i]]); const steps = at.length; for (let e = 0; e < g.nEdges; e += 3) for (const o of [-1, 1]) { const p = {}; W.road.along(e, g.edgeLen[e] * rnd(), o * (g.edgeHalfW[e] + 3 * rnd()), p); at.push([p.x, p.z, p.y]); }
   at.sort((p, q) => q[0] - p[0]); let up = 0, stairs = 0; for (const [x, z, y] of at) { const a = W.surface(x, z, 0, 0, {}, y), b = checker.world.surface(x, z, 0, 0, {}, y); assert.deepEqual(b, a); if (a.lift > 0.05) up++; if (a.steps) stairs++; assert.deepEqual(checker.world.collide(x, z, 0.35, {}, y), W.collide(x, z, 0.35, {}, y)); }
-  assert.ok(steps > 1000 && stairs > 400 && up > 1000, `${steps} ${stairs} ${up}`); assert.ok(!relay.world.walks && !relay.world.stairs); assert.match(phone.data.worldId, /-walks\.[0-9a-f]{10}-stairs\.[0-9a-f]{10}-humps\.[0-9a-f]{10}.*-cars$/);
+  assert.ok(steps > 1000 && stairs > 400 && up > 1000, `${steps} ${stairs} ${up}`); assert.ok(!relay.world.walks && !relay.world.stairs); assert.match(phone.data.worldId, /-walks\.[0-9a-f]{10}-stairs\.[0-9a-f]{10}-humps\.[0-9a-f]{10}-rails\.[0-9a-f]{10}.*-cars$/);
 });
 
 test('speed humps lift phone and checker alike; the server only names them', () => {
