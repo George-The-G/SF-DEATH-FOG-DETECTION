@@ -161,12 +161,13 @@ async function deviceOf(gl) {
 
 // @sec: a page of the queue
 /* hosts: () -> a list of hosts for measure(), made one after another. Takes the page's clock, measures, writes into the queue and goes on to the next page */
+let dark = false; // the browser would not keep the screen on
 async function page(q, makeHosts, common) {
   const runs = [], lost = []; let hidden = 0, stopped = false, lock = null; style(); const queue = readQueue(), full = q.get('full') === '1', count = q.get('count') === '1', say = el('span', { textContent: 'Getting ready…' }), stop = button('Stop', () => { stopped = true; top.remove(); quit(runs, lost, hidden); });
-  const head = (t) => { say.textContent = queue ? `${queue.at + 1} of ${queue.pages.length}: ${t}` : t; }, top = el('div', { className: 'bench now' }, say, stop); say.setAttribute('role', 'status'); document.body.append(top);
+  const head = (t) => { say.textContent = (queue ? `${queue.at + 1} of ${queue.pages.length}: ${t}` : t) + (dark ? '. The screen may go dark by itself' : ''); }, top = el('div', { className: 'bench now' }, say, stop); say.setAttribute('role', 'status'); document.body.append(top);
   /* a phone that is turned draws another picture: the measuring waits until it is back as it was when the runs began, and does that place again */
   const wide = queue?.wide ?? innerWidth > innerHeight, turned = () => matchMedia('(pointer: coarse)').matches && innerWidth > innerHeight !== wide, next = async () => { let t = await common.next(); if (turned()) { hidden++; head(`Turn the phone ${wide ? 'back on its side' : 'upright again'} to go on`); while (turned() && !stopped) t = await common.next(); } return t; };
-  const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { /* the screen may go dark here */ } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
+  const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch { if (!document.hidden) dark = true; } }, away = () => { if (document.hidden) hidden++; else if (!stopped) awake(); }; document.addEventListener('visibilitychange', away); await awake(); // the browser takes the lock back whenever the page is hidden
   const { renderer, clock } = common; Math.random = seeded(SEED); performance.now = () => clock.now;
   try {
     for await (const host of makeHosts(head)) { if (stopped) break; try { runs.push(await measure({ ...common, ...host, next, hidden: () => hidden }, { stopped: () => stopped, full, count, stops: +q.get('stops') || 0, say: head })); } catch (e) { console.error(e); lost.push({ name: host.name, why: String(e.message || e) }); } }
@@ -175,7 +176,7 @@ async function page(q, makeHosts, common) {
   if (!stopped) await onward(runs, lost, hidden, await deviceOf(renderer.getContext()), full);
 }
 /* what a page found goes into the queue, and on to the next page, or to the result */
-function filed(runs, lost, hidden, full) { const Q = readQueue() || { full, back: 'index.html?beta=1', pages: [0], at: 0, runs: [], lost: [], interrupted: 0 }; Q.runs.push(...runs); Q.lost.push(...lost); Q.interrupted += hidden; Q.at++; return Q; }
+function filed(runs, lost, hidden, full) { const Q = readQueue() || { full, back: 'index.html?beta=1', pages: [0], at: 0, runs: [], lost: [], interrupted: 0 }; Q.runs.push(...runs); Q.lost.push(...lost); Q.interrupted += hidden; Q.dark ||= dark; Q.at++; return Q; }
 /** Stop: the runs that are done are shown, the one under way is dropped. With none done, back to where it began. */
 export async function quit(runs, lost, hidden, leave = go) { const Q = filed(runs, lost, hidden); if (Q.runs.length) return finish(Q); store()?.removeItem(KEY); leave(Q.back); }
 async function onward(runs, lost, hidden, device, full = false) {
@@ -187,7 +188,7 @@ async function onward(runs, lost, hidden, device, full = false) {
 export const failed = (e, name) => onward([], [{ name, why: String(e?.message || e) }], 0, null);
 async function finish(Q) {
   store()?.removeItem(KEY); const v = await fetch('version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const R = { what: 'Death Fog ride benchmark', bench: RIDE_BENCH, made: new Date(realDate()).toISOString().slice(0, 16) + 'Z', app: v ? { version: v.version, commit: v.commit } : null, way: Q.full ? 'full' : 'quick', device: Q.device || browser(), interrupted: Q.interrupted, lost: Q.lost, back: Q.back,
+  const R = { what: 'Death Fog ride benchmark', bench: RIDE_BENCH, made: new Date(realDate()).toISOString().slice(0, 16) + 'Z', app: v ? { version: v.version, commit: v.commit } : null, way: Q.full ? 'full' : 'quick', device: Q.device || browser(), interrupted: Q.interrupted, screenKeptOn: !Q.dark, lost: Q.lost, back: Q.back,
     read: { stops: 'places along the run (m). ms: one picture drawn as fast as it goes, code and graphics chip one after the other, so 1000 / ms is a careful estimate of the frame rate. without: the same picture with that part left out; the difference is what drawing it costs, if it is more than swing', cpu: 'time in the page\'s own code for a picture, of which game = physics, traffic, crowd', ride: 'the whole run at the screen\'s pace. bins: stretches of 100 m', memory: 'shapes and pictures in the scene; not the browser\'s own and not the cloud buffers' }, runs: Q.runs };
   try { localStorage.setItem(LAST, JSON.stringify(R)); } catch { /* no storage */ } window.__bench = R; show(R);
 }
@@ -225,7 +226,7 @@ export const unsteady = (run) => run.stops.filter((s) => s.ms && s.swing > Math.
 const fpsOf = (s) => Math.round(1000 / s.ms), typical = (run) => spread(run.stops.map((s) => s.ms));
 /** The report as text short enough to paste into a chat. */
 export function brief(R) {
-  const d = R.device || {}, k = (v) => `${Math.round(v / 1000)}k`, out = [`Death Fog ride benchmark ${R.bench}, ${R.way}, ${R.made}, version ${R.app ? `${R.app.version} ${R.app.commit}` : '-'}`, `${d.browser}, ${d.system}, ${d.gpu}, screen ${d.window?.join('x')} at ${d.pixelRatio}, WebGPU ${d.webgpu}, interrupted ${R.interrupted}`, 'stops: metres ms, ± half of how far the rounds were apart (without plants/buildings/road/people/ground/clouds/half the pixels) cpu, game | calls, triangles'];
+  const d = R.device || {}, k = (v) => `${Math.round(v / 1000)}k`, out = [`Death Fog ride benchmark ${R.bench}, ${R.way}, ${R.made}, version ${R.app ? `${R.app.version} ${R.app.commit}` : '-'}`, `${d.browser}, ${d.system}, ${d.gpu}, screen ${d.window?.join('x')} at ${d.pixelRatio}, WebGPU ${d.webgpu}, interrupted ${R.interrupted}${R.screenKeptOn === false ? ', screen not kept on' : ''}`, 'stops: metres ms, ± half of how far the rounds were apart (without plants/buildings/road/people/ground/clouds/half the pixels) cpu, game | calls, triangles'];
   for (const run of R.runs) {
     out.push(`${run.name} [${run.id}], ${run.metres} m, ready ${r1(run.load.readyMs / 1000)} s, ${run.load.network.MB} MB (${run.load.network.fromCache} of ${run.load.network.files} files kept), shapes ${run.memory?.shapesMB} MB, pictures ${run.memory?.picturesMB} MB, ${run.stops[0]?.size}`);
     if (run.ride) out.push(` ride: ${run.ride.all.fps} fps, ms ${run.ride.all.ms?.median} ${run.ride.all.ms?.p95} ${run.ride.all.ms?.p99} ${run.ride.all.ms?.worst}, over 20 ms ${run.ride.all.over20ms} of ${run.ride.all.pictures}; slowest ${run.ride.slowest.slice(0, 5).map((s) => `${s.ms} at ${s.m} m`).join(', ')}`);
@@ -235,7 +236,7 @@ export function brief(R) {
 }
 export function show(R, old = false) {
   const shaky = R.runs.reduce((n, run) => n + unsteady(run), 0), places = R.runs.reduce((n, run) => n + run.stops.length, 0);
-  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background or the phone was turned: the ride has a gap there.' : 'The page was in the background or the phone was turned. The place it was at was measured again.') : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
+  const note = el('p', { textContent: [shaky ? `At ${shaky} of ${places} places the rounds disagreed by more than a quarter, so small differences mean nothing there. A cool phone without low power mode is steadier.` : '', R.interrupted ? (R.way === 'full' ? 'The page was in the background or the phone was turned: the ride has a gap there.' : 'The page was in the background or the phone was turned. The place it was at was measured again.') : '', R.screenKeptOn === false ? 'This browser did not keep the screen on. If it went dark, set the phone\'s auto-lock to never and run it again.' : ''].filter(Boolean).join(' ') }), say = (t) => { note.textContent = t; }; note.setAttribute('role', 'status');
   const cells = (tag, list) => el('tr', {}, ...list.map((t) => el(tag, { textContent: t }))), label = (id) => (id === 'clouds' ? 'clouds' : (PARTS.find((p) => p[0] === id)?.[1] || '').toLowerCase());
   const table = el('table', {}, cells('th', ['', ...(R.way === 'full' ? ['Frames per second'] : []), 'Room for', 'Slowest place']), ...R.runs.map((run) => { const t = typical(run), s = slowest(run, 1)[0]; return cells('td', [run.name.replace(/ \(.*/, ''), ...(R.way === 'full' ? [run.ride?.all.fps ? String(Math.round(run.ride.all.fps)) : '–'] : []), t ? `${Math.round(1000 / t.median)} fps` : '–', s ? `${s.fps} fps at ${(s.m / 1000).toFixed(1)} km${s.most ? `, mostly ${label(s.most)}` : ''}` : '–']); }));
   const text = JSON.stringify(R), name = `deathfog-rides-${R.made.replace(/[-:Z]/g, '').replace('T', '-')}-${R.way}`; let file = null; try { const f = new File([text], name + '.txt', { type: 'text/plain' }); if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) file = f; } catch { /* no sharing here */ }
