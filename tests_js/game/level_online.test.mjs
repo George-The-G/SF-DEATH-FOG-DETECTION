@@ -12,6 +12,7 @@ import { levelUrl } from '../../site/v3/game/net/server.js';
 import { createSwitch } from '../../site/v3/game/net/switch.js';
 import { createHilltop } from '../../site/v3/game/open/hilltop.js';
 import { buildPlayUrl, isOnline } from '../../site/v3/game/tracks/registry.js';
+import { TOGETHER } from '../../site/v3/game/open/gear.js';
 import { seatOf, isOver, verdict } from '../../site/v3/game/modes/together.js';
 import { createPath, createRider, onNewSkater } from '../../tools/game/playtest/bots.mjs';
 
@@ -46,6 +47,12 @@ test('a run with traffic is confirmed, ridden at real speeds and not otherwise',
     const L = room({ checker: { check: async (job) => checkRun(whole, structuredClone(job)) } }), a = await L.join('Ann', { newSkater: true }); a.online.cars(20); await L.run(2);
     a.drive = skate(); a.online.parts.world.real = real; a.begin(modeOf('run')); for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, real, a.results[0].why);
   }
+});
+test('the realistic skater’s run is confirmed on the board it was ridden on, and on no other', { timeout: 300000 }, async () => {
+  const jobs = [], L = room({ checker: { check: async (job) => { jobs.push(structuredClone(job)); return checkRun(whole, job); } } }), a = await L.join('Ann', { newSkater: true, sim2: true }); await L.run(2); a.drive = skate(); a.online.parts.world.real = true; a.begin(modeOf('run'));
+  const b = a.game.mode.body; b.s.stance = -1; Object.assign(b.s, TOGETHER, { kit: null }); b.setPreset('ryan_zm1'); // as app.js does online
+  for (let i = 0; i < 900 && !a.results.length; i++) await L.run(1); assert.equal(a.results[0].checked, true, a.results[0].why); const [j] = jobs; assert.deepEqual([j.skater, j.preset, j.stance], [2, 'ryan_zm1', -1]);
+  assert.equal(checkRun(whole, { ...structuredClone(j), preset: 'cruiser' }).ok, false); for (const preset of ['toString', 'mine', 3]) assert.match(checkRun(whole, { ...structuredClone(j), preset }).why, /board/);
 });
 test('a film of the crowd is not handed in: the crowd is on this device only', { timeout: 300000 }, async () => {
   const runs = [], L = room({ checker: { check: async (job) => { runs.push(job); return checkRun(whole, job); } } }), a = await L.join('Ann', { more: { crowd: 14, crowds: true } }); a.begin(modeOf('film')); for (let i = 0; i < 400 && !a.game.mode.done; i++) await L.run(1); await L.run(2); assert.equal(a.game.mode.result.unchecked, true); assert.equal(runs.length, 0); assert.equal(a.results.length, 0);

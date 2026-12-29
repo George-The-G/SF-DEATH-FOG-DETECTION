@@ -7,7 +7,7 @@ export const SITE = new URL('../../site/v3/', import.meta.url);
 const DRAWING = ['city', 'roads', 'sky', 'fx', 'entities', 'trafficView', 'camera', 'input', 'menu', 'hud', 'audio']; // stand-ins: nothing here draws
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 
-/// The city of city.mjs, from disk. town = the small made-up map, for tests. newSkater: for a player who rides as him; the relay and the checker need no telling.
-export async function loadCity({ town = false, newSkater = false, level = '', walls = true } = {}) { return buildCity({ F: await loadParts({ newSkater, stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town, level, walls }); }
+/// The city of city.mjs, from disk. town = the small made-up map, for tests. newSkater, sim2: for a player who rides as him; the relay and the checker need no telling.
+export async function loadCity({ town = false, newSkater = false, sim2 = false, level = '', walls = true } = {}) { return buildCity({ F: await loadParts({ newSkater, sim2, stub: town ? ['world', ...DRAWING] : DRAWING }), base: SITE.href, read, town, level, walls }); }
 /// The ids of the levels that can be ridden with others; all: of every level.
 export const levels = (all = false) => levelIds({ base: SITE.href, read, all });
