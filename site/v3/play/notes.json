@@ -210,6 +210,19 @@
    "decision": "2026-12-24: George chose to prepare it for beta.",
    "file": "docs/journal/city/shapes.md"
   },
+  "signs": {
+   "name": "Stop signs and traffic lights",
+   "where": "Playground only, the whole city",
+   "date": "2026-12-29",
+   "status": "open",
+   "how": "Stop signs stand where the city's list has them. Traffic lights stand where street photos show them, on a post or on an arm over the street, with the lights for walkers; one set of rules builds them all. A lamp shows what the game's cars obey at that junction. Only for the eye, nothing collides.",
+   "good": "You see a junction coming on a hill, with the lights it really has. 9,833 stop signs at their real corners; 5,611 lights for drivers, 636 of them on arms, and 2,764 for walkers on 6,694 posts. Three drawing steps.",
+   "bad": "1,746 lights (3 in 10) stand by rule, because no photo shows one for that way in. Some arms are wrong: of 12 picked at random, photos confirm 6 and contradict 3. 1,172 places had no free spot. Where the game's traffic has no lights the lamps flash. He rolls through the posts.",
+   "score": "Placement, build-rule and determinism tests pass. No post stands on a street or off the ground. Not timed on a phone.",
+   "looks": "George on the first version, 2026-12-29: \"That looks about right.\" He then asked for the real kinds of lights. He has not seen those yet.",
+   "decision": "George, 2026-12-29: yes to stop signs and traffic lights; generate the lights from a record of their places and kinds.",
+   "file": "docs/journal/city/signs.md"
+  },
   "smooth": {
    "name": "Round bends",
    "where": "Playground only, the whole city",

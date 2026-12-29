@@ -49,6 +49,8 @@ export const SETS = {
     'HUMPS_BYTES': 18800,
     'RAILS': 'lasercity/rails.8f3c89777f.bin',
     'RAILS_BYTES': 32816,
+    'SIGNS': 'lasercity/signs.4f118631a5.bin',
+    'SIGNS_BYTES': 529678,
     'patch': 'game/data/terrain_ggh.bin',
     'photoBox': [
       6080,

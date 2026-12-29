@@ -17,6 +17,7 @@ import { withOthers } from './cities.js';
 import { makeCity } from './made.js';
 import { Files } from './ground.js';
 import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
+import { createSigns } from '../game/world/signs.js';
 
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
 const BASE = new URL('../', import.meta.url).href;
@@ -34,6 +35,7 @@ export async function createCityView(host, { show = true } = {}) {
   data.terrain = host.ground().terrain; await pause(); // the very ground the map is drawn from
   const { world, whole } = await makeCity({ F, data, measured: !!host.ground().measured, fine: host.ground().fine, plain: !!host.ground().plain, laser, parking: !!host.parking }), laid = []; await pause(); // everything that can be felt, as the server makes it
   if (host.place === null || (host.place && !whole)) data.solo = true; else loadedWhole(() => sessionStorage); // nobody to meet in this city, or a part of it did not load
+  if (laser && laser.signs) await laser.signs().then((s) => createSigns(world, s)).catch((e) => console.warn('stop signs and lights left out:', e)); // stop signs and traffic lights, only for the eye
   if (laser && laser.real) { const R = await laser.real().catch((e) => { console.warn('colors and bushes left out:', e); return null; }); if (R) { world.photo = R; world.bushes = R.bushes; } } // for the eye only (real.js)
   if (laser && host.greens) world.greens = true; // the trees of game/render/trees.js
   if (laser) laid.push(laser.trees(world).then((t) => { world.trees = t; host.invalidate(4); }).catch((e) => console.warn('measured trees left out:', e))); // they come after the city, and only for the eye
@@ -86,6 +88,7 @@ async function wake({ host, F, data, world, one, weather, fogAt, on }) {
 
   let state = 'above', app = null;
   const running = () => (state === 'street' && app && app.running) || city; // online the player is in another city than the one on the map
+  if (world.signs) world.signs.light = (node, edge) => running().parts.traffic.light(node, edge); // the lamps show what the cars obey
   function feedWeather() { const c = running(), w = wetWindow(host.wet(), host.frame(), c.session, c.tick); if (w) world.setWet(w); }
   feedWeather(); if (levels[0]) fogAt(levels[0].route.start.x, levels[0].route.start.z); // fetch the fog sheet now, so the guide can tell
   for (let t = 0; t < WARM_TICKS;) { const t0 = performance.now(); while (t < WARM_TICKS && performance.now() - t0 < 12) city.clock.run(t = Math.min(WARM_TICKS, t + 30)); await pause(); } // in short bites: the map stays smooth meanwhile
