@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generated_iso": "2026-12-28T23:46:49Z",
+ "generated_iso": "2026-12-29T00:11:27Z",
  "tracks": [
   {
    "id": "hwy35-skyline-r4w",
@@ -179,7 +179,7 @@
    "tier": "lidar-hd",
    "trees_count": 38892,
    "buildings_count": 9,
-   "total_kb": 1203.5,
+   "total_kb": 1204.9,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -561,7 +561,7 @@
    "tier": "lidar-hd",
    "trees_count": 81491,
    "buildings_count": 55,
-   "total_kb": 1937.1,
+   "total_kb": 1937.7,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -571,11 +571,45 @@
      "length": 5577.5,
      "drop": 511.7,
      "climb_m": 0.0,
-     "pushed_m": 0.0
+     "pushed_m": 0.0,
+     "checkpoints": [
+      {
+       "id": "top",
+       "name": "Upper Montevina",
+       "at": [
+        37.21353,
+        -122.02384
+       ]
+      },
+      {
+       "id": "first-top",
+       "name": "Mid run",
+       "at": [
+        37.20814,
+        -122.01565
+       ]
+      },
+      {
+       "id": "first-bottom",
+       "name": "Lower Montevina",
+       "at": [
+        37.2031,
+        -122.00285
+       ]
+      },
+      {
+       "id": "bottom",
+       "name": "El Corto",
+       "at": [
+        37.19797,
+        -121.99386
+       ]
+      }
+     ]
     },
     {
      "id": "montevina-road-top-first-bottom",
-     "name": "Montevina Road: Dirt road to Lower Montevina",
+     "name": "Montevina Road: Upper Montevina to Lower Montevina",
      "color": "#5ef2ff",
      "length": 3765.7,
      "drop": 351.9,
@@ -584,7 +618,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "top",
-      "name": "Dirt road"
+      "name": "Upper Montevina"
      },
      "to": {
       "id": "first-bottom",
@@ -594,8 +628,28 @@
      "b": 3765.7
     },
     {
+     "id": "montevina-road-top-first-top",
+     "name": "Montevina Road: Upper Montevina to Mid run",
+     "color": "#5ef2ff",
+     "length": 1225.3,
+     "drop": 131.5,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "montevina-road-road2",
+     "from": {
+      "id": "top",
+      "name": "Upper Montevina"
+     },
+     "to": {
+      "id": "first-top",
+      "name": "Mid run"
+     },
+     "a": 0.0,
+     "b": 1225.3
+    },
+    {
      "id": "montevina-road-first-top-bottom",
-     "name": "Montevina Road: Upper Montevina to El Corto",
+     "name": "Montevina Road: Mid run to El Corto",
      "color": "#5ef2ff",
      "length": 4352.2,
      "drop": 380.2,
@@ -604,7 +658,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "first-top",
-      "name": "Upper Montevina"
+      "name": "Mid run"
      },
      "to": {
       "id": "bottom",
@@ -615,7 +669,7 @@
     },
     {
      "id": "montevina-road-run",
-     "name": "Montevina Road: Upper Montevina to Lower Montevina",
+     "name": "Montevina Road: Mid run to Lower Montevina",
      "color": "#5ef2ff",
      "length": 2540.3,
      "drop": 220.5,
@@ -624,7 +678,7 @@
      "of": "montevina-road-road2",
      "from": {
       "id": "first-top",
-      "name": "Upper Montevina"
+      "name": "Mid run"
      },
      "to": {
       "id": "first-bottom",
@@ -632,6 +686,26 @@
      },
      "a": 1225.3,
      "b": 3765.7
+    },
+    {
+     "id": "montevina-road-first-bottom-bottom",
+     "name": "Montevina Road: Lower Montevina to El Corto",
+     "color": "#5ef2ff",
+     "length": 1811.8,
+     "drop": 159.7,
+     "climb_m": 0.0,
+     "pushed_m": 0.0,
+     "of": "montevina-road-road2",
+     "from": {
+      "id": "first-bottom",
+      "name": "Lower Montevina"
+     },
+     "to": {
+      "id": "bottom",
+      "name": "El Corto"
+     },
+     "a": 3765.7,
+     "b": 5577.5
     }
    ]
   },
@@ -812,7 +886,7 @@
    "tier": "lidar-hd",
    "trees_count": 67312,
    "buildings_count": 57,
-   "total_kb": 2987.3,
+   "total_kb": 2988.3,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1003,7 +1077,7 @@
    "tier": "lidar-hd",
    "trees_count": 106627,
    "buildings_count": 1303,
-   "total_kb": 3425.7,
+   "total_kb": 3430.9,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1194,7 +1268,7 @@
    "tier": "lidar-hd",
    "trees_count": 3755,
    "buildings_count": 10,
-   "total_kb": 853.5,
+   "total_kb": 855.8,
    "preview": "preview.jpg",
    "routes": [
     {
@@ -1385,7 +1459,7 @@
    "tier": "lidar-hd",
    "trees_count": 76894,
    "buildings_count": 638,
-   "total_kb": 3614.6,
+   "total_kb": 3626.2,
    "preview": "preview.jpg",
    "routes": [
     {

@@ -11,6 +11,7 @@
 - Every plant knows how far the far ground is off at its place and moves with it (`SEAT`), so it stands on whatever ground is drawn. The band now moves with the camera.
 - San Francisco's idea for its trees (what is drawn follows from size on the screen, each plant has its own distance, the ones left cover for the ones gone) now also for bushes, their single cards, and undergrowth, which reaches four times as far with the shrubs lasting longest. Trees in the open of a level are drawn 1.5 times as far as before.
 - On a bank, bushes and other plants with leaves down to the ground go in toward its lower side, which hung in the air. Where the laser measured the bushes beside the road, no shrubs are made up any more: they looked like green stones stuck to the cut.
+- Added after the release: at cliff edges the survey is finer than the ground the game draws, so some bushes hung over it (more than 1 m: 497 of 68,957 on Tuna Canyon, 150 on Old San Marcos, 187 on Mount Hamilton; at most 8.3 m). They are set down on the game's ground when the level loads.
 
 **Measured** (Tuna Canyon / Jamison Creek, 1.2 km of the first run, phone setting, Node on a cloud machine):
 

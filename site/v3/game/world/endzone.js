@@ -52,8 +52,8 @@ export function endZones(world, routes) {
 }
 /** The solid ones, for createParking: every car but the one that is yours to take. */
 export const parkedAt = (zones) => zones.flatMap((q) => q.cars.filter((_, k) => k !== q.mine));
-/** Is (x, z) in an end zone: beside its cars or about the finish? */
-export const inEndZone = (zones, x, z) => (zones || []).some((q) => d2(q.end, { x, z }) < PAST * PAST || q.cars.some((c) => d2(c, { x, z }) < AROUND * AROUND));
+/** Is (x, z) in an end zone: beside its cars or about the finish? run: only where this run ends, as a longer one goes past the cars of the checkpoints on its way. */
+export const inEndZone = (zones, x, z, run) => (zones || []).some((q) => (!run || q.runs.includes(run)) && (d2(q.end, { x, z }) < PAST * PAST || q.cars.some((c) => d2(c, { x, z }) < AROUND * AROUND)));
 
 /** How far (x, z) is past the road and its curb, in metres: 0 on them. The curb is the flat strip beside every street that is as high as the road (roads.js). y: the body's ground height, which tells a bridge from what is under it. */
 export function offRoad(world, x, z, y) {

@@ -51,7 +51,6 @@ export const TABS = [
     { key: 'stance', name: 'Stance', kind: 'pick', old: true },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
-    { key: 'swipes', name: 'Slide swipes', kind: 'pick', from: 'angle', only: 'sim2', list: [['angle', 'Set the angle'], ['body', 'Move the body']] },
     { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
     { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
     { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
@@ -79,8 +78,8 @@ export function wearOf(g) {
 }
 /** The board that is drawn for each real one. */
 export const DRAWN = { ryan_zm1: 'race', adrien_ap1: 'race', freeride: 'kick', cruiser: 'plain' };
-/** Which real board he rides (PRESETS in skater/hardware.js), null for his own, and how a swipe is read (skater/player2.js). Only with sim2. */
-export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup, swipes: g.swipes });
+/** Which real board he rides (PRESETS in skater/hardware.js), null for his own. Only with sim2. */
+export const setupOf = (g) => ({ preset: g.setup === 'own' ? null : g.setup });
 const pushMph = (g) => 10 + 20 * g.push;
 /** For the ride: numbers on body.s. Strength is a factor, 1 in the middle, and from half to twice that (opt.body in skater/slide.js). */
 export const rideOf = (g) => ({ trucks: g.trucks, rebound: g.rebound, ride: BOARDS.findIndex((b) => b[0] === g.board), strength: 0.5 * 4 ** g.strength, pushTop: pushMph(g) * 0.44704, skill: g.skill, arms: g.arms });
@@ -112,7 +111,7 @@ export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - M
 
 // @sec: seen by others online
 /* everything that can be seen on somebody else. Left out: what only the ride feels, which is the same for everybody online, and the stance, which every pose says already */
-const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength', 'push', 'setup', 'swipes'].includes(r.key));
+const SEEN = ROWS.filter((r) => r.list || TABS[2].rows.includes(r)).filter((r) => !['stance', 'strength', 'push', 'setup'].includes(r.key));
 /** A look as it travels: only what differs from what everybody starts with, each a word or a number this table knows. Whatever else is in o is left out, so the relay runs it on what strangers send. Stars are not checked: they are kept on the device. */
 export function cleanLook(o) {
   const out = {}; if (o && typeof o === 'object') for (const r of SEEN) { const v = r.kind === 'range' ? Math.round(allowed(r.key, o[r.key]) * 100) / 100 : allowed(r.key, o[r.key]); if (v !== r.from) out[r.key] = v; }

@@ -98,7 +98,7 @@ Checked for the release of 27 December: of 899 tests (game and viewer), 854 pass
 
 ## 2. Work now
 
-- **The realistic skater's body:** one body for physics and drawing, with its own practice. Planned for beta; "Move the body" becomes the only way to swipe.
+- **The realistic skater's body:** one body for physics and drawing, trained again, "Move the body" the only way to swipe. Built, waiting for its review for beta.
 - **Computer rider:** George agreed that the latest ride's pre-carve looks right. Next, the new body is tested on a second rider's three roads, then a rider fast enough to ride live.
 - **Generated roads that match real places:** painted lane lines, power lines and build rules for objects, curbs and marker posts on Tuna Canyon (to be switched on for George to judge), and plants that neither float nor pop in.
 - **Feeling of speed:** a faster follow camera with sliders.

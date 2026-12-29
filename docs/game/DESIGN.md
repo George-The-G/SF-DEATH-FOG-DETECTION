@@ -118,13 +118,13 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
-- **Several drop-ins and ends (G, beta).** One road can have many, with a pickup car at every end. Only another top, bottom or middle point, or another road, needs a new build.
+- **Checkpoints (G).** A road can have several, with cars parked at the side. Drop in at one from the map, end a ride there, or drive up to it from any below. Only another top, bottom or middle point, or another road, needs a new build.
 - **The level tool is the players' Overworld plus management (G)**, so that what improves one improves the other.
 
 **What a level should be like**
 
 - **Like the real place (G).** Use as much real data as we lawfully can: laser surveys, maps, aerial photos, street photos and George's own videos. Cliffs, banks, walls, rails, poles, power lines and paint belong there. The road's height and camber are what was built.
-- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its drop-ins and ends, and names. If a road needs more sources, say which.
+- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its checkpoints, and names. If a road needs more sources, say which.
 - **Made things follow build rules (G).** A new kind of object must work on any road. A wire starts and ends where it could really be fixed to a pole or tower.
 - **No plant touches the road (G).**
 - **No pop-in (G).** Things should not appear, vanish or float as you ride, for any kind of object. San Francisco's way is the model: what is drawn follows its size on the screen.
@@ -193,11 +193,12 @@ Falls from slides were tried and parked by George (SKATING.md section 6).
 
 **(G)** Beta's skater is a physics simulation: four wheels, real parts and a body with weight. It is the skater everybody rides on beta, and the live page is what to compare it with. The goal is hyper-realism: it looks lifelike and moves endlessly differently with the input. Where this differs from the bullets above, beta works this way:
 
-- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation. The full circle (360) does nothing yet.
+- Pushes, flips, grabs, walking and falls are the live page's moves on top of the simulation.
 - **Top push speed is 20 mph (G)**, a setting of the skater from 10 to 30. Online everybody has 20.
 - **The thumb controls the body (G).** The board and its grip follow from how he stands, leans and kicks. A weak or badly timed swipe may not slide. Help for the player comes much later.
-- **One way to swipe (G, not built yet).** Today a skater page setting picks "Set the angle" or "Move the body". Only "Move the body" will remain, with the new body.
-- **A new body (G, planned).** The drawn body and the simulated one should be the same, with legs that work separately.
+- **One way to swipe (G).** The thumb always moves the body. The setting for the other way is gone.
+- **One body (G).** The drawn body is the simulated one, with a leg of its own for each foot and a back that bends.
+- **Pre-carve (G, not right yet).** A small swing the other way should set up the slide and loosen the board. Today it only helps because the thumb travels further.
 
 What makes a slide good, and the rest of the direction, are in [SKATING.md](SKATING.md).
 
