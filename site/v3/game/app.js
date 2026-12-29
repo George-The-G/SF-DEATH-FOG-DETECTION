@@ -55,7 +55,8 @@ import { createLeadHud, leadWords } from './ui/lead.js';
 import { createLessons, LESSONS, NEW_LESSONS } from './ui/lessons.js';
 import { createPractise } from './ui/practise.js';
 import { drawY, VIEW_EX, ENTITY_SCALE, setViewEx } from './render/scale.js';
-import { createSpeedBlur, RIDERS } from './render/feel.js';
+import { createSpeedBlur, RIDERS, SHAKE } from './render/feel.js';
+import { createBend } from './render/bend.js';
 import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
@@ -161,7 +162,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
-  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt });
+  const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });
   await Promise.all([sky, city, roads, fx, entities].map((p) => p.ready));
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
   const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta }))) : null; if (clouds) own(clouds);
@@ -225,13 +226,13 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
   const street = own(createStreet({ THREE, scene, entities, menu, hud, audio, doc, root, world, routes, modes, go: {
     roam: (q) => start({ modeId: 'roam', route: spotRoute(q.x, q.z, q.h) }), play: (a) => start({ modeId: a.modeId, route: a.route, street: true }),
-    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
+    resume: () => resume(), hold: () => hold(), leave: () => leave(), leaveLabel: onExit ? exitLabel : 'Main menu', away: !!trackDir, real: !!F.sim2, fast: !!setup.fastCam, top: trackDir ? () => toTop() : null, run: (r) => { if (r) run = r; return run; }, trip: () => (goingUp() && !game.mode.done ? game.mode : null), map: !!onExit, stance: () => stand(), changed: () => rides.changed(), wardrobe: newSkater ? (back) => { menu.hide(); wardrobe.open(back); } : null, saveRide: () => saveRide(() => pauseMenu()), crew: crewUp, match: matchUp, respawn: setup.tidy ? () => input.respawn?.() : null, off: () => getOut(), hilltop, clips: { count: () => clips.length || +!!setup.clipCam, show: (back) => showClips(back) }, mode: () => (roaming() ? game.mode : null) } }), 'destroy');
   input.setDeck(street.me.board.steer);
   /* the player's own camera. A paused picture is drawn anew every frame, so a slider shows what it does */
   const aimView = () => cam.setView?.(street.me.view);
   if (setup.tidy) cam.setView?.(street.me.view);
   /* how fast it looks (render/feel.js). A slider moved while standing or rolling slowly shows it as at 40 mph, those about turns in a turn */
-  const aimFeel = (k) => cam.setFeel?.(street.me.feel, k ? { v: 18, turn: k === 'ahead' || k === 'bank' ? 0.45 : 0, slide: k === 'slide' ? 0.9 : 0 } : null), blur = setup.fastCam ? own(createSpeedBlur({ THREE, renderer, camera })) : null, sharpest = [];
+  const aimFeel = (k) => cam.setFeel?.(street.me.feel, k ? { v: 18, turn: k === 'ahead' || k === 'bank' ? 0.45 : 0, slide: k === 'slide' ? 0.9 : 0, shake: k === 'shake' } : null), blur = setup.fastCam ? own(createSpeedBlur({ THREE, renderer, camera })) : null, sharpest = [];
   if (setup.fastCam) cam.setFeel?.(street.me.feel);
   /* over the finished picture: you, and whoever rides beside you, stay sharp */
   function smear() {
@@ -510,7 +511,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
       const with1 = matchUp && phase === 'play' ? matchUp.frame(s, peers, dt) : ''; if (crewUp && phase === 'play') crewUp.frame(s, peers, dt); askName(dt);
       street.frame({ s, mode: roaming() ? g : null, live: phase === 'play', focus, dt, t });
       if (phase === 'play') message.frame(warning(s), dt); else message.hide(); focus.alpha = alpha; tview.update(focus, a10, dt, alpha); gateView.update(setup.gates === false ? null : (g.gates || null), focus, t, setup.gates === false ? null : (g.climbs || null)); const led = guide(s, dt, t);
-      wet = world.surface(s.x, s.z, 0, 0, groundAt.o).wet || 0; s.wet = wet;
+      const under = world.surface(s.x, s.z, 0, 0, groundAt.o); wet = under.wet || 0; s.wet = wet; s.rough = under.onRoad === false ? SHAKE.off : under.rough || 0;
       cam.update(s, dt, { others: cam.mode === 'pack' ? mates : g.actors }); if (phase === 'play') { input.show(true, seat()); input.walks?.(roaming() && !game.mode.ride); input.exits?.(roaming() ? (game.mode.ride ? 'off' : '') : choice.street && (g.body.kind || 'skater') !== 'skater' && !g.done ? 'out' : ''); if (input.frame) input.frame(s, cam.eye); if (setup.tidy) offerHints(); lessons.frame(s, { open: roaming(), quiet: !!practise?.on }); practise?.frame(s); hud.hints = lessons.hints; const st = led || with1 ? { ...g.status, wrongWay: led ? false : g.status.wrongWay } : g.status; if (with1 && st.timeMs > 0) st[st.goal ? 'cue' : 'goal'] ||= with1; hud.update(st); if (sim2Hud) { const show2 = !riding && (g.body.kind || 'skater') === 'skater'; sim2Hud.show(show2); if (show2) sim2Hud.update(g.body); } /* the guide says it better */ audio.update(s, g.status, game.parts.traffic); } else { lessons.hide(); practise?.hide(); sim2Hud?.show(false); }
     } else { focus.x = s.x; focus.z = s.z; focus.y = drawY(s.y); cam.update(s, dt, { others: [] }); }
     entities.end(dt); surroundings(dt, t, wet, minute);

@@ -1,7 +1,7 @@
 /** The fast follow cam and the blur of render/feel.js. Needs three for the camera, like rush.test.mjs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FAST, FEEL, FEEL_MOST, feelOf, nearing, paceAt, steepAt } from '../../site/v3/game/render/feel.js';
+import { FAST, FEEL, FEEL_MOST, LIKED, feelOf, nearing, paceAt, steepAt, trouble } from '../../site/v3/game/render/feel.js';
 import { createMe } from '../../site/v3/game/open/me.js';
 
 let THREE = null;
@@ -42,7 +42,7 @@ test('at speed it is lower and wider than before, and the rider stays in the pic
 test('in a turn it looks ahead and leans in, more with the sliders, and he never leaves the picture', { skip }, () => {
   for (const aspect of [PHONE, 16 / 9]) for (const turn of [0.5, -0.5, 1.2]) {
     const lead = (f) => { const r = ride(35, f, { aspect, turn }); assert.ok(Math.abs(r.feet.x) < 0.75, `${aspect} ${turn}: ${r.feet.x}`); return { see: Math.sin(r.eye - r.s.h) * Math.sign(turn), lean: -r.roll * Math.sign(turn) }; };
-    const off = lead(OFF), on = lead({}), more = lead({ ahead: 1.5, bank: 1.5 });
+    const off = lead(OFF), on = lead({ ahead: 1, bank: 1 }), more = lead({ ahead: 1.5, bank: 1.5 });
     assert.ok(on.see > off.see + 0.05 && more.see > on.see, `${aspect} ${turn}: ${off.see} ${on.see} ${more.see}`); assert.ok(on.lean > 0.04 && Math.abs(off.lean) < 0.02, `${on.lean} ${off.lean}`);
   }
 });
@@ -87,3 +87,17 @@ test('Slide zoom: he comes closer in a slide, more with the slider, and not at a
     assert.ok(far(1, 1) < far(1, 0) - 0.25 && far(1.5, 1) < far(1, 1) - 0.05 && Math.abs(far(0, 1) - far(0, 0)) < 0.06, `${aspect} ${reach}: ${far(1, 0)} ${far(0, 1)} ${far(1, 1)} ${far(1.5, 1)}`); }
 });
 let wall = 0;
+test('everybody starts with George\'s camera; who had set one keeps it, the page without the fast view does not change, and Reset goes back', () => {
+  const box = {}, storage = { getItem: (k) => box[k] ?? null, setItem: (k, v) => { box[k] = v; } }; let me = createMe({ storage, fast: true }); assert.deepEqual(me.view, LIKED); assert.deepEqual(me.feel, FEEL);
+  me.setView('tilt', 0.3); assert.equal(createMe({ storage, fast: true }).view.tilt, 0.3); const plain = createMe({ storage }); assert.deepEqual(plain.view, { tilt: 0, lens: 0, reach: 0 }); plain.save(); me = createMe({ storage, fast: true }); assert.equal(me.view.tilt, 0.3); me.resetView(); assert.deepEqual(me.view, LIKED);
+  box['deathfog.me'] = JSON.stringify({ v: 1, view: { tilt: 0.5, lens: 0, reach: 1 } }); assert.deepEqual(createMe({ storage, fast: true }).view, { tilt: 0.5, lens: 0, reach: 1 });
+});
+test('in a bus or a car the view everybody starts with is the ordinary one', { skip }, () => {
+  const at = (view, feel) => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 9, vz: 0, speed: 9, air: 0, state: 0, kind: 'bus' }; if (feel) cam.setFeel({}); cam.setView(view); cam.update(s, 1 / 60); return [...camera.position.toArray(), camera.fov].map((v) => +v.toFixed(6)); };
+  assert.deepEqual(at(LIKED, true), at({}, false));
+});
+test('the picture shakes for grip, slides, balance and rough road, and never for speed', { skip }, () => {
+  const jolts = (more, feel = { shake: 1 }) => { const camera = new THREE.PerspectiveCamera(60, PHONE, 0.3, 1000), cam = createChaseCamera({ THREE, camera, groundAt: () => 0 }), s = { x: 0, y: 0, z: 0, h: 0, vx: 24, vz: 0, speed: 24, air: 0, state: 0, kind: 'skater', ...more }, q = new THREE.Quaternion(); let sum = 0; cam.setFeel(feel); for (let i = 0; i < 360; i++) { s.x += 24 / 60; cam.update(s, 1 / 60); if (i > 240) sum += q.angleTo(camera.quaternion); q.copy(camera.quaternion); } return sum / 119; };
+  assert.ok(jolts({}) < 1e-6, `${jolts({})}`); for (const [k, more] of Object.entries({ grip: { near: 1 }, balance: { wobble: 1 }, rough: { rough: 1 } })) { const a = jolts(more); assert.ok(a > 5e-4 && a < 0.03, `${k} ${a}`); assert.ok(jolts(more, { shake: 0.5 }) < 0.6 * a && jolts(more, { shake: 0 }) < 1e-6 && jolts({ ...more, air: 1 }) < (k === 'balance' ? 1 : 1e-6), k); }
+  assert.ok(jolts({ near: 0.3 }) < 0.2 * jolts({ near: 1 })); assert.equal(trouble({ speed: 10, rough: undefined, near: undefined }).rough, 0);
+});

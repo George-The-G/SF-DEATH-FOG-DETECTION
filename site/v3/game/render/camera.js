@@ -10,11 +10,12 @@
     Riding a skateboard there, speed is felt through rushAt(speed): from 1 mph up the lens widens, the camera drops and closes in and
     the picture trembles, first noticeable near 15 mph, strong at 30, extreme at 50. Gaining speed lets the body pull ahead, losing it brings
     it closer. The result is left in camera.userData.rush for the wind streaks in fx.js. Vehicles keep the plain chase view.
+    bendAt(s), optional, is render/bend.js: what the road does ahead.
     setFeel(sliders) turns on the follow cam of feel.js instead: lower, closer and wider with speed, looking ahead into a turn and leaning with it. Without it nothing changes.
     While a skater blocks a junction (s.state BLOCKING with s.aim, the heading to the held car), chase and pack swing round towards it. */
 import { drawY } from './scale.js';
 import { STATE } from '../core/const.js';
-import { FAST, feelOf, nearing, paceAt, steepAt } from './feel.js';
+import { FAST, LIKED, SHAKE, feelOf, nearing, paceAt, steepAt, trouble } from './feel.js';
 
 export const RIGS = {
   chase: { back: 6.2, up: 2.7, look: 5, lookUp: 1.1, fov: 62, follow: 3.6 },
@@ -42,13 +43,14 @@ export function widen(fov, add, aspect = 1, cap = RUSH) {
 export const VIEW = { down: 10, up: 30, lens: 18, near: 0.4, far: 1 };
 const CLEAR = 0.7; // the camera and its sight line stay this far above ground and roofs
 
-export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null }) {
+export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = null, bendAt = null }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3(), tgt = new THREE.Vector3();
   let mode = 'chase', hdg = 0, snap = true, yawOff = 0, upOff = 0, zoom = 1, idle = 99, pull = 1, spin = 0, blk = 0, turn = 0, swing = 0, low = 0, kick = 0, wasBurst = false, lens = 0, rush = 0, lately = 0, surge = 0, clock = 0, shove = 0, shoveV = 0, before = 0, fresh = false;
   const view = { tilt: 0, lens: 0, reach: 0 };
   /* the fast follow cam: the sliders (null = off), how fast it looks now, the slope of the street, the turn (rad/s), what follows from it, and the rush of a very steep street: speed gained lately (m/s2), and what it does */
-  let feel = null, quick = false, pace = 0, slope = 0, omega = 0, was = null, see = 0, bank = 0, gains = 0, warp = 0, closer = 0, way = 0, show = null;
+  let feel = null, quick = false, pace = 0, slope = 0, omega = 0, was = null, see = 0, bank = 0, gains = 0, warp = 0, closer = 0, sharp = 0, long = 0, round = 0, way = 0, show = null;
 
+  const asked = { tilt: 0, lens: 0, reach: 0 }, ails = {}, felt4 = { grip: 0, slide: 0, balance: 0, rough: 0 };
   const calm = globalThis.matchMedia ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null; // no shake for people who ask for less motion
   const felt = camera.userData.rush = { amount: 0, vx: 0, vz: 0 };
 
@@ -107,6 +109,8 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
   }
 
   function place(s, dt, others) {
+    /* the view everybody starts with is for a skater: in a bus or a car only what the player changed about it counts */
+    const other = feel && s.kind && s.kind !== 'skater'; for (const k in view) view[k] = other ? Math.max(-1, Math.min(1, asked[k] - LIKED[k])) : asked[k];
     const rig = RIGS[mode], size = mode === 'tail' ? null : SIZE[s.kind], want = travel(s);
     if (snap || !s.afoot || mode !== 'chase') hdg = snap ? want : hdg + wrap(want - hdg) * (1 - Math.exp(-dt * rig.follow));
     else { const off = wrap(want - hdg), a = Math.abs(off); hdg += Math.sign(off) * Math.min(a, (a > 2 ? Math.max(0.5, Math.sin(a)) : Math.sin(Math.min(a, 1.57))) * (2.2 - 0.9 * Math.min(1, (s.speed || 0) / 3)) * dt); } // on foot the thumb points where to go as seen from here (aimOnFoot in ui/input.js), so the view comes round behind him unhurried
@@ -124,7 +128,7 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     const firing = follows && s.burst > 0;
     if (firing && !wasBurst && !snap) kick = 1;
     wasBurst = firing; kick *= Math.exp(-dt * 3.2);
-    const ahead = hdg + turn * blk + swing, reach = rig.look * (1 - 0.6 * blk);
+    if (!feel || s.afoot || (s.kind && s.kind !== 'skater')) round = 0; const ahead = hdg + turn * blk + swing + round, reach = rig.look * (1 - 0.6 * blk);
     const own = mode === 'chase' || mode === 'pack' || mode === 'tail', added = own ? Math.min(view.lens * VIEW.lens, Math.max(0, widest(camera.aspect || 1) - rig.fov) / 2) : 0; // a screen on its side starts wide: leave speed its half
     let back = rig.back * zoom + blk, up = rig.up * zoom + 0.7 * blk, fov = rig.fov + added, yaw = ahead + Math.PI;
     if (size) { back += size.back * zoom; up += size.up * zoom; tgt.y += size.lookUp; }
@@ -179,9 +183,14 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     const c = Math.cos(want), z = Math.sin(want), rise = groundAt ? (ground(s.x + c * 3, s.z + z * 3) - ground(s.x - c * 3, s.z - z * 3)) / 6 : 0; slope += (Math.max(-0.7, Math.min(0.7, -rise)) - slope) * ease(5); // down is positive
     if (dt > 0) { const turned = was === null || snap || v < 1.5 ? 0 : Math.max(-2, Math.min(2, wrap(want - was) / dt)); omega += (turned - omega) * ease(4); was = want; way += v * dt; }
     const bend = show && show.turn ? (Math.abs(omega) < 0.2 ? show.turn : omega) : omega;
-    /* into the turn: where he will be in a moment, and no further than leaves him well inside the picture */
-    const edge = Math.tan((camera.fov * Math.PI) / 360) * aspect, most = Math.atan(FAST.seeMost * edge), goal = most * Math.tanh((bend * FAST.see * feel.ahead * 0.5 + (feel.ahead > 0 ? wrap(want - hdg) * Math.min(1, feel.ahead) : 0)) / most);
-    see += (goal - see) * ease(5);
+    /* into the bend: where the road takes him in a moment, next to nothing on a straight whatever he carves there, and no further than leaves him well inside the picture. The slider says how far that is */
+    const road = bendAt && !s.air ? bendAt(s) : null; long += (omega - long) * ease(1.2); const own = Math.min(1, Math.max(0, (Math.abs(long) - FAST.corner[0]) / (FAST.corner[1] - FAST.corner[0]))), much = show && show.turn ? 1 : Math.max(road ? road.sharp : 0, own);
+    sharp += (much - sharp) * ease(much > sharp ? 3.5 : 1.8); // in quickly, out slowly: the end of a hairpin is still one
+    const edge = Math.tan((camera.fov * Math.PI) / 360) * aspect, most = Math.min(0.5, Math.atan((FAST.seeMost[0] + (FAST.seeMost[1] - FAST.seeMost[0]) * sharp) * edge)), turning = bend * FAST.see * 0.5 + wrap(want - hdg), part = (1.3 * feel.ahead) / (feel.ahead + 0.3), bear = road ? wrap(road.bear - want) : 0, to = show && show.turn ? 0.9 : wrap(want + bear - hdg - round);
+    /* in a sharp bend the camera also comes round on his outside: it catches up with his turn and points on into it, which leaves him nearer the middle than turning the lens alone */
+    round += (Math.max(-FAST.round, Math.min(FAST.round, wrap(want - hdg) * 0.6 + bear * 0.5)) * sharp * part - round) * ease(3);
+    const goal = part * most * Math.tanh((turning * (FAST.straight + (1 - FAST.straight) * sharp) + to * FAST.bear * sharp) / most);
+    see += (goal - see) * ease(4);
     bank += (Math.max(-FAST.bankMost, Math.min(FAST.bankMost, Math.atan((bend * v) / 9.81) * FAST.bank)) * feel.bank - bank) * ease(4);
     if (dt > 0) { gains += ((snap ? 0 : Math.max(-6, Math.min(6, gain / dt))) - gains) * (1 - Math.exp(-dt * 2.5)); warp += (steepAt(gains) * Math.min(1, pace * 2) - warp) * (1 - Math.exp(-dt * 2)); } // a steep street is felt for as long as it speeds him up
     const more = Math.max(0, pace - 1) * feel.rush; // beyond 50 mph the lens still opens
@@ -202,10 +211,22 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     const x = at.x - pos.x, z = at.z - pos.z, c = Math.cos(see), n = Math.sin(see); return aim.set(pos.x + x * c - z * n, at.y, pos.z + x * n + z * c);
   }
 
+  /* the fast follow cam shakes only when something happens to him: a fine buzz as the wheels near the edge of their grip, a rougher one while they slide, a sway as he loses his balance, a rumble on rough road */
+  function jolt(s, dt) {
+    const shown = show && show.shake; clock += shown ? 1 / 60 : dt; trouble(s, ails); if (shown) ails.grip = ails.balance = 0.8;
+    for (const k in felt4) felt4[k] += (ails[k] - felt4[k]) * (snap || shown ? 1 : 1 - Math.exp(-dt * (ails[k] > felt4[k] ? 9 : 5)));
+    if (calm && calm.matches) return; const t = clock, n = feel.shake, fine = n * (SHAKE.grip * felt4.grip * felt4.grip + SHAKE.slide * felt4.slide), sway = n * SHAKE.balance * felt4.balance, road = n * SHAKE.rough * felt4.rough;
+    if (fine + sway + road < 1e-5) return;
+    camera.rotateX(fine * (0.6 * Math.sin(t * 113) + 0.4 * Math.sin(t * 151 + 1.3)) + road * (0.6 * Math.sin(t * 61) + 0.4 * Math.sin(t * 97 + 2)) + sway * 0.3 * Math.sin(t * 17 + 1));
+    camera.rotateY(fine * 0.6 * Math.sin(t * 127 + 2.1) + sway * 0.4 * Math.sin(t * 13 + 0.4));
+    camera.rotateZ(fine * 0.5 * Math.sin(t * 101 + 0.7) + road * 0.5 * Math.sin(t * 53 + 4) + sway * (0.7 * Math.sin(t * 21) + 0.3 * Math.sin(t * 34 + 2)));
+  }
+
   /* the board's rumble reaching the lens: a small uneven turn, never fed back into the view it follows. Quiet while the wheels are off the street */
   function shake(s, dt) {
+    if (quick) { jolt(s, dt); return; }
     clock += dt * (0.7 + 0.5 * rush); if (calm && calm.matches) return;
-    const a = (quick ? 1.25 * feel.shake : 1) * RUSH.shake * rush * rush * (s.air > 0.05 ? 0.25 : 1), t = clock; if (a < 1e-5) return;
+    const a = RUSH.shake * rush * rush * (s.air > 0.05 ? 0.25 : 1), t = clock; if (a < 1e-5) return;
     camera.rotateX(a * (0.6 * Math.sin(t * 47) + 0.4 * Math.sin(t * 71 + 1.3)));
     camera.rotateY(a * 0.6 * (0.6 * Math.sin(t * 39 + 2.1) + 0.4 * Math.sin(t * 63)));
     camera.rotateZ(a * 0.8 * (0.7 * Math.sin(t * 29 + 0.7) + 0.3 * Math.sin(t * 53 + 4)));
@@ -217,10 +238,10 @@ export function createChaseCamera({ THREE, camera, groundAt = null, roofAt = nul
     get eye() { const e = camera.matrixWorld.elements; return Math.atan2(-e[10], -e[8]); },
     setMode(m) { if (RIGS[m] && m !== mode) { mode = m; yawOff = 0; upOff = 0; zoom = 1; spin = 0; } },
     /** Jump straight to the body on the next update (spawn, respawn, mode change). */
-    reset(s) { snap = true; see = bank = omega = warp = gains = 0; was = null; show = null; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; rush = 0; surge = 0; wasBurst = false; if (s) hdg = travel(s); },
+    reset(s) { snap = true; see = bank = omega = warp = gains = sharp = long = round = 0; for (const k in felt4) felt4[k] = 0; was = null; show = null; yawOff = 0; upOff = 0; pull = 1; spin = 0; blk = 0; swing = 0; low = 0; kick = 0; rush = 0; surge = 0; wasBurst = false; if (s) hdg = travel(s); },
     nudge(dYaw, dUp) { yawOff = wrap(yawOff + dYaw); upOff = Math.min(25, Math.max(-2, upOff + dUp)); idle = 0; },
     /** { tilt, lens, reach }, see VIEW. Seen at once, also while the game is paused. */
-    setView(v) { for (const k in view) view[k] = Math.max(-1, Math.min(1, +v?.[k] || 0)); fresh = true; },
+    setView(v) { for (const k in asked) asked[k] = Math.max(-1, Math.min(1, +v?.[k] || 0)); fresh = true; },
     /** The sliders of feel.js, or null for the view without them. shown: { v, turn } to show them at (m/s, rad/s) although he is slower, until time moves on. */
     setFeel(f, shown = null) { feel = f ? feelOf(f) : null; show = shown; fresh = true; },
     zoomBy(f) { zoom = Math.min(3, Math.max(0.6, zoom * f)); },

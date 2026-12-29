@@ -1,23 +1,30 @@
 /** How fast it looks: the follow cam at speed and the blur over the whole picture. Drawing only; the simulation never reads any of it.
-      FEEL: the seven sliders of Settings > Speed, each 0 (off) to 1.5, 1 as designed.
+      FEEL: the seven sliders of Settings > Speed, each 0 (off) to 1.5, 1 as designed. What stands here is what everybody starts with, set by George on his phone (2026-12-29); LIKED is the same for his Camera angle, Field of view and Distance.
       blur = createSpeedBlur({ THREE, renderer, camera }); blur.draw(riders)   // last of all, over the finished picture of whichever page drew it
     The picture comes without depth, so the blur works it out from what a road looks like: a flat street under the lens and walls some metres to either side. What is far
     ahead therefore stays sharp, the asphalt under the lens and the roadside run, and the riders (`riders`: spots in drawn space) are left sharp like in a film shot at their own speed.
     camera.userData.rush, left by camera.js, says how much. */
-export const FEEL = { rush: 1, blur: 1, shake: 1, wind: 1, ahead: 1, bank: 1, slide: 1 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
+export const FEEL = { rush: 1.05, blur: 1, shake: 0.5, wind: 1.5, ahead: 0.5, bank: 0.65, slide: 0.65 }, LIKED = { tilt: -0.7, lens: 0.8, reach: -0.8 }, FEEL_KEYS = Object.keys(FEEL), FEEL_MOST = 1.5;
 /** Choices with everything missing or odd made good. */
 export const feelOf = (f) => Object.fromEntries(FEEL_KEYS.map((k) => [k, typeof f?.[k] === 'number' && Number.isFinite(f[k]) ? Math.min(FEEL_MOST, Math.max(0, f[k])) : FEEL[k]]));
 
 /* The follow cam at 50 mph, read off films of downhill skaters: at hip height, close, a very wide lens, the street running to a point a little above the middle and the rider under it.
    up and back in drawn metres, there `soon` times earlier than 50 (`upright`: more of both on a phone held up, where he would hide the street), look = height over the board it is aimed at, tall and wide = the lens at most (degrees). */
 export const FAST = { full: 22.35, bend: 1.1, up: 1.15, back: 2.8, look: 0.7, lens: 62, tall: 112, wide: 128, soon: 1.4, upright: 0.45,
-  see: 1.1, seeMost: 0.5, bank: 0.32, bankMost: 0.15, // see = seconds ahead the view turns to, never moving the rider further than this share of the way to the edge; bank = share of the real lean, and most (rad)
+  see: 1.1, seeMost: [0.35, 0.8], bear: 1.2, straight: 0.12, corner: [0.35, 1], round: 0.8, bank: 0.32, bankMost: 0.15, // see = seconds ahead the view turns to, never moving the rider further than this share of the way to the edge, on a straight and in a hairpin (render/bend.js says which); bear = how much of the way to where the road takes him in a moment; straight = what is left of it all on a straight; corner = turning this fast (rad/s) for a while is a bend too, where the map cannot tell; round = how far it swings round him in a hairpin (rad); bank = share of the real lean, and most (rad)
   steep: [1.2, 3], warp: 7, // m/s2 gained from the hill where the rush of a very steep street begins, and where it is whole; it opens the lens this much. Nothing else happens at any one speed: all of it grows evenly
   room: 1.7, touch: 1.5, inSlide: 0.25 }; // the player's own Distance and a slide bring the lens no nearer to the middle of the rider than about `room`, and nothing, a wall behind him neither, nearer than `touch`: from there it goes up over him. In a slide both are this much less, times the slider Slide zoom
 /** How far the view has gone from the ordinary place behind him to the film's, 0 to 1, without a corner anywhere on the way. */
 export const nearing = (x) => x / (1 + Math.max(0, x) ** 6) ** (1 / 6);
 /** How much of a rush gaining speed like this (m/s2) is. */
 export const steepAt = (a) => { const k = Math.min(1, Math.max(0, (a - FAST.steep[0]) / (FAST.steep[1] - FAST.steep[0]))); return k * k * (3 - 2 * k); };
+/* What shakes the picture: never speed, only what the board and the road do to him. Turns of the picture in radians at their most, with the slider Shake at 1. */
+export const SHAKE = { grip: 0.006, slide: 0.004, balance: 0.03, rough: 0.012, off: 0.5 }; // off = how rough it is beside the street
+/** Each 0 to 1. s.near: how near the wheels are to letting go in a carve, s.wobble: how near he is to losing his balance (both from the ride, skater/player2.js), s.rough: how rough the road is under him; no road says so yet, so it is 0 on every street. */
+export function trouble(s, out = {}) {
+  const c = (v) => Math.min(1, Math.max(0, v || 0)), v = s.speed || 0, down = s.air > 0.05 ? 0 : 1, sliding = c(Math.abs(s.slide || 0) / 0.6) * c((v - 2) / 6);
+  out.grip = down * c(s.near) * (1 - sliding); out.slide = down * sliding; out.balance = c(s.wobble) * c(v / 4); out.rough = down * c(s.rough) * c(v / 10); return out;
+}
 /** 0 at a standstill, 0.26 at 15 mph, 0.57 at 30, 1 at 50. */
 export const paceAt = (v) => Math.min(1.25, (Math.max(0, (v || 0) - 0.45) / (FAST.full - 0.45)) ** FAST.bend);
 

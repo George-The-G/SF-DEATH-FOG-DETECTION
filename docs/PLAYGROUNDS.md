@@ -31,7 +31,7 @@ Publish the folder as a private page. The app's files are copied unchanged; `ind
 
 ## A level to ride, without a release
     node tools/play/ride.mjs <out dir> <level id>
-A private page with one level as beta would have it, for trying how riding feels, with a button for the camera before and one that copies the camera sliders as a line of text, to send in as new defaults (`site/v3/game/render/feel.js`: the follow cam at speed, the blur over the picture and their sliders; beta switch `fastcam`).
+A private page with one level as beta would have it, for trying how riding feels, with a button for the camera before and one that copies the camera sliders as a line of text, to send in as new defaults (`site/v3/game/render/feel.js`: the follow cam at speed, the blur over the picture and their sliders; `render/bend.js`: how sharp the bend ahead is, for Look ahead; beta switch `fastcam`).
 
 ## Clouds: things to know
 - `clouds/switch.js` holds two cloud controllers behind the one the app has. A side made later is told everything the app said before.

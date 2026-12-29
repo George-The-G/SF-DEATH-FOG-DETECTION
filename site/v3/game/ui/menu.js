@@ -148,8 +148,8 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   };
   /* camera = { get() -> { tilt, lens, reach } each -1 to 1, set(key, v), reset() } */
   const CAMERA = [['tilt', 'Camera angle', 'Low', 'High', 'Camera angle, from low behind the skater to high above'], ['lens', 'Field of view', 'Narrow', 'Wide', 'Field of view, from narrow to wide'], ['reach', 'Distance', 'Near', 'Far', 'How far behind the camera follows']];
-  /* camera.feel, where there is one: the same three for the sliders of render/feel.js, 0 to 1.5 with 1 as designed */
-  const SPEED = [['ahead', 'Look ahead', 'Look ahead into turns'], ['bank', 'Lean', 'Camera leans into turns'], ['slide', 'Slide zoom', 'How close the camera comes in a slide'], ['rush', 'Rush', 'How much lower, closer and wider the view gets with speed'], ['blur', 'Blur', 'Motion blur at speed'], ['wind', 'Wind', 'Wind streaks at speed'], ['shake', 'Shake', 'Camera shake at speed']];
+  /* camera.feel, where there is one: the same three for the sliders of render/feel.js, 0 to 1.5 */
+  const SPEED = [['ahead', 'Look ahead', 'How far the camera looks into a bend at most: little on a straight, all of it in a hairpin'], ['bank', 'Lean', 'Camera leans into turns'], ['slide', 'Slide zoom', 'How close the camera comes in a slide'], ['rush', 'Rush', 'How much lower, closer and wider the view gets with speed'], ['blur', 'Blur', 'Motion blur at speed'], ['wind', 'Wind', 'Wind streaks at speed'], ['shake', 'Shake', 'Camera shake near the edge of grip, in slides and on rough road']];
   const cameraRows = () => (camera ? `<div class="df-tune df-cam">${CAMERA.map(([k, name, lo, hi, say]) => slider(`cam-${k}`, name, lo, hi, -100, 100, 5, camera.get()[k], say)).join('')}${camera.feel ? SPEED.map(([k, name, say]) => slider(`cam-feel-${k}`, name, 'Off', 'Max', 0, 150, 5, camera.feel.get()[k], say)).join('') : ''}<button type="button" class="df-btn ghost" data-a="cam-reset">Reset camera</button></div>` : '');
   /* tidy (beta): Settings and How to play, side by side; everything that is set stands behind the first. How the fog is made is left to the map's About */
   const settings = (p) => (tidy ? (p.wheels || p.settings ? `<div class="df-row"><button type="button" class="df-btn ghost" data-a="settings"${p.wheels ? ' data-wheels' : ''}>${icon('settings')}<span>Settings</span></button>${p.settings ? howBtn() : ''}</div>` : '') : (p.wheels ? `<div class="df-tune">${wheelRow()}</div>` : '') + (p.settings ? `${switches()}${storyLink}${controlsTable()}` : ''));
@@ -262,7 +262,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'me') { onSkater(pauseScreen); return; }
     if (b.dataset.a === 'picture') { const all = ['auto', 'sharp', 'saver']; graphics.set(all[(all.indexOf(graphics.get()) + 1) % all.length]); b.textContent = `Picture: ${PICTURE[graphics.get()]}`; return; }
     if (b.dataset.a === 'fps') { fps.set(!fps.on()); b.textContent = `Frame rate: ${fps.on() ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(fps.on())); return; }
-    if (b.dataset.a === 'cam-reset') { camera.reset(); camera.feel?.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) i.value = i.dataset.tune.startsWith('cam-feel-') ? 100 : 0; return; }
+    if (b.dataset.a === 'cam-reset') { camera.reset(); camera.feel?.reset(); for (const i of el.querySelectorAll('[data-tune^="cam-"]')) { const k = i.dataset.tune.slice(4); i.value = Math.round((k.startsWith('feel-') ? camera.feel.get()[k.slice(5)] : camera.get()[k]) * 100); } return; }
     if (b.dataset.a === 'online') { online.toggle(); refreshOnline(); return; }
     if (b.dataset.a === 'name') { openName(); return; }
     if (b.dataset.a === 'hints') { lessons.setHints(!lessons.hints); b.textContent = `Hints: ${lessons.hints ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(lessons.hints)); return; }
