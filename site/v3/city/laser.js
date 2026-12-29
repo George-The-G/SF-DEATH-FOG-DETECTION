@@ -13,6 +13,7 @@ import { SETS } from './sets.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, rootsOf, parse, fetcher } from './laser_parts.js';
+import { realFiles, putRoofs, paintRoofs, loadReal, seatTrees } from './real.js';
 export { COLS, solidOf, unpack, wallsOf, parse } from './laser_parts.js';
 
 const FINE = 750;                      // m: squares nearer to the camera than this get all their parts
@@ -94,10 +95,11 @@ const OWN = { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_
 export async function filesOf(read, name = '') {
   if (!name) return OWN; if (Object.hasOwn(SETS, name)) return SETS[name]; if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('laser city: no such variant');
   const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
-  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/try\/[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } return out; // on other streets trees and poles stand elsewhere
+  for (const k of ['STAND', 'POLES']) if (typeof s[k] === 'string' && /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
 }
+let kept = null; // the ground of a city with cliffs, as it was without them: the trees stand on it (real.js)
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name); return parseGround(await fetcher(read)(F.GROUND, F.GROUND_BYTES)); };
+export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); kept = new Map(files); files.set(F.patch, patch).set('near', near); } return files; }; // near: cliffs (real.js), laid over it in app.js
 
 /** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
 export async function loadTrackLaser(read, manifest, prefix = '') {
@@ -121,10 +123,11 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
-  const city = parse(await get(F.FILE, F.BYTES)); let walls = null;
-  return { ...city, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
+  const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) putRoofs(city.squares, await get(F.ROOFS, F.ROOFS_BYTES));
+  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: kept })) : null; // the ground's color, cliffs and bushes
+  return { ...city, real, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
-    if (world.greens && stand) try { return { stand: readStand(await get(...stand).catch(() => get(...stand))) }; // tried twice: working it out here takes long
+    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real()) : S }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
@@ -182,6 +185,9 @@ export function together(mat, roof = false, solid = false) {
   return m;
 }
 
+/// Far away only roofs are drawn: theirs in their own color, as the wall material shows them on the map.
+function farRoofs(THREE, m) { const o = m.instanceColor.array.slice(), R = m.userData.roofs; for (let i = 0; i < o.length; i += 3) if (R[i]) for (let c = 0; c < 3; c++) o[i + c] = o[i + c] * .15 + (R[i + c] / 255) ** 2.2 * .68; return new THREE.InstancedBufferAttribute(o, 3); }
+
 /// ground(x, z): the lowest ground drawn at a place (world.foot); every wall then goes down into it. Without it they end at the measured foot, and dress() brings a material that takes them SINK deeper.
 function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, tall = false, ground = null }) {
   const G = shapes(THREE), group = Object.assign(new THREE.Group(), { name: 'buildings' }), tiles = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), size = new THREE.Vector3();
@@ -190,12 +196,13 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
   solid.onBeforeCompile = (s) => { s.vertexShader = BEND + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 bentAt, objectNormal; bend(bentAt, objectNormal);').replace('#include <begin_vertex>', 'vec3 transformed = bentAt;'); }; // until dress(): the plain look
   const tint = (h, k) => col.copy(lo).lerp(hi, Math.pow(Math.min(1, Math.max(0, (h - 6) / 90)), .7)).multiplyScalar(.9 + .2 * ((k * 2654435761 >>> 8) % 1000) / 1000); // as in app.js
 
-  function mesh(list, geometry, home, pitched, caps = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
-    list.forEach((p, i) => { M.compose(pos.set(p[0], p[1], p[2]), Q.setFromAxisAngle(UP, p[3]), size.set(p[4], p[5], p[6])); m.setMatrixAt(i, M); m.setColorAt(i, tint(p[8], p[7])); at[i * 2] = home[p[7] * 2]; at[i * 2 + 1] = home[p[7] * 2 + 1]; });
+  function mesh(list, geometry, home, pitched, caps = null, paint = null) { // list: [x, y, z, angle, w, h, d, building, height for the colour]
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', geometry.attributes.position); g.setAttribute('normal', geometry.attributes.normal); const at = new Float32Array(list.length * 2), own = paint && new Uint8Array(list.length * 3), m = new THREE.InstancedMesh(g, caps ? solid : pitched ? slope : wall, list.length); g.boundingSphere = geometry.boundingSphere; if (caps) g.setAttribute('aCap', new THREE.InstancedBufferAttribute(new Float32Array(caps.flat()), 4));
+    list.forEach((p, i) => { M.compose(pos.set(p[0], p[1], p[2]), Q.setFromAxisAngle(UP, p[3]), size.set(p[4], p[5], p[6])); m.setMatrixAt(i, M); m.setColorAt(i, tint(p[8], p[7])); at[i * 2] = home[p[7] * 2]; at[i * 2 + 1] = home[p[7] * 2 + 1]; if (own) for (let c = 0; c < 3; c++) own[i * 3 + c] = paint[p[7] * 3 + c]; });
+    if (own) { g.setAttribute('aRoof', new THREE.InstancedBufferAttribute(own, 3, true)); m.userData.roofs = own; }
     g.setAttribute('aHome', new THREE.InstancedBufferAttribute(at, 2)); m.userData.pitched = pitched; m.userData.solid = !!caps; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.visible = false; return m;
   }
-  function meshes(P, { home, foot }) {
+  function meshes(P, { home, foot, roof = null }) {
     const caps = { solid: [], solid_straight: [], round_solid: [], round_straight: [], round_small: [], round_plain: [] }, L = { ...Object.fromEntries(Object.keys(caps).map((k) => [k, []])), box: [], gable: [], shed: [], round: [], 0: [], 1: [], 2: [], 3: [], 4: [] }, tall = new Map(), H = Math.PI / 2;
     for (let k = 0; k < P.length; k += COLS) tall.set(P[k + 8], Math.max(tall.get(P[k + 8]) || 0, P[k + 5] + P[k + 6] / 2));
     const roots = ground && rootsOf(P, foot, ground);
@@ -207,13 +214,13 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
       else if (t === SHED_U) put('shed', y0, r > 0 ? an : an + Math.PI, w, up, d); else if (t === SHED_V) put('shed', y0, r > 0 ? an + H : an - H, d, up, w);
       else if (t === HIP) { const long = w >= d, q = Math.min(4, Math.max(0, Math.round((long ? d / w : w / d) * 5) - 1)); put(q, y0, long ? an : an + H, long ? w : d, up, long ? d : w); }
     }
-    return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round' && !caps[k], caps[k]));
+    return Object.entries(L).filter(([, l]) => l.length).map(([k, l]) => mesh(l, k in G ? G[k] : hips[k][1], home, k !== 'box' && k !== 'round' && !caps[k], caps[k], roof));
   }
 
   for (const q of squares) {
     const plain = simple(q); if (!plain.length) continue; const near = meshes(plain, q); let hmax = 0, ymin = Infinity; for (let k = 0; k < plain.length; k += COLS) { hmax = Math.max(hmax, plain[k + 5] + (plain[k + 7] >= SOLID ? plain[k + 6] : 0)); ymin = Math.min(ymin, q.foot[plain[k + 8]] || 0); } for (const m of near) { m.visible = true; group.add(m); }
     const t = { x0: q.x0, x1: q.x0 + 500, z0: -q.y0 - 500, z1: -q.y0, yBase: Number.isFinite(ymin) ? ymin : 0, near, far: [], isFar: false, hmax, plain: near, q, fine: null };
-    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
+    if (lod) for (const m of near) { const f = new THREE.InstancedMesh(G.far, matFar, m.count); f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.userData.roofs ? farRoofs(THREE, m) : m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; group.add(f); t.far.push(f); }
     tiles.push(t);
   }
   const swap = (t, to) => { for (const m of t.near) m.visible = false; t.near = to; for (const m of to) m.visible = !t.isFar && !t.isCut; };
@@ -229,7 +236,7 @@ function build(squares, { THREE, far: lod = true, farTint = .92, warm = false, t
     return changed;
   };
   const wear = (a, b, c) => { wall = a; slope = b; solid = c; for (const t of tiles) for (const m of [...t.plain, ...(t.fine || [])]) m.material = m.userData.solid ? solid : m.userData.pitched ? slope : wall; }, bare = [wall, slope, solid]; let worn = bare, model = null;
-  group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (!model) wear(...worn); };
+  group.userData.dress = (boxMat) => { worn = [together(boxMat), together(boxMat, true), together(boxMat, false, true)]; if (squares.some((q) => q.roof)) worn.forEach(paintRoofs); if (!model) wear(...worn); };
   /// Only the shapes: a bright model without paint and windows, to judge them by (play/world.js).
   group.userData.plain = (on) => { if (!!model === !!on) return; if (on) { model = [bare[0].clone(), null, bare[2].clone()]; model[1] = model[0]; model[2].onBeforeCompile = bare[2].onBeforeCompile; for (const m of [model[0], model[2]]) { m.color.setScalar(2.1); m.emissive.set(0x1c2230); } wear(...model); } else { const old = model; model = null; wear(...worn); old[0].dispose(); old[2].dispose(); } };
   group.userData.lod = tiles;

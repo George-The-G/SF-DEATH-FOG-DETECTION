@@ -291,5 +291,5 @@ export function createRoadSurface(graph, { side = SIDE, fade = FADE } = {}) {
     out.y = py[a] + u * (py[b] - py[a]) + lat * (pbank[a] + u * (pbank[b] - pbank[a])); out.tx = dx / l; out.tz = dz / l; out.grade = (py[b] - py[a]) / L;
     return out;
   }
-  return { side, at, nearest, along, mx, mz, grid, pads };
+  return { side, last: O, at, nearest, along, mx, mz, grid, pads };
 }

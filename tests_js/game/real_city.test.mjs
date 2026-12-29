@@ -1,0 +1,34 @@
+// A part of the city with the level generator's steps (site/v3/city/real.js): which files count, the roof colors, and that a city without them stays as it was.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { realFiles, putRoofs, paintRoofs, seatTrees, standBushes } from '../../site/v3/city/real.js';
+import { SETS } from '../../site/v3/city/sets.js';
+
+const K = ['ROOFS', 'PHOTO', 'NEAR', 'PATCH', 'BUSHES'];
+const whole = { patch: 'game/data/terrain_ggh.bin', photoBox: [0, 0, 10, 10], ...Object.fromEntries(K.flatMap((k) => [[k, `lasercity/try/${k.toLowerCase()}.0a1b2c3d4e.${k === 'PHOTO' ? 'webp' : 'bin'}`], [`${k}_BYTES`, 9]])) };
+
+test('all of its files or none; no city of the app names any', () => {
+  assert.equal(Object.keys(realFiles(whole)).length, 12);
+  for (const k of [...K, 'patch', 'photoBox']) assert.deepEqual(realFiles({ ...whole, [k]: undefined }), {});
+  assert.deepEqual(realFiles({ ...whole, NEAR: '../secret.bin' }), {});
+  for (const s of Object.values(SETS)) assert.deepEqual(realFiles(s), {});
+});
+
+test('roof colors belong to their buildings', () => {
+  const b = new Uint8Array(8 + 8 + 8), dv = new DataView(b.buffer); dv.setUint32(0, 0x31465244, true); dv.setUint32(4, 1, true); dv.setUint32(8, 1, true); dv.setUint32(12, 2, true); b.set([1, 2, 3, 4, 5, 6], 16);
+  const squares = [{ foot: [0] }, { foot: [0, 0] }]; putRoofs(squares, b.buffer); assert.deepEqual([...squares[1].roof], [1, 2, 3, 4, 5, 6]); assert.equal(squares[0].roof, undefined);
+  assert.throws(() => putRoofs([{ foot: [0] }, { foot: [0] }], b.buffer), /another city/);
+});
+
+test('trees go along with the ground, and only inside', () => {
+  const S = { n: 3, x: [1, 2, 20], z: [1, 2, 20], y: Float32Array.of(5, 5, 5) };
+  seatTrees(S, { before: { at: () => 5 }, ground: { at: (x) => (x === 1 ? 8 : 5.01) }, bushes: { covers: (x) => x < 10 } }); assert.deepEqual([...S.y], [8, 5, 5]);
+});
+
+test('bushes stand on the drawn ground', () => { const B = standBushes({ x: [0], z: [0], y: Float32Array.of(3), h: Float32Array.of(1) }, { at: () => 10 }); assert.equal(B.y[0], 15); assert.ok(B.h[0] >= 1); });
+
+test('the wall shader still has the lines that take a roof color', async () => {
+  const src = await (await import('node:fs/promises')).readFile(new URL('../../site/v3/game/render/city.js', import.meta.url), 'utf8');
+  const vs = /const BLD_VS = `([\s\S]*?)`;/.exec(src)[1], fs = /const BLD_FS = `([\s\S]*?)\n  \}`;/.exec(src)[1];
+  assert.match(paintRoofs({ vertexShader: vs, fragmentShader: fs }).fragmentShader, /vRoofC\.a > \.5/);
+});
