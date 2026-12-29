@@ -40,18 +40,18 @@ The page's race board (30.75 in, 4.1 kg) under a 200 lb rider, with a 3 lb plate
 
 | | Bare | With the plate |
 |---|---|---|
-| Board | 4.08 kg | 5.44 kg |
-| Own weight on the front wheels | 49 % | 55 % |
-| Hard to swing, feet on | 0.468 kg m2 | 0.498 (6 % more) |
-| Still point when the back wheels catch, ahead of the front foot | 18 mm | 4 mm |
+| Board | 4.09 kg | 5.45 kg |
+| Own weight on the front wheels | 49 % | 56 % |
+| Hard to swing, feet on | 0.445 kg m2 | 0.474 (7 % more) |
+| Still point when the back wheels catch, ahead of the front foot | 26 mm | 9 mm |
 | Its pull in a slide | | like the rider moving his weight 1.7 mm forward |
 | Shake from a quick stutter | | 15 % less with feet on, 25 % less bare |
 | Top speed down a hill | | 0.7 % more |
 
 - **Along the board matters most, and still not much.** The block fits between the baseplates, from 2.5 to 17 in behind the front bolts. Near either truck it makes the board about 8 % harder to swing, in the middle not at all.
-- **The still point moves toward the tail.** With the plate behind the front truck, the point the board turns about when the back wheels catch moves back by 1 to 3 cm, toward or under the front foot. The direction holds however much of the rider is counted with the board; the place does not. With nothing of him on it the point lies 50 and 17 mm ahead of the foot, with his feet and shoes 18 and 4, with twice that 5 and -3.
+- **The still point moves toward the tail.** With the plate behind the front truck, the point the board turns about when the back wheels catch moves back by 1 to 3 cm, toward the front foot. The direction holds however much of the rider is counted with the board; the place does not. With nothing of him on it the point lies 50 and 17 mm ahead of the foot, with his feet and shoes 26 and 9, with twice that 16 and 5.
 - **Height matters little by itself.** Tight under the deck the plate sits above the line the deck leans about and tips it; with its middle more than 30 mm below the deck it sits below that line and rights it. Either way it changes the board's own 1 Nm per radian by a few tenths, against 45 Nm per radian from the rider's own weight standing above that line. Riders mount weights low; this model agrees with the direction and finds the size small.
-- **In a drift** the weight pulls its end of the board ahead with 1.6 Nm per g of slide. The rider does the same by moving his weight 1.7 mm. The swing itself: board and feet carry 1.5 Nm s at 180 degrees a second, and the plate adds 3 to 9 %, depending on how much of the legs swings with it. We expect the rider's legs and hips to carry far more than that, but he is not in this model, so nothing here shows it.
+- **In a drift** the weight pulls its end of the board ahead with 1.6 Nm per g of slide. The rider does the same by moving his weight 1.7 mm. The swing itself: board and feet carry 1.4 Nm s at 180 degrees a second, and the plate adds 5 to 9 %, depending on how much of the legs swings with it. We expect the rider's legs and hips to carry far more than that, but he is not in this model, so nothing here shows it.
 - **The plain heft is the largest change**: a third more board. A stutter quicker than about 100 Hz shakes it 15 % less with the feet on (25 % bare); slower bumps move it as before. More of the load stays on the wheels while the rider is light.
 - **Wheels.** One 76 mm wheel takes 2.3 kg cm2 to spin. Spinning all four up makes the board pick up speed as if it were 0.6 kg heavier. At 10 m/s they carry 0.24 Nm s, small against the board's own swing.
 

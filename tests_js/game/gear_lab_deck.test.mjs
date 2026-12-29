@@ -5,6 +5,8 @@ import { shell, laminate, even } from '../../tools/gear-lab/shell.mjs';
 import { deckOf, onTrucks, answer, under, feetAt, mountTilt, riseAt, lineAt } from '../../tools/gear-lab/deck.mjs';
 import { footOn } from '../../tools/gear-lab/foot.mjs';
 import { stance, leans, deckTable } from '../../tools/gear-lab/stance.mjs';
+import { freshBuild, beyond } from '../../site/v3/game/skater/workshop.js';
+import { truckPoints } from '../../site/v3/game/skater/truck_points.js';
 import { read } from '../../tools/gear-lab/table.mjs';
 
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`), even1 = (E, nu, t) => laminate([{ t, E1: E, E2: E, G: E / 2 / (1 + nu), nu }]);
@@ -33,10 +35,18 @@ test('laminate: cloth at 45 degrees twists hard, milling the bottom away takes s
 
 test('deck: weight and lean arrive at the trucks whole, and work both ways alike', () => {
   const on = onTrucks({ concave: 14, flush: 4 }), xs = feetAt(on.d, 2, 1), a = answer(on, xs), r = under(on, a, xs, 900, 0.6);
-  for (const q of a.turn) near(q.to[0] + q.to[1], 1, 1e-3, 'lean'); near(a.down[0].sink[1], a.down[1].sink[0], 1e-6 * a.down[0].sink[1], 'sinks at one foot from the other as the other way round'); near(r.front, 0.5 + (0.6 * xs[0] + 0.4 * xs[1]) / (on.plates[0].axle[0] - on.plates[1].axle[0]), 1e-6, 'lever');
+  for (const q of a.turn) near(q.to[0] + q.to[1], 1, 1e-3, 'lean'); near(a.down[0].sink[1], a.down[1].sink[0], 1e-6 * a.down[0].sink[1], 'sinks at one foot from the other as the other way round'); near(r.front, (0.6 * xs[0] + 0.4 * xs[1] - on.plates[1].axle[0]) / (on.plates[0].axle[0] - on.plates[1].axle[0]), 1e-6, 'lever');
   assert.ok(r.sink.every((v) => v > 0.2 && v < 10) && r.steeper.every((v) => v > 0)); const twice = under(on, a, xs, 1800, 0.6); near(twice.sink[0], 2 * r.sink[0], 1e-9, 'in proportion');
   const fine = answer(onTrucks({ concave: 14, flush: 4 }, { fine: 2 }), xs); near(fine.down[0].sink[0] / a.down[0].sink[0], 1, 0.02, 'finer mesh, sink'); near(fine.torsion / a.torsion, 1, 0.03, 'finer mesh, twist');
   const mirror = answer(on, xs, { toes: 1 }); near(mirror.down[0].sink[0], a.down[0].sink[0], 1e-9, 'regular and goofy');
+});
+
+test('deck: nose, tail and axles sit where the page puts them', () => {
+  for (const shape of ['none', 'single', 'double']) {
+    const b = freshBuild(shape), on = onTrucks(b), { d } = on, past = beyond(b); near(d.inner * 2 / 0.0254, b.wb, 1e-9, 'wheelbase'); near(d.ends[0] - d.inner, past.nose / 1000, 1e-9, 'nose'); near(d.ends[1] - d.inner, past.tail / 1000, 1e-9, 'tail'); near(d.ends[0] + d.ends[1], b.length * 0.0254, 1e-6, 'length');
+    ['front', 'rear'].forEach((e, k) => { const [out, down] = truckPoints(b[e]).axle; near(Math.abs(on.plates[k].axle[0]) - d.inner, out / 1000, 1e-9, `${e} axle out`); near(on.plates[k].axle[2], -down / 1000, 1e-9, `${e} axle down`); });
+  }
+  const s = deckOf(freshBuild('single')); assert.ok(s.ends[1] > s.ends[0] + 0.05, 'a single kick has the longer tail'); near(onTrucks({ reach: [30, 40] }).plates[1].axle[0], -deckOf({}).inner - 0.04, 1e-9, 'reach given by hand');
 });
 
 test('deck: shape and height are what the settings say', () => {
@@ -55,4 +65,5 @@ test('foot: a flat deck holds what the grip tape does, concave more the way he p
 
 test('deck table: reads back what the model says', () => {
   const b = { concave: 12, stiff: 40 }, t = JSON.parse(JSON.stringify(deckTable(b, { front: [0, 4], back: [1] }))), on = onTrucks(b), a = answer(on, feetAt(on.d, 4, 1)); near(read(t, 'sinkFF')(4, 1), a.down[0].sink[0] * 1e6, 1e-3, 'sink'); near(read(t, 'leanF')(4, 1), a.turn[0].to[0], 1e-4, 'lean'); assert.equal(t.made.torsion, Math.round(a.torsion));
+  const made = (front) => deckTable({ ...freshBuild('single'), ...front }, { front: [2], back: [1] }).made, own = freshBuild('single'), other = made({ front: { ...own.front, riser: own.front.riser + 4 } }); assert.ok(other.height[0] > made({}).height[0] + 5 && other.height[1] === made({}).height[1], 'a table says which trucks it was made with'); assert.equal(made({}).reach.length, 2);
 });

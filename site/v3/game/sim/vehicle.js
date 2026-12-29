@@ -3,7 +3,8 @@
    BOOST = nitro. A crash never ends the run: it costs speed and spins the vehicle. */
 import { cos, sin, atan, atan2, clamp, wrap } from '../core/dmath.js';
 import { DT, STATE, BTN, EV } from '../core/const.js';
-import { G, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar } from './body.js';
+import { G, approach, persistence, announce, newSurface, readSurface, soak, groundVy, groundStep, airStep, nearestCar, KNEES } from './body.js';
+import { KERB_M } from '../world/roads.js';
 import { DRIFT, driftState, clearDrift, wantsDrift, startDrift, holdDrift, recoverDrift, burstPush, endDrift } from './drift.js';
 import { T, TRICKS, speedPoints } from './tricks.js';
 import { HELD } from './points.js';
@@ -131,7 +132,7 @@ export function createVehicle(world, kind) {
     let worst = 0;
     for (let i = 0; i < P.circles.length; i++) {
       const off = P.circles[i], cx = s.x + cos(s.h + s.slide) * off, cz = s.z + sin(s.h + s.slide) * off;
-      world.collide(cx, cz, P.halfW, hit);
+      world.collide(cx, cz, P.halfW, hit, world.walks ? s.y : undefined);
       if (hit.wedged) { s.x = ox; s.z = oz; s.vx *= -0.2; s.vz *= -0.2; return; }
       if (!hit.hits) continue;
       s.x += hit.x - cx; s.z += hit.z - cz;
@@ -209,7 +210,7 @@ export function createVehicle(world, kind) {
 
     readSurface(world, s, u);
     s.speed = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
-    if (s.state === STATE.AIR) { const v = airStep(s, u); if (v >= 0) land(v); } else if (groundStep(s, u)) { takeOff(); emit(EV.JUMP, s.vAir - s.gvy, 1); }
+    if (s.state === STATE.AIR) { const v = airStep(s, u); if (v >= 0) land(v); } else if (groundStep(s, u, world.walks ? KNEES + KERB_M : KNEES)) { takeOff(); /* rolling off a kerb is no jump, where the city has them */ emit(EV.JUMP, s.vAir - s.gvy, 1); }
     if (!s.onRoad && u.y < 0.2 && s.state !== STATE.AIR) { respawn(); return; } // the bay
 
     const dx = cos(s.h), dz = sin(s.h);

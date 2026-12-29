@@ -241,7 +241,7 @@ def add_fences(level: Path, lidar_dir: Path, *, photos: Path | None = None, log:
     F = places(level)
     look, yes = seen(F, shots)
     got = find_fences(F, road, look, yes, edge["turnouts"], seen_gates(level, road) + mapped_gates(level, osm, road))
-    (level / "fences.json").write_text(json.dumps({"v": 1, "fences": got}, separators=(",", ":")) + "\n", encoding="utf-8")
+    (level / "fences.json").write_text(json.dumps({"v": 1, "by_rule": bool((look >= LEAST).mean() < COVERED) if len(look) else True, "fences": got}, separators=(",", ":")) + "\n", encoding="utf-8")
     if head.get("fences") != "fences.json":
         head["fences"] = "fences.json"
         (level / "roads.json").write_text(json.dumps(head, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
