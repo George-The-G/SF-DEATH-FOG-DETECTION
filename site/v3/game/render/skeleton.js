@@ -5,6 +5,7 @@
      strength  no joint pushes harder than a person's; asked for more, the whole move takes longer
    Drawing only, no DOM. His weight stays where the physics has it: everything here is measured from there, and pose.js puts his hips under it afterwards. All masses are shares of his own. */
 import { J, BONE } from './rig.js';
+import { braceAt } from '../skater/biomech.js';
 
 export const SKELETON = {
   expects: [0.55, 0.35], // share of his own arms' swing his trunk makes up for beforehand: no skill, and how much more with full skill [ASSUMED]
@@ -19,13 +20,14 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const S = SKELETON.most, H = 1e-4;
 /* The joints solved together: where they are in the numbers of pose.js, the most they can push with, and the turning weight of the parts themselves (m2) */
 const DOF = [[3, S.hips, 0.004], [4, S.waist, 0.006], [5, S.fold, 0.008], [6, S.side, 0.008], [9, S.lift, 4e-4], [10, S.swing, 4e-4], [11, S.bend, 4e-4], [12, S.lift, 4e-4], [13, S.swing, 4e-4], [14, S.bend, 4e-4], [17, S.knee, 0.002], [18, S.knee, 0.002]], N = DOF.length, ARM = 4;
+const LIMB = DOF.map((d, k) => (k < ARM ? 1 : k < ARM + 6 ? 2 : 0)), EASY = [0, 0, 0]; // whose tension it goes by: his legs', his waist's or his arms'
 /* his weight in points on the joints: [from, to, how far along, share] */
 const PART = [[J.HIPS, J.CHEST, 0.35, 0.16], [J.HIPS, J.CHEST, 0.9, 0.16], [J.HIPN, J.HIPT, 0, 0.03], [J.HIPN, J.HIPT, 1, 0.03], [J.SHN, J.SHT, 0, 0.06], [J.SHN, J.SHT, 1, 0.06], [J.CHEST, J.HEAD, 1, 0.08],
   ...[0, 1].flatMap((s) => [[J.SHN + s, J.ELBN + s, 0.5, 0.027], [J.ELBN + s, J.HANDN + s, 0.6, 0.022], [J.HIPN + s, J.KNEEN + s, 0.45, 0.1], [J.KNEEN + s, J.ANKN + s, 0.5, 0.061]])], P = PART.length;
 
 /** build(x): joints j for the numbers x. neck: where his head is off the line of his back, rad: forward, and out to the front shoulder. */
 export function createSkeleton(build, j, neck) {
-  const p0 = new Float64Array(P * 3), p1 = new Float64Array(P * 3), Jr = new Float64Array(P * 3 * N), Jc = new Float64Array(3 * N), M = new Float64Array(N * N), L = new Float64Array(N * N), q = new Float64Array(N), a = new Float64Array(N), des = new Float64Array(N), usual = [0, 0, 0], gust = [0, 0, 0], arm = new Float64Array(6), armV = new Float64Array(6), head = [0, 0, 0], headV = [0, 0, 0], give = [0, 0];
+  const p0 = new Float64Array(P * 3), p1 = new Float64Array(P * 3), Jr = new Float64Array(P * 3 * N), Jc = new Float64Array(3 * N), M = new Float64Array(N * N), L = new Float64Array(N * N), q = new Float64Array(N), a = new Float64Array(N), des = new Float64Array(N), usual = [0, 0, 0], gust = [0, 0, 0], arm = new Float64Array(6), armV = new Float64Array(6), grip = [[1, 1], [1, 1], [1, 1]], head = [0, 0, 0], headV = [0, 0, 0], give = [0, 0];
   let seen = false, level = false;
   const points = (o) => { for (let i = 0; i < P; i++) { const [f, t, k] = PART[i]; for (let n = 0; n < 3; n++) o[i * 3 + n] = j[f * 3 + n] * (1 - k) + j[t * 3 + n] * k; } };
   /* how every part moves with every joint, seen from the middle of his weight */
@@ -42,10 +44,11 @@ export function createSkeleton(build, j, neck) {
   return {
     q: DOF.map((d) => d[0]),
     /** One frame. x, v: where he is and how fast he goes there; goal: where he means to be; rate(i): how quick that joint is, 1/s. push: what holds him up from the road, m/s2: along the board, up, out over the toes.
+        damp, tense: his style, and how far his legs, waist and arms are braced (+) or loose (-) around it just now (TENSE in skater/biomech.js).
         arms: where the simulation has his arms (6 numbers) with own[side]: how much each goes by it; they swing as they do, and the rest of him feels it. */
-    step(x, v, goal, rate, dt, { push, arms, own, skill = 0.55, strength = 1, damp = 1, still = false }) {
-      if (!(dt > 0)) return; const know = SKELETON.expects[0] + SKELETON.expects[1] * skill, slow = 1 - Math.exp(-dt / (SKELETON.notice[0] + SKELETON.notice[1] * skill)), rest = still || !seen;
-      for (let n = 0; n < 3; n++) { if (rest) usual[n] = push[n]; gust[n] = clamp(push[n] - usual[n], -9, 9) * SKELETON.loose; usual[n] += (push[n] - usual[n]) * slow; }
+    step(x, v, goal, rate, dt, { push, arms, own, skill = 0.55, strength = 1, damp = 1, tense = EASY, still = false }) {
+      if (!(dt > 0)) return; for (let l = 0; l < 3; l++) braceAt(grip[l], damp, tense[l] || 0); const know = SKELETON.expects[0] + SKELETON.expects[1] * skill, slow = 1 - Math.exp(-dt / (SKELETON.notice[0] + SKELETON.notice[1] * skill)), rest = still || !seen;
+      for (let n = 0; n < 3; n++) { if (rest) usual[n] = push[n]; gust[n] = clamp(push[n] - usual[n], -9, 9) * SKELETON.loose * grip[0][0]; usual[n] += (push[n] - usual[n]) * slow; }
       weigh(x); q.fill(0);
       for (let k = 0; k < N; k++) for (let n = 0; n < 3; n++) q[k] -= Jc[n * N + k] * gust[n]; // the road pushes at his hips; his weight stays behind
       for (let i = 0; i < 6; i++) { const s = i < 3 ? 0 : 1, w = (arms[i] - arm[i]) / dt, acc = rest || own[s] < 0.5 ? 0 : clamp(w - armV[i], -8, 8) / dt; armV[i] = rest ? 0 : w; arm[i] = arms[i]; if (acc) for (let k = 0; k < N; k++) if (!held(k, own)) q[k] -= (1 - know) * M[k * N + ARM + i] * acc; }
@@ -53,7 +56,7 @@ export function createSkeleton(build, j, neck) {
       for (let c = 0; c < N; c++) for (let r = c + 1; r < N; r++) { const f = L[r * N + c] / L[c * N + c]; L[r * N + c] = f; if (f) for (let l = c + 1; l < N; l++) L[r * N + l] -= f * L[c * N + l]; }
       const steps = Math.max(1, Math.ceil(dt * 120)), h = dt / steps;
       for (let n = 0; n < steps; n++) {
-        for (let k = 0; k < N; k++) { const i = DOF[k][0], w = rate(i); des[k] = held(k, own) ? 0 : (goal[i] - x[i]) * w * w - 2 * SKELETON.damp * damp * w * v[i]; }
+        for (let k = 0; k < N; k++) { const i = DOF[k][0], w = rate(i); des[k] = held(k, own) ? 0 : (goal[i] - x[i]) * w * w * grip[LIMB[k]][0] - Math.min(1.3 / h, 2 * SKELETON.damp * grip[LIMB[k]][1] * w) * v[i]; /* no more than one small step can take */ }
         let give = 1; for (let k = 0; k < N; k++) { let t = 0; if (!held(k, own)) for (let l = 0; l < N; l++) t += M[k * N + l] * des[l]; a[k] = t; give = Math.min(give, DOF[k][1] * strength / (Math.abs(t) || 1e-9)); }
         give = Math.max(give, SKELETON.least); for (let k = 0; k < N; k++) a[k] = held(k, own) ? 0 : a[k] * give + q[k]; // where one joint can't push harder all of him goes slower: he moves as one, he doesn't fall apart
         for (let r = 1; r < N; r++) for (let l = 0; l < r; l++) a[r] -= L[r * N + l] * a[l];

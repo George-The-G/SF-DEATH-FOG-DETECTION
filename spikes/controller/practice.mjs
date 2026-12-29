@@ -9,6 +9,7 @@ import { createWish, createPolicy } from './policy.mjs';
 import { createGround, cutCorners, makeCorner } from './corners.mjs';
 
 const CALM = +(process.env.CALM ?? 1); // what a jerk of his chest costs, for each rad/s it changes in a tick
+const EFFORT = +(process.env.EFFORT ?? 0.08); // what it costs each tick to be fully braced in legs, waist and arms together: tense only when it pays
 const DEG = 180 / Math.PI, BOARDS = [PRESETS.ryan_zm1, PRESETS.freeride, PRESETS.ryan_zm1, PRESETS.adrien_ap1, PRESETS.cruiser];
 const SPLIT = BOARDS.map((b) => Math.abs(b.front.angleDeg - b.rear.angleDeg) > 5);
 const sims = BOARDS.map((hardware) => { const road = { g: 0.08, y(x) { return -this.g * x; }, slope() { return -this.g; } }; return { road, ground: createGround(), sim: createSim2(road, { hardware }) }; });
@@ -35,7 +36,7 @@ export function makeSlide(seed) {
   // Real riders slide out of a carve: a swing the other way, then carving into the slide's side for most of a second, and only then the board comes round
   // (George, 2026-12-28; 51 recorded slides agree). ticks out the other way, ticks carving in, and how far he leans into that carve
   q.carve = r() < 0.45 ? { out: pick(15, 45), into: pick(25, 60), lean: Math.min(q.lean, pick(0.25, 0.6)) } : null;
-  q.damp = pick(0.65, 1.5); // his style: every one of them has to hold a slide
+  q.damp = pick(0.6, 2); // his style: every one of them has to hold a slide
   return q;
 }
 /** The same made-up thumb, now in a corner: `kind` 'made' (nobody built it), 'practice' (cut from our roads) or 'exam' (from the two roads kept back).
@@ -99,6 +100,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     if (prev) cost += 0.25 * (Math.abs(u.leanTarget - prev.leanTarget) + Math.abs(u.twistTarget - prev.twistTarget) + Math.abs((u.press || 0) - (prev.press || 0)) + Math.abs((u.leanBack || 0) - (prev.leanBack || 0)) + Math.abs(u.kickUrgency - prev.kickUrgency));
     { const d = s.tilt - tilts[0]; cost += 12 * Math.abs(d - tilts[1]); tilts[0] = s.tilt; tilts[1] = d; } // and the deck doesn't tremble under his feet
     if (CHEST.on) { const w = b.wUpper; if (t > T0) cost += CALM * Math.abs(w - chestW); chestW = w; } // a relaxed body: his chest isn't thrown about to save him
+    if (u.tense) { const [l, c, a] = u.tense, up = (t) => (t > 0 ? t * t : 0.15 * t * t), was = prev && prev.tense || u.tense; cost += EFFORT * (0.5 * up(l) + 0.3 * up(c) + 0.2 * up(a)) + 0.1 * (Math.abs(l - was[0]) + Math.abs(c - was[1]) + Math.abs(a - was[2])); }
     prev = u; if (moving) { tip = Math.max(tip, Math.abs(b.balanceErr) * DEG); if (t > T0) down = Math.max(down, b.lonErr * DEG, -now.side * b.balanceErr * DEG); }
     return 0;
   }

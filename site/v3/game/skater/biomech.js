@@ -157,6 +157,14 @@ export const CONTROL = {
     Head first: he looks down the road, his chest goes after his eyes, his hips after his chest (down: how much of its turn they take), and when that is not enough his hips open over his feet as well (open: rad, the most). firm, calm: how much harder his waist turns his chest that way, Nm a rad, and how much steadier. */
 export const CHEST = { on: 0, hips: 1.1, tall: 0.42, low: 0.1, settle: 3.5, open: 0.6, down: 0.55, firm: 30, calm: 1.5 };
 
+/** How tense he is, on trial with CHEST: his style (cfg.damp) is what he falls back to, and he tenses or loosens his legs, waist and arms around it as he sees fit (slide_sense.js), each from -1, limp, to 1, braced.
+    A braced joint answers harder and settles sooner, a loose one gives. quick: how much of a new tension his muscles take up in a tick; hard: how much stiffer fully braced; most: and how much more he then damps; least: what is
+    left of both when he is limp; effort: W it costs to brace legs, waist and arms, muscles working against each other; crisp: from this style on he doesn't only settle, he is stiffer too, or he would be slow instead of locked in [ASSUMED]. */
+export const TENSE = { quick: 0.18, hard: 0.9, most: 1.2, least: 0.45, effort: [140, 70, 50], crisp: 1.4 };
+const feel = [1, 1], braced = (t, more) => 1 + t * (t > 0 ? more : 1 - TENSE.least);
+/** How hard joints hold (o[0]) and how they settle (o[1]) at this style and tension. */
+export function braceAt(o, damp, t) { o[0] = (1 + Math.max(0, damp - TENSE.crisp)) * braced(t, TENSE.hard); o[1] = damp * braced(t, TENSE.most); return o; }
+
 /** Default continuous Pose Intent (from phone thumb.intent(), keyboard/gamepad, or calibration spline). */
 export const ZERO_INTENT = Object.freeze({
   leanTarget: 0,       // -1..+1 lateral lean / rail weight shift (+ right of travel)
@@ -198,6 +206,7 @@ const fresh = () => ({
   // Pelvis & upper-torso yaw relative to the board, and their own yaw rates against the ground (+ clockwise / right)
   psiPelvis: 0, wPelvis: 0,
   psiUpper: 0, wUpper: 0,
+  tenseLegs: 0, tenseWaist: 0, tenseArms: 0, // TENSE: how far he has tensed (+) or loosened (-) them from his style just now
   hipsAt: 0, chestSeen: 0, // CHEST: where his hips point, and how far his chest is wound up against the slide, as the trained controller learned to see it
   // Arm spread (0 tucked behind back, 1 wide balance pole / T-pose airbrake)
   armSpread: 0.22, armSpreadV: 0,
@@ -367,7 +376,14 @@ export function createBiomech(opts = {}) {
     const unweightDip = clamp(kickIn * 0.20 + kickRise * 0.22, 0, 0.28) * (1 - 0.65 * sliding);
     const hDes = clamp(hDesBase - unweightDip, RIDER_BODY.hMin, RIDER_BODY.hMax);
     const wnV = 8.0 + 7.0 * kickIn;
-    let azCmd = wnV * wnV * (hDes - s.hCom) - (2 * 0.88 * wnV) * s.hComV;
+    let kLegs = 1, cLegs = 1, kWaist = 1, cWaist = 1, kArms = 1, cArms = 1;
+    if (CHEST.on) {
+      const to = intent.tense;
+      s.tenseLegs += (clamp(to ? to[0] : 0, -1, 1) - s.tenseLegs) * TENSE.quick; s.tenseWaist += (clamp(to ? to[1] : 0, -1, 1) - s.tenseWaist) * TENSE.quick; s.tenseArms += (clamp(to ? to[2] : 0, -1, 1) - s.tenseArms) * TENSE.quick;
+      braceAt(feel, 0.5 + 0.5 * cfg.damp, s.tenseLegs); kLegs = feel[0]; cLegs = feel[1]; // his legs carry him, so his style shows half as much in them
+      braceAt(feel, cfg.damp, s.tenseWaist); kWaist = feel[0]; cWaist = feel[1]; braceAt(feel, cfg.damp, s.tenseArms); kArms = feel[0]; cArms = feel[1];
+    }
+    let azCmd = wnV * wnV * kLegs * (hDes - s.hCom) - (2 * 0.88 * wnV) * cLegs * s.hComV;
     // The kick: he pulls his knees up and is light (feet stay on the board). He drops only as fast as he can still stop gently above his lowest crouch: `stop` is what that takes.
     // Afterwards he stays low and light until the board has come round. Catching himself hard pressed the wheels with 1.6 times his weight: they gripped, threw him out of the turn, and the light tail whipped round past him. This holds too when the light wheels already slip.
     const stop = s.hComV < 0 ? s.hComV * s.hComV / (2 * Math.max(0.01, s.hCom - RIDER_BODY.hMin)) : 0, comes = intent.wish && !kickIn && absSlide < 0.7;
@@ -712,12 +728,12 @@ export function createBiomech(opts = {}) {
       const wRel = s.wUpper - s.wPelvis, turn = s.psiUpper - s.hipsAt - s.psiPelvis; // hipsAt is 0 without CHEST
       const pCapT = Math.abs(wRel) > 0.1 ? pWaistMax / Math.abs(wRel) : tauWaistMax;
       const cap = Math.min(tauWaistMax, pCapT);
-      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm : 0)) * (joined ? psiUpperDes - turn - s.psiPelvis : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? CHEST.calm * cfg.damp * wRel : wRel), -cap, cap)
+      const waist = clamp((40 + 42 * Math.abs(twistIn) + C.waist * clamp(Math.abs(s.lead) / 0.2, 0, 1) + (joined ? CHEST.firm : 0)) * kWaist * (joined ? psiUpperDes - turn - s.psiPelvis : psiUpperDes - psiPelvisDes - turn) - (8.5 + 2.5 * kickIn) * (joined ? CHEST.calm * cWaist * wRel : wRel), -cap, cap)
         + jointEnd(turn, wRel, RIDER_BODY.maxWaistYaw);
       const hipRel = s.wPelvis - bs.r;
       const hip = clamp(46 * (1 - 0.75 * drift * (1 - CHECK.hips * check)) * (psiPelvisDes - s.psiPelvis) - (10 + TURN.hips * drift) * hipRel - feetPush, -legsMax, legsMax)
         + jointEnd(s.psiPelvis, hipRel, RIDER_BODY.maxPelvisYaw);
-      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cfg.damp) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
+      s.wUpper = clamp(ARMS.on ? toes * stepArms(s, dtYaw, iChest, toes * s.wUpper, toes * (waist + gloveTurn), fold, azActual, m, str, cfg.skill, armTarget, toes * waist, cArms, kArms) : s.wUpper + ((waist + gloveTurn) / iUpper) * dtYaw, -14, 14);
       s.wPelvis = clamp(s.wPelvis + ((hip - waist + footTurn) / iPelvis) * dtYaw, -14, 14);
       s.psiPelvis += (s.wPelvis - bs.r) * dtYaw;
       s.psiUpper += (s.wUpper - bs.r) * dtYaw;
@@ -740,7 +756,7 @@ export function createBiomech(opts = {}) {
     const armWorkW = 40 * massScale * s.armSpread + Math.abs(armM * armAcc * s.armSideV); // holding them out, and throwing them [ASSUMED]
     const balanceW = Math.abs(tauBody * s.thetaLatV) * (2 - cfg.skill); // feet, legs and waist keeping him over the board; a new rider fights himself [ASSUMED]
     const tenseW = 80 * massScale * (1 - cfg.skill) * clamp(sp / 10, 0, 1); // muscles working against each other [ASSUMED]
-    s.powerW = legWorkW + squatHoldW + waistWorkW + pushWorkW + armWorkW + balanceW + tenseW;
+    s.powerW = legWorkW + squatHoldW + waistWorkW + pushWorkW + armWorkW + balanceW + tenseW + massScale * (TENSE.effort[0] * Math.max(0, s.tenseLegs) + TENSE.effort[1] * Math.max(0, s.tenseWaist) + TENSE.effort[2] * Math.max(0, s.tenseArms));
     const dEnergy = ((290 * cfg.strength * massScale - s.powerW) / (7200 * massScale)) * DT;
     s.energy = clamp(s.energy + dEnergy, 0.12, 1.0);
     s.risk = clamp(Math.abs(s.balanceErr) / 0.34 + Math.max(0, wheelUtil - 1.6) * 0.10, 0, 1.5);

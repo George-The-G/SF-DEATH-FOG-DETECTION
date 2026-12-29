@@ -165,7 +165,7 @@ export function createSim2(course, opts = {}) {
       psiUpper: r.psiUpper,
       arms: ARMS.on ? [r.el0, r.f0, r.b0, r.el1, r.f1, r.b1] : null, // the joints of his arms, the leading one first (arms.js)
       wUpper: r.wUpper,
-      pushUp: (r.legForceN + r.gloveLoad) / bio.cfg.mass, pushLat: bs.latA, pushLon: (bs.fxBoard * cos(bs.psi - bs.h) - bs.fyBoard * sin(bs.psi - bs.h)) / bio.cfg.mass, // m/s2, what holds him up and turns and brakes him: up, across his path, along it
+      tense: CHEST.on ? [r.tenseLegs, r.tenseWaist, r.tenseArms] : null, pushUp: (r.legForceN + r.gloveLoad) / bio.cfg.mass, pushLat: bs.latA, pushLon: (bs.fxBoard * cos(bs.psi - bs.h) - bs.fyBoard * sin(bs.psi - bs.h)) / bio.cfg.mass, // m/s2, what holds him up and turns and brakes him: up, across his path, along it
       armSpread: r.armSpread,
       gloveLoad: r.gloveLoad,
       gloveSide: r.gloveSide,

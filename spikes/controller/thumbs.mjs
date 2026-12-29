@@ -9,7 +9,7 @@ const DEG = 180 / Math.PI, MS = 1000 / 60, BOARDS = ['ryan_zm1', 'freeride', 'cr
 const hill = (g) => { const ny = 1 / Math.sqrt(1 + g * g); return { minute: 0, surface(x, z, a, b, o) { o.y = -x * g; o.nx = g * ny; o.ny = ny; o.nz = 0; o.wet = 0; o.onRoad = true; o.edge = 0; o.node = 0; return o; },
   collide(x, z, r, o) { o.x = x; o.z = z; o.nx = o.nz = o.hits = 0; o.wedged = false; return o; }, nearestRoad: (x, z) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) }; };
 /** Every ride after this has these weights, here only: the game's file stays as it is. */
-export function wear(weights) { for (let i = 0; i < WEIGHTS.length; i++) WEIGHTS[i] = weights[i]; }
+export function wear(weights) { WEIGHTS.length = weights.length; for (let i = 0; i < weights.length; i++) WEIGHTS[i] = weights[i]; }
 
 /** 'linked': four slides side to side. 'low': one slide with the hand down, half of them in switch. Would he have fallen, did the board pass 95 degrees, how many of the slides came. */
 export function thumbRide(seed, mode) {

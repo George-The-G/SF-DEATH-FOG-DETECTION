@@ -39,8 +39,9 @@ function tick() {
 }
 function dot(at) { const w = pad.clientWidth, h = pad.clientHeight, k = Math.min(1, h / 230), X = w / 2, Y = h * 0.5; $('from').hidden = $('dot').hidden = !at; if (at) { $('from').style.cssText = `left:${X}px;top:${Y}px`; $('dot').style.cssText = `left:${X + at[0] * k}px;top:${Y - at[1] * k}px`; } }
 function draw(r, i, dt) {
-  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'pushUp', 'pushLat', 'pushLon']) p.bio[k] = b.bio[k]; p.skill = b.skill; p.damp = b.damp;
+  const b = r.body.s, p = r.pose, own = p.ownBody; Object.assign(p, b); p.ownBody = own; p.id = 'me'; if (p.figure) r.P.dress(p); if (p.bio && b.bio) for (const k of ['arms', 'tense', 'pushUp', 'pushLat', 'pushLon']) p.bio[k] = b.bio[k]; p.skill = b.skill; p.damp = b.damp;
   if (knocked > 0 && r.d === 'now' && p.ownBody?.at) { p.ownBody.at[14] += knocked * 0.35; if (i === 0) knocked = 0; }
+  if (r.d === 'new') { const t = b.bio?.tense || [0, 0, 0]; for (let l = 0; l < 3; l++) { const v = Math.max(-1, Math.min(1, t[l])); bars[l].style.cssText = v < 0 ? `right:50%;width:${-50 * v}%` : `left:50%;width:${50 * v}%`; } }
   r.ents.begin(); r.ents.skater(p); r.ents.end(dt);
   const w = view.clientWidth, h = view.clientHeight, half = Math.floor(w / 2), d = Math.atan2(Math.sin(p.h - r.facing), Math.cos(p.h - r.facing)); r.facing += d * (1 - Math.exp(-dt * 2.5));
   const tall = Math.max(2.35, (2.1 * h) / half), dist = tall / 2 / Math.tan((15 * Math.PI) / 180), a = r.facing + yaw, c = r.cam; c.aspect = half / h; c.updateProjectionMatrix();
@@ -48,6 +49,7 @@ function draw(r, i, dt) {
   renderer.setViewport(i * half, 0, half, h); renderer.setScissor(i * half, 0, half, h); renderer.render(r.room.scene, c);
   const slide = Math.max(r.body.sim.s.round || 0, Math.abs(b.slide)) * 57.3; r.say.textContent = slide > 13 ? `sliding, ${Math.round(slide)}°` : `${Math.round(b.speed * 2.237)} mph`;
 }
+const bars = document.querySelectorAll('#tense i');
 let was = 0, knocked = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - was) / 1000 || 0); was = now; const w = view.clientWidth, h = view.clientHeight, sz = renderer.getSize(new THREE.Vector2()); if (sz.x !== w || sz.y !== h) renderer.setSize(w, h);

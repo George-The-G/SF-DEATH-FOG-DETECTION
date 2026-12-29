@@ -100,7 +100,7 @@ export function createBody(world, kind = 'skater') {
   /** Sync wardrobe sliders, rider clothing aerodynamics, optional named real-gear preset, & traits into sim2. */
   function tune() {
     sim.bio.cfg.stance = r.opt.stance = s.stance === -1 ? -1 : 1;
-    sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2); sim.bio.cfg.damp = clamp(s.damp || 1, 0.4, 2);
+    sim.bio.cfg.strength = clamp(s.strength || 1, 0.4, 2.2); sim.bio.cfg.damp = clamp(s.damp || 1, 0.4, 2.6);
     r.opt.top = clamp(s.pushTop || LEG.top, 3, 15);
     sim.bio.cfg.skill = clamp(s.skill, 0, 1);
     sim.bio.cfg.arms = clamp(s.arms, 0, 1);

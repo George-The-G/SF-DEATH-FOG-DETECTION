@@ -66,8 +66,8 @@ export function wantArms(o, { spread, low, slid, turn, road, out, on, still, han
 }
 
 /** One small step of dt. s: the state (freshArms). chest: his chest's own inertia (kg m2), its turning rate (rad/s, + toward his toes) and the turning push on it (Nm).
-    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. damp: his style, 1 as he is, less is loose, more is held. Returns the chest's turning rate after it. */
-export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0, damp = 1) {
+    fold: rad he is bent forward; up: m/s2 his chest is thrown up; m: his weight, kg; str, skill. own: the part of that push he makes himself, and so knows beforehand. damp, stiff: how his muscles settle and how hard they hold just now, 1 as he is, less is loose, more is braced. Returns the chest's turning rate after it. */
+export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, target, own = 0, damp = 1, stiff = 1) {
   for (let i = 0; i < 6; i++) { qq[i] = s[KEYS[i]]; vv[i] = s[RATES[i]]; }
   const a1 = -cos(fold), a2 = sin(fold); // the upright he turns about, seen from his chest, turned so that + is toward his toes
   slopes(JJ, qq); for (let i = 0; i < 6; i++) qq[i] += vv[i] * H; slopes(JK, qq); for (let i = 0; i < 6; i++) qq[i] -= vv[i] * H; weights(P, qq);
@@ -89,7 +89,7 @@ export function stepArms(s, dt, chest, rate, push, fold, up, m, str, skill, targ
   }
   // What his muscles do: they take each joint to where he wants it, reckoning with the weight of the whole arm and, as far as he sees it coming, with what his chest is about to do and with the swing he is in.
   const know = ARMS.expects[0] + ARMS.expects[1] * skill, soon = (know * own) / A[0];
-  for (let i = 0; i < 6; i++) { A[(1 + i) * N + 1 + i] += 0.004; aim[i] = wn * wn * (target[i] - qq[i]) - 2 * ARMS.damp * damp * wn * vv[i]; } // 0.004: the bone's own thickness, so an arm hanging straight down can still be turned
+  for (let i = 0; i < 6; i++) { A[(1 + i) * N + 1 + i] += 0.004; aim[i] = wn * wn * stiff * (target[i] - qq[i]) - 2 * ARMS.damp * damp * wn * vv[i]; } // 0.004: the bone's own thickness, so an arm hanging straight down can still be turned
   for (let i = 0; i < 6; i++) {
     const K = 1 + i, k = i % 3, most = ARMS.most[k] * str, over = qq[i] - clamp(qq[i], LOW[k], HIGH[k]); let need = A[K * N] * soon - know * y[K]; for (let l = 0; l < 6; l++) need += A[K * N + 1 + l] * aim[l];
     pull[i] = clamp(need, -most, most) - 200 * over - (over ? 4 * vv[i] : 0);
