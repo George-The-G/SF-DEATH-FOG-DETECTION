@@ -8,11 +8,11 @@ import { newThumb } from '../../site/v3/game/ui/hand.js';
 
 const flat = { minute: 0, surface: (x, z, hx, hz, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, onRoad: true, edge: 0, s: x, lat: 0, halfW: 500, tx: 1, tz: 0, grade: 0, node: -1, wet: 0 }), collide: (x, z, r, o = {}) => Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }), nearestRoad: (x, z) => ({ x, z, tx: 1, tz: 0, edge: 0, s: x }) };
 /* one slide, drawn every tick; see(joints, body, pose, tick) */
-function ride({ up = 80, dir = 1, stance = 1, v = 14, ticks = 150 }, see) {
-  const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = th.stance = stance; b.s.skill = 0.7; b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
+function ride({ up = 80, dir = 1, stance = 1, v = 14, ticks = 150, skill = 0.7, grab = 0 }, see) {
+  const b = createBody(flat, 'skater'), th = newThumb(), p = createPose(), mem = { j: new Float32Array(51) }; b.setPreset('ryan_zm1'); b.s.stance = th.stance = stance; b.s.skill = skill; b.place(0, 0, 0, v); th.size(390, 844, 590, 1); th.down(1, 195, 700, 0);
   for (let k = 1; k < ticks; k++) {
     const t = (k * 1000) / 60; th.move(1, 195 + dir * (t < 600 ? -25 * Math.max(0, (t - 250) / 350) : 115 * Math.min(1, (t - 600) / 90)), 700 - up * Math.min(1, t / 250), t); th.feel(false, b.s.on); const i = th.read(t);
-    b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); p(mem, b.s, 1 / 60, b.s.slide); see(mem.j, b, p, k);
+    b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}); if (grab && k > 70) b.s.grab = grab; p(mem, b.s, 1 / 60, b.s.slide); see(mem.j, b, p, k);
   }
 }
 const far = (j, a, b) => Math.hypot(j[a * 3] - j[b * 3], j[a * 3 + 1] - j[b * 3 + 1], j[a * 3 + 2] - j[b * 3 + 2]);
@@ -24,3 +24,18 @@ test('no arm is drawn longer or shorter than it is, glove on the road or not', (
 })));
 
 test('the glove still lies on the road once a low slide stands', () => slides((o) => o.up > 70 && ride(o, (j, b, p, k) => { if (k > 115) assert.ok(Math.min(j[J.HANDN * 3 + 1], j[J.HANDT * 3 + 1]) < 0.08, `${JSON.stringify(o)} tick ${k}`); })));
+
+test('a hand on the road never snaps: its speed does not jump', () => {
+  let jumps = 0; for (const v of [6, 9, 13, 18]) for (const dir of [1, -1]) for (const skill of [0.1, 1]) for (const up of [40, 60, 80]) {
+    const seen = []; ride({ up, dir, v, skill }, (j) => { seen.push([0, 1].map((s) => [0, 1, 2].map((n) => j[(J.HANDN + s) * 3 + n] - j[(J.SHN + s) * 3 + n]))); const [a, b, c] = seen.slice(-3); if (c) for (const s of [0, 1]) if (Math.hypot(...[0, 1, 2].map((n) => c[s][n] - 2 * b[s][n] + a[s][n])) * 60 > 6) jumps++; });
+  }
+  assert.ok(jumps <= 8, `${jumps} times by more than 6 m/s in one frame`);
+});
+
+test('in a slide grab the hand holds the board, also when he does not crouch deep', () => {
+  for (const [grab, hand] of [[10, 1], [11, 0], [12, 0]]) for (const up of [80, 50, 10]) for (const stance of [1, -1]) {
+    const off = []; ride({ up, stance, v: 9, grab, ticks: 125 }, (j, b, p, k) => { if (k < 100 || p.want.road[hand] > 0.05) return; const lead = b.s.fakie ? -1 : 1, zs = stance === -1 ? 1 : -1, H = p.want.hold[hand], h = (J.HANDN + (lead > 0 ? hand : 1 - hand)) * 3; off.push(Math.hypot(j[h] * lead - H[0], j[h + 1] - H[1], j[h + 2] * zs - H[2])); });
+    if (!off.length) continue; // that hand is on the road
+    off.sort((a, b) => a - b); const mid = off[off.length >> 1]; assert.ok(mid < 0.06, `grab ${grab}, thumb ${up} up, stance ${stance}: ${mid.toFixed(3)} m from its place`);
+  }
+});
