@@ -1,7 +1,7 @@
 # HWY 35 (Skyline Blvd, Redwood City / Woodside) downhill calibration track from r4wrun spot 0RKAnNFT
 [track]
+online = true
 id = "hwy35-skyline-r4w"
-online = false
 name = "HWY 35 Skyline Blvd"
 has_ocean = false
 
