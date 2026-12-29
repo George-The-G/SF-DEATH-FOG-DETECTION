@@ -24,15 +24,26 @@ const FS_HEAD = `
   float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + vec2(1., 1.)), f.x), f.y); }
   float band(float x, float a, float b, float w){ return smoothstep(a - w, a + w, x) * (1. - smoothstep(b - w, b + w, x)); }`;
-/* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class + 4 * center line (0 as its class has, 1 none, 2 dashed, 3 double) + 16 * edge lines (0 as always, 1 none, 2 painted), arm codes (A + 4 * B); vPad = pad radius at each end */
+/* vA = lat, s, half width, length; vB = lanes A to B, lanes B to A, class + 4 * center line (0 as its class has, 1 none, 2 dashed, 3 double) + 16 * edge lines (0 as always, 1 none, 2 painted), arm codes (A + 4 * B) + 16 * surface (0 good, 1 bad pavement, 2 dirt: world/pave.js); vPad = pad radius at each end */
 const FS_PAINT = `
-  float px = max(fwidth(vW.x), fwidth(vW.z)), g1 = 1. - smoothstep(.05, .12, px), g2 = 1. - smoothstep(.25, .7, px), g3 = 1. - smoothstep(.12, .35, px); // detail smaller than a pixel would sparkle: it fades to its mean, and is not worked out
+  float hw0 = vA.z, px = max(fwidth(vW.x), fwidth(vW.z)), g1 = 1. - smoothstep(.05, .12, px), g2 = 1. - smoothstep(.25, .7, px), g3 = 1. - smoothstep(.12, .35, px); // detail smaller than a pixel would sparkle: it fades to its mean, and is not worked out
   float grain = (g1 > 0. ? mix(.5, vn(vW.xz * 6.), g1) : .5) * .5 + (g2 > 0. ? mix(.5, vn(vW.xz * 1.1), g2) : .5) * .5, patchy = vn(vW.xz * .13);
   vec3 col = vec3(.215, .225, .25) * (.86 + .2 * grain + .16 * patchy);
+  float kind = hw0 > 0. ? floor(floor(vB.w + .5) / 16.) : 0.;
   float lat = vA.x, s = vA.y, hw = vA.z, len = vA.w, dA = s - vPad.x, dB = len - vPad.y - s, d = min(dA, dB);
   float wx = max(fwidth(lat), .012), wy = max(fwidth(s), .012);
-  if (hw > 0. && d > 0. && uPaint > 0.) {
-    float F = floor(vB.x + .5), B = floor(vB.y + .5), mark = floor(vB.z + .5), cls = mod(mark, 4.), mid = mod(floor(mark / 4.), 4.), rims = floor(mark / 16.), code = floor(vB.w + .5), cA = mod(code, 4.), cB = floor(code / 4.);
+  if (kind > 1.5) { // dirt: two firm, pale tracks where the wheels go, loose stones between and beside them, and ripples across the road
+    float track = band(abs(lat), .45, 1.25, .28) * (.7 + .3 * vn(vec2(s * .21, lat))), stone = g1 > 0. ? mix(.5, smoothstep(.62, .8, vn(vW.xz * 13.)), g1) : .5, wash = g3 > 0. ? sin((s + .5 * vn(vW.xz * .7)) * 7.5) * g3 * smoothstep(.3, .7, vn(vW.xz * .09 + 7.)) : 0.;
+    col = mix(vec3(.33, .262, .185), vec3(.225, .17, .118), uForest) * (.72 + .3 * grain + .22 * patchy);
+    col = mix(col, col * 1.24 + .012, track); col *= 1. + .3 * (stone - .5) * (1. - .7 * track) + .1 * wash;
+  } else if (kind > .5) { // bad pavement: gray with age, cracked like a dry lake bed, mended with darker squares, broken through to the dirt in places
+    float at = vn(vW.xz * .23 + 3.), net = min(abs(vn(vW.xz * 1.7) - .5), abs(vn(vW.xz * 2.9 + 11.) - .5)), crack = g2 * (1. - smoothstep(.012, .012 + .05 + px * .8, net)) * smoothstep(.28, .55, at);
+    vec2 sq = vec2(floor(lat / 1.7 + 40.), floor(s / 3.1)), mend = vec2(fract(lat / 1.7 + 40.), fract(s / 3.1)); float patched = step(.8, h21(sq)) * band(mend.x, .06, .94, .02) * band(mend.y, .05, .8, .02) * g2;
+    float hole = smoothstep(.76, .82, vn(vW.xz * .62 + 21.) + .1 * (grain - .5));
+    col = mix(col * 1.12 + .02, col * .62, patched); col *= 1. - .62 * crack * (1. - patched); col = mix(col, vec3(.24, .195, .145) * (.6 + .5 * grain), hole);
+  }
+  if (hw > 0. && d > 0. && uPaint > 0. && kind < 1.5) {
+    float F = floor(vB.x + .5), B = floor(vB.y + .5), mark = floor(vB.z + .5), cls = mod(mark, 4.), mid = mod(floor(mark / 4.), 4.), rims = floor(mark / 16.), code = mod(floor(vB.w + .5), 16.), cA = mod(code, 4.), cB = floor(code / 4.);
     float LW = min(3.3, 2. * hw / (F + B)), c = (B - F) * LW * .5, white = 0., yellow = 0., run = step(10., len - vPad.x - vPad.y);
     float ctl = dA < dB ? cA : cB, past = step(5.2, d) * run;
     if (B > 0. && (mid > 2.5 || (mid < .5 && cls > .5))) yellow = max(band(lat - c, -.20, -.08, wx), band(lat - c, .08, .20, wx)) * past;
@@ -49,10 +60,10 @@ const FS_PAINT = `
     if (ctl > .5 && uRural < .5) white = max(white, run * comes * smoothstep(0., .1, side) * band(d, 4.1, 4.5, wy) * step(abs(lat), hw - .3));
     if (ctl > 1.5 && uRural < .5) white = max(white, run * band(d, .4, 3.4, wy) * mix(.5, band(mod(lat + 60., 1.2), 0., .6, wx), 1. - smoothstep(.15, .45, wx)) * step(abs(lat), hw - .3));
     else if (ctl > .5 && cls > .5 && uRural < .5) white = max(white, run * max(band(d, .4, .65, wy), band(d, 3.1, 3.35, wy)) * step(abs(lat), hw - .3));
-    float wear = (.62 + .38 * (g3 > 0. ? mix(.5, smoothstep(.25, .7, vn(vW.xz * 2.3)), g3) : .5)) * uPaint;
+    float wear = (.62 + .38 * (g3 > 0. ? mix(.5, smoothstep(.25, .7, vn(vW.xz * 2.3)), g3) : .5)) * uPaint * (1. - .45 * kind);
     col = mix(col, vec3(.78, .8, .82), white * wear); col = mix(col, vec3(.78, .55, .1), yellow * wear);
   }
-  if (hw > 0.) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
+  if (hw > 0. && kind < 1.5) col *= 1. - .22 * smoothstep(hw - .7, hw, abs(lat)) * smoothstep(0., 1.5, d);                          // gutter, not across a junction
   if (hw < -3.5) col = vec3(.21, .155, .105) * (.82 + .34 * grain);                                                     // creosote timber guardrail posts
   else if (hw < -2.5) {
     float rib = sin(vA.x * 9.4248);                                                                                      // corrugated W-beam horizontal groove across beam height (-1..1)
@@ -141,18 +152,18 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
     const M = builder(weather.at);
     for (let e = T.first; e < T.first + T.count; e++) {
       const p0 = g.polyOff[e], p1 = g.polyOff[e + 1], hw = g.edgeHalfW[e], a = g.edgeA[e], b = g.edgeB[e], len = g.edgeLen[e];
-      const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1, last = 0;
-      const lines = world.paint && world.paint[e], marks = (s) => { if (!lines) return 0; let l = lines[0]; for (const m of lines) if (m[0] <= s) l = m; return 4 * (l[2] + 1) + 16 * (l[3] + 1); }; // what the laser saw painted here (tools/tracks/paint.py)
-      last = marks(0);
+      const B = [g.edgeLanesF[e], g.edgeLanesB[e], g.edgeClass[e], armCode(a, e) + 4 * armCode(b, e)], R = [g.nodeR[a], g.nodeR[b]]; let prev = -1, last = 0, was = 0;
+      const lines = world.paint && world.paint[e], marks = (s) => { if (!lines) return 0; let l = lines[0]; for (const m of lines) if (m[0] <= s) l = m; return 4 * (l[2] + 1) + 16 * (l[3] + 1); }, laid = (s) => (world.pave ? 16 * world.pave.kindAt(e, s) : 0); // what the laser saw painted here (tools/tracks/paint.py)
+      last = marks(0); was = laid(0);
       for (let p = p0; p < p1; p++) {
-        const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, tx = (g.px[q + 1] - g.px[q]) / L, tz = (g.pz[q + 1] - g.pz[q]) / L; const mark = marks((g.ps[Math.min(p + 1, p1 - 1)] + g.ps[p]) / 2), row = (m) => { let first = -1; const C = [B[0], B[1], B[2] + m, B[3]];
+        const q = Math.min(p, p1 - 2), L = g.ps[q + 1] - g.ps[q] || 1, tx = (g.px[q + 1] - g.px[q]) / L, tz = (g.pz[q + 1] - g.pz[q]) / L; const mid = (g.ps[Math.min(p + 1, p1 - 1)] + g.ps[p]) / 2, mark = marks(mid), kind = laid(mid), row = (m, k) => { let first = -1; const C = [B[0], B[1], B[2] + m, B[3] + k];
         for (const lat of [-hw, 0, hw]) {
           const x = g.px[p] + lat * road.mx[p], z = g.pz[p] + lat * road.mz[p], y = g.py[p] + lat * g.pbank[p], r = height(x, z, tx, tz, y);
           const v = M.vert(x, (r ? r.y : y) * VIEW_EX, z, r ? r.gx : 0, r ? r.gz : 0, [lat, g.ps[p], hw, len], C, R, e, g.ps[p]); if (first < 0) first = v;
         } return first; };
-        const first = row(last);
+        const first = row(last, was);
         if (prev >= 0) for (const k of [0, 1]) M.idx.push(prev + k, prev + k + 1, first + k, prev + k + 1, first + k + 1, first + k);
-        prev = mark === last ? first : row(last = mark); // where the paint changes, the next stretch has corners of its own
+        prev = mark === last && kind === was ? first : row(last = mark, was = kind); // where the paint or the surface changes, the next stretch has corners of its own
       }
     }
     for (let e = T.first; e < T.first + T.count; e++) for (const end of [0, 1]) { // a street wider than its junction ends round, as the surface has it

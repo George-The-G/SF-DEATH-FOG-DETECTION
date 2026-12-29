@@ -188,7 +188,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   }
   /* smoke grows with |slide| x speed; sparks show the charge level; a burst leaves a bright trail. `tail` = metres back to the rear wheels; smoke = TYRES or WHEELS */
   function drift(p, tail, width, smoke) {
-    const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
+    const dirt = p.pave === 2 && !(p.wet > 40) && (p.speed || 0) > 2, raised = dirt ? p.speed * 0.5 : 0, amount = Math.max(raised, Math.abs(p.slide || 0) * (p.speed || 0) * (dirt ? 1.6 : 1)), level = p.chargeLvl || 0, burst = p.burst > 0; // on dirt the wheels raise dust wherever they roll (world/pave.js)
     if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
     const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y + (memory.get(p.id)?.kerb || 0), 0) + 0.12;
     const at = (side, hex, spark, life, up) => {
@@ -196,7 +196,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
     };
     const rate = dtLast * 60;
-    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, 0xffffff, false, smoke.life, 0.9);
+    if (amount >= 1.5) for (let k = Math.min(3.5, amount / 3.5) * smoke.rate * rate + jitter(); k > 0.5; k--) at(jitter() * width * 1.6, dirt ? 0xb39a78 : 0xffffff, false, smoke.life * (dirt ? 2.2 : 1), dirt ? 0.5 : 0.9);
     if (level) for (let k = 0; k < rate; k++) at((k % 2 ? 0.5 : -0.5) * width, SPARKS[Math.min(3, level) - 1], true, 0.25, 2.2);
     if (burst) for (let k = 0; k < 2 * rate; k++) at(jitter() * width * 0.5, 0xffd27a, true, 0.3, 0.8);
   }

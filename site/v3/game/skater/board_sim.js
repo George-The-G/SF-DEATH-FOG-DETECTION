@@ -26,6 +26,7 @@ const GRIP_AIR_C = 20;       // air temperature the grip numbers stand for (deg 
 const SKIN_J = 1240;         // heat to warm 1 m^2 of the 0.6 mm of urethane that a slide reaches by 1 deg C (J)
 const SKIN_SHARE = 0.20;     // share of the sliding heat that stays in the wheel; the road takes the rest [ASSUMED]
 const SKIN_TO_CORE = 0.35;   // 1/s, heat soaking in from the skin; the core holds about ten times as much
+const TIP = 0.12; // rad, the most that bumps can tip an axle
 const K_VERT_WARP = 18000; // N/m combined 4-wheel urethane+deck diagonal vertical warp stiffness [ASSUMED]
 
 const fresh = () => ({
@@ -170,7 +171,9 @@ export const ZERO_WRENCH = Object.freeze({
   windX: 0,                // m/s ambient wind vector east (+x)
   windZ: 0,                // m/s ambient wind vector south (+z)
   wet: 0,                  // 0..1 road wetness
-  grip: 1,                 // times the road's usual grip (practice only: a road that holds more or less than he expects)
+  grip: 1,                 // times the road's usual grip (a surface that holds less, or practice on one that holds more or less than he expects)
+  drag: 0,                 // added to the wheels' rolling resistance by a rough surface (world/pave.js)
+  uneven: false,           // the surface is rough all over: each axle is tipped by what lies under its own two wheels, and so steers a little by itself
   offRoad: false,          // extra rolling drag off paved asphalt
   airC: 20,                // deg C, air temperature; wheels start the run at it
   pushAx: 0,               // m/s^2 external push/footbrake accel along travel
@@ -228,7 +231,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const windX = wrench.windX ?? 0;
     const windZ = wrench.windZ ?? 0;
     const wetMult = (1 - 0.35 * clamp(wrench.wet ?? 0, 0, 1)) * (wrench.grip ?? 1);
-    const offRoad = !!wrench.offRoad;
+    const offRoad = !!wrench.offRoad, uneven = !!wrench.uneven;
     const pushAx = wrench.pushAx ?? 0;
 
     const lf = hw.lf, lr = hw.lr, wb = hw.wheelbaseAxle;
@@ -258,7 +261,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const c = cos(s.psi), n = sin(s.psi);
 
       // 2. True 4-wheel 3D ground contact sampling (FL, FR, RL, RR world contact patches!)
-      let gx = 0, gz = 0, lift = 0, yMean = s.y, warpN = 0;
+      let gx = 0, gz = 0, lift = 0, yMean = s.y, warpN = 0, axF = 0, axR = 0; // ax: rad, how far bumps roll an axle to the right against the road's own bank
       if (course.at) {
         const qC = course.at(s.x, s.z, s.vx, s.vz);
         lift = qC.lift || 0;
@@ -279,6 +282,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
         // Diagonal road warp: positive when (FL+RR) sit higher than (FR+RL) -> shifts normal load onto FL+RR!
         const warpM = clamp((yFL - yFR) - (yRL - yRR), -0.025, 0.025);
         warpN = warpM * K_VERT_WARP * 0.25;
+        if (uneven) { const own = -qC.gx * n + qC.gz * c; axF = clamp(own - (yFR - yFL) / (2 * hf), -TIP, TIP); axR = clamp(own - (yRR - yRL) / (2 * hr), -TIP, TIP); }
       } else {
         const sl = course.slope ? course.slope(s.x, s) : 0;
         gx = sl * cos(s.h); gz = sl * sin(s.h);
@@ -300,8 +304,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
 
       // 3. Truck steer kinematics from independent front & rear deck roll angles
-      const stF = truckSteer(hw.front, s.phiF);
-      const stR = truckSteer(hw.rear, s.phiR);
+      const stF = truckSteer(hw.front, s.phiF - axF);
+      const stR = truckSteer(hw.rear, s.phiR - axR);
       const dF = stF.delta;
       const dR = -stR.delta;
       s.deltaF = dF; s.deltaR = dR;
@@ -316,8 +320,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const Nf = clamp(totalDeckN * frontFrac - dNlon, 5, totalDeckN - 5);
       const Nr = totalDeckN - Nf;
 
-      const tauBushF = bushingTorque(hw.front.bush, s.phiF, s.phiFV);
-      const tauBushR = bushingTorque(hw.rear.bush, s.phiR, s.phiRV);
+      const tauBushF = bushingTorque(hw.front.bush, s.phiF - axF, s.phiFV);
+      const tauBushR = bushingTorque(hw.rear.bush, s.phiR - axR, s.phiRV);
       const prevCasterF = -s.fyFront * casterArmF;
       const prevCasterR = -s.fyRear * casterArmR;
       const tauHangerF = tauBushF - prevCasterF;
@@ -330,7 +334,7 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
 
       // 5. Evaluate all 4 wheel contact patches with relaxation length, thermal heating, & breakaway/hookup hysteresis!
       const cF = cos(dF), sF = sin(dF), cR = cos(dR), sR = sin(dR);
-      const crr = hw.wheel.crr + (offRoad ? 0.14 : 0);
+      const crr = hw.wheel.crr + (wrench.drag ?? 0) + (offRoad ? 0.14 : 0);
       let fxSum = 0, fySum = 0, tauSum = 0;
       let fyFrontTruck = 0, fyRearTruck = 0;
 

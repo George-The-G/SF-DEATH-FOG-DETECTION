@@ -1,4 +1,4 @@
-"""Everything beside a level's own road that the full laser survey shows, in the order the steps need: ground, color, walls, brush, power lines, poles and wires, lane paint, curbs, marker posts and turnouts.
+"""Everything beside a level's own road that the full laser survey shows, in the order the steps need: ground, color, walls, brush, power lines, poles and wires, lane paint, curbs, marker posts and turnouts, and where it is dirt or bad pavement.
 
 The last part of a build (build_all.py); it can also be run alone on a level that was just built:
 
@@ -23,9 +23,10 @@ from tools.tracks.near import add_near_ground  # noqa: E402
 from tools.tracks.near_color import add_near_color  # noqa: E402
 from tools.tracks.overhead import add_overhead  # noqa: E402
 from tools.tracks.paint import add_paint  # noqa: E402
+from tools.tracks.surface import add_surface  # noqa: E402
 from tools.tracks.towers import add_power  # noqa: E402
 
-FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "power": "power.json", "overhead": "overhead.json", "paint": "paint.json", "edge": "edge.json"}  # as roads.json names them
+FILES = {"near": "terrain_near.bin", "barriers": "barriers.json", "brush": "brush.bin", "power": "power.json", "overhead": "overhead.json", "paint": "paint.json", "edge": "edge.json", "surface": "surface.json"}  # as roads.json names them
 COLOR = "near_color.webp"
 POINTS = ("near_points.npz", "near_all.npz", "wide_all.npz")  # what the steps keep of the survey
 
@@ -49,7 +50,7 @@ def add_roadside(level: Path, lidar_dir: Path, *, download: bool = True, log: Ca
     if not download and not all((lidar_dir / f).exists() for f in POINTS):
         log("roadside: the full survey beside this road is not here yet; run once with downloads allowed. The level keeps its coarse ground")
         return False
-    for step in (add_near_ground, add_near_color, add_barriers, add_brush, add_power, add_overhead, add_paint, add_edge):  # the street wires leave out what add_power has found
+    for step in (add_near_ground, add_near_color, add_barriers, add_brush, add_power, add_overhead, add_paint, add_edge, add_surface):  # the street wires leave out what add_power has found
         step(level, lidar_dir, log=log)
     return True
 
