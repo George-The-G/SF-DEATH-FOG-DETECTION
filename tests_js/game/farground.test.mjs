@@ -43,3 +43,9 @@ test('bushes: what a square leaves out has shrunk to nothing, so nothing pops', 
   assert.match(src, /clamp\(n - aCard\.w, 0\., 1\.\)/); let last = Infinity; for (let d = 0; d < 900; d += .5) { const n = cardsAt(d); assert.ok(n <= last && last - n < 1 || last === Infinity); last = n; }
   assert.ok(HOLD.low < HOLD.med && HOLD.med < HOLD.high);
 });
+
+for (const id of levels.filter((l) => existsSync(new URL(`game/tracks/${l}/brush.bin`, V3)))) test(`${id}: no bush hangs over the ground`, async () => {
+  const { readBrush, setDown } = await import('../../site/v3/game/render/brush.js'), { terrain: t } = await load(id), b = await readBrush(cut(readFileSync(new URL(`game/tracks/${id}/brush.bin`, V3))));
+  const over = () => { let most = -Infinity; for (let i = 0; i < b.n; i++) most = Math.max(most, b.y[i] - t.at(b.x[i], b.z[i])); return most; };
+  assert.ok(over() > 1, 'the survey and the ground differ here'); setDown(b, t.at); assert.ok(over() < 0.01, `${over()} m`);
+});
