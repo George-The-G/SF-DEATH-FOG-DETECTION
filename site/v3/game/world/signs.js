@@ -38,7 +38,7 @@ export function signObject(o) {
 }
 
 // @sec: file
-/** "SFSG", u32 length, JSON { names, stops: [x dm, z dm, way, name], signals: [x dm, z dm, 1 if it has lights for walkers], heads: [x dm, z dm, facing in degrees from north, 0 for drivers, 1 for walkers or 2 for drivers and high up, tenths of sightings] }. */
+/** "SFSG", u32 length, JSON { names, stops: [x dm, z dm, way, name, and where known the way in degrees from north], signals: [x dm, z dm, 1 if it has lights for walkers], heads: [x dm, z dm, facing in degrees from north, 0 for drivers, 1 for walkers or 2 for drivers and high up, tenths of sightings] }. */
 export function parseSigns(buffer) {
   const v = new DataView(buffer); if (v.getUint32(0, true) !== 0x47534653) throw new Error('bad signs file');
   const n = v.getUint32(4, true); if (8 + n > buffer.byteLength) throw new Error('signs file cut short');
@@ -54,7 +54,7 @@ export function createSigns(world, data) {
   const names = (g.streets || []).map(plain), theirs = data.names.map(plain), key = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL), put = (m, k, v) => { let l = m.get(k); if (!l) m.set(k, l = []); l.push(v); };
   const deg = (n) => g.nodeOff[n + 1] - g.nodeOff[n];
   for (let n = 0; n < g.nNodes; n++) if (deg(n) >= 3) { put(nodes, key(g.nodeX[n], g.nodeZ[n]), n); put(groups, g.nodeGroup[n], n); }
-  for (const [x, z, way, name] of data.stops) put(cells, key(x / 10, z / 10), { x: x / 10, z: z / 10, way, name });
+  for (const [x, z, way, name, deg] of data.stops) put(cells, key(x / 10, z / 10), { x: x / 10, z: z / 10, way, name, to: deg === undefined ? WAY[way] : [sin(deg * PI / 180), -cos(deg * PI / 180)] });
   for (const [x, z, walk] of data.signals) put(cells, key(x / 10, z / 10), { x: x / 10, z: z / 10, way: -1, walk });
   const seen = new Map(); for (const [x, z, face, kind, n] of data.heads || []) { const a = face * PI / 180; put(seen, key(x / 10, z / 10), { x: x / 10, z: z / 10, tx: -sin(a), tz: cos(a), walk: kind === 1, high: kind === 2, n }); } // tx, tz: the way those who look at it travel
   const junction = (x, z, R = FIND) => { let best = -1, D = R * R; for (let i = Math.floor((x - R) / CELL); i <= Math.floor((x + R) / CELL); i++) for (let j = Math.floor((z - R) / CELL); j <= Math.floor((z + R) / CELL); j++) for (const n of nodes.get(i * 65536 + j) || []) { const u = g.nodeX[n] - x, v = g.nodeZ[n] - z, d = u * u + v * v; if (d < D) { D = d; best = n; } } return best; };
@@ -116,7 +116,7 @@ export function createSigns(world, data) {
   /** The posts of a whole junction. What photos show decides where the lights are, and which hang on an arm over the road: those photos show high up; a way in that no photo shows a light for gets one where the rule expects it. */
   function lightsOf(grp, walkers) {
     const members = groups.get(grp), all = members.flatMap(arms), posts = [], found = []; if (!all.length) return posts;
-    const lamp = (a, tx = a.tx, tz = a.tz) => ({ tx, tz, node: a.n, edge: a.e, flash: g.nodeCtl[a.n] === 2 ? 0 : armCode(a.n, a.e) === 1 ? 2 : 1 });
+    const lamp = (a, tx = a.tx, tz = a.tz) => { const rest = armCode(a.n, a.e) === 1 ? 2 : 1; return { tx, tz, node: a.n, edge: a.e, rest, flash: g.nodeCtl[a.n] === 2 ? 0 : rest }; };
     /// One post for what hangs within CORNER of each other.
     const post = (tries, spare = false) => {
       const [x, z] = tries[0]; let best = null, D = CORNER * CORNER; for (const p of posts) { const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < D) { D = d; best = p; } } if (best || spare) return best;
@@ -158,7 +158,7 @@ export function createSigns(world, data) {
         const grp = g.nodeGroup[n]; if (lit.has(grp)) continue; lit.add(grp); l.push(...lightPosts(grp));
         continue;
       }
-      const [wx, wz] = WAY[r.way], want = theirs[r.name]; let best = null, score = -Infinity;
+      const [wx, wz] = r.to, want = theirs[r.name]; let best = null, score = -Infinity;
       for (const m of groups.get(g.nodeGroup[n]) || [n]) for (const a of arms(m)) {
         const c = a.tx * wx + a.tz * wz, same = want && names[g.edgeStreet[a.e]] === want; if (c < (same ? -0.2 : 0.5)) continue;
         const v = c + (same ? 1 : 0) - (m === n ? 0 : 0.05); if (v > score) { score = v; best = a; }
@@ -175,7 +175,7 @@ export function createSigns(world, data) {
     again() { done.clear(); lit.clear(); signed.clear(); lights.clear(); for (const k of Object.keys(stats)) stats[k] = 0; },
     /** Every post within reach of a place. */
     near(x, z, reach) { const out = [], r2 = reach * reach; for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) for (const o of cell(i * 65536 + j)) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < r2) out.push(o); return out; },
-    /** 0 green, 1 yellow, 2 red for a street into a node, or -1: set by whoever runs the traffic (city/join.js). */
+    /** 0 green, 1 yellow, 2 red for a street into a node, or -1: set by whoever runs the traffic (city/join.js). null, as on a level, whose cars know no lights: they all flash. */
     light: null,
   };
   return world.signs;
