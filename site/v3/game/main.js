@@ -8,7 +8,7 @@ import { openRoad } from '../held.js';
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
 const say = (t) => { $('loadmsg').textContent = t; };
-function fail(e) { console.error(e); $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
+function fail(e) { console.error(e); if (HOST) { HOST.failed(); return; } $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
 
 /* a friend's link to a level (?crew=<code>, net/invite.js): online, and next to them. Where nothing can be kept the code stays in the address */
 const LINK = Q.get('friends') === '1' && Q.get('track') ? takeLink(location.search) : null;
@@ -16,12 +16,15 @@ if (LINK) { keepCrew(() => sessionStorage, LINK.code, Date.now()); keepWanted(()
 
 /* on beta a road that the Overworld loaded ahead, or that was played before, opens from the device (held.js) */
 const ROAD = Q.get('track') && Q.get('beta') === '1' && !list('feat').includes('-ahead') ? openRoad(Q.get('track')).catch(() => null) : null;
+/* opened by the Overworld in a frame, on the way down from the map (../overworld_drop.js) */
+const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })();
+addEventListener('popstate', () => { if (!location.pathname.endsWith('/game.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address, and that is the map's
 let RIDES = null; // the ride benchmark (play/bench_ride.js): it brings its own hour and weather, and draws the pictures itself
 async function boot() {
   RIDES = Q.get('bench') === 'ride' && Q.get('beta') === '1' && Q.get('track') ? await import('../play/bench_ride.js') : null; if (RIDES) await RIDES.prepare();
   /* a level is opened from the Overworld, and leaving it goes back there: to the very page it came from, or to a new one when there is none */
   const cameFrom = () => { try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname.endsWith('/overworld.html') && history.length > 1; } catch { return false; } };
-  const onExit = Q.get('from') === 'overworld' ? () => { if (cameFrom()) history.back(); else location.href = `overworld.html${Q.get('beta') === '1' ? `?beta=1${['-sim2', '-outlook'].some((k) => list('feat').includes(k)) ? `&feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}` : ''}` : ''}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
+  const onExit = Q.get('from') === 'overworld' ? () => { if (HOST) HOST.leave(); else if (cameFrom()) history.back(); else location.href = `overworld.html${Q.get('beta') === '1' ? `?beta=1${['-sim2', '-outlook'].some((k) => list('feat').includes(k)) ? `&feat=${['-sim2', '-outlook'].filter((k) => list('feat').includes(k)).join()}` : ''}` : ''}#${encodeURIComponent(Q.get('track') || '')}`; } : null;
   const app = await createGameApp({
     canvas: $('gl'), root: $('ui'), say, quality: ['low', 'med', 'high'].includes(Q.get('q')) ? Q.get('q') : isTouch ? 'low' : 'med',
     onExit,
@@ -54,6 +57,11 @@ async function boot() {
   if (onExit) addEventListener('pageshow', (e) => { if (e.persisted && app.phase === 'idle') location.reload(); }); // forward to a level that was left
   if (Q.get('track')) onNewer(() => { if (app.phase === 'idle') location.reload(); else app.newer(() => location.reload()); }); // left open while the site changed: offered in the pause menu, as a ride that could still be saved would be gone
   window.__ready = true; requestAnimationFrame(loop); ROAD?.then((r) => r && setTimeout(() => r.keep(), 4000));
+  if (HOST) {
+    const ui = $('ui'), cam = app.camera, show = (v) => { ui.style.transition = v ? 'opacity .35s' : ''; ui.style.opacity = v ? '' : '0'; }; show(false); let n = 0;
+    const wait = () => { if (++n < 6) { requestAnimationFrame(wait); return; } HOST.ready({ eye: { p: cam.position.toArray(), q: cam.quaternion.toArray(), fov: cam.fov }, land: () => show(true),
+      fly(v) { if (!v) { app.fly(null); cam.clearViewOffset(); app.resize(); return; } app.fly((c) => { c.position.fromArray(v.p); c.quaternion.fromArray(v.q); c.fov = v.fov; if (v.off[2] || v.off[3]) c.setViewOffset(...v.off, v.off[0], v.off[1]); else c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld(); }); } }); }; requestAnimationFrame(wait);
+  }
   if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));
   if (['clouds', 'world'].includes(Q.get('play')) && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch, Q.get('play'))).catch((e) => console.warn('playground unavailable', e));
 }

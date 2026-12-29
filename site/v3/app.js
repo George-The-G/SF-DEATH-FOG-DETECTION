@@ -253,7 +253,7 @@ if (UI2 && QP.get('street') !== '0') {
 }
 /* The Overworld is this map seen from farther up. Zooming on outward where the camera already stands at its limit leads there, and so does the button. */
 if (OVERWORLD && UI2) {
-  const go = () => { location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
+  const go = () => { if (HOST) { HOST.leave(); return; } location.href = `overworld.html?${BETA ? 'beta=1&' : ''}${BETA && !featOn('sim2', true) ? 'feat=-sim2&' : ''}from=sf`; }, fade = document.createElement('style'); fade.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(fade); // the city fades into the Overworld
   const b = document.createElement('button'); b.id = 'worldbtn'; b.type = 'button'; b.innerHTML = `${ICON_WORLD}<span>World</span>`; b.setAttribute('aria-label', 'Zoom out to the Overworld: roads in other places'); b.onclick = go; rail.appendChild(b);
   const far = () => !(CL && CL.holds) && camera.position.distanceTo(controls.target) >= controls.maxDistance * .985;
   let pushed = 0, last = 0, gap = 0, through = false; const touches = new Map(), span = () => { const [p, q] = [...touches.values()]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
@@ -1172,6 +1172,11 @@ if (PERFON) {
 
 /* ------------------------------------------------------------------ main loop */
 let drive = null, aim = null, pixels = 1; // the benchmark (play/bench.js): drive(ts, draw) decides when a picture is drawn and at what time, aim = where the camera is and what it looks at, pixels = share of the usual width
+/* opened by the Overworld in a frame, on the way down from there (overworld_drop.js): it holds the camera until both show the same */
+const HOST = (() => { try { const h = window.parent !== window && window.parent.__drop; return h && h.frame === window.frameElement ? h : null; } catch { return null; } })(); let led = null;
+addEventListener('popstate', () => { if (location.pathname.endsWith('/overworld.html')) location.reload(); }); // reloaded after such a drop: Back only changes the address
+if (HOST) { let n = 0; const wait = () => { if (window.__ready && !flight) n++; invalidate(3); if (n < 8) { requestAnimationFrame(wait); return; } const eye = { p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov }; HOST.ready({ eye, land() {}, fly(v) { led = v || { ...eye, off: [0, 0, 0, 0] }; if (!v) requestAnimationFrame(() => { led = null; controls.enabled = true; }); invalidate(3); } }); }; requestAnimationFrame(wait); }
+const follow = (v) => { controls.enabled = false; camera.position.fromArray(v.p); camera.quaternion.fromArray(v.q); camera.fov = v.fov; if (v.off[2] || v.off[3]) camera.setViewOffset(...v.off, v.off[0], v.off[1]); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 function frame(ts) { requestAnimationFrame(frame); if (drive) drive(ts, draw); else draw(ts); }
 function draw(ts) {
   TRAIL.frame();
@@ -1185,7 +1190,7 @@ function draw(ts) {
     lastTs = ts; applyTime(false);
   }
   const riding = !!CL && CL.holds; // the city view has the camera: on the street, or on the way
-  if (riding) CL.frame(ts); else {
+  if (led) follow(led); else if (riding) CL.frame(ts); else {
   if (aim) { controls.enabled = false; camera.position.set(aim.x, aim.y, aim.z); controls.target.set(aim.lx, aim.ly, aim.lz); camera.lookAt(controls.target); } else {
   if (flight) {
     const t = clamp((performance.now() - flight.t0) / flight.dur, 0, 1), e = ease(t);

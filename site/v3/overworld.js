@@ -513,6 +513,7 @@ function newVisit() { if ($('ow-coords').textContent === LOADING) $('ow-coords')
 const ahead = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-ahead') ? createAhead({ calm: () => !move.until && !drag && !pinch && (stage?.on ? stage.idle : !$('ow-coords').textContent.startsWith(LOADING)) }) : null;
 const loadAhead = (t) => ahead?.want(t && t.id !== 'sf' && !t.baseUrl ? t.id : null);
 async function goTo(t, how) {
+  stayUp();
   loadAhead(t);
   /* there: the map has arrived; here: the ground is loaded */
   const mine = newVisit(); let there = false, here = false; const ready = needStage().then((s) => mine === visit && s); showMap();
@@ -527,7 +528,7 @@ const move3d = { id: 0 }; // counts what a hand does to the map: whoever takes h
 /** Back to the flat map, then on from there, unless a hand took hold of the map meanwhile. */
 function leave3d(then = null) { const hand = move3d.id; stage.leave(!glides(), (v) => { Object.assign(state, viewUnder(v)); show3d(); queueDraw(); if (hand === move3d.id) then?.(); }); }
 /** All roads, from above. */
-function allRoads() { newVisit(); const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
+function allRoads() { stayUp(); newVisit(); const near = nearCity(); flyTo(viewOf([...SF_ENTRY.areaBounds, ...near.flatMap((t) => [t.start_ll, t.end_ll]).filter(Boolean)])); }
 function show3d() { const on = !!stage?.on; $('ow-in3d').hidden = !on; $('ow-wrap').classList.toggle('in3d', on); }
 $('ow-again').onclick = () => { if (stage?.on) stage.again(); };
 $('ow-all').onclick = allRoads;
@@ -975,10 +976,18 @@ const intoCity = (px, py) => {
   if (la > s && la < n && lo > w && lo < e) toCity();
 };
 let leaving = false;
+/* on beta Skate goes down into the street without a new page: overworld_drop.js */
+const DROPS = BETA && !(new URLSearchParams(location.search).get('feat') || '').split(',').includes('-drop') && !spared(); let drop = null;
+const DROPPING = 'Dropping in…', stayUp = () => { if (drop?.on && !drop.state.in) { drop.cancel(); leaving = false; if ($('ow-coords').textContent === DROPPING) $('ow-coords').textContent = 'Pick a road'; } };
+function goDown(href, id) {
+  if (leaving) return; leaving = true;
+  import('./overworld_drop.js').then((m) => { newVisit(); halt(); drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, back: (id) => { leaving = false; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }); drop.open(href, id, !glides()); $('ow-coords').textContent = DROPPING; }).catch(() => { location.href = href; });
+}
+if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId); });
 function toCity() {
   if (leaving) return; leaving = true;
   let back = false; try { const u = new URL(document.referrer); back = u.origin === location.origin && u.pathname === new URL('./', location.href).pathname && history.length > 1; } catch { /* opened by itself */ }
-  if (back) history.back(); else location.href = SF_PAGE;
+  if (back) history.back(); else if (DROPS) { leaving = false; goDown(SF_PAGE, 'sf'); } else location.href = SF_PAGE;
 }
 addEventListener('pageshow', (e) => { leaving = false; if (OUTLOOK && e.persisted) renderTrackList(); }); // the weather may have been changed on the road
 onNewer(() => { if (leaving) return; history.replaceState(history.state, '', `${location.pathname}${location.search}${stage?.on ? `#${state.selectedId}` : ''}`); location.reload(); }); // back on a map that was left open: today's roads and names

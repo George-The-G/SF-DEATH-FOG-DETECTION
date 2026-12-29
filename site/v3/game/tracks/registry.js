@@ -204,6 +204,7 @@ export function buildPlayUrl(track, { routeId = '', mode = 'roam', beta = false,
   if (routeId) p.set('route', routeId);
   if (from) p.set('from', from);
   if (beta) p.set('beta', '1');
+  if (beta && new URLSearchParams(globalThis.location?.search).get('gpu') === '1') p.set('gpu', '1'); // drawn with WebGPU: the choice goes along
   const off = [!sim2 && '-sim2', !outlook && '-outlook'].filter(Boolean); if (beta && off.length) p.set('feat', off.join());
   return `game.html?${p.toString()}`;
 }

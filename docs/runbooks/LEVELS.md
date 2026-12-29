@@ -86,7 +86,15 @@ Nothing of it holds up the first picture. With data saver or a slow connection i
 - A part that fails is left out; choosing the place again asks for it once more. A file from which nothing comes for 20 s counts as failed (`steady()`). On the way down a road, hills hide its line; at rest the hidden stretches show faintly.
 - Each part runs out as a wave from the spot the camera goes to, as soon as its file is here and at least `GAP` seconds after the part before it. `CROSS`: seconds to the far end.
 - Only where the files lie differs (`city()` and `road()` in `overworld_prepare.js`). That file also does the heavy work on them, in a worker beside the page, so the flight stays smooth. A new kind of part: one maker, one entry in `PARTS`, one loader in `overworld_prepare.js`.
-- With data saver nothing of this is loaded. Off: `&feat=-buildup`. Skate still opens the game's page, which builds the place again.
+- With data saver nothing of this is loaded. Off: `&feat=-buildup`.
+
+## From the map into the street (beta)
+
+`site/v3/overworld_drop.js`. Skate (and Go for San Francisco) opens the game's own page, unchanged, in a frame under the map. The map's camera waits over the top of the road (`wait()` in `overworld_flyover.js`); when the game has drawn its first pictures, both cameras fly the same way down (`land()`) while the map fades.
+- The two pages share only numbers: `game/main.js` and `app.js` each tell the map where their camera stands and take its place on the way (`HOST`). Each keeps its own three.js.
+- Once down, the address is the game's: a reload opens its page by itself. Back, and the way out in the game's menu, lead up to the map; Forward opens the game's page.
+- Choosing another place while the game still loads calls it off. A failed start, or 90 s without an answer, opens the page as before. So does data saver. With animations off there is no flight.
+- Off: `&feat=-drop`.
 
 ## Roads on the device (beta)
 

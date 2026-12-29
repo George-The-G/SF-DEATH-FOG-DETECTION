@@ -9,7 +9,7 @@ import { createSharp, sharpen } from './overworld_sharp.js';
 import { FLAT_FOV, between, cameraOf, groundOf, metresPerPixel, poseOf, zoomFor } from './overworld_fly.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it
+const FOV = 50, REST_FOV = 38, STEEP = 47 * Math.PI / 180, DIVE = 2600, RISE = 2800, FADE = 450, LIFT = 700, CROWNS = 38; // degrees; ms down to the road, up from its end, for the flat map to fade, and back up to it; m the camera keeps above the ground beside a road on its way into the street
 const CITY_EX = 1.5, LAND = 16000, FAR = 48000, RIM = 420, NIGHT = 0x0b1224; // how much taller San Francisco is drawn; how far the land around a level goes (m), and around a city that builds itself while the map is still high above it; how wide the rim is where its own ground fades into that land (m)
 
 // @sec: the ground
@@ -141,9 +141,9 @@ const close = (p, most) => p.flatMap((q, i) => { if (!i) return [q]; const o = p
 /** go = { sparing(): whether to load little, canvas, frame(): something changed, draw the map again (it calls draw()), soon(): the same with the next picture, once for all that ask, tile(z, x, y) -> an air photo of the map or null, view() -> { w, h: of the picture, cx, cy: the middle of what one sees of it, wide, high: how much of it is free } }. null where the device can't draw in 3D. */
 export function createStage(go) { // go.builds: places build themselves (overworld_build.js); go.flatTile(z, x, y): the same for the map one comes from
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: go.canvas, antialias: true, powerPreference: 'low-power' }); } catch { return null; }
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), v3 = new THREE.Vector3();
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 4, 60000), sun = new THREE.DirectionalLight(0xfff1d6, 1.9), v3 = new THREE.Vector3(), v4 = new THREE.Quaternion();
   scene.background = new THREE.Color(NIGHT); scene.fog = new THREE.Fog(NIGHT, 1, 2); sun.position.set(-1, 1.15, -0.55); scene.add(sun, new THREE.HemisphereLight(0xd9ecff, 0x263244, 1.5));
-  let level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
+  let landing = null, level = null, asked = 0, on = false, flat = 1, pose = null, motion = null, resting = false, raf = 0, lost = false; // flat: how much of the flat map lies on top; resting: all of the road shows, also after the window changed
   go.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; hide(); drop(); go.frame(); }); go.canvas.addEventListener('webglcontextrestored', () => { lost = false; });
 
   function drop() { if (!level) return; level.build?.end(); for (const a of [...level.air, level.sharp, level.near]) a?.end(); scene.remove(level.group); level.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); level = null; }
@@ -250,6 +250,10 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   function aim(p, v = go.view()) {
     const c = cameraOf(p), floor = p.fov > 10 ? heightAt(c.at[0], c.at[2]) + 25 : -Infinity; camera.up.set(...c.up); camera.position.set(c.at[0], Math.max(c.at[1], floor), c.at[2]); camera.lookAt(p.x, p.y, p.z);
     camera.fov = p.fov; camera.aspect = v.w / v.h; camera.near = p.fov < 10 ? Math.max(4, c.far - Math.max(4000, level.site ? p.half * 1.5 + c.far * 0.04 : 0)) /* room for the tilt and for the lines, which count as nearer */ : Math.max(3, c.far * 0.03); camera.far = c.far + LAND + 12000; scene.fog.near = c.far + 5000; scene.fog.far = c.far + LAND;
+    shift(v);
+  }
+  const lens = (v, fov, near, far) => { Object.assign(camera, { fov, near, far, aspect: v.w / v.h }); shift(v); };
+  function shift(v) {
     if (v.w / 2 - v.cx || v.h / 2 - v.cy) camera.setViewOffset(v.w, v.h, v.w / 2 - v.cx, v.h / 2 - v.cy, v.w, v.h); else camera.clearViewOffset(); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
 
@@ -285,6 +289,22 @@ export function createStage(go) { // go.builds: places build themselves (overwor
       if (!level || lost) return; on = true; go.canvas.style.visibility = 'visible'; const from = above(v); pose = from;
       if (how === 'cut') { level.build?.atOnce(); rest(); go.frame(); } else if (how === 'tour') tour(from, true, going); else { const to = whole(); run(1300, (t) => ({ pose: between(from, to, ease(t / 1300)), flat: 1 - smoothstep(0, FADE, t) }), rest); }
     },
+    /* on the way into the street (overworld_drop.js) */
+    /** Over the top of the road, drifting nearer, for as long as the game takes to load. */
+    wait() { if (!on || !pose) return; const from = pose, top = level.files.sf ? whole() : onRoad(0); faint(0); run(120000, (t) => { const k = 1 - Math.exp(-t / 9000); return { pose: between(from, { ...top, half: top.half * (1 - 0.35 * k) }, ease(clamp(t / 2200, 0, 1))) }; }, rest); },
+    /** Down to eye = { p, q, fov } of the game's camera in ms. each(view) gets the way as such a camera, shifted like this one: off = [w, h, x, y]. For the first `seen` ms this ground is drawn too. */
+    land(eye, ms, seen, each, then) {
+      const at = new THREE.Vector3(...eye.p), end = v4.set(...eye.q).clone(), to = new THREE.Vector3(0, 0, -1).applyQuaternion(end), mine = level, h1 = Math.max(3, at.y - heightAt(at.x, at.z)), high = h1 > 60; to.multiplyScalar(high ? h1 / Math.max(0.2, -to.y) : 14).add(at); /* what it looks at: the ground far below, or the rider */ aim(pose); const p0 = camera.position.clone(), far = p0.distanceTo(v3.set(pose.x, pose.y, pose.z)), look0 = v3.clone(), fov0 = camera.fov, look = new THREE.Vector3(); motion = null; resting = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } const h0 = Math.max(3, p0.y - at.y + h1); let t = 0, was = 0; // the height shrinks evenly to the eye
+      const step = (now) => {
+        if (!on || level !== mine) { then(); return; } t = Math.min(ms, t + (was ? Math.min(60, now - was) : 0)); was = now; const u = t / ms, v = go.view(), k = ease(u), over = high ? k : ease(clamp(u / 0.68, 0, 1)), down = high ? k : ease(clamp((u - 0.18) / 0.82, 0, 1)), w = { ...v, cx: v.cx + (v.w / 2 - v.cx) * k, cy: v.cy + (v.h / 2 - v.cy) * k };
+        /* first over the road, clear of the trees beside it, then down onto it */
+        const x = p0.x + (at.x - p0.x) * over, z = p0.z + (at.z - p0.z) * over, away = Math.hypot(at.x - x, at.z - z); camera.position.set(x, Math.max(at.y - h1 + h0 * (h1 / h0) ** down, away > 3 && !high ? heightAt(x, z) + CROWNS * smoothstep(3, 45, away) : -Infinity), z);
+        look.lerpVectors(look0, to, over); camera.up.set(0, 1, 0); camera.lookAt(look); if (u > 0.8) camera.quaternion.slerp(end, smoothstep(0.8, 1, u)); lens(w, fov0 + (eye.fov - fov0) * k, Math.max(0.5, far * 0.03 * (1 - k)), far + LAND + 12000); each({ p: camera.position.toArray(), q: camera.quaternion.toArray(), fov: camera.fov, off: [v.w, v.h, v.w / 2 - w.cx, v.h / 2 - w.cy] });
+        if (t < seen) { landing = w; go.frame(); landing = null; } if (t < ms) requestAnimationFrame(step); else then();
+      }; requestAnimationFrame(step);
+    },
+    /** Nobody looks at it for a long while: give the memory back. */
+    rest() { asked++; hide(); drop(); renderer.setSize(1, 1, false); },
     /** Once more down the road. */
     again() { if (on && pose) tour(pose, false); },
     /** All of the road, from wherever one is. */
@@ -309,7 +329,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     project(lat, lon) { const p = spotOf(lat, lon); return api.spot([p.x, p.y + 5, p.z]); },
     spot(at) { const v = go.view(); v3.set(...at).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -1) return [-9999, -9999]; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) * v.w / 2, (1 - v3.y) * v.h / 2]; },
     /** Point the camera, before anything is placed on the picture. */
-    aim() { if (!on || !pose) return; if (resting) pose = whole(); aim(pose); },
+    aim() { if (!on || !pose) return; if (resting) pose = whole(); if (landing) return; /* it is pointed already */ aim(pose); },
     draw() {
       if (!on || !pose) return; const v = go.view(), dpr = Math.min(2, devicePixelRatio || 1), s = renderer.getSize(new THREE.Vector2()); if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr); if (s.x !== v.w || s.y !== v.h) renderer.setSize(v.w, v.h, false);
       /* the ground as sharp as the screen shows it; coarser on the way, where it passes by too fast to look at */
