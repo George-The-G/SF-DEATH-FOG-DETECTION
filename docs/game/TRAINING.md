@@ -30,6 +30,7 @@ Where to write, rounds, where to start (`-` for nothing), seed, what to practise
 
 - `straight`: one slope of 3 to 12 %, the same for the whole slide, that always points where he is heading. No camber, no corner, nothing that pulls him sideways. Every training until 2026-12-29.
 - `corners`: half the slides as before, a quarter in made-up corners (radius 10 to 80 m, banked or off camber, changing slope), a quarter in pieces cut from five of our roads, half of them mirrored. `spikes/controller/corners.mjs` cuts them when `corners.json` is missing, and again when a road or the code that cuts has changed. Jamison Creek and Tuna Canyon are never practised on.
+- In both, since 2026-12-29: one slide in six is a pendulum (`makeSwing`: his shoulders take the board on past square or until he rides backwards, and bring it home), and in six of ten slides his feet stand elsewhere on the board, each up to 7 cm off its usual place (`hw.feet`).
 
 The ground under him is always a flat piece that turns, tips and steepens with the distance down the road. It has no edge, and it leaves out the push a dip gives. His thumb is made up and does not steer to stay in the lane: half the rides end more than 27 degrees off the way the road goes.
 

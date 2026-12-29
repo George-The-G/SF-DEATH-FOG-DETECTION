@@ -29,7 +29,7 @@ He now leans into the slide before the wheels grip again, instead of being throw
 Read with care:
 - In 10 of Ryan's 28 slides he is still over 45 degrees off balance at some moment. Falls are off, so the simulation lets him.
 - The worst are swipes made while he is still dropping into a tuck, and slides riding switch.
-- How far the thumb leans sets the angle, 26 to 63 degrees. That mapping is a guess. Spins and checks past 90 degrees were not practised.
+- How far the thumb leans sets the angle, 26 to 63 degrees. That mapping is a guess. Spins and checks past 90 degrees were not practised. (Pendulums past 90 degrees are, since 2026-12-29.)
 
 Found in the review before beta (2026-12-28), made-up thumbs riding `player2.js`, beta before against this:
 - One slide at 7 to 22 m/s, race board: rides with a moment over 45 degrees off balance 97 % -> 3 %, still sideways at the end 23 -> 0 of 150.

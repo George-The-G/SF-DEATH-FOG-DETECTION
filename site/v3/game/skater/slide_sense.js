@@ -3,9 +3,10 @@
    intent: lean, weight, twist, height and a shove on one foot. The body's limits stay in biomech.js. It works mirrored for the
    other side. Deterministic: only + - * / and comparisons. */
 import { clamp, PI } from '../core/dmath.js';
+import { CHEST } from './biomech.js';
 import { WEIGHTS } from './slide_weights.js';
 
-export const IN = 28, HID = 16, OUT = 8, SIZE = (IN + 1) * HID + (HID + 1) * OUT;
+export const IN = 28, HID = 16, OUT = 8, BASE = (IN + 1) * HID + (HID + 1) * OUT, SIZE = BASE + (HID + 1) * 3; // the last three: how tense his legs, waist and arms are (TENSE in biomech.js). Weights without them, BASE long, leave him at his style
 const squash = (x) => x / (1 + (x < 0 ? -x : x));
 
 /** The slide the player asks for: side 0 none, 1 right, -1 left; since in ticks; last the side it was mirrored to;
@@ -51,7 +52,19 @@ export function goRound(w, side, slide, fakie, whole = false) {
   if (w.round === side) { if (whole && !w.more) { w.more = 1; w.led = 0; } } else if (!w.round && (w.side === side || slide * side > ROUND.from)) { w.side = w.round = w.last = side; w.since = 0; w.end = fakie ? 1 : -1; w.more = whole ? 1 : 0; }
 }
 
-const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(OUT); // scratch, filled anew on every call
+const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(OUT + 3); // scratch, filled anew on every call
+/** What the network makes of it, in y. d: the side it is mirrored to; on: a slide is under way or wanted. */
+function think(intent, w, r, b, p, d, lean, rate, on) {
+  x[0] = 2 * w.kick * w.left / KICK; x[1] = d * b.slide; x[2] = d * rate * 0.4; x[3] = b.speed / 12 - 1; x[4] = d * lean; x[5] = intent.heightTarget * 2 - 1;
+  x[6] = r.hCom * 3 - 2; x[7] = d * r.thetaLat * 1.5; x[8] = d * r.thetaLatV * 0.5; x[9] = d * (CHEST.on ? r.chestSeen : r.psiUpper); x[10] = d * r.wUpper * 0.3; x[11] = d * r.psiPelvis * 2;
+  x[12] = r.xCom * 5; x[13] = r.xComV * 2; x[14] = r.xCop * 4; x[15] = r.gloveLoad / 150; x[16] = (b.uFL + b.uFR + b.uRL + b.uRR) / 4 - 1;
+  x[17] = d * b.latA * 0.12; x[18] = b.lonA * 0.15; x[19] = on ? 1 : 0; x[20] = 1 / (1 + w.since / 12); x[21] = b.fakie ? -1 : 1;
+  x[22] = d * r.balanceErr * 2; x[23] = d * r.latDes * 0.1;
+  x[24] = r.lonErr * 2; x[25] = r.thetaLon * 1.5; x[26] = r.kickPulse; x[27] = r.unweight;
+  let k = 0; const outs = p.length < SIZE ? OUT : OUT + 3;
+  for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
+  for (let j = 0; j < outs; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
+}
 /** The intent for the body: `intent` from the thumb, the wish `w`, body `r` (sim.bio.s), board `b` (sim.s). `p` other weights, for training.
     The thumb sets how he stands, how far he leans and how hard he kicks; he only brings his body across first and keeps his balance, and the
     board does what comes of it. */
@@ -91,15 +104,7 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   // From one slide straight into the next: first he lets the old one go, as if the thumb had come back to the middle, then he swings over.
   const first = w.side && w.left === KICK && w.side * b.slide < -BACK, d = first ? -w.side : w.last;
   if (first) lean = 0;
-  x[0] = 2 * w.kick * w.left / KICK; x[1] = d * b.slide; x[2] = d * rate * 0.4; x[3] = b.speed / 12 - 1; x[4] = d * lean; x[5] = intent.heightTarget * 2 - 1;
-  x[6] = r.hCom * 3 - 2; x[7] = d * r.thetaLat * 1.5; x[8] = d * r.thetaLatV * 0.5; x[9] = d * r.psiUpper; x[10] = d * r.wUpper * 0.3; x[11] = d * r.psiPelvis * 2;
-  x[12] = r.xCom * 5; x[13] = r.xComV * 2; x[14] = r.xCop * 4; x[15] = r.gloveLoad / 150; x[16] = (b.uFL + b.uFR + b.uRL + b.uRR) / 4 - 1;
-  x[17] = d * b.latA * 0.12; x[18] = b.lonA * 0.15; x[19] = w.side && !first ? 1 : 0; x[20] = 1 / (1 + w.since / 12); x[21] = b.fakie ? -1 : 1;
-  x[22] = d * r.balanceErr * 2; x[23] = d * r.latDes * 0.1;
-  x[24] = r.lonErr * 2; x[25] = r.thetaLon * 1.5; x[26] = r.kickPulse; x[27] = r.unweight;
-  let k = 0;
-  for (let j = 0; j < HID; j++) { let s = p[k++]; for (let i = 0; i < IN; i++) s += p[k++] * clamp(x[i], -3, 3); h[j] = squash(s); }
-  for (let j = 0; j < OUT; j++) { let s = p[k++]; for (let i = 0; i < HID; i++) s += p[k++] * h[i]; y[j] = squash(s); }
+  think(intent, w, r, b, p, d, lean, rate, w.side && !first);
   // Kicking while he still leans the old way, the road shoves his feet out from under him. So his body comes across first, then he kicks as
   // hard as the thumb swiped, once. Whether he slides is not his to decide: trained with a say in it, he learned never to slide.
   const go = w.side && w.left > 0 && !first ? clamp((d * r.thetaLat - READY[0]) / READY[1], 0, 1) * (w.left === KICK ? clamp((r.unweight + HEAVY[0]) / HEAVY[1], 0, 1) : 1) : 0, crossing = w.side && w.left === KICK;
@@ -109,6 +114,6 @@ export function sense(intent, w, r, b, p = WEIGHTS) {
   return { // small corrections around the pose the thumb asks for
     ...intent, looks: 1, wish: crossing && !go ? 0 : w.side, leanTarget: clamp(lean + 0.35 * mine * d * y[0], -1, 1), foreAftTarget: clamp((intent.foreAftTarget || 0) + 0.4 * mine * y[1], -1, 1),
     twistTarget: clamp(0.5 * mine * d * y[2] - w.side * 0.85 * go * w.kick, -1, 1), kickUrgency: go * w.kick, heightTarget: clamp(intent.heightTarget + 0.12 * mine * y[4], 0, 1),
-    press: mine * y[5], leanBack: Math.abs(b.slide) > ACROSS ? Math.min(0, mine * y[7]) : mine * y[7], slideTarget: 0, ...(crossing && !first ? { lead: clamp(CROSS * Math.max(0, d * r.thetaLatV), 0, 0.5) } : null),
+    press: mine * y[5], leanBack: Math.abs(b.slide) > ACROSS ? Math.min(0, mine * y[7]) : mine * y[7], slideTarget: 0, ...(p.length < SIZE ? null : { tense: [y[OUT], y[OUT + 1], y[OUT + 2]] }), ...(crossing && !first ? { lead: clamp(CROSS * Math.max(0, d * r.thetaLatV), 0, 0.5) } : null),
   };
 }

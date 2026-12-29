@@ -6,12 +6,13 @@
      - Continuous Pose Intent (`stepIntent(intent, env)`): { leanTarget, heightTarget, foreAftTarget, twistTarget, gloveIntent, grabIntent, kickUrgency, push }
      - Standard game input (`step(input, env)`): { steer (-127..127), thr (-127..127), btn } mapped smoothly to Pose Intent
    Outputs both r4wrun-matching board telemetry (`telemetry()`) and `render/pose.js` + `render/entities.js` compatible state (`show(out)`). */
-import { PI, clamp, wrap } from '../core/dmath.js';
+import { PI, clamp, wrap, sin, cos } from '../core/dmath.js';
 import { BTN, STATE } from '../core/const.js';
 import { HASH0, hashNum } from '../core/hash.js';
 import { PRESETS, applySliders } from './hardware.js';
 import { createBoardSim } from './board_sim.js';
-import { createBiomech, RIDER_BODY, ZERO_INTENT } from './biomech.js';
+import { ARMS } from './arms.js';
+import { createBiomech, RIDER_BODY, ZERO_INTENT, CHEST, KNEES } from './biomech.js';
 
 const RAD_TO_DEG = 180 / PI;
 
@@ -137,7 +138,7 @@ export function createSim2(course, opts = {}) {
     // How near a carve is to letting go, 0..1: the thumb's dot trembles with it, the wheels chirp, and he gets ready.
     out.near = sliding ? 0 : clamp((Math.max(bs.uFL + bs.uFR, bs.uRL + bs.uRR) / 2 - 0.65) / 0.3, 0, 1) * clamp((bs.speed - 4) / 3, 0, 1);
     out.push = bs.latA / 9.81;
-    out.turn = r.psiUpper / RIDER_BODY.maxWaistYaw; // + to the right of the board, as skater/slide.js has it
+    out.turn = (CHEST.on ? r.chestSeen : r.psiUpper) / RIDER_BODY.maxWaistYaw; // + to the right of the board, as skater/slide.js has it
     out.hand = r.gloveLoad > 5 ? r.gloveSide * clamp(r.gloveLoad / (bio.cfg.mass * 9.81 * 0.22), 0.1, 1) : 0;
     out.risk = r.risk;
     out.astray = r.balanceErr;
@@ -158,11 +159,14 @@ export function createSim2(course, opts = {}) {
       yOut: r.yOut,
       yOutV: r.yOutV,
       xCop: r.xCop,
-      swingA: r.swingA, swingS: r.swingS, // his trunk thrown along the board and across it
+      swingA: r.swingA, swingS: r.swingS - (KNEES.on ? r.hipX * r.end / KNEES.high : 0), // his trunk thrown along the board and across it, or his hips the other way under it
+      knees: KNEES.on ? [r.kneeF, r.kneeR] : null, // rad his knees lean off their feet at nose and tail, + right of the nose
       legF0: r.legF0, legF1: r.legF1, // N on his leading and on his trailing leg
-      psiPelvis: r.psiPelvis,
+      psiPelvis: r.psiPelvis, hipsAt: r.hipsAt,
       psiUpper: r.psiUpper,
-      wUpper: r.wUpper,
+      arms: ARMS.on ? [r.el0, r.f0, r.b0, r.el1, r.f1, r.b1] : null, // the joints of his arms, the leading one first (arms.js)
+      wUpper: r.wUpper, damp: bio.cfg.damp, skill: bio.cfg.skill, strength: bio.cfg.strength,
+      tense: CHEST.on ? [r.tenseLegs, r.tenseWaist, r.tenseArms] : null, pushUp: (r.legForceN + r.gloveLoad) / bio.cfg.mass, pushLat: bs.latA, pushLon: (bs.fxBoard * cos(bs.psi - bs.h) - bs.fyBoard * sin(bs.psi - bs.h)) / bio.cfg.mass, // m/s2, what holds him up and turns and brakes him: up, across his path, along it
       armSpread: r.armSpread,
       gloveLoad: r.gloveLoad,
       gloveSide: r.gloveSide,

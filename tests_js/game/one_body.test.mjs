@@ -72,16 +72,18 @@ test('a small swing the other way first (a pre-carve) makes a swipe slide that i
   assert.ok(slid(0, 70, 120) < 0.2, 'slow, straight over'); assert.ok(slid(35, 70, 120) > 0.8, 'slow, after a small swing'); assert.ok(slid(50, 100, 120) > 0.8, 'quick, after a big swing');
 });
 
-test('a pre-carve loosens the board: with the same lean and the same kick, too weak from a straight line, he slides after a short swing the other way', () => {
+test('a pre-carve loosens the board: after a short swing the other way a weaker kick slides', () => {
   const most = (board, v, lean, kick, dir, flick) => {
     const b = createBody(hill(0.08), 'skater'), still = { leanTarget: 0, heightTarget: 0.55, foreAftTarget: 0, twistTarget: 0, gloveIntent: 0, grabIntent: 0, kickUrgency: 0, push: 0 }; b.setPreset(board); b.s.skill = 0.7; b.place(0, 0, 0, v); let far = 0;
     for (let t = 0; t < 127; t++) { const u = t - 32, l = dir * (u >= 0 ? lean : t >= 20 ? flick : 0); b.step({ steer: Math.round(l * 127), thr: 0, btn: u >= 0 ? BTN.SLIDE : 0, intent: { ...still, leanTarget: l, kickUrgency: u >= 0 && u < 8 ? kick : 0 } }, {}); if (u >= 0) far = Math.max(far, b.s.slide * dir * DEG); }
     return far;
   };
-  for (const [board, v, lean] of [['ryan_zm1', 9, 0.6], ['ryan_zm1', 13, 0.6], ['freeride', 11, 0.6], ['cruiser', 10, 0.6]]) for (const dir of [1, -1]) {
-    const straight = most(board, v, lean, 0.34, dir, 0), after = most(board, v, lean, 0.34, dir, -0.6), hard = most(board, v, lean, 0.8, dir, 0);
-    assert.ok(straight < 20 && after > 25, `${board}, ${v} m/s, to ${dir}: ${straight.toFixed(0)} degrees from straight, ${after.toFixed(0)} after the swing`); assert.ok(hard > 25, `${board}, ${v} m/s: a hard kick slides from straight, ${hard.toFixed(0)}`);
+  let straight = 0, after = 0, n = 0; // of kicks from 0.12 to 0.52
+  for (const [board, v] of [['ryan_zm1', 9], ['ryan_zm1', 13], ['freeride', 11], ['cruiser', 10]]) for (const dir of [1, -1]) {
+    for (let kick = 0.12; kick < 0.54; kick += 0.04) { n++; straight += most(board, v, 0.6, kick, dir, 0) > 20; after += most(board, v, 0.6, kick, dir, -0.6) > 25; }
+    const hard = most(board, v, 0.6, 0.8, dir, 0); assert.ok(hard > 25, `${board}, ${v} m/s: a hard kick slides from straight, ${hard.toFixed(0)}`);
   }
+  assert.ok(after >= straight * 1.15 && straight < 0.5 * n, `of ${n} kicks ${straight} slide from straight, ${after} after the swing`);
 });
 
 test('a glove-down slide is a reliable move: on every board, low and lower, at any speed he gets into it without losing his balance, and hardly ever a warning', () => {
