@@ -561,7 +561,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     newer,
     /// A page that draws the picture itself calls this once it is done.
     smear,
-    start, title, pause, resume, stop, dispose, frame, draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
+    start, title, pause, resume, stop, dispose, frame, credit: () => showCredit(8000), draw, resize, hold, /** f(camera) places the camera of every frame, null gives it back */ fly(f) { flown = f; },
     get phase() { return phase; }, get focus() { return focus; }, get me() { return street.me; }, get body() { return game && game.mode.body; }, get game() { return game; }, get choice() { return choice; }, get goal() { return street.goal; }, get partner() { return partner; }, street,
     /// Clips: watch(id) one of clips(), cinema has the one that is on.
     watch: (id) => watch(id, () => pauseMenu()), /** A clip that is not in the store (play/ride.js). */ showClip: (clip, said, done = () => {}) => watch(0, () => { done(); pauseMenu(); }, said, clip), get ground() { return data.worldId; }, clips: () => clips, cinema, saveRide: () => saveRide(() => pauseMenu()),

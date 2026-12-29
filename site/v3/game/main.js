@@ -30,8 +30,8 @@ async function boot() {
     onExit,
     setup: { road: ROAD, real: list('real'), stub: list('stub'), track: Q.get('track'), company: Q.get('beta') === '1' && !list('feat').includes('-company'), from: Q.get('from'), tidy: Q.get('tidy') === '1', ex: num('ex'), fog: num('fog'), gates: Q.has('gates') ? Q.get('gates') !== '0' : undefined, district: Q.get('district'), cam: Q.get('cam'), seed: num('seed'), density: num('density'), tod: num('tod'), online: Q.has('online') ? Q.get('online') || '1' : null, name: Q.get('name'), events: testing, classic: Q.get('menu') === 'modes', poses: Q.get('poses') === '1', clipCam: Q.get('clipcam') === '1', fastCam: Q.get('beta') === '1' && !list('feat').includes('-fastcam'), pads: Q.get('beta') === '1' && !list('feat').includes('-pads'), outlook: Q.get('beta') === '1' && !list('feat').includes('-outlook') && !Q.has('play'), hiDist: Q.get('beta') === '1' && !list('feat').includes('-hidist'), report: Q.get('beta') === '1', newSkater: Q.get('newskater') === '1', sim2: Q.get('beta') === '1' && !list('feat').includes('-sim2'), preset: Q.get('preset') || undefined, crowds: Q.get('crowds') === '1', parking: Q.get('parking') === '1', friends: Q.get('friends') === '1' && (LINK ? LINK.code : true) },
   });
-  let frameErr = 0, loopOn = true;
-  const loop = (now) => { try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
+  let frameErr = 0, loopOn = true, still = false; // still: ready under the map, nobody rides yet
+  const loop = (now) => { if (still) { requestAnimationFrame(loop); return; } try { app.frame(now); frameErr = 0; } catch (e) { if (frameErr++ < 3) console.error(e); if (frameErr > 60) { fail(e); return; } } if (loopOn) requestAnimationFrame(loop); };
   $('load').hidden = true; app.title();
   if (Q.has('mode')) app.start({ modeId: Q.get('mode'), routeId: Q.get('route') });
   else if (Q.get('track') && Q.has('route')) app.start({ modeId: 'roam', routeId: Q.get('route') });
@@ -59,7 +59,7 @@ async function boot() {
   window.__ready = true; requestAnimationFrame(loop); ROAD?.then((r) => r && setTimeout(() => r.keep(), 4000));
   if (HOST) {
     const ui = $('ui'), cam = app.camera, show = (v) => { ui.style.transition = v ? 'opacity .35s' : ''; ui.style.opacity = v ? '' : '0'; }; show(false); let n = 0; const { near } = cam;
-    const wait = () => { if (++n < 6) { requestAnimationFrame(wait); return; } HOST.ready({ eye: { p: cam.position.toArray(), q: cam.quaternion.toArray(), fov: cam.fov }, land: () => show(true),
+    const wait = () => { if (++n < 6) { requestAnimationFrame(wait); return; } HOST.ready({ get eye() { const f = app.scene.fog, L = app.scene.userData.gameLight; return { p: cam.position.toArray(), q: cam.quaternion.toArray(), fov: cam.fov, fog: f?.isFogExp2 ? [...f.color.toArray(), f.density] : null, light: L ? { key: L.key.toArray(), dir: L.keyDir.toArray(), sky: L.sky.toArray(), ground: L.ground.toArray(), night: L.night } : null }; }, land() { show(true); app.credit(); }, rest(v) { still = v; },
       fly(v) { if (!v) { app.fly(null); cam.near = near; cam.clearViewOffset(); app.resize(); return; } app.fly((c) => { c.position.fromArray(v.p); c.quaternion.fromArray(v.q); c.fov = v.fov; c.near = Math.max(near, v.near); c.setViewOffset(...v.off); c.updateProjectionMatrix(); c.updateMatrixWorld(); }); } }); }; requestAnimationFrame(wait);
   }
   if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));

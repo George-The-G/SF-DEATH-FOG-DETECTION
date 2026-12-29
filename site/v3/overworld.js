@@ -1024,9 +1024,18 @@ const DROPPING = 'Dropping in…', stayUp = () => { if (!going || drop?.state?.i
 const hourAt = (t) => (!t || t.id === 'sf' || !Number.isFinite(t.lat) ? null : Promise.all([import('./sky.js'), import('./game/render/light.js')]).then(([{ ephemeris }, { lightFor }]) => {
   const now = Date.now(), at = (ms) => ephemeris(ms, t), e = at(OUTLOOK ? momentOf(readOutlook(store).time, now, (ms) => at(ms).sun.alt) : now), d = e.sun.alt > -4 ? e.sunDir : e.moonDir; return { ...lightFor(e.sun.alt, 0.1, 0, true), dir: [d[0], Math.max(d[1], 0.25), d[2]] };
 }).catch(() => null));
+const dropOf = (m) => (drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }));
+/* While one looks at a place its game gets ready under the map, once the place stands. Not where memory is short, and not when playing online is on: it would join there. */
+const PREPARES = DROPS && !(navigator.deviceMemory < 4), skyKey = () => (OUTLOOK ? JSON.stringify(readOutlook(store)) : '') + Math.floor(Date.now() / 18e5); // the light of half an hour ago is not today's any more
+function getReady() {
+  if (leaving || going || drop?.on) return; const a = $('ow-panel').querySelector('a.primary'), id = state.selectedId; let online = false; try { online = store?.getItem('deathfog.online') === '1'; } catch { /* blocked */ }
+  if (document.hidden || online || !a || state.tab !== 'tracks' || !stage?.on || stage.id !== id) { drop?.cool(); return; } if (!stage.resting || stage.build?.done === false) return;
+  import('./overworld_drop.js').then((m) => { if (!leaving && !going && !document.hidden && stage?.on && stage.id === id && state.selectedId === id) dropOf(m).warm(a.href, id, skyKey()); }).catch(() => {});
+}
+if (PREPARES) { setInterval(getReady, 600); document.addEventListener('visibilitychange', getReady); }
 function goDown(href, id) {
   if (leaving) return; leaving = true; const mine = going = {}; $('ow-coords').textContent = DROPPING;
-  import('./overworld_drop.js').then((m) => { if (going !== mine) return; newVisit(); halt(); drop ||= m.createDrop({ wrap: $('ow-wrap'), stage: () => stage, stay: stayUp, back: (id) => { leaving = false; going = null; $('ow-coords').textContent = 'Pick a road'; if (OUTLOOK) renderTrackList(); selectTrack(id, { how: 'cut' }); } }); drop.open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id))); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
+  import('./overworld_drop.js').then((m) => { if (going !== mine) return; newVisit(); halt(); dropOf(m).open(href, id, !glides(), hourAt(state.tracks.find((t) => t.id === id)), skyKey()); $('ow-coords').textContent = DROPPING; }).catch(() => { if (going === mine) location.href = href; });
 }
 if (DROPS) $('ow-panel').addEventListener('click', (e) => { const a = e.target.closest?.('a.primary'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); goDown(a.href, state.selectedId); });
 function toCity() {

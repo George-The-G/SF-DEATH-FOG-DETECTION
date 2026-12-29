@@ -36,3 +36,13 @@ test('the zoom sets off at the tap, hands the game its camera, and ends when it 
 test('Back in the middle of the way ends the zoom before the map is there again', () => {
   const b = browser(); b.stage.on = true; b.stage.id = 'a'; b.open(false); globalThis.__drop.ready(game); b.back.push = function (id) { this[0] = [id, b.stage.dove.gone]; }; globalThis.__drop.leave(); assert.deepEqual([...b.back], [['a', true]]);
 });
+test('looked at, a game gets ready unseen and rests; the tap finds it there and the zoom knows its camera at once', async () => {
+  const b = browser(), said = [], g = { ...game, rest: (v) => said.push(v), land: () => said.push('land') }; b.stage.on = true; b.stage.id = 'a'; b.drop.warm('game.html?track=a', 'a', 'dusk'); const { frame } = b; globalThis.__drop.here(); globalThis.__drop.ready(g);
+  assert.deepEqual([b.drop.on, frame.inert, b.url()], [false, true, 'http://x/v3/overworld.html']); b.drop.open('game.html?track=a', 'a', false, null, 'dusk'); assert.equal(b.frame, frame); assert.ok(b.stage.dove.met); assert.deepEqual([frame.inert, b.url(), said], [false, 'http://x/v3/game.html?track=a', []]);
+  b.stage.dove.met[2](0); b.stage.dove.met[3](); assert.deepEqual(said, [false, 'land']); globalThis.__drop.leave(); assert.ok(frame.gone);
+});
+test('another hour, another run or nobody looking: the game that waited goes; one that fails says nothing and is not tried again', () => {
+  const b = browser(); b.drop.warm('game.html?track=a', 'a', 'dusk'); const first = b.frame; b.drop.warm('game.html?track=a', 'a', 'dusk'); assert.equal(b.frame, first); b.drop.warm('game.html?track=a', 'a', 'noon'); assert.ok(first.gone && b.frame !== first); const second = b.frame; b.drop.cool(); assert.ok(second.gone); assert.equal(b.drop.state, null);
+  b.drop.warm('game.html?track=a', 'a', 'dawn'); const third = b.frame; b.drop.open('game.html?track=a', 'a', true, null, 'noon'); assert.ok(third.gone && b.drop.on);
+  const c = browser(); c.drop.warm('game.html?track=a', 'a'); globalThis.__drop.here(); globalThis.__drop.failed(true); const bad = c.frame; assert.ok(bad.gone); c.drop.warm('game.html?track=a', 'a'); assert.equal(c.frame, bad); assert.deepEqual([c.went, c.drop.on], [[], false]);
+});
