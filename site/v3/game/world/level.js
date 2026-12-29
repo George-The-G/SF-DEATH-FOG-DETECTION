@@ -13,5 +13,5 @@ export function readyLevel(F, data) {
   data.run = runOf(data); const world = F.createWorld(data);
   world.endZones = endZones(world, data.routes); createParking(world, data.routes, parkedAt(world.endZones)); data.worldId += PARKED_ID; // one of these cars takes you back up
   data.worldId += createEdge(world, data.edge || null);
-  return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run, closed: data.closed }) }, world };
+  return { F: { ...F, createTraffic: (o) => createClimb({ ...o, run: data.run }) }, world };
 }

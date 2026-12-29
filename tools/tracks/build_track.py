@@ -706,7 +706,6 @@ def build_track(
         "districts": districts,
         "streets": streets,
         "stats": stats,
-        **({"closed": True} if trk.get("closed") is True else {}),  # to traffic: traffic/climb.js
     }
     (out / "roads.json").write_text(json.dumps(roads_meta, separators=(",", ":")), encoding="utf-8")
 

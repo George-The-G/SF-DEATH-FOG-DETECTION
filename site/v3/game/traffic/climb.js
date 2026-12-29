@@ -67,15 +67,15 @@ export function inSight(way, i, j) {
   for (let k = i + 1; k < j; k++) if (Math.abs((x[k] - x[i]) * dz - (z[k] - z[i]) * dx) > VERGE * L) return false; return true;
 }
 
-/** run: see wayUp. closed: the road is closed to traffic (level.toml), so no car ever comes. per5: cars every five minutes to begin with. The rest as for createTraffic. */
-export function createClimb({ graph, session, world, run, per5 = 0, closed = false }) {
+/** run: see wayUp. per5: cars every five minutes to begin with. The rest as for createTraffic. */
+export function createClimb({ graph, session, world, run, per5 = 0 }) {
   const base = createTraffic({ graph, session: { ...session, density: 0 }, world }), way = wayUp(graph, world, run), end = (way.n - 1) * STEP, seed = session.seed;
   const due = new Float64Array(way.n); for (let i = 1; i < way.n; i++) due[i] = due[i - 1] + STEP / (0.76 * way.v[i]); // seconds from the bottom to each point, as measured: slower than they would like
   const n = Math.min(1200, Math.ceil(due[way.n - 1] * MOST / EVERY * 1.7) + 30), F = () => new Float64Array(n), p = F(), v = F(), acc = F(), keen = F(), x = F(), y = F(), z = F(), h = F(), x0 = F(), y0 = F(), z0 = F(), h0 = F(), on = new Uint8Array(n), kind = new Uint8Array(n);
   const span = new Map(); for (let i = 0; i < way.n; i++) { const q = span.get(way.edge[i]); if (q) q[1] = i; else span.set(way.edge[i], [i, i]); }
   let row = [], steps = 0, born = 0, rate = 0, floor = 0, gap = 0, waiting = 0, blocked = []; // row: the cars on the way, the highest first; gap: steps until another one comes
 
-  const want = () => (closed ? 0 : Math.max(rate, floor)), draw = () => rng(seed, STREAM.TRIPS, 0x30000000 + (born++ & 0xfffffff)), wait = (r) => -log(1 - r.f()) * EVERY / want();
+  const want = () => Math.max(rate, floor), draw = () => rng(seed, STREAM.TRIPS, 0x30000000 + (born++ & 0xfffffff)), wait = (r) => -log(1 - r.f()) * EVERY / want();
   function pose(i) { const a = clamp(p[i] / STEP, 0, way.n - 1.001), k = Math.floor(a), u = a - k; x[i] = lerp(way.x[k], way.x[k + 1], u); y[i] = lerp(way.y[k], way.y[k + 1], u); z[i] = lerp(way.z[k], way.z[k + 1], u); h[i] = wrap(way.h[k] + wrap(way.h[k + 1] - way.h[k]) * u); }
   const settle = (i) => { x0[i] = x[i]; y0[i] = y[i]; z0[i] = z[i]; h0[i] = h[i]; };
   /** Somebody new at metre s, or -1 when there is no room for them in the lists. */
@@ -138,7 +138,7 @@ export function createClimb({ graph, session, world, run, per5 = 0, closed = fal
 
     // @sec: how many
     /// The setting: cars every five minutes, 0 to MOST. at = the player: no car comes or goes where they can see it.
-    closed, get per5() { return closed ? 0 : rate; }, set(cars, at = null) { const was = want(); rate = clamp(Math.round(cars) || 0, 0, MOST); if (want() !== was) refill(at); },
+    get per5() { return rate; }, set(cars, at = null) { const was = want(); rate = clamp(Math.round(cars) || 0, 0, MOST); if (want() !== was) refill(at); },
     /// At least so many while something needs cars to be there, whatever the setting is; 0 ends that.
     floor(cars, at = null) { const was = want(); floor = clamp(Math.round(cars) || 0, 0, MOST); if (want() !== was) refill(at); },
     /// The car that whoever goes down like this meets soon and cannot see yet, or -1: it sounds its horn (modes/util.js).
