@@ -1,10 +1,11 @@
 /* Reviews built levels, old against new, so that nobody has to do it by hand: one line a level, and only what is flagged needs a look.
    FAIL is a fault. LOOK is a change that may well be meant: check that it is.
 
-     node tools/tracks/review_levels.mjs [level ...] [--all] [--base <git ref or folder>] [--tree <git ref or folder>]
+     node tools/tracks/review_levels.mjs [level ...] [--all] [--base <git ref or folder>] [--tree <git ref or folder>] [--map]
 
    Without names: the levels whose files differ from --base (--all: every level). --base: what to compare with, by default the branch that beta
    is built from. --tree: what to review, by default this checkout. The build rules are this checkout's, so they also judge an older tree.
+   --map: also ask the open map (OpenStreetMap, needs internet and curl) whether it has a tower or pole where each power tower stands.
    Exit code 1 if anything FAILs. It does not look at pictures, ride online or compare with street photos. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -22,9 +23,12 @@ const OFFS = [0, 2, -2];          // m from the middle of the road where old and
 const AROUND = 14, BELOW = [20, 30, 40, 50]; // as endzone.js: the end zone round a car; m past a checkpoint where one who skates on must be helped back
 const NEAR_POLE = 0.1;            // m of asphalt under a pole or lamp post that counts as standing on it
 const DROPPED = 0.8;              // fewer than this share of the old things is worth a look
+const PLACED = 0.6;               // fewer than this share of the listed lamps standing is worth a look: the game leaves out those it cannot place
+const CURB_OFF = 0.3;             // m past its street's edge where a curb must be clear of other asphalt
+const MAPPED = 40, SQUARE = 700;  // m: a tower farther than this from every mapped one is worth a look; the side of the squares the map is asked for
 
 const args = process.argv.slice(2), opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
-const baseArg = opt('--base') ?? BASE_REF, treeArg = opt('--tree'), all = args.includes('--all'), names = args.filter((a) => !a.startsWith('--'));
+const baseArg = opt('--base') ?? BASE_REF, treeArg = opt('--tree'), all = args.includes('--all'), map = args.includes('--map'), names = args.filter((a) => !a.startsWith('--'));
 const temps = [];
 
 /** A folder with the tree of `what`: a folder as it is, or a git ref unpacked into a temporary one. */
@@ -48,7 +52,10 @@ async function open(tree, id) {
   const at = (f) => import(pathToFileURL(join(tree, f)).href);
   const { loadCity } = await at('server/relay/world.mjs'), zone = await at('site/v3/game/world/endzone.js'), city = await loadCity({ level: id, walls: true, sim2: true });
   const routes = [...city.routes.values()], world = city.world; world.endZones ||= zone.endZones(world, routes);
-  return { world, routes, data: city.data, inEndZone: zone.inEndZone };
+  const { placeLamps } = await at('site/v3/game/world/lamps.js'), { plantPoles } = await at('site/v3/city/poles.js');
+  const dir = join(tree, TRACKS, id), lamps = json(join(dir, 'lamps.json')), poles = json(join(dir, 'overhead.json')), listed = lamps?.lamps.length || 0; // only for the eye, so the server's loading leaves them out
+  const posts = Object.create(world); if (poles) posts.overhead = plantPoles(poles, world); // some lamps hang on wooden poles
+  return { world, routes, data: city.data, inEndZone: zone.inEndZone, listed, lamps: listed ? placeLamps(posts, lamps) : [] };
 }
 
 const longest = (routes) => routes.reduce((a, r) => (r.length > a.length ? r : a));
@@ -76,11 +83,49 @@ function checkpoints(L, fail) {
   }
 }
 
-/** Lamps and poles stand off the asphalt, curbs off other streets, and the rows of road paint are whole. */
-function beside(L, dir, fail) {
-  const at = (x, z) => [[0, 0], [NEAR_POLE, 0], [-NEAR_POLE, 0], [0, NEAR_POLE], [0, -NEAR_POLE]].some(([a, b]) => surface(L.world, x + a, z + b).onRoad);
-  for (const [file, key, what] of [['lamps.json', 'lamps', 'lamp'], ['overhead.json', 'poles', 'pole']]) for (const q of json(join(dir, file))?.[key] || []) if (at(q[0], q[1])) fail(what, `at ${q[0].toFixed(0)}, ${q[1].toFixed(0)} it stands on the asphalt`);
+/** Lamps and poles stand off the asphalt, curbs keep off other streets and junctions, and the rows of road paint are whole. */
+function beside(L, dir, fail, look) {
+  const at = (x, z) => [[0, 0], [NEAR_POLE, 0], [-NEAR_POLE, 0], [0, NEAR_POLE], [0, -NEAR_POLE]].some(([a, b]) => surface(L.world, x + a, z + b).onRoad), spot = (x, z) => `at ${x.toFixed(0)}, ${z.toFixed(0)}`;
+  for (const p of L.lamps) if (at(p.x, p.z)) fail('lamp', `${spot(p.x, p.z)} it stands on the asphalt`); // where the game puts it: lamps.json has the light, which hangs over the street
+  if (L.lamps.length < L.listed * PLACED) look('lamps', `only ${L.lamps.length} of ${L.listed} listed ones stand`);
+  for (const q of json(join(dir, 'overhead.json'))?.poles || []) if (at(q[0], q[1])) fail('pole', `${spot(q[0], q[1])} it stands on the asphalt`);
+  for (const [edge, side, a, b] of json(join(dir, 'edge.json'))?.curbs || []) {
+    let bad = 0, first = null;
+    for (let s = a; s < b; s += 1) { const p = L.world.road.along(edge, s, side * (L.world.graph.edgeHalfW[edge] + CURB_OFF), {}), q = surface(L.world, p.x, p.z, p.y); if (q.onRoad && (q.edge !== edge || q.node >= 0)) { bad++; first ||= spot(p.x, p.z); } }
+    if (bad) fail('curb', `${first} it lies on another street's asphalt, ${bad} m of it`);
+  }
   for (const [edge, rows] of Object.entries(json(join(dir, 'paint.json')) || {})) rows.forEach(([a, b], i) => { if (!(b > a)) fail('paint', `street ${edge}: a row without a length at ${a} m`); else if (i && Math.abs(rows[i - 1][1] - a) > 0.01) fail('paint', `street ${edge}: a gap or overlap at ${a} m`); });
+}
+
+/** UTM (meta.crs, north) to and from latitude and longitude, to a fraction of a meter (Snyder, USGS paper 1395). */
+function utm(crs) {
+  const a = 6378137, f = 1 / 298.257223563, e = f * (2 - f), E = e / (1 - e), k = 0.9996, rad = Math.PI / 180, mid = ((Number(crs.slice(-2)) - 1) * 6 - 177) * rad;
+  const M = (p) => a * ((1 - e / 4 - 3 * e ** 2 / 64 - 5 * e ** 3 / 256) * p - (3 * e / 8 + 3 * e ** 2 / 32 + 45 * e ** 3 / 1024) * Math.sin(2 * p) + (15 * e ** 2 / 256 + 45 * e ** 3 / 1024) * Math.sin(4 * p) - (35 * e ** 3 / 3072) * Math.sin(6 * p));
+  return {
+    to(lat, lon) {
+      const p = lat * rad, N = a / Math.sqrt(1 - e * Math.sin(p) ** 2), T = Math.tan(p) ** 2, C = E * Math.cos(p) ** 2, A = (lon * rad - mid) * Math.cos(p);
+      return [500000 + k * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * E) * A ** 5 / 120), k * (M(p) + N * Math.tan(p) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * E) * A ** 6 / 720))];
+    },
+    from(x, y) {
+      const mu = y / k / (a * (1 - e / 4 - 3 * e ** 2 / 64 - 5 * e ** 3 / 256)), g = (1 - Math.sqrt(1 - e)) / (1 + Math.sqrt(1 - e));
+      const p = mu + (3 * g / 2 - 27 * g ** 3 / 32) * Math.sin(2 * mu) + (21 * g * g / 16 - 55 * g ** 4 / 32) * Math.sin(4 * mu) + (151 * g ** 3 / 96) * Math.sin(6 * mu);
+      const N = a / Math.sqrt(1 - e * Math.sin(p) ** 2), R = a * (1 - e) / (1 - e * Math.sin(p) ** 2) ** 1.5, T = Math.tan(p) ** 2, C = E * Math.cos(p) ** 2, D = (x - 500000) / (N * k);
+      const lat = p - (N * Math.tan(p) / R) * (D * D / 2 - (5 + 3 * T + 10 * C - 4 * C * C - 9 * E) * D ** 4 / 24 + (61 + 90 * T + 298 * C + 45 * T * T - 252 * E - 3 * C * C) * D ** 6 / 720);
+      return [lat / rad, (mid + (D - (1 + 2 * T + C) * D ** 3 / 6 + (5 - 2 * C + 28 * T - 3 * C * C + 8 * E + 24 * T * T) * D ** 5 / 120) / Math.cos(p)) / rad];
+    },
+  };
+}
+
+/** Each power tower has a tower or pole of the open map near it. A tower the map lacks may be real: look. */
+function mapped(dir, look) {
+  const towers = json(join(dir, 'power.json'))?.towers; if (!towers?.length) return;
+  const m = json(join(dir, 'meta.json')), P = utm(m.crs), found = [];
+  for (const key of new Set(towers.map(([x, z]) => `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`))) {
+    const [i, j] = key.split(',').map(Number), [s, w] = P.from(m.x0 + i * SQUARE - MAPPED, m.y0 - (j + 1) * SQUARE - MAPPED), [n, e] = P.from(m.x0 + (i + 1) * SQUARE + MAPPED, m.y0 - j * SQUARE + MAPPED);
+    const out = execFileSync('curl', ['-sS', '--fail', '--retry', '2', '--max-time', '60', '-A', 'level-check', `https://api.openstreetmap.org/api/0.6/map.json?bbox=${[w, s, e, n].map((v) => v.toFixed(5))}`], { maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const q of JSON.parse(out).elements) if (q.type === 'node' && ['tower', 'pole', 'portal'].includes(q.tags?.power)) { const [x, y] = P.to(q.lat, q.lon); found.push([x - m.x0, m.y0 - y]); }
+  }
+  towers.forEach(([x, z, foot, top], i) => { const d = Math.min(...found.map(([a, b]) => Math.hypot(a - x, b - z))); if (d > MAPPED) look('tower', `${i}, ${(top - foot).toFixed(0)} m tall at ${x.toFixed(0)}, ${z.toFixed(0)}: ${d < Infinity ? `the nearest one of the open map is ${d.toFixed(0)} m away` : 'the open map has none near'}`); });
 }
 
 /** Old against new along the longest road: the ground one rides on, where the asphalt is, and walls that were not there. */
@@ -129,10 +174,11 @@ async function review(id, base, tree) {
   let now = null, before = null;
   await step('loading', async () => { now = await open(tree, id); }); // as the online server loads it
   if (now) {
-    await step('parked cars', () => cars(now, fail)); await step('checkpoints', () => checkpoints(now, fail)); await step('beside the road', () => beside(now, dir, fail));
+    await step('parked cars', () => cars(now, fail)); await step('checkpoints', () => checkpoints(now, fail)); await step('beside the road', () => beside(now, dir, fail, look));
+    if (map) await step('open map', () => mapped(dir, look));
     const toml = existsSync(join(dir, 'source/level.toml')) ? readFileSync(join(dir, 'source/level.toml'), 'utf8') : '', listed = json(join(tree, TRACKS, 'catalog.json'))?.tracks.find((t) => t.id === id);
     if (!listed) fail('list', 'catalog.json does not name it'); else if (/^ends_at\s*=/m.test(toml) && !listed.routes.some((r) => r.first)) fail('list', 'level.toml says where it ends (ends_at), but the list marks no run to offer first');
-    if (old && existsSync(join(old, 'meta.json'))) await step('old against new', async () => { before = await open(base, id); road(before, now, fail); });
+    if (old && existsSync(join(old, 'meta.json'))) await step('old against new', async () => { before = await open(base, id); road(before, now, fail); if (before.data.worldId !== now.data.worldId) look('world id', 'changed: page and online server must go out together'); });
   }
   if (old && existsSync(old)) await step('old against new', () => changes(before, now || { routes: [] }, old, dir, look)); else look('new level', 'nothing to compare it with: look at all of it');
 

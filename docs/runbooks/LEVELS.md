@@ -60,9 +60,9 @@ node tools/tracks/review_levels.mjs            # the levels that differ from bet
 node tools/tracks/review_levels.mjs --all      # every level
 ```
 
-One line a level: `PASS`, `LOOK` (a change that may well be meant: check that it is) or `FAIL` (a fault), with the places. It takes about 7 seconds a level and needs Node and git, no browser and no internet. `--base <git ref or folder>` changes what is compared with (`none`: nothing), `--tree <git ref or folder>` what is reviewed.
+One line a level: `PASS`, `LOOK` (a change that may well be meant: check that it is) or `FAIL` (a fault), with the places. It takes about 7 seconds a level and needs Node and git, no browser and no internet. `--base <git ref or folder>` changes what is compared with (`none`: nothing), `--tree <git ref or folder>` what is reviewed. `--map` also compares every power tower with the open map (internet, under a minute a level); use it after a build that changed power lines.
 
-It checks: the build rules ([BUILD_RULES.md](../BUILD_RULES.md)), that the online server loads the level, parked cars off road and sidewalk, help back onto the road below a checkpoint, lamps and poles off the asphalt, rows of road paint, the road's ground and walls against the old level, things that got lost, and new or removed runs. It does **not** look at pictures, ride a run online, or compare with the real place (street photos, the open map).
+It checks: the build rules ([BUILD_RULES.md](../BUILD_RULES.md)), that the online server loads the level, parked cars off road and sidewalk, help back onto the road below a checkpoint, lamps and poles off the asphalt, curbs off other streets, rows of road paint, the road's ground and walls against the old level, things that got lost, a changed world id, and new or removed runs. It does **not** look at pictures, ride a run online, or compare with the real place (street photos).
 
 A new kind of fault found by hand gets a check in this script, so the next review finds it by itself.
 
