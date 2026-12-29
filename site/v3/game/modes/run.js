@@ -27,7 +27,7 @@ export function create(ctx) {
       if (t < 0) { p.step(tick, IDLE, true); t++; if (t === 0) p.emit(EV.START); fill(); return; }
       const reset = input.btn & ~held & BTN.RESPAWN; held = input.btn; t++;
       if (reset) { const a = route.at(s, pr); p.body.place(a.x, a.z, atan2(a.tz, a.tx), 0); p.emit(EV.RESPAWN); } // back to where you left the route, so the run can always be finished
-      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; p.step(tick, inp, t < GHOST);
+      inp.steer = input.steer; inp.thr = input.thr; inp.btn = input.btn & ~BTN.RESPAWN; inp.intent = input.intent; p.step(tick, inp, t < GHOST);
       const b = p.body.s; way.step(b, pr); s = way.s;
       gates.step(b, s);
       wrong = pr.d > 60 || (b.speed > 2 && b.vx * pr.tx + b.vz * pr.tz < -1) ? wrong + 1 : 0;

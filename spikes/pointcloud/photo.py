@@ -41,6 +41,7 @@ SPECK_M2 = 25.0
 SHADE = 0.045           # linear; a darker roof lies in the shade of trees or of a hill and keeps its made-up color
 GROUND_PX = 1.0       # and in the finished picture of the ground
 PLANT = 0.12          # vegetation index from which a pixel is a plant
+STAIR_ERROR_M = 0.3   # the same under a public stairway: a landing on it is level, and grass must not come through
 ERROR_M = 1.0         # a 10 m cell of ground is divided when it is further off than this
 SIDE = 3.0            # m of sidewalk that the game lays beside a street (SIDE in site/v3/game/world/roads.js)
 BESIDE = (SIDE + 0.4, SIDE + 1.2)  # m from the street: the ground may fall, and may rise. It runs straight between points up to 1.8 m apart, so a bank any nearer stood above the sidewalk's back edge
@@ -233,7 +234,7 @@ def beside_roads(X, Z, H, streets):
     return out
 
 
-def cliffs(pts, now, box, tmp, error=ERROR_M):
+def cliffs(pts, now, box, tmp, error=ERROR_M, stairs=()):
     """-> (terrain_near.bin before gzip, the 10 m ground file whose corners it moved, its name, numbers)"""
     near.EDGE_M, near.RISE_M = BESIDE  # a city's street has a sidewalk, which has to lie on its ground
     near.ERROR_M = error
@@ -245,6 +246,13 @@ def cliffs(pts, now, box, tmp, error=ERROR_M):
         p = p[(p[:, 0] > box[0] + 32) & (p[:, 0] < box[2] - 32) & (p[:, 1] > box[1] + 32) & (p[:, 1] < box[3] - 32)]
         if len(p) > 1:
             lines.append(p)
+    climbs = []                                      # public stairways are ridden too, some far from any street
+    for p in stairs:
+        p = near.resample(np.array(p), 1.0)[1]
+        p = p[(p[:, 0] > box[0] + 32) & (p[:, 0] < box[2] - 32) & (p[:, 1] > box[1] + 32) & (p[:, 1] < box[3] - 32)]
+        if len(p) > 1:
+            climbs.append(p)
+    lines += climbs
     head = json.loads((tmp / "game/data/roads.json").read_text())["districts"]
     names = {d["terrain"]: near.read_terrain(tmp / "game/data" / d["terrain"]) for d in head.values()}
     mid = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
@@ -272,7 +280,13 @@ def cliffs(pts, now, box, tmp, error=ERROR_M):
     nz, nx = G["near"].shape
     J, I = np.meshgrid(np.arange(nz) * P, np.arange(nx) * P, indexing="ij")
     k = np.arange(P + 1)
-    far = off[(J[..., None, None] + k[:, None]), (I[..., None, None] + k)].max((2, 3)) > error
+    far = off[(J[..., None, None] + k[:, None]), (I[..., None, None] + k)].max((2, 3))
+    strict = np.zeros((nz, nx), bool)
+    for p in climbs:
+        c = np.floor((p[None] + 1.5 * np.array([[-1, -1], [-1, 1], [1, -1], [1, 1]])[:, None] - [G["x"][0], G["z"][0]]) / cell).astype(int).reshape(-1, 2)
+        strict[c[:, 1].clip(0, nz - 1), c[:, 0].clip(0, nx - 1)] = True
+    fine = min(error, STAIR_ERROR_M)
+    far = far > np.where(strict, fine, error)
     wrong = G["near"] & far
     G["near"] = wrong
     inside = nd.minimum_filter(np.pad(wrong, 1), 2, origin=0)[1:, 1:]
@@ -283,6 +297,8 @@ def cliffs(pts, now, box, tmp, error=ERROR_M):
     H[j:j + nz + 1, i:i + nx + 1][inside] = corner[inside]
     near.write_terrain(tmp / "moved.bin", H, x0, z0, cell)
     parts = near.choose_parts(G, error)
+    if climbs:
+        parts = np.where(strict, near.choose_parts(G, fine), parts)
     n = {p: int((parts == p).sum()) for p in (1, 2, 4, 8)}
     return near.pack_near(G, parts), (tmp / "moved.bin").read_bytes(), name, {"cells": int(nz * nx), "wrong": int(wrong.sum()), "parts": n, "triangles": 2 * sum(p * p * v for p, v in n.items())}
 
@@ -351,6 +367,7 @@ def main():
     a.add_argument("--over", default="widths")
     a.add_argument("--box", default="6080,-8240,7360,-6320", help="x0,z0,x1,z1 in scene metres, multiples of 40")
     a.add_argument("--error", type=float, default=ERROR_M, help="m the ground beside the streets may be off before its 10 m cell is divided")
+    a.add_argument("--stairs", type=Path, help="what tools/game/stairs_survey.py measured: the ground under these is made to fit as well")
     a.add_argument("--near", type=Path, help="ground beside the streets made before (city_near.py, the whole city) instead of the box's own")
     a.add_argument("--cache", type=Path, required=True)
     a = a.parse_args()
@@ -385,7 +402,7 @@ def main():
         blob, patch, info = a.near.read_bytes(), "terrain_ggh.bin", "from " + a.near.name
         moved = (tmp / "game/data" / patch).read_bytes()
     else:
-        blob, moved, patch, info = cliffs(pts, now, box, tmp, a.error)
+        blob, moved, patch, info = cliffs(pts, now, box, tmp, a.error, [m["p"] for v in json.loads(a.stairs.read_text()).values() for m in v] if a.stairs else ())
     say(f"cliffs: {info}")
     b, every = bushes(pts, now, box, plant, roof, np.where(roof, top, -1e9), ground)
     say(f"bushes: {every} beside streets, {len(b)} of them seen from one")

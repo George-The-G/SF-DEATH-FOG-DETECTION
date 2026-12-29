@@ -1,0 +1,117 @@
+/* Sidewalks one can ride on: how wide they are, how high, and where a driveway cuts through the kerb. One shape for riding (world.surface) and drawing (render/roads.js). No DOM, no three.js, deterministic.
+   Width: a sidewalk is as wide as there is room; two streets that share the room meet in the middle.
+   Height: a kerb above the street. At a driveway or a corner ramp the kerb goes down to a lip and the pavement rises behind it, over the apron; to both sides it comes up again over the flare.
+   Driveways are kept by place, not by street number, so a new build of the streets needs no new file: each finds the kerb it lies on when somebody first comes near.
+   world.walks exists only where createWalks() was called. Without it the sidewalk is ridden at the height of the street, and drawn a kerb higher (surface().kerb). */
+import { SIDEWALK_M, KERB_M } from './roads.js';
+
+export const APRON = 1.1, FLARE = 0.5, LIP = 0.012;     // m: depth of a driveway's slope, length of its sloping sides, what is left of the kerb there
+const BRIDGE_W = 0.8, EDGE = 0.4;                       // m: sidewalk on a bridge; behind the pavement its height is lost over this much
+const CELL = 64, ON_KERB = 3.5, STEP = 2;               // m: squares of the file, how far off our kerb a driveway may lie, how close widths are kept
+
+// @sec: file
+/** Driveways and corner ramps: "SFDW", u32 squares; per square i16 x, i16 z (in 64 m), u16 count; then all x, all z (u8, a quarter of a metre), all lengths (u8, a tenth of a metre). Written by tools/game/driveways.py. -> { cells: Map, x, z, len } */
+export function parseDriveways(buffer) {
+  const v = new DataView(buffer); if (v.getUint32(0, true) !== 0x57444653) throw new Error('bad driveways file');
+  const n = v.getUint32(4, true), cells = new Map(); let all = 0; for (let i = 0; i < n; i++) all += v.getUint16(8 + i * 6 + 4, true);
+  const b = new Uint8Array(buffer, 8 + n * 6), x = new Float32Array(all), z = new Float32Array(all), len = new Float32Array(all); if (b.length < all * 3) throw new Error('driveways file cut short');
+  for (let i = 0, k = 0; i < n; i++) { const cx = v.getInt16(8 + i * 6, true), cz = v.getInt16(10 + i * 6, true), m = v.getUint16(12 + i * 6, true); cells.set(cx * 65536 + cz, [k, k + m]); for (const e = k + m; k < e; k++) { x[k] = cx * CELL + b[k] / 4 + 0.125; z[k] = cz * CELL + b[all + k] / 4 + 0.125; len[k] = b[2 * all + k] / 10; } }
+  return { cells, x, z, len };
+}
+
+// @sec: width
+/** How high the kerb is on a strip this wide, 0 to 1: a crack between two roadways is paved over, a median has its kerb. */
+export const PARAPET = 0.9, WALL_W = 0.2; // m: how far the wall between two roadways goes on above the upper one, and how thick it is
+export const rise = (w) => Math.min(1, Math.max(0, (w - 0.25) / 0.35));
+
+/** Is no street at a place, at about this height? */
+export const isFree = (road) => (x, z, y) => { const r = road.at(x, z, 0, 0, y); return !(r.onRoad && Math.abs(r.y - y) < 1.6); };
+
+/** The rule for the width of a sidewalk: widthAt(e, s, side, full) beside a point of a kerb, as far as another street leaves room, and where that is less than both need, half of what is between the two kerbs, so that they meet in the middle. The same where the other roadway lies higher or lower on the slope: between them stands the wall. 0: no kerb here, the pavement goes on. */
+export function walkWidth(g, road) {
+  const P = {}, free = isFree(road);
+  /// Is this stretch of a street the only one that can matter around here? Saves most of the looking.
+  const alone = (e, x, z) => {
+    const { x0, z0, nx, nz } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); return i >= 0 && j >= 0 && i < nx && j < nz && road.grid.only(j * nx + i, e) < 45;
+  };
+  /// Half the room up to a roadway on another level, or full.
+  const beside = (e, x, z, y, ux, uz, full) => {
+    if (g.edgeFlags[e] & 3) return full; const tx = P.tx, tz = P.tz, there = (d) => road.twin(x + ux * d, z + uz * d, tx, tz, y); let lo = 0, hi = 0; for (let d = 0.3; d < full * 2 + 0.3; d += 0.9) { const at = Math.min(d, full * 2); if (there(at)) { hi = at; break; } lo = at; }
+    if (!hi) return full; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (there(m)) hi = m; else lo = m; } return Math.min(full, Math.max(0.12, hi / 2)); // never without an edge: the wall hangs from it
+  };
+  return (e, s, side, full) => {
+    const hw = g.edgeHalfW[e]; road.along(e, s, side * hw, P); const x = P.x, z = P.z, y = P.y; road.along(e, s, side * (hw + 1), P); const ux = P.x - x, uz = P.z - z; if (alone(e, x, z) && alone(e, x + ux * full * 2.7, z + uz * full * 2.7)) return full;
+    const half = beside(e, x, z, y, ux, uz, full), open = (d) => free(x + ux * d, z + uz * d, y);
+    if (!open(0.12) && !open(0.45)) return 0; // a junction may bulge a hand's width past the kerb
+    const most = full * 2.7; let lo = 0.45, hi = 0; if (!open(lo)) { lo = 0.12; hi = 0.45; } else for (let d = 0.9; d < most + 0.9; d += 0.9) { const at = Math.min(d, most); if (!open(at)) { hi = at; break; } lo = at; }
+    if (!hi) return half;
+    for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (open(m)) lo = m; else hi = m; }
+    open(hi + 0.05); const r = road.last; // a street over there has a sidewalk of its own to meet; the round edge of a junction has none on this side
+    return r.edge >= 0 && Math.abs(r.lat) <= g.edgeHalfW[r.edge] ? Math.min(half, hi / 2 + 0.03) : Math.min(half, hi + 0.03);
+  };
+}
+
+// @sec: height
+/** Give a world sidewalks one can ride on. drives = parseDriveways(), or null for kerbs without driveways. */
+export function createWalks(world, drives = null) {
+  const g = world.graph, road = world.road, widthAt = walkWidth(g, road), widths = new Map(), cuts = new Map(), P = {}, none = [];
+  /** The driveways of a street: [{ s, half, side }] along it, those that touch made one. side: -1 left, 1 right of the way from A to B. */
+  function cutsOf(e) {
+    let l = cuts.get(e); if (l) return l; cuts.set(e, l = none); if (!drives || g.edgeFlags[e] & 3) return l;
+    const reach = g.edgeHalfW[e] + ON_KERB, seen = new Set(), found = []; for (let p = g.polyOff[e]; p < g.polyOff[e + 1] - 1; p++) {
+      const x0 = Math.min(g.px[p], g.px[p + 1]) - reach, x1 = Math.max(g.px[p], g.px[p + 1]) + reach, z0 = Math.min(g.pz[p], g.pz[p + 1]) - reach, z1 = Math.max(g.pz[p], g.pz[p + 1]) + reach;
+      for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const c = drives.cells.get(i * 65536 + j); if (!c || seen.has(c)) continue; seen.add(c);
+        for (let k = c[0]; k < c[1]; k++) { const at = onKerb(k); if (at && at[0] === e) found.push({ s: at[1], half: Math.min(6, drives.len[k] / 2), side: at[2] }); } }
+    }
+    found.sort((a, b) => a.side - b.side || a.s - b.s); const out = [];
+    for (const c of found) { const o = out[out.length - 1]; if (o && o.side === c.side && c.s - c.half - FLARE < o.s + o.half + FLARE) { const a = o.s - o.half, b = Math.max(o.s + o.half, c.s + c.half); o.s = (a + b) / 2; o.half = (b - a) / 2; } else out.push({ ...c }); }
+    cuts.set(e, out); return out;
+  }
+  const spots = new Map();
+  /** The kerb a driveway lies on: [street, s, side], the nearest one of those around, or null. */
+  function onKerb(k) {
+    if (spots.has(k)) return spots.get(k); const x = drives.x[k], z = drives.z[k], { x0, z0, nx, nz } = road.grid, i = Math.floor((x - x0) / 16), j = Math.floor((z - z0) / 16); let best = ON_KERB, out = null;
+    if (i >= 0 && j >= 0 && i < nx && j < nz) road.grid.each(j * nx + i, (p, e) => {
+      if (g.edgeFlags[e] & 3) return; const dx = g.px[p + 1] - g.px[p], dz = g.pz[p + 1] - g.pz[p], L = Math.sqrt(dx * dx + dz * dz) || 1, t = ((x - g.px[p]) * dx + (z - g.pz[p]) * dz) / (L * L); if (t < -0.2 || t > 1.2) return;
+      const lat = ((z - g.pz[p]) * dx - (x - g.px[p]) * dz) / L, d = Math.abs(Math.abs(lat) - g.edgeHalfW[e]); if (d < best) { best = d; out = [e, g.ps[p] + Math.min(1, Math.max(0, t)) * L, lat < 0 ? -1 : 1]; }
+    });
+    spots.set(k, out); return out;
+  }
+  /** Width at s, from places every 2 m that are looked at when first needed. */
+  function wide(e, s, side) {
+    const key = e * 2 + (side > 0 ? 1 : 0), len = g.edgeLen[e], n = Math.max(1, Math.ceil(len / STEP)), full = g.edgeFlags[e] & 1 ? BRIDGE_W : SIDEWALK_M; let w = widths.get(key); if (!w) widths.set(key, w = new Float32Array(n + 1).fill(-1));
+    const f = Math.min(n, Math.max(0, s / len * n)), a = Math.floor(f), b = Math.min(n, a + 1); for (const i of [a, b]) if (w[i] < 0) w[i] = widthAt(e, len * i / n, side, full); return w[a] + (w[b] - w[a]) * (f - a);
+  }
+  /** How much the kerb is cut at s, 0 to 1. */
+  const cutAt = (e, s, side) => { let c = 0; for (const o of cutsOf(e)) if (o.side === side) { const d = Math.abs(s - o.s) - o.half; if (d < FLARE) c = Math.max(c, d <= 0 ? 1 : 1 - d / FLARE); } return c; };
+  /** Height above the street, d metres behind the kerb: up = rise(width), cut = cutAt(). */
+  const heightAt = (d, up, cut) => { const low = KERB_M * (1 - cut) + LIP * cut; return up * (d >= APRON ? KERB_M : low + (KERB_M - low) * d / APRON); };
+  const fences = new Map(), houses = world.collide, V = {}, near = 0.4;
+  /** The wall between two roadways on different levels, at s: 1 this street is the upper one and the wall stands PARAPET higher than it, -1 it is the lower one, 0 none. Photos show such a wall at Broadway, Geary and 14th Avenue. */
+  function fence(e, s, side) {
+    const key = e * 2 + (side > 0 ? 1 : 0), len = g.edgeLen[e], n = Math.max(1, Math.ceil(len / STEP)); let l = fences.get(key);
+    if (!l) { fences.set(key, l = new Int8Array(n + 1)); if (!(g.edgeFlags[e] & 3)) {
+      for (let i = 0; i <= n; i++) { const w = wide(e, len * i / n, side); if (!(w > 0) || w >= SIDEWALK_M) continue; const hw = g.edgeHalfW[e]; road.along(e, len * i / n, side * (hw + w), V); if (road.at(V.x, V.z, 0, 0, V.y).onRoad) continue; /* another street joins here */ road.along(e, len * i / n, side * hw, V); l[i] = -road.twin(V.x - V.tz * side * (2 * w + near), V.z + V.tx * side * (2 * w + near), V.tx, V.tz, V.y); }
+      for (let i = 0; i <= n;) { let j = i; while (j <= n && l[j] === l[i]) j++; if (l[i] && j - i < 4) l.fill(0, i, j); i = j; } // no stumps
+    } }
+    const f = Math.min(n, Math.max(0, s / len * n)), a = l[Math.floor(f)], b = l[Math.min(n, Math.ceil(f))]; return a === b ? a : 0;
+  }
+  const walks = {
+    houses, fence,
+    real: !!drives, // are these the city's driveways?
+    cutsOf, cutAt, heightAt, wide,
+    /** The sidewalk under a point beside a street: what road.at() said of it goes in. out: { on, y, slope } above the street (m), rising away from it. */
+    at(e, s, side, d, out) {
+      out.on = false; out.y = out.slope = 0; if (g.edgeFlags[e] & 2 || d <= 0) return out; const most = g.edgeFlags[e] & 1 ? BRIDGE_W : SIDEWALK_M; if (d >= most + EDGE) return out;
+      const w = side ? wide(e, s, side) : most, up = w > 0 ? rise(w) : 1, cut = side ? cutAt(e, s, side) : 0; // no width: the round corner of a junction, which has its kerb
+      if (d > most) { out.y = heightAt(most, up, cut) * (1 - (d - most) / EDGE); return out; } out.on = true; out.y = heightAt(d, up, cut); if (d < APRON) out.slope = up * (KERB_M - LIP) * cut / APRON; return out;
+    },
+  };
+  // the wall is solid from both sides
+  world.collide = (x, z, r, out = {}, y = undefined) => {
+    houses(x, z, r, out, y); const o = road.at(out.x, out.z, 0, 0, y); if (!o.found || o.edge < 0) return out;
+    const { edge, s, lat } = o /* copied: fence() asks road.at() again, which answers in the same object */, side = lat < 0 ? -1 : 1; if (!fence(edge, s, side)) return out; const over = (side * lat - g.edgeHalfW[edge]) - (wide(edge, s, side) - WALL_W - r); if (over <= 0) return out;
+    road.along(edge, s, 0, V); const nx = V.tz * side, nz = -V.tx * side; out.x += nx * over; out.z += nz * over; out.nx += nx; out.nz += nz; out.hits++; const l = Math.sqrt(out.nx * out.nx + out.nz * out.nz) || 1; out.nx /= l; out.nz /= l; return out;
+  };
+  world.walks = walks; return walks;
+}

@@ -1,0 +1,35 @@
+/* The map of a level (game/open/aloft.js): where one may look, what is said about a place, the way out, taps. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { onOutward } from '../../site/v3/city/outward.js';
+import { onTap } from '../../site/v3/city/above.js';
+
+const three = process.env.THREE_PATH, skip = three && registerHooks ? false : 'needs THREE_PATH';
+if (!skip) registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: `file://${three}`, shortCircuit: true } : s.startsWith('three/addons/') ? { url: `file://${three.replace(/build\/[^/]+$/, 'examples/jsm/')}${s.slice(13)}`, shortCircuit: true } : next(s, c)) });
+const M = skip ? null : await import('../../site/v3/game/open/aloft.js');
+const line = (id, name, pts) => { const px = pts.map((p) => p[0]), pz = pts.map((p) => p[1]), arc = [0]; for (let i = 1; i < px.length; i++) arc.push(arc[i - 1] + Math.hypot(px[i] - px[i - 1], pz[i] - pz[i - 1])); return { id, name, px, pz, length: arc.at(-1),
+  project(x, z, a, b, o) { let d = Infinity; for (let i = 0; i < px.length; i++) { const e = Math.hypot(px[i] - x, pz[i] - z); if (e < d) { d = e; o.s = arc[i]; o.d = e; } } return o; } }; };
+
+test('one may look at the roads and a little beside them, never off the land', { skip }, () => {
+  const { inside, far } = M.landOf([line('a', 'A', [[1000, 1000], [4000, 1200]])], { x0: 0, z0: 0, x1: 4200, z1: 9000 });
+  assert.deepEqual(inside, { x0: 300, z0: 300, x1: 4200, z1: 1900 }); assert.equal(far, 4650);
+  assert.equal(M.landOf([line('a', 'A', [[0, 0], [90, 0]])], { x0: -9999, z0: -9999, x1: 9999, z1: 9999 }).far, 3000);
+});
+test('the haze gets thinner with height and is whole at the street', { skip }, () => {
+  assert.equal(M.hazeAt(0), 1); assert.equal(M.hazeAt(150), 1); assert.ok(M.hazeAt(900) < 1); assert.ok(M.hazeAt(9000) > 0 && M.hazeAt(9000) < .3);
+});
+test('a place is named by the road it is on', { skip }, () => {
+  const r = [line('a', 'Tuna Road', Array.from({ length: 40 }, (_, i) => [i * 50, 0]))];
+  assert.equal(M.whereabouts(r, 5, 0).words, 'Top of Tuna Road'); assert.equal(M.whereabouts(r, 400, 3).words, 'Tuna Road, 400 m from the top'); assert.equal(M.whereabouts(r, 1200, 0).words, 'Tuna Road, 1.2 km from the top'); assert.equal(M.whereabouts(r, 400, 90).words, 'On a side road');
+});
+globalThis.addEventListener ||= () => {}; globalThis.removeEventListener ||= () => {};
+test('only pulling further out at the limit leads to the Overworld', () => {
+  const c = new EventTarget(); let far = false, n = 0; const undo = onOutward(c, () => far, () => n++), wheel = (d) => c.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: d }));
+  for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0); far = true; for (let i = 0; i < 20; i++) wheel(-120); assert.equal(n, 0); for (let i = 0; i < 20; i++) wheel(120); assert.ok(n > 0);
+  undo?.(); n = 0; for (let i = 0; i < 20; i++) wheel(120); assert.equal(n, 0);
+});
+test('a tap is a tap, a drag is not', () => {
+  const c = new EventTarget(); let n = 0; const undo = onTap(c, () => true, () => n++), ev = (t, x) => c.dispatchEvent(Object.assign(new Event(t), { clientX: x, clientY: 9, pointerId: 1, isPrimary: true, button: 0 }));
+  ev('pointerdown', 9); ev('pointerup', 10); assert.equal(n, 1); ev('pointerdown', 9); ev('pointerup', 90); assert.equal(n, 1); undo(); ev('pointerdown', 9); ev('pointerup', 9); assert.equal(n, 1);
+});

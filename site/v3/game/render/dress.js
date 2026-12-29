@@ -4,7 +4,7 @@
 import { VIEW_EX, ENTITY_SCALE } from './scale.js';
 import { createWires } from './wires.js';
 import { createTrees } from './trees.js';
-import { createBrush } from './brush.js';
+import { clearStairs, createBrush } from './brush.js';
 import { standBushes } from '../../city/real.js';
 import { SHAPES } from '../world/parking.js';
 
@@ -169,7 +169,7 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
   let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, greens = null, net = null, low = null, lowOf = null, faint = 1;
   function update(focus) { // Returns true while there is more to come
     const more = plants(focus.eye, focus.camera); dress(focus);
-    if (world.bushes && focus.eye) { if (low && lowOf !== world.bushes) { parent.remove(low.group); low.dispose(); low = null; } if (!low) { lowOf = world.bushes; low = createBrush({ THREE, data: standBushes(world.bushes, world.photo.ground), quality: level, moist: true }); parent.add(low.group); } low.group.visible = true; low.update(focus.eye); } else if (low) low.group.visible = false; // measured bushes of a part of the city (city/real.js)
+    if (world.bushes && focus.eye) { if (low && lowOf !== world.bushes) { parent.remove(low.group); low.dispose(); low = null; } if (!low) { lowOf = world.bushes; low = createBrush({ THREE, data: clearStairs(standBushes(world.bushes, world.photo.ground), world), quality: level, moist: true }); parent.add(low.group); } low.group.visible = true; low.update(focus.eye); } else if (low) low.group.visible = false; // measured bushes of a part of the city (city/real.js)
     return more;
   }
   function plants(eye, camera) { // the trees of trees.js: also from high up, where nothing else here is drawn

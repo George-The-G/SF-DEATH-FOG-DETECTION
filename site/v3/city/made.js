@@ -2,11 +2,18 @@
    the same streets, walls and parked cars, and give it the same name (worldId): players whose cities differ in anything that can be felt never meet. No DOM, no three.js.
    Something new that can be felt gets one line in PARTS. Its file then goes to the server by itself (server/cloud/files.mjs), and the file's version is part of the city's name. */
 import { createParking, PARKED_ID } from '../game/world/parking.js';
+import { createWalks, parseDriveways } from '../game/world/walks.js';
+import { createStairs, parseStairs } from '../game/world/stairs.js';
+import { createHumps, parseHumps } from '../game/world/humps.js';
 
 /** { key: its file in a city's list (sets.js: key and key + '_BYTES'), id: a word for the city's name, read(buffer) -> what is in the file, put(world, that) }, in the order they are put in.
     traffic: true if cars, buses or city skaters go another way because of it. All others are only for whoever rides: the session server, where nobody does, then names them without reading them.
     A city whose list lacks the file is made without it. */
-export const PARTS = [];
+export const PARTS = [
+  { key: 'DRIVES', id: 'walks', read: parseDriveways, put: createWalks }, // sidewalks, with the driveways through their kerbs
+  { key: 'STAIRS', id: 'stairs', read: parseStairs, put: createStairs }, // after the sidewalks, because they end on them
+  { key: 'HUMPS', id: 'humps', read: parseHumps, put: createHumps }, // cars go straight over them, and are only drawn higher there
+];
 
 /// The files that the city itself is made of: its houses, its streets and ground. Everything here and in PARTS has its version in the city's name, and so have PATCH and NEAR, the finer ground beside the streets (`fine` below).
 const CORE = ['FILE', 'GROUND'], versionOf = (file) => /([0-9a-f]+)\.bin$/.exec(file)[1];
