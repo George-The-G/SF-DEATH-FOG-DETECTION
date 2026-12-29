@@ -53,7 +53,7 @@ test('weight, diameter, rebound and hardness reach the bushings', () => {
 });
 
 test('a race board from the workshop is the race board; ready-made ones keep their old sums', () => {
-  const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(W.freshBuild('none')));
+  const own = W.freshBuild('none'); own.front.kpo = own.rear.kpo = 26; const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(own)); // the ready-made ones still have their axles where the body learned them
   near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings'); assert.equal(a.front.leverArm, undefined);
 });
 
@@ -208,4 +208,11 @@ test('nothing of a truck but its bolts comes up through its baseplate, on the bo
     all.group.traverse((o) => { const d = o.userData; if (!o.isMesh || d.bolt || (d.part !== 'trucks' && d.part !== 'bushings')) return; n++; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) worst = Math.max(worst, v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y * 1000 - (b.flush - 5.5 - b[d.end].riser * 3.175)); });
     assert.ok(n > 20); assert.ok(worst < 0, `${b.shape}: ${worst} mm above the plate`);
   }
+});
+
+test('own boards have the kingpin where trucks have it; a saved one is brought up to date once, unless its rider had moved it', () => {
+  for (const s of ['none', 'single', 'double']) { const b = W.freshBuild(s), old = structuredClone(b); delete old.v; old.front.kpo = old.rear.kpo = 26; assert.equal(b.front.kpo, 3);
+    assert.deepEqual(W.cleanBuild(old), W.cleanBuild(b)); old.front.kpo = 30; const mine = W.cleanBuild(old); assert.deepEqual([mine.front.kpo, mine.rear.kpo], [30, 3]);
+    mine.front.kpo = 26; assert.equal(W.cleanBuild(JSON.parse(JSON.stringify(mine))).front.kpo, 26, 'chosen since: it stays'); near(W.facts(b).axles, W.facts({ ...b, front: { ...b.front, kpo: 26 }, rear: { ...b.rear, kpo: 26 } }).axles - 46 / 25.4, 0.01, 'axle to axle'); }
+  const g = createGarage({ boards: [{ id: 'b1', ...W.freshBuild('single'), v: undefined, front: { ...W.freshBuild('single').front, kpo: 26 } }], on: 'b1' }); assert.equal(g.riding.front.kpo, 3);
 });

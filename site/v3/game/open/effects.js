@@ -4,9 +4,9 @@
    Written from `node tools/gear-test/gear.mjs run`; what each text says is kept as numbers in tools/gear-test/claims.json, and `gear.mjs check` tells which ones no longer hold after a change to the physics. */
 export const EFFECTS = {
   'deck.shape': 'No kick rides a touch lower and corners slightly harder. Kicks don\'t change slides or ollies here.',
-  'deck.length': 'Longer is steadier: it starts to wobble at 53 mph at 30 in, at 69 mph at 40 in. Slow turns get wider.',
+  'deck.length': 'Longer is steadier: it starts to wobble at 57 mph at 30 in, at 66 mph at 40 in. Slow turns get wider.',
   'deck.width': 'Wider turns tighter for the same lean: at 18 mph 12 m on an 8 in deck, 9.5 m on a 10 in one.',
-  'deck.wb': 'Longer is steadier, wobbling from 66 mph at 26 in and from 48 mph at 17 in, but slow turns get wider.',
+  'deck.wb': 'Longer is steadier, wobbling from 64 mph at 26 in and from 54 mph at 17 in, but slow turns get wider.',
   'deck.micro': 'A deeper drop turns tighter: at 18 mph 10.6 m at 0, 9 m at 10 mm. It eases into the turn a little later.',
   'deck.flush': 'Too little to feel up to 5 mm. At 8 mm a turn at 31 mph is 30 m instead of 34 m.',
   'deck.stiff': 'Hardly changes the ride.',
@@ -24,7 +24,7 @@ export const EFFECTS = {
   'stack.nut': 'Tighter leans less: in a slow turn 7.5° finger tight, 6.8° after 1¼ turns.',
   'stack.tall': 'Too little to feel.',
   'bushing.duro': '16A harder leans less, a slow turn going from 2.1 to 3.5 m, and holds off the wobble by about 6 mph.',
-  'bushing.shape': 'In a slow turn: cone 2.2 m, barrel 2.9, fat cone 3.2, chubby 3.4, stepped 3.7. The fuller, the steadier.',
+  'bushing.shape': 'In a slow turn: cone 2.2 m, barrel 2.7, fat cone 3.0, chubby 3.3, stepped 3.5. The fuller, the steadier.',
   'bushing.dia': 'Wider leans less and is steadier: a slow turn is 2.3 m at 22 mm and 3.5 m at 26.5 mm.',
   'bushing.reb': 'Too little to feel in a normal ride.',
   'bushing.washer': 'More cup holds the deck up more: in a slow turn it leans 7.5° on small flats, 6.4° on large cups.',
