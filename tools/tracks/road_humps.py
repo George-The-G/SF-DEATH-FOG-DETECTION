@@ -4,7 +4,9 @@ Two sources, and no city list:
 - The laser survey, which has enough points on the streets of the runs to show each hump. What it surely shows is a hump, whether the map has it or not.
 - OpenStreetMap (traffic_calming). One the survey shows less surely stands where the survey has it. One it does not show, because it is newer or on a side street without points,
   stands where the map has it, as high as they usually are; the report counts it as placed by rule.
-Tried on four streets of Berkeley (survey of 2021): 7 of the 9 mapped humps found within 1 m, one more that the map lacks; none on 3.7 km of mountain road.
+Tried on four streets of Berkeley (survey of 2021): 7 of the 9 mapped humps found within 1 m, one more that the map lacks.
+Tried on eight levels (52 km of streets): none found where there is none. Humps of 8 cm put into the points of seven of them were found, 72 to 100 % of them. The eighth
+has about 4 points a square metre, too few to tell; the log and the report say so for such a road.
 
     python tools/tracks/road_humps.py site/v3/game/tracks/<id>
 """
@@ -21,14 +23,15 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO_ROOT)]
-from tools.game.humps import CELL, CUSHION, HALF, HUMP, LONG, TABLE, find  # noqa: E402
+from tools.game.humps import CELL, CUSHION, HALF, HUMP, LONG, TABLE, find, middle, readable, seen_across  # noqa: E402
 from tools.tracks.edge import streets  # noqa: E402
+from tools.tracks.features import UNSURE  # noqa: E402
 from tools.tracks.fences import _scene  # noqa: E402
 from tools.tracks.foliage import _read_roads_bin  # noqa: E402
 
 KINDS = {"hump": HUMP, "bump": HUMP, "table": TABLE, "cushion": CUSHION}  # of the map's names; the others are islands, narrow places and the like
 SAME = 12.0  # m along a street within which the map and the survey mean the same one
-ON = 4.0  # m a mapped one may lie from the middle of a street of the level
+ON, BESIDE = 4.0, 10.0  # m a mapped one may lie from the middle of a street of the level; one a little farther out is named in the log, because the survey moves streets
 USUAL = 0.085  # m, middle of what the survey shows
 PIECE, OVER = 300.0, 30.0  # m: a street is looked at in pieces, which overlap
 SLOPES = 3.6  # m: both ramps of a table
@@ -55,10 +58,11 @@ def grid(line: np.ndarray, pts: np.ndarray, hw: float) -> np.ndarray:
     return np.where(n, total / np.maximum(n, 1), np.nan).reshape(nl, nx)
 
 
-def like_humps(p: np.ndarray, s: np.ndarray, pts: np.ndarray, hw: float) -> list[dict]:
-    """Everything on a street that has the shape of a hump: [{ s, h, flat, table, fit, wide }], the likeliest first. p, s, hw: the street as streets() gives it."""
-    out = []
-    for a in np.arange(0.0, max(s[-1] - OVER, 1.0), PIECE):
+def like_humps(p: np.ndarray, s: np.ndarray, pts: np.ndarray, hw: float) -> tuple[list[dict], float]:
+    """Everything on a street that has the shape of a hump: [{ s, h, flat, table, fit, wide }], the likeliest first; and how many metres
+    of the street have points enough to tell. p, s, hw: the street as streets() gives it."""
+    out, told, ends = [], 0.0, [*np.arange(0.0, max(s[-1] - OVER, 1.0), PIECE), s[-1]]
+    for a, b in zip(ends, ends[1:]):
         m = (s >= a - OVER) & (s <= a + PIECE + OVER)
         line = p[m]
         if len(line) < 2 or s[m][-1] - s[m][0] < 25:
@@ -67,12 +71,16 @@ def like_humps(p: np.ndarray, s: np.ndarray, pts: np.ndarray, hw: float) -> list
         near = pts[((pts[:, :2] > lo) & (pts[:, :2] < hi)).all(1)]
         if len(near) < 500:
             continue
-        out += [{**o, "s": o["s"] + float(s[m][0])} for o in find(grid(line, near, hw), {HUMP, TABLE})[0]]
+        y = grid(line, near, hw)
+        lat, mid = middle(y)
+        if readable(seen_across(y[np.abs(lat - mid) < 2.75])):
+            told += float(b - a)
+        out += [{**o, "s": o["s"] + float(s[m][0])} for o in find(y, {HUMP, TABLE})[0]]
     keep: list[dict] = []
     for o in sorted(out, key=lambda o: o["fit"]):
         if all(abs(o["s"] - k["s"]) > 7 for k in keep):
             keep.append(o)
-    return keep
+    return keep, told
 
 
 def sure(o: dict) -> bool:
@@ -92,7 +100,7 @@ def lay(found: list[dict], mapped: list[tuple[float, int]]) -> list[dict]:
             i = min(near, key=lambda i: abs(mapped[i][0] - o["s"]))
             taken.add(i)
             kind = CUSHION if mapped[i][1] == CUSHION else kind
-        out.append({"s": o["s"], "kind": kind, "len": o["flat"] + SLOPES if kind == TABLE else LONG, "h": float(np.clip(o["h"], 0.05, 0.11)), "rule": False})
+        out.append({"s": o["s"], "kind": kind, "len": o["flat"] + SLOPES if kind == TABLE else LONG, "h": float(np.clip(o["top"] if kind == CUSHION else o["h"], 0.05, 0.11)), "rule": False})
     out += [{"s": m, "kind": k, "len": 3.0 + SLOPES if k == TABLE else LONG, "h": USUAL, "rule": True} for i, (m, k) in enumerate(mapped) if i not in taken]
     return sorted(out, key=lambda q: q["s"])
 
@@ -116,20 +124,24 @@ def add_humps(level: Path, lidar_dir: Path, *, log: Callable[[str], None] = prin
     known = {q["id"]: (scene(q["lat"], q["lon"]), KINDS[q["tags"]["traffic_calming"]]) for q in osm["elements"] if q["type"] == "node" and q.get("tags", {}).get("traffic_calming") in KINDS}
     lines = [xy for xy, _ in _read_roads_bin(level / "roads.bin")[0]]
     mapped: dict[int, list[tuple[float, int]]] = {}
+    beside = []
     for q, kind in known.values():
         (d, s), e = min((_along(xy, q), e) for e, xy in enumerate(lines))
         if d < ON:
             mapped.setdefault(e, []).append((s, kind))
+        elif d < BESIDE:
+            beside.append(f"{d:.1f} m at x {q[0]:.0f}, z {q[1]:.0f}")
+    if beside:
+        log(f"humps: {len(beside)} on the map left out, too far from the middle of the nearest street: {'; '.join(beside)}")
     pts = None
     if points.exists():
         with np.load(points) as z:
             pts = z["pts"][:, :3].astype(np.float64)
-    else:
-        log(f"humps: no {points.name}; from the map alone")
     on_run = {st["e"]: st for st in streets(level)} if pts is not None else {}
-    out = []
+    out, told = [], 0.0
     for e in sorted({*mapped, *on_run}):
-        found = like_humps(on_run[e]["p"], on_run[e]["s"], pts, on_run[e]["hw"]) if e in on_run else []
+        found, m = like_humps(on_run[e]["p"], on_run[e]["s"], pts, on_run[e]["hw"]) if e in on_run else ([], 0.0)
+        told += m
         line = lines[e]
         at = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
         for q in lay(found, mapped.get(e, [])):
@@ -143,7 +155,11 @@ def add_humps(level: Path, lidar_dir: Path, *, log: Callable[[str], None] = prin
         head["humps"] = "humps.json"
     if out or had:
         (level / "roads.json").write_text(json.dumps(head, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    rule = sum(q[-1] for q in out)
+    rule, whole = sum(q[-1] for q in out), sum(float(st["s"][-1]) for st in on_run.values())
+    if pts is None:
+        log(f"humps: {UNSURE}no laser points of the road, so only humps on the open map are here")
+    elif told < whole * 0.9:
+        log(f"humps: {UNSURE}too few laser points on {(whole - told) / 1000:.1f} of {whole / 1000:.1f} km of street to show humps, so only those on the open map are sure to be here")
     log(f"humps: {len(out) - rule} measured, {rule} only on the map; the map has {sum(map(len, mapped.values()))} on streets of the level")
     return out
 
