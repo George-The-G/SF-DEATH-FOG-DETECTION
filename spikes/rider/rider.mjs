@@ -57,19 +57,19 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   const newThumb = () => { const th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); th.size(393, 760, 560, 1); return th; };
   const me = { sim, thumb: newThumb(), wish: freshWish(), k: 0, x: X, y: Y, plan: null, s: 0, lat: 0, trail: [], fell: 0, lost: 0, force: 0, slid: -999 };
   me.thumb.down(1, X, Y, 0);
-  let nextThought = 0, nextCare = 0;
+  let nextThought = 0, nextCare = 0, whim = seed, far = 1; // whim and far (how far ahead he steers for): what differs when he tries a corner again
 
   /* how far he sits up while rolling, 0 a full tuck to 1 upright: some seconds this, some seconds that, more when slow. Fitted to what holds a
      recorded rider back while he rolls. The same at the same moment of a ride, so that he can imagine it too */
   function sitUp(t, speed) {
     if (!style.rest) return 0;
-    const n = Math.floor(t / style.restFor), mood = (i) => { const h = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return h - Math.floor(h); }, u = mood(n) + (mood(n + 1) - mood(n)) * ease((t - n * style.restFor) / 1.2 - style.restFor / 1.2 + 1);
+    const n = Math.floor(t / style.restFor), mood = (i) => { const h = Math.sin(i * 12.9898 + whim * 78.233) * 43758.5453; return h - Math.floor(h); }, u = mood(n) + (mood(n + 1) - mood(n)) * ease((t - n * style.restFor) / 1.2 - style.restFor / 1.2 + 1);
     const fast = clamp((speed - 12.5) / 2.5, 0, 1); return style.rest * clamp(1.5 * u * (1 - fast) + 1.2 * (u - 0.3) * fast, 0, 1);
   }
   /* where the thumb goes this tick: his plain riding, or the stroke he is in. Out of a stroke it goes to the middle until the wheels grip:
      steering on would hold the slide */
   function aim(c) {
-    const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * style.look, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
+    const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * style.look * far, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
     const going = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - going), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
     const a = c.wish.side || Math.abs(b.slide) > 0.2 ? 0 : clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
     const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : Math.min(over > -0.8 ? 20 : 68, 68 - 118 * sitUp(t, b.speed)); // tall when too fast, otherwise as deep in the tuck as he feels like
@@ -101,10 +101,15 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     let best = 1e9, at = row(c.s); for (let i = row(c.s - 4); i <= row(c.s + 8); i++) { const d = (road[i].x - b.x) ** 2 + (road[i].z - b.z) ** 2; if (d < best) { best = d; at = i; } }
     const q = road[at], dx = b.x - q.x, dz = b.z - q.z; return { s: clamp(at + dx * Math.cos(q.h) + dz * Math.sin(q.h), 0, road.length - 1), lat: -dx * Math.sin(q.h) + dz * Math.cos(q.h) };
   }
+  /* a thumb that has done all this */
+  function retrace(tr) {
+    const th = newThumb(); th.down(1, tr[0] ? tr[0][1] : X, Y, tr[0] ? tr[0][0] - MS : 0); th.cancel(); th.down(1, X, Y, (tr[0] ? tr[0][0] : MS) - MS);
+    for (const [t, x, y, loose] of tr) { th.feel(false, loose); th.move(1, x, y, t); th.read(t); }
+    return th;
+  }
   /* how good the next seconds would be with this plan; lower is better */
   function think(plan, seconds, beat = Infinity) { // beat: give up once it can't be better than this
-    mind.load(sim.save(buf)); const th = newThumb(), tr = me.trail; th.down(1, tr[0] ? tr[0][1] : X, Y, tr[0] ? tr[0][0] - MS : 0); th.cancel(); th.down(1, X, Y, (tr[0] ? tr[0][0] : MS) - MS);
-    for (const [t, x, y, loose] of tr) { th.feel(false, loose); th.move(1, x, y, t); th.read(t); }
+    mind.load(sim.save(buf)); const th = retrace(me.trail);
     const c = { sim: mind, thumb: th, wish: { ...me.wish }, k: me.k, x: me.x, y: me.y, plan: plan && { ...plan }, s: me.s, lat: me.lat, trail: [], fell: 0, lost: 0 };
     let cost = 0, peak = 0, was = me.force, force = null, away = 0; const n = Math.round(seconds * 60);
     for (let i = 0; i < n; i++) {
@@ -208,6 +213,9 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   return {
     sim, me, road, corners, vRef, line, stats,
     start(s, speed) { const i = row(s), q = road[i]; sim.place(q.x - Math.sin(q.h) * line[i], q.z + Math.cos(q.h) * line[i], q.h, speed, 0.72); me.s = s; me.lat = line[i]; },
+    /** Where he is now, and going back there, to ride on differently the `again`th time. */
+    save() { return { body: sim.save(), me: { ...me, wish: { ...me.wish }, plan: me.plan && { ...me.plan }, trail: [...me.trail] }, nextThought, nextCare, slides: stats.slides.length }; },
+    load(o, again = 0) { whim = seed + again * 0.37; far = 1 + 0.12 * Math.sin(again * 2.4); sim.load(o.body); Object.assign(me, o.me, { sim, wish: { ...o.me.wish }, plan: o.me.plan && { ...o.me.plan }, trail: [...o.me.trail], thumb: retrace(o.me.trail) }); nextThought = o.nextThought; nextCare = o.nextCare; stats.slides.length = o.slides; },
     step() {
       if (instinct && checks) glance(); else if (instinct) react(); else decide();
       const dir = Math.atan2(sim.s.vz, sim.s.vx); tick(me); if (Math.abs(sim.s.slide) > 0.25) me.slid = me.k; me.force += 0.15 * (wrap(Math.atan2(sim.s.vz, sim.s.vx) - dir) * 60 * sim.s.speed / G - me.force);
