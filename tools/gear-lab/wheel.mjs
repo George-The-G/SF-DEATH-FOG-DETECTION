@@ -52,12 +52,12 @@ export function press(w, st, Fz, Fy = 0, nx = NX) {
 
 /** Side force at slip angle alpha (rad) and speed V (m/s) under load Fz, on friction table mu (frictionTable). side 1: the outside wheels of a turn, -1 the inside ones.
     T0: temperature of the tread as it comes round (C). nx: steps along the patch. A negative angle gives the mirror image; no load or no speed gives nothing.
-    When a bit of tread lets go it does not snap back at once: its speed is held by the shear wave it sends into the urethane ("radiation damping", stress = speed x sqrt(G rho) / 2) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults]. Without it the result depends on the step.
+    When a bit of tread lets go it does not snap back at once: its speed is held by the shear wave it sends into the urethane ("radiation damping", stress = speed x sqrt(G rho); Rice's fault has rock on both sides and half of that, a tread sends its wave into one body) [LIT: J. R. Rice, J. Geophys. Res. 98, 9885 (1993), as used for faults; the factor from the review of PR 372]. Without it the result depends on the step.
     Returns { Fy, muY (Fy / Fz), Mz (Nm, the force sits this far behind the axle), slid (share of the patch that slides), hot (C, the hottest the tread gets on its way through), patch }. */
 export function sideForce(w, st, mu, Fz, alpha, V, side = 1, T0 = mu.road.T, nx = NX) {
   if (!(Fz > 0) || !(V > 0) || !alpha) return { Fy: 0, muY: 0, Mz: 0, slid: 0, hot: T0, patch: Fz > 0 ? press(w, st, Fz, 0, nx) : null };
   if (alpha < 0) { const q = sideForce(w, st, mu, Fz, -alpha, V, -side, T0, nx); return { ...q, Fy: -q.Fy, muY: -q.muY, Mz: -q.Mz }; }
-  const sa = sin(alpha), ca = max(cos(alpha), 0.02), Vs = V * sa, bu = sqrt(PI * HEAT.rhoC * HEAT.lambda), br = sqrt(PI * ROAD_HEAT.rhoC * ROAD_HEAT.lambda), wave = sqrt(st.Es * (1 - NU * NU) / (2 * (1 + NU)) * DENSITY) / 2; let Fy = 0, out = null;
+  const sa = sin(alpha), ca = max(cos(alpha), 0.02), Vs = V * sa, bu = sqrt(PI * HEAT.rhoC * HEAT.lambda), br = sqrt(PI * ROAD_HEAT.rhoC * ROAD_HEAT.lambda), wave = sqrt(st.Es * (1 - NU * NU) / (2 * (1 + NU)) * DENSITY); let Fy = 0, out = null;
   for (let round = 0; round < 8; round++) {
     const c = press(w, st, Fz, side * Fy, nx); let F = 0, Mz = 0, slid = 0, n = 0, hot = 0;
     for (let j = 0; j < st.length; j++) {
