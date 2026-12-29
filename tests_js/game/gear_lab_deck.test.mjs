@@ -40,7 +40,8 @@ test('deck: weight and lean arrive at the trucks whole, and work both ways alike
 });
 
 test('deck: shape and height are what the settings say', () => {
-  const d = deckOf({ concave: 12, micro: 10, rocker: 5 }); near(lineAt(d, 0), -0.015, 1e-4, 'middle'); near(lineAt(d, d.mount), 0, 1e-6, 'mount'); near(riseAt(d, 0, 1) - riseAt(d, 0, 0), 0.012, 1e-6, 'rail'); near(mountTilt(d), 0, 1e-6, 'level mounts'); near(mountTilt(deckOf({ rocker: 10, tilt: 1 })), 0.02 / d.mount, 0.002, 'mounts along the curve');
+  const d = deckOf({ concave: 12, micro: 10, rocker: 5 }); near(lineAt(d, 0), -0.015, 1e-4, 'middle'); near(lineAt(d, d.at), 0, 1e-6, 'mount'); near(riseAt(d, 0, 1) - riseAt(d, 0, 0), 0.012, 1e-6, 'rail'); near(mountTilt(d), 0, 1e-6, 'level mounts'); near(mountTilt(deckOf({ rocker: 10, tilt: 1 })), 0.02 / d.at, 0.002, 'mounts along the curve');
+  const cut = deckOf({ mount: [2, 0] }), a2 = onTrucks({ mount: [2, 0] }).plates, a0 = onTrucks({}).plates; near(mountTilt(cut, 0), Math.PI / 90, 1e-9, 'front mount'); near(mountTilt(cut, 1), 0, 1e-9, 'rear mount'); assert.ok(a2[0].axle[0] > a0[0].axle[0] + 0.001 && a2[1].axle[0] === a0[1].axle[0], 'its truck turns with it');
   const high = (b) => stance({ length: 34, wb: 21, ...b }, { feet: false }).heights[0]; near(high({}) - high({ flush: 5 }), 5, 0.4, 'flush'); assert.ok(high({}) - high({ micro: 8, footF: 4 }) > 5);
   const soft = stance({ layup: 'maple7' }, { feet: false }).a, stiff = stance({ layup: 'race' }, { feet: false }).a, apart = (a) => { const [f, r] = leans(a, [20, 0], 100, 100); return f - r; }; assert.ok(apart(soft) > 3 * apart(stiff), 'a soft deck lets the trucks lean apart'); near(leans(stiff, [20, 0], 100, 100).reduce((n, v) => n + 100 * v, 0), 20, 0.05, 'the bushings carry it all');
 });
@@ -48,6 +49,7 @@ test('deck: shape and height are what the settings say', () => {
 test('foot: a flat deck holds what the grip tape does, concave more the way he presses', () => {
   const flat = deckOf({ concave: 0 }), bowl = deckOf({ concave: 14 }), at = (d, k) => footOn(d, feetAt(d, 2, 1)[k], k, { mu: 1 }), f = at(flat, 1), g = at(bowl, 1), mu = (445 / 400) ** -0.04;
   for (const [x, y] of [[0, 1], [0, -1], [1, 0]]) near(f.carry(x, y).hold, mu, 0.01, 'friction'); assert.ok(g.carry(0, -1, { cy: -0.06 }).hold > 1.1 * mu); assert.ok(g.carry(0, 1, { cy: -0.06 }).hold < mu, 'and less the other way'); assert.equal(f.carry(0, 1, { cy: 0.2 }), null);
+  for (const cy of [0, -0.05]) for (const bed of [1.5e7, 6e7]) near(footOn(flat, 0.2, 0, { mu: 1, bed }).carry(0, -1, { cy }).hold, mu, 0.01, 'how soft the sole is does not change the limit'); assert.ok(g.carry(0, 1).hold > 1.05 * mu && g.carry(0, 1).slip > 2 * f.carry(0, 1).slip, 'concave holds more in the end, after more movement');
   assert.ok(f.reach(-1) > 0.07 && f.reach(-1) < 0.142); const wide = footOn(flat, 0.2, 1, { toes: 1, mu: 1 }); near(wide.carry(0, 1, { cy: 0.05 }).hold, f.carry(0, -1, { cy: -0.05 }).hold, 0.01, 'mirrored');
 });
 

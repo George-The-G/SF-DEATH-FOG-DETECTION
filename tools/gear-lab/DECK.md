@@ -11,7 +11,7 @@ node tools/gear-lab/decklab.mjs live                         twist stiffness bes
 node tools/gear-lab/decklab.mjs table usual --out t.json     both tables, in the shared form of table.mjs
 ```
 
-Settings carry the names and units of the tuning page (`skater/workshop.js`). Two are the bench's own: `layup` (a way of building the deck, in place of `stiff`) and `tilt` (see "Rocker" below). One deck with both feet takes about half a second, its two tables 3 to 5 seconds. So tables can be made for a board when it is saved; no fitted shortcut is needed. To give every phone the same numbers in a replay, make them once and keep them with the board.
+Settings carry the names and units of the tuning page (`skater/workshop.js`). Three are the bench's own: `layup` (a way of building the deck, in place of `stiff`), `mount` and `tilt` (see "Rocker" below). One deck with both feet takes about half a second, its two tables some 7 seconds. So tables can be made for a board when it is saved; no fitted shortcut is needed. To give every phone the same numbers in a replay, make them once and keep them with the board.
 
 ## The model
 
@@ -26,6 +26,8 @@ Settings carry the names and units of the tuning page (`skater/workshop.js`). Tw
 Leaning the deck to the right counts as positive, as in the game. The answers are in proportion to the load, so the deck table holds them per newton and has no axis for the rider's weight. The foot table is for 445 N on the foot.
 
 For the game, `torsion` is `deck.torsionStiff` in `board_sim.js`, and `leanF`, `leanR` say how `footRollTorqueF` and `footRollTorqueR` split between the trucks. Today the game gives each foot's lean wholly to its own truck.
+
+The twist figures for carbon decks rest on guessed cloth. They are what the live game would take over, so the twist measurement below should come before that.
 
 ## Where each input comes from
 
@@ -48,22 +50,22 @@ For the game, `torsion` is `deck.torsionStiff` in `board_sim.js`, and `leanF`, `
 - **What twist does.** 20 Nm from the front foot alone, on bushings of 100 Nm/rad a truck: maple leans the front truck 6.8 degrees and the rear 4.6. The carbon deck leans them 5.8 and 5.6.
 - **A deck that sinks steepens both trucks**: about 1 degree on a race deck, 1.6 on plain maple, 5 on a flexy carver (its layup is a guess).
 - **Concave stiffens.** From 0 to 16 mm the front foot sinks 1.3 mm in place of 2.8. The twist hardly changes.
-- **Concave holds the way you press, not in general.** Pressing on toes or heels and pushing that way holds more (back foot, toes: 1.11 flat, 1.43 at 16 mm). Pushing with even pressure holds the same or a little less, because only the edges of the foot carry. At 24 mm he can also press less far out before it hurts.
-- **Foot placement decides leverage.** Front foot at the bolts: 87 % of its lean and 60 % of all the weight go to the front truck. 4 in further in: 73 % and 50 %. Both feet can turn the board by pushing opposite ways with 0.22 m times his weight there, 0.18 m from 4 in in. The live game's fixed number is 0.20 m.
-- **A foot can only lean the deck as far out as it presses**: about 38 Nm with 534 N on the front foot, 35 Nm with 356 N on the back foot. The live game allows deck width times weight and 38 Nm more, about twice as much.
-- **Micro drop**: the back foot pushes harder against the step toward the tail. The front foot, half on the step at 2 in, holds a tenth less sideways.
+- **Concave holds the feet, but the foot has to move for it.** The limit is where the force stops rising. With even pressure the front foot holds 1.09 on a flat deck and 1.29 at 16 mm of concave, 18 % more. Pressed on the toes and pushed that way, the back foot holds 1.11 flat and 1.64 at 16 mm. On a flat deck it gets to an even-pressed limit after 2 mm, on concave after some 5 to 16 mm, while it climbs the rail. In the first 6 mm concave holds no more than flat with even pressure.
+- **W and tub hold more than an even curve**: 8 to 9 % for the front foot with even pressure, 4 to 6 % for the back foot, and 8 to 22 % on the toes.
+- **Foot placement decides leverage.** Front foot at the bolts: 87 % of its lean and 60 % of all the weight go to the front truck. 4 in further in: 73 % and 50 %. Both feet can turn the board by pushing opposite ways with 0.23 m times his weight there, 0.19 m from 4 in in. The live game's fixed number is 0.20 m.
+- **A foot can only lean the deck as far out as it presses**: about 38 Nm with 534 N on the front foot, 35 Nm with 356 N on the back foot. PROVISIONAL: this hangs on two guesses, how soft the sole is and how hard he can press; with a sole half as firm it is 26 and 23 Nm. The live game allows deck width times weight and 38 Nm more, about twice as much. Don't change the game by it before the guesses are replaced.
+- **Micro drop**: the back foot holds more against the step toward the tail, and less toward the nose. The front foot, half on the step at 2 in, holds about the same sideways.
 
-`decklab.mjs check`: 6 of 10 hold. Nothing was fitted to them. The four that don't:
+`decklab.mjs check`: 8 of 10 hold. Nothing was fitted to them, but some follow almost directly from what is put in (cloth at 45 degrees, flush mount, the step to push against). What the model adds is how much concave stiffens, how much steeper the trucks get, how lean splits between the trucks, and what concave and contours hold. The two that don't:
 
-- **W and tub against an even curve**: a W gains 1 to 3 % with even pressure, a tub next to nothing, against makers' claims. Either the benefit is something else (feeling where the foot is), or a foot that doesn't bend at the arch misses it.
 - **Strips from used decks** bend 1.8 times as easily as the model's maple lying flat, 1.2 times on edge. One measured deck settles which is right for a fresh one.
-- **Weights**: the Genome weighs 2.0 kg and comes out at 1.7, the Simplex 1.2 and comes out at 1.5. Their layups are guesses, and the Simplex is sold as extra light.
+- **Weight of the Simplex**: 1.2 kg by its maker, 1.5 here. It is sold as extra light and its layup is a guess. The Genome (2.0 by its maker, 1.7 here) and the Vanguard are within the fifth that the check allows.
 
-Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %. The foot's holds are good to about 0.03, or 0.05 where a foot hangs over the rail of a narrow deck.
+Precision: twice as fine a mesh changes sink by under 2 % and twist by under 3 %, or by 4 % with a flush mount. Holds are good to about 0.03, or 0.05 where a foot hangs over the rail of a narrow deck. A sole half or twice as firm (`BED`) leaves a flat deck's limit alone; on concave most limits move by under 4 %, a few of the back foot's on W and tub by up to 10 %. How far the foot moves to get there does depend on it.
 
 ## Open
 
-- **Rocker.** The page draws the mounts level however deep the rocker, and so does the bench: then rocker only lowers the feet. If the mounts lie along the curve (`"tilt": 1`), 15 mm of rocker makes both trucks some 6 degrees steeper, more than anything else here. Real decks may be either. A phone laid on each mount tells.
+- **Rocker.** The page draws the mounts level however deep the rocker, and so does the bench: then rocker only lowers the feet. If the mounts lie along the curve (`"tilt": 1`), 15 mm of rocker makes both trucks some 6 degrees steeper, more than anything else here. Real decks may be either. A phone laid on each mount tells. Where a maker gives the mounts' own angles, `"mount": [front, rear]` takes them in degrees, positive steeper: the Genome's are +2 at the nose and 0 at the tail (that + means steeper is our reading).
 - Not in it: the deck swinging and ringing (all answers are for a steady load), wheel wells, grip tape's weight, wood that softens with age, loads so large that the bend itself changes the lever.
 
 ## To measure at home

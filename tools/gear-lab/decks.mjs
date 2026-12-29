@@ -4,7 +4,7 @@ import { LAYUPS, strip as cut, STRIPS } from './deck.mjs';
 const SHOP = 'https://longboardsusa.com/products/';
 export const DECKS = {
   usual: { name: 'The page\'s own start: 34 in race deck', shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12 },
-  genome: { name: 'Seismic Genome 34 in', shape: 'none', length: 34, width: 9.25, wb: 25.5, layup: 'race', concave: 16.2, rocker: 6.3, flush: 5, weighs: 2.0, source: 'https://seismicskate.com/?p=10181' },
+  genome: { name: 'Seismic Genome 34 in', shape: 'none', length: 34, width: 9.25, wb: 25.5, layup: 'race', concave: 16.2, rocker: 6.3, flush: 5, mount: [2, 0], weighs: 2.0, source: 'https://seismicskate.com/?p=10181' },
   simplex: { name: 'Rocket Simplex 30.7 in', shape: 'none', length: 30.7, width: 8.85, wb: 20, layup: 'race', concave: 9, rocker: 4, weighs: 1.2, source: `${SHOP}rocket-simplex-downhill-freeride-30-longboard-deck` },
   schenk: { name: 'Rocket Domination Schenk 35.8 in', shape: 'none', length: 35.82, width: 9.84, wb: 23.6, layup: 'race', concave: 15, micro: 10, source: `${SHOP}rocket-domination-schenk-pro-35-82-downhill-freeride-longboard-deck` },
   hades: { name: 'Rocket Mini Hades 31.1 in', shape: 'none', length: 31.1, width: 9, wb: 22.6, layup: 'race', concave: 14, rocker: 15, source: `${SHOP}rocket-mini-hades-31-1-downhill-freeride-longboard-deck` },
@@ -14,7 +14,7 @@ export const DECKS = {
 const like = (o) => ({ ...DECKS.usual, ...o }), both = (s) => s.feet[0], tail = (s) => s.feet[1];
 /* s(build): stance() of it. from: who says so. Nothing in the model was fitted to any of these. */
 export const SAID = [
-  { says: 'A deck that sinks under you makes both trucks steeper: it turns more when loaded', from: 'riders', ask: (s) => { const q = s(DECKS.carver); return q.steeper.every((v) => v - q.base > 1); } },
+  { says: 'A deck that sinks under you makes both trucks steeper: it turns more when loaded', from: 'riders', ask: (s) => { const q = s(DECKS.carver); return q.steeper.every((v, k) => v - q.base[k] > 1); } },
   { says: 'Concave makes a deck stiffer', from: 'makers', ask: (s) => s(like({ concave: 18 })).sink[0] < 0.75 * s(like({ concave: 6 })).sink[0] },
   { says: 'Carbon cloth at 45 degrees holds against twist far more than against bending', from: 'makers', ask: (s) => { const a = s(DECKS.maple), b = s({ ...DECKS.maple, layup: 'race' }); return b.torsion / a.torsion > 3 * (a.sink[0] / b.sink[0]); } },
   { says: 'Concave locks the feet in: pressing on a rail and pushing that way holds more than on a flat deck', from: 'riders', ask: (s) => { const a = s(like({ concave: 0 })), b = s(like({ concave: 14 })); return [0, 1].every((k) => b.feet[k].toeward > 1.05 * a.feet[k].toeward); } },

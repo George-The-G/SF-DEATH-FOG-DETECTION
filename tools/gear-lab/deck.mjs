@@ -35,24 +35,24 @@ const ACROSS = { radial: (v) => v * v, tub: (v) => max(0, (abs(v) - 0.45) / 0.55
 const PLATE = { from: -14, long: 82, wide: 57 }; // mm: a baseplate reaches 14 past its inner bolts and 14 past the outer ones, 54 apart [MEASURED bolts, GUESS edges]
 const clear = (a, w) => { const t = min(1, max(0, a / w)); return t * t * t * (10 - 15 * t + 6 * t * t); };
 
-/** A deck's numbers in SI from a build's (inches, mm, %), with what it leaves out. layup: a name of LAYUPS or its plies; without one, `stiff` says. tilt: 0 the mounts stay level however deep the rocker (as the page draws it), 1 they lie along its curve. height, reach: from the mount down to the axle, and from the closest bolts out to it. */
+/** A deck's numbers in SI from a build's (inches, mm, %), with what it leaves out. layup: a name of LAYUPS or its plies; without one, `stiff` says. tilt: 0 the mounts stay level however deep the rocker (as the page draws it), 1 they lie along its curve. mount: degrees each mount, front and rear, is cut or wedged steeper than the deck there. height, reach: from the mount down to the axle, and from the closest bolts out to it. */
 export function deckOf(b = {}) {
-  const q = { shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12, contour: 'radial', rocker: 0, micro: 0, flush: 0, tilt: 0, height: [62, 62], reach: [55, 55], ...b }, plies = Array.isArray(q.layup) ? q.layup : q.layup ? LAYUPS[q.layup].plies(q.wood) : layupOf(q.stiff, q.wood);
-  const L = max(q.length, q.wb + 2 * (PAST_BOLT + 30) / 25.4) * IN / 2, inner = q.wb * IN / 2; return { ...q, plies, t: thickOf(plies), L, W: q.width * IN / 2, inner, flat: inner + 54 * MM + PAST_BOLT * MM, mount: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
+  const q = { shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12, contour: 'radial', rocker: 0, micro: 0, flush: 0, tilt: 0, mount: [0, 0], height: [62, 62], reach: [55, 55], ...b }, plies = Array.isArray(q.layup) ? q.layup : q.layup ? LAYUPS[q.layup].plies(q.wood) : layupOf(q.stiff, q.wood);
+  const L = max(q.length, q.wb + 2 * (PAST_BOLT + 30) / 25.4) * IN / 2, inner = q.wb * IN / 2; return { ...q, plies, t: thickOf(plies), L, W: q.width * IN / 2, inner, flat: inner + 54 * MM + PAST_BOLT * MM, at: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
 }
 /** Half the width at x. */
 export function halfAt(d, x) { const L = d.L / MM, a = abs(x) / MM, race = d.shape === 'none', end = min(1, max(0, (L - a) / (race ? 90 : 105))), flat = d.flat / MM, waist = race ? 1 - 0.05 * cos(min(1, a / flat) * PI / 2) : 1, tip = race || (x >= 0 && d.shape === 'single') ? 0.45 : 0.2; return d.W * waist * (tip + (1 - tip) * sqrt(max(0, 1 - (1 - end) ** 2))); }
 /** How high the wood stands at x, over its place at the trucks, along the middle (without concave). */
 export function lineAt(d, x) {
   const a = abs(x), { micro, rocker } = d.drops; let z = -micro * clear(d.inner - 15 * MM - a, SPOON * MM); // the step begins where the baseplate ends
-  if (rocker) { const m = d.mount, level = a < d.inner - 12 * MM ? -rocker * cos((PI * a) / (2 * (d.inner - 12 * MM))) ** 2 : 0, arc = rocker * ((x / m) ** 2 - 1); z += level + (arc - level) * d.tilt; }
+  if (rocker) { const m = d.at, level = a < d.inner - 12 * MM ? -rocker * cos((PI * a) / (2 * (d.inner - 12 * MM))) ** 2 : 0, arc = rocker * ((x / m) ** 2 - 1); z += level + (arc - level) * d.tilt; }
   if (d.shape !== 'none' && !(d.shape === 'single' && x > 0)) { const span = max(20, (d.L - d.flat) / MM), u = max(0, (a - d.flat) / MM) / span; z += (0.4 * span + 15) * u * u * (1.6 - 0.6 * u) * MM; }
   return z;
 }
 /** How high the wood stands at x and v (-1..1 across). */
 export const riseAt = (d, x, v) => lineAt(d, x) + d.drops.bowl * (1 - min(1, 1.5 * max(0, abs(x) - d.flat) / max(0.02, d.L - d.flat))) * ACROSS[d.contour](v);
-/** Slope of the mounts from the shape alone (rad), positive where it makes a truck's angle steeper: the outer end of the baseplate higher. */
-export const mountTilt = (d) => (lineAt(d, d.mount + 0.02) - lineAt(d, d.mount - 0.02)) / 0.04;
+/** Slope of a mount (0 front, 1 rear) before anyone stands on it (rad), from the deck's curve and its own angle. Positive makes the truck steeper: the outer end of the baseplate higher. */
+export const mountTilt = (d, k = 0) => (lineAt(d, d.at + 0.02) - lineAt(d, d.at - 0.02)) / 0.04 + d.mount[k] * PI / 180;
 
 // @sec: a deck on its trucks
 const BOND = 4e10, HOLD = 1e9, ROLL = 1500; // N/m3 of wood under a baseplate; N/m that holds an axle; Nm/rad that holds the trucks upright while they are tried, taken out again afterwards. Results don't hang on them.
@@ -67,9 +67,10 @@ export function onTrucks(build, { fine = 1 } = {}) {
   const inPlate = (x, y) => abs(abs(x) - (d.inner + (PLATE.from + PLATE.long / 2) * MM)) < PLATE.long / 2 * MM && abs(y) < PLATE.wide / 2 * MM;
   const s = shell({ along: cuts, across, extra: 12, surface: (x, v) => [x, v * halfAt(d, x), up + riseAt(d, x, v)], stiff: (x, v) => (inPlate(x, v * halfAt(d, x)) ? milled : full) }), across1 = (x, y) => max(-0.999, min(0.999, y / halfAt(d, x))), spot = (x, y) => s.spot(x, across1(x, y));
   /* the baseplates: rigid, six ways to move each (three ways, three turns) about the middle of the bolts */
-  const plates = [1, -1].map((e, k) => { const f = s.first + 6 * k, at = [e * d.mount, 0, 0], point = (p, i) => { const r = p.map((v, n) => v - at[n]), a = (i + 1) % 3, b = (i + 2) % 3; return [[f + i, 1], [f + 3 + a, r[b]], [f + 3 + b, -r[a]]]; };
+  const plates = [1, -1].map((e, k) => { const f = s.first + 6 * k, at = [e * d.at, 0, 0], point = (p, i) => { const r = p.map((v, n) => v - at[n]), a = (i + 1) % 3, b = (i + 2) % 3; return [[f + i, 1], [f + 3 + a, r[b]], [f + 3 + b, -r[a]]]; };
     const c = e * (d.inner + (PLATE.from + PLATE.long / 2) * MM), nx = 10, ny = 8, cell = PLATE.long * PLATE.wide * MM * MM / nx / ny; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const x = c + ((i + 0.5) / nx - 0.5) * PLATE.long * MM, y = ((j + 0.5) / ny - 0.5) * PLATE.wide * MM, q = spot(x, y); for (let k2 = 0; k2 < 3; k2++) s.spring([...s.moves(q, k2), ...point([x, y, q.r[2]], k2).map(([n, v]) => [n, -v])], BOND * cell); }
-    const axle = [e * (d.inner + d.reach[k] * MM), 0, -d.height[k] * MM]; s.spring(point(axle, 2), HOLD); s.spring(point(axle, 1), HOLD); if (k) s.spring(point(axle, 0), HOLD); s.spring([[f + 3, 1]], ROLL); return { f, axle, point }; });
+    const ang = mountTilt(d, k), out = d.inner + d.reach[k] * MM - d.at, low = d.height[k] * MM, axle = [e * (d.at + out * cos(ang) + low * sin(ang)), 0, out * sin(ang) - low * cos(ang)]; // the truck turns with its mount
+    s.spring(point(axle, 2), HOLD); s.spring(point(axle, 1), HOLD); if (k) s.spring(point(axle, 0), HOLD); s.spring([[f + 3, 1]], ROLL); return { f, axle, point }; });
   /** Forces of 1 N straight down at x, y, spread over the ball of a foot. */
   const PAD = 0.032, push = (f, x, y, N) => { const near = [[0, 0]]; for (let k = 0; k < 6; k++) near.push([cos(k * PI / 3), sin(k * PI / 3)]); for (const [a, b] of near) for (const [n, w] of s.moves(spot(x + 0.6 * PAD * a, y + 0.6 * PAD * b), 2)) f[n] -= N * w / near.length; };
   let mass = 0, spin = 0, roll = 0; s.each((q, w, a, v) => { const y = v * halfAt(d, a), rho = d.plies.reduce((n, p) => n + p.rho * p.t, 0) * (inPlate(a, y) ? 1 - d.drops.flush / d.t : 1); mass += rho * w; spin += rho * w * (a * a + y * y); roll += rho * w * (y * y + (q.r[2] - up) ** 2); });
@@ -101,8 +102,8 @@ export function answer(on, xs, { toes = -1, angles = ANGLES } = {}) {
 }
 /** The same as a rider would ask it: weight in N, share of it on the front foot. Heights are of the top of the deck over the line between the axles, mm; angles in degrees. */
 export function under(on, a, xs, N, share) {
-  const { d } = on, load = [N * share, N * (1 - share)], sum = (f) => load[0] * f(a.down[0]) + load[1] * f(a.down[1]), still = (x) => { const w = (x - on.plates[1].axle[0]) / (on.plates[0].axle[0] - on.plates[1].axle[0]); return riseAt(d, x, 0) + d.t - d.drops.flush + (d.height[0] * w + d.height[1] * (1 - w)) * MM; }, deg = 180 / PI, base = mountTilt(d);
-  return { heights: xs.map((x, k) => (still(x) - sum((q) => q.sink[k])) / MM), sink: xs.map((_, k) => sum((q) => q.sink[k]) / MM), steeper: [0, 1].map((e) => (base + sum((q) => q.tilt[e])) * deg), front: sum((q) => q.front) / max(1e-9, N), longer: sum((q) => q.longer) / MM };
+  const { d } = on, load = [N * share, N * (1 - share)], sum = (f) => load[0] * f(a.down[0]) + load[1] * f(a.down[1]), still = (x) => { const w = (x - on.plates[1].axle[0]) / (on.plates[0].axle[0] - on.plates[1].axle[0]); return riseAt(d, x, 0) + d.t - d.drops.flush - (on.plates[0].axle[2] * w + on.plates[1].axle[2] * (1 - w)); }, deg = 180 / PI;
+  return { heights: xs.map((x, k) => (still(x) - sum((q) => q.sink[k])) / MM), sink: xs.map((_, k) => sum((q) => q.sink[k]) / MM), steeper: [0, 1].map((e) => (mountTilt(d, e) + sum((q) => q.tilt[e])) * deg), front: sum((q) => q.front) / max(1e-9, N), longer: sum((q) => q.longer) / MM };
 }
 /** Bending stiffness (Nm2) of a square strip cut from a layup scaled to that thickness, lying flat and on edge: to set beside STRIPS. */
 export function strip(plies, side = STRIPS.side) { const k = side / thickOf(plies), D = laminate(plies.map((p) => ({ ...p, t: p.t * k }))), inv = (i) => { const m = [[D[i][i], D[i][i + 1], D[i][i + 2]], [D[i + 1][i], D[i + 1][i + 1], D[i + 1][i + 2]], [D[i + 2][i], D[i + 2][i + 1], D[i + 2][i + 2]]], det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]); return det / (m[1][1] * m[2][2] - m[1][2] * m[2][1]); }; return { flat: inv(3) * side, edge: inv(0) * side ** 3 / 12 }; }
