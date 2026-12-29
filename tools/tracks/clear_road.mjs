@@ -33,7 +33,7 @@ function pointsOf(kind) {
   if (models.has(kind)) return models.get(kind);
   const seen = new Map();
   for (const fine of [false, true]) {
-    const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(SHAPES, kind, fine).attributes, at = (i) => [P[i * 3], P[i * 3 + 2], P[i * 3 + 1], L[i * 3], L[i * 3 + 1], L[i * 3 + 2], S[i * 2 + 1]];
+    const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(SHAPES, kind, fine, true).attributes, at = (i) => [P[i * 3], P[i * 3 + 2], P[i * 3 + 1], L[i * 3], L[i * 3 + 1], L[i * 3 + 2], S[i * 2 + 1]];
     for (let i = 0; i < P.length / 3; i += 3) for (let k = 0; k < 3; k++) { const a = at(i + k), b = at(i + (k + 1) % 3), key = [a, b].map((q) => q.map((v) => v.toFixed(3)).join()).sort().join(' '); if (!seen.has(key)) seen.set(key, [0, .25, .5, .75, 1].map((u) => a.map((v, m) => v + (b[m] - v) * u))); }
   }
   const out = [...seen.values()]; models.set(kind, out); return out;

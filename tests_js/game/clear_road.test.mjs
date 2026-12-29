@@ -41,7 +41,7 @@ test('the outline follows the shader: whoever changes how a level draws a crown 
 });
 
 test('the build makes the same models without three.js, and low plants reach no farther than SPREAD says', need, () => {
-  for (let k = 0; k < KINDS.length; k++) for (const fine of [false, true]) { const a = modelOf(SHAPES, k, fine).attributes, b = modelOf(THREE, k, fine).attributes; for (const n of ['position', 'aLimb']) { assert.equal(a[n].array.length, b[n].array.length); assert.ok(a[n].array.every((q, i) => Math.abs(q - b[n].array[i]) < 1e-5), `${KINDS[k]} ${n}`); } }
+  for (let k = 0; k < KINDS.length; k++) for (const fine of [false, true]) { const a = modelOf(SHAPES, k, fine, true).attributes, b = modelOf(THREE, k, fine, true).attributes; for (const n of ['position', 'aLimb']) { assert.equal(a[n].array.length, b[n].array.length); assert.ok(a[n].array.every((q, i) => Math.abs(q - b[n].array[i]) < 1e-5), `${KINDS[k]} ${n}`); } }
   SPREAD.forEach((far, k) => { const P = modelOf(THREE, KINDS.length + k, false).attributes.position.array; let most = 0; for (let i = 0; i < P.length; i += 3) most = Math.max(most, Math.hypot(P[i], P[i + 2])); assert.ok(most <= far && most > far - .15, `${k}: ${most}`); });
 });
 

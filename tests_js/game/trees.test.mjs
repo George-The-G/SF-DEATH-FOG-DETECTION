@@ -92,7 +92,7 @@ test('a tree of a wood knows how much room it has to the next street, and no mor
 
 /// The parts of a kind's model that hang together by their corners: a trunk, a bough, a lump of leaves. pts: x, height, z, height over the lump's middle, x and z in trunk widths.
 function partsOf(kind, fine) {
-  const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(THREE, kind, fine).attributes, n = P.length / 3, ids = new Map(), up = [], parts = new Map();
+  const { position: { array: P }, aLimb: { array: L }, aShade: { array: S } } = modelOf(THREE, kind, fine, true).attributes, n = P.length / 3, ids = new Map(), up = [], parts = new Map();
   const top = (i) => { while (up[i] !== i) i = up[i]; return i; }, own = Array.from({ length: n }, (_, i) => { const k = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], L[i * 3 + 2], S[i * 2 + 1]].map((v) => v.toFixed(4)).join(); if (!ids.has(k)) { ids.set(k, up.length); up.push(up.length); } return ids.get(k); });
   for (let i = 0; i < n; i += 3) for (const j of [1, 2]) up[top(own[i + j])] = top(own[i]);
   for (let i = 0; i < n; i++) { const k = top(own[i]); if (!parts.has(k)) parts.set(k, []); parts.get(k).push([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], L[i * 3 + 2], L[i * 3], L[i * 3 + 1]]); }
@@ -120,4 +120,11 @@ test('on every level, each crown and bough hangs on a trunk that reaches the gro
       for (const parts of models[k]) assert.equal(hanging(parts, k, S.h[i], S.r[i], foot), 0, `${id}: a ${KINDS[k]} of ${S.h[i]} m at ${S.x[i]}, ${S.z[i]} has parts in the air`);
     }
   }
+});
+test('the city keeps its own models: only the trunk of the slim round kind is longer in a level', { skip }, () => {
+  KINDS.forEach((name, k) => { for (const fine of [true, false]) {
+    const city = modelOf(THREE, k, fine).attributes, level = modelOf(THREE, k, fine, true).attributes, tops = new Set();
+    for (const a of Object.keys(city)) { const p = city[a].array, q = level[a].array; assert.equal(p.length, q.length); p.forEach((v, i) => { if (v !== q[i]) { assert.ok(name === 'column' && (a === 'position' ? i % 3 === 1 : false) && city.aShade.array[Math.floor(i / 3) * 2 + 1] === 1, `${name} ${a}`); tops.add(`${v.toFixed(2)} ${q[i].toFixed(2)}`); } }); }
+    assert.deepEqual([...tops], name === 'column' ? ['0.20 0.34'] : []);
+  } });
 });
