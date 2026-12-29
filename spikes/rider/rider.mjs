@@ -15,7 +15,7 @@ const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 export const STYLE = {
   corner: 0.7,         // the most side force he takes a corner with, on the line he rides
   top: 18.5,           // never faster than this
-  brake: 0.45,         // how hard he plans to slow down on the way to a corner
+  brake: 0.33,         // how hard he plans to slow down on the way to a corner
   room: 1.2,           // how far from the middle his line goes, to make the corners wider
   slow: 0.8,           // how much he minds being slower than he could be, against 1.6 for too fast
   bother: 0.8,         // how much better a slide has to look than rolling on
@@ -30,6 +30,9 @@ export const STYLE = {
   quit: 6,             // how much better rolling on has to look before he gives up a slide he is setting up
   rest: 0.9, restFor: 5, // how much he sits up while rolling (0 never), and how long he stays that way, s
   alarm: 8,            // how bad things have to look before the fast rider thinks from scratch
+  lost: 4,             // m from the middle where a plan counts as off the road, as bad as a fall
+  mix: 0,              // how much he goes on following the road while he sets a slide up (0.5 and 1 rode no better)
+  look: 0.75, least: 1, // how far ahead he steers for, s, and how much too fast (m/s) he has to be before he thinks of sliding
   after: 0.6,          // how much he minds still being too fast where his look ahead ends
   ahead: 3.2, see: 4,  // s: how far he looks for a corner that is too fast, and how far he imagines a plan
   edge: 2.6, fear: 80, // m from the middle where he gets worried, and how much
@@ -66,7 +69,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
   /* where the thumb goes this tick: his plain riding, or the stroke he is in. Out of a stroke it goes to the middle until the wheels grip:
      steering on would hold the slide */
   function aim(c) {
-    const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * 0.75, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
+    const b = c.sim.s, p = c.plan, t = c.k * DT, look = clamp(b.speed * style.look, 5, 14), i = row(c.s + look), q = road[i], to = line[i], tx = q.x - Math.sin(q.h) * to - b.x, tz = q.z + Math.cos(q.h) * to - b.z;
     const going = Math.atan2(b.vz, b.vx), err = wrap(Math.atan2(tz, tx) - going), d = Math.hypot(tx, tz), g = 2 * b.speed ** 2 * Math.sin(err) / Math.max(4, d) / G;
     const a = c.wish.side || Math.abs(b.slide) > 0.2 ? 0 : clamp(g / 1.05 - 0.06 * (b.r || 0), -0.9, 0.9), m = Math.abs(a) < 0.02 ? 0 : Math.sign(a) * (0.07 + 0.93 * Math.abs(a) ** (1 / 1.35)) * 100;
     const over = b.speed - vRef[row(c.s + b.speed * 0.4)], low = over > 1 ? -clamp((over - 1) * 25, 0, 50) : Math.min(over > -0.8 ? 20 : 68, 68 - 118 * sitUp(t, b.speed)); // tall when too fast, otherwise as deep in the tuck as he feels like
@@ -75,7 +78,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
     if (p) {
       const u = t - p.t0, go = ease((u - p.lead) / (p.ms / 1000)), end = ease((u - p.lead - p.held) / 0.15), start = X + p.side * 100 * p.setUp, out = clamp(start + p.side * 100 * (p.reach + p.creep * clamp(u - p.lead, 0, 1)), 8, 385);
       const wide = X - p.side * 100 * p.swing; // the swing the other way, the carve, then the kick out of it
-      x = p.x0 + (wide - p.x0) * ease(u / 0.3); x += (start - x) * ease((u - (p.lead - p.carveFor)) / 0.35); x += (out - x) * go; x += (mid + m - x) * end;
+      x = p.x0 + (wide - p.x0) * ease(u / 0.3); x += (start - x) * ease((u - (p.lead - p.carveFor)) / 0.35); x = clamp(x + style.mix * m * ease(u / 0.3), X - 115, X + 115); x += (out - x) * go; x += (mid + m - x) * end;
       const h = Y + p.height; y = p.y0 + (h - p.y0) * ease(u / Math.max(0.12, p.lead)); y += (Y - low - y) * end;
       if (u > p.lead + p.held + 0.15) c.plan = null;
       return [x, y];
@@ -110,7 +113,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
       if (plan && force === null && c.k * DT - plan.t0 >= plan.lead) force = was * plan.side;
       const b = mind.s, v = b.speed - vRef[row(c.s)], off = Math.abs(c.lat - line[row(c.s)]); peak = Math.max(peak, Math.abs(b.slide) * 57.3);
       cost += (v > 0 ? 1.6 : style.slow) * v * v + 0.25 * off * off + (Math.abs(c.lat) > style.edge ? style.fear * (Math.abs(c.lat) - style.edge) : 0);
-      if (c.fell) { cost += 60 * (n - i); break; }
+      if (c.fell || Math.abs(c.lat) > style.lost) { cost += 60 * (n - i); c.fell ||= 1; break; }
       if (cost > beat * n) return { cost: Infinity, peak, v: 0 };
     }
     cost /= n; if (!c.fell) cost += style.after * Math.max(0, mind.s.speed - vRef[row(c.s)]) ** 2; // still too fast at the end of what he imagines
@@ -137,7 +140,7 @@ export function createRider(course, { style = STYLE, seed = 1, sim: opts = {}, e
       for (const q of tries) { const r = think(q, see, best.cost - (q ? 0 : style.quit)); stats.thoughts++; if (r.cost < best.cost - (q ? 0 : style.quit)) best = { ...r, q }; }
       if (best.q) me.plan = best.q; else if (best.q === null) { me.plan = null; stats.slides.pop(); } return;
     }
-    if (b.speed < 8 || Math.abs(b.slide) > 0.25) return; nextThought = t + 0.1; if (tooFast() < 1) return;
+    if (b.speed < 8 || Math.abs(b.slide) > 0.25) return; nextThought = t + 0.1; if (tooFast() < style.least) return;
     const side = sideAhead(), q = instinct.start(view(side), -1); if (!q && t < nextCare) return; nextThought = t + 0.2; nextCare = t + 0.3;
     const S = style.see, plain = think(null, S), one = q && { ...q, side: q.side * side, t0: t, x0: me.x, y0: me.y }; let best = { cost: plain.cost - style.bother }; stats.thoughts++;
     for (let i = 0; q && i < checks; i++) {

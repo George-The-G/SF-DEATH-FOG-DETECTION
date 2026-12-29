@@ -1,9 +1,11 @@
 /* How a rider sets a slide up: the side force of the carve before the wheels let go, for how long, and how fast the board then comes round.
    A recorded rider beside the computer rider on the same road. Exam runs are left out. Prints no positions, names or dates.
+   With --fast the one that can ride live.
    Usage: node spikes/rider/setup.mjs <runs.json> [--rides n] [--style k=v,...] */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadRuns, mach1Gear, slidesOf } from '../../tools/calibration/riders.mjs';
+import { fast } from './instinct.mjs';
 import { createRider, STYLE } from './rider.mjs';
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d), G = 9.81, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -29,7 +31,7 @@ const real = runs.flatMap((r) => { const S = r.samples, pts = S.map((p) => ({ t:
 console.log(`${''.padEnd(40)}   10 %   25 %   half   75 %   90 %`); say('recorded', real);
 const { spec, grip } = mach1Gear(); spec.wheels.urethane = grip; const mine = [];
 for (let k = 0; k < +opt('rides', 2); k++) {
-  const r = createRider(course, { style, seed: k + 1, sim: { hardware: spec, mass: 91, tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), pts = [], dir = [], from = []; r.start(50, 6); let quiet = 99;
+  const r = createRider(course, { ...fast(), style, seed: k + 1, sim: { hardware: spec, mass: 91, tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), pts = [], dir = [], from = []; r.start(50, 6); let quiet = 99;
   for (let i = 0; i < 60 * 900; i++) {
     const m = r.step(), b = m.sim.s, slip = b.slide * 57.3; dir.push(Math.atan2(b.vz, b.vx)); const n = dir.length - 1, w = 9;
     pts.push({ t: i / 60, speed: b.speed, slip, side: 0 }); if (n >= 2 * w) pts[n - w].side = wrap(dir[n] - dir[n - 2 * w]) * 60 / (2 * w) * b.speed / G; // over 0.3 s, about what a recording resolves

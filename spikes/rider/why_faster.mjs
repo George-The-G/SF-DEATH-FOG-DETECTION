@@ -1,9 +1,11 @@
 /* Why is the computer rider faster than the recorded one? Splits the time between them by place, and looks at both the same way: what holds them back
    while rolling (as a drag area over weight), what their slides take off, and how hard they corner. Exam runs are left out. No positions, names or dates.
+   With --fast the one that can ride live.
    Usage: node spikes/rider/why_faster.mjs <runs.json> [--rides n] [--style k=v,...] */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadRuns, mach1Gear, slidesOf } from '../../tools/calibration/riders.mjs';
+import { fast } from './instinct.mjs';
 import { createRider, STYLE } from './rider.mjs';
 import { cornersOf, lookAt } from './road_ahead.mjs';
 
@@ -33,7 +35,7 @@ function read(P) {
 }
 const real = runs.map((r) => { const S = r.samples, i0 = S.findIndex((p) => p.speed > 6 && p.s > 12), z = slidesOf(S), P = S.map((p, i) => ({ s: p.s, t: p.t, speed: p.speed, side: p.sideG, lon: p.lonG, loose: z.some((k) => i >= k.i0 && i <= k.i1) })).slice(i0); return { ...read(P), s0: P[0].s, v0: P[0].speed, s1: P.at(-1).s, P }; });
 const rides = Array.from({ length: +opt('rides', 4) }, (_, k) => {
-  const from = real[k % real.length], r = createRider(course, { style, seed: k + 1, sim: { hardware: spec, mass: 91, tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), P = []; r.start(from.s0, from.v0);
+  const from = real[k % real.length], r = createRider(course, { ...fast(), style, seed: k + 1, sim: { hardware: spec, mass: 91, tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), P = []; r.start(from.s0, from.v0);
   for (let i = 0; i < 60 * 900; i++) { const m = r.step(), b = m.sim.s; if (i % 2 === 0) P.push({ s: m.s, t: i / 60, speed: b.speed, side: m.force, loose: Math.abs(b.slide) > 0.26 }); if (m.s > Math.min(from.s1, road.length - 10) - 2 || Math.abs(m.lat) > 15) break; }
   return { ...read(P), P };
 }).filter((r) => r.P.at(-1).s > 0.9 * (road.length - 10));

@@ -1,9 +1,11 @@
 /* Rides a whole road with the computer rider and compares it with a rider's recordings of that road, and those with each other.
    Exam runs are left out unless --exam. Prints numbers along the road only.
+   With --fast the one that can ride live.
    Usage: node spikes/rider/compare.mjs <runs.json> [--rides n] [--style corner=0.9,brake=0.4] [--mass kg] [--exam] [--places] */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { loadRuns, mach1Gear, slidesOf } from '../../tools/calibration/riders.mjs';
+import { fast } from './instinct.mjs';
 import { createRider, STYLE } from './rider.mjs';
 
 const args = process.argv.slice(2), opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d), STEP = 5, NEAR = 25;
@@ -20,7 +22,7 @@ const real = runs.map((r) => { const from = r.samples.findIndex((p) => p.speed >
 
 const rides = [];
 for (let k = 0; k < +opt('rides', 2); k++) {
-  const from = real[k % real.length], rider = createRider(course, { style, seed: k + 1, sim: { hardware: spec, mass: +opt('mass', 91), tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), pts = [], slides = []; let now = null, off = 0, falls = 0, was = 0, ticks = 0;
+  const from = real[k % real.length], rider = createRider(course, { ...fast(), style, seed: k + 1, sim: { hardware: spec, mass: +opt('mass', 91), tuckCdA: 0.34, standCdA: 0.98, gloveMaxFrac: 0.24, gloveMu: 0.18 } }), pts = [], slides = []; let now = null, off = 0, falls = 0, was = 0, ticks = 0;
   rider.start(from.s0, from.v0);
   for (; ticks < 60 * 900; ticks++) {
     const m = rider.step(), b = m.sim.s, a = Math.abs(b.slide) * 57.3; pts.push({ s: m.s, speed: b.speed, lat: m.lat });

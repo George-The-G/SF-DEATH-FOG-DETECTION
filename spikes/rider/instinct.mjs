@@ -1,5 +1,7 @@
 /* The fast rider's instinct: two small networks that say, from what he sees (`view` in rider.mjs), when to start a slide, with which stroke, and how much
    longer to hold it. Learned by watching the thinking rider, then by riding (learn.mjs). A few multiplications per look, so it can ride live. */
+import { readFileSync } from 'node:fs';
+
 export const IN = 36, H1 = 24, OUT = 13, H2 = 12, SIZE = (IN + 1) * H1 + (H1 + 1) * OUT + (IN + 2) * H2 + H2 + 1;
 /** The stroke's numbers: middle and spread, so that the network's answers stay near 0. */
 export const STROKE = { lead: [1.4, 0.4], reach: [0.92, 0.1], ms: [96, 25], height: [36, 45], held: [0.9, 0.3], swing: [0.6, 0.4], setUp: [0.7, 0.2], swingFor: [0.5, 0.2], carveFor: [0.95, 0.25], creep: [-0.1, 0.2] };
@@ -29,3 +31,5 @@ export function createInstinct(w) {
     hold: (f, u) => clamp(second(w, f, u), 0, 1.5),
   };
 }
+/** For the tools: the fast rider's settings if the command line has --fast, else none. */
+export const fast = () => (process.argv.includes('--fast') ? { instinct: createInstinct(JSON.parse(readFileSync(new URL('./instinct.json', import.meta.url), 'utf8'))), checks: 6 } : {});
