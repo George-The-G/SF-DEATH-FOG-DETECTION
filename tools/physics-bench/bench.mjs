@@ -25,6 +25,7 @@ const num = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x) ? '-
 const git = (root) => { try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'unknown'; } };
 const SET = { tuned: 'practice', spent: 'check', seen: 'check', fresh: 'exam' };
 
+if (flag('save') && !/^[\w.-]+$/.test(opt('save') || '')) throw new Error('the name of a score may hold letters, digits, dots and dashes only');
 const root = resolve(opt('physics', ROOT)), physics = await loadPhysics(root), book = ledger();
 /** Every rider that can be read. One with a fault is named and left out, so that he doesn't stop the others. */
 const load = () => {
@@ -34,7 +35,7 @@ const load = () => {
 };
 /** Fingerprint of the benchmark's own rules: scores made by different rules can't be compared. */
 const rules = createHash('sha256').update(['score', 'rig', 'events', 'rider', 'library'].map((f) => readFileSync(new URL(`${f}.mjs`, import.meta.url), 'utf8').replace(/\r/g, '')).join('')).digest('hex').slice(0, 10);
-const NONE = 'Nothing to score: every accepted ride is fresh. "run --open" rides them once, as a final test. To work with them instead, mark some first: mark <rider> <road number|all> spent';
+const none = (held) => { console.log(held ? 'Nothing to score: every accepted ride is fresh. "run --open" rides them once, as a final test. To work with them instead, mark some first: mark <rider> <road number|all> spent' : 'Nothing to score: no recording was accepted. "files" says why.'); process.exit(2); };
 if (cmd === 'add') { const r = addRider(args[1], args.slice(2)); console.log(`${r.copied} files copied. ${r.fresh ? 'Now fill in his weight and gear' : 'His gear was already there'}: ${r.file}\nThen: node tools/physics-bench/bench.mjs files`); process.exit(0); }
 if (!riders().length && cmd !== undefined) { console.error(`No riders in ${STORE}. The guide says how to add one.`); process.exit(2); }
 
@@ -65,7 +66,7 @@ if (cmd === 'files') {
     if (lib.refused.length) console.log(`${lib.rider.code}: ${lib.refused.length} refused, see "files".`);
     if (flag('open')) for (const r of lib.runs) if (book.of(r) === 'fresh') book.note(r, 'spent', { when: new Date().toISOString().slice(0, 10), physics: physics.print });
   }
-  if (!all.length) { console.log(NONE); process.exit(2); }
+  if (!all.length) none(libs.some((l) => l.held.length));
   if (flag('thumb')) all.push(...(await rideThumbs({ root, ids: libs.map((l) => l.id), drags, prints: [...new Set(libs.flatMap((l) => l.runs.map((r) => r.print)))], weightsFile: opt('weights', '') })).map((r) => ({ ...r, status: status.get(r.run) })));
   const scores = [], names = [...new Set(all.map((r) => r.rider))], put = (js, who, set) => js.forEach((j) => { if (j.value !== undefined) scores.push({ name: `${j.id}${who ? `/${who}` : ''}`, value: +j.value.toFixed(4), spread: j.spread.map((x) => +x.toFixed(4)), n: j.n, unit: j.unit, better: j.unit === '%' ? 'higher' : 'lower', set, bias: j.bias, limit: j.limit, bar: j.bar, guess: j.guess, verdict: j.verdict }); });
   const mix = (rows) => { const s = new Set(rows.map((r) => SET[r.status])); return s.has('practice') ? 'practice' : s.has('check') ? 'check' : 'exam'; };
@@ -101,7 +102,7 @@ if (cmd === 'files') {
     const part = +opt('part'), libs = load().map(allowed), go = (change, unknowns = false) => { const got = libs.map((l) => rideAll(physics, l, { change, unknowns })), d = got.flatMap((g) => [...g.drag.values()]); return Object.assign(got.flatMap((g) => g.rows), { drag: d.reduce((a, b) => a + b, 0) / Math.max(1, d.length) }); }, base = go({}, true), limits = Object.fromEntries(PICK.map((t) => [t.id, judge(t, base).limit ?? 0]));
     console.log(JSON.stringify(CHANGES.map(([name, change], i) => { if (i % CORES !== part) return null; const r = go(change); return { i, name, drag: [base.drag, r.drag], got: PICK.map((t) => versus(t, base, r, limits[t.id])) }; }).filter(Boolean)));
   } else {
-    if (!load().some((l) => allowed(l).runs.length)) { console.log(NONE); process.exit(2); }
+    const own = load().map(allowed); if (!own.some((l) => l.runs.length)) none(own.some((l) => l.held.length));
     const { execFile } = await import('node:child_process'), got = (await Promise.all(Array.from({ length: CORES }, (_, k) => new Promise((ok, no) => { execFile(process.execPath, [fileURLToPath(import.meta.url), ...args, '--part', k], { maxBuffer: 1e8 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))); })))).flat().sort((x, y) => x.i - y.i);
     console.log(`${pad('What is changed on purpose', 30)}${PICK.map((t) => pad(t.id, 14)).join('')}drag area`);
     for (const r of got) console.log(pad(r.name, 30) + r.got.map((v) => pad(!v ? '-' : v.verdict === 'identical' ? '=' : v.verdict === 'no clear difference' ? '~' : v.verdict === 'can not be told' ? '?' : v.verdict === 'too few places' ? 'too few' : `${v.verdict} ${v.change > 0 ? '+' : ''}${num(v.change, 2)}`, 14)).join('') + `${num(r.drag[0], 2)}, then ${num(r.drag[1], 2)}`);

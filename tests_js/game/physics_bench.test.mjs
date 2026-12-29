@@ -94,7 +94,7 @@ test('compare refuses when a rider or a road changed, and names it', () => {
   writeFileSync(f, JSON.stringify({ code: 'Rider 1', mass: 95 })); run('run', '--save', 'b'); const w = run('compare', 'a', 'b'); assert.match(w, /can't be compared.*weight/); assert.doesNotMatch(w, /roads/);
   run('add', 'r', resolve(store, 'good', 'secret-place.csv')); run('mark', 'r', 'all', 'spent'); run('run', '--save', 'c'); assert.match(run('compare', 'b', 'c'), /the rides; the roads/);
   assert.match(run('compare', 'c', 'c'), /Drag area/);
-  writeFileSync(f, '{ broken'); assert.match(run('files'), /LEFT OUT, rider.json of r can't be read/); assert.match(run('run', '--rider', 'nobody'), /no rider nobody/); assert.match(run('add', 'x', 'nowhere.csv'), /no file nowhere/); assert.match(run('add'), /folder name/);
+  writeFileSync(f, '{ broken'); assert.match(run('files'), /LEFT OUT, rider.json of r can't be read/); assert.match(run('run'), /no recording was accepted/); assert.match(run('run', '--save', '../x'), /name of a score/); assert.match(run('run', '--rider', 'nobody'), /no rider nobody/); assert.match(run('add', 'x', 'nowhere.csv'), /no file nowhere/); assert.match(run('add'), /folder name/);
 });
 
 test('few places give no verdict, and equal versions seldom get one', () => {
