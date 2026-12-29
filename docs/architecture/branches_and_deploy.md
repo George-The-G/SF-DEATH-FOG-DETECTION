@@ -55,6 +55,7 @@ The game (`site/v3/city/`, `site/v3/game/`) is built on the side branch `claude/
 
 - `.github/workflows/release.yml` lives on `v3-dev`, not `main`. It tests pull requests into `v3-dev`, and after a merge into `v3-dev` it starts `collect` and checks the live page. It never merges anything.
 - `live_ci/stamp_version.py` gives every script, style and game data file one shared `?v=`, so a visitor never mixes two releases, and writes `version.json`, which the (i) pop-up shows.
+- `site/v3/fresh.js` compares `version.json` with a page's own `?v=` when somebody comes back to it: the Overworld loads the newer version at once, a level after 10 minutes away and never out of a run or an event.
 - `main`, `data` and `live-archive` are not touched by a release or an undo, and the weather data keeps updating.
 - GitHub Pages sends `max-age=600`, so a phone can show the old page for up to 10 minutes after a deploy.
 - Online play: off until a player turns on "Online" under Pause. Its server is on Cloudflare and is published by the same merge into `v3-dev` ([server/cloud/README.md](../../server/cloud/README.md)).

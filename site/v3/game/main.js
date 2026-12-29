@@ -2,9 +2,11 @@
 import { createGameApp } from './app.js';
 import { takeLink, keepCrew, readCrew } from './net/invite.js';
 import { keepWanted } from './net/switch.js';
+import { onNewer } from '../fresh.js';
 
 const Q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id), list = (k) => (Q.get(k) || '').split(',').filter(Boolean), num = (k) => (Q.has(k) ? Number(Q.get(k)) : undefined);
 const isTouch = matchMedia('(pointer: coarse)').matches, testing = Q.get('test') === '1';
+const LONG_AWAY = 600000; // ms
 const say = (t) => { $('loadmsg').textContent = t; };
 function fail(e) { console.error(e); $('load').hidden = false; $('load').classList.add('bad'); say('The game could not start. Reload to try again.'); $('loaderr').textContent = String((e && e.message) || e); if (Q.get('from') === 'overworld') { const a = document.createElement('a'); a.href = `overworld.html${Q.get('beta') === '1' ? '?beta=1' : ''}`; a.textContent = 'Back to the Overworld'; a.style.cssText = 'color:inherit;padding:12px'; $('load').append(a); } }
 
@@ -45,6 +47,7 @@ async function boot() {
     };
   }
   if (onExit) addEventListener('pageshow', (e) => { if (e.persisted && app.phase === 'idle') location.reload(); }); // forward to a level that was left
+  if (Q.get('track')) onNewer((away) => { if (away > LONG_AWAY && (app.phase === 'idle' || app.choice?.modeId === 'roam')) location.reload(); }); // left open for long: today's level, from the top. Never out of a run or an event
   window.__ready = true; requestAnimationFrame(loop);
   if (Q.get('ride') && Q.get('beta') === '1' && Q.get('track')) import('../play/ride.js').then((m) => m.show(app, Q)).catch((e) => console.warn('ride unavailable', e));
   if (['clouds', 'world'].includes(Q.get('play')) && Q.get('beta') === '1' && Q.get('track')) import('../play/level.js').then((m) => m.levelGround(app, Q, isTouch, Q.get('play'))).catch((e) => console.warn('playground unavailable', e));
