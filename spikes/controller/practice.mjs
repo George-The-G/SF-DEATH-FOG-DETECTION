@@ -37,7 +37,13 @@ export function makeSlide(seed) {
   // (George, 2026-12-28; 51 recorded slides agree). ticks out the other way, ticks carving in, and how far he leans into that carve
   q.carve = r() < 0.45 ? { out: pick(15, 45), into: pick(25, 60), lean: Math.min(q.lean, pick(0.25, 0.6)) } : null;
   q.damp = pick(0.6, 2); // his style: every one of them has to hold a slide
+  q.rough = r() < 0.6 ? pick(0.05, 0.45) : 0; q.waves = [pick(1.5, 3), pick(3, 7), pick(0, 6), pick(0, 6)]; q.crack = pick(25, 60); // bad road: how hard it shakes, share of his weight; m from bump to bump, twice; m from one crack to the next
   return q;
+}
+/** What a bad road does to him after `at` m, share of his weight. */
+export function shaken(q, at) {
+  if (!q.rough) return 0; const [a, b, c, d] = q.waves, k = (at + c) % q.crack;
+  return q.rough * (0.6 * Math.sin(6.283 * at / a + c) + 0.6 * Math.sin(6.283 * at / b + d) + (k < 0.6 ? 2 : k < 1.4 ? -1.2 : 0));
 }
 /** The same made-up thumb, now in a corner: `kind` 'made' (nobody built it), 'practice' (cut from our roads) or 'exam' (from the two roads kept back).
     He slides to the inside of the bend, and no faster than a rider would come into it. */
@@ -69,7 +75,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
   const C = q.carve, T0 = 18 + (C ? Math.round(C.out + C.into) : 0), T1 = T0 + Math.round(q.swipe), slides = [{ from: T0, held: T1, to: T1 + Math.round(q.hold), side: q.side, lean: q.lean, kick: q.kick }];
   for (const [swipe, hold, lean, kick] of q.linked || []) { const p = slides[slides.length - 1], held = p.to + Math.round(swipe); slides.push({ from: p.to, held, to: held + Math.round(hold), side: -p.side, lean, kick }); }
   const T2 = slides[slides.length - 1].to, END = T2 + 100, TK = Math.round(mix(T0 + 2, T2 + 10, q.knock.at)), path = [];
-  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null; const tilts = [0, 0]; let lost = 0, fell = 0, fellTo = 0, chestW = 0;
+  let cost = 0, peak = 0, good = 0, asked = 0, back = END - T2, prev = null, tip = 0, down = 0, light = 0, slid = 0, watts = 0, n = 0, hit = null, snap = null; const tilts = [0, 0]; let lost = 0, fell = 0, fellTo = 0, chestW = 0, gone = 0;
   function tick(t, main) {
     while (n + 1 < slides.length && t >= slides[n + 1].from) n++;
     const now = slides[n], was = n ? -slides[n - 1].lean : C ? C.lean : -q.setUp; let L = 0, k = 0; // L: lean towards the side of this slide
@@ -78,6 +84,7 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
     const plain = { ...ZERO_INTENT, leanTarget: L * now.side, heightTarget: h, foreAftTarget: 0.18 + 0.28 * (0.64 - h) / 0.6, kickUrgency: k, twistTarget: -now.side * k * 0.85, gloveIntent: low * (0.4 + 0.6 * Math.abs(L)) };
     const w = wish.read(plain, sim.s.speed), u = act ? act(plain, w, sim.bio.s, sim.s) : plain, slip = !main && hit.what === 'grip' && t < TK + 14 ? 1 + 0.35 * hit.hard * hit.a : 1;
     sim.stepIntent(q.weak < 1 ? { ...u, kickUrgency: u.kickUrgency * q.weak } : u, { grip: q.grip * slip }); if (q.ground) ground.move(sim.s.x, sim.s.z, sim.s.vx, sim.s.vz);
+    if (q.rough) sim.s.bears *= Math.max(0.1, 1 + shaken(q, gone += sim.s.speed / 60));
     const s = sim.s, b = sim.bio.s, a = now.side * s.slide * DEG, abs = Math.abs(a), moving = s.speed > 4, // slower than that he can always step off
        want = w.side ? 26 + 37 * clampUp(Math.max(0, Math.abs(plain.leanTarget) - 0.3) / 0.7) : 0, risk = moving && t >= T0 ? danger(b, now.side) : 0;
     // Falls are off in the game, so he hangs at the end of his lean and rides on. Here it counts as the fall it would be.
@@ -106,12 +113,12 @@ export function ride(q, weights, see, { bal = 3, knock = true } = {}) {
   }
   const mark = () => { const s = sim.s, b = sim.bio.s; return [s.slide, b.thetaLat, b.thetaLon, s.h, s.r * 0.25]; };
   const last = Math.min(END, TK + WATCH);
-  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), w: { ...wish.w }, n, ground: { ...ground.s } }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
+  for (let t = 0; t < END; t++) { if (knock && t === TK) snap = { sim: sim.save(), gone, w: { ...wish.w }, n, ground: { ...ground.s } }; tick(t, true); if (knock && t >= TK && t < last) path.push(mark()); }
   const end = Math.abs(sim.s.slide) * DEG, astray = q.ground ? Math.abs(Math.atan2(sim.s.vz * Math.cos(ground.s.dir) - sim.s.vx * Math.sin(ground.s.dir), sim.s.vx * Math.cos(ground.s.dir) + sim.s.vz * Math.sin(ground.s.dir))) * DEG : 0; // how far he ends up off the way the road goes
   // The same ride again from the knock on: how far is it from the ride without? Small and shrinking is stable.
   let far = 0, count = 0, late = 0, lateN = 0;
   if (knock) {
-    sim.load(snap.sim); Object.assign(wish.w, snap.w); Object.assign(ground.s, snap.ground); n = snap.n; lost = 0; hit = q.knock; give(sim, hit);
+    sim.load(snap.sim); Object.assign(wish.w, snap.w); Object.assign(ground.s, snap.ground); n = snap.n; gone = snap.gone; lost = 0; hit = q.knock; give(sim, hit);
     for (let t = TK; t < last; t++) {
       cost += 0.6 * tick(t, false); const at = path[t - TK], me = mark(); let d = 0; for (let i = 0; i < 5; i++) d += (me[i] - at[i]) ** 2; d = Math.min(1.2, Math.sqrt(d));
       if (t > TK + 24) { far += d; count++; } if (t >= TK + 54) { late += d; lateN++; }
