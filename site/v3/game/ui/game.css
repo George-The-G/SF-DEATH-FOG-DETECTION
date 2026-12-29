@@ -375,6 +375,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward-row h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: var(--ui-t3); font-weight: 600; }
 .df-ward-row h3 small, .df-ward-row p { font-size: var(--ui-t2); font-weight: 400; color: var(--ui-soft); }
 .df-ward-row p { margin: 0 0 4px; line-height: 1.25; }
+.df-ward-row p.does { color: var(--ui-ink); }
 .df-ward-row .df-wheels { gap: 12px; }
 .df-ward-row .df-wheels small { width: 46px; }
 .df-ward-row .df-wheels small:last-child { text-align: right; }
@@ -460,13 +461,18 @@ body:has(.df-menu:not([hidden]):not(.df-peek)) .df-credit { bottom: 0; box-sizin
 .df-slide small { color: var(--ui-soft); font-size: var(--ui-t2); }
 .df-slide output { display: block; font-size: var(--ui-t3); font-weight: 600; }
 
-/* the one large message: off the road, stuck, how to drive (ui/message.js): about an eighth of the screen, under the score and above the skater. Lettering on a soft shade that fades out to both sides, no box. Touches go through it */
+/* the one large message: off the road, stuck, how to drive (ui/message.js): about an eighth of the screen, under the score and above the skater. Lettering on a soft shade that fades out to both sides, no box. Touches go through it,
+   but for a warning that takes a tap */
 .df-say { position: fixed; z-index: 13; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 17vh); transform: translateX(-50%); box-sizing: border-box; width: 88vw; height: 14vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 6vw; text-align: center; pointer-events: none !important; color: var(--ui-ink); font: 500 clamp(17px, 2.3vh, 24px)/1.2 var(--ui-font); text-shadow: var(--ui-halo); background: linear-gradient(90deg, rgba(var(--ui-deep), 0), rgba(var(--ui-deep), .5) 22%, rgba(var(--ui-deep), .5) 78%, rgba(var(--ui-deep), 0)); }
 .df-say[hidden] { display: none; }
 .df-say b { font-size: clamp(28px, 4.4vh, 48px); line-height: 1.1; font-weight: 600; }
 .df-say span { text-wrap: balance; }
 @media (orientation: portrait) { .df-say { top: calc(env(safe-area-inset-top, 0px) + 20vh); } }
 @media (orientation: landscape) { .df-say { width: 54vw; height: 23vh; padding: 0 5vw; font-size: clamp(17px, 2.6vh, 26px); } }
+/* a warning is the top of the screen: under the score and at least 15% of the screen tall, the strip that takes its tap (ui/message.js). The goal lines under the score make room */
+.df-say.warn { top: 0; width: 100vw; height: auto; min-height: 15vh; justify-content: flex-end; gap: 0; padding: calc(env(safe-area-inset-top, 0px) + 54px) 6vw 6px; font-size: clamp(16px, 2.1vh, 22px); }
+.df-say.warn b { font-size: clamp(26px, 3.8vh, 42px); }
+body:has(.df-say.warn:not([hidden])) .df-hud :is(.df-goal, .df-cue, .df-trick) { visibility: hidden; }
 .df-ask.trip, body:has(.df-touch.thumb:not([hidden])) .df-ask.trip { left: max(var(--ui-edge), env(safe-area-inset-left, 0px)); transform: none; bottom: calc(var(--df-deck, 30vh) + 60px); } /* skip the drive: at the side, above the words Boost and Brake and clear of the car */
 
 /* ---------- a controller in the hand (ui/pad.js): nothing to touch, and what its buttons do in a menu. A touch on the screen brings the touch controls back */

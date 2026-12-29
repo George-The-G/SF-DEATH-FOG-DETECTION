@@ -22,6 +22,7 @@ Last verified: 2026-11-18
 - [`game/DESIGN.md`](game/DESIGN.md) — Game design: vision, levels, modes, feel, what is still being refined.
 - [`game/SKATING.md`](game/SKATING.md) — Agreed direction for skating and the skater's body: principles, form, slides, controls, open questions.
 - [`../tools/physics-bench/README.md`](../tools/physics-bench/README.md) — **Physics benchmark:** what a good one has to do, scoring the skating physics against recorded rides, adding a rider's RaceBox files.
+- [`../tools/gear-test/README.md`](../tools/gear-test/README.md) — **Gear test:** what every board and skater setting does to the ride, measured in the simulation; run before and after a change to the skating physics.
 - [`game/TRAINING.md`](game/TRAINING.md) — How the skater's trained part is trained, repeated and compared, and the proposed rules for adding data.
 - [`game/PLAN.md`](game/PLAN.md) — Game status, current work and what comes next.
 - [`game/ANIMATION.md`](game/ANIMATION.md) — How the skater's body moves: key poses, stance, slides, falls, and how to change them.
@@ -34,6 +35,7 @@ Last verified: 2026-11-18
 - [`runbooks/RELEASE.md`](runbooks/RELEASE.md) — **Beta and the live page:** put work on beta with one command; publish, check, undo live, with buttons or `tools/release.py`.
 - [`runbooks/LEVELS.md`](runbooks/LEVELS.md) — **New levels from real roads:** build several at once on the Overworld page, choose online play, put them on beta.
 - [`architecture/branches_and_deploy.md`](architecture/branches_and_deploy.md) — How `main`, `v3-dev`, `data`, and `live-archive` interact in GitHub Actions.
+- [`architecture/webgpu.md`](architecture/webgpu.md) — The WebGPU port behind `gpu=1`: how the game's shaders get there, what it shares to be fast, how to compare pictures and time it.
 - [`fog_pipeline.html`](fog_pipeline.html) — Self-contained visual atlas of the fog pipeline (deployed at `/v3/pipeline.html`).
 - [`pipeline_doc/README.md`](pipeline_doc/README.md) — Generator scripts (`build.py`, `gen.py`, `shot.py`, `probe.py`, `facts.json`) for the pipeline atlas.
 

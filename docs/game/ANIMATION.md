@@ -16,6 +16,7 @@ The physics decides everything. The body on top only shows it, so a replay of th
 | `site/v3/game/render/frames.js` | 57 more key poses and the 21 rows of key frames that run through them, as data. Beta only |
 | `site/v3/game/render/moves.js` | Everything done on foot, as data: shapes, moves, and how the board is carried |
 | `site/v3/game/render/walk.js` | Where the feet go on foot. Each stays where it was put down |
+| `site/v3/game/render/carry.js` | The board popped up into the hand when the player steps off, and held under the arm |
 | `site/v3/game/render/human.js` | What a person's joints can do, in degrees (`LIMIT`), and how a body is brought back inside it |
 | `site/v3/game/render/ragdoll.js` | A fall: the same 17 joints as weights on bones |
 | `site/v3/game/render/entities.js` | Puts the joints on the street and draws the figure from them |

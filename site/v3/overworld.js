@@ -15,7 +15,8 @@ import {
 import { choices } from './game/world/runs.js';
 import { WEATHERS, TIMES, readOutlook, keepOutlook } from './game/open/outlook.js';
 import { flight } from './overworld_fly.js';
-import { placeLabels, around, pill } from './overworld_labels.js';
+import { placeLabels, around } from './overworld_labels.js';
+import { layout as standAt, shapeOf, grown, dot, dusk, callout, drawing, NAME_FONT, FIG_FONT } from './overworld_callout.js';
 import { onNewer } from './fresh.js';
 import { createAhead, spared } from './held.js';
 
@@ -212,37 +213,68 @@ const LABEL_FONT = '600 15px "Barlow Semi Condensed", "Arial Narrow", system-ui,
 let pins = []; // the places of this frame; drawLabels() names them once all stand
 let taps = []; // what a tap can take in the picture as it was last drawn: { box: of a name or a square, line: from a name to its square, square: [x, y], act }
 
-/** A place as the city map writes it: a small square in its own colour; its name follows in drawLabels(). */
-function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, chosen = false } = {}) {
-  const p = { x, y, r, gap, color, act, chosen, label: showLabel ? label : '' }; drawSquare(p); pins.push(p);
+/** A place on the map: a round point in its own colour; its name follows in drawLabels(). dim: it stands back behind the chosen road. */
+function drawPin(x, y, color, label, r = 5, showLabel = true, gap = r + 8, { act = null, dim = false } = {}) {
+  const p = { x, y, r, gap, color, act, dim, label: showLabel ? label : '' }; drawPoint(p); pins.push(p);
 }
-function drawSquare({ x, y, r, color }) {
-  ctx.fillStyle = 'rgba(9, 15, 30, .85)'; ctx.fillRect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4);
-  ctx.fillStyle = color; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+function drawPoint({ x, y, r, color, dim }) { ctx.save(); if (dim) ctx.globalAlpha *= 0.6; dot(ctx, x, y, color, r); ctx.restore(); }
+
+// @sec: the chosen road, in the lettering of overworld_callout.js
+let come = { id: null, at: 0, side: null, shift: 0 }, title = null; // come: since when the chosen road has been coming up; title: what drawLabels() has to draw for it in this picture
+const RISE = 650;
+/** The chosen road in this picture: where its lettering stands and how far it has become the road on the map. */
+function chosenNow(w, h) {
+  const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId); if (!t) return null;
+  if (stage?.on && stage.id !== t.id) return null; // still over another road: it comes up once the map is back
+  if (come.id !== t.id) come = { id: t.id, at: performance.now(), side: null, shift: 0 };
+  const k = glides() ? Math.min(1, (performance.now() - come.at) / RISE) : 1; if (k < 1) queueDraw();
+  const up = !!stage?.on && !stage.flat, g = !up && trackScreenGeometry(t, w, h), span = !g ? 0 : g.isArea || g.pts.length < 2 ? g.rad * 2 : g.spanPx, m = up || stage?.on ? 1 : grown(span);
+  const r = t.id === 'sf' ? null : primaryRoute(t), figs = r ? [`${Math.round((r.drop || 0) * 3.28084).toLocaleString('en-US')} ft down`, `${(r.length / 1609.344).toFixed(1)} miles`] : ['The whole city, live'];
+  const name = t.id === 'sf' ? 'San Francisco' : t.name.replace(/\s*\(.*?\)\s*$/, '');
+  ctx.font = NAME_FONT; let wide = ctx.measureText(name).width; ctx.font = FIG_FONT; wide = Math.max(wide, ...figs.map((s) => (ctx.measureText(s).width + 9) * figs.length));
+  /* the head of the map, where the title ends up */
+  const f = free(), under = (id) => $(id).getBoundingClientRect().bottom, top = under('ow-search-form') + 4, head = top + 72, // under the row that 3D adds (All roads, Fly over again)
+      mid = (f.x0 + f.x1) / 2;
+  const left = phone() ? 0 : f.x0, floor = phone() ? Math.min(h, $('ow-panel').getBoundingClientRect().top) : h; // the list lies over the rest
+  const half = Math.max(96, wide / 2 + 4), there = { cx: mid, half, rule: head, side: 'up', road: null, text: { x0: mid - half, x1: mid + half, y0: head - 32, y1: head + 28 } };
+  there.box = there.text;
+  if (m >= 1 && head + 28 > floor) return null; // a map too short for a title
+  let at = there, pin = null, pts = null;
+  if (m < 1) {
+    pin = { x: g.cx, y: g.cy, color: t.id === 'sf' ? '#f2c230' : '#5ef2ff' }; if (pin.x < left || pin.x > w || pin.y < top || pin.y > h) return null;
+    const credit = $('ow-credit').getBoundingClientRect(), bottom = phone() && credit.height ? credit.top - 2 : h - 20, path = t.id !== 'sf' && t.path_ll?.length > 1 ? t.path_ll : null;
+    const own = standAt({ pin, w, left, top, bottom, wide, shape: !!path, side: come.side, shift: come.shift, others: state.tracks.filter((q) => q !== t).map((q) => { const o = trackScreenGeometry(q, w, h); return { x: o.cx, y: o.cy }; }) }); if (!own) return null; come.side = own.side; come.shift = own.shift;
+    const lerp = (a, b) => a + (b - a) * m; if (there.rule + 28 > floor) there.rule = own.rule; at = { ...own, cx: lerp(own.cx, there.cx), rule: lerp(own.rule, there.rule), half: lerp(own.half, there.half) };
+    const boxed = (k) => ({ x0: at.cx - at.half, x1: at.cx + at.half, y0: lerp(own[k].y0, there[k].y0), y1: lerp(own[k].y1, there[k].y1) }); at.box = boxed('box'); at.text = boxed('text');
+    if (path && (own.road || m > 0)) pts = shapeOf(path.map(([la, lo]) => [lon2x(lo, 12), lat2y(la, 12)]), own.road || { x: pin.x, y: pin.y, w: 1, h: 1 }, path.map(([la, lo]) => worldToScreen(la, lo, w, h)), m);
+  }
+  return { t, at, pin, name, figs, k, m, pts };
 }
 
 const slots = new Map(), textWide = new Map(), KEEP_OFF = '.ow-title, #ow-back, #ow-search-form, .ow-layers, #ow-glide, #ow-in3d, #ow-panel, #ow-zoom, #ow-credit';
 /** What lies on the map and must stay readable, as boxes. */
 const covers = () => [...document.querySelectorAll(KEEP_OFF)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
-/** The names in white with a thin line under them that runs on to their place, the chosen road's first (it is drawn last) and in a pill. Where places crowd together a name moves aside (overworld_labels.js). */
+/** The names in white with a thin line under them that runs on to their place, and the chosen road's own lettering over them. Where places crowd together a name moves aside (overworld_labels.js). */
 function drawLabels(road = []) {
-  const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map();
+  const W = canvas.clientWidth, H = canvas.clientHeight, seen = new Map(), own = title; title = null;
   ctx.save(); ctx.font = LABEL_FONT; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const wide = (t) => { if (!textWide.has(t)) textWide.set(t, ctx.measureText(t).width); return textWide.get(t); };
   for (const p of pins) { p.wide = p.label ? wide(p.label) : 0; const n = seen.get(p.label) || 0; seen.set(p.label, n + 1); p.key = `${p.label}/${n}`; }
-  const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots });
-  for (const o of names) if (o.pin.chosen) {
-    const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, Math.min(17, (b.y1 - b.y0) / 2)); // a taller one is a rounded box: its ends stay off the name
-    ctx.fillStyle = 'rgba(9, 15, 30, .72)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
-    for (const p of pins) drawSquare(p); // the pill may lie over its own and its neighbours'
-  }
+  const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), avoid: own ? [own.at.text] : [], road: own?.pts && own.m < 1 ? [...road, ...own.pts] : road, last: slots });
+  if (own) { dusk(ctx, own.at, Math.min(1, own.k * 2) * (1 - 0.4 * own.m)); for (const p of pins) if (!p.ghost) drawPoint(p); }
   ctx.shadowColor = 'rgba(9, 15, 30, .95)'; ctx.shadowBlur = 6; ctx.fillStyle = ctx.strokeStyle = '#fff';
   for (const { pin, x0, x1, y0, line: [ax, ay, bx, by] } of names) {
+    ctx.globalAlpha = pin.dim ? 0.6 : 1;
     ctx.beginPath(); ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.stroke();
     ctx.fillText(pin.label, x0, y0 + 9); ctx.fillText(pin.label, x0, y0 + 9);
   }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  if (own) { if (own.pts && own.m < 1) drawing(ctx, own.pts, own.k, own.m); callout(ctx, own); }
+  const again = own && !stage?.on ? () => selectTrack(own.t.id, { frameMap: true }) : null;
   taps = [...names.filter((o) => o.pin.act).map((o) => ({ box: o, line: o.line, act: o.pin.act })),
     ...pins.filter((p) => p.act).map((p) => ({ box: around(p, { x0: p.x, x1: p.x, y0: p.y, y1: p.y }), square: [p.x, p.y], act: p.act }))];
+  /* the chosen road's place and lettering; last, so that a name or a point over it comes first */
+  if (again) { taps.push({ box: own.at.text, act: again }); if (own.pin) taps.push({ box: { x0: own.pin.x - 14, x1: own.pin.x + 14, y0: own.pin.y - 14, y1: own.pin.y + 14 }, square: [own.pin.x, own.pin.y], act: again }); }
   ctx.restore(); pins = [];
 }
 /** What a tap at (x, y) takes: the square it hits, else the nearest name, line or square within a thumb's reach. */
@@ -256,9 +288,11 @@ function tapped(x, y) {
 }
 document.fonts?.ready.then(() => { textWide.clear(); queueDraw(); });
 
-/** A road seen from too far to draw: one square and its name. */
-function drawArea(cx, cy, { id, sel, label, dotColor }) {
-  drawPin(cx, cy, dotColor, label, 5, true, sel ? 16 : 13, { chosen: sel, act: state.tab === 'tracks' ? () => selectTrack(id, { frameMap: true }) : null });
+/** A road seen from too far to draw: one point and its name. The chosen one has its own lettering instead. */
+function drawArea(cx, cy, { id, sel, own, label, dotColor, dim }) {
+  if (sel && own) // its own lettering draws it; where there is no room for that it is named like the others
+    pins.push({ x: cx, y: cy, r: 12, gap: 20, color: dotColor, label: '', ghost: true }); // names keep off it
+  else drawPin(cx, cy, dotColor, label, 5, true, 13, { dim, act: state.tab === 'tracks' ? () => selectTrack(id, { frameMap: true }) : null });
 }
 
 function trackScreenGeometry(t, w, h) {
@@ -338,7 +372,7 @@ function drawMap() {
   }
 
   // Draw tracks: merge start/finish into a clean area circle when close on screen; reveal road + TOP/END pins when zoomed in
-  const MERGE_PX = 48;
+  const MERGE_PX = 48, chosen = chosenNow(w, h), small = !!chosen && chosen.m < 1, dim = !!chosen?.pin;
   const ordered = [...state.tracks].sort((a, b) => (a.id === state.selectedId) - (b.id === state.selectedId));
   for (const t of ordered) {
     if (stage?.on && !stage.flat && t.id === state.selectedId) continue; // the ground has it
@@ -346,21 +380,26 @@ function drawMap() {
     const sel = t.id === state.selectedId && state.tab === 'tracks';
     const g = trackScreenGeometry(t, w, h);
     const shortTitle = t.name.replace(/\s*\(.*?\)\s*$/, '');
+    if (sel && small) { if (chosen.pin) pins.push({ x: chosen.pin.x, y: chosen.pin.y, r: 12, gap: 20, label: '', ghost: true }); continue; } // its lettering draws it
 
     if (g.isArea) {
       drawArea(g.cx, g.cy, {
         id: t.id,
         sel,
+        own: chosen,
+        dim,
         label: 'San Francisco',
         dotColor: '#f2c230',
       });
       continue;
     }
 
-    if (g.spanPx < MERGE_PX) {
+    if (g.spanPx < MERGE_PX && !(sel && chosen)) {
       drawArea(g.cx, g.cy, {
         id: t.id,
         sel,
+        own: chosen,
+        dim,
         label: shortTitle,
         dotColor: '#5ef2ff',
       });
@@ -380,7 +419,7 @@ function drawMap() {
       ctx.restore();
     }
     const stops = sel && stopsOf(t); if (stops) for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) { const [x, y] = worldToScreen(...q.at, w, h); drawPin(x, y, q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: () => takeStop(q) }); }
-    const pick = state.tab === 'tracks' && !sel ? { act: () => selectTrack(t.id, { frameMap: true }) } : {};
+    const pick = state.tab === 'tracks' && !sel ? { dim, act: () => selectTrack(t.id, { frameMap: true }) } : {};
     if (!stops && g.sScreen) {
       drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true, undefined, pick);
     }
@@ -393,6 +432,7 @@ function drawMap() {
   }
 
   if (state.tab === 'level') state.level?.draw(ctx, w, h, drawPin);
+  title = chosen;
   // Draw active Drop road and draggable Start/End pins
   if (state.tab === 'drop') {
     if (state.routeCoords && state.routeCoords.length > 1) {
@@ -419,7 +459,8 @@ function drawMap() {
       drawPin(px, py, col, lbl, 7.5, true);
     }
   }
-  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() };
+  $('ow-wrap').classList.toggle('titled', !!chosen && chosen.m > 0.5);
+  const own = state.tab === 'tracks' && state.tracks.find((t) => t.id === state.selectedId); drawLabels(own && !small ? roadPx(own, w, h) : []); shown = { lat: state.lat, lon: state.lon, zoom: state.zoom, w, h, f: free() };
 }
 /** The chosen road in the picture, a point every few pixels: names keep off it. */
 function roadPx(t, w, h) {
@@ -435,7 +476,7 @@ function drawPlaces(w, h) {
     const stops = stopsOf(t) || [t.end_ll && { at: t.end_ll, on: 'to', name: 'Finish' }, { at: t.start_ll, on: 'from', name: 'Start' }].filter(Boolean);
     for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) drawPin(...worldToScreen(...q.at, w, h), q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true, undefined, { act: q.run ? () => takeStop(q) : null });
   }
-  drawLabels(roadPx(t, w, h));
+  title = chosenNow(w, h); $('ow-wrap').classList.toggle('titled', !!title); drawLabels(roadPx(t, w, h));
 }
 
 // @sec: Track catalog loading & focused card rendering
