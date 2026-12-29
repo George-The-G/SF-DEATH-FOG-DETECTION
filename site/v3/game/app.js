@@ -64,7 +64,7 @@ import { createWardrobe } from './open/wardrobe.js';
 import { createRate } from './ui/rate.js';
 import { createSim2Hud } from './ui/sim2_hud.js';
 import { isSafeTrackId, CREDITS, isOnline } from './tracks/registry.js';
-import { GPU, createRenderer } from '../gpu/index.js';
+import { createRenderer } from '../gpu/index.js';
 
 const FIRST_HILL = 'potrero'; // short, and rolls from top to bottom without a push, so the best first run
 const ASK_NAME = 5; // seconds of riding online without a name before one is asked for

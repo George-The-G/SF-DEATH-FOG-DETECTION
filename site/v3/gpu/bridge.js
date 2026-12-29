@@ -1,7 +1,7 @@
 /* The game's materials on three.js' WebGPURenderer. The game keeps making the materials it makes today (ShaderMaterial, and three's own with lines added in onBeforeCompile). Here each one's shader is put together
    as three's WebGLRenderer 0.160 does it, translated (gpu/glsl.js, gpu/wgsl.js), and handed over with its uniforms, attributes and textures. On the WebGL 2 fallback the same text is used as it is.
      bridge(W, renderer)   W: three.webgpu.js as a module. From then on the renderer draws the game's materials. */
-import { preprocess, parse } from './glsl.js'; import { toWGSL } from './wgsl.js'; import { toGLSL } from './fallback.js'; import { LIB, CHUNKS } from './chunks.js';
+import { preprocess, parse } from './glsl.js'; import { toWGSL, LOWEST } from './wgsl.js'; import { toGLSL } from './fallback.js'; import { LIB, CHUNKS } from './chunks.js';
 
 const KIND = { MeshLambertMaterial: 'lambert', MeshBasicMaterial: 'basic', LineBasicMaterial: 'basic', MeshStandardMaterial: 'standard', PointsMaterial: 'points', SpriteMaterial: 'sprite' };
 const LIGHTS = ['DIR', 'HEMI', 'POINT', 'SPOT'], SRGB = 'vec4 linearToOutputTexel( vec4 value ) { return vec4( mix( pow( value.rgb, vec3( 0.41666 ) ) * 1.055 - vec3( 0.055 ), value.rgb * 12.92, vec3( lessThanEqual( value.rgb, vec3( 0.0031308 ) ) ) ), value.a ); }\n', LINEAR = 'vec4 linearToOutputTexel( vec4 value ) { return value; }\n';
@@ -120,7 +120,7 @@ export function bridge(W, renderer) {
   /// Reads a texture that has no sampler (nearest pixel, or numbers the chip cannot smooth): smoothing by hand where the texture asks for it.
   function near(o, heads, builder) {
     const t = o.node.value, smooth = t.magFilter !== W.NearestFilter, name = 'read_' + o.code.replace(/\W/g, '_'); if (heads.some((h) => h.includes(`fn ${name}(`))) return name; const comp = builder.getComponentTypeFromTexture(t), deep = o.depth, W3 = (w, c, n) => (w === W.RepeatWrapping ? `((${c} % ${n}) + ${n}) % ${n}` : `clamp(${c}, 0, ${n} - 1)`), type = deep ? (many(t) ? 'texture_depth_multisampled_2d' : 'texture_depth_2d') : `texture_2d<${comp.charAt(0)}32>`;
-    if (o.type !== 'sampler2D') throw new Error('a 3D texture without a sampler'); const load = (x, y) => (deep ? `textureLoad(t, vec2<i32>(${x}, ${y}), 0)` : `vec4<f32>(textureLoad(t, vec2<i32>(${x}, ${y}), 0))`), R = deep ? 'f32' : 'vec4<f32>';
+    if (o.type !== 'sampler2D') throw new Error('a 3D texture without a sampler'); const load = (x, y) => (deep ? `textureLoad(t, vec2<i32>(${x}, ${y}), ${many(t) ? LOWEST : 0})` : `vec4<f32>(textureLoad(t, vec2<i32>(${x}, ${y}), 0))`), R = deep ? 'f32' : 'vec4<f32>';
     heads.push(`fn ${name}(t : ${type}, uv : vec2<f32>) -> ${R} { let n = vec2<i32>(textureDimensions(t)); let p = uv * vec2<f32>(n)${smooth ? ' - .5' : ''}; let i = vec2<i32>(floor(p)); let x0 = ${W3(t.wrapS, 'i.x', 'n.x')}; let y0 = ${W3(t.wrapT, 'i.y', 'n.y')}; ${smooth ? `let f = fract(p); let x1 = ${W3(t.wrapS, '(i.x + 1)', 'n.x')}; let y1 = ${W3(t.wrapT, '(i.y + 1)', 'n.y')}; return mix(mix(${load('x0', 'y0')}, ${load('x1', 'y0')}, f.x), mix(${load('x0', 'y1')}, ${load('x1', 'y1')}, f.x), f.y);` : `return ${load('x0', 'y0')};`} }`); return name;
   }
 

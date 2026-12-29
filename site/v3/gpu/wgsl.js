@@ -6,6 +6,8 @@
 const SCALAR = { float: 'f32', int: 'i32', uint: 'u32', bool: 'bool' }, COMP = { v: 'float', i: 'int', u: 'uint', b: 'bool' };
 const vecOf = (t) => { const m = /^([biu]?)vec([234])$/.exec(t); return m ? { c: COMP[m[1] || 'v'], n: +m[2] } : t in SCALAR ? { c: t, n: 1 } : null; };
 const matOf = (t) => { const m = /^mat([234])$/.exec(t); return m ? +m[1] : 0; }, vec = (c, n) => (n === 1 ? c : ({ float: '', int: 'i', uint: 'u', bool: 'b' })[c] + 'vec' + n), arrOf = (t) => { const m = /^(.*)\[(\d*)\]$/.exec(t); return m ? { of: m[1], n: +m[2] } : null; };
+/// Of the four depths in a smoothed pixel, the one WebGL hands on: its first, which lies near the lower edge of the picture. WebGPU counts from the top; its first would take a horizon for sky.
+export const LOWEST = 3;
 export function wgslType(t) {
   const a = arrOf(t); if (a) return `array<${wgslType(a.of)}, ${a.n}>`; const v = vecOf(t); if (v) return v.n === 1 ? SCALAR[v.c] : `vec${v.n}<${SCALAR[v.c]}>`; const m = matOf(t); if (m) return `mat${m}x${m}<f32>`;
   if (t === 'sampler2D') return 'texture_2d<f32>'; if (t === 'sampler3D') return 'texture_3d<f32>'; return t + '_';
@@ -109,7 +111,7 @@ export function toWGSL(tree, { outside, stage, texel = () => null }) {
     const s = expr(e.args[0]); if (!s.tex) fail('not a texture'); const A = e.args.slice(1).map(expr), o = s.tex.o || {}, deep = s.t === 'sampler3D', flip = o.flip, one = o.depth;
     const back = (c) => ({ t: 'vec4', c: one ? `vec4<f32>(${c}, 0., 0., 1.)` : c }), uvOf = (q) => { if (!flip) return strip(q.c); const h = hold(q).c; return deep ? `vec3<f32>(${h}.x, 1. - ${h}.y, ${h}.z)` : `vec2<f32>(${h}.x, 1. - ${h}.y)`; }; // each layer of a 3D target has its first row on top, like a flat one
     if (e.name === 'textureSize') return { t: deep ? 'ivec3' : 'ivec2', c: `vec${deep ? 3 : 2}<i32>(textureDimensions(${s.c}${o.many ? '' : `, u32(${strip(A[0].c)})`}))` };
-    if (e.name === 'texelFetch') { let p = A[0]; if (flip) { p = hold(p); p = { t: p.t, c: deep ? `vec3<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y, ${p.c}.z)` : `vec2<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y)` }; } return back(`textureLoad(${s.c}, ${strip(p.c)}, ${strip(A[1].c)})`); }
+    if (e.name === 'texelFetch') { let p = A[0]; if (flip) { p = hold(p); p = { t: p.t, c: deep ? `vec3<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y, ${p.c}.z)` : `vec2<i32>(${p.c}.x, i32(textureDimensions(${s.c}).y) - 1 - ${p.c}.y)` }; } return back(`textureLoad(${s.c}, ${strip(p.c)}, ${o.many ? LOWEST : strip(A[1].c)})`); }
     const own = texel(s.tex.o); if (own) return back(`${own}(${s.c}, ${flip ? uvOf(hold(A[0])) : strip(A[0].c)})`); // a texture that the chip cannot smooth by itself
     const kind = s.tex.o && o.flat && SAMPLE[e.name] === 'texture' ? 'flat' : SAMPLE[e.name], uv = flip ? uvOf(hold(A[0])) : strip(A[0].c);
     if (kind === 'textureLod' || kind === 'flat' /* one size only: the same picture, and allowed inside an if */ || stage === 'vertex') return back(`textureSampleLevel(${s.c}, ${s.tex.s}, ${uv}, ${one ? `i32(${kind === 'textureLod' ? A[1].c : '0'})` : kind === 'textureLod' ? cast(A[1], 'float') : '0.'})`);
