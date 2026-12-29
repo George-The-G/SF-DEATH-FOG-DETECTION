@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allRuns, binsOf, brief, compared, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady, waysOf } from '../../site/v3/play/bench_ride.js';
+import { allRuns, binsOf, brief, compared, costs, guard, inPlay, pageOf, partOf, quit, readQueue, slowest, stopsOf, unsteady, waysOf } from '../../site/v3/play/bench_ride.js';
 import { createRidePath, RIDE } from '../../site/v3/play/bench_path.js';
 import { forecast } from '../../site/v3/clouds/madeup.js';
 import { check, gains, fit, price, samplesOf, sizesApart, valid } from '../../tools/play/ride_bench.mjs';
@@ -73,4 +73,9 @@ test('today, WebGPU and its fallback take turns, there and back, at one place; t
   const list = waysOf(new URLSearchParams('ways=1')); assert.deepEqual(list.map((e) => e.gpu), ['', '1', 'webgl', 'webgl', '1', '']); const u = list.map((e) => new URLSearchParams(pageOf(e).split('?')[1])); assert.equal(u[0].get('gpu'), null); assert.equal(u[1].get('gpu'), '1'); for (const q of u) { assert.equal(q.get('bare'), '1'); assert.equal(q.get('at'), '1647'); assert.equal(q.get('runs'), 'ggh-yellow'); assert.equal(q.get('ways'), null); }
   assert.equal(new URLSearchParams(pageOf({ city: 'a' }).split('?')[1]).get('bare'), null);
   const run = (way, ms, row) => ({ way, stops: [{ ms, inRow: { ms: row }, cpu: 1 }] }); assert.deepEqual(compared([run('today', 10, 8), run('webgpu', 7, 5), run('webgpu', 8, 6), run('today', 12, 9)]).map((w) => [w.way, w.ms, w.inRow]), [['today', 11, 8.5], ['webgpu', 7.5, 5.5]]); assert.deepEqual(compared([{ stops: [{ ms: 3 }] }]), []);
+});
+test('where the time goes: WebGPU first, then today, one thing changed at a time, side by side', () => {
+  const list = waysOf(new URLSearchParams('ways=cost')); assert.deepEqual(list.map((e) => e.gpu), ['1', '']); const u = new URLSearchParams(pageOf(list[0]).split('?')[1]); assert.equal(u.get('cost'), '1'); assert.equal(u.get('bare'), '1');
+  const run = (way, ms, without) => ({ way, cost: true, stops: [{ ms, swing: .4, cpu: 3, chip: null, without }] }), runs = [run('webgpu', 5, { 'a dot': { ms: 3, cpu: 3 }, buildings: { ms: 2, cpu: 2 }, 'samples stored': { ms: 6, cpu: 3 } }), run('today', 5.2, { 'a dot': { ms: 3.1, cpu: 3 }, buildings: { ms: 2.2, cpu: 2 } })];
+  assert.deepEqual(costs(runs).map((l) => [l.what, l.webgpu?.ms, l.today?.ms]), [['as it is', 5, 5.2], ['a dot', 3, 3.1], ['without buildings', 2, 2.2], ['samples stored', 6, undefined]]); assert.deepEqual(compared(runs), []); assert.deepEqual(costs([{ way: 'today', stops: [{ ms: 1 }] }]), []);
 });
