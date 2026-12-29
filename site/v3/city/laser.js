@@ -99,9 +99,9 @@ export async function filesOf(read, name = '') {
   const s = JSON.parse(new TextDecoder().decode(await read(`lasercity/try/${name}.json`))), out = {}; for (const k of Object.keys(OWN)) { if (typeof s[k] !== typeof OWN[k] || (typeof s[k] === 'string' && !/^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]))) throw new Error(`laser city: broken variant ${name}`); out[k] = s[k]; }
   for (const k of ['STAND', 'POLES', 'DRIVES', 'STAIRS']) if (typeof s[k] === 'string' && /^lasercity\/(try\/)?[a-z]+\.[0-9a-f]+\.bin$/.test(s[k]) && s[k + '_BYTES'] > 0) { out[k] = s[k]; out[k + '_BYTES'] = s[k + '_BYTES']; } Object.assign(out, realFiles(s)); return out; // on other streets trees and poles stand elsewhere
 }
-let kept = null; // the ground of a city with cliffs, as it was without them: the trees stand on it (real.js)
+const laid = new Map(); // city -> its files of the ground. app.js puts the finished ground on them (.terrain), so that nobody lays the cliffs a second time
 /** The measured ground, all of its files or an error. read(path) -> ArrayBuffer */
-export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); kept = new Map(files); files.set(F.patch, patch).set('near', near); } return files; }; // near: cliffs (real.js), laid over it in app.js
+export const loadLaserGround = async (read, name = '') => { const F = await filesOf(read, name), get = fetcher(read), files = parseGround(await get(F.GROUND, F.GROUND_BYTES)); if (F.NEAR) { try { const [patch, near] = await Promise.all([get(F.PATCH, F.PATCH_BYTES), get(F.NEAR, F.NEAR_BYTES)]); files.set(F.patch, patch).set('near', near); } catch (e) { console.warn('finer ground left out:', e); files.plain = true; } laid.set(name, files); } return files; }; // near: cliffs (real.js), laid over it in app.js
 
 /** Load optional Laser City layers (city.bin LCT1, trees.bin LTR1) for a generalized track manifest (laser.json). */
 export async function loadTrackLaser(read, manifest, prefix = '') {
@@ -125,11 +125,11 @@ export async function loadTrackLaser(read, manifest, prefix = '') {
 /** read(path) -> ArrayBuffer, as getBuf() in app.js */
 export async function loadLaser(read, name = '') {
   const get = fetcher(read), F = await filesOf(read, name);
-  const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) putRoofs(city.squares, await get(F.ROOFS, F.ROOFS_BYTES));
-  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: kept })) : null; // the ground's color, cliffs and bushes
+  const city = parse(await get(F.FILE, F.BYTES)); let walls = null; if (F.ROOFS) await get(F.ROOFS, F.ROOFS_BYTES).then((b) => putRoofs(city.squares, b)).catch((e) => { for (const q of city.squares) delete q.roof; console.warn('roof colors left out:', e); });
+  let own = null; const real = F.ROOFS ? () => own || (own = loadReal({ F, get, read, ground: laid.get(name)?.terrain })) : null; // the ground's color, cliffs and bushes
   return { ...city, real, name, poles: F.POLES && [F.POLES, F.POLES_BYTES], drives: F.DRIVES ? async () => parseDriveways(await get(F.DRIVES, F.DRIVES_BYTES)) : null, stairs: F.STAIRS ? async () => parseStairs(await get(F.STAIRS, F.STAIRS_BYTES)) : null /* driveways: with them its sidewalks can be ridden */, walls: () => walls || (walls = wallsOf(city.squares)), build: (o) => build(city.squares, o), trees: async (world) => {
     const stand = F.STAND ? [F.STAND, F.STAND_BYTES] : STAND_FOR.join() === [F.FILE, F.GROUND, F.TREES].join() && [STAND, STAND_BYTES];
-    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real()) : S }; // tried twice: working it out here takes long
+    if (world.greens && stand) try { const S = readStand(await get(...stand).catch(() => get(...stand))); return { stand: real ? seatTrees(S, await real().then(async (R) => ({ ground: R.ground, before: await R.before() }))) : S }; // tried twice: working it out here takes long
     } catch (e) { console.warn('standing trees left out:', e); }
     return plantTrees(parseTrees(await get(F.TREES, F.TREES_BYTES)), world); }, roads: async (THREE, world) => buildRoads(THREE, parseRoads(await get(F.ROADS, F.ROADS_BYTES)), world), overhead: async (world) => hangWires(parseWires(await get(F.WIRES, F.WIRES_BYTES)), world) };
 }
