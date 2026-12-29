@@ -7,12 +7,12 @@
      world.overhead = await L.overhead(world);             drawing only: the measured wires and their poles, like the trees
      L.walls()                                             for createWorld(), in the form of game/world/walls.js parseWalls()
    Near the camera every part is drawn; farther out a building is one block, unless its parts differ in height; far away only the roofs, as before. */
-import { parseSigns } from '../game/world/signs.js';
 import { FILE, BYTES, TREES, TREES_BYTES, ROADS, ROADS_BYTES, WIRES, WIRES_BYTES, GROUND, GROUND_BYTES } from './laser_files.js';
 import { Files } from './ground.js';
 import { STAND, STAND_BYTES, STAND_FOR } from './stand_files.js';
 import { SETS } from './sets.js';
 import { PARTS, partsOf } from './made.js';
+import { parseSigns } from '../game/world/signs.js';
 import { readStand } from '../game/render/trees.js';
 import { buildRoads, parseRoads } from './laser_roads.js';
 import { FLAT, GABLE_U, GABLE_V, HIP, SHED_U, SHED_V, ROUND, SOLID, COLS, solidOf, wallsOf, rootsOf, parse, fetcher } from './laser_parts.js';

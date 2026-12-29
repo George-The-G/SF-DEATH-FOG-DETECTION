@@ -8,7 +8,7 @@ const CELL = 128, FIND = 20, BACK = 4.3, SIDE = 0.5;    // m: squares of the lis
 const WAY = [[0, -1], [1, 0], [0, 1], [-1, 0]];                   // the way of travel in (x, z): north, east, south, west
 const POLE = [0.23, 0.25, 0.24], HEAD = [0.035, 0.035, 0.03];
 export const STOP = { post: 0.09, low: 2.1, half: 0.45 };         // thickness of the post, height of the plate's lower edge, half the plate across
-const OVER = 1.2, ARM = 14, SHARE = 1.2, SAME = 3, CORNER = 2.5, APART = 1.5;                 // m: the shortest and longest arm, how near a pole of the wires takes over from a post, two sightings of one light, posts that are one, a stop sign beside a light
+const OVER = 1.2, ARM = 16, SHARE = 1.2, SAME = 3, CORNER = 2.5, APART = 1.5;                 // m: the shortest and longest arm, how near a pole of the wires takes over from a post, two sightings of one light, posts that are one, a stop sign beside a light
 export const LIGHT = { post: 0.18, high: 3.9, arm: 5.8, head: [0.46, 1.26], lamp: 0.33, walk: 0.44, walkAt: 2.5 };
 
 // @sec: shapes
@@ -138,7 +138,7 @@ export function createSigns(world, data) {
       if (h.high && !onRoad(h.x, h.z)) for (let d = 0.5; d <= 6; d += 0.5) if (onRoad(h.x + a.tz * d, h.z - a.tx * d)) { h.x += a.tz * (d + 1.5); h.z -= a.tx * (d + 1.5); break; } // seen a little beside where it is: over the road, to the left of its post
       const up = h.high && onRoad(h.x, h.z), mine = kept.filter((q) => q.a === a && !q.walk); if (mine.length >= 4 || (up && mine.filter((q) => q.up).length >= 2)) continue;
       if (!up) { const o = post(round(h.x, h.z)); if (add(o, lamp(a))) { kept.push(h); stats.lights++; } continue; }
-      let foot = null, D = ARM; for (const along of [0, 2, -2, 4, -4]) if (!foot) for (const dir of [1, -1]) for (let d = OVER; d < D; d += 0.5) { const x = h.x - a.tz * d * dir + a.tx * along, z = h.z + a.tx * d * dir + a.tz * along; if (!clear(x, z) || !reaches(x, z, h.x, h.z)) continue; foot = [x, z]; D = d - 3; break; } // from the nearer side, rather from the drivers' right
+      let foot = null; for (const dir of [1, -1]) for (const along of [0, 2, -2, 4, -4]) for (let d = OVER; !foot && d < ARM; d += 0.5) { const x = h.x - a.tz * d * dir + a.tx * along, z = h.z + a.tx * d * dir + a.tz * along; if (clear(x, z) && reaches(x, z, h.x, h.z)) foot = [x, z]; } // from the drivers' right, as in 24 of 25 photos; from their left only if there is no place
       const o = foot && post([foot]); if (o && reaches(o.x, o.z, h.x, h.z) && add(o, { ...lamp(a), over: [h.x, h.z, under(o, h)] })) { h.up = true; kept.push(h); stats.lights++; stats.arms++; }
     }
     for (const a of all) if (!kept.some((q) => q.a === a && !q.walk)) { const o = post(farRight(a, all)); if (add(o, lamp(a))) { stats.lights++; stats.guessed++; } }

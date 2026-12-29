@@ -15,9 +15,9 @@ import { createGuide } from './guide.js';
 import { makeLevels, spotRoute, runWet, wetWord, fogWord } from './levels.js';
 import { withOthers } from './cities.js';
 import { makeCity } from './made.js';
+import { createSigns } from '../game/world/signs.js';
 import { Files } from './ground.js';
 import { keepWanted, loadedWhole, mayReload } from '../game/net/switch.js';
-import { createSigns } from '../game/world/signs.js';
 
 const NEAR_BY = 3500;              // camera nearer than this (m): what moves is drawn on every frame
 const BASE = new URL('../', import.meta.url).href;
