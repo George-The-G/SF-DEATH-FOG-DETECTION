@@ -57,6 +57,26 @@ export function parse(buffer) {
   return { squares, passages };
 }
 
+/** The same file for a server, which has little memory: only the packed recipes are kept, and each square is unpacked when somebody comes near it. find: for createWorld(), see game/world/walls.js createNearWalls. */
+export function nearParts(buffer) {
+  const dv = new DataView(buffer), u8 = new Uint8Array(buffer); if (dv.getUint32(0, true) !== 0x3154434c) throw new Error('laser city: not the right file');
+  const n = dv.getUint32(4, true), np = dv.getUint32(8, true), squares = [], passages = new Set(); let o = 12 + n * 16, first = 0, x0 = Infinity, z0 = Infinity; for (let i = 0; i < np; i++, o += 4) passages.add(dv.getUint32(o, true));
+  const wide = (P, k) => (P[k + 3] + P[k + 4]) / 2 + .01; // no part reaches farther from its middle, however it is turned
+  for (let i = 0; i < n; i++) {
+    const p = 12 + i * 16, count = dv.getUint32(p + 8, true), len = dv.getUint32(p + 12, true); if (o + len > u8.length) throw new Error('laser city: cut short');
+    const open = () => unpack(own, count).parts, own = u8.subarray(o, o + len), P = open(), q = { open, first, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }; o += len; first += P.length / COLS;
+    for (let k = 0; k < P.length; k += COLS) { const r = wide(P, k); q.x0 = Math.min(q.x0, P[k] - r); q.x1 = Math.max(q.x1, P[k] + r); q.z0 = Math.min(q.z0, P[k + 1] - r); q.z1 = Math.max(q.z1, P[k + 1] + r); }
+    if (q.x0 < x0 || q.z0 < z0) { const W = wallsOf([{ parts: P }]); for (let k = 0; k < W.nb; k++) { x0 = Math.min(x0, W.x[k] - (Math.abs(W.hw[k] * W.co[k]) + Math.abs(W.hd[k] * W.si[k]))); z0 = Math.min(z0, W.z[k] - (Math.abs(W.hw[k] * W.si[k]) + Math.abs(W.hd[k] * W.co[k]))); } } // to the last digit as createWalls() has it
+    squares.push(q);
+  }
+  return { x0, z0, find(x0, x1, z0, z1) {
+    const out = []; for (const q of squares) if (q.x0 <= x1 && q.x1 >= x0 && q.z0 <= z1 && q.z1 >= z0) {
+      const P = q.open(); for (let k = 0, i = q.first; k < P.length; k += COLS, i++) { const r = wide(P, k); if (P[k] - r <= x1 && P[k] + r >= x0 && P[k + 1] - r <= z1 && P[k + 1] + r >= z0 && !passages.has(i)) out.push(...P.subarray(k, k + COLS)); }
+    }
+    return wallsOf([{ parts: Float32Array.from(out) }]);
+  } };
+}
+
 const unzip = async (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 /// read(path) -> ArrayBuffer. Gives (file, bytes) -> the unpacked file, or throws when it is not that long.
 export const fetcher = (read) => async (file, bytes) => { const b = await read(file), raw = new Uint8Array(b)[0] === 0x1f ? await unzip(b) : b; if (raw.byteLength !== bytes) throw new Error(`${file}: wrong size`); return raw; }; // a server may have unpacked it on the way

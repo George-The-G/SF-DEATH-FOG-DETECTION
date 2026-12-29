@@ -20,7 +20,7 @@ export const DECK = [
   num('wb', 'Wheelbase', 15, 28, 0.125, 'in', 'Between the closest bolts of the two trucks. The deck grows when they need the room'),
   num('stiff', 'Stiffness', 0, 100, 5, '%', 'How little the deck twists between the trucks'),
   soon(num('concave', 'Concave', 0, 25, 0.5, 'mm', 'How far the rails stand above the middle')), soon(pick('contour', 'Contour', [['radial', 'Radial'], ['tub', 'Tub'], ['w', 'W']], 'One even curve, a flat floor with steep rails, or a ridge along the middle')),
-  soon(num('rocker', 'Rocker', -15, 20, 0.5, 'mm', 'How far the middle hangs below the trucks. Below 0 it arches up: camber')),
+  soon(num('rocker', 'Rocker', -15, 20, 0.5, 'mm', 'How far the middle hangs below the trucks. Below 0 it arches up: camber. The trucks sit on flat mounts, so their angle stays true')),
   num('micro', 'Micro drop', 0, 15, 0.5, 'mm', 'A small step down from the trucks to where you stand'), num('flush', 'Flush mount', 0, 8, 0.5, 'mm', 'How deep the baseplates sit in the wood'),
   soon(num('footF', 'Front foot', -4, 10, 0.25, 'in', 'From the front truck\'s closest bolts back to the middle of your foot')), soon(num('footR', 'Back foot', -4, 10, 0.25, 'in', 'From the back truck\'s closest bolts ahead to the middle of your foot')),
 ];
@@ -33,7 +33,7 @@ export const TRUCK = [
 ];
 /* `height` above is what these add up to; moving it moves the baseplate's pivot */
 export const MEASURES = [num('offset', 'Axle offset', -6, 22, 0.1, 'mm', 'From the middle of the bushings to the axle, along the pivot line'), num('kpb', 'Pivot axis to bushings', 20, 44, 0.1, 'mm', 'Along the kingpin, from the baseplate\'s pivot axis to the middle between the bushings'), num('bpa', 'Deck to pivot axis', 5, 45, 0.1, 'mm', 'From the face against the deck to that axis'), num('gap', 'Between bushings', 2, 14, 0.1, 'mm', 'How thick the hanger is where it sits between them'), pick('seat', 'Bushing seat', [['cb', 'Cup'], ['chamfer', 'Chamfer'], ['flat', 'Flat']], 'What the bushings rest in on the hanger'),
-  num('kpo', 'Bolts to kingpin', 15, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), soon(num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
+  num('kpo', 'Bolts to kingpin', -10, 45, 0.5, 'mm', 'Along the baseplate, from the closest bolts to where the kingpin meets it'), soon(num('seatDepth', 'Seat depth', 0, 6, 0.5, 'mm', 'How deep the bushings sit in the hanger')),
   soon(num('piv', 'Kingpin to pivot', 22, 60, 0.5, 'mm', 'Along the pivot line, from the bushings to the tip that sits in the pivot cup')), soon(num('cupDepth', 'Pivot cup depth', 6, 16, 0.5, 'mm', 'How far that tip reaches into the cup')), soon(num('cupDia', 'Pivot cup width', 14, 24, 0.5, 'mm', 'Across the urethane cup')), soon(num('cupDuro', 'Pivot cup hardness', 75, 100, 1, 'A', 'Of the cup\'s urethane. A higher number is harder'))];
 export const STACK = [num('nut', 'Kingpin nut', 0, 16, 1, 'turn', 'How far past finger tight. It squeezes the bushings before you lean on them'), pick('tall', 'Bushing height', [['standard', 'Standard'], ['tall', 'Tall']], 'How long both bushings are, along the kingpin')];
 const cupped = (q) => q.washer.includes('cup');
@@ -67,24 +67,37 @@ const ROUND = { square: 1.5, thin_square: 2.5, beveled: 5, round: 9 };
 /** How wide a wheel is with such lips, and how round their edge. */
 export const lipped = (w) => ({ width: Math.min(75, Math.round(w.patch + 1.4 * ROUND[w.lip])), lipR: ROUND[w.lip] });
 export const HIGH = { standard: 14, tall: 17 }; // mm, bushings as they are sold
+/** Only the short ones run on bearings: what a truck of this kingpin to cup length (mm) carries for that. */
+const ballOf = (kpb) => (kpb < 35 ? { pivot: 'ball', guide: 'ball' } : {});
+/** The pivot of a truck whose kingpin stands `to` mm from the mouth of its cup, along the pivot line: the tip reaches 12.5 mm in on cast trucks, 8.5 on the short precision ones (Riot's measurements, tools/gear-lab/TRUCK.md). The short ones run on bearings: `pivot` and `guide` 'ball' tell the truck model there so; no ride knows it yet. */
+const cupOf = (to) => { const deep = to < 35 ? 8.5 : 12.5; return { piv: Math.round((to + deep) * 2) / 2, cupDepth: deep, cupDia: 17.8 }; };
 /** A ready-made board (PRESETS) taken apart. */
 export function buildOf(spec, shape) {
   const side = (b) => ({ duro: b.duroA, shape: b.shape, dia: (b.diameter ?? BUSHING_D) / MM, reb: r2(b.rebound * 100), washer: b.washer, cupH: 4, wall: 12 });
-  const truck = (t) => ({ angle: t.angleDeg + (t.wedgeDeg || 0), rake: r2(t.rake / MM), hanger: r2(t.hangerWidth / MM), riser: round((t.riser || 0) / MM / EIGHTH, 1), offset: r2(t.axleOffset / MM), kpb: r2(t.kpToBp / MM), bpa: r2(t.bpToPa / MM + (t.riser || 0) / MM - EIGHTH * round((t.riser || 0) / MM / EIGHTH, 1)), gap: r2(t.distBetweenBushings / MM), seat: t.seat, kpo: r2((t.innerBoltToKp ?? 0.026) / MM), seatDepth: 2, piv: 52, cupDepth: 10, cupDia: 18, cupDuro: 90, nut: round(t.preload / 0.02, 1), tall: t.bushingHeight, bs: { ...side(t.bs), high: HIGH[t.bushingHeight] }, rs: { ...side(t.rs), high: HIGH[t.bushingHeight] } });
+  const truck = (t) => ({ angle: t.angleDeg + (t.wedgeDeg || 0), rake: r2(t.rake / MM), hanger: r2(t.hangerWidth / MM), riser: round((t.riser || 0) / MM / EIGHTH, 1), offset: r2(t.axleOffset / MM), kpb: r2(t.kpToBp / MM), bpa: r2(t.bpToPa / MM + (t.riser || 0) / MM - EIGHTH * round((t.riser || 0) / MM / EIGHTH, 1)), gap: r2(t.distBetweenBushings / MM), seat: t.seat, kpo: r2((t.innerBoltToKp ?? 0.026) / MM), seatDepth: 2, ...cupOf(r2(t.kpToBp / MM)), cupDuro: 90, ...ballOf(r2(t.kpToBp / MM)), nut: round(t.preload / 0.02, 1), tall: t.bushingHeight, bs: { ...side(t.bs), high: HIGH[t.bushingHeight] }, rs: { ...side(t.rs), high: HIGH[t.bushingHeight] } });
   const w = spec.wheels, d = spec.deck;
   return { name: '', shape, length: round(d.length / IN, 0.25), width: round(d.widthMid / IN, 0.125), wb: r2(d.wheelbaseInner / IN), micro: r2((d.dropHeight || 0) / MM), flush: 0, concave: r2((d.concaveDepth ?? 0.012) / MM), contour: 'radial', rocker: 0, footF: 2, footR: 1, stiff: round(clamp((d.torsionStiff - 400) / 15, 0, 100), 5), front: truck(spec.front), rear: truck(spec.rear), wheels: { dia: r2(w.diameter / MM), patch: r2(w.contactPatch / MM), duro: w.duroA, lip: w.lipProfile, core: w.coreOffsetPct, reb: r2(w.rebound * 100), ...lipped({ patch: w.contactPatch / MM, lip: w.lipProfile }), coreDia: 34, coreW: 28, skin: 'stone' }, weights: [] };
 }
 /* the board one starts from, by its shape, and how firmly its bushings hold the rider it was set up for (165 lb on the first two): the measure for every other weight (bushingsFor) */
 const RAW = { double: buildOf(PRESETS.cruiser, 'double'), single: buildOf(PRESETS.freeride, 'single'), none: buildOf(PRESETS.ryan_zm1, 'none') }; for (const k in RAW) RAW[k].front.kpo = RAW[k].rear.kpo = 26; // as every board from here had it
+/** Where the kingpin meets the baseplate, from the closest bolts (mm): -3 to 7 on trucks measured whole (tools/gear-lab/TRUCK.md). Boards built before `v` 2 had 26, a guess that put the axles 1.8 in too far apart; the ready-made ones (hardware.js) keep it until the body is trained on the real place. */
+const KPO = 3, OLD_KPO = 26, V = 3;
+/** Length and wheelbase (in) of the two decks with kicks one starts from. Makers drill them 22 to 25 in apart on 36 in with one kick, and 24.5 to 26 on 39 with two (sources: docs/game/SKATING.md); until `v` 3 it was 24.5 on 35.75 and 26.5 on 37.75, with the holes right beside the kicks. */
+const DRILLED = { single: { length: 36, wb: 24, was: [35.75, 24.5] }, double: { length: 39, wb: 25.25, was: [37.75, 26.5] } };
+for (const k in DRILLED) Object.assign(RAW[k], { length: DRILLED[k].length, wb: DRILLED[k].wb });
 const FOR = { double: 165, single: 165, none: STOCK_LB }, START = {}, HOLD = {};
+/** A ready-made board for the picture: its trucks sit where real ones do. In the ride its axles are still 1.8 in further apart, until the body is trained on the real place. */
+export const pictureOf = (spec, shape) => { const b = buildOf(spec, shape); b.front.kpo = b.rear.kpo = KPO; return b; };
 /** The shape of deck each ready-made board has. */
 export const SHAPE_OF = { ryan_zm1: 'none', adrien_ap1: 'none', freeride: 'single', cruiser: 'double' };
 export const freshBuild = (shape = 'none') => structuredClone(Object.hasOwn(START, shape) ? START[shape] : START.none || RAW.none);
 // @sec: a deck of any length
-/** From the outer bolt to where the wood is flat no more, and how long nose and tail are (mm): the same for every length, as on the board one starts from. */
-export const PAST_BOLT = 70, TIP = Object.fromEntries(Object.entries(RAW).map(([k, b]) => [k, ((b.length - b.wb) * 25.4) / 2 - PAST_BOLT]));
+/** From a truck's closest bolt to where the wood may turn up, and from there to the end of the wood, at the nose and at the tail (mm): the same for every length, as on the board one starts from. With one kick the tail is the longer end: 5.5 in of wood behind the last bolts, 2 to 2.5 before the first. */
+export const PAST_BOLT = 70, TIP = Object.fromEntries(Object.entries(RAW).map(([k, b]) => { const both = (b.length - b.wb) * 25.4, nose = k === 'single' ? 0.36 * both : both / 2; return [k, { nose: nose - PAST_BOLT, tail: both - nose - PAST_BOLT }]; }));
 /** The shortest deck (in) that has its trucks on the flat between nose and tail. */
-export const shortest = (b) => b.wb + (2 * (PAST_BOLT + TIP[b.shape])) / 25.4;
+export const shortest = (b) => b.wb + (2 * PAST_BOLT + TIP[b.shape].nose + TIP[b.shape].tail) / 25.4;
+/** From the closest bolts to the end of the wood, in mm: what a deck has more than it needs is shared out evenly. */
+export const beyond = (b) => { const more = ((b.length - shortest(b)) * 25.4) / 2, t = TIP[b.shape]; return { nose: PAST_BOLT + t.nose + more, tail: PAST_BOLT + t.tail + more }; };
 const LEN = DECK.find((f) => f.key === 'length'), WB = DECK.find((f) => f.key === 'wb'), over = (b, n) => shortest(b) - n > 0.02;
 /* long enough for its trucks, and where no deck is, the trucks closer together */
 const roomy = (b) => { if (over(b, LEN.max)) b.wb = Math.max(WB.min, r2(b.wb - (shortest(b) - LEN.max))); if (over(b, b.length)) b.length = Math.min(LEN.max, Math.ceil((shortest(b) - 0.02) * 4) / 4); return b; };
@@ -98,7 +111,7 @@ export function setDeck(b, key, v, rest = b.length - b.wb) {
 /** Steel, 100 mm along the deck and 80 mm across: how thick it is (mm). */
 export const plateOf = (lb) => (lb * LB) / (7850 * 0.1 * 0.08) / MM;
 /** The three fields of a weight as far as this deck and the plate itself let it go. */
-export function weightFields(b, w) { const over = (b.length - b.wb) / 2 - 2; return WEIGHT.map((f) => (f.key === 'behind' ? { ...f, min: Math.ceil(-over * 4) / 4, max: Math.floor((b.wb + over) * 4) / 4 } : f.key === 'below' ? { ...f, min: Math.ceil(plateOf(w.lb) / 2) } : f)); }
+export function weightFields(b, w) { const { nose, tail } = beyond(b); return WEIGHT.map((f) => (f.key === 'behind' ? { ...f, min: Math.ceil((2 - nose / 25.4) * 4) / 4, max: Math.floor((b.wb + tail / 25.4 - 2) * 4) / 4 } : f.key === 'below' ? { ...f, min: Math.ceil(plateOf(w.lb) / 2) } : f)); }
 /** The weights where they really sit: one that a shorter deck has no room for moves in to its end, and goes back when there is room again. */
 export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFields(b, w).map((f) => [f.key, fit(f, w[f.key], f.min)])));
 
@@ -106,12 +119,15 @@ export const weightsOf = (b) => b.weights.map((w) => Object.fromEntries(weightFi
 export function cleanBuild(o) {
   const b = freshBuild(o?.shape); b.name = cleanName(o?.name);
   for (const [path, f] of FIELDS) at(b, path)[f.key] = fit(f, at(o, path)?.[f.key], at(b, path)[f.key]);
+  const d = DRILLED[b.shape]; if (o && !(o.v >= 3) && d && b.length === d.was[0] && b.wb === d.was[1]) { b.length = d.length; b.wb = d.wb; }
+  if (!(o?.v >= 2)) for (const e of ENDS) if (o?.[e]?.kpo === OLD_KPO) b[e].kpo = KPO;
   if (o?.wheels && !('width' in o.wheels)) Object.assign(b.wheels, lipped(b.wheels)); for (const e of ENDS) if (o?.[e]?.bs && !('high' in o[e].bs)) b[e].bs.high = b[e].rs.high = HIGH[b[e].tall];
+  for (const e of ENDS) if (b[e].piv === 52 && b[e].cupDepth === 10 && b[e].cupDia === 18) Object.assign(b[e], cupOf(b[e].kpb)); // for its first day every truck had these
   b.weights = (Array.isArray(o?.weights) ? o.weights : []).filter((w) => w && typeof w === 'object').slice(0, MOST_WEIGHTS).map((w) => Object.fromEntries(WEIGHT.map((f, i) => [f.key, fit(f, w[f.key], [3, 4, 30][i])])));
   const out = (k) => (o && [1, 2, 3].includes(o[k]) ? o[k] / 2 : 0), more = out('holesF') + out('holesR'); if (more) b.wb = Math.min(WB.max, b.wb + more); return roomy(b);
 }
 export const pack = (b) => RIDDEN.map(([path, f]) => { const v = at(b, path)[f.key]; return f.list ? f.list.findIndex((q) => q[0] === v) : v; });
-export function unpack(a) { const b = freshBuild('none'); RIDDEN.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); return b; }
+export function unpack(a) { const b = freshBuild('none'); RIDDEN.forEach(([path, f], i) => { at(b, path)[f.key] = f.list ? (f.list[a[i]] || f.list[0])[0] : a[i]; }); for (const e of ENDS) { delete b[e].pivot; delete b[e].guide; Object.assign(b[e], ballOf(b[e].kpb)); } return b; }
 
 /** The board as hardware.js mounts it. Weights of the parts come from their size, fitted to the ready-made ones. */
 export function specOf(b, lb = STOCK_LB) {
@@ -151,5 +167,5 @@ export function bushingsFor(b, lb) {
   return best;
 }
 for (const k in RAW) HOLD[k] = facts(RAW[k], FOR[k]).hold;
-HOLD.double = HOLD.single; RAW.double.rear.angle = 44; RAW.single.front.angle = 50; RAW.single.rear.angle = 38; /* a tamer back truck keeps them calm after a slide; it is what riders put there too */ for (const k in RAW) START[k] = FOR[k] === STOCK_LB ? RAW[k] : bushingsFor(RAW[k], STOCK_LB); // the double kick's own were so soft that hard turns at 40 mph threw him
+HOLD.double = HOLD.single; RAW.double.rear.angle = 44; RAW.single.front.angle = 50; RAW.single.rear.angle = 38; /* a tamer back truck keeps them calm after a slide; it is what riders put there too */ for (const k in RAW) { START[k] = structuredClone(FOR[k] === STOCK_LB ? RAW[k] : bushingsFor(RAW[k], STOCK_LB)); START[k].front.kpo = START[k].rear.kpo = KPO; START[k].v = V; } // the double kick's own were so soft that hard turns at 40 mph threw him
 

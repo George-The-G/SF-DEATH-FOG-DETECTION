@@ -4,6 +4,8 @@
 import { VIEW_EX, ENTITY_SCALE } from './scale.js';
 import { createWires } from './wires.js';
 import { createTrees } from './trees.js';
+import { createBrush } from './brush.js';
+import { standBushes } from '../../city/real.js';
 import { SHAPES } from '../world/parking.js';
 
 const QUALITY = { low: { reach: 140 }, med: { reach: 230 }, high: { reach: 340 } };
@@ -164,9 +166,11 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
       stand(loose, n++, c, x, y, z, h, (upAt(x + cx, z + cz, y) - upAt(x - cx, z - cz, y)) / 3.4, (upAt(x - cz / 2, z + cx / 2, y) - upAt(x + cz / 2, z - cx / 2, y)) / 1.7, c.up0 + (c.up - c.up0) * a, c.tip0 + (c.tip - c.tip0) * a); }
     loose.count = n; loose.instanceMatrix.needsUpdate = loose.instanceColor.needsUpdate = true;
   }
-  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, greens = null, net = null, faint = 1;
+  let lastX = Infinity, lastZ = Infinity, stripes = 0, measured = null, slimGeo = null, hung = null, poles = null, greens = null, net = null, low = null, lowOf = null, faint = 1;
   function update(focus) { // Returns true while there is more to come
-    const more = plants(focus.eye, focus.camera); dress(focus); return more;
+    const more = plants(focus.eye, focus.camera); dress(focus);
+    if (world.bushes && focus.eye) { if (low && lowOf !== world.bushes) { parent.remove(low.group); low.dispose(); low = null; } if (!low) { lowOf = world.bushes; low = createBrush({ THREE, data: standBushes(world.bushes, world.photo.ground), quality: level, moist: true }); parent.add(low.group); } low.group.visible = true; low.update(focus.eye); } else if (low) low.group.visible = false; // measured bushes of a part of the city (city/real.js)
+    return more;
   }
   function plants(eye, camera) { // the trees of trees.js: also from high up, where nothing else here is drawn
     if (!world.greens || !eye) return false; if (world.trees && !greens) { greens = createTrees({ THREE, parent: above || parent, world, woods, quality: level }); trees.name = 'dress-trees-old'; }
@@ -221,9 +225,9 @@ export function createDressing({ THREE, parent, above = null, woods = null, worl
     /// How strong the wires are drawn, 0 to 1. A line is never thinner than a pixel, so from high up they would be black dashes over the streets. wind: { wx, wz } in m/s, for the trees.
     setWires(k, wind) { if (wind) { sway.uWind.value.set(wind.wx, wind.wz); if (greens) greens.wind(wind); } wireMat.opacity = k; wires.visible = k > 0.01; faint = k; if (net) net.show(k > 0.01); },
     setQuality(name) { Q = QUALITY[name] || Q; level = name; lastX = Infinity; if (greens) greens.setQuality(name); },
-    stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes, ...(greens ? { greens: greens.stats() } : {}), ...(net ? { overhead: net.counts } : {}) }; },
+    stats() { return { cars: cars.count, trees: trees.count, crossingStripes: stripes, ...(greens ? { greens: greens.stats() } : {}), ...(net ? { overhead: net.counts } : {}), ...(low ? { bushes: low.stats() } : {}) }; },
     dispose() {
-      if (greens) greens.dispose(); if (loose) { parent.remove(loose); loose.dispose(); }
+      if (greens) greens.dispose(); if (low) { parent.remove(low.group); low.dispose(); } if (loose) { parent.remove(loose); loose.dispose(); }
       for (const m of [cars, trees, wires, zebra]) parent.remove(m);
       cars.dispose(); trees.dispose(); if (slimGeo) slimGeo.dispose(); if (net) net.dispose(); if (poles) { parent.remove(poles); poles.dispose(); poles.geometry.dispose(); poles.material.dispose(); } for (const x of [carGeo, treeGeo, wireGeo, zebraGeo, solid, treeMat, wireMat, zebraMat]) x.dispose();
     },

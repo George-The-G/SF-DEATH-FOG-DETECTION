@@ -287,22 +287,45 @@ def choose_parts(G: dict, error: float = ERROR_M) -> np.ndarray:
     return out
 
 
-def pack_near(G: dict, parts: np.ndarray) -> bytes:
+def _flat(c: np.ndarray) -> np.ndarray:
+    """A 9 x 9 block of the plane pieces between four corners."""
+    b = np.zeros((PARTS + 1, PARTS + 1))
+    b[::PARTS, ::PARTS] = c
+    return drawn(b, 1)
+
+
+def _short(v: np.ndarray) -> bytes:
+    """Small whole numbers in one byte each; beyond 127 either way 128, low byte, high byte."""
+    v = v.astype("<i2")
+    far = np.abs(v.astype(int)) > 127
+    size = np.where(far, 3, 1)
+    out = np.repeat(np.where(far, 128, v & 255), size).astype("u1")
+    at = (np.cumsum(size) - size)[far]
+    out[at + 1], out[at + 2] = v[far] & 255, (v[far] >> 8) & 255
+    return out.tobytes()
+
+
+def pack_near(G: dict, parts: np.ndarray, base: np.ndarray | None = None) -> bytes:
     """terrain_near.bin, before gzip: "DFN1", cells x and z, first cell x and z, cell, step of height; then per cell a byte with its parts (0 none), then the heights
-    of the divided cells, each without its right and lower side and its corner: in steps above the flat cell between its corners, less the one before, low bytes first."""
+    of the divided cells, each without its right and lower side and its corner: in steps above the flat cell between its corners, less the one before, low bytes first.
+    base: the ground's own height at the corners of the 10 m cells, where it keeps them ("DFN3"): a cell then also brings its first corner, all is stored above the flat cell between the base's corners,
+    and a height takes one byte, or three (128, low, high) if it is beyond 127 steps, so that a square of the city can be read alone."""
     H, (nz, nx) = G["H"], parts.shape
     lows = []
     for j, i in zip(*np.nonzero(parts > 1)):
         n = int(parts[j, i])
         b = H[j * PARTS:(j + 1) * PARTS + 1, i * PARTS:(i + 1) * PARTS + 1]
-        off = np.rint((b - drawn(b, 1)) / QUANT_M)[::PARTS // n, ::PARTS // n][:n, :n].astype(int)
+        flat = drawn(b, 1) if base is None else _flat(base[j:j + 2, i:i + 2])
+        off = np.rint((b - flat) / QUANT_M)[::PARTS // n, ::PARTS // n][:n, :n].astype(int)
         q = off.copy()
         q[:, 1:] -= off[:, :-1]
         q[1:, 0] -= off[:-1, 0]
-        lows.append(q.ravel()[1:])
+        lows.append(q.ravel()[1 if base is None else 0:])
     v = (np.concatenate(lows) if lows else np.zeros(0, int)).astype("<i2")
     two = v.view("u1").reshape(-1, 2)
-    head = struct.pack("<4sIIffff", b"DFN1", nx, nz, G["x"][0], G["z"][0], CELL_M, QUANT_M)
+    head = struct.pack("<4sIIffff", b"DFN1" if base is None else b"DFN3", nx, nz, G["x"][0], G["z"][0], CELL_M, QUANT_M)
+    if base is not None:
+        return head + parts.astype("u1").tobytes() + _short(v)
     return head + parts.astype("u1").tobytes() + two[:, 0].tobytes() + two[:, 1].tobytes()
 
 
