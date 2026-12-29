@@ -48,6 +48,7 @@ function inTurn(pins, { w, h, blocks, road, last, squaresOf }) {
       if (!best || cost < best.cost) best = { cost, slot, q, line, room };
     };
     const all = (crowded) => { tryIt('right', box(p.x + p.gap, p.y - UNDER), 0, crowded); tryIt('left', box(p.x - p.gap - p.wide, p.y - UNDER), 5, crowded);
+    if (p.chosen) tryIt('over', box(p.x - p.wide / 2, p.y - p.r - 7 - UNDER), 12, crowded); // close above its square, so the pill stays low
     RINGS.forEach((far, i) => { for (let k = 0; k < TURNS; k++) {
       const a = k / TURNS * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), d = far + p.gap - 13, ex = p.x + c * d, ey = p.y + s * d, side = Math.abs(c) < 0.3 ? 0.5 : c > 0 ? 0 : 1;
       tryIt(`${i}/${k}`, box(ex - side * p.wide, ey - BASE + (side === 0.5 ? Math.sign(s) * 8 : 0)), 30 + far * (p.chosen ? 1.2 : 0.4) + (Math.abs(s) > 0.95 ? 6 : 0), crowded); // a pill looks better round a name that is near

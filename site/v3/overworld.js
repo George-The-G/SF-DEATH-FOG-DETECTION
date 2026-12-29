@@ -230,7 +230,7 @@ function drawLabels(road = []) {
   for (const p of pins) { p.wide = p.label ? wide(p.label) : 0; const n = seen.get(p.label) || 0; seen.set(p.label, n + 1); p.key = `${p.label}/${n}`; }
   const names = placeLabels([...pins].reverse(), { w: W, h: H, blocks: covers(), road, last: slots });
   for (const o of names) if (o.pin.chosen) {
-    const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, (b.y1 - b.y0) / 2);
+    const b = pill(o.pin, o); ctx.beginPath(); ctx.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, Math.min(17, (b.y1 - b.y0) / 2)); // a taller one is a rounded box: its ends stay off the name
     ctx.fillStyle = 'rgba(9, 15, 30, .72)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
     for (const p of pins) drawSquare(p); // the pill may lie over its own and its neighbours'
   }
