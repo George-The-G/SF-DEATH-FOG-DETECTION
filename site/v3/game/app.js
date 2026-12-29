@@ -170,7 +170,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const roads = own(F.createRoads({ THREE, scene, graph: data.graph, world, quality, base, dressing: (meta && meta.dressing) || {} }));
   const edgeView = world.edge ? own(createEdgeView({ THREE, scene, world })) : null; // curbs, marker posts and turnouts of a level
   if (data.power) own(createPowerView({ THREE, scene, world, file: data.power })); // its high-voltage lines
-  const fenceView = data.fences ? own(createFenceView({ THREE, scene, world, file: data.fences })) : null; // its fences and gates
+  let fenceView = null; try { if (data.fences) fenceView = own(createFenceView({ THREE, scene, world, file: data.fences })); } catch (e) { console.warn('fences left out:', e); } // its fences and gates; a damaged file never keeps a level from opening
   const fx = own(F.createFx({ THREE, scene, camera, renderer, quality }));
   if (Number.isFinite(trackFog) && fx.setFog) fx.setFog(trackFog);
   const entities = own(F.createEntities({ THREE, scene, groundAt, morePoses: !!setup.poses })), gateView = own(createGateView({ THREE, scene, groundAt })), cam = F.createChaseCamera({ THREE, camera, groundAt, roofAt, bendAt: setup.fastCam ? createBend(world) : null });

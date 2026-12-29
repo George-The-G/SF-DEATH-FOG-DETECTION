@@ -1,7 +1,7 @@
 /* Fences beside a level's road (fences.json, written by tools/tracks/fences.py): ranch wire on steel posts, boards, chain link, and pipe gates. No DOM, no three.js, deterministic.
    Each is described by the build rules (build.js): its posts are objects with holds, its wires and rails are links between them, so nothing hangs in the air. Scenery only, like the walls.
 
-     file: { v: 1, fences: [[kind, street, side, from, to, out], ...] }     side -1 left, 1 right; from and to: metres along the street; out: metres beyond the edge of its asphalt */
+     file: { v: 1, fences: [[kind, street, side, from, to, out, turn?], ...] }     side -1 left, 1 right; from and to: metres along the street; out: metres beyond the edge of its asphalt; turn: degrees a gate is turned from the street's way, to its right */
 import { ROOT } from './build.js';
 import { roomy } from './edge.js';
 import { cos, hypot, sin } from '../core/dmath.js';
@@ -56,12 +56,12 @@ export function buildFence(kind, line, ground) {
 export function createFences(world, file) {
   const g = world.graph, P = {}, sf = {}, parked = roomy(world), out = [], low = (x, z) => { const y = (world.foot || world.terrain.at)(x, z); return y === y ? y : world.terrain.at(x, z); };
   const stand = (x, z, near, side) => ({ x, z, y: world.surface(x, z, 0, 0, sf, near).y, foot: low(x, z), side });
-  for (const [kind, e, side, from, to, off] of file.fences) {
+  for (const [kind, e, side, from, to, off, turn = 0] of file.fences) {
     if (!KINDS.includes(kind)) continue; // of a newer version
     const at = (s) => { world.along(e, s, side * (g.edgeHalfW[e] + off), P); return stand(P.x, P.z, P.y, side); };
     let lines;
     if (kind === 'gate') { // as wide in a bend as on a straight
-      const m = at((from + to) / 2), w = (to - from) / 2, { tx, tz, y } = P, l = [-w, w].map((d) => stand(m.x + tx * d, m.z + tz * d, y, side)); lines = [...l, m].some(parked) ? [] : [l];
+      const m = at((from + to) / 2), w = (to - from) / 2, { y } = P, co = cos(turn * Math.PI / 180), si = sin(turn * Math.PI / 180), tx = P.tx * co - P.tz * si, tz = P.tz * co + P.tx * si, l = [-w, w].map((d) => stand(m.x + tx * d, m.z + tz * d, y, side)); lines = [...l, m].some(parked) ? [] : [l];
     } else {
       // posts a bay apart on the ground, not along the street: on the inside of a bend the fence is shorter
       const fine = []; for (let k = 0, n = Math.max(1, Math.ceil((to - from) / 0.5)); k <= n; k++) { world.along(e, from + (to - from) * k / n, side * (g.edgeHalfW[e] + off), P); fine.push([P.x, P.z, from + (to - from) * k / n]); }
