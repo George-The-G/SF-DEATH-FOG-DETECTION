@@ -133,6 +133,26 @@ test('the file of widths comes back as written, and a broken one is refused', ()
   assert.throws(() => parseWidths(v.buffer.slice(0, 40))); assert.throws(() => parseWidths(new ArrayBuffer(3)));
 });
 
+test('with rest given, a street no line speaks of gets that, even if other parts of the same road have a sidewalk; a long one goes by most of its length', () => {
+  const names = new Map(); for (let k = 0; k < g.nEdges; k++) if (!(g.edgeFlags[k] & 3) && g.edgeStreet[k]) { const l = names.get(g.edgeStreet[k]); if (l) l.push(k); else names.set(g.edgeStreet[k], [k]); }
+  const own = [...names.values()].find((l) => l.length > 8 && l.every((k) => g.edgeLen[k] > 60)), piece = (k, a, b) => { const l = []; for (let q = 0; q < 8; q++) { const u = { ...plain.road.along(k, g.edgeLen[k] * (a + (b - a) * q / 8), 0, {}) }, v = { ...plain.road.along(k, g.edgeLen[k] * (a + (b - a) * (q + 1) / 8), 0, {}) }; l.push([u.x, u.z, v.x, v.z, 2, 2]); } return l; };
+  const lines = [...own.slice(0, 5).flatMap((k) => piece(k, 0, 1)), ...piece(own[6], 0, 0.35)], w = listed(widthsOf({ lines, rest: 0 })).walks, free = listed(widthsOf({ lines })).walks;
+  for (const side of [-1, 1]) { for (const k of own.slice(0, 5)) assert.equal(w.fullAt(k, side), 2); for (const k of own.slice(6)) assert.equal(w.fullAt(k, side), 0, `street ${k}`); assert.equal(free.fullAt(own[7], side), 2, 'without rest it takes that of the same road'); }
+});
+
+test('a level with sidewalks.json has a kerb where the list says so, for rider, checker and server alike, under a name of its own', async () => {
+  const { readyLevel } = await import('../../site/v3/game/world/level.js');
+  const base = new URL('../../site/v3/', import.meta.url), dir = 'game/tracks/jamison-creek/', read = async (u) => { const b = readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, enc = (o) => new TextEncoder().encode(JSON.stringify(o)).buffer;
+  const bare = await loadWorld({ base, dataDir: dir, buildings: null, read }), g = bare.graph, plain = readyLevel({ createWorld }, bare).world, r = plain.nearestRoad(bare.routes[0].poly[200][0], bare.routes[0].poly[200][2], 30), P = {};
+  const lines = []; for (let p = g.polyOff[r.edge]; p < g.polyOff[r.edge + 1] - 1; p++) lines.push([g.px[p], g.pz[p], g.px[p + 1], g.pz[p + 1], 0, 1.5]); // on the right only
+  const list = async (u) => { const s = String(u); if (s.endsWith('/sidewalks.json')) return enc({ v: 1, id: 'abc', lines, rest: 0 }); const b = await read(u); return s.endsWith(`${dir}roads.json`) ? enc({ ...JSON.parse(new TextDecoder().decode(b)), sidewalks: 'sidewalks.json' }) : b; };
+  const data = await loadWorld({ base, dataDir: dir, buildings: null, read: list, keep: false }), world = readyLevel({ createWorld }, data).world, s = g.edgeLen[r.edge] / 2; // drawn is off, as on the server
+  assert.equal(world.walks.fullAt(r.edge, 1), 1.5); assert.equal(world.walks.fullAt(r.edge, -1), 0);
+  const lift = (w, side) => { plain.road.along(r.edge, s, side * (g.edgeHalfW[r.edge] + 0.8), P); return w.surface(P.x, P.z, 0, 0, {}, P.y).lift || 0; };
+  assert.ok(lift(world, 1) > 0.05 && lift(world, -1) === 0 && lift(plain, 1) === 0, `${lift(world, 1)} ${lift(world, -1)}`);
+  assert.match(data.worldId, /-walks\.abc/); assert.ok(!/walks/.test(bare.worldId));
+});
+
 test('what is drawn as sidewalk is ridden as sidewalk, also a wide one behind a narrower street', () => {
   const lines = []; for (let k = 0; k < g.nEdges; k++) { if (g.edgeFlags[k] & 3) continue; const a = { ...plain.road.along(k, 0, 0, {}) }, b = { ...plain.road.along(k, g.edgeLen[k], 0, {}) }; const w = k % 2 ? 5.5 : 1.5; lines.push([a.x, a.z, b.x, b.z, w, w]); }
   const w = listed(widthsOf({ lines })); assert.ok(!w.widthList); let n = 0, bad = 0;

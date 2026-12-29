@@ -161,7 +161,8 @@ def find_fences(F: np.ndarray, road: list[dict], look: np.ndarray, yes: np.ndarr
             open_ = [(t[2], t[2] + (len(t[3]) - 1) * t[4]) for t in turnouts if t[0] == st["e"] and t[1] == side]
             for a, b in open_:  # a turnout stays open
                 on &= (s < a - 1) | (s > b + 1)
-            on &= (f[:, OFF] > OUT["wire"] - BEHIND) & (f[:, HOME] > BEHIND)
+            back = max(0.0, st.get("walk", (0, 0))[side > 0] + BEHIND - OUT["wire"])  # behind a wide sidewalk
+            on &= (f[:, OFF] > OUT["wire"] - BEHIND) & (f[:, HOME] > BEHIND + back)
             watched, shown = look[m] >= LEAST, (look[m] >= LEAST) & (yes[m] >= SHARE * np.maximum(look[m], 1))
             home, large = f[:, HOME] < HOUSE_M, f[:, FLOOR] > LARGE_M2
             house, field = (home, ~home) if by_rule else (np.zeros(len(f), bool),) * 2
@@ -184,7 +185,7 @@ def find_fences(F: np.ndarray, road: list[dict], look: np.ndarray, yes: np.ndarr
                 for a, b in _runs(want & on & ~taken, gap, least):
                     for u, v in _split(on & ~taken & ~bare, a, b):
                         if (v - u) * STEP >= least:
-                            out.append([kind, st["e"], side, round(float(s[u]), 1), round(float(s[v]), 1), OUT[kind]])
+                            out.append([kind, st["e"], side, round(float(s[u]), 1), round(float(s[v]), 1), round(OUT[kind] + back, 1)])
                             taken[u:v + 1] = True
         for e, side, start, wide, step in turnouts:
             if e != st["e"] or not any(o[1] == e and o[2] == side and o[3] < start + (len(wide) - 1) * step + GATE_BY and o[4] > start - GATE_BY for o in out if o[0] != "gate"):
