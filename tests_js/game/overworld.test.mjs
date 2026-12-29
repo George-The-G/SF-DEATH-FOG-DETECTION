@@ -167,3 +167,29 @@ test('the map flies from one road to another: out, across and in, without a jump
   const near = flight(a, { ...a, zoom: 10 }, 1200); assert.ok(Math.abs(near.at(0.5).zoom - 11.75) < 0.01 && Math.abs(near.at(0.5).lat - a.lat) < 1e-9); assert.equal(flight(a, a).ms, 0);
   const out = flight({ lat: 37.2, lon: -122, zoom: 16.7 }, { lat: 37.2, lon: -122 + 5 * 360 / 256 / 2 ** 16.7, zoom: 5.2 }, 390); for (let i = 0; i <= 50; i++) assert.ok(Object.values(out.at(i / 50)).every(Number.isFinite), 'far out, almost on the spot');
 });
+
+test('the ground of a level lies where the flat map has it', async () => {
+  const { groundOf, cameraOf, poseOf, between, metresPerPixel, zoomFor } = await import('../../site/v3/overworld_fly.js'), { llToScene } = await import('../../site/v3/busgeo.js');
+  const g = groundOf({ x0: 540100, y0: 4171500 }), p = llToScene(37.7596, -122.4031), q = g.to(37.7596, -122.4031); assert.ok(Math.hypot(p.x - q[0], p.z - q[1]) < 0.01, 'as the city has it');
+  const back = g.from(...q); assert.ok(Math.abs(back[0] - 37.7596) < 1e-6 && Math.abs(back[1] + 122.4031) < 1e-6); assert.equal(groundOf({ crs: 'EPSG:3857' }), null, 'no guess at a grid it does not know');
+  assert.ok(Math.abs(zoomFor(37, metresPerPixel(37, 13.2)) - 13.2) < 1e-9);
+  const down = { x: 5, y: 100, z: 9, half: 3000, pitch: Math.PI / 2, yaw: 0, fov: 3 }, low = poseOf([0, 200, 0], [100, 150, -100], 50), c = cameraOf(low); assert.ok(Math.hypot(c.at[0], c.at[1] - 200, c.at[2]) < 1e-6, 'a pose knows where its camera stands');
+  assert.deepEqual(between(down, low, 0), down); assert.deepEqual(between(down, low, 1), low); for (let i = 1; i < 40; i++) { const a = between(down, low, (i - 1) / 40), b = between(down, low, i / 40); assert.ok(b.half < a.half && Math.hypot(a.x - b.x, a.z - b.z) < a.half * 0.12, `nothing races past at ${i}`); }
+  const w = between({ ...down, yaw: 3 }, { ...down, yaw: -3 }, 0.5); assert.ok(Math.abs(Math.abs(w.yaw) - Math.PI) < 1e-9, 'turns the short way');
+});
+
+test('names of crowded places move aside with an arrow, and none covers another', async () => {
+  const { placeLabels, lineHits } = await import('../../site/v3/overworld_labels.js'), pin = (key, x, y, wide = 110) => ({ key, x, y, r: 5, gap: 13, label: key, wide });
+  const pins = [pin('a', 200, 200), pin('b', 206, 206), pin('c', 194, 208), pin('d', 201, 214), pin('e', 212, 196)], blocks = [{ x0: 0, y0: 380, x1: 400, y1: 700 }], last = new Map(), out = placeLabels(pins, { w: 400, h: 700, blocks, last });
+  assert.equal(out.length, 5, 'all have a name'); assert.ok(out.filter((o) => o.arrow).length >= 3);
+  for (const a of out) { assert.ok(a.x0 >= 0 && a.x1 <= 400 && a.y1 <= 380); for (const b of out) if (a !== b) { assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, `${a.pin.key} over ${b.pin.key}`); if (a.arrow) assert.ok(!lineHits(...a.arrow, b), 'no arrow through a name'); } }
+  const again = placeLabels(pins.map((p) => ({ ...p, x: p.x + 1 })), { w: 400, h: 700, blocks, last }); for (const o of again) { const was = out.find((q) => q.pin.key === o.pin.key); assert.ok(Math.abs(o.x0 - was.x0 - 1) < 0.01 && Math.abs(o.y0 - was.y0) < 0.01, 'stays where it was while the map moves'); }
+  assert.equal(placeLabels([pin('a', 40, 20)], { w: 90, h: 40 }).length, 0, 'no room, no name'); assert.equal(placeLabels([pin('a', 200, 500)], { w: 400, h: 700, blocks }).length, 0, 'not for a place under the list');
+});
+
+test('the list goes by area, from north to south', async () => {
+  const { byArea, SF_ENTRY } = await import('../../site/v3/game/tracks/registry.js'), { readFileSync } = await import('node:fs'), { tracks } = JSON.parse(readFileSync(new URL('../../site/v3/game/tracks/catalog.json', import.meta.url)));
+  const all = byArea([...tracks, SF_ENTRY, { id: 'far', lat: 46.5, lon: 10.4 }]), where = (id) => all.find((g) => g.tracks.some((t) => t.id === id)).area;
+  assert.equal(all.flatMap((g) => g.tracks).length, tracks.length + 2); assert.equal(all[0].tracks[0].id, 'sf'); assert.equal(all.at(-1).area, 'Elsewhere');
+  assert.equal(where('hwy35-skyline-r4w'), 'San Francisco and Peninsula'); assert.equal(where('jamison-creek'), 'Santa Cruz Mountains'); assert.equal(where('mt-hamilton'), 'South Bay'); assert.equal(where('old-san-marcos'), 'Santa Barbara'); assert.equal(where('tuna-canyon'), 'Los Angeles');
+});

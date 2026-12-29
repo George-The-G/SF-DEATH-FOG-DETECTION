@@ -34,12 +34,16 @@ const COLOR = `
   }
   diffuseColor.rgb = bc;`;
 
+/// How much deeper a barrier's foot goes at each of its points, m (0 or less): it follows the ground on both sides of it where that lies lower than the road. at(x, z): the lowest ground drawn there.
+export const dips = (b, at) => b.pts.map(([x, z, y], i) => { const [ox, oz] = b.out[i], w = WIDTH[b.kind]; let g = y; if (at) for (const q of [0, w]) { const h = at(x + ox * q, z + oz * q); if (h < g) g = h; } return g - y; });
+export { DEEP, WIDTH };
+
 /// One mesh with all barriers of a level. at(x, z) gives the ground's height; bottoms follow it where it lies lower than the road.
 export function createBarriers({ THREE, list, at = null }) {
   const pos = [], nor = [], att = [], idx = [];
   for (const b of list) {
     const w = WIDTH[b.kind], P = PROFILE[b.kind](w, b.h), kind = KIND[b.kind], n = b.pts.length; let s = 0, prev = -1;
-    const lip = b.pts.map(([x, z, y], i) => { const [ox, oz] = b.out[i], g = at ? at(x + ox * w, z + oz * w) : NaN; return Number.isFinite(g) ? Math.min(0, g - y) : 0; });
+    const lip = dips(b, at);
     for (let i = 0; i < n; i++) {
       const [x, z, y] = b.pts[i], [ox, oz] = b.out[i]; if (i) s += Math.hypot(x - b.pts[i - 1][0], z - b.pts[i - 1][1]);
       const first = pos.length / 3;

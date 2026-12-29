@@ -2,11 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { faults, linkFaults, stripFaults, gap } from '../../site/v3/game/world/build.js';
+import { corners, faults, linkFaults, lowest, reachFaults, ROOT, stripFaults, gap } from '../../site/v3/game/world/build.js';
 import { tower } from '../../site/v3/game/world/power.js';
 import { post } from '../../site/v3/game/world/edge.js';
 import { loadWorld } from '../../site/v3/game/world/index.js';
-import { checkBuild } from '../../tools/tracks/check_build.mjs';
+import { COLS, ringOf, rootsOf } from '../../site/v3/city/laser_parts.js';
+import { checkBuild, housesOf } from '../../tools/tracks/check_build.mjs';
 
 const flat = () => 0, bar = (a, b, w = 0.2) => ({ a, b, w, c: [1, 1, 1] });
 const DESIGNS = [
@@ -32,9 +33,24 @@ test('the check finds what George saw: an insulator in the air, a wire that ends
 });
 
 test('a marker post is one piece, and a strip along the road rests on the ground', () => {
-  assert.deepEqual(faults(post({ x: 3, y: 0, z: 4 }), flat), []); assert.notDeepEqual(faults(post({ x: 3, y: 0.4, z: 4 }), flat), []);
+  assert.deepEqual(faults(post({ x: 3, y: 0, z: 4 }), flat), []); assert.match(faults(post({ x: 3, y: 0.4, z: 4 }), flat).join(), /foot 0 is/); assert.deepEqual(faults(post({ x: 3, y: 0.4, z: 4, foot: 0 }), flat), []);
   const line = [0, 3, 6].map((x) => ({ x, y: 0, z: 0, h: 0.1 })); assert.deepEqual(stripFaults(line, flat, 3), []);
   assert.match(stripFaults([line[0], line[2]], flat, 3).join(), /hole/); assert.match(stripFaults(line, () => -1, 3).join(), /off the ground/);
+});
+
+test('what stands on a slope reaches the ground under its whole footprint', () => {
+  const slope = (x, z) => -0.5 * x + 0.2 * z, P = new Float32Array([10, 5, 0.7, 12, 8, 6, 2, 1, 0]), ring = ringOf(P, 0), low = lowest(ring, slope), foot = [slope(10, 5)];
+  assert.equal(P.length, COLS); assert.deepEqual(ring, corners(P[0], P[1], Math.cos(P[2]), Math.sin(P[2]), 12, 8)); assert.ok(low < foot[0] - 3);
+  assert.match(reachFaults(ring, foot[0], slope).join(), /ends 3\.\d+ m over the ground/); const deep = rootsOf(P, foot, slope)[0]; assert.ok(Math.abs(foot[0] - deep - (low - ROOT)) < 1e-4); assert.deepEqual(reachFaults(ring, foot[0] - deep, slope), []);
+  assert.equal(rootsOf(P, [-40], slope)[0], Math.fround(ROOT)); assert.ok(rootsOf(P, foot, () => NaN)[0] > 0);
+  const t = tower([0, 0, 0, 30, 30, 0], DESIGNS[0], flat); assert.equal(t.feet.length, 4); assert.match(faults(t, (x) => (x > 0 ? 0 : -2)).join(), /foot \d is 1\.70 m over the ground/); // three legs on the ground are not enough
+});
+
+const LEVELS = ['tuna-canyon', 'old-san-marcos', 'mt-hamilton', 'san-jose-r4w', 'hwy35-skyline-r4w', 'jamison-creek', 'montevina-road'];
+for (const id of LEVELS) test(`${id}: every house stands in the ground, near and far`, async () => {
+  const dir = `${BASE}game/tracks/${id}/`, data = await loadWorld({ base: BASE, dataDir: `game/tracks/${id}/`, buildings: null, drawn: true, read }), houses = await housesOf(dir, read), { checked, wrong } = checkBuild(data, houses);
+  assert.deepEqual(wrong, []); assert.ok(checked.house > 5); if (id !== 'tuna-canyon') return;
+  houses[0].foot[houses[0].parts[8]] += 30; assert.match(checkBuild(data, houses).wrong.join(), /it would stand on \d\d m of wall/); // a wrong measurement is not hidden under a tall wall
 });
 
 const read = async (u) => { const b = await readFile(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }, BASE = new URL('../../site/v3/', import.meta.url).href;
