@@ -1,0 +1,92 @@
+/* The physics benchmark: scores the game's skating physics against real recorded rides. Guide: tools/physics-bench/README.md.
+     node tools/physics-bench/bench.mjs add <rider> <files.csv ...>   takes in a new rider's RaceBox files
+     node tools/physics-bench/bench.mjs files                    checks every recording and says what is wrong with it
+     node tools/physics-bench/bench.mjs run [--save name]        scores the physics of this checkout
+     node tools/physics-bench/bench.mjs compare <a> <b>          is saved score b better than a, test by test
+     node tools/physics-bench/bench.mjs check                    breaks the physics on purpose and shows what the benchmark notices
+     node tools/physics-bench/bench.mjs mark <rider> <road n|all> <tuned|spent>   notes that rides were used before
+   Options for run: --physics <checkout> other physics, --rider <folder>, --open also ride fresh recordings (each is fresh only once), --thumb also the game's rider (about a minute),
+   --weights <file> other weights for him (slide_sense). --physics works with check too.
+   Recordings live in the git-ignored data/calibration/bench/. Nothing printed names a date, place or file. */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadPhysics, ROOT } from './physics.mjs';
+import { STORE, riders, loadRider, addRider, ledger } from './library.mjs';
+import { rideThumbs } from './rider.mjs';
+import { rideAll, judge, versus, TESTS } from './score.mjs';
+
+const args = process.argv.slice(2), cmd = args[0], flag = (n) => args.includes(`--${n}`), opt = (n, d) => (flag(n) ? args[args.indexOf(`--${n}`) + 1] : d);
+const num = (x, d = 1) => (x === null || x === undefined || Number.isNaN(x) ? '-' : x.toFixed(d)), pad = (s, n) => String(s).padEnd(n), dec = (u) => (u === 'g' ? 2 : u === '%' ? 0 : 1);
+const git = (root) => { try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'unknown'; } };
+const SET = { tuned: 'practice', spent: 'check', seen: 'check', fresh: 'exam' };
+
+const root = resolve(opt('physics', ROOT)), physics = await loadPhysics(root), book = ledger();
+const load = () => (opt('rider') ? [opt('rider')] : riders()).map((id) => loadRider(id, physics.hardware.PRESETS));
+if (cmd === 'add') { const r = addRider(args[1], args.slice(2)); console.log(`${r.copied} files copied. ${r.fresh ? 'Now fill in his weight and gear' : 'His gear was already there'}: ${r.file}\nThen: node tools/physics-bench/bench.mjs files`); process.exit(0); }
+if (!riders().length && cmd !== undefined) { console.error(`No riders in ${STORE}. The guide says how to add one.`); process.exit(2); }
+
+/** Which runs may be ridden: fresh ones only with --open. */
+const allowed = (lib) => { const held = lib.runs.filter((r) => book.of(r.print) === 'fresh' && !flag('open')); return { ...lib, runs: lib.runs.filter((r) => !held.includes(r)), held }; };
+
+function table(rows, title) {
+  console.log(`\n${title}\n${pad('', 48)}${pad('off by', 9)}${pad('95 % range', 13)}${pad('leans', 8)}${pad('can judge', 11)}${pad('himself', 9)}${pad('a guess', 9)}${pad('pieces', 8)}verdict`);
+  return TESTS.filter((t) => rows.some((r) => r.kind === t.kind)).map((t) => {
+    const j = judge(t, rows), d = dec(t.unit); if (j.value === undefined) { console.log(`${pad(t.say, 48)}${pad('', 67)}${pad(j.n, 8)}${j.verdict}`); return j; }
+    console.log(`${pad(t.say, 48)}${pad(num(j.value, d) + (t.unit === '%' ? ' %' : ''), 9)}${pad(`${num(j.spread[0], d)} to ${num(j.spread[1], d)}`, 13)}${pad(j.bias === undefined ? '' : (j.bias > 0 ? '+' : '') + num(j.bias, d), 8)}${pad(j.limit === undefined ? '' : `±${num(j.limit, d)}`, 11)}${pad(num(j.bar, d), 9)}${pad(num(j.guess, d), 9)}${pad(j.n, 8)}${j.verdict}`); return j;
+  });
+}
+
+// @sec: commands
+if (cmd === 'files') {
+  for (const lib of load()) {
+    console.log(`\n${lib.rider.code}: ${lib.runs.length} runs on ${lib.roads.length} roads`);
+    for (const r of lib.runs) console.log(`  ${pad(r.name, 24)}${pad(book.of(r.print), 7)}${pad(`${Math.round(r.samples.length / 25)} s`, 7)}${r.gyro ? 'slide angles usable' : 'no slide angles'}${r.warn.length ? `\n      ${r.warn.join('\n      ')}` : ''}`);
+    for (const r of lib.refused) console.log(`  ${pad(r.name, 24)}REFUSED: ${r.why.join('; ')}`);
+  }
+} else if (cmd === 'run') {
+  const all = [], t0 = Date.now(), data = [], roads = {}, libs = [], drags = {}, status = new Map();
+  for (const full of load()) {
+    const lib = allowed(full), { rows, drag } = rideAll(physics, lib, { statusOf: (p) => book.of(p) }); all.push(...rows); libs.push(lib); Object.assign(drags, Object.fromEntries(drag)); for (const r of lib.runs) status.set(r.name, book.of(r.print)); for (const r of lib.roads) roads[`${lib.rider.code} ${r.name}`] = r.print;
+    data.push({ name: lib.rider.code, hash: createHash('sha256').update(lib.runs.map((r) => r.print).sort().join()).digest('hex').slice(0, 10), runs: lib.runs.length, drag: +([...drag.values()].reduce((a, b) => a + b, 0) / Math.max(1, drag.size)).toFixed(3) });
+    if (lib.held.length) console.log(`${lib.rider.code}: ${lib.held.length} fresh runs left out. Ride them with --open, once, for a final verdict.`);
+    if (lib.refused.length) console.log(`${lib.rider.code}: ${lib.refused.length} refused, see "files".`);
+    if (flag('open')) for (const r of lib.runs) if (book.of(r.print) === 'fresh') book.note(r.print, 'spent', { when: new Date().toISOString().slice(0, 10), physics: physics.print });
+  }
+  if (flag('thumb')) all.push(...(await rideThumbs({ root, ids: libs.map((l) => l.id), drags, prints: [...new Set(libs.flatMap((l) => l.runs.map((r) => r.print)))], weightsFile: opt('weights', '') })).map((r) => ({ ...r, status: status.get(r.run) })));
+  const scores = [], names = [...new Set(all.map((r) => r.rider))], put = (js, who, set) => js.forEach((j) => { if (j.value !== undefined) scores.push({ name: `${j.id}${who ? `/${who}` : ''}`, value: +j.value.toFixed(4), spread: j.spread.map((x) => +x.toFixed(4)), n: j.n, unit: j.unit, better: j.unit === '%' ? 'higher' : 'lower', set, bias: j.bias, limit: j.limit, bar: j.bar, guess: j.guess, verdict: j.verdict }); });
+  const mix = (rows) => { const s = new Set(rows.map((r) => SET[r.status])); return s.has('practice') ? 'practice' : s.has('check') ? 'check' : 'exam'; };
+  console.log(`Physics ${physics.print}, commit ${git(root)}`); put(table(all, 'Everybody'), '', mix(all));
+  for (const n of names) { const r = all.filter((q) => q.rider === n); put(table(r, n), n, mix(r)); }
+  const exam = all.filter((r) => r.status === 'fresh'); if (exam.length) put(table(exam, 'Only the fresh runs: the fairest test there is'), 'fresh', 'exam');
+  console.log(`\nDrag area that fits their rolling: ${data.map((d) => `${d.name} ${d.drag} m2`).join(', ')}. ${all.length} pieces in ${((Date.now() - t0) / 1000).toFixed(0)} s.`);
+  if (flag('save')) {
+    const dir = resolve(STORE, 'scores'), name = opt('save'); mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, `${name}.json`), JSON.stringify({ what: 'physics', commit: git(root), physics: physics.print, data, road: roads, seed: 1, settings: { open: flag('open'), thumb: flag('thumb'), weights: flag('weights') ? createHash('sha256').update(readFileSync(opt('weights'))).digest('hex').slice(0, 10) : 'game' }, node: process.version, scores }, null, 1));
+    writeFileSync(resolve(dir, `${name}.pieces.json`), JSON.stringify(all)); console.log(`Saved as ${name}.`);
+  }
+  if (flag('open')) book.save();
+} else if (cmd === 'mark') {
+  const [, id, which, as] = args; if (!['tuned', 'spent'].includes(as)) { console.error('mark <rider folder> <road number or all> <tuned|spent>'); process.exit(2); }
+  const lib = loadRider(id, physics.hardware.PRESETS), hit = lib.runs.filter((r) => which === 'all' || r.road.name === `road ${which}`); for (const r of hit) book.note(r.print, as); book.save(); console.log(`${hit.length} runs marked ${as}`);
+} else if (cmd === 'compare') {
+  const [a, b] = [args[1], args[2]].map((n) => resolve(STORE, 'scores', `${n}.pieces.json`)); for (const f of [a, b]) if (!existsSync(f)) { console.error(`no saved score ${f}`); process.exit(2); }
+  const [ha, hb] = [args[1], args[2]].map((n) => JSON.parse(readFileSync(resolve(STORE, 'scores', `${n}.json`), 'utf8'))); if (JSON.stringify(ha.road) !== JSON.stringify(hb.road)) { console.error('The roads were rebuilt between these two scores. Score both versions again on the same roads.'); process.exit(2); }
+  const limitOf = (h, id) => h.scores.find((q) => q.name === id)?.limit ?? 0;
+  const [A, B] = [a, b].map((f) => JSON.parse(readFileSync(f, 'utf8'))); console.log(`${pad('', 48)}${pad(args[1], 12)}${pad(args[2], 12)}${pad('change', 9)}${pad('95 % range', 16)}verdict`);
+  for (const t of TESTS) { const v = versus(t, A, B, limitOf(ha, t.id)), d = dec(t.unit); if (v) console.log(`${pad(t.say, 48)}${pad(num(v.from, d), 12)}${pad(num(v.to, d), 12)}${pad(num(v.change, d + 1), 9)}${pad(`${num(v.spread[0], d + 1)} to ${num(v.spread[1], d + 1)}`, 16)}${v.verdict}`); }
+} else if (cmd === 'check') {
+  const wheel = (k, f) => ({ tweak: (hw) => { hw.wheel[k] *= f; } }), CHANGES = [['sliding friction 5 % less', wheel('muSlideBase', 0.95)], ['sliding friction 5 % more', wheel('muSlideBase', 1.05)], ['sliding friction 15 % less', wheel('muSlideBase', 0.85)], ['sliding friction 15 % more', wheel('muSlideBase', 1.15)],
+    ['peak grip 25 % less', wheel('muPeak', 0.75)], ['no fading with speed', wheel('speedHalfV', 1000)], ['fades twice as fast', wheel('speedHalfV', 0.5)], ['rolling resistance x 3', wheel('crr', 3)], ['wheels half as stiff', wheel('cornerStiff', 0.5)]];
+  const PICK = TESTS.filter((t) => t.kind !== 'thumb'), CORES = 4;
+  if (flag('part')) { // one of the helpers: rides its share of the changes
+    const part = +opt('part'), libs = load().map(allowed), go = (change, unknowns = false) => libs.flatMap((l) => rideAll(physics, l, { change, unknowns }).rows), base = go({}, true), limits = Object.fromEntries(PICK.map((t) => [t.id, judge(t, base).limit ?? 0]));
+    console.log(JSON.stringify(CHANGES.map(([name, change], i) => { if (i % CORES !== part) return null; const r = go(change); return { i, name, got: PICK.map((t) => versus(t, base, r, limits[t.id])) }; }).filter(Boolean)));
+  } else {
+    const { execFile } = await import('node:child_process'), got = (await Promise.all(Array.from({ length: CORES }, (_, k) => new Promise((ok, no) => { execFile(process.execPath, [fileURLToPath(import.meta.url), ...args, '--part', k], { maxBuffer: 1e8 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))); })))).flat().sort((x, y) => x.i - y.i);
+    console.log(`${pad('What is changed on purpose', 30)}${PICK.map((t) => pad(t.id, 14)).join('')}`);
+    for (const r of got) console.log(pad(r.name, 30) + r.got.map((v) => pad(!v ? '-' : v.verdict === 'identical' ? '=' : v.verdict === 'no clear difference' ? '~' : `${v.verdict} ${v.change > 0 ? '+' : ''}${num(v.change, 2)}`, 14)).join(''));
+  }
+} else { console.log(readFileSync(new URL(import.meta.url), 'utf8').split('*/')[0].slice(3)); }
