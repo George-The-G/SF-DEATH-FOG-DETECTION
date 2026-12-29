@@ -55,6 +55,9 @@ Looked up on 2026-12-23 in Cloudflare's [pricing](https://developers.cloudflare.
 2026-12-29, the measured city (`?city=widths`), in `wrangler dev` with 20 scripted players for 3 minutes. Heap and buffers of the session: 70 to 77 MB after a clean-up, 114 MB at most. Of the checker: 78 MB when it starts, 120 to 126 MB at most. All finished runs were confirmed. The old city in the same test: 62 and 104, the checker 74 and 85. What keeps it that small:
 
 - The street network keeps at most 3,000 of its curves through junctions (`site/v3/game/traffic/network.js`). Before that, 22,500 of them took 25 to 35 MB in the session and in the checker, which left no room for the finer ground. In Node, after a checked run with the realistic skater: 124 MB before, 88 now (`whole`); 100 before, 72 now (`widths`).
+- The street lists keep runs of points instead of single ones, and headings are worked out instead of stored (`site/v3/game/world/roads.js`, `traffic/network.js`): 21 MB less in the session, in the checker and on the phone, with the same results.
+- All checker objects of one Worker share the map of the last run (`mapFor` in `check.mjs`). Another city or level lets the first one go before it loads.
+- With all of that, `whole` with sidewalks, stairs and humps, 20 scripted players for 215 seconds: checker 65 MB after a clean-up and 81 at most, session 68 and 103.
 - The checker makes walls only near the rider (`createNearWalls` in `site/v3/game/world/walls.js`). They answer to the last digit as the phone's do.
 - The session reads only what traffic feels. Every other part of the city is just named (`PARTS` in `site/v3/city/made.js`).
 - A city goes when its session closes, because sessions can share the 128 MB.
