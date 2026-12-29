@@ -68,7 +68,6 @@ Replaces: the deck's stiffness along and across.
 
 1. Sag: a straight edge along the deck. Measure the gap in the middle empty, then with a known weight standing there. Note the deck's thickness.
 2. Twist: clamp one truck mount flat. Hang a weight on a bar across the other mount. Phone's angle on both mounts.
-3. On a rockered deck: phone on each mount, along the board. Do the mounts tilt with the rocker?
 
 ## 9. Shoe on grip tape
 

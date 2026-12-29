@@ -6,6 +6,14 @@ export const poseOf = (c) => ({ p: c.position.clone(), q: c.quaternion.clone(), 
 /// Seconds a trip takes that ends h0 metres above where it lands.
 export const tripTime = (h0) => Math.min(4.2, Math.max(1.3, 1.2 + 0.42 * Math.log(Math.max(1, h0 / 4))));
 
+/** Where the follow camera will sit for a body that stands at its spot: (body) -> pose. create = the game's createChaseCamera, tune(camera) gives it the player's own settings. */
+export function createLanding({ THREE, create, groundAt, roofAt, tune = () => {} }) {
+  const probe = new THREE.PerspectiveCamera(62, 1, 0.3, 1000), chase = create({ THREE, camera: probe, groundAt, roofAt });
+  return (body) => { tune(chase); chase.reset(body); for (let i = 0; i < 3; i++) chase.update(body, 0.1); return poseOf(probe); };
+}
+
+export const DROP = 72, REARM = 260; // zoomed in closer than DROP metres you land; after coming back up you must first be REARM away
+
 export function createTrips({ THREE, camera, heightAt }) {
   const q = new THREE.Quaternion(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), LOW = 12;
   let blend = null;

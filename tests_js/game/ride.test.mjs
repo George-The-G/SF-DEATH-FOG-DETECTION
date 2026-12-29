@@ -5,6 +5,7 @@ import { createRideLog, replayRide, physicsId } from '../../site/v3/game/core/ri
 import { cleanInput } from '../../site/v3/game/core/inputlog.js';
 import { gameFor } from '../../tools/game/playtest/ride.mjs';
 import { createBody as newBody } from '../../site/v3/game/skater/player.js';
+import { createBody as realBody } from '../../site/v3/game/skater/player2.js';
 import { DRIFT } from '../../site/v3/game/sim/drift.js';
 
 const session = { v: 1, seed: 77, epochMs: 1760000000000, weatherId: 'none', todStartMin: 1290, todRate: 1, density: 1, worldId: '' };
@@ -40,4 +41,10 @@ test('only the last minutes are kept, and the ride before this one', async () =>
 
 test('the physics number changes with the physics', async () => {
   const { createBody } = await import('../../site/v3/game/sim/rider.js'), a = physicsId(createBody), was = DRIFT.scrub; assert.equal(physicsId(createBody), a); DRIFT.scrub *= 1.01; assert.notEqual(physicsId(createBody), a); DRIFT.scrub = was;
+});
+
+test('a saved ride of the realistic skater keeps what the thumb asked of him, also when it came later', async () => {
+  const about = { modeId: 'run', route: { id: 'potrero' }, city: false }, id = physicsId(realBody), fresh = async () => { const { F, game } = await gameFor({ session, ...about }, undefined, id); assert.equal(F.createPlayerBody, realBody); return game; };
+  const game = await fresh(), log = createRideLog(); log.begin(game, about); for (let t = 0; t < 1500; t++) { const i = cleanInput({ steer: 0, thr: t < 700 && t % 60 < 18 ? 76 : 0, btn: t < 700 && t % 60 < 18 ? 16 : 0, ...(t > 700 ? { intent: { leanTarget: 0.5 * Math.sin(t / 50), heightTarget: 0.4 } } : {}) }); log.push(i); game.step(i); game.takeEvents(); }
+  assert.ok(game.mode.body.s.speed > 3); const r = JSON.parse(JSON.stringify(log.file({}))).rides[0]; assert.deepEqual(replayRide(await fresh(), r), { ok: true, ticks: 1500, apart: -1 }); assert.equal(replayRide(await fresh(), { ...r, minds: [] }).ok, false);
 });

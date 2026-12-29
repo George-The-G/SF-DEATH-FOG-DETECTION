@@ -4,6 +4,8 @@
    x toward the nose, y to the left, z up, 0 at the bottom of the deck where the trucks bolt on. A lean is positive to the right, as in the game. SI units; the names and units of a build are those of site/v3/game/skater/workshop.js.
    Each constant says where it is from, see DECK.md. */
 import { shell, laminate, even } from './shell.mjs';
+import { beyond, freshBuild, PAST_BOLT, TIP } from '../../site/v3/game/skater/workshop.js'; // where the page puts nose, tail and trucks
+import { truckPoints } from '../../site/v3/game/skater/truck_points.js';
 const { PI, abs, min, max, sqrt, cos, sin, exp, sign } = Math, IN = 0.0254, MM = 0.001;
 
 // @sec: materials
@@ -30,27 +32,31 @@ export const thickOf = (plies) => plies.reduce((n, p) => n + p.t, 0);
 
 // @sec: shape
 /* the outline, kicks and contours are the ones the page draws (site/v3/game/render/board.js), so that what is simulated is what is shown */
-const PAST_BOLT = 70, SPOON = 36; // mm. SPOON: length of the micro drop's step; the page draws a sharper one [GUESS, makers sand it over some centimetres]
+const SPOON = 36; // mm. SPOON: length of the micro drop's step; the page draws a sharper one [GUESS, makers sand it over some centimetres]
 const ACROSS = { radial: (v) => v * v, tub: (v) => max(0, (abs(v) - 0.45) / 0.55) ** 1.6, w: (v) => max(0, (abs(v) - 0.4) / 0.6) ** 1.6 + 0.3 * exp(-((v / 0.16) ** 2)) - 0.3 };
 const PLATE = { from: -14, long: 82, wide: 57 }; // mm: a baseplate reaches 14 past its inner bolts and 14 past the outer ones, 54 apart [MEASURED bolts, GUESS edges]
 const clear = (a, w) => { const t = min(1, max(0, a / w)); return t * t * t * (10 - 15 * t + 6 * t * t); };
 
-/** A deck's numbers in SI from a build's (inches, mm, %), with what it leaves out. layup: a name of LAYUPS or its plies; without one, `stiff` says. tilt: 0 the mounts stay level however deep the rocker (as the page draws it), 1 they lie along its curve. mount: degrees each mount, front and rear, is cut or wedged steeper than the deck there. height, reach: from the mount down to the axle, and from the closest bolts out to it. */
+const OWN = freshBuild('none');
+/** Which end of the deck x is at: 0 nose, 1 tail. */
+const side = (x) => (x > 0 ? 0 : 1);
+/** A deck's numbers in SI from a build's (inches, mm, %), with what it leaves out. layup: a name of LAYUPS or its plies; without one, `stiff` says. tilt: 0 the mounts stay level however deep the rocker (as the page draws it), 1 they lie along its curve. mount: degrees each mount, front and rear, is cut or wedged steeper than the deck there. front, rear: the trucks, as the page keeps them; without them, those of the page's own start. height, reach: from the mount down to the axle, and from the closest bolts out to it, where they should not come from the trucks (mm, front and rear). */
 export function deckOf(b = {}) {
-  const q = { shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12, contour: 'radial', rocker: 0, micro: 0, flush: 0, tilt: 0, mount: [0, 0], height: [62, 62], reach: [55, 55], ...b }, plies = Array.isArray(q.layup) ? q.layup : q.layup ? LAYUPS[q.layup].plies(q.wood) : layupOf(q.stiff, q.wood);
-  const L = max(q.length, q.wb + 2 * (PAST_BOLT + 30) / 25.4) * IN / 2, inner = q.wb * IN / 2; return { ...q, plies, t: thickOf(plies), L, W: q.width * IN / 2, inner, flat: inner + 54 * MM + PAST_BOLT * MM, at: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
+  const q = { shape: 'none', length: 34, width: 9.25, wb: 21, stiff: 70, concave: 12, contour: 'radial', rocker: 0, micro: 0, flush: 0, tilt: 0, mount: [0, 0], ...b }, plies = Array.isArray(q.layup) ? q.layup : q.layup ? LAYUPS[q.layup].plies(q.wood) : layupOf(q.stiff, q.wood);
+  const inner = q.wb * IN / 2, axles = ['front', 'rear'].map((e) => truckPoints(q[e] ?? OWN[e]).axle), past = beyond(q), ends = ['nose', 'tail'].map((k) => inner + max(100, past[k]) * MM), flats = ['nose', 'tail'].map((k, i) => min(ends[i] - 45 * MM, max(ends[i] - TIP[q.shape][k] * MM, inner + PAST_BOLT * MM))); // ends: how far the wood reaches from the middle between the trucks, nose and tail; flats: how far it is flat
+  return { ...q, height: q.height ?? axles.map((p) => p[1]), reach: q.reach ?? axles.map((p) => p[0]), plies, t: thickOf(plies), ends, flats, W: q.width * IN / 2, inner, at: inner + 27 * MM, drops: { micro: q.micro * MM, rocker: q.rocker * MM, bowl: q.concave * MM, flush: min(q.flush * MM, thickOf(plies) - 4 * MM) } };
 }
 /** Half the width at x. */
-export function halfAt(d, x) { const L = d.L / MM, a = abs(x) / MM, race = d.shape === 'none', end = min(1, max(0, (L - a) / (race ? 90 : 105))), flat = d.flat / MM, waist = race ? 1 - 0.05 * cos(min(1, a / flat) * PI / 2) : 1, tip = race || (x >= 0 && d.shape === 'single') ? 0.45 : 0.2; return d.W * waist * (tip + (1 - tip) * sqrt(max(0, 1 - (1 - end) ** 2))); }
+export function halfAt(d, x) { const L = d.ends[side(x)] / MM, a = abs(x) / MM, race = d.shape === 'none', end = min(1, max(0, (L - a) / (race ? 90 : 105))), flat = d.flats[side(x)] / MM, waist = race ? 1 - 0.05 * cos(min(1, a / flat) * PI / 2) : 1, tip = race || (x >= 0 && d.shape === 'single') ? 0.45 : 0.2; return d.W * waist * (tip + (1 - tip) * sqrt(max(0, 1 - (1 - end) ** 2))); }
 /** How high the wood stands at x, over its place at the trucks, along the middle (without concave). */
 export function lineAt(d, x) {
   const a = abs(x), { micro, rocker } = d.drops; let z = -micro * clear(d.inner - 15 * MM - a, SPOON * MM); // the step begins where the baseplate ends
   if (rocker) { const m = d.at, level = a < d.inner - 12 * MM ? -rocker * cos((PI * a) / (2 * (d.inner - 12 * MM))) ** 2 : 0, arc = rocker * ((x / m) ** 2 - 1); z += level + (arc - level) * d.tilt; }
-  if (d.shape !== 'none' && !(d.shape === 'single' && x > 0)) { const span = max(20, (d.L - d.flat) / MM), u = max(0, (a - d.flat) / MM) / span; z += (0.4 * span + 15) * u * u * (1.6 - 0.6 * u) * MM; }
+  if (d.shape !== 'none' && !(d.shape === 'single' && x > 0)) { const flat = d.flats[side(x)], span = max(20, (d.ends[side(x)] - flat) / MM), u = max(0, (a - flat) / MM) / span; z += (0.4 * span + 15) * u * u * (1.6 - 0.6 * u) * MM; }
   return z;
 }
 /** How high the wood stands at x and v (-1..1 across). */
-export const riseAt = (d, x, v) => lineAt(d, x) + d.drops.bowl * (1 - min(1, 1.5 * max(0, abs(x) - d.flat) / max(0.02, d.L - d.flat))) * ACROSS[d.contour](v);
+export const riseAt = (d, x, v) => lineAt(d, x) + d.drops.bowl * (1 - min(1, 1.5 * max(0, abs(x) - d.flats[side(x)]) / max(0.02, d.ends[side(x)] - d.flats[side(x)]))) * ACROSS[d.contour](v);
 /** Slope of a mount (0 front, 1 rear) before anyone stands on it (rad), from the deck's curve and its own angle. Positive makes the truck steeper: the outer end of the baseplate higher. */
 export const mountTilt = (d, k = 0) => (lineAt(d, d.at + 0.02) - lineAt(d, d.at - 0.02)) / 0.04 + d.mount[k] * PI / 180;
 
@@ -61,7 +67,7 @@ export const feetAt = (d, footF, footR) => [d.inner - footF * IN, -d.inner + foo
 
 /** Build the shell and hang it on its trucks. fine: 1 the usual mesh, 2 twice as fine. Returns { d, load(x, y), ... } for board(). */
 export function onTrucks(build, { fine = 1 } = {}) {
-  const d = deckOf(build), cuts = [], marks = [[-d.L, 0.03], [-d.flat, 0.03], [-d.inner - 0.068, 0.02], [-d.inner + 0.014, 0.012], [-d.inner + 0.062, 0.03], [d.inner - 0.062, 0.012], [d.inner - 0.014, 0.02], [d.inner + 0.068, 0.03], [d.flat, 0.03], [d.L, 0]].filter((m, i, all) => i === 0 || m[0] > all[i - 1][0] + 1e-4);
+  const d = deckOf(build), cuts = [], [nose, tail] = d.ends, [flat, flatT] = d.flats, marks = [[-tail, 0.03], [-flatT, 0.03], [-d.inner - 0.068, 0.02], [-d.inner + 0.014, 0.012], [-d.inner + 0.062, 0.03], [d.inner - 0.062, 0.012], [d.inner - 0.014, 0.02], [d.inner + 0.068, 0.03], [flat, 0.03], [nose, 0]].sort((p, q) => p[0] - q[0]).filter((m, i, all) => i === 0 || m[0] > all[i - 1][0] + 1e-4);
   for (let i = 0; i < marks.length - 1; i++) { const [a, step] = marks[i], b = marks[i + 1][0], n = max(1, Math.round(fine * (b - a) / step)); cuts.push(...even(a, b, n).slice(i ? 1 : 0)); }
   const full = laminate(d.plies), milled = d.drops.flush > 0 ? laminate(d.plies, d.drops.flush) : full, up = d.t / 2 - d.drops.flush, edge = PLATE.wide / 2 * MM / d.W, across = [-1, -0.7, -0.45, -edge, -edge / 3, edge / 3, edge, 0.45, 0.7, 1].flatMap((v, i, all) => (i ? even(all[i - 1], v, fine).slice(1) : [v])); // a break at the baseplates' sides
   const inPlate = (x, y) => abs(abs(x) - (d.inner + (PLATE.from + PLATE.long / 2) * MM)) < PLATE.long / 2 * MM && abs(y) < PLATE.wide / 2 * MM;

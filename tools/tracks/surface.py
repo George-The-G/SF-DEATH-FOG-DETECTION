@@ -1,5 +1,5 @@
 """Where a level's road is not good pavement, written to surface.json of a finished level: really bad pavement, or dirt.
-A step of every build (roadside.py); alone, on any built level, also without the laser survey:
+A step of every build (features.py); alone, on any built level, also without the laser survey:
 
     python tools/tracks/surface.py <level folder>
 

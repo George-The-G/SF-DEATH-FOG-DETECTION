@@ -2,7 +2,7 @@
    replay parts from it. No DOM, no three.js, no clock. tools/game/playtest/ride.mjs plays the file again. */
 import { TICK_HZ } from './const.js';
 import { hashInt, HASH0 } from './hash.js';
-import { createInputLog, cleanInput } from './inputlog.js';
+import { createInputLog, cleanInput, joinMinds } from './inputlog.js';
 
 export const RIDE_V = 1, CHECK_EVERY = 5 * TICK_HZ;
 const PART = 60 * TICK_HZ, PARTS = 4, LEAST = 5 * TICK_HZ; // a part starts with the whole state (about 2 ms to take); the last four are kept; a shorter ride than LEAST is not worth keeping when the next begins
@@ -21,7 +21,7 @@ export function createRideLog() {
   let game = null, about = null, parts = [], before = [];
   const part = () => ({ start: game.save(), log: createInputLog(), checks: [], touches: [] });
   const ticks = (ps) => ps.reduce((n, p) => n + p.log.ticks, 0);
-  const pack = (about, ps, end) => ({ ...about, start: ps[0].start, runs: ps.flatMap((p) => p.log.runs), ticks: ticks(ps), checks: ps.flatMap((p) => p.checks), end, touches: ps.flatMap((p) => p.touches) });
+  const pack = (about, ps, end) => ({ ...about, start: ps[0].start, runs: ps.flatMap((p) => p.log.runs), minds: joinMinds(ps.map((p) => p.log)), ticks: ticks(ps), checks: ps.flatMap((p) => p.checks), end, touches: ps.flatMap((p) => p.touches) });
   return {
     /// A new ride, from this game's state at its next tick. info: { modeId, route, city, steer }, plain JSON; steer: the share of the screen that steered, for reading the touches. The ride before stays, if it was long enough.
     begin(g, info) { this.end(); before = before.slice(-1); game = g; about = { session: { ...g.parts.session }, ...info }; },
@@ -48,7 +48,7 @@ export function createRideLog() {
 export function replayRide(game, ride, each = () => {}) {
   game.load(ride.start); const at = new Map(); for (let k = 0; k < ride.checks.length; k += 2) at.set(ride.checks[k], ride.checks[k + 1]);
   let n = 0, apart = -1; const look = () => { const h = at.get(game.tick); if (apart < 0 && h !== undefined && h !== game.hash()) apart = game.tick; };
-  createInputLog(ride.runs).replay((i) => { look(); game.step(i); each(game, i); game.events.length = 0; n++; });
+  createInputLog(ride.runs, ride.minds).replay((i) => { look(); game.step(i); each(game, i); game.events.length = 0; n++; });
   if (apart < 0 && ride.end !== null && game.hash() !== ride.end) apart = game.tick;
   return { ok: apart < 0 && n === ride.ticks, ticks: n, apart };
 }
