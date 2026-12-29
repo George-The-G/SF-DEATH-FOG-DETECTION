@@ -410,6 +410,6 @@ test('looking at the map: still in the crew and told of its moves, and the city 
 test('runs that come in together are checked one after the other, and none is refused', async () => {
   let at = 0, most = 0; const order = [], check = inLine(async (j) => { most = Math.max(most, ++at); await new Promise((ok) => setTimeout(ok, 2)); at--; if (j === 3) throw new Error('gone'); if (j === 5) return new Promise(() => {}); order.push(j); return { ok: true }; }, { ms: 40 }), log = console.log; console.log = () => {};
   try {
-    const r = await Promise.all([...Array(21).keys()].map(check)); assert.equal(most, 1); assert.deepEqual(order, [...Array(20).keys()].filter((j) => j !== 3 && j !== 5)); assert.equal(r[20].why, 'busy'); assert.equal(r[3].why, 'the checker stopped'); assert.equal(r[5].why, 'the checker stopped'); assert.equal((await check(30)).ok, true);
+    const r = await Promise.all([...Array(21).keys()].map(check)); assert.equal(most, 1); assert.deepEqual(order, [...Array(20).keys()].filter((j) => j !== 3 && j !== 5)); assert.equal(r[20].why, 'busy'); assert.equal(r[3].why, 'the checker stopped'); assert.equal(r[5].why, 'the checker stopped'); assert.equal(check.count(), 0); const one = check(30); assert.equal(check.count(), 1); assert.equal((await one).ok, true); assert.equal(check.count(), 0);
   } finally { console.log = log; }
 });
