@@ -4,9 +4,11 @@
    Driveways are kept by place, not by street number, so a new build of the streets needs no new file: each finds the kerb it lies on when somebody first comes near.
    world.walks exists only where createWalks() was called. Without it the sidewalk is ridden at the height of the street, and drawn a kerb higher (surface().kerb). */
 import { SIDEWALK_M, KERB_M } from './roads.js';
+import { GAUGE } from './rails.js';
 
 export const APRON = 1.1, FLARE = 0.5, LIP = 0.012;     // m: depth of a driveway's slope, length of its sloping sides, what is left of the kerb there
 const BRIDGE_W = 0.8, EDGE = 0.4;                       // m: sidewalk on a bridge; behind the pavement its height is lost over this much
+const EASE = 6;                                        // m: along the kerb, from its full height to none where a track begins
 const CELL = 64, ON_KERB = 3.5, STEP = 2;               // m: squares of the file, how far off our kerb a driveway may lie, how close widths are kept
 
 // @sec: file
@@ -98,14 +100,27 @@ export function createWalks(world, drives = null) {
     } }
     const f = Math.min(n, Math.max(0, s / len * n)), a = l[Math.floor(f)], b = l[Math.min(n, Math.ceil(f))]; return a === b ? a : 0;
   }
+  const level = new Map(), HALF = GAUGE[0] / 2 + 0.1;
+  /** How much of its kerb a sidewalk has at s because of tracks, 0 to 1, from places every 2 m: none where a rail of the city runs along the strip or crosses it. A narrow strip between two roadways counts as a whole, so that both halves are level. null: no track near this street. */
+  function levels(e, side) {
+    const key = e * 2 + (side > 0 ? 1 : 0); let l = level.get(key); if (l !== undefined) return l; const hw = g.edgeHalfW[e], len = g.edgeLen[e], n = Math.max(1, Math.ceil(len / STEP)), full = g.edgeFlags[e] & 1 ? BRIDGE_W : SIDEWALK_M; l = null;
+    for (let i = 0; i <= n; i++) { road.along(e, len * i / n, side * hw, V); if (world.rails.dist(V.x, V.z, 2 * full + HALF) === Infinity) continue; const w = wide(e, len * i / n, side); if (!(w > 0)) continue; const both = w < full - 0.05, half = both ? w : w / 2; road.along(e, len * i / n, side * (hw + half), V); if (world.rails.dist(V.x, V.z, half + HALF) < Infinity) (l || (l = new Float32Array(n + 1).fill(1)))[i] = 0; }
+    if (l) { const k = len / n / EASE; for (let i = 1; i <= n; i++) l[i] = Math.min(l[i], l[i - 1] + k); for (let i = n - 1; i >= 0; i--) l[i] = Math.min(l[i], l[i + 1] + k); } level.set(key, l); return l;
+  }
   const walks = {
     houses, fence,
+    /** How high the kerb is at s, 0 to 1, where the sidewalk is w wide: rise(w), and none where a track of Muni runs (rails.js). */
+    raised(e, s, side, w) { const l = world.rails && side && levels(e, side); if (!l) return rise(w); const n = l.length - 1, f = Math.min(n, Math.max(0, s / g.edgeLen[e] * n)), a = Math.floor(f), b = Math.min(n, a + 1); return rise(w) * (l[a] + (l[b] - l[a]) * (f - a)); },
+    /** The same at the round corner of a junction, by the distance to the track. */
+    corner(x, z) { return world.rails ? Math.min(1, Math.max(0, world.rails.dist(x, z, HALF + 1 + EASE) - HALF - 1) / EASE) : 1; },
+    /** The places along a street where that begins or ends to change: drawing needs a corner there. */
+    bends(e) { const out = new Set(); if (world.rails) for (const side of [-1, 1]) { const l = levels(e, side); if (l) for (let i = 1; i + 1 < l.length; i++) if (Math.abs(l[i - 1] + l[i + 1] - 2 * l[i]) > 1e-4) out.add(g.edgeLen[e] * i / (l.length - 1)); } return [...out].sort((a, b) => a - b); },
     real: !!drives, // are these the city's driveways?
     cutsOf, cutAt, heightAt, wide,
-    /** The sidewalk under a point beside a street: what road.at() said of it goes in. out: { on, y, slope } above the street (m), rising away from it. */
-    at(e, s, side, d, out) {
+    /** The sidewalk under a point beside a street: what road.at() said of it goes in, and the point itself. out: { on, y, slope } above the street (m), rising away from it. */
+    at(e, s, side, d, out, x, z) {
       out.on = false; out.y = out.slope = 0; if (g.edgeFlags[e] & 2 || d <= 0) return out; const most = g.edgeFlags[e] & 1 ? BRIDGE_W : SIDEWALK_M; if (d >= most + EDGE) return out;
-      const w = side ? wide(e, s, side) : most, up = w > 0 ? rise(w) : 1, cut = side ? cutAt(e, s, side) : 0; // no width: the round corner of a junction, which has its kerb
+      const w = side ? wide(e, s, side) : most, up = w > 0 ? walks.raised(e, s, side, w) : x === undefined ? 1 : walks.corner(x, z), cut = side ? cutAt(e, s, side) : 0; // no width: the round corner of a junction, which has its kerb
       if (d > most) { out.y = heightAt(most, up, cut) * (1 - (d - most) / EDGE); return out; } out.on = true; out.y = heightAt(d, up, cut); if (d < APRON) out.slope = up * (KERB_M - LIP) * cut / APRON; return out;
     },
   };
