@@ -28,9 +28,9 @@ function hider(scene) {
 }
 /** What skipping unseen building parts could save at most, before anybody builds it: sorts the parts of each list once, first those that show in the picture, then those smaller than `small` pixels, then those outside it (NEAR metres to spare,
     for he rides on a little). A list then only has to end earlier. -> { show(k): 1 without those outside, 2 also without the small ones, 0 all; counts } */
-const NEAR = 8; export const IN_VIEW = 'only building parts in the picture', IN_SIGHT = 'and none under 2 pixels';
+const NEAR = 8 /* he rides 7 to 8 m between the sorting and the last measurement: more rounds need more */; export const IN_VIEW = 'only building parts in the picture', IN_SIGHT = 'and none under 2 pixels';
 export function sortParts(scene, camera, high, small = 2) {
-  const lists = [], P = camera.projectionMatrix.elements, counts = [0, 0, 0]; camera.updateMatrixWorld(); const V = camera.matrixWorldInverse.elements, wide = Math.hypot(1, P[0]), tall = Math.hypot(1, P[5]);
+  const lists = [], P = camera.projectionMatrix.elements, counts = [0, 0, 0]; scene.updateMatrixWorld(); /* nothing may have been drawn yet (tools/gpu/shots.cjs) */ camera.updateMatrixWorld(); const V = camera.matrixWorldInverse.elements, wide = Math.hypot(1, P[0]), tall = Math.hypot(1, P[5]);
   scene.traverseVisible((o) => {
     if (!o.isInstancedMesh || partOf(o) !== 'buildings') return; const n = o.count, M = o.instanceMatrix.array, W = o.matrixWorld.elements, kinds = [[], [], []];
     for (let i = 0; i < n; i++) {

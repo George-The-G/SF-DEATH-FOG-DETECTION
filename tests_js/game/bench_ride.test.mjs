@@ -89,8 +89,8 @@ test('the test of unseen building parts: two pages without clouds, one row for e
 });
 let T3 = null; for (const p of [process.env.THREE_PATH, 'three'].filter(Boolean)) try { T3 = await import(p); break; } catch { /* not installed */ }
 test('building parts are sorted: in the picture, too small, outside; every part keeps its own numbers', { skip: !T3 && 'three is not installed (set THREE_PATH)' }, () => {
-  const cam = new T3.PerspectiveCamera(60, .5, .3, 12000), scene = new T3.Scene(), g = new T3.BufferGeometry(), at = [[0, 0, 300], [0, 0, -9000], [0, 0, -100], [900, 0, -100], [5, 0, -200]], m = new T3.InstancedMesh(g, new T3.MeshBasicMaterial(), 5), M = new T3.Matrix4();
-  g.setAttribute('aHome', new T3.InstancedBufferAttribute(new Float32Array([0, 1, 2, 3, 4]), 1)); at.forEach((p, i) => { m.setMatrixAt(i, M.makeScale(8, 8, 8).setPosition(...p)); m.setColorAt(i, new T3.Color(i, 0, 0)); }); m.name = 'buildings'; scene.add(m); scene.updateMatrixWorld();
+  const cam = new T3.PerspectiveCamera(60, .5, .3, 12000), scene = new T3.Scene(), g = new T3.BufferGeometry(), at = [[0, 0, 5300], [0, 0, -4000], [0, 0, 4900], [900, 0, 4900], [5, 0, 4800]], m = new T3.InstancedMesh(g, new T3.MeshBasicMaterial(), 5), M = new T3.Matrix4();
+  g.setAttribute('aHome', new T3.InstancedBufferAttribute(new Float32Array([0, 1, 2, 3, 4]), 1)); at.forEach((p, i) => { m.setMatrixAt(i, M.makeScale(8, 8, 8).setPosition(...p)); m.setColorAt(i, new T3.Color(i, 0, 0)); }); m.name = 'buildings'; scene.add(m); m.position.z = -5000; /* sorted before the first picture: nobody has worked out where it stands */
   const S = sortParts(scene, cam, 1000, 8), z = (i) => m.instanceMatrix.array[i * 16 + 14]; assert.deepEqual(S.counts, [2, 1, 2]); assert.deepEqual([...g.attributes.aHome.array], [2, 4, 1, 0, 3]); for (let i = 0; i < 5; i++) { const was = g.attributes.aHome.array[i]; assert.equal(z(i), at[was][2]); assert.equal(m.instanceColor.array[i * 3], was); }
   S.show(1); assert.equal(m.count, 3); S.show(2); assert.equal(m.count, 2); S.show(0); assert.equal(m.count, 5);
 });
