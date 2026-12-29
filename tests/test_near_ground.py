@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "game")]
 try:
     import numpy as np
 
-    from tools.tracks.near import CELL_M, PARTS, UNDER_M, build_ground, choose_parts, pack_near
+    from tools.tracks.near import CELL_M, PARTS, UNDER_M, beside_roads, build_ground, choose_parts, down_to, pack_near, turnouts
 except ImportError as e:
     raise unittest.SkipTest(f"needs the map packages: {e}") from e
 
@@ -90,15 +90,34 @@ def test_ground_color_follows_rock_and_brush():
     bush[:, 2] += rng.uniform(0.5, 2, len(bush))
     bush[:, 4] = 1
     n = int(40 / PIXEL_M)
-    up, share, echo, known = shape_and_cover(np.concatenate([ground, bush]), (0.0, 0.0, n, n))
+    up, share, echo, known, tree_over = shape_and_cover(np.concatenate([ground, bush]), (0.0, 0.0, n, n))
     mid = np.s_[n // 8:3 * n // 8]
     far = np.s_[5 * n // 8:7 * n // 8]
     assert up[:, mid].min() > 0.95 and np.median(up[:, far]) < 0.6
     assert share[mid].max() < 0.1 and np.median(share[far]) > 0.45
     assert known[n // 2, n // 2] == 1 and GUTTER % 8 == 0
-    col = paint(up, share, echo, np.full((n, n, 3), 0.2, np.float32))
+    photo, own, open_, bare = np.full((n, n, 3), 0.2, np.float32), np.full((2, 3), np.nan), np.zeros((n, n), np.float32), np.ones((n, n), bool)
+    assert not tree_over.any()
+    col = paint(up, share, echo, photo, bare, own, open_)
     rock, brush = col[mid][:, far].mean((0, 1)), col[far][:, far].mean((0, 1))
     assert rock[0] > 1.8 * rock[2] and rock.mean() > 1.2 * brush.mean()  # tan rock, darker brush
+    assert np.allclose(col[mid][:, mid].mean((0, 1)), 0.2, atol=0.02)  # gentle open ground has the photo's color
+    leaves = paint(up, share, echo, photo, ~bare, own, open_ + 1)
+    flat, steep = leaves[mid][:, mid].mean((0, 1)), np.abs(leaves - paint(up, share, echo, photo, ~bare, own, open_))[:, far].max()
+    assert flat[0] > 1.4 * flat[1] and steep < 0.05  # fallen leaves under closed trees, none on the bank
+
+
+def test_a_bend_tighter_than_the_road_keeps_its_ground_down():
+    a = np.radians(np.arange(0, 181, 5))
+    bend = np.column_stack([4 * np.cos(a), 4 * np.sin(a)])
+    line = np.concatenate([np.column_stack([np.full(30, 4.0), np.arange(-30, 0)]), bend, np.column_stack([np.full(30, -4.0), -np.arange(1, 31)])])
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    pts = np.column_stack([line, 50 - 0.2 * s, np.zeros(len(s))])
+    X, Z = np.meshgrid(np.arange(-12, 12.1, 0.5), np.arange(-20, 12.1, 0.5))
+    H, _ = beside_roads(X, Z, np.full(X.shape, 60.0), [{"tunnel": False, "bridge": False, "hw": 4.6, "pts": pts.tolist()}])
+    # just inside the upper arm, where the lower one lies too
+    low = np.interp(s[-1] - 20, s, pts[:, 2])
+    assert H[20, 25] < low + 0.05
 
 
 def test_barrier_is_found_and_a_hedge_is_not():
@@ -135,3 +154,19 @@ def test_bushes_stand_where_the_points_are_and_off_the_road():
     c = clear_of(np.array([[10, 4.0, 0, 1.0, 1.0], [10, 5.2, 0, 1.5, 1.0], [10, 12.0, 0, 1.5, 1.0]]), road, np.zeros((0, 3)))
     assert len(c) == 2 and (c[:, 1] - c[:, 3] * 1.15 - 3.7 >= CLEAR_M - 1e-6).all()
     assert len(pack(c)) == 20 + 8 * len(np.unique(np.floor(c[:, :2] / 40), axis=0)) + 10 * len(c)
+
+
+def test_a_run_that_ends_on_a_slope_gets_room_for_its_cars():
+    way = {"routes": [{"id": "r", "poly": [[x, 50 - 0.1 * x, 0] for x in range(0, 401, 5)]}], "runs": [{"of": "r", "a": 0, "b": 202}]}
+    stops = down_to(way)
+    assert [round(float(s[-1][0])) for s in stops] == [202, 400]
+    street = {"tunnel": False, "bridge": False, "hw": 3.7, "pts": [[x, 0, 50 - 0.1 * x, 0] for x in range(0, 401, 5)]}
+    slope = lambda x, z: 50 - 0.1 * x + 0.8 * np.sign(z) * np.maximum(np.abs(z) - 3.7, 0)  # noqa: E731  up on one side, down on the other
+    made = turnouts(stops, [street], slope)
+    assert len(made) == 2 and all(3.7 < abs(q["pts"][0][1]) < 7 for q in made)
+    X, Z = np.meshgrid(np.arange(100, 200, 1.0), np.arange(-15, 16, 1.0))
+    H, _ = beside_roads(X, Z, slope(X, Z), [street, *made])
+    x, z = np.array(made[0]["pts"])[:, :2].T
+    i, j = np.rint(x[5:-5] - 100).astype(int), int(np.rint(z[0] + 15))
+    assert np.abs(H[j, i] - (50 - 0.1 * x[5:-5])).max() < 0.4
+    assert turnouts(stops, [street], lambda x, z: 50 - 0.1 * x) == []  # flat ground stays as it is

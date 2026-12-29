@@ -2,14 +2,19 @@
    A curb stops the wheels and a post stops the rider, unless they jump over it. Turnouts are only drawn (render/edge.js): the ground there is the level's own, and rides like any ground off the road. */
 
 import { thin } from './endzone.js';
+import { ROOT } from './build.js';
 
 export const CURB_LAT = 0.05, CURB_W = 0.3; // m: a curb's road side beyond the edge of the asphalt, and its width at the foot
 export const POST_OUT = 0.9, POST_H = 1.1, POST_R = 0.06; // m: a post beyond the edge, its height and half its width
 export const STEP = 3;
 const CELL = 16, HOP = 0.15; // m: between the points of a curb, of the lookup grid, and how far off the ground a rider clears a curb
 const WHITE = [0.82, 0.82, 0.78], RED = [0.68, 0.06, 0.02];
-/// A marker post as an object of the build rules (build.js), standing at x, y, z: a flat white paddle with a red reflector.
-export const post = ({ x, y, z }) => ({ parts: [{ a: [x, y - 0.05, z], b: [x, y + POST_H - 0.05, z], w: 0.09, c: WHITE }, { a: [x, y + POST_H - 0.27, z], b: [x, y + POST_H - 0.13, z], w: 0.1, c: RED }], holds: {} });
+/// A marker post as an object of the build rules (build.js), standing at x, y, z: a flat white paddle with a red reflector. foot: the lowest ground there, which can lie under the shoulder at y.
+export const post = ({ x, y, z, foot = y }) => ({ feet: [[x, Math.min(y, foot) - ROOT, z]], parts: [{ a: [x, Math.min(y, foot) - ROOT, z], b: [x, y + POST_H - 0.05, z], w: 0.09, c: WHITE }, { a: [x, y + POST_H - 0.27, z], b: [x, y + POST_H - 0.13, z], w: 0.1, c: RED }], holds: {} });
+/// The lowest ground under a post and behind a curb: what is drawn there (world.foot, near and far) or the level's own ground, which both can lie below the road's shoulder.
+const under = (x, z, y, world) => { const g = (world.foot || world.terrain.at)(x, z); return g < y ? g : y; };
+export const postFoot = (p, world) => under(p.x, p.z, p.y, world);
+export const curbBack = (p, world) => under(p.x - p.tz * p.side * (CURB_W + 0.08), p.z + p.tx * p.side * (CURB_W + 0.08), p.y - 1.6 * p.h, world) - 0.1; // m, the height at which the back of a curb ends
 const EDGE_ID = '-edge1'; // part of the world's id: everyone online must have the same edges
 
 /** Give the world its edges: world.edge = { curbs: [{ x, y, z, tx, tz, side, h }][], posts: [{ x, y, z, tx, tz, side }], turnouts }, and world.meet() that knows them. file: edge.json, or null.
