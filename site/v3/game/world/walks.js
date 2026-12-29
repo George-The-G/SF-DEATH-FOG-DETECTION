@@ -84,6 +84,7 @@ export function createWalks(world, drives = null) {
   /** Height above the street, d metres behind the kerb: up = rise(width), cut = cutAt(). */
   const heightAt = (d, up, cut) => { const low = KERB_M * (1 - cut) + LIP * cut; return up * (d >= APRON ? KERB_M : low + (KERB_M - low) * d / APRON); };
   const walks = {
+    real: !!drives, // are these the city's driveways?
     cutsOf, cutAt, heightAt, wide,
     /** The sidewalk under a point beside a street: what road.at() said of it goes in. out: { on, y, slope } above the street (m), rising away from it. */
     at(e, s, side, d, out) {

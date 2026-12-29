@@ -1,6 +1,6 @@
 /* Parked cars: where they stand, what bumps into them, and how they are knocked about. No DOM, no three.js, deterministic (CONTRACTS.md sections 3 and 4).
    Where: worked out from a street's number the first time anybody comes near, so it is the same on every device. Some neighbourhoods, streets and sides are full and others
-     nearly empty; cars stand in uneven rows broken by driveways, and now and then one is in the driveway, nose to the house.
+     nearly empty; cars stand in uneven rows broken by driveways (the city's own where world.walks has them, made up elsewhere), and now and then one is in the driveway, nose to the house.
      Streets with their real width from the city's curb records (MEASURED) have the cars on the road along the kerb, on both sides, one or none: whatever leaves room for the
      traffic and a clear way down the middle (kerbs). On the others they stand past the road edge.
    Knocked: a car somebody ran into is "loose". Loose cars slide, spin, hop, bounce off houses and set off the cars they hit. They come to rest where they end up; traffic waits
@@ -15,6 +15,7 @@ export const HALF_L = 2.15 * 1.15, HALF_W = 0.9 * 1.15;  // m, half the plain ca
 const SHAPES = [[1, 1, 1], [0.87, 1, 0.96], [1.05, 1.14, 1.04], [1.1, 1.32, 1.05]], SHARE = [0.52, 0.72, 0.93]; // saloon, small, tall, van: length, height, width
 const OUT = 1.1, ROOF = 1.5;                            // m a car's middle stands past the road edge; m above the road from which one goes over it, as with moving cars
 const KEEP = 6, LOT = 7.6, CUT = 1.9;                   // m kept free by a junction, from one house to the next, and half a driveway's width
+const ROOM = 0.3;                                       // m a parked car keeps from a driveway of the city's list (world.walks)
 const DRIVE_AT = 2.8;                                   // m past the road edge where a car in a driveway begins: people on foot pass in front of it (npc/crowd.js KERB)
 const CELL = 32, REACH = 14, LEVEL = 3;                 // look-up squares, how far from a street its cars can be, and what counts as another level (m)
 const GRIP = 6.5, SPIN_GRIP = 5, G = 9.8, R = 0.95;     // m/s2 and rad/s2 a sliding car loses; radius of the three circles a loose car meets things with
@@ -76,9 +77,11 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
   world.road.along(e, len / 2, 0, p); const near = area(p.x, p.z), street = hash(e, 0, 20);
   for (const side of [-1, 1]) {
     const k = side < 0 ? 0 : 1, full = clamp(1.62 * (0.4 * near + 0.35 * street + 0.25 * hash(e, k, 21)) - (g.edgeClass[e] > 2 ? 0.12 : 0) - 0.06, 0.05, 0.94), cuts = []; // full: how taken this side is
-    for (let i = g.homeOff ? g.homeOff[e] : 0, n = g.homeOff ? g.homeOff[e + 1] : 0; i < n; i++) if (g.homeSide[i] === side) cuts.push(g.homeS[i]); // traffic drives in and out here
-    if (g.edgeClass[e] < 3) for (let i = 0, s = s0 + 2 + LOT * hash(e, k, 22); s < s1 - 2; s += LOT, i++) {
-      if (hash(e, i, k + 24) > 0.42) continue; const at = s + 2 * hash(e, i, k + 26) - 1; if (cuts.some((c) => Math.abs(c - at) < 2 * CUT)) continue; cuts.push(at);
+    for (let i = g.homeOff ? g.homeOff[e] : 0, n = g.homeOff ? g.homeOff[e + 1] : 0; i < n; i++) if (g.homeSide[i] === side) cuts.push([g.homeS[i], CUT]); // traffic drives in and out here
+    const real = world.walks && world.walks.real ? world.walks.cutsOf(e).filter((o) => o.side === side) : null; // where the city knows the driveways, those; elsewhere made up, about four in ten houses
+    if (real) for (const o of real) cuts.push([o.s, o.half + ROOM]);
+    if (g.edgeClass[e] < 3) for (let i = 0, s = real ? 0 : s0 + 2 + LOT * hash(e, k, 22); real ? i < real.length : s < s1 - 2; s += LOT, i++) {
+      if (real ? real[i].half > 3 || real[i].s < s0 || real[i].s > s1 : hash(e, i, k + 24) > 0.42) continue; const at = real ? real[i].s : s + 2 * hash(e, i, k + 26) - 1; if (!real) { if (cuts.some((c) => Math.abs(c[0] - at) < 2 * CUT)) continue; cuts.push([at, CUT]); }
       if (hash(e, i, k + 28) > 0.8) continue; world.road.along(e, at, side * (half + DRIVE_AT + HALF_L * 1.1 + 0.7 * hash(e, i, k + 32)), p); // someone is at home
       const x = p.x, z = p.z, y = world.surface(x, z, 0, 0, sf).y, into = atan2(p.tx * side, -p.tz * side); if (Math.abs(y - p.y) > 2.5) continue; // yards far above or below the street are no driveway
       let house = false; for (let d = HALF_L; d < 11 && !house; d += 1.2) house = world.collide(x + cos(into) * d, z + sin(into) * d, 0.8, hit).hits > 0;
@@ -87,7 +90,7 @@ export function parkedOn(world, e, kerb = null, bays = world.bays) {
     if (kerb && !(side < 0 ? kerb.l : kerb.r)) continue;
     for (let i = 0, s = s0 + 3 * hash(e, k, 23); s <= s1 && i < 120; i++) {
       if (hash(e, i, k + 40) > full) { s += 3 + 11 * hash(e, i, k + 42) * hash(e, i, k + 44); continue; } // room to park
-      const at = s + HALF_L; if (at > s1) break; const c = cuts.find((q) => Math.abs(q - at) < CUT + HALF_L); if (c !== undefined) { s = Math.max(s + 0.5, c + CUT); continue; }
+      const at = s + HALF_L; if (at > s1) break; const c = cuts.find((q) => Math.abs(q[0] - at) < q[1] + HALF_L); if (c) { s = Math.max(s + 0.5, c[0] + c[1]); continue; }
       world.road.along(e, at, side * (kerb ? half - IN - 0.1 * hash(e, i, k + 46) : half + OUT + 0.2 * hash(e, i, k + 46)), p); const way = oneWay ? 1 : side, hl = add(p.x, p.z, p.y, wrap(atan2(p.tz * way, p.tx * way) + (kerb ? 0.03 : 0.07) * (hash(e, i, k + 48) - 0.5)), k, i, !!kerb);
       s += (hl ? HALF_L + hl : 4) + 0.6 + 1.5 * hash(e, i, k + 50) * hash(e, i, k + 52);
     }

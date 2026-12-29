@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
 import { APRON, FLARE, LIP, createWalks, parseDriveways } from '../../site/v3/game/world/walks.js';
 import { KERB_M } from '../../site/v3/game/world/roads.js';
+import { parkedOn } from '../../site/v3/game/world/parking.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { BTN, STATE } from '../../site/v3/game/core/const.js';
 
@@ -60,4 +61,10 @@ test('straight into a kerb costs speed, a driveway hardly any, off a kerb none, 
 test('an ollie clears the kerb and keeps the speed', () => {
   const s = walks.cutsOf(e)[0].s + 15, hop = ride(world, s, -3, Q90, 5, 60, (t) => (t < 8 ? BTN.JUMP : 0)), bump = ride(world, s, -3, Q90, 5, 60);
   assert.ok(!hop.fell && hop.lost < 0.6 && bump.lost > 1.3, `${hop.lost} ${bump.lost}`);
+});
+
+test('nobody parks across a driveway of the list, and the cars are there otherwise', () => {
+  const L = g.edgeLen[e], all = []; for (let s = 20; s < L - 20; s += 12) { spot(s, hw); all.push([P.x, P.z, 4]); } const w = createWorld(data); createWalks(w, parseDriveways(file(all))); const c = w.walks.cutsOf(e).filter((o) => o.side === 1); assert.equal(c.length, all.length);
+  const both = { l: true, r: true }, hits = (cars) => cars.filter((q) => { const r = w.road.at(q.x, q.z, 0, 0, q.y); return r.lat > 0 && c.some((o) => Math.abs(o.s - r.s) < o.half + q.halfL - 0.05) && Math.abs(r.lat) < hw + 1.5; }).length;
+  assert.equal(hits(parkedOn(w, e, both)), 0); let n = 0; for (let k = 0; k < 40; k++) n += parkedOn(world, e + k, both).length; assert.ok(n > 20, `${n} cars`);
 });

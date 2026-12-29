@@ -23,6 +23,7 @@ decision: George, 2026-12-29: sidewalk skating is notorious in San Francisco and
 2. Height: a curb of 0.11 m. At a driveway it goes down to 0.012 m, rises again over a 1.1 m apron, and to both sides over 0.5 m. Driveways that touch become one.
 3. A driveway is kept by place, not by street number, and finds the nearest curb within 3.5 m when somebody first comes near. `tools/game/driveways.py` writes the file (427 kB).
 4. `skater/rider.js`: up a curb without a jump costs 0.9 m/s and 15 % of the speed straight into it, never more than 70 %, and nobody falls. An agent's choice that George can change.
+5. Nobody parks across a driveway of the list (`world/parking.js`); the made-up driveways between parked cars are gone where the list is there. On every eighth street, 1,560 of 8,912 cars stood across one; now none of 10,489.
 
 Mountain roads have no sidewalks and stay as they are. Without the file the city is as before.
 
@@ -35,4 +36,4 @@ Mountain roads have no sidewalks and stay as they are. Without the file the city
 | Straight up a driveway at 4.0 m/s | not there | 3.8 m/s |
 | Off a curb at 7.0 m/s | not there | 7.1 m/s |
 
-**Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Public stairways: 2,703 in the open map, some of them indoors. Cars and buses at curbs were not looked at.
+**Open.** Real sidewalk widths (`4g86-grxu`: known for 10,337 of 16,174 street pieces) would move poles, trees and house fronts. Public stairways: 2,703 in the open map, some of them indoors. Moving cars and buses at curbs were not looked at. Triangles of the street tiles around the player: +39 % at low, +31 % at medium quality (63,000 and 123,000 more), no more drawing steps.
