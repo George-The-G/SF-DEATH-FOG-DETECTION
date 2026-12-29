@@ -62,3 +62,6 @@ test('no arm through a house or too low over a higher street, no two posts on on
   const posts = createSigns(crossing(), list({ stops: [[0, 0, 0, 0]], heads: [[80, 123, 180, 0, 50], [80, -90, 180, 0, 40], [99, -100, 270, 0, 30]] })).near(0, 0, 60);
   for (const p of posts) for (const q of posts) if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= (p.kind === q.kind ? 2.5 : 1.5));
 });
+test('an arm starts on the drivers\' right, also where the left is nearer', () => {
+  const { o } = drivers(createSigns(crossing(), list({ heads: [[-40, -90, 180, 2, 40]] })).near(0, 0, 60)).find(({ l }) => l.over); assert.ok(o.x >= 6);
+});
