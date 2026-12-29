@@ -249,7 +249,7 @@ body:has(.df-clip.cams:not([hidden])) .df-lesson { visibility: hidden; }
 .df-clip-track .now { position: absolute; top: 9px; width: 2px; height: 30px; margin-left: -1px; background: var(--ui-ink); box-shadow: 0 0 0 1.5px rgba(var(--ui-deep), .8); pointer-events: none; }
 .df-clip-track .end { position: absolute; top: 10px; width: 9px; height: 28px; margin-left: -4.5px; padding: 0; border: 0; border-radius: var(--ui-round); background: var(--ui-ink); box-shadow: 0 0 0 2px rgba(var(--ui-deep), .8); cursor: ew-resize; }
 .df-clip { outline: 0; }
-.df-clip button:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
+.df-clip :is(button, input):focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 3px; }
 .df-clip[data-state="making"] .df-clip-line { visibility: hidden; }
 .df-clip p { min-height: 20px; margin: 0; font-size: var(--ui-t2); }
 .df-clip-acts { display: flex; gap: 8px; }
@@ -352,7 +352,7 @@ body[data-df-hints="off"] .df-thumb :is(.foot, .side), body:has(.df-lesson.on[da
 .df-ward[hidden] { display: none; }
 .df-ward * { box-sizing: border-box; }
 .df-ward button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
-.df-ward button:focus-visible, .df-ward input:focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 2px; }
+.df-ward :is(button, input, summary):focus-visible { outline: 3px solid var(--ui-ink); outline-offset: 2px; }
 .df-ward-view { flex: 1; min-height: 0; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(var(--ui-edge), env(safe-area-inset-right, 0px)) 0 max(var(--ui-edge), env(safe-area-inset-left, 0px)); touch-action: none; cursor: grab; text-shadow: var(--ui-halo); }
 .df-ward-view:active { cursor: grabbing; }
 .df-ward-view h2 { margin: 0; font-size: var(--ui-t5); line-height: 1.1; font-weight: 600; }

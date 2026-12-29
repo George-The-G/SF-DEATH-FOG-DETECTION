@@ -10,7 +10,7 @@ import { createPlaceView } from '../render/places.js';
 import { createMe, JACKETS, DECKS, STANCES } from './me.js';
 import { FILM, NOTE } from '../modes/follow.js';
 import { TRICKS } from '../sim/tricks.js';
-import { PADS, padHere, padInUse } from '../ui/pad.js';
+import { PADS, padHere, padInUse, padsOf } from '../ui/pad.js';
 import { EV, STATE, KIND } from '../core/const.js';
 
 // what a skater's answer, or the end of filming, sounds like in passing
@@ -102,7 +102,7 @@ export function createStreet({ THREE, scene, entities, menu, hud, audio, doc, ro
   ask.addEventListener('pointerup', (e) => { e.preventDefault(); press(); }); // not 'click': a second finger sends none while the first is on the stick
   ask.addEventListener('touchend', (e) => e.preventDefault());
   function pollPad() {
-    let down = false; const key = padHere(doc) ? PADS.Y : 11; try { for (const g of win.navigator.getGamepads?.() || []) if (g?.buttons[key]?.pressed) down = true; } catch { /* no gamepad API */ }
+    let down = false; const key = padHere(doc) ? PADS.Y : 11; for (const g of padsOf(win, doc)) if (g?.buttons[key]?.pressed) down = true;
     if (down && !padDown) press(); padDown = down;
   }
 

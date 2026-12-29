@@ -4,7 +4,7 @@ import { createTouch } from './touch.js';
 import { createThumbUi } from './thumb_ui.js';
 import { createFlickUi } from './flick_ui.js';
 import { createDriveUi } from './drive_ui.js';
-import { createPad, createShake, touched, DRIVE_BUTTONS, PADS } from './pad.js';
+import { createPad, createShake, padsOf, touched, DRIVE_BUTTONS, PADS } from './pad.js';
 
 export const BTN = { JUMP: 1, TRICK: 2, SLIDE: 4, BOOST: 8, GRAB: 16, RESPAWN: 32, HORN: 64, HOLD: 128 };
 export const MAX = 127, AFOOT = BTN.HOLD | BTN.HORN; // AFOOT: off the board, or back on it (skater/rider.js)
@@ -104,12 +104,14 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
   // slides: for skater/player.js; sim2: 4-wheel + 10-DOF continuous PoseIntent mode
   const state = createInputState(pads ? { buttons: DRIVE_BUTTONS } : {}), pad = pads ? createPad() : null, shake = pads ? createShake() : null;
   /* which the player used last: the names on the screen go by it (padInUse in pad.js), and only that one steers */
-  let padOn = false, shakes = true, padWas = false; try { shakes = win.localStorage.getItem(RUMBLE) !== 'off'; } catch { /* storage blocked */ }
-  const usePad = (v) => { if (!pads || padOn === v) return; padOn = v; doc.body.dataset.dfPad = v ? 'on' : ''; blurPad(); };
-  const blurPad = () => { state.gamepad(padOn ? firstPad(win) : null); state.reset(); pad?.reset(padOn ? firstPad(win) : null); };
-  const other = () => usePad(false), gone = () => { if (padOn && !firstPad(win)) { usePad(false); pause(); } };
-  /* a stick or button moved: seen on every frame, in the menus too */
-  let watch = 0; const look = () => { watch = win.requestAnimationFrame(look); if (!padOn && touched(firstPad(win))) { if (!padWas) usePad(true); padWas = true; } else padWas = false; };
+  let padOn = false, shakes = true; try { shakes = win.localStorage.getItem(RUMBLE) !== 'off'; } catch { /* storage blocked */ }
+  let slot = -1; const held = [], thePad = () => (pads ? (slot < 0 ? null : padsOf(win, doc)[slot] || null) : firstPad(win)); // slot: of several controllers the one touched last; held: what is down on each
+  const usePad = (n) => { if (!pads || slot === n) return; shake.stop(thePad()); slot = n; padOn = n >= 0; doc.body.dataset.dfPad = padOn ? 'on' : ''; blurPad(); };
+  const blurPad = () => { const gp = padOn ? thePad() : null; state.gamepad(gp); state.reset(); pad?.reset(gp); };
+  const other = () => usePad(-1), gone = () => { if (padOn && !thePad()) { usePad(-1); pause(); } };
+  /* a stick or button moved that was at rest: seen on every frame, in the menus too. What a hand still holds while the other goes to the keys does not count. Menu pauses from here, also as the first thing pressed */
+  const scan = () => { let menu = false; padsOf(win, doc).forEach((gp, n) => { const now = touched(gp), fresh = now & ~(held[n] || 0); held[n] = now; if (fresh) usePad(n); if (fresh & (1 << PADS.MENU)) menu = true; }); if (menu) pause(); };
+  let watch = 0; const look = () => { watch = win.requestAnimationFrame(look); scan(); };
   if (pads) { doc.body.dataset.dfPad = ''; watch = win.requestAnimationFrame(look); for (const n of ['keydown', 'pointerdown']) win.addEventListener(n, other, true); win.addEventListener('gamepaddisconnected', gone); }
   let pace = 0, beat = 0, afoot = false, feetPad = false, way = 0, view = 0; // m/s, and ticks forward has been held
   /* with keys or a stick, forward pushes off while slow and crouches once rolling fast */
@@ -148,7 +150,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
 
   const read = () => {
     if (!on) return { steer: 0, thr: 0, btn: 0 };
-    const gp = firstPad(win); if (pads) { const i = padRead(gp); if (i) return i; } else { if (state.gamepad(gp)) pause(); if (walks) { const b = pressed(gp?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; } }
+    const gp = thePad(); if (pads) { const i = padRead(gp); if (i) return i; } else { if (state.gamepad(gp)) pause(); if (walks) { const b = pressed(gp?.buttons?.[FEET_PAD]); if (b && !feetPad) step(); feetPad = b; } }
     const i = slides && kind === 'skater' ? pushes(state.read()) : state.read(), g = using(); if (!g) return i;
     const now = win.performance.now(), t = g.read(now); // in a slide, thumb down only stands taller: -32 is short of the braking check
     if (sim2 && g === thumb && g.active?.()) return { steer: strongest(i.steer, t.steer), thr: strongest(i.thr, t.thr), btn: i.btn | t.btn, intent: g.intent(now, pace) };
@@ -156,11 +158,9 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     return { steer: g === flick && Math.abs(i.steer) > 20 ? i.steer : strongest(i.steer, t.steer), thr: g !== drive && t.btn & BTN.SLIDE ? Math.max(-32, strongest(i.thr, t.thr)) : strongest(i.thr, t.thr), btn: i.btn | t.btn };
   };
   /* with a controller in the hand: his own reader for the skater, the plain one for a car or bus */
-  let startWas = true;
   const padRead = (gp) => {
     if (!padOn || !gp) { state.gamepad(null); return null; }
-    const start = pressed(gp.buttons[PADS.MENU]), b = pressed(gp.buttons[PADS.B]), press = b && !feetPad, begun = start && !startWas; feetPad = b; startWas = start;
-    if (begun) { pause(); return { steer: 0, thr: 0, btn: 0 }; }
+    const b = pressed(gp.buttons[PADS.B]), press = b && !feetPad; feetPad = b;
     if (press) { if (exit) onExit(); else if (walks && kind === 'skater') step(); }
     if (kind !== 'skater') { state.gamepad(gp); return kind === 'passenger' ? { steer: 0, thr: 0, btn: 0 } : state.read(); }
     const i = pad.read(gp), more = state.read(); i.btn |= more.btn; if (!i.intent || !sim2) delete i.intent; return i; // more: getting off the board, back on the street
@@ -169,7 +169,7 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
     read() { const i = read(); return afoot && on ? aimOnFoot(i, way, view) : i; },
     /** The player's skater as drawn, once a frame: the one-thumb controls show its weight. eye: which way the camera looks, rad. */
     frame(s, eye = s.h) {
-      if (pads) { const q = pad.s; q.speed = s.speed || 0; q.air = s.state === 1; q.sliding = s.state === 2; q.afoot = !!s.afoot; q.stance = s.stance || 1; q.fakie = !!s.fakie; if (padOn && on) shake.frame(firstPad(win), s, win.performance.now(), shakes); }
+      if (pads) { const q = pad.s; q.speed = s.speed || 0; q.air = s.state === 1; q.sliding = s.state === 2; q.afoot = !!s.afoot; q.stance = s.stance || 1; q.fakie = !!s.fakie; if (padOn && on) shake.frame(thePad(), s, win.performance.now(), shakes); }
       pace = s.speed || 0; afoot = slides && !!s.afoot; way = s.h; view = eye; using()?.frame(s); if (!touch) return;
       touch.feet(exit || (slides && walks && kind === 'skater' && s.state !== 4 && (afoot || (s.state === 0 || s.state === 5 || s.state === 6) && (pace < (touch.walking ? 6.5 : 5.8))) ? (afoot ? 'board' : 'walk') : '')); // no faster than he can run
     },
@@ -189,20 +189,21 @@ export function createInput({ win = window, doc = win.document, root = doc.body,
       if (v && doc.body) doc.body.dataset.dfKind = k; // the HUD teaches drifting to skaters only
       if (v && k !== kind) { kind = k; showTouch(); }
       if (on === !!v) return;
+      if (v && pads) scan(); // the press that closed a menu is no press in the game
       on = !!v;
       if (on && !pads) state.gamepad(firstPad(win)); // so reset() knows what is already held
-      if (!on) shake?.stop(firstPad(win)); else feetPad = startWas = true; // a button that is down has to be let go first
+      if (!on) shake?.stop(thePad()); else feetPad = pads ? pressed(thePad()?.buttons?.[PADS.B]) : true; // a button that is down has to be let go first
       blur(); showTouch();
     },
     reset: blur,
     /** Shaking the controller: null where there is none in use. */
-    rumble: () => (padOn ? shakes : null), setRumble(v) { shakes = !!v; if (!v) shake?.stop(firstPad(win)); try { win.localStorage.setItem(RUMBLE, v ? 'on' : 'off'); } catch { /* storage blocked */ } },
+    rumble: () => (padOn ? shakes : null), setRumble(v) { shakes = !!v; if (!v) shake?.stop(thePad()); try { win.localStorage.setItem(RUMBLE, v ? 'on' : 'off'); } catch { /* storage blocked */ } },
     /** Back on the street, chosen in a menu. Call it once the game runs again. */
     respawn() { state.press(BTN.RESPAWN); },
     /** Show or hide the button that turns the hints off. */
     offerHints(v) { touch?.offerHints(!!v); },
     destroy() {
-      if (pads) { win.cancelAnimationFrame(watch); for (const n of ['keydown', 'pointerdown']) win.removeEventListener(n, other, true); win.removeEventListener('gamepaddisconnected', gone); shake.stop(firstPad(win)); delete doc.body.dataset.dfPad; }
+      if (pads) { win.cancelAnimationFrame(watch); for (const n of ['keydown', 'pointerdown']) win.removeEventListener(n, other, true); win.removeEventListener('gamepaddisconnected', gone); shake.stop(thePad()); delete doc.body.dataset.dfPad; }
       win.removeEventListener('keydown', kd); win.removeEventListener('keyup', ku); win.removeEventListener('blur', blur);
       win.removeEventListener('pointerdown', firstTouch); doc.removeEventListener('visibilitychange', hidden);
       thumb?.destroy(); flick?.destroy(); drive?.destroy(); touch?.destroy(); touch = thumb = flick = drive = null; on = false;

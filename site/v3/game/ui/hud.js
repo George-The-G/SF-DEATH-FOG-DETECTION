@@ -1,6 +1,6 @@
 /* In-run display: speed and time top left, score and combo top centre, progress along the top edge. Every field is optional. */
 import { formatTime, wholeTime } from './menu.js';
-import { padInUse } from './pad.js';
+import { padHere, padInUse } from './pad.js';
 
 export const MPH = 2.236936;
 const DRIFT_IDS = new Set([30, 36, 37, 38, 40]); // drift trick ids in sim/tricks.js
@@ -30,7 +30,7 @@ export function createHud({ doc = document, root = doc.body, tidy = false } = {}
   /* what the player presses to drift, on whatever they are holding */
   const driftKey = () => {
     if (doc.querySelector('.df-touch:not([hidden])')) return 'Drift';
-    try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
+    if (!padHere(doc)) try { if ([...(win.navigator.getGamepads?.() || [])].some(Boolean)) return 'RB'; } catch { /* no gamepad API */ }
     return 'Space';
   };
   /* until the first good drift, say how to do one */

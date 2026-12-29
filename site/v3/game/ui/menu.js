@@ -2,7 +2,7 @@
 import { GOAL_MODE, goals, earned, recordGoals, nextRank, betterRank } from './goals.js';
 import { FLIPS } from './thumb.js';
 import { MENU_ICONS } from '../../icons.js';
-import { padHelp, padInUse, PAD_DRIVING } from './pad.js';
+import { padHelp, padInUse, padsOf, PAD_DRIVING } from './pad.js';
 const DEFAULT_MODES = [{ id: 'run', name: 'Downhill run', blurb: 'Beat the clock to the bottom. Tricks score.' }, { id: 'freeskate', name: 'Free skate', blurb: 'No clock. Learn the hill.' }];
 const DEFAULT_ROUTES = [{ id: 'potrero', name: 'Potrero Hill', blurb: '20th & Kansas to 15th & Rhode Island' }];
 const CONTROLS = [
@@ -115,8 +115,9 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   const open = (name, html, focus) => {
     keepName(); screen = name; el.dataset.screen = name; el.innerHTML = `<div class="df-panel">${html}</div>`; el.hidden = false;
     el.querySelector(focus || '.primary')?.focus({ preventScroll: true });
-    if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); }
+    listen();
   };
+  const listen = () => { if (!raf && win.requestAnimationFrame) { prev = padMask(); raf = win.requestAnimationFrame(poll); } };
   const hide = () => { keepName(); el.hidden = true; screen = ''; if (raf) win.cancelAnimationFrame(raf); raf = 0; };
 
   const title = (focus) => {
@@ -275,7 +276,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     if (b.dataset.a === 'how') { openHow(); return; }
     if (b.dataset.a === 'how-tricks') { leaveSub(); el.querySelector('[data-a="tricks"], [data-custom="tricks"]').click(); return; } // as its own button would, so that Back there is the pause screen
     if (b.dataset.a === 'ride-file') { onRideFile().then((said) => { b.textContent = said; }); return; }
-    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
+    if (b.dataset.a === 'clips' || b.dataset.a === 'ride') { const again = el.innerHTML, was = screen, back = () => { if (was === 'pause') pauseScreen(); else { screen = was; el.dataset.screen = was; el.innerHTML = again; el.hidden = false; el.querySelector('.primary')?.focus({ preventScroll: true }); listen(); } }; if (b.dataset.a === 'clips') clips.show(back); else onSaveRide(back).then((said) => { relabel(b, said); }); return; } // the finish panel is put back as it was: making it again would count the run twice
     if (b.dataset.a === 'mute') { audio.setMuted(!audio.muted()); b.textContent = `Sound: ${audio.muted() ? 'off' : 'on'}`; b.setAttribute('aria-pressed', String(!audio.muted())); return; }
     acts[b.dataset.a]?.();
   });
@@ -297,7 +298,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
   function padMask() {
     let m = 0;
     try {
-      for (const g of win.navigator.getGamepads?.() || []) {
+      for (const g of padsOf(win, doc)) {
         if (!g) continue;
         const b = (i) => !!g.buttons[i]?.pressed;
         if (b(13) || b(15) || g.axes[1] > 0.6 || g.axes[0] > 0.6) m |= 1;
@@ -316,7 +317,7 @@ export function createMenu({ doc = document, root = doc.body, modes = DEFAULT_MO
     const bar = (tidy || doc.activeElement?.dataset.slide) && doc.activeElement?.type === 'range' ? doc.activeElement : null, turn = bar ? (down & 16 ? 1 : down & 32 ? -1 : 0) : 0; // left and right move a slider, up and down leave it
     if (turn) { bar.value = +bar.value + turn * 5; bar.dispatchEvent(new win.Event(bar.dataset.slide || bar.dataset.tune.startsWith('cam-') ? 'input' : 'change', { bubbles: true })); }
     else { if (down & 1) step(1); if (down & 2) step(-1); }
-    if (padInUse(doc)) { let v = 0; for (const g of win.navigator.getGamepads?.() || []) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
+    if (padInUse(doc)) { let v = 0; for (const g of padsOf(win, doc)) if (g && Math.abs(g.axes[3] || 0) > 0.2) v = g.axes[3]; if (v) el.scrollTop += v * 14; } // the right stick reads on in a long page
     if (down & 4) doc.activeElement?.closest?.('.df-menu') && doc.activeElement.click();
     if (down & 8 && (screen === 'settings' || screen === 'how' || screen === 'name')) acts.back(); else if (down & 8 && (screen === 'pause' || screen === 'result')) acts.resume(); else if (down & 8 && screen === 'panel') custom?.onBack?.();
   }
