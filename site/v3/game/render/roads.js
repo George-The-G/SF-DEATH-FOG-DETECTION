@@ -5,7 +5,7 @@ import { VIEW_EX } from './scale.js';
 import { SIDEWALK_M } from '../world/roads.js';
 import { createBarriers, nearBarrier } from './barriers.js';
 import { ROOT } from '../world/build.js';
-import { createBrush, readBrush } from './brush.js';
+import { createBrush, makeRoom, readBrush } from './brush.js';
 import { createStreetWeather, weatherGLSL } from './streetweather.js';
 
 const QUALITY = { low: { road: 1100, walk: 350, step: 9 }, med: { road: 2200, walk: 700, step: 6 }, high: { road: 3500, walk: 1100, step: 5 } };
@@ -354,7 +354,7 @@ export function createRoads({ THREE, scene, graph: g, world, quality = 'med', ma
   function update(focus, minute = world.minute || 0, patient = false) {
     if (patient) started = true; else if (Math.abs(focus.x - lastAt.x) + Math.abs(focus.z - lastAt.z) > 250) started = false; // first view, or a jump to another place: build it all at once
     lastAt.x = focus.x; lastAt.z = focus.z; 
-    if (bushes) { brush = createBrush({ THREE, data: bushes, ground: world.farGround, quality }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
+    if (bushes) { brush = createBrush({ THREE, data: makeRoom(bushes, world), ground: world.farGround, quality, hue: world.leafHue, moist: forestAmt > 0 }); group.add(brush.group); bushes = null; } if (brush) brush.update(focus.eye || focus); // made here, once the ground is there (city.js)
     if (!far && world.wet) { const w = world.wet; if (file !== w) { file = w; weather.setFile(0, w.data, w.frames, w.cols); } weather.setFrame(minute / w.stepMin); } // else the map moves the clock
     let budget = started ? 1 : 1e9;
     const near = tiles.map((T) => [away(T, focus.x, focus.z), T]).sort((a, b) => a[0] - b[0]);
