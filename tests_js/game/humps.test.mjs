@@ -45,3 +45,12 @@ test('a car goes over it, and the drawing lies where it is ridden', () => {
   const b = createBody(world, 'car'), q = spot(hump.s - 12, 1.5); b.place(q.x, q.z, q.h, 10); let top = 0; for (let t = 0; t < 120; t++) { b.step({ steer: 0, thr: 0, btn: 0 }, { emit() {} }); top = Math.max(top, b.s.y - plain.surface(b.s.x, b.s.z, 0, 0, {}).y); } assert.ok(top > 0.07);
   for (const h of humps.list) { const pos = [], idx = []; buildHump({ pos, idx, vert: (x, y, z) => pos.push(x, y, z) / 3 - 1 }, h, g, world.road, [[1, 1, 0, 0], [5, 5]]); assert.ok(idx.length / 3 < 560, `${idx.length / 3} triangles`); const V = []; for (let i = 0; i < pos.length; i += 3) V.push(pos.slice(i, i + 3)); assert.ok(idx.every((i) => i < V.length)); const ex = V[0][1] / world.road.at(V[0][0], V[0][2], h.tx, h.tz, h.y).y; for (const [x, y, z] of V) assert.ok(Math.abs(y / ex - world.surface(x, z, h.tx, h.tz, {}, h.y).y) < 0.012, `${h.kind}`); }
 });
+
+test('a level with humps.json has them for rider, checker and server alike, under a name of its own', async () => {
+  const dir = 'game/tracks/jamison-creek/', { readyLevel } = await import('../../site/v3/game/world/level.js'), bare = await loadWorld({ base, dataDir: dir, buildings: null, read }), at = bare.routes[0].poly[bare.routes[0].poly.length >> 1];
+  const mm = [[Math.round(at[0] * 100), Math.round(at[2] * 100), HUMP, 1, 43, 80, 0]], enc = (o) => new TextEncoder().encode(JSON.stringify(o)).buffer;
+  const withThem = async (u) => { const s = String(u); if (s.endsWith('/humps.json')) return enc({ v: 1, id: 'abc', humps: mm }); const b = await read(u); return s.endsWith(`${dir}roads.json`) ? enc({ ...JSON.parse(new TextDecoder().decode(b)), humps: 'humps.json' }) : b; };
+  const data = await loadWorld({ base, dataDir: dir, buildings: null, read: withThem, keep: false }), [a, b] = [data, bare].map((d) => readyLevel({ createWorld }, d).world); // drawn is off, as on the server
+  assert.equal(a.humps.list.length, 1); assert.ok(!b.humps); const q = a.humps.list[0]; assert.ok(Math.abs(a.surface(q.x, q.z, 0, 0, {}, q.y).y - b.surface(q.x, q.z, 0, 0, {}, q.y).y - 0.08) < 1e-6);
+  assert.match(data.worldId, /-humps\.abc/); assert.ok(!/humps/.test(bare.worldId));
+});

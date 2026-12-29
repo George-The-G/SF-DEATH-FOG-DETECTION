@@ -76,6 +76,11 @@ def _fences(f: Path) -> tuple[str, str]:
     return _and("" if d.get("by_rule", True) else text, _many(own, "gate")), _and(text if d.get("by_rule", True) else "", _many(len(gate) - own, "gate"))
 
 
+def _humps(f: Path) -> tuple[str, str]:
+    rule = sum(q[-1] for q in _json(f)["humps"])
+    return _many(len(_json(f)["humps"]) - rule, "speed hump"), _many(rule, "speed hump")
+
+
 # @sec: the list
 @dataclass(frozen=True)
 class Step:
@@ -107,6 +112,7 @@ STEPS = (  # in the order they need each other
     Step("paint", "Lane paint", "paint:add_paint", "paint", "paint.json", LASER, "The lines usual for that kind of street", _paint),
     Step("edge", "Curbs, marker posts and turnouts", "edge:add_edge", "edge", "edge.json", f"{PHOTOS}, {LASER[0].lower()}{LASER[1:]}, the rule for marker posts", "No curbs, but posts and turnouts", _edge, photos=True),
     Step("fences", "Fences and gates", "fences:add_fences", "fences", "fences.json", f"{PHOTOS}, the open map's gates", "Likely ones by rule", _fences, photos=True),
+    Step("humps", "Speed humps", "road_humps:add_humps", "humps", "humps.json", f"{LASER}, the open map", "Those the open map has, as high as they usually are", _humps),
 )
 
 # San Francisco's own files (NAME_BYTES in site/v3/city/): the id of the step that does the same for every other place, or "base:" what the rest of the build does for it,
@@ -125,7 +131,7 @@ CITY = {
     "WIRES": "overhead",
     "POLES": "overhead",
     "SIGNS": "open: stop signs and traffic lights from the open map and street photos",
-    "HUMPS": "open: speed humps from the open map and the laser survey",
+    "HUMPS": "humps",
     "DRIVES": "open: sidewalks and driveways on town streets",
     "STAIRS": "open: public stairways from the open map and the laser survey",
     "RAILS": "open: rails in the street from the open map",
