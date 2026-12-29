@@ -1,4 +1,4 @@
-/* Several drop-ins and ends on one road of a level (world/runs.js): cut out of the road that is built, with a car to take back at every end. */
+/* Several checkpoints on one road of a level (world/runs.js): cut out of the road that is built, with a car to take back at every end. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -51,4 +51,19 @@ test('choosing a drop-in keeps the end, and the other way round', () => {
   assert.deepEqual(c.ends.map((q) => [q.id, q.name, q.run.id]), [['soon', 'Bridge', 'mid-soon'], ['bottom', 'Highway', 'mid-low']]);
   const some = choices(routes.filter((r) => r.id !== 'mid-soon'), of('top-soon')); assert.deepEqual(some.starts.map((q) => q.run.id), ['top-soon', 'mid-low']);
   assert.equal(choices([of(road.id)], of(road.id)).starts.length, 1);
+});
+
+test('checkpoints of a real level: parked cars at each, from which one drives up to every one above', async () => {
+  const D = 'game/tracks/montevina-road/', d = await W.loadWorld({ base, dataDir: D, buildings: `${D}buildings.bin`, read: bytes }), { world: w } = readyLevel(W, d), all = d.routes.map(makeRoute), full = all[0], list = createActivities({ world: w, routes: all, level: true });
+  const cat = JSON.parse(readFileSync(new URL('game/tracks/catalog.json', base), 'utf8')).tracks.find((t) => t.id === 'montevina-road'), stops = cat.routes[0].checkpoints; assert.ok(stops.length > 2);
+  const c = choices(all, full); assert.deepEqual(c.starts.map((q) => q.id), stops.slice(0, -1).map((q) => q.id)); assert.deepEqual(c.ends.map((q) => q.id), stops.slice(1).map((q) => q.id)); assert.equal(w.endZones.length, stops.length - 1);
+  c.ends.forEach((e, k) => {
+    const z = w.endZones.find((q) => q.runs.includes(e.run.id)), up = activitiesAt(list, z.x, z.z); assert.ok(z.cars.length >= 3, e.name); assert.ok(up.every((a) => a.kind === 'up'), e.name);
+    assert.deepEqual(new Set(up.map((a) => a.route.from?.id || 'top')), new Set(stops.slice(0, k + 1).map((q) => q.id)), e.name);
+  });
+  for (const s of c.starts) { const r = s.run, p = r.start; for (const q of w.endZones.flatMap((z) => z.cars)) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) > 5, `${s.name} starts clear of the cars`); }
+});
+test('a drive up says where it goes', async () => {
+  const { wayUp } = await import('../../site/v3/game/modes/drive_up.js');
+  assert.equal(wayUp(of(road.id), 1500), '1.5 km to the top'); assert.equal(wayUp(of('mid-low'), 44), '40 m to Turnout'); assert.equal(wayUp(of('top-soon'), 44), '40 m to the top');
 });

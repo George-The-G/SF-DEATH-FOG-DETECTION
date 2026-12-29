@@ -118,13 +118,13 @@ This is [live](https://george-the-g.github.io/SF-DEATH-FOG-DETECTION/v3/) since 
 
 - At the bottom, parked cars wait, and you and your friends drive back up.
 - At the top you set uphill traffic (0 to 100 cars) and the crowd (none up to a skate event), and can start a race, film a friend, film from a car or drive a bumper car.
-- **Several drop-ins and ends (G, beta).** One road can have many, with a pickup car at every end. Only another top, bottom or middle point, or another road, needs a new build.
+- **Checkpoints (G).** A road can have several, with cars parked at the side. Drop in at one from the map, end a ride there, or drive up to it from any below. Only another top, bottom or middle point, or another road, needs a new build.
 - **The level tool is the players' Overworld plus management (G)**, so that what improves one improves the other.
 
 **What a level should be like**
 
 - **Like the real place (G).** Use as much real data as we lawfully can: laser surveys, maps, aerial photos, street photos and George's own videos. Cliffs, banks, walls, rails, poles, power lines and paint belong there. The road's height and camber are what was built.
-- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its drop-ins and ends, and names. If a road needs more sources, say which.
+- **One generator (G).** No hand edits and nothing written for one road. A level's file says only where the road is, its checkpoints, and names. If a road needs more sources, say which.
 - **Made things follow build rules (G).** A new kind of object must work on any road. A wire starts and ends where it could really be fixed to a pole or tower.
 - **No plant touches the road (G).**
 - **No pop-in (G).** Things should not appear, vanish or float as you ride, for any kind of object. San Francisco's way is the model: what is drawn follows its size on the screen.

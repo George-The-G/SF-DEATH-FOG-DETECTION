@@ -36,20 +36,20 @@ def at(view: dict, share: float) -> str:
     return f"{la},{lo}"
 
 
-def test_drop_ins_and_ends_give_every_run_between_them(tracks: Path, tmp_path: Path) -> None:
+def test_checkpoints_give_every_run_between_them(tracks: Path, tmp_path: Path) -> None:
     v = level_api.view(TID, tracks, tmp_path)
-    body = {"start": [{"id": "in-a", "name": "Bend", "at": at(v, 0.3)}], "end": [{"id": "out-a", "name": "Bridge", "at": at(v, 0.7)}], "road": v["road"]["id"], "top": "Summit", "bottom": "Highway"}
+    body = {"checkpoint": [{"id": "in-a", "name": "Bend", "at": at(v, 0.3)}, {"id": "out-a", "name": "Bridge", "at": at(v, 0.7)}], "road": v["road"]["id"], "top": "Summit", "bottom": "Highway"}
     level_api.save(TID, body, tracks)
     v = level_api.view(TID, tracks, tmp_path)
-    assert {(r["from"]["name"], r["to"]["name"]) for r in v["runs"]} == {("Summit", "Bridge"), ("Bend", "Highway"), ("Bend", "Bridge")}
+    assert {(r["from"]["name"], r["to"]["name"]) for r in v["runs"]} == {("Summit", "Bend"), ("Summit", "Bridge"), ("Bend", "Highway"), ("Bend", "Bridge"), ("Bridge", "Highway")}
     assert all(r["b"] - r["a"] == pytest.approx(r["length"], abs=2) and r["drop"] > 0 for r in v["runs"])
     routes = json.loads((tracks / TID / "routes.json").read_text(encoding="utf-8"))
     assert all("poly" not in r for r in routes["runs"]), "the road is in the file once"
-    assert levels.read_spec(levels.spec_path(TID, tracks))["start"] == body["start"]
+    assert levels.read_spec(levels.spec_path(TID, tracks))["checkpoint"] == body["checkpoint"]
     run = next(r for r in v["runs"] if r["from"]["id"] == "in-a" and r["to"]["id"] == "bottom")
     level_api.save(TID, {"run": [{"id": run["id"], "name": "The fast half", "start": "in-a", "end": "bottom"}]}, tracks)
     assert "The fast half" in [r["name"] for r in level_api.view(TID, tracks, tmp_path)["runs"]]
-    level_api.save(TID, {"start": [], "end": [], "run": []}, tracks)
+    level_api.save(TID, {"checkpoint": [], "run": []}, tracks)
     assert not level_api.view(TID, tracks, tmp_path)["runs"]
 
 
@@ -58,22 +58,22 @@ def test_a_place_that_cannot_be_used_is_refused_and_nothing_is_written(tracks: P
     v, spec = level_api.view(TID, tracks, tmp_path), levels.spec_path(TID, tracks)
     was = [p.read_bytes() for p in (spec, tracks / TID / "routes.json", tracks / TID / "meta.json")]
     with pytest.raises(ValueError, match=why):
-        level_api.save(TID, {"name": "Other", "start": [{"id": "in-a", "name": "Bend", "at": spot if isinstance(spot, str) else at(v, spot)}]}, tracks)
+        level_api.save(TID, {"name": "Other", "checkpoint": [{"id": "in-a", "name": "Bend", "at": spot if isinstance(spot, str) else at(v, spot)}]}, tracks)
     assert was == [p.read_bytes() for p in (spec, tracks / TID / "routes.json", tracks / TID / "meta.json")]
 
 
 def test_a_run_that_is_too_short_is_left_out_with_the_reason(tracks: Path, tmp_path: Path) -> None:
     v = level_api.view(TID, tracks, tmp_path)
-    level_api.save(TID, {"start": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}], "end": [{"id": "out-a", "name": "Bridge", "at": at(v, 0.54)}]}, tracks)
+    level_api.save(TID, {"checkpoint": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}, {"id": "out-a", "name": "Bridge", "at": at(v, 0.54)}]}, tracks)
     assert [w for w in level_api.view(TID, tracks, tmp_path)["without"] if w.startswith("Bend to Bridge: only")]
 
 
 def test_a_longer_road_keeps_todays_run_and_its_id() -> None:
-    spec = {"track": {"id": "hill", "name": "Hill"}, "route": [{"id": "hill-run", "name": "Hill", "start_label": "Gate", "waypoints": ["37.20,-122.00", "37.19,-122.00", "37.18,-122.00"]}], "start": [], "end": [], "run": []}
+    spec = {"track": {"id": "hill", "name": "Hill"}, "route": [{"id": "hill-run", "name": "Hill", "start_label": "Gate", "waypoints": ["37.20,-122.00", "37.19,-122.00", "37.18,-122.00"]}], "checkpoint": [], "run": []}
     ways = ["37.22,-122.00", "37.19,-122.00", "37.16,-122.00"]
     out = level_api.another_road(spec, "hill-run", ways, True)
     assert out["route"][0]["id"] == "hill-road2" and out["route"][0]["waypoints"] == ways and "start_label" not in out["route"][0]
-    assert out["start"] == [{"id": "first-top", "name": "Gate", "at": "37.20,-122.00"}] and out["end"][0]["at"] == "37.18,-122.00"
+    assert out["checkpoint"] == [{"id": "first-top", "name": "Gate", "at": "37.20,-122.00"}, {"id": "first-bottom", "name": "First bottom", "at": "37.18,-122.00"}]
     assert out["run"] == [{"id": "hill-run", "start": "first-top", "end": "first-bottom"}]
     assert level_api.another_road(spec, "hill-run", ways, False)["run"] == [] and spec["route"][0]["id"] == "hill-run"
     assert level_api.another_road(spec, "hill-run", spec["route"][0]["waypoints"], True)["route"][0]["id"] == "hill-run", "the same road is the same run"
@@ -113,14 +113,14 @@ def test_every_road_of_a_level_has_drop_ins_and_runs_of_its_own(tmp_path: Path, 
     first, second = (r["id"] for r in level_api.view(tid, tracks, tmp_path)["roads"])
     v = level_api.view(tid, tracks, tmp_path, second)
     assert v["road"]["id"] == second
-    level_api.save(tid, {"start": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": second}]}, tracks)
-    assert [(r["id"], r["of"]) for r in level_api.view(tid, tracks, tmp_path)["runs"]] == [(f"{second}-in-a-bottom", second)]
+    level_api.save(tid, {"checkpoint": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": second}]}, tracks)
+    assert [(r["id"], r["of"]) for r in level_api.view(tid, tracks, tmp_path)["runs"]] == [(f"{second}-in-a-bottom", second)], "the first quarter climbs, so it is no run"
     with pytest.raises(ValueError, match="not there"):
-        level_api.save(tid, {"start": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": "gone"}]}, tracks)
+        level_api.save(tid, {"checkpoint": [{"id": "in-a", "name": "Summit", "at": at(v, 0.25), "route": "gone"}]}, tracks)
     spec = levels.read_spec(levels.spec_path(tid, tracks))
-    assert level_api.without_road(spec, second)["start"] == []
+    assert level_api.without_road(spec, second)["checkpoint"] == []
     left = level_api.without_road(spec, first)
-    assert [r["id"] for r in left["route"]] == [second] and "route" not in left["start"][0]
+    assert [r["id"] for r in left["route"]] == [second] and "route" not in left["checkpoint"][0]
     more = level_api.with_road(spec, "Side street", ["34.05,-118.60", "34.04,-118.60"])
     assert more["route"][-1]["id"] == f"{tid}-road2" and len(spec["route"]) == 2
 
@@ -152,7 +152,7 @@ def test_a_waiting_build_keeps_every_change_and_what_is_saved_meanwhile(tracks: 
     for ways in (part, longer):
         level_api.build(TID, {"road": v["road"]["id"], "waypoints": ways, "keep": False}, queue, tracks)
     level_api.build(TID, {}, queue, tracks)
-    level_api.save(TID, {"name": "Jaws", "start": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}]}, tracks)
+    level_api.save(TID, {"name": "Jaws", "checkpoint": [{"id": "in-a", "name": "Bend", "at": at(v, 0.5)}]}, tracks)
     batch.set_online(TID, True, tracks_dir=tracks)
 
     built = []
@@ -165,7 +165,7 @@ def test_a_waiting_build_keeps_every_change_and_what_is_saved_meanwhile(tracks: 
     assert [r["name"] for r in spec["route"]] == ["Jaws", "Route A", "Route B"]
     assert len({r["id"] for r in spec["route"]}) == 3
     assert spec["route"][0]["waypoints"] == [f"{float(a):.5f},{float(o):.5f}" for a, o in (p.split(",") for p in longer)], "the last word on a road counts"
-    assert spec["start"][0]["name"] == "Bend" and spec["track"]["online"] is True
+    assert spec["checkpoint"][0]["name"] == "Bend" and spec["track"]["online"] is True
 
     queue._set(queue.jobs[0], "failed", "no")
     level_api.save(TID, {"name": "Later"}, tracks)

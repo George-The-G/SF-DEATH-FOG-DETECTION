@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools.tracks.levels import spec_text  # noqa: E402
+from tools.tracks.levels import cut, distances, spec_text  # noqa: E402
 
 
 # @sec: spec validation & deterministic track id
@@ -212,6 +212,15 @@ def build_catalog(tracks_dir: Path, *, base_url: str = "", refresh_previews: boo
             })
         if not routes and meta.get("routes"):
             routes = meta["routes"]
+
+        for r in routes:
+            spots = {s["id"]: (at, s["name"]) for q in built.get("runs", []) if q["of"] == r["id"] for s, at in ((q["from"], q["a"]), (q["to"], q["b"]))}
+            if spots:  # the road's checkpoints from the top down, for the map
+                poly = next(q["poly"] for q in full_routes if q["id"] == r["id"])
+                far = distances(poly)
+                order = sorted(spots, key=lambda i: spots[i][0])
+                places = _route_wgs84(meta, [cut(poly, spots[i][0], far[-1], far)[0] for i in order])
+                r["checkpoints"] = [{"id": i, "name": spots[i][1], "at": p} for i, p in zip(order, places)]
 
         path_ll = _route_wgs84(meta, sig_route.get("poly", [])) if sig_route else []
         tid = meta["id"]

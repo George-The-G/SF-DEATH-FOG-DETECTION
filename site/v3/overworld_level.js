@@ -1,13 +1,13 @@
-/* One level, managed: its road with the drop-ins and ends on it, the runs these give, and everything the generator is fed. Part of the Overworld page, loaded only where that page comes
-   from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a drop-in, an end or a source is kept at once.
+/* One level, managed: its road with the checkpoints on it, the runs these give, and everything the generator is fed. Part of the Overworld page, loaded only where that page comes
+   from `python tools/preview.py --serve` on one's own computer; tools/tracks/level_api.py does the work there. A change of a name, a checkpoint or a source is kept at once.
    Another top or bottom, or another way between them, is another road and has to be built (the list at the end of the pane, tools/tracks/batch.py). */
 import { analyzeElevationProfile } from './game/tracks/registry.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const START = '#5ef2ff', END = '#f2c230', VIA = '#ffffff', NEXT = '#ff9d8a', GRAB = 24, ON_ROAD = 60; // colours as on the map, NEXT = a road that is not built yet; how near the pointer picks a pin up (px); how far from the road still means the road (m)
+const START = '#5ef2ff', END = '#f2c230', STOP = '#ffffff', NEXT = '#ff9d8a', GRAB = 24, ON_ROAD = 60; // colours as on the map, NEXT = a road that is not built yet; how near the pointer picks a pin up (px); how far from the road still means the road (m)
 const km = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`), mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1e3))} KB`);
 const metres = (a, b) => Math.hypot((a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110574), ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`, point = (s) => s.split(',').map(Number);
-const newId = (kind) => `${kind === 'start' ? 'in' : 'out'}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`; // never given twice: best scores hang on it
+const newId = () => `stop-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`; // never given twice: best scores hang on it
 const OWN = { video: 'Video', photos: 'Photos', gps: 'Recorded ride' };
 
 /// Where on a line ([[lat, lon, height, metres down it], ..]) a place is: { s, off, at: [lat, lon] }, off = metres from it.
@@ -43,7 +43,7 @@ export function movedWays(ways, i, to, line) {
 export function createLevelTool(go) {
   const { id, pane, post, queueDraw } = go, batch = document.getElementById('batch'), batchHome = batch.parentElement, el = document.createElement('div'); pane.replaceChildren(el, batch);
   let L = null, around = { built: [], more: [] }, cur = '', from1 = null, adding = '', next = null, opened = '', said = '', bad = false, busy = false, asked = 0; // around: the roads of the map about it; cur: the road of the level that is shown; from1: the top of a route that is being added; next: a road that is not built yet { ways: [[lat, lon]], line, say, keep, add: the name of one more route }; opened: the source that is unfolded
-  const $ = (q) => el.querySelector(q), mine = (r) => (r.route || L.roads[0].id) === L.road.id, on = () => (L.road.id === L.roads[0].id ? {} : { route: L.road.id }), spots = (kind) => L[kind].filter(mine).map((r) => ({ ...r, kind, ...onLine(L.line, point(r.at)) })).sort((a, b) => a.s - b.s);
+  const $ = (q) => el.querySelector(q), mine = (r) => (r.route || L.roads[0].id) === L.road.id, on = () => (L.road.id === L.roads[0].id ? {} : { route: L.road.id }), spots = () => L.checkpoint.filter(mine).map((r) => ({ ...r, ...onLine(L.line, point(r.at)) })).sort((a, b) => a.s - b.s);
   const say = (text, isBad = false) => { said = text; bad = isBad; const p = $('.lv-say'); if (p) { p.hidden = !text; p.textContent = text; p.classList.toggle('bad', isBad); } };
 
   // @sec: this computer
@@ -57,25 +57,25 @@ export function createLevelTool(go) {
     try { await load(); } catch (e) { ok = false; text = e.message; } finally { busy = false; }
     show(); say(text, !ok); return ok;
   }
-  const save = (more, done) => act({ do: 'save', start: L.start, end: L.end, run: L.run, ...more }, done).then((ok) => { if (ok) go.reload(); return ok; });
+  const save = (more, done) => act({ do: 'save', checkpoint: L.checkpoint, run: L.run, ...more }, done).then((ok) => { if (ok) go.reload(); return ok; });
 
   // @sec: the road
   function road() {
-    const all = [...spots('start'), ...spots('end')].sort((a, b) => a.s - b.s), row = (q) => `<li data-spot="${q.kind}:${esc(q.id)}"><i class="lv-dot ${q.kind}"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
+    const all = spots(), row = (q) => `<li data-spot="${esc(q.id)}"><i class="lv-dot stop"></i><input value="${esc(q.name)}" maxlength="60" aria-label="Name"><small>${km(q.s)} down</small><button type="button" class="ow-chip" data-do="off">Remove</button></li>`;
     const own = (kind, name, note, value, k) => `<li><i class="lv-dot ${kind}"></i><input value="${esc(value)}" placeholder="${name}" maxlength="60" aria-label="${name}" data-end="${k}"><small>${note}</small></li>`;
     return `<section><h2>Road</h2>${L.roads.length > 1 ? `<select class="ow-route-pick" data-road aria-label="Which road">${L.roads.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.name)}, ${km(r.length)}</option>`).join('')}</select>` : ''}${profile()}
       <ul class="lv-rows">${own('start', 'Top of the road', `${Math.round(L.line[0][2])} m high`, L.top, 'top')}${all.map(row).join('')}${own('end', 'Bottom of the road', `${km(L.road.length)} down`, L.bottom, 'bottom')}</ul>
-      <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-start">Add a drop-in</button><button type="button" class="ow-btn" data-do="add-end">Add an end</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
-      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : `Tap the road on the map, or the picture above, where ${adding === 'start' ? 'one drops in' : 'the run ends. A pickup car will stand there'}.`) : 'Drag a drop-in or an end along the road. Drag the top or the bottom of the road to make it longer or shorter.'}</p>
+      <div class="lv-acts"><button type="button" class="ow-btn" data-do="add-stop">Add a checkpoint</button><button type="button" class="ow-btn ghost" data-do="add-via">Point to pass</button><button type="button" class="ow-btn" data-do="add-road">Add a route</button>${L.roads.length > 1 ? '<button type="button" class="ow-btn ghost" data-do="drop-road">Take this road out</button>' : ''}</div>
+      <p class="lv-note">${adding ? (adding === 'road' ? (from1 ? `Now tap where it ends, further down. It begins on ${esc(from1.name || 'a road without a name')}.` : 'Tap any white road on the map where the new route begins, at its top.') : adding === 'via' ? 'Tap the map where the road should pass.' : 'Tap the road on the map, or the picture above. Cars will be parked there.') : 'At a checkpoint one can drop in, end a ride, or take a parked car back up. Drag one along the road to move it. Drag the top or the bottom to make the road longer or shorter.'}</p>
       ${next ? longer() : ''}</section>`;
   }
   function profile() {
     const P = L.line, far = P.at(-1)[3], hs = P.map((p) => p[2]), lo = Math.min(...hs), hi = Math.max(...hs), x = (s) => (s / far * 1000).toFixed(1), y = (h) => (112 - (h - lo) / Math.max(1, hi - lo) * 96).toFixed(1), d = P.map((p, i) => `${i ? 'L' : 'M'}${x(p[3])},${y(p[2])}`).join('');
-    const mark = (q) => { const h = along(P, q.s)[2]; return `<g data-spot="${q.kind}:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${q.kind === 'start' ? START : END}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
-    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${Math.round(hs[0])} to ${Math.round(hs.at(-1))} metres"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${[...spots('start'), ...spots('end')].map(mark).join('')}</svg>`;
+    const mark = (q) => { const h = along(P, q.s)[2]; return `<g data-spot="stop:${esc(q.id)}" class="lv-mark"><rect x="${x(q.s) - 14}" y="0" width="28" height="120" fill="transparent"/><path d="M${x(q.s)},${y(h)}V120" stroke="${STOP}" stroke-width="2" vector-effect="non-scaling-stroke"/><title>${esc(q.name)}</title></g>`; };
+    return `<svg class="lv-profile" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="Heights along the road, from ${Math.round(hs[0])} to ${Math.round(hs.at(-1))} metres"><path d="${d}L1000,120L0,120Z" fill="rgba(255,255,255,.08)"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${spots().map(mark).join('')}</svg>`;
   }
   /* a road that was drawn on the map but is not built */
-  const longer = () => `<div class="lv-next"><b>${next.add ? `New route: ${esc(next.add)}` : 'Another road, not built yet'}</b><p>${esc(next.say)}</p>${next.moved ? `<label class="ow-check"><input type="checkbox" data-keep${next.keep ? ' checked' : ''}><span><b>Keep today's run</b><small>Its top and bottom become a drop-in and an end, and best scores stay</small></span></label>` : ''}
+  const longer = () => `<div class="lv-next"><b>${next.add ? `New route: ${esc(next.add)}` : 'Another road, not built yet'}</b><p>${esc(next.say)}</p>${next.moved ? `<label class="ow-check"><input type="checkbox" data-keep${next.keep ? ' checked' : ''}><span><b>Keep today's run</b><small>Its top and bottom become checkpoints, and best scores stay</small></span></label>` : ''}
       <div class="lv-acts"><button type="button" class="ow-btn primary" data-do="build">Build this road</button><button type="button" class="ow-btn ghost" data-do="forget">Leave it as it was</button></div></div>`;
 
   // @sec: runs
@@ -143,11 +143,11 @@ export function createLevelTool(go) {
   }
 
   // @sec: what the pointer does on the map
-  const pins = () => (L ? [...spots('start'), ...spots('end')].map((q) => ({ key: `${q.kind}:${q.id}`, at: q.at, name: q.name, color: q.kind === 'start' ? START : END })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : VIA, own: true })) : []);
+  const pins = () => (L ? spots().map((q) => ({ key: `stop:${q.id}`, at: q.at, name: q.name, color: STOP })) : []).concat(L ? waysNow().map((p, i, all) => ({ key: `way:${i}`, at: p, name: i === 0 ? (next?.add ? 'New top' : L.top || 'Top') : i === all.length - 1 ? (next?.add ? 'New bottom' : L.bottom || 'Bottom') : '', color: i === 0 ? START : i === all.length - 1 ? END : STOP, own: true })) : []);
   let held = null; // { key, at } while a pin is dragged
   const placeAt = (at) => {
     const q = onLine(L.line, at); if (q.off > ON_ROAD) { say('That is not on the road. Drag the top or the bottom of the road first to make it longer.', true); return; }
-    const kind = adding, n = L[kind].length + 1; adding = ''; L[kind].push({ id: newId(kind), name: kind === 'start' ? `Drop-in ${n}` : `End ${n}`, at: ll(q.at), ...on() }); save({}, `Added ${kind === 'start' ? 'a drop-in' : 'an end'}. Give it a name.`);
+    adding = ''; L.checkpoint.push({ id: newId(), name: `Checkpoint ${spots().length + 1}`, at: ll(q.at), ...on() }); save({}, 'Added. Give it a name.');
   };
   /* a route on a road that is on the map: first its top, then its bottom */
   function addRoad(at) {
@@ -180,7 +180,7 @@ export function createLevelTool(go) {
     move(key, la, lo) { held = { key, at: key.startsWith('way') ? [la, lo] : onLine(L.line, [la, lo]).at }; queueDraw(); },
     drop(key) {
       const at = held?.key === key ? held.at : null; held = null; if (!at) { queueDraw(); return; } const [kind, sid] = key.split(':');
-      if (kind === 'way') reroute(movedWays(waysNow(), Number(sid), at, next?.add ? next.line.map((p) => [...p, 0, 0]) : L.line)); else { L[kind].find((r) => r.id === sid).at = ll(at); save({}, 'Moved.'); }
+      if (kind === 'way') reroute(movedWays(waysNow(), Number(sid), at, next?.add ? next.line.map((p) => [...p, 0, 0]) : L.line)); else { L.checkpoint.find((r) => r.id === sid).at = ll(at); save({}, 'Moved.'); }
     },
     tap(la, lo) {
       if (!L || !adding || busy) return; if (adding === 'road') { addRoad([la, lo]); return; } if (adding !== 'via') { placeAt([la, lo]); return; }
@@ -192,8 +192,8 @@ export function createLevelTool(go) {
   const sourceOf = (e) => { const li = e.target.closest('[data-source]'); return li && L.sources.find((s) => s.id === li.dataset.source); }, tell = (s, o, done = 'Kept.') => act({ do: 'source', step: 'change', source: s.id, ...o }, done), hint = (text) => { const p = $('[data-hint]'); if (p) p.textContent = text; };
   let from = 0;
   const DO = {
-    leave: () => go.leave(), 'add-start': () => { adding = 'start'; show(); }, 'add-end': () => { adding = 'end'; show(); }, 'add-via': () => { adding = 'via'; show(); }, 'add-road': () => { adding = 'road'; from1 = null; show(); }, 'drop-road': () => { if (confirm(`Take ${L.road.name} out of this level? Its drop-ins, ends and runs go too.`)) act({ do: 'build', drop: L.road.id, lidar: L.lidar }, 'On the list below. It takes some minutes.'); },
-    off: (e) => { const [kind, sid] = e.target.closest('[data-spot]').dataset.spot.split(':'); L[kind] = L[kind].filter((r) => r.id !== sid); L.run = L.run.filter((r) => r[kind] !== sid || !mine(r)); save({}, 'Removed.'); },
+    leave: () => go.leave(), 'add-stop': () => { adding = 'stop'; show(); }, 'add-via': () => { adding = 'via'; show(); }, 'add-road': () => { adding = 'road'; from1 = null; show(); }, 'drop-road': () => { if (confirm(`Take ${L.road.name} out of this level? Its checkpoints and runs go too.`)) act({ do: 'build', drop: L.road.id, lidar: L.lidar }, 'On the list below. It takes some minutes.'); },
+    off: (e) => { const sid = e.target.closest('[data-spot]').dataset.spot; L.checkpoint = L.checkpoint.filter((r) => r.id !== sid || !mine(r)); L.run = L.run.filter((r) => (r.start !== sid && r.end !== sid) || !mine(r)); save({}, 'Removed.'); },
     forget: () => { asked++; next = null; show(); }, build: async () => { if (await act({ do: 'build', waypoints: next.ways.map(ll), ...(next.add ? { add: next.add } : { road: L.road.id, keep: next.keep }), lidar: L.lidar }, 'On the list below. It takes some minutes.')) { next = null; show(); } }, rebuild: () => act({ do: 'build', lidar: L.lidar }, 'On the list below. It takes some minutes.'),
     delete: async () => { if (!confirm(`Delete ${L.name}? Its folder in the game goes, the files of its sources stay.`)) return; try { await post('/api/delete-track', { id }); await go.reload(); go.leave(); } catch (e) { say(e.message, true); } },
     folder: async () => { try { const o = await post('/api/level', { id, do: 'folder' }); say(o.shown ? `Opened ${o.folder}` : o.folder); } catch (e) { say(e.message, true); } }, again: async () => { await load(); show(); say(L.found.length ? '' : 'Nothing new in the folder.'); },
@@ -225,13 +225,13 @@ export function createLevelTool(go) {
     else if ('road' in t.dataset) { cur = t.value; next = null; adding = ''; await load(); show(); go.fitPoints(L.line.map((p) => [p[0], p[1]])); queueDraw(); }
     else if (t.classList.contains('lv-name')) save({ name: t.value }, 'Renamed.');
     else if (t.dataset.end) save({ road: L.road.id, top: L.top, bottom: L.bottom, [t.dataset.end]: t.value }, 'Renamed.');
-    else if (spot) { const [kind, sid] = spot.dataset.spot.split(':'), r = L[kind].find((q) => q.id === sid); r.name = t.value.trim() || r.name; save({}, 'Renamed.'); }
+    else if (spot) { const r = L.checkpoint.find((q) => q.id === spot.dataset.spot); r.name = t.value.trim() || r.name; save({}, 'Renamed.'); }
     else if (run) { const r = L.runs.find((q) => q.id === run.dataset.run), pair = (q) => (q.start || 'top') === r.from.id && (q.end || 'bottom') === r.to.id && mine(q); L.run = [...L.run.filter((q) => !pair(q)), { id: r.id, name: t.value.trim(), start: r.from.id, end: r.to.id, ...on() }]; save({}, 'Renamed.'); }
   });
   /* the picture of the heights: tap to place, drag a mark to move it */
   el.addEventListener('pointerdown', (e) => {
     const svg = e.target.closest('.lv-profile'); if (!svg || busy) return; const at = (q) => { const r = svg.getBoundingClientRect(); return along(L.line, Math.min(1, Math.max(0, (q.clientX - r.left) / r.width)) * L.line.at(-1)[3]); };
-    if (adding === 'start' || adding === 'end') { placeAt(at(e)); return; }
+    if (adding === 'stop') { placeAt(at(e)); return; }
     const g = e.target.closest('[data-spot]'); if (!g) return; e.preventDefault(); svg.setPointerCapture(e.pointerId); const x0 = e.clientX, wide = svg.getBoundingClientRect().width;
     svg.onpointermove = (q) => { const p = at(q); api.move(g.dataset.spot, p[0], p[1]); g.setAttribute('transform', `translate(${(q.clientX - x0) / wide * 1000} 0)`); }; svg.onpointerup = () => { svg.onpointermove = svg.onpointerup = null; api.drop(g.dataset.spot); };
   });

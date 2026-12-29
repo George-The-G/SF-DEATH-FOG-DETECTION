@@ -1,6 +1,6 @@
 """What the level tool (site/v3/overworld_level.js, served by `python tools/preview.py --serve`) asks this computer to do with one level.
 
-view: everything about a level on one page, with one of its roads. roads: every road around it that the map knows. save: its name, drop-ins, ends and named runs, at once, without building. build: another road, or the same one
+view: everything about a level on one page, with one of its roads. roads: every road around it that the map knows. save: its name, checkpoints and named runs, at once, without building. build: another road, or the same one
 anew, put on the list of batch.py. source, file, folder: what goes into it (sources.py)."""
 from __future__ import annotations
 
@@ -110,14 +110,14 @@ def view(tid: str, tracks_dir: Path = TRACKS_DIR, local: Path | None = None, roa
     return {
         "id": tid, "name": spec["track"]["name"], "online": meta.get("online") is True, "waypoints": own["waypoints"], "line": _line(meta, road["poly"]),
         "road": _fields(road), "top": own.get("start_label", ""), "bottom": own.get("end_label", ""), "roads": [_fields(r) for r in doc["routes"]], "lines": [{"id": r["id"], "line": _line(meta, r["poly"])} for r in doc["routes"]], "runs": [_fields(r) for r in doc.get("runs", [])], "without": without,
-        "start": spec.get("start", []), "end": spec.get("end", []), "run": spec.get("run", []),
+        "checkpoint": spec.get("checkpoint", []), "run": spec.get("run", []),
         "sources": [{**s, "usable": sources.usable(s)} for s in sources.read(d)["sources"]], "built": sources.read(d)["built"], "lidar": bool(_json(d / "laser.json").get("url")) if (d / "laser.json").exists() else False,
         "found": sources.found(d, local or local_dir(tid)), "folder": str(local or local_dir(tid)), "bytes": size, "published": published(tid),
     }
 
 
 def _taken(spec: dict, body: dict) -> dict:
-    """The spec with the name, drop-ins, ends and runs that the page sent."""
+    """The spec with the name, checkpoints and runs that the page sent."""
     spec = {**spec, "track": dict(spec["track"]), "route": [dict(r) for r in spec["route"]]}
     name = " ".join(str(body.get("name") or "").split())[:80]
     if name and name != spec["track"]["name"]:
@@ -130,14 +130,14 @@ def _taken(spec: dict, body: dict) -> dict:
             r[k] = " ".join(str(v or "").split())[:60]
             if not r[k]:
                 del r[k]
-    for k, keys in ((k, KEYS[k]) for k in ("start", "end", "run")):
+    for k, keys in ((k, KEYS[k]) for k in ("checkpoint", "run")):
         if k in body:
             spec[k] = [{q: str(r[q])[:80] for q in keys if r.get(q)} for r in body[k]]
     return spec
 
 
 def save(tid: str, body: dict, tracks_dir: Path = TRACKS_DIR) -> dict:
-    """Name, drop-ins, ends and named runs, without building."""
+    """Name, checkpoints and named runs, without building."""
     d = folder(tid, tracks_dir)
     with only_builder():
         not_building(tid, tracks_dir)
@@ -169,7 +169,7 @@ def _metres(a: str, b: str) -> float:
 def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict:
     """The spec with another road for route_id. When its top or bottom moves it is another run with bests of its own, so it gets another id.
     keep: the road as it was stays one of the runs, under the id it had."""
-    spec = {**spec, "route": [dict(r) for r in spec["route"]], **{k: [dict(r) for r in spec.get(k, [])] for k in ("start", "end", "run")}}
+    spec = {**spec, "route": [dict(r) for r in spec["route"]], **{k: [dict(r) for r in spec.get(k, [])] for k in ("checkpoint", "run")}}
     r = next(q for q in spec["route"] if q["id"] == route_id)
     was, r["waypoints"] = r["waypoints"], ways
     labels = {"start": r.get("start_label"), "end": r.get("end_label")}
@@ -179,7 +179,7 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     first = spec["route"][0] is r
     used = {q["id"] for q in [*spec["route"], *spec["run"]]}
     r["id"] = next(i for i in (f"{spec['track']['id']}-road{n}" for n in range(2, 999)) if i not in used)
-    for q in [*spec["start"], *spec["end"], *spec["run"]]:
+    for q in [*spec["checkpoint"], *spec["run"]]:
         if q.get("route") == route_id:
             q["route"] = r["id"]
     on = {} if first else {"route": r["id"]}
@@ -189,9 +189,9 @@ def another_road(spec: dict, route_id: str, ways: list[str], keep: bool) -> dict
     for kind, at, old in (("start", was[0], "top"), ("end", was[-1], "bottom")):
         if not moved[kind]:
             continue
-        ids = {q["id"] for q in spec[kind]}
+        ids = {q["id"] for q in spec["checkpoint"]}
         sid = next(i for i in (f"first-{old}", *(f"first-{old}-{n}" for n in range(2, 99))) if i not in ids)
-        spec[kind].append({"id": sid, "name": labels[kind] or f"First {old}", "at": at, **on})
+        spec["checkpoint"].append({"id": sid, "name": labels[kind] or f"First {old}", "at": at, **on})
         r.pop(f"{kind}_label", None)  # the name goes with the place
         run[kind] = sid
         for q in [q for q in spec["run"] if (q.get("route") or spec["route"][0]["id"]) == r["id"]]:
@@ -213,7 +213,7 @@ def without_road(spec: dict, rid: str) -> dict:
         raise ValueError("A level needs a road")
     first, left = spec["route"][0]["id"], [r for r in spec["route"] if r["id"] != rid]
     out = {**spec, "route": left}
-    for k in ("start", "end", "run"):  # what named no road was on the first one, which may be another now
+    for k in ("checkpoint", "run"):  # what named no road was on the first one, which may be another now
         out[k] = [{**q, "route": q.get("route") or first} for q in spec.get(k, []) if (q.get("route") or first) != rid]
         out[k] = [{a: b for a, b in q.items() if a != "route" or b != left[0]["id"]} for q in out[k]]
     return out

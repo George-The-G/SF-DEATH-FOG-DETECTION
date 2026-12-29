@@ -339,10 +339,11 @@ function drawMap() {
       ctx.stroke();
       ctx.restore();
     }
-    if (g.sScreen) {
+    const stops = sel && stopsOf(t); if (stops) for (const q of [...stops].sort((a, b) => !!a.on - !!b.on)) { const [x, y] = worldToScreen(...q.at, w, h); drawPin(x, y, q.on === 'from' ? '#5ef2ff' : q.on === 'to' ? '#f2c230' : '#ffffff', q.name, q.on ? 7 : 5.5, true); }
+    if (!stops && g.sScreen) {
       drawPin(g.sScreen[0], g.sScreen[1], '#5ef2ff', sel ? 'Start' : shortTitle, sel ? 7 : 5.5, true);
     }
-    if (g.eScreen && (!g.sScreen || Math.hypot(g.eScreen[0] - g.sScreen[0], g.eScreen[1] - g.sScreen[1]) >= 20)) {
+    if (!stops && g.eScreen && (!g.sScreen || Math.hypot(g.eScreen[0] - g.sScreen[0], g.eScreen[1] - g.sScreen[1]) >= 20)) {
       drawPin(g.eScreen[0], g.eScreen[1], '#f2c230', sel ? 'Finish' : '', sel ? 6.5 : 4.5, sel);
     }
   }
@@ -486,7 +487,7 @@ function renderTrackList() {
 
     const manage = card.querySelector('[data-action="manage"]');
     if (manage) manage.onclick = () => openLevel(t.id);
-    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; renderTrackList(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
+    card.querySelectorAll('[data-pick]').forEach((q) => { q.onchange = () => { state.selectedRouteId[t.id] = q.value; renderTrackList(); queueDraw(); $('ow-list').querySelector(`[data-pick="${q.dataset.pick}"]`)?.focus(); }; });
     activeStageEl = card.querySelector('.ow-stage-fly');
     activeTrack = t;
     box.appendChild(card);
@@ -824,6 +825,17 @@ function hitActivePin(sx, sy, w, h) {
   return best;
 }
 
+/** The checkpoints of the road that is chosen, from the top down: { name, at: [lat, lon], on: 'from' where one drops in, 'to' where one rides to, run: the one to take when it is tapped }. null where a road has only its top and bottom. */
+function stopsOf(t) {
+  const r = t.id === 'sf' ? null : primaryRoute(t), all = r && t.routes.find((q) => q.id === (r.of || r.id))?.checkpoints; if (!all) return null;
+  const c = choices(t.routes, r); return all.map((q) => ({ ...q, on: q.id === c.from ? 'from' : q.id === c.to ? 'to' : '', run: (c.starts.find((o) => o.id === q.id) || c.ends.find((o) => o.id === q.id))?.run || r }));
+}
+/** The checkpoint under the pointer. Tapping one is dropping in there; the bottom is where the ride goes to. */
+function hitStop(sx, sy, w, h) {
+  const t = state.tab === 'tracks' && state.tracks.find((q) => q.id === state.selectedId), g = t && trackScreenGeometry(t, w, h); let best = null, bd = 22; if (!g || g.isArea || g.spanPx < 48) return null;
+  for (const q of stopsOf(t) || []) { const [x, y] = worldToScreen(...q.at, w, h), d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = q; } }
+  return best;
+}
 /** Generous hit-test across every track's road polyline, start/end pins, and merged/SF area circles. */
 function hitTestTrack(sx, sy, w, h) {
   if (state.tab !== 'tracks') return null;
@@ -956,6 +968,7 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   if (state.tab === 'level') { state.level.tap(la, lo); return; }
+  const stop = hitStop(e.clientX, e.clientY, w, h); if (stop) { state.selectedRouteId[state.selectedId] = stop.run.id; renderTrackList(); queueDraw(); return; }
   const hit = hitTestTrack(e.clientX, e.clientY, w, h);
   if (hit) selectTrack(hit.id, { frameMap: true });
 });

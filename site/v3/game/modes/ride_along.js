@@ -2,6 +2,7 @@
    stands still. Over when they are at the top (wrap), or when you skip() there yourself. Started from open/match.js, never from a menu. Nothing here is scored or checked. */
 import { TICK_HZ } from '../core/const.js';
 import { createPlayer, fillStatus, hashFields } from './util.js';
+import { wayUp } from './drive_up.js';
 
 export const meta = { id: 'ride_along', name: 'Drive back up', blurb: 'A friend is at the wheel. Skip when you like.', kind: 'car', needsRoute: true, order: 61, hidden: true };
 
@@ -22,6 +23,6 @@ export function create(ctx) {
     },
     save: () => ({ ...p.save(), own: [t, s, m.done ? 1 : 0] }), load(o) { p.load(o); let d; [t, s, d] = o.own; m.done = d === 1; fill(); }, hash: () => hashFields(p.hash(), t, s, m.done ? 1 : 0),
   };
-  function fill() { fillStatus(status, p); status.score = null; status.progress = 1 - s / route.length; status.goal = m.done ? '' : s > 950 ? `${(s / 1000).toFixed(1)} km to the top` : `${Math.max(10, Math.round(s / 10) * 10)} m to the top`; }
+  function fill() { fillStatus(status, p); status.score = null; status.progress = 1 - s / route.length; status.goal = m.done ? '' : wayUp(route, s); }
   return m;
 }
