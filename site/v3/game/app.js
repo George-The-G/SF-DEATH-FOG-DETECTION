@@ -13,7 +13,7 @@ import { makeRoute } from './core/routes.js';
 import { createTicker, minuteAt } from './core/clock.js';
 import { createInputLog, cleanInput } from './core/inputlog.js';
 import { createParking, PARKED_ID } from './world/parking.js';
-import { inEndZone, offRoad, stranded, STRANDED, clearTrees } from './world/endzone.js';
+import { inEndZone, offRoad, stranded, wayHome, STRANDED, clearTrees } from './world/endzone.js';
 import { readyLevel } from './world/level.js';
 import { clearTurnouts } from './world/edge.js';
 import { createEdgeView } from './render/edge.js';
@@ -118,7 +118,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   if (useLaserCity) data.walls = trackLaser.walls();
   if (trackDir && ownWorld && !F.stubRoutes) ({ F, world } = readyLevel(F, data)); // the relay makes the same level (server/relay/city.mjs)
   else if (ownWorld) { world = F.createWorld(data); if (setup.parking) { createParking(world, data.routes); data.worldId += PARKED_ID; data.solo = true; } }
-  if (meta && meta.biome) world.biome = meta.biome;
+  if (meta && meta.biome) world.biome = meta.biome; if (meta && meta.near_color) world.leafHue = meta.near_color.brush;
   if (trackLaser && laserManifest.trees) {
     world.greens = true;
     world.trees = await optional(trackLaser.trees(world)); if (world.trees && world.trees.stand) world.trees.stand = clearLines(clearTurnouts(clearTrees(world.trees.stand, world.endZones || []), world), world, data.power);
@@ -173,7 +173,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const outlook = madeUp ? createOutlook({ storage: (() => { try { return win.localStorage; } catch { return null; } })(), go: { get clouds() { return clouds; }, sky: (day) => skyOf(day, clouds.place), sunAt: (ms) => ephemeris(ms, meta && Number.isFinite(meta.lat) ? meta : undefined).sun.alt, rain: (w) => fx.setWeather?.(w), changed: () => game && runFog(roaming() ? nearestRun(game.mode.body.s) : choice.route) } }) : null;
   const roadFog = () => outlook?.fog ?? trackFog;
   /* a level outside the city has the app's own clouds, made from the forecast for the place, and the time it is there now */
-  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
+  const clouds = trackDir && !render && meta && Number.isFinite(meta.lat) ? await optional(import('../clouds/anywhere.js').then((m) => m.createPlaceClouds({ THREE, renderer, scene, camera, EX: VIEW_EX, isTouch, meta, hiDist: !!setup.hiDist, first: outlook?.day ? (place) => skyOf(outlook.day, place) : null }))) : null; if (clouds) own(clouds); outlook?.begun();
   const levelTime = () => clouds?.at || outlook?.ms || Date.now() + (setup.tod === undefined ? 0 : (setup.tod - localMinute(Date.now())) * 60000);
 
   const newSkater = !!F.createPlayerBody, address = data.solo || (trackDir && !levelOnline) ? null : setup.online ? relayUrl(setup.online, location) : SERVER, server = address && trackDir ? levelUrl(address, setup.track) : address; // a level has sessions of its own, on beta's server only for now; online play: net/switch.js
@@ -228,7 +228,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   const warning = (s) => {
     const g = game.mode, kind = g.body.kind || 'skater'; if (g.done || menu.passing || g.ride || g.aboard) return null;
     if (kind !== 'skater') { const moved = (s.x - at0.x) ** 2 + (s.z - at0.z) ** 2 > 1; if (moved || Math.abs(gas) < 40 || (!g.status.timeMs && !goingUp())) { at0.x = s.x; at0.z = s.z; if (!goingUp()) return null; } else return RESCUED.has(game.modeId) ? FREED : STUCK; }
-    if (still.tried && still.t > STRANDED.say * TICK_HZ) return SAVED;
+    if ((still.tried && still.t > STRANDED.say * TICK_HZ) || still.off > (STRANDED.long - STRANDED.say) * TICK_HZ) return SAVED;
     return trackDir && (kind === 'skater' || goingUp()) && !inEndZone(world.endZones, s.x, s.z, choice.routeId) && offRoad(world, s.x, s.z, s.y) > 0 ? OFF : null;
   };
   const exitLabel = setup.from === 'overworld' ? 'Overworld' : 'Map';
@@ -265,7 +265,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
   };
   const keepAll = () => { const g = game.mode; keep(g.body.s, prev); g.actors.forEach((p, i) => keep(p, (crew[i] || (crew[i] = { prev: {}, pose: {} })).prev)); };
   const tick = () => {
-    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
+    keepAll(); let i = cleanInput(readInput()); const me = game.mode.body.s; if (stranded(still, me, i, () => saved(me), () => wayHome(world, me))) i = { ...i, btn: i.btn | BTN.RESPAWN }; gas = i.thr; log.rec.push(i); rides.push(i); game.step(i); filmed(matchUp?.camera.filming ? reel.tick(game, aboutTake, matchUp.camera) : reel.tick(game, aboutTake)); own1?.tick(game, (game.mode.body.kind || 'skater') === 'skater' && !game.mode.ride, () => streetOf(game.mode.body.s));
   };
   const ticker = createTicker(tick);
 
