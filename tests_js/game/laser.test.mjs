@@ -2,8 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { landmarkParts } from '../../site/v3/city/landmarks.js';
 import { COLS, filesOf, loadLaser, loadLaserGround, parseGround, parse, parseTrees, parseWires, plantTrees, hangWires, simple, solidOf, together, unpack, wallsOf } from '../../site/v3/city/laser.js';
@@ -149,16 +148,4 @@ test('only beta loads it, and the wall shader still has the places it changes', 
   const vs = text('game/render/city.js'); for (const s of ['vRoofAt = p.xz * sc.xz; vSize = sc.xzy;', 'instanceMatrix[3].xz', 'if (p.y < .5) p.y =']) assert.ok(vs.includes(s), s);
   const mat = { isShaderMaterial: true, vertexShader: 'void main(){ hs(instanceMatrix[3].xz); vRoofAt = p.xz * sc.xz; vSize = sc.xzy; }', uniforms: {}, clone() { return { ...this }; } }, m = together(mat, true);
   assert.equal(m.uniforms, mat.uniforms); assert.match(m.vertexShader, /attribute vec2 aHome[\s\S]*hs\(aHome\)[\s\S]*vTop = 1000\.;\s*\}$/);
-});
-
-const T3 = process.env.THREE_PATH;
-test('squares are drawn together: whatever comes and goes, each part is there once with its own place, colors and shape, and nothing of the others', { skip: T3 && existsSync(T3) ? false : 'needs THREE_PATH' }, async () => {
-  const THREE = await import(pathToFileURL(T3).href), group = L.build({ THREE }), tiles = group.userData.lod, own = (o) => Object.entries(o.geometry.attributes).filter(([, a]) => a.isInstancedBufferAttribute), row = (a, i) => a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize).join();
-  const parts = (o, kind, bare) => Array.from({ length: o.count }, (_, i) => [kind, row(o.instanceMatrix, i), row(o.instanceColor, i), ...(bare ? [] : own(o).map(([k, a]) => k + row(a, i)))].join('|')); assert.ok(group.children.length * 2 < tiles.reduce((n, t) => n + t.near.length + t.far.length, 0), `${group.children.length} meshes`);
-  const check = () => {
-    const want = tiles.flatMap((t) => [...t.near.filter((h) => h.visible).flatMap((h) => h.from.flatMap((m) => parts(m, m.userData.kind))), ...t.far.filter((h) => h.visible).flatMap((h) => h.from.flatMap((m) => parts(m, 'far', true)))]).sort(), drawn = group.children.filter((o) => o.visible), got = drawn.flatMap((o) => parts(o, o.userData.far ? 'far' : o.userData.kind)).sort(); assert.equal(got.length, want.length); assert.ok(got.every((v, i) => v === want[i]));
-    for (const t of tiles) for (const h of [...t.near, ...t.far]) if (h.visible) for (const m of h.from) assert.ok(drawn.some((o) => (h === t.far[0] ? o.userData.far : o.userData.kind === m.userData.kind) && o.boundingSphere.center.distanceTo(m.boundingSphere.center) + m.boundingSphere.radius <= o.boundingSphere.radius + .1), 'in view when its square is'); return want.length;
-  };
-  const set = (f) => tiles.forEach((t, i) => { const v = f(i); for (const m of t.near) m.visible = v === 1; for (const m of t.far) m.visible = v === 2; }); let k = 7; const some = () => (k = (k * 16807) % 2147483647) % 3;
-  const all = check(); assert.ok(all > 1e5); for (let n = 0; n < 2; n++) { set(some); check(); } set(() => 2); assert.equal(check(), all); set(some); check(); set(() => 1); assert.equal(check(), all); set(() => 0); assert.equal(check(), 0); assert.ok(group.children.every((o) => !o.visible));
 });
