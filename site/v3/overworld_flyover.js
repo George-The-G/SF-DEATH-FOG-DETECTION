@@ -116,9 +116,10 @@ function buildMiniCityBoxes(buf, yEx = 1.5, maxCount = 6500) {
 // @sec: what a level brings
 const cache = new Map(), KEEP = 3; // levels whose files stay in memory
 const get = async (url, as, must = true) => { try { const r = await fetch(url); if (r.ok) return await r[as](); } catch { /* below */ } if (must) throw new Error(`${url} is not there`); return null; };
+const dirOf = (track) => (track.id === 'sf' ? 'game/data/' : (track.baseUrl || `game/tracks/${track.id}/`));
 function filesOf(track, built) { // built: the place builds itself (overworld_build.js), so its stand-in is not needed
   const key = `${track.id}|${track.baseUrl || ''}`, kept = cache.get(key); if (kept) { cache.delete(key); cache.set(key, kept); return kept; } // the one used last goes last
-  const sf = track.id === 'sf', dir = sf ? 'game/data/' : (track.baseUrl || `game/tracks/${track.id}/`), p = (async () => {
+  const sf = track.id === 'sf', dir = dirOf(track), p = (async () => {
     const [meta, routes, city, houses] = await Promise.all([get(sf ? 'data/meta.json' : `${dir}meta.json`, 'json'), get(sf ? 'data/routes.json' : `${dir}routes.json`, 'json'), get(`${dir}terrain_city.bin`, 'arrayBuffer'), sf && !built ? get('data/buildings.bin', 'arrayBuffer', false) : null]);
     const photo = !sf && meta.ground_albedo?.file, [vista, picture] = await Promise.all([!sf && meta.vista ? get(`${dir}${meta.vista}`, 'arrayBuffer', false) : null, photo ? new THREE.TextureLoader().setCrossOrigin('anonymous').loadAsync(`${dir}${photo}`).catch(() => null) : null]);
     if (picture) { picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8; }
@@ -152,8 +153,9 @@ export function createStage(go) { // go.builds: places build themselves (overwor
   /** Bring a level in, out of sight. -> whether it can be shown. */
   async function load(track) {
     const mine = ++asked; if (level?.id === track.id && !level.build?.state.failed.length) return !lost; // parts that did not come are asked for once more
-    const B = builds() ? await import('./overworld_build.js').catch(() => null) : null; let files; try { files = await filesOf(track, !!B); } catch { return false; } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
-    if (mine !== asked || lost || !ground || !files.routes.some((r) => r.poly?.length > 1)) return false;
+    const B = builds() ? await import('./overworld_build.js').catch(() => null) : null; if (mine !== asked) return false; const isCity = track.id === 'sf', prepared = B?.prepare({ THREE, sf: isCity, dir: dirOf(track), ex: isCity ? CITY_EX : 1, read: B.steady }), no = () => { prepared?.then((p) => p.end(), () => {}); return false; };
+    let files; try { files = await filesOf(track, !!B); } catch { return no(); } const ground = groundOf({ lat: track.lat, lon: track.lon, ...files.meta });
+    if (mine !== asked || lost || !ground || !files.routes.some((r) => r.poly?.length > 1)) return no();
     drop(); const { sf, city, vista } = files, ex = sf ? CITY_EX : 1, group = new THREE.Group(), x1 = city.x0 + (city.nx - 1) * city.cell, z1 = city.z0 + (city.nz - 1) * city.cell, air = [], tile = go.tile, changed = go.soon; level = { id: track.id, files, ground, ex, group, air, lines: [], places: [], once: 0, site: !!B };
     const step = Math.max(1, Math.ceil(Math.max(city.nx, city.nz) / 440)), fine = { x0: city.x0, z0: city.z0, nx: Math.floor((city.nx - 1) / step) + 1, nz: Math.floor((city.nz - 1) / step) + 1, cell: city.cell * step }, a = files.meta.ground_albedo;
     const heights = (x, z) => Math.max(sf ? 0 : -50, city.h[clamp(Math.round((z - city.z0) / city.cell), 0, city.nz - 1) * city.nx + clamp(Math.round((x - city.x0) / city.cell), 0, city.nx - 1)]) * ex;
@@ -185,7 +187,7 @@ export function createStage(go) { // go.builds: places build themselves (overwor
     }
     if (site) {
       const road = files.routes.find((r) => r.id === files.routes[0].id).poly, mid = sf ? ground.to(...TOWN) : [road[0][0], road[0][2]], reach = Math.max(...[[city.x0, city.z0], [x1, city.z0], [city.x0, z1], [x1, z1]].map(([x, z]) => Math.hypot(x - mid[0], z - mid[1])));
-      level.build = B.createBuild({ THREE, parent: group, camera, sf, dir: files.dir, meta: files.meta, at: (x, z) => city.at(x, z), box: [city.x0, city.z0, x1, z1], ex, heart: mid, reach, beyond: sf ? 0 : LAND, touch: matchMedia('(pointer: coarse)').matches, changed, read: B.steady });
+      level.build = B.createBuild({ THREE, parent: group, camera, sf, dir: files.dir, meta: files.meta, at: (x, z) => city.at(x, z), box: [city.x0, city.z0, x1, z1], ex, heart: mid, reach, beyond: sf ? 0 : LAND, touch: matchMedia('(pointer: coarse)').matches, changed, prepared });
       for (const [m, how] of wears) level.build.wear(m, how); if (rough) level.build.rough(rough);
     }
     scene.add(group); return true;
