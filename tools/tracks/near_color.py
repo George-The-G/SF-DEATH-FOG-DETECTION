@@ -181,6 +181,13 @@ def usual(col: np.ndarray, up: np.ndarray, brush: np.ndarray, seen: np.ndarray) 
     return np.array(out)
 
 
+def leaf_tint(own: np.ndarray) -> list[float]:
+    """Hue of this road's bushes against Tuna Canyon's, whose street photos gave the game its leaves (TINTS in site/v3/game/render/brush.js). Half of what the photo from above says: it also sees the soil
+    and dry grass between them, and street photos of HWY 35 are less green than it. Brightness stays."""
+    t = np.where(np.isfinite(own[1]), own[1] / USUAL[1], 1.0)
+    return [round(float(v), 3) for v in np.clip(t / t.mean(), 0.5, 1.8) ** 0.5]
+
+
 def paint(up: np.ndarray, brush: np.ndarray, echo: np.ndarray, aerial: np.ndarray, seen: np.ndarray, own: np.ndarray, roof: np.ndarray) -> np.ndarray:
     """Linear color per pixel. aerial: balanced and filled; own: usual() of this road; roof: how closed the trees over it are, 0 to 1."""
     turn = np.clip(np.where(np.isfinite(own), own / USUAL, 1.0), 0.5, 1.8)
@@ -245,7 +252,7 @@ def add_near_color(level: Path, lidar_dir: Path, *, out: Path | None = None, pts
     Image.fromarray(sheet).save(to / "near_color.webp", quality=88, method=6, exact=True)
     size = (to / "near_color.webp").stat().st_size
     m = json.loads((to / "meta.json").read_text(encoding="utf-8"))
-    m["near_color"] = {"file": "near_color.webp", "tile_m": TILE_M, "px": px, "gutter": GUTTER, "cols": cols, "rows": sheet.shape[0] // side, "bytes": size, "tiles": " ".join(f"{a},{b}" for a, b in tiles)}
+    m["near_color"] = {"file": "near_color.webp", "tile_m": TILE_M, "px": px, "gutter": GUTTER, "cols": cols, "rows": sheet.shape[0] // side, "bytes": size, "brush": leaf_tint(own), "tiles": " ".join(f"{a},{b}" for a, b in tiles)}
     (to / "meta.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     log(f"near color: {len(tiles)} squares, {sheet.shape[1]} x {sheet.shape[0]} pixels, {size / 1024:.0f} KB")
     return m["near_color"]

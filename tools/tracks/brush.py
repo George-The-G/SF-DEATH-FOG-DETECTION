@@ -30,6 +30,7 @@ from tools.tracks.near_color import NEAR_M, PIXEL_M, REACH_M, SPACING_M  # noqa:
 from tools.tracks.pavement import resample, road_points  # noqa: E402
 
 BRUSH_M, TALL_M = 0.35, 3.5  # height of what counts as a bush; the level's trees are the rest
+AIR_M = 8.0           # boughs from this height on don't reach down to a bush
 SPACE_M = 1.05        # bushes stand at least this far apart
 WIDE_M = 1.9          # largest radius
 CLEAR_M = 0.5         # no bush comes closer to the game's asphalt
@@ -61,8 +62,8 @@ def find_brush(pts: np.ndarray, line: np.ndarray) -> np.ndarray:
 
     p, c = pts[~ground], c[~ground]
     above = p[:, 2] - at(p[:, 0], p[:, 1])
-    # under the crown of a tree the points show boughs, not bushes
-    crown = nd.maximum_filter(np.bincount(c[above > TALL_M + 1], minlength=nx * nz).reshape(nz, nx) > 0, 3).ravel()
+    # where a tree's boughs hang low the points show those, not bushes; under a high crown there is air between
+    crown = nd.maximum_filter(np.bincount(c[(above > TALL_M + 1) & (above < AIR_M)], minlength=nx * nz).reshape(nz, nx) > 0, 3).ravel()
     ok = (above > BRUSH_M) & (above < TALL_M) & ~crown[c]
     p, c, above = p[ok], c[ok], above[ok]
     top = np.zeros(nx * nz, np.float32)
