@@ -18,6 +18,7 @@ import * as car from '../../site/v3/game/modes/car.js';
 import * as driveUp from '../../site/v3/game/modes/drive_up.js';
 import * as rideAlong from '../../site/v3/game/modes/ride_along.js';
 import { buildCity, levelIds } from '../relay/city.mjs';
+export { cityIds } from '../relay/city.mjs';
 
 export const F = { loadWorld, createWorld, createBody, createScore, createTraffic, createNpc, modes: [roam, run, freeskate, race, group, busCrazy, busLine, film, filmCrew, filmFriend, car, driveUp, rideAlong].sort((a, b) => a.meta.order - b.meta.order) };
 const BASE = 'https://files/';

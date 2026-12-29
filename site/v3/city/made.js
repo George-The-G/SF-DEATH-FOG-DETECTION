@@ -1,0 +1,30 @@
+/* The measured San Francisco, made ready to ride. The phone (join.js), the online server and whoever checks a run (server/relay/city.mjs) all make it here, so that they have
+   the same streets, walls and parked cars, and give it the same name (worldId): players whose cities differ in anything that can be felt never meet. No DOM, no three.js.
+   Something new that can be felt gets one line in PARTS. Its file then goes to the server by itself (server/cloud/files.mjs), and the file's version is part of the city's name. */
+import { createParking, PARKED_ID } from '../game/world/parking.js';
+
+/** { key: its file in a city's list (sets.js: key and key + '_BYTES'), id: a word for the city's name, read(buffer) -> what is in the file, put(world, that) }, in the order they are put in.
+    A city whose list lacks the file is made without it. */
+export const PARTS = [];
+
+/** Of a city's list, the files that the server needs too. The rest is only for the eye. */
+export const riddenFiles = (F) => ['FILE', 'GROUND', ...PARTS.map((p) => p.key)].map((k) => F[k]).filter(Boolean);
+
+/// The parts that this city has, read. get(file, bytes) -> the unpacked file, tried twice. A part that does not load is left out, and `whole` is then false.
+export async function partsOf(F, get, parts = PARTS) {
+  let whole = true; const list = await Promise.all(parts.filter((p) => F[p.key]).map(async (p) => {
+    const file = F[p.key], bytes = F[`${p.key}_BYTES`]; try { return { ...p, version: /([0-9a-f]+)\.bin$/.exec(file)[1], what: p.read(await get(file, bytes).catch(() => get(file, bytes))) }; } catch (e) { console.warn(`${p.id} left out:`, e); whole = false; return null; }
+  }));
+  return { whole, list: list.filter(Boolean) };
+}
+
+/** data = loadWorld(); measured: on the streets and the ground of the laser. laser = { name, walls(), passages, parts() } (laser.js loadLaser, or the server's), or null: the old city's houses.
+    Changes data (walls, graph, worldId) and returns { world, whole }. whole: nothing of the measured city is missing, so it is the one the server has. */
+export async function makeCity({ F, data, measured = false, laser = null, parking = false }) {
+  if (measured) data.worldId += '-land';
+  if (laser) { data.walls = laser.walls(); data.graph = Object.assign(Object.create(Object.getPrototypeOf(data.graph)), data.graph, { passages: laser.passages }); data.worldId += `-laser${laser.name ? `-${laser.name}` : ''}`; }
+  const world = F.createWorld(data), parts = laser ? await laser.parts() : { whole: false, list: [] };
+  for (const p of parts.list) { p.put(world, p.what); data.worldId += `-${p.id}.${p.version}`; }
+  if (parking) { createParking(world, data.routes); data.worldId += PARKED_ID; } // last, because the cars stand on what is there, and tools/game/playtest/ride.mjs looks for them at the end of the name
+  return { world, whole: measured && !!laser && parts.whole && parking };
+}

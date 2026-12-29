@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRoom, LIMIT } from '../relay/room.mjs';
 import { MAX_MESSAGE } from '../../site/v3/game/net/protocol.js';
-import { cityFrom, levelsIn } from './parts.mjs';
+import { cityFrom, cityIds, levelsIn } from './parts.mjs';
 import { LEVEL_ROOM } from '../relay/city.mjs';
 
 const ROUND_MS = 50, HELLO_MS = 5000, MAX_PENDING = 32;
@@ -14,15 +14,15 @@ const WEIGHT = 2048, MAX_TEXT = 4096; // bytes that count as one more message, s
 export class Room extends DurableObject {
   room = null; loading = null; timer = null; pending = 0; busy = 0;
 
-  load(level) {
-    return this.loading ||= cityFrom(this.env.FILES, { walls: false, level }).then((city) => {
-      const checker = { waiting: 0, check: (job) => this.check({ ...job, level }) }, how = level ? LEVEL_ROOM : {};
-      this.room = createRoom({ city, now: () => performance.now(), density: Number(this.env.DENSITY ?? 1), ...how, limit: { players: Number(this.env.PLAYERS ?? 20), ...how.limit }, checker, log: console.log });
+  load(level, city) {
+    return this.loading ||= cityFrom(this.env.FILES, { walls: false, level, city }).then((made) => {
+      const checker = { waiting: 0, check: (job) => this.check({ ...job, level, city }) }, how = level ? LEVEL_ROOM : {};
+      this.room = createRoom({ city: made, now: () => performance.now(), density: Number(this.env.DENSITY ?? 1), ...how, limit: { players: Number(this.env.PLAYERS ?? 20), ...how.limit }, checker, log: console.log });
     }).catch((e) => { this.loading = null; throw e; });
   }
   async check(job) {
     if (this.busy >= 4) return { ok: null, why: 'busy' }; this.busy++;
-    try { return await this.env.CHECKER.getByName(job.level ? `level:${job.level}` : 'checker').check(job); } catch (e) { console.log(`run checker: ${e.message}`); return { ok: null, why: 'the checker stopped' }; } finally { this.busy--; }
+    try { return await this.env.CHECKER.getByName(job.level ? `level:${job.level}` : job.city ? `city:${job.city}` : 'checker').check(job); } catch (e) { console.log(`run checker: ${e.message}`); return { ok: null, why: 'the checker stopped' }; } finally { this.busy--; }
   }
   /// The rounds run while there is a session. Without one nothing keeps this object awake, and it costs nothing.
   wake() {
@@ -32,7 +32,7 @@ export class Room extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url); if (url.pathname === '/status') return Response.json(this.room ? this.room.status() : { players: 0 }, { headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
     if (this.pending >= MAX_PENDING) return new Response('busy', { status: 503 });
-    await this.load(url.searchParams.get('level') || ''); const [theirs, ours] = Object.values(new WebSocketPair()); this.attach(ours); return new Response(null, { status: 101, webSocket: theirs });
+    await this.load(url.searchParams.get('level') || '', url.searchParams.get('city') || ''); const [theirs, ours] = Object.values(new WebSocketPair()); this.attach(ours); return new Response(null, { status: 101, webSocket: theirs });
   }
   attach(ws) {
     ws.binaryType = 'arraybuffer'; ws.accept(); this.pending++;
@@ -58,10 +58,11 @@ let known = null; // the levels there are
 
 export default {
   async fetch(request, env) {
-    const { pathname, searchParams } = new URL(request.url), level = searchParams.get('level') || '', live = pathname === '/relay' && request.headers.get('Upgrade') === 'websocket';
+    const { pathname, searchParams } = new URL(request.url), level = searchParams.get('level') || '', city = level ? '' : searchParams.get('city') || '', live = pathname === '/relay' && request.headers.get('Upgrade') === 'websocket';
     if (!live && pathname !== '/status') return new Response('Not found', { status: 404 });
     if (live && !welcome(request.headers.get('Origin'), env)) return new Response('Not from here', { status: 403 });
     if (level && !(await (known ||= levelsIn(env.FILES).catch((e) => { known = null; throw e; }))).includes(level)) return new Response('No such level', { status: 404 });
-    try { return await env.ROOM.getByName(level ? `level:${level}` : 'city').fetch(request); } catch (e) { console.log(`room: ${e.message}`); if (live && /free tier/i.test(e.message)) return sorry(); throw e; }
+    if (city && !cityIds().includes(city)) return new Response('No such city', { status: 404 });
+    try { return await env.ROOM.getByName(level ? `level:${level}` : city ? `city:${city}` : 'city').fetch(request); } catch (e) { console.log(`room: ${e.message}`); if (live && /free tier/i.test(e.message)) return sorry(); throw e; }
   },
 };

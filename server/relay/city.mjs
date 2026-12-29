@@ -3,16 +3,30 @@ import { makeRoute } from '../../site/v3/game/core/routes.js';
 import { NIGHT, weatherIdOf, wetOf } from '../../site/v3/game/net/night.js';
 import { readyLevel } from '../../site/v3/game/world/level.js';
 import { isOnline } from '../../site/v3/game/tracks/registry.js';
-import { fetcher, parse, wallsOf } from '../../site/v3/city/laser_parts.js';
+import { fetcher, nearParts, parse, wallsOf } from '../../site/v3/city/laser_parts.js';
+import { filesOf, loadLaserGround } from '../../site/v3/city/laser.js';
+import { loadGround } from '../../site/v3/city/ground.js';
+import { makeCity, partsOf } from '../../site/v3/city/made.js';
+import { HOSTED } from '../../site/v3/city/cities.js';
+import { baysOf } from '../../site/v3/game/npc/crowd.js';
 
 /// { F, data, world, weatherId, routes }: the factories, the map, and the routes as modes get them. read(url) gives an ArrayBuffer, base is site/v3/. town = the small made-up map, for tests.
-/// level = the id of a generated level (site/v3/game/tracks/) in place of San Francisco.
+/// level = the id of a generated level (site/v3/game/tracks/) in place of San Francisco. city = the name of a measured San Francisco (site/v3/city/cities.js HOSTED); without one it is the old one.
 /// walls: false saves 10 MB where nobody rides: traffic and NPC skaters never touch a wall.
-export async function buildCity({ F, base, read, town = false, walls = true, level = '' }) {
+export async function buildCity({ F, base, read, town = false, walls = true, level = '', city = '' }) {
+  if (city) return buildMeasured({ F, base, read, walls, city });
   if (level) return buildLevel({ F, base, read, walls, level });
   const data = await F.loadWorld(town ? {} : { base, read }); if (!walls) data.walls = null; const world = F.createWorld(data);
   let night = null; if (!town) { night = await read(base + NIGHT.file).catch(() => null); if (night) world.setWet(wetOf(night)); }
   return { F, data, world, weatherId: weatherIdOf(night), routes: new Map((town ? F.stubRoutes : data.routes).map((r) => [r.id, makeRoute(r)])) };
+}
+/* as app.js and city/join.js of the page make it, but nothing that is only drawn, and the walls just where somebody rides: all 500,000 of them take 50 MB */
+async function buildMeasured({ F, base, read, walls, city }) {
+  if (!HOSTED.includes(city)) throw new Error(`no city ${city}`);
+  const mine = (f) => read(base + f), get = fetcher(mine), files = await filesOf(mine, city), land = await loadLaserGround(mine, city), from = (f) => (land.has(f) ? Promise.resolve(land.get(f)) : mine(f));
+  const data = await F.loadWorld({ base, read: (u) => from(u.slice(base.length)), buildings: null, own: city, ground: (await loadGround(from)).terrain });
+  const near = walls ? nearParts(await get(files.FILE, files.BYTES)) : null, { world, whole } = await makeCity({ F, data, measured: true, laser: { name: city, walls: () => near, passages: null, parts: () => partsOf(files, get) }, parking: true });
+  if (!whole) throw new Error(`the city ${city} is not complete`); return { F, data, world, city, weatherId: weatherIdOf(null), routes: new Map(data.routes.map((r) => [r.id, makeRoute(r)])) };
 }
 /* as app.js loads a level: the walls of its measured buildings, where it has them */
 async function buildLevel({ F, base, read, walls, level }) {
@@ -24,10 +38,12 @@ async function buildLevel({ F, base, read, walls, level }) {
 export async function levelIds({ base, read, all = false }) {
   return JSON.parse(new TextDecoder().decode(await read(`${base}game/tracks/catalog.json`))).tracks.filter((t) => all || isOnline(t)).map((t) => t.id);
 }
+/// The measured cities a session can be held in.
+export const cityIds = () => HOSTED;
 /// What a session on a level is like: the time of day, and that it ends 15 s after the last one has left, because every open session uses up the free hours of all.
 export const LEVEL_ROOM = Object.freeze({ todStartMin: 960, limit: Object.freeze({ emptyMs: 15000 }) });
 /// The moving parts of one session on this map.
 export function makeParts({ F, data, world }, session, net) {
-  const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes });
+  const traffic = F.createTraffic({ graph: data.graph, session, world, routes: data.routes }), npc = F.createNpc({ graph: data.graph, session, world, traffic, routes: data.routes }); world.bays = baysOf(world, traffic);
   return { world, graph: data.graph, session, net, traffic, npc, createBody: F.createBody, createScore: F.createScore };
 }
