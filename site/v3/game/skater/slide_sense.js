@@ -11,8 +11,8 @@ const squash = (x) => x / (1 + (x < 0 ? -x : x));
 /** The slide the player asks for: side 0 none, 1 right, -1 left; since in ticks; last the side it was mirrored to;
     kick how hard the thumb swiped (0..1) and left how many ticks of that kick his legs still have.
     round: he brings the board all the way round, to this side, and rides on with the other end in front; 0 he doesn't. more: and then once more, a full circle. led: his shoulders bring it round (`turn`).
-    far: the board has come past square in his hands and the other end leads: he hangs over the same edge, the same hand down, and that is now the other side of his path. was: the end that led a tick ago. angle: how far round that slide is, for the thumb: 0 as it began, PI with the other end in front (rad), 0 without `turn`. */
-export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0, led: 0, far: 0, was: 0, angle: 0 });
+    far: the board has come past square in his hands and the other end leads: he hangs over the same edge, the same hand down, and that is now the other side of his path. was: the end that led a tick ago. angle: how far round that slide is, for the thumb: 0 as it began, PI with the other end in front (rad), 0 without `turn`. thrown: he kicked for this slide while the board still lay in the last one, the other way. */
+export const freshWish = () => ({ side: 0, since: 60, last: 1, kick: 0, left: 0, round: 0, end: 0, more: 0, led: 0, far: 0, was: 0, angle: 0, thrown: 0 });
 export const KICK = 6; // ticks one kick lasts at speed, a tenth of a second [ASSUMED]. Short enough that it matters what the wheels carry at that moment: leaning into a turn, or light as he swings over from the other side, he needs up to half as much
 // The slower he rolls the longer he has to push until the wheels let go: from SLOW[1] m/s down, SLOW[2] ticks at SLOW[0]. The same from a deep crouch, his middle LOW[1] to LOW[0] m
 // above the board: with no room left to drop he can't jab, he shoves [ASSUMED]
@@ -26,7 +26,7 @@ const CROSS = 0.42;
 const ROUND = { ticks: 90, from: 0.35, lean: 0.5, twist: 1, done: 0.2 };
 // Carrying a slide on past square: how fast his shoulders must still go round (rad/s), how far round he means the board to be and how far it is (rad). When they stop, he holds the board
 // where it has swung to `swing` s later, before square or past it (George, 2026-12-29: a pendulum goes to 120, 150 or 180 degrees, slides on there, and comes back to regular) [ASSUMED]
-const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12, still: 1 };
+const OVER = { on: 0.8, at: 1.5, slide: 1, swing: 0.12, still: 1, thrown: 0.2 };
 const BACK = 0.3; // rad, how far the board has come back from one slide when he swings over for the next [ASSUMED]
 const LOOSE = [0.16, 0.12]; // rad, slide from which he has a say in how he stands over it, and over how much more he gets all of it [ASSUMED]
 const ACROSS = 0.6; // rad: with the board this far across he leans as far back into the hill as the braking asks, or further. Standing up early threw him downhill as he went from one wide slide into the next
@@ -56,6 +56,9 @@ const x = new Float64Array(IN), h = new Float64Array(HID), y = new Float64Array(
     The thumb sets how he stands, how far he leans and how hard he kicks; he only brings his body across first and keeps his balance, and the
     board does what comes of it. */
 export function sense(intent, w, r, b, p = WEIGHTS) {
+  // Thrown over from one slide into the next: until the board has come through straight he goes by his lean alone, or he would hold on to the old angle and never swing over.
+  if (!w.side || w.far || w.round || b.slide * w.side > -OVER.thrown) w.thrown = 0; else if (w.left === KICK) w.thrown = 1;
+  if (w.thrown && intent.turn !== undefined) intent = { ...intent, turn: undefined };
   const rate = b.r - b.latA / Math.max(3, b.speed), turn = intent.turn || 0, end = b.fakie ? 1 : -1;
   if (w.was && w.was !== end && intent.turn !== undefined && w.side && Math.abs(b.slide) > 1) { // the board came through square in his hands: it is still the same slide, seen from the other end
     w.far = w.far ? 0 : 1; if (!w.round) { w.side = w.last = -w.side; r.hold += b.slide < 0 ? -PI : PI; }

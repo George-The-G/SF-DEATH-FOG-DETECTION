@@ -14,9 +14,9 @@ function ride(path, { y = 650, v = 13, st = 1, d = 1, board = 'freeride', up = I
   for (let k = 1; k * DT < GO + until; k++) {
     const T = k * DT, t = T - GO; if (t < up) th.move(1, MID + d * along(path, t), 700 + (y - 700) * Math.min(1, T / 350), T); else if (!lifted) { lifted = true; th.up(1, T); }
     if (other) { if (k === 9) th.down(2, MID - d * 115, 530, T); else if (k > 9) { const q = Math.min(1, Math.max(0, (t - 400) / 150)); th.move(2, MID - d * 115 + other[0] * q, 530 + other[1] * q, T); } }
-    const s = b.sim.s; th.feel(b.s.state === 1, b.s.state === 2, s.round || 0); const i = th.read(T), intent = th.intent(T, b.s.speed); b.step({ ...i, intent }, {});
+    const s = b.sim.s; th.feel(b.s.state === 1, b.s.state === 2, s.round || 0, s.slide || 0); const i = th.read(T), intent = th.intent(T, b.s.speed); b.step({ ...i, intent }, {});
     const r = b.sim.bio.s; run = b.s.speed > 4 && Math.max(Math.abs(r.tipLat), Math.abs(r.tipLon)) > 1 ? run + 1 : 0; if (run > 12) lost = true;
-    out.push({ t, a: Math.abs((s.fakie ? 180 : 0) + s.slide * d * DEG), hand: r.gloveLoad > 5, turn: (intent.turn ?? 0) * d, lost });
+    out.push({ t, a: Math.abs((s.fakie ? 180 : 0) + s.slide * d * DEG), slip: s.slide * d * DEG, hand: r.gloveLoad > 5, turn: (intent.turn ?? 0) * d, lost });
   }
   return out;
 }
@@ -55,4 +55,16 @@ test('without follow nothing turns by the thumb, as for the other skater', () =>
   const th = Object.assign(createThumb({ rise: true }), { letGo: true, steady: true, travel: 1 }); th.size(390, 844, 590, 1); th.down(1, MID, 700, 0); let slid = 0;
   for (let k = 1; k < 90; k++) { const T = k * DT; th.move(1, MID + along([[110, 100], [600, 100], [900, 170]], T - 300), 700, T); th.feel(false, T > 400, 0); th.read(T); slid += !!th.view.sliding; assert.ok(!('turn' in th.intent(T, 12))); }
   assert.ok(slid > 20);
+});
+
+test('a swipe out of a carve to the other side is a check', () => { // the pre-carve: only what the thumb goes beyond the middle is the sweep
+  for (const a of [50, 70, 100]) for (const X of [100, 120]) for (const y of [650, 790]) for (const o of WAYS) { const r = ride([[-300, 0], [0, -a], [120, X]], { ...o, y, until: 1600 }); assert.ok(top(r) < 95 && at(r, 1000) > 30, `${a} px, then ${X}, ${y}, ${said(o)}: ${top(r).toFixed(0)}`); }
+});
+
+test('slides linked side to side stay checks and do swing over', () => { // the next one went on round to backwards: it was read with the last one's middle, aim and angle
+  let over = 0, slid = 0, n = 0; for (const X of [100, 120]) for (const y of [650, 790]) for (const o of WAYS) for (const ms of [130, 200]) {
+    const path = [[100, X]]; for (let i = 1, t = 100; i < 4; i++) path.push([t += 650, i % 2 ? X : -X], [t += ms, i % 2 ? -X : X]);
+    const r = ride(path, { ...o, y, until: 3300 }); n++; if (top(r) > 100) over++; if (Math.min(...r.filter((q) => q.t > 900).map((q) => q.slip)) < -20) slid++;
+  }
+  assert.ok(over <= 0.1 * n && slid >= 0.7 * n, `${over} of ${n} go past square, ${slid} slide to the other side`);
 });

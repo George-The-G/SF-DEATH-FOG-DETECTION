@@ -53,7 +53,7 @@ export function createThumbUi({ doc, root, win = doc.defaultView, onTouch = null
     frame(s) {
       if (el.hidden) return; if (el.clientWidth !== W || el.clientHeight !== H) measure();
       if (slides) { thumb.foot = !!s.afoot; el.classList.toggle('walk', thumb.foot); }
-      thumb.feel(s.state === 1, s.state === 2, s.round || 0); thumb.stance = s.stance || 1;
+      thumb.feel(s.state === 1, s.state === 2, s.round || 0, s.slide || 0); thumb.stance = s.stance || 1;
       const v = thumb.view, d = v.deck, up = s.state === 2 && !s.edging ? s.sit - 1 : s.low || 0, hx = d ? d.ox : W / 2, hy = d ? d.oy : v.home ? v.home.y : (top + H - floor) / 2 + 6, k = d ? 0.5 : 0.12; cx += (hx - cx) * k; cy += (hy - cy) * k;
       const x = clamp(cx + clamp(s.sh || 0, -1.6, 1.6) * v.reach, 16, W - 16), y = clamp(cy - (s.state === 5 ? 0 : up < 0 ? up * (v.free ? v.free.bak : v.back) : up * (v.free ? v.free.fore : v.rise)), top + 4, H - 16);
       if (thumb.foot) { onFoot(d); return; }
