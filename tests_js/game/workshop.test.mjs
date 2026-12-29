@@ -1,0 +1,115 @@
+/* The board workshop: its sums against the geometry itself, what is kept, and that an own board rides. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mountBoard, truckSteer, PRESETS, SOLES } from '../../site/v3/game/skater/hardware.js';
+import * as W from '../../site/v3/game/skater/workshop.js';
+import { createGarage, MOST } from '../../site/v3/game/open/garage.js';
+import { createBody } from '../../site/v3/game/skater/player2.js';
+import { newThumb as createHand } from '../../site/v3/game/ui/hand.js';
+
+const DEG = Math.PI / 180, near = (a, b, tol, say) => assert.ok(Math.abs(a - b) <= tol, `${say}: ${a} against ${b}`);
+const hill = (grade) => ({ minute: 0,
+  surface(x, z, dx, dz, o) { const ny = 1 / Math.sqrt(1 + grade * grade); return Object.assign(o, { y: x * grade, nx: -grade * ny, ny, nz: 0, wet: 0, onRoad: true, edge: 0, node: 0 }); },
+  collide(x, z, r, o) { return Object.assign(o, { x, z, nx: 0, nz: 0, hits: 0, wedged: false }); }, nearestRoad: (x) => ({ x, z: 0, tx: 1, tz: 0, edge: 0 }) });
+function lots(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
+function anyBuild(rnd) { const a = W.pack(W.freshBuild('none')), lo = [], hi = [];
+  const all = (f) => { lo.push(f.list ? 0 : f.min); hi.push(f.list ? f.list.length - 1 : f.max); }, T = [...W.TRUCK.filter((f) => f.key !== 'height'), ...W.MEASURES, ...W.STACK];
+  W.DECK.forEach(all); for (let e = 0; e < 2; e++) { T.forEach(all); W.BUSHING.forEach(all); W.BUSHING.forEach(all); } W.WHEELS.forEach(all);
+  assert.equal(lo.length, W.PACKED); return W.cleanBuild(W.unpack(a.map((_, i) => { const v = lo[i] + rnd() * (hi[i] - lo[i]); return Number.isInteger(lo[i]) && Number.isInteger(hi[i]) ? Math.round(v) : v; }))); }
+
+/* A truck in space: the hanger turns about a tilted line until its axle lies level under a deck that leans by phi. Returns the axle's steer and where the soles stand over the axle, seen along the board. */
+function inSpace(angle, rake, high, phi) {
+  const c = Math.cos(angle), s = Math.sin(angle), n = [s, 0, -c], y = [0, 1, 0], u = [c, 0, s], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const about = (v, a) => { const w = cross(u, v), k = Math.cos(a), q = Math.sin(a); return v.map((_, i) => v[i] * k + w[i] * q); }, roll = (v) => [v[0], v[1] * Math.cos(phi) - v[2] * Math.sin(phi), v[1] * Math.sin(phi) + v[2] * Math.cos(phi)];
+  let lo = -1.2, hi = 1.2; const tilt = (a) => roll(about(y, a))[2], up = tilt(hi) > tilt(lo);
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if ((tilt(m) > 0) === up) hi = m; else lo = m; }
+  const ax = roll(about(y, lo)), P = about(n, lo).map((v) => v * rake), S = [n[0] * rake, 0, n[2] * rake + high], D = roll(S.map((v, i) => v - P[i]));
+  return { steer: Math.abs(Math.atan2(ax[0], ax[1])), side: D[1], up: D[2] };
+}
+
+test('steer and lever arm agree with the truck worked out in space', () => {
+  for (const [angle, rake] of [[50, 0], [55, 12], [20, 6], [44, -4], [35, 15]]) {
+    const b = W.freshBuild('none'); Object.assign(b.front, { angle, rake }); const hw = mountBoard(W.specOf(b)), T = hw.front, high = T.rideHeight + SOLES - hw.deck.dropHeight;
+    for (const lean of [3, 10, 20]) near(truckSteer(T, lean * DEG).delta, inSpace(angle * DEG, rake * 0.001, high, lean * DEG).steer, 0.3 * DEG, `steer ${angle} at ${lean}`);
+    const h = 1e-3, p = inSpace(angle * DEG, rake * 0.001, high, h), m = inSpace(angle * DEG, rake * 0.001, high, -h), o = inSpace(angle * DEG, rake * 0.001, high, 0);
+    near(Math.abs(p.side - m.side) / (2 * h), T.leverArm, 1e-5, `side ${angle}/${rake}`); near(-(p.up + m.up - 2 * o.up) / (h * h), T.leverArm, 1e-4, `drop ${angle}/${rake}`);
+  }
+});
+
+test('the turn follows wheelbase over the two tangents, and rake leaves it alone', () => {
+  const b = W.freshBuild('none'); b.front.angle = b.rear.angle = 45; const f = W.facts(b), wb = f.axles * 0.0254, t = Math.sin(10 * DEG);
+  near(f.turn(10), wb / (2 * t), 0.02 * wb / (2 * t), '45/45'); b.front.rake = b.rear.rake = 0; const g = W.facts(b), k = g.axles * 0.0254 / (2 * t); near(g.turn(10), k, 0.02 * k, 'no rake');
+  b.front.angle = 55; assert.ok(W.facts(b).turn(10) < g.turn(10)); b.wb += 4; assert.ok(W.facts(b).axles > g.axles + 3);
+});
+
+test('weight, diameter, rebound and hardness reach the bushings', () => {
+  const b = W.freshBuild('none'), k = (c) => mountBoard(W.specOf(c)).front.bush, was = k(b);
+  const but = (key, v) => { const c = structuredClone(b); c.front.bs[key] = c.front.rs[key] = v; return k(c); };
+  assert.ok(but('dia', 27).k1 > 1.3 * was.k1 && but('dia', 27).maxLeanRad < was.maxLeanRad); assert.ok(but('duro', 95).k1 > was.k1); assert.ok(but('reb', 90).dampRet < but('reb', 30).dampRet);
+  assert.ok(W.facts(b, 130).hold > W.facts(b, 250).hold); for (const shape of ['none', 'single', 'double']) { const c = W.freshBuild(shape); assert.ok(W.bushingsFor(c, 250).front.bs.duro > W.bushingsFor(c, 140).front.bs.duro, shape); }
+  const T = { ...b.front }; T.bpa = W.withHeight(T, 60); near(W.heightOf(T), 60, 0.02, 'ride height');
+  const R = structuredClone(b); R.front.riser = 2; const [f0, r0] = W.facts(b).heights, [f1, r1] = W.facts(R).heights; near(f1 - f0, 6.35, 1e-6, 'a quarter inch riser'); near(r1, r0, 1e-9, 'the back stays');
+  near(mountBoard(W.specOf(R)).front.leverArm - mountBoard(W.specOf(b)).front.leverArm, 0.00635, 1e-9, 'its lever arm');
+});
+
+test('a race board from the workshop is the race board; ready-made ones keep their old sums', () => {
+  const a = mountBoard(PRESETS.ryan_zm1), b = mountBoard(W.specOf(W.freshBuild('none')));
+  near(a.wheelbaseAxle, b.wheelbaseAxle, 0.002, 'wheelbase'); near(a.front.bush.k1, b.front.bush.k1, 0.02 * a.front.bush.k1, 'bushings'); assert.equal(a.front.leverArm, undefined);
+});
+
+test('packing, damaged saves and names', () => {
+  const rnd = lots(7); for (let i = 0; i < 40; i++) { const b = anyBuild(rnd); assert.deepEqual(W.unpack(W.pack(b)), { ...b, name: '' }); assert.deepEqual(W.cleanBuild(b), b); }
+  for (const bad of [null, 5, 'x', [], { shape: 'boat', front: 3, rear: { bs: { duro: NaN, dia: 1e9 } }, wheels: { dia: '9' }, name: ' <b>\n ' }]) { const c = W.cleanBuild(bad); assert.ok(W.pack(c).every(Number.isFinite)); assert.ok(!/[<>\n]/.test(c.name)); }
+  assert.equal(typeof W.freshBuild('toString'), 'object');
+  assert.equal(createGarage({ boards: [{ id: '../x' }, null, 4], on: 'b9', lb: 'fat', bench: {} }).on, '');
+});
+
+test('the garage: new, save, save as new, undo, delete, reload', () => {
+  let n = 0; const g = createGarage(null, () => n++); assert.equal(g.own, null); assert.equal(g.save(), false);
+  g.begin('double'); assert.equal(g.on, 'bench'); assert.ok(g.dirty); g.bench.build.front.angle = 47; assert.ok(g.save()); assert.equal(g.riding.front.angle, 47); assert.ok(!g.dirty);
+  g.tune('b1'); assert.ok(!g.dirty); g.bench.build.front.angle = 40; assert.ok(g.dirty); assert.equal(g.boards[0].front.angle, 47); g.back(); assert.ok(!g.dirty);
+  g.bench.build.rear.angle = 30; g.save(true); assert.equal(g.boards.length, 2); assert.notEqual(g.boards[0].name, g.boards[1].name); assert.equal(g.boards[0].rear.angle, 44);
+  g.setWeight(240); const again = createGarage(JSON.parse(JSON.stringify(g.data))); assert.deepEqual(again.data, g.data); assert.equal(again.own.lb, 240);
+  g.remove('b2'); assert.equal(g.on, ''); assert.equal(g.own.build, null); while (!g.full) { g.begin('none'); g.save(); } g.begin('none'); assert.equal(g.save(), false); assert.equal(g.boards.length, MOST); assert.ok(g.bench && n);
+});
+
+test('a ride on an own board is saved and goes on the same; older saves still load', () => {
+  const run = (b, n, from = 0) => { for (let k = from; k < from + n; k++) b.step({ steer: k % 90 < 45 ? 60 : -60, thr: 0, btn: 0 }, {}, () => {}); }, w = hill(-0.08);
+  const a = createBody(w); a.setPreset('ryan_zm1', { build: W.freshBuild('double'), lb: 220 }); a.place(0, 0, 0, 8); run(a, 120); const kept = a.save();
+  const b = createBody(w); b.place(0, 0, 0, 3); b.load(kept); assert.equal(b.boardKey, a.boardKey); run(a, 120, 120); run(b, 120, 120); assert.equal(a.hash(), b.hash());
+  const c = createBody(w); c.setPreset('freeride'); c.place(0, 0, 0, 8); const plain = c.save(); assert.ok(plain.length < kept.length); b.load(plain); assert.equal(b.s.preset, 'freeride'); assert.equal(b.boardKey, c.boardKey);
+  assert.throws(() => b.load(plain.subarray(1)));
+});
+
+test('no weight is too much: kept as given, with muscles and bushings to match', () => {
+  const g = createGarage(null); for (const lb of [90, 280, 350, 480, 900]) { g.setWeight(lb); assert.equal(createGarage(JSON.parse(JSON.stringify(g.data))).lb, lb); }
+  const b = W.freshBuild('single'), hold = W.facts(b).hold; for (const lb of [280, 350, 420]) near(W.facts(W.bushingsFor(b, lb), lb).hold, hold, 0.06 * hold, `bushings for ${lb}`);
+  for (const lb of [60, 350, 9999]) { const c = createBody(hill(-0.08)); c.setPreset(null, { build: W.bushingsFor(b, lb), lb }); c.place(0, 0, 0, 10); for (let k = 0; k < 240; k++) c.step({ steer: k % 80 < 40 ? 90 : -90, thr: 0, btn: 0 }, {}, () => {}); assert.ok(Number.isFinite(c.s.x + c.s.speed + c.s.lean), `${lb} lb`); }
+});
+
+test('whatever is built, the ride stays numbers', () => {
+  const rnd = lots(3); for (let i = 0; i < 30; i++) {
+    const b = createBody(hill(-0.12)); b.setPreset(null, { build: anyBuild(rnd), lb: 130 + 140 * rnd() }); b.place(0, 0, 0, 12);
+    for (let k = 0; k < 240; k++) b.step({ steer: Math.round(120 * Math.sin(k / 20)), thr: k < 80 ? 127 : 0, btn: 0 }, {}, () => {});
+    assert.ok([b.s.x, b.s.y, b.s.z, b.s.speed].every(Number.isFinite), `board ${i}`);
+  }
+});
+
+test('after a fast slide a new board of every shape calms down under him', () => {
+  for (const shape of ['none', 'single', 'double']) for (const d of [1, -1]) {
+    const b = createBody(hill(-0.05)); b.setPreset(null, { build: W.freshBuild(shape), lb: 200 }); b.place(0, 0, 0, 19); const th = createHand(); let most = 0, late = 0;
+    th.stance = 1; th.size(390, 844, 590, 1); th.down(1, 195, 690, 0);
+    for (let k = 1; k < 330; k++) {
+      const t = k * 1000 / 60, x = t < 500 ? 0 : t < 620 ? 100 * d * (t - 500) / 120 : t < 1000 ? 100 * d : 100 * d * Math.max(0, 1 - (t - 1000) / 300);
+      th.feel(b.s.air > 0, b.s.on); th.move(1, 195 + x, 690, t); const i = th.read(t); b.step({ steer: i.steer, thr: i.thr, btn: i.btn, intent: th.intent(t, b.s.speed) }, {}, () => {});
+      most = Math.max(most, Math.abs(b.s.slide)); if (t > 4300) late = Math.max(late, Math.abs(b.sim.bio.s.balanceErr));
+    }
+    assert.ok(most > 0.5, `${shape} slid ${most}`); assert.ok(late < 0.7, `${shape} still ${late} off balance`);
+  }
+});
+
+test('rebound is felt: dead bushings swallow a lean, lively ones give it back', () => {
+  const ride = (reb) => { const b = createBody(hill(-0.03)), q = W.freshBuild('none'), out = []; for (const e of ['front', 'rear']) for (const s of ['bs', 'rs']) q[e][s].reb = reb; b.setPreset(null, { build: q, lb: 200 }); b.place(0, 0, 0, 5);
+    for (let k = 0; k < 330; k++) { b.step({ steer: Math.floor(k / 40) % 2 ? 60 : -60, thr: 0, btn: 0 }, {}, () => {}); out.push(b.sim.board.s.tilt); } return out; };
+  const a = ride(20), b = ride(95), off = Math.sqrt(a.reduce((n, v, i) => n + (v - b[i]) ** 2, 0) / a.length) / DEG; assert.ok(off > 0.35, `${off} degrees apart`);
+});

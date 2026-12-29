@@ -177,6 +177,9 @@ export const ZERO_WRENCH = Object.freeze({
 });
 
 /** createBoardSim(course, spec): high-fidelity 4-wheel board physics engine. */
+/* m/s where the ankles begin to firm up and where they are done, and how much (Nm s/rad per metre of lever arm, for 200 lb; more with his weight) [ASSUMED: the least that ends the swinging after slides at 20 m/s] */
+const CALM = { from: 6, full: 18, ankles: 1000 };
+
 export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
   let hw = mountBoard(spec0);
   const s = fresh(), KEYS = Object.keys(s);
@@ -211,7 +214,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     // Exact linear superposition: accept independent front & rear foot rail torques when provided!
     const tauFootF = wrench.footRollTorqueF != null ? wrench.footRollTorqueF : footRollT * fShare;
     const tauFootR = wrench.footRollTorqueR != null ? wrench.footRollTorqueR : footRollT * (1 - fShare);
-    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14);
+    // On trucks that stand the deck up over a long arm he holds his ankles firmer the faster he goes, or the board starts to swing by itself after a slide (speed wobble) and he never gets it calm. Only for a board from the workshop.
+    const calm = hw.front.leverArm === undefined ? 0 : CALM.ankles * 0.5 * (hw.front.leverArm + hw.rear.leverArm) * ((wrench.riderMass ?? 90.7) / 90.7) * clamp((Math.sqrt(s.vx * s.vx + s.vz * s.vz) - CALM.from) / (CALM.full - CALM.from), 0, 1);
+    const footRollDamp = Math.max(0, wrench.footRollDamp ?? 14) + calm;
     const footYawT = wrench.footYawTorque ?? 0;
     const yOutVel = clamp(wrench.yOutVel ?? 0, -3.5, 3.5);
     const xCop = clamp(wrench.xCop ?? 0.04, -hw.lr * 0.92, hw.lf * 0.95);
@@ -232,8 +237,10 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
     const kTors = hw.deck.torsionStiff;
     const cTors = Math.sqrt(kTors * IrollHalf) * 1.1;
     // Exact virtual-work pivot-to-contact caster lever arm projected to deck roll: (rake + r_w * cos(theta)) / cos(theta)
-    const casterArmF = hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
-    const casterArmR = hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
+    // A board from the workshop has its lever arms worked out from the whole truck instead (leverArm in hardware.js), and its load tips the deck too
+    const own = hw.front.leverArm !== undefined;
+    const casterArmF = own ? hw.front.leverArm : hw.front.casterArm / Math.max(0.25, hw.front.cosTheta);
+    const casterArmR = own ? hw.rear.leverArm : hw.rear.casterArm / Math.max(0.25, hw.rear.cosTheta);
     const relaxLen = hw.wheel.relaxLen ?? 0.055;
     const airC = clamp(wrench.airC ?? GRIP_AIR_C, -20, 50);
     const patchLen = 0.022, around = PI * hw.wheel.diameter; // m, contact length and tread length
@@ -406,8 +413,9 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const geoCasterR = Math.abs(hw.rear.rake) / Math.max(0.35, hw.rear.cosTheta);
       const effCasterF = geoCasterF + (casterArmF - geoCasterF) / (1 + 1.2 * exF * exF);
       const effCasterR = geoCasterR + (casterArmR - geoCasterR) / (1 + 1.2 * exR * exR);
-      const tauCasterF = -fyFrontTruck * effCasterF;
-      const tauCasterR = -fyRearTruck * effCasterR;
+      const tipF = own ? (Nf * casterArmF) / (1 + 1.2 * exF * exF) : 0, tipR = own ? (Nr * casterArmR) / (1 + 1.2 * exR * exR) : 0; // Nm per rad of lean. In a slide both fade as they do on the ready-made boards: his balance there was learned that way
+      const tauCasterF = -fyFrontTruck * effCasterF + tipF * s.phiF;
+      const tauCasterR = -fyRearTruck * effCasterR + tipR * s.phiR;
       const tauTwist = kTors * (s.phiF - s.phiR) + cTors * (s.phiFV - s.phiRV);
 
       const resF = tauFootF - footRollDamp * fShare * s.phiFV - tauBushF + tauCasterF - tauTwist;
@@ -416,8 +424,8 @@ export function createBoardSim(course, spec0 = PRESETS.ryan_zm1) {
       const bF = hw.front.bush, bR = hw.rear.bush;
       const kBF = bF.k1 + 3 * bF.k3 * s.phiF * s.phiF + (Math.abs(s.phiF) > bF.maxLeanRad ? bF.k1 * 6 : 0);
       const kBR = bR.k1 + 3 * bR.k3 * s.phiR * s.phiR + (Math.abs(s.phiR) > bR.maxLeanRad ? bR.k1 * 6 : 0);
-      const kCasF = effCasterF * Nf * hw.wheel.cornerStiff * hw.front.tanTheta / (1 + 2 * uF * uF);
-      const kCasR = effCasterR * Nr * hw.wheel.cornerStiff * hw.rear.tanTheta / (1 + 2 * uR * uR);
+      const kCasF = effCasterF * Nf * hw.wheel.cornerStiff * hw.front.tanTheta / (1 + 2 * uF * uF) - tipF;
+      const kCasR = effCasterR * Nr * hw.wheel.cornerStiff * hw.rear.tanTheta / (1 + 2 * uR * uR) - tipR;
       const cBF = (s.phiF * s.phiFV < 0 ? bF.dampRet : bF.dampComp) + footRollDamp * fShare;
       const cBR = (s.phiR * s.phiRV < 0 ? bR.dampRet : bR.dampComp) + footRollDamp * (1 - fShare);
       const a11 = IrollHalf + H * (cBF + cTors) + H * H * (kBF + kCasF + kTors);

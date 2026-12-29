@@ -15,6 +15,7 @@ import { createSim2, isSlide } from './sim2.js';
 import { createRide, LEG } from './ride2.js';
 import { createRider, MOVE, FOOT, RIDER } from './rider.js';
 import { PRESETS, applySliders } from './hardware.js';
+import { specOf, pack, unpack, PACKED } from './workshop.js';
 import { freshWish, goRound } from './slide_sense.js';
 import { aeroForOutfit } from '../open/gear.js';
 import { createPose } from '../render/pose.js';
@@ -90,6 +91,8 @@ export function createBody(world, kind = 'skater') {
     figure: new Float32Array(MORE),
   };
 
+  /* a board he built himself (workshop.js) and what he weighs, as numbers, so that a saved ride keeps them: [lb or 0, 1 with a board, the board]. null: a ready-made board under the rider it was measured with */
+  let own = null;
   let emit = () => {};
   const car = {};
   const trick = (id, pts) => { if (pts > 0) emit(EV.TRICK, id, pts); };
@@ -112,7 +115,9 @@ export function createBody(world, kind = 'skater') {
       d.hwRide = rideIdx; d.hwTrucks = s.trucks; d.hwReb = s.rebound; d.hwSlick = s.slick; d.hwPreset = presetIdx;
       const presetKey = PRESET_LIST[presetIdx];
       let spec;
-      if (presetKey && PRESETS[presetKey]) {
+      if (own && own[1]) {
+        spec = specOf(unpack(own.slice(2)), own[0] || undefined);
+      } else if (presetKey && PRESETS[presetKey]) {
         spec = PRESETS[presetKey];
       } else {
         const base = BOARD_PRESETS[rideIdx];
@@ -121,7 +126,7 @@ export function createBody(world, kind = 'skater') {
           : applySliders(base, { trucks: s.trucks, rebound: s.rebound, slick: s.slick });
       }
       const hw = sim.setHardware(spec);
-      sim.bio.cfg.mass = hw.riderMassRef || 75;
+      sim.bio.cfg.mass = (own && !own[1] && own[0] * 0.45359237) || hw.riderMassRef || 75;
     }
   }
 
@@ -285,20 +290,22 @@ export function createBody(world, kind = 'skater') {
   const [n1, n2] = r.save().map((a) => a.length);
   const LEN = n1 + n2 + D_KEYS.length + OWN.length;
 
-  function save(out = new Float64Array(LEN)) {
+  function save(out = new Float64Array(own ? LEN + own.length : LEN)) {
     const [a, b] = r.save(); out.set(a, 0); out.set(b, n1); let k = n1 + n2;
     for (const f of D_KEYS) out[k++] = +d[f];
     for (const f of OWN) out[k++] = s[f];
+    if (own) out.set(own, k);
     return out;
   }
 
   function load(a) {
-    if (a.length !== LEN) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
+    if (a.length !== LEN && a.length !== LEN + 2 + PACKED) throw new Error(`player2.load: expected ${LEN}, got ${a.length}`);
     r.load([a.subarray(0, n1), a.subarray(n1, n1 + n2)]); let k = n1 + n2;
     D_KEYS.forEach((f, i) => { d[f] = bools[i] ? a[k++] !== 0 : a[k++]; });
-    const own = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
-    own(); d.hwRide = -1; tune(); // force hardware re-sync on load
-    course.tell(ride.s.y, r.m.lift); show(true); own();
+    const put = () => OWN.forEach((f, i) => { s[f] = a[k + i]; });
+    own = a.length > LEN ? Array.from(a.subarray(LEN)) : null; s.preset = PRESET_LIST[d.hwPreset] || null;
+    put(); d.hwRide = -1; tune(); // force hardware re-sync on load
+    course.tell(ride.s.y, r.m.lift); show(true); put();
   }
 
   function hash() {
@@ -307,12 +314,14 @@ export function createBody(world, kind = 'skater') {
     return h;
   }
 
-  function setPreset(name) {
+  /** name: a ready-made board, null for the sliders. mine: { build, lb }, a board of his own and his weight; either may be missing. */
+  function setPreset(name, mine = null) {
+    own = mine && (mine.build || mine.lb) ? [mine.lb || 0, mine.build ? 1 : 0, ...(mine.build ? pack(mine.build) : new Array(PACKED).fill(0))] : null;
     s.preset = (name && PRESETS[name]) ? name : null;
     d.hwPreset = -1;
     tune();
     show();
   }
 
-  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset };
+  return { kind, s, place, step, block, addBoost() {}, save, load, hash, sim, rider: r, setPreset, get boardKey() { return `${s.preset}|${own ? own.join() : ''}`; } };
 }

@@ -3,7 +3,7 @@ id: photo
 name: Level generator's steps
 where: Playground only, one part of the city: Golden Gate Heights, 1.3 by 1.9 km
 date: 2026-12-29
-status: testing
+status: open
 how: The city with real street widths, and on top of it what the generator of our mountain roads has learned. Every roof has the color of the aerial photo, yards and parks have the photo's ground, the cliffs around the parks follow the laser survey, and bushes stand where the survey has them, if they can be seen from a street.
 good: Pale roofs beside dark ones, green yards and sandy slopes as in reality, instead of made-up tones. The steep edges of Grandview Park, Hawk Hill and Laguna Honda are where they really are; the city's 10 m ground was off by over 4 m there. Roofs and ground color add no triangles.
 bad: The photo shows only 14 % of the area as open ground; under trees and in the shade the color is guessed from around it. Bushes add triangles. A flat photo laid over a steep bank is smeared.
