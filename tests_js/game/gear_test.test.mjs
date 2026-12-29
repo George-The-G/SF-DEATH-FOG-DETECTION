@@ -18,6 +18,10 @@ test('every setting is measured, described and checked', () => {
   for (const [k, list] of Object.entries(claims)) { assert.ok(list.length, k); for (const c of list) assert.ok(c.is || MEASURES.some((q) => q.key === c.measure), `${k}: ${c.measure}`); }
 });
 
+test('the texts show only with the skater they were measured on', () => { // the page needs a browser, so its source is read
+  const page = readFileSync(new URL('../../site/v3/game/open/wardrobe.js', import.meta.url), 'utf8'); assert.match(page, /\$\{F\?\.sim2 && effectOf\(/);
+});
+
 test('the same slide twice is the same slide', () => {
   const b = baseOf(Object.keys(BASES)[0]); assert.deepEqual(slide(b, SWIPES[0]), slide(b, SWIPES[0]));
 });
