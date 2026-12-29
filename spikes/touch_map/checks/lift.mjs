@@ -1,0 +1,5 @@
+// lift the thumb, or lose the touch, at every tick of a 180: is he still whole? 
+import {N,newThumb,W} from './lib.mjs';const mix=(a,b,q)=>a+(b-a)*Math.min(1,Math.max(0,q));let bad=0,n=0,first='',led=0;
+for(const v of [6,8,12,16])for(const y of [640,775])for(const st of [1,-1])for(let up=70;up<190;up+=3)for(const how of ['up','drop']){const b=N(W(.09),'skater');b.setPreset('freeride');b.s.skill=.55;b.s.stance=st;b.place(0,0,0,v);const th=newThumb();th.follow=true;th.stance=st;th.size(390,844,590,1);th.down(1,195,700,0);n++;
+for(let k=1;k<230;k++){const T=k*16.667;if(k<up)th.move(1,195+(T<500?0:T<1100?mix(0,90,(T-500)/100):mix(90,165,(T-1100)/300)),mix(700,y,T/350),T);if(k===up&&how==='up')th.up(1,T);th.feel(b.s.air>0,b.s.on);const i=th.read(T),it=th.intent(T,b.s.speed);if(k>=up&&how==='drop')delete it.turn;b.step({steer:i.steer,thr:i.thr,btn:i.btn,intent:it},{});if(!Number.isFinite(b.sim.s.slide+b.s.speed+b.sim.bio.s.hCom)){bad++;first||=`${how} v${v} y${y} lift@${up} nan@${k}`;break}}}
+console.log('broken',bad,'of',n,first)

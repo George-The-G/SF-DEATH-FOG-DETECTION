@@ -11,7 +11,7 @@ if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, 'ride.tx
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'ride.txt'), `${id}\n`);
 const skip = /\/(game\/tracks\/[^/]+|game\/data\/[^/]+|data\/[^/]+|lasercity)$/; // the city's own files are not needed on a level, nor are the map's pages; a page is published with 256 files at most
 for (const f of readdirSync(V3)) if (/\.(js|css)$|^stars\.bin$/.test(f) && !/^(bus|overworld|skate|macro)/.test(f)) cpSync(join(V3, f), join(out, f));
-for (const d of ['game', 'city', 'ui', 'clouds', 'data']) if (existsSync(join(V3, d))) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !skip.test(slash(p)) || /registry\.js$/.test(p) });
+for (const d of ['game', 'city', 'ui', 'clouds', 'data', 'gpu']) if (existsSync(join(V3, d))) cpSync(join(V3, d), join(out, d), { recursive: true, filter: (p) => !skip.test(slash(p)) || /registry\.js$/.test(p) });
 cpSync(join(V3, TRACKS, id), join(out, TRACKS, id), { recursive: true });
 
 const meta = JSON.parse(readFileSync(join(V3, TRACKS, id, 'meta.json'))), route = JSON.parse(readFileSync(join(V3, TRACKS, id, 'routes.json'))), first = (route.routes || route)[0].id;

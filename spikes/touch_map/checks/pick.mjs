@@ -1,0 +1,4 @@
+// does the place of the thumb pick the angle past sideways? held still 1.4 s; angle at +0.4 .. +1.4 s, beside what the thumb means
+import {ride} from './pend.mjs';const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+for(const y of [650,790])for(const px of [120,130,135,140,145,150,155,160,170,182]){const R=[];for(const v of [12,15,18])for(const st of [1,-1])for(const board of ['ryan_zm1','freeride','cruiser'])R.push(ride({v,st,board,y,until:3000,path:[[100,90],[600,90],[850,px],[4000,px]]}));
+console.log(y<700?'low ':'tall',px,'means',(med(R.map(r=>r[130].aim))*57.3).toFixed(0).padStart(4),'|',[950,1150,1400,1700,2000,2300].map(t=>{const i=Math.round((t+500)/16.667)-1,a=R.map(r=>r[i].a).sort((x,y)=>x-y);return med(a).toFixed(0)+'('+a[2].toFixed(0)+'..'+a[15].toFixed(0)+')'}).join(' '),'hand',R.filter(r=>r[130].hand>20).length,'lost',R.reduce((s,r)=>s+r.at(-1).lost,0),'v',med(R.map(r=>r[140].v/r[29].v)).toFixed(2))}
