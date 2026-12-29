@@ -1,5 +1,6 @@
 /* The screen a clip is watched on: play, scrub, trim, and make a video of it. Bare view (docs/DESIGN_LANGUAGE.md). Only the controls: open/cinema.js moves the film.
      on = { toggle(), seek(row), trim(a, b, row), camera({ zoom | size | mm | follow | free | view | from }), make(), cancel(), share(), save(), close() }. */
+import { createNav, padHere, reachable } from './pad.js';
 import { SIZES, MMS, FREE } from '../render/lens.js';
 const TICK = 60, LEAST = TICK; export const VIDEO_MOST = 120 * TICK; // the shortest clip that can be cut, and the longest that is made into a video (rows): it is put together in memory
 export const clock = (rows) => { const s = Math.max(0, rows) / TICK; return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
@@ -38,15 +39,26 @@ export function createClipView({ doc = document, root = doc.body, cams = false /
   track.addEventListener('pointermove', (e) => { if (!held) return; const r = rowAt(e.clientX); if (held === 'now') on.seek(r); else move(held, r); });
   for (const t of ['pointerup', 'pointercancel']) track.addEventListener(t, () => { held = null; });
   el.addEventListener('click', (e) => { const q = e.target.closest('[data-a]'); if (!q) return; const k = q.dataset.a; if (k === 'make') { if (state === 'making') on.cancel(); else if (state === 'ready') on.share(); else on.make(); } else if (k === 'cam') openCam(panel.hidden); else on[k](); });
+  const back = () => { if (!cams || panel.hidden) on.close(); else openCam(false); };
+  const sideways = (d) => { const end = doc.activeElement?.dataset?.end; if (end) move(end, (end === 'a' ? a : b) + d * TICK / 4); else on.seek(null, d * TICK); }; // on an end it moves that, else the film
   const key = (e) => {
-    if (el.hidden || e.defaultPrevented) return; const end = doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.end, d = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
+    if (el.hidden || e.defaultPrevented) return; const d = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (e.target?.type === 'range' && e.code !== 'Escape') return; // the arrow keys are the slider's
-    if (e.code === 'Escape') { e.preventDefault(); if (!cams || panel.hidden) on.close(); else openCam(false); } else if (state === 'making') return;
-    else if (d) { e.preventDefault(); if (end) move(end, (end === 'a' ? a : b) + d * TICK / 4); else on.seek(null, d * TICK); } else if (e.code === 'Space' && !(doc.activeElement && doc.activeElement.dataset && (doc.activeElement.dataset.a || doc.activeElement.dataset.cam))) { e.preventDefault(); on.toggle(); }
+    if (e.code === 'Escape') { e.preventDefault(); back(); } else if (state === 'making') return;
+    else if (d) { e.preventDefault(); sideways(d); } else if (e.code === 'Space' && !(doc.activeElement && doc.activeElement.dataset && (doc.activeElement.dataset.a || doc.activeElement.dataset.cam))) { e.preventDefault(); on.toggle(); }
   };
+  /* a controller: up and down go through the buttons, left and right are the arrow keys, A presses, or plays where nothing is chosen */
+  const nav = createNav(doc.defaultView, doc, { again: true });
+  function pad() {
+    if (el.hidden || !padHere(doc)) return; const n = nav.read(doc.defaultView.performance.now()), at = el.contains(doc.activeElement) && doc.activeElement !== el ? doc.activeElement : null;
+    if (n.back) { back(); return; }
+    if (n.move) { const f = [...el.querySelectorAll('button, input')].filter(reachable), i = f.indexOf(at); f[i < 0 ? (n.move > 0 ? 0 : f.length - 1) : (i + n.move + f.length) % f.length]?.focus(); }
+    else if (n.side && at?.type === 'range') { at.value = +at.value + n.side * 5; at.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true })); } else if (n.side && state !== 'making') sideways(n.side);
+    if (n.press) { if (at && !at.dataset.end && at.type !== 'range') at.click(); else if (state !== 'making') on.toggle(); }
+  }
   doc.defaultView.addEventListener('keydown', key);
   return {
-    show(clip) { n = clip.n; a = clip.a; b = clip.b; own = !!clip.own; title.textContent = own ? `Your ride, ${clip.place}` : clip.who ? `${clip.who}, ${clip.place}` : clip.place || ''; el.classList.toggle('own', own); el.hidden = false; playing = null; shown = ''; layout(); openCam(false); this.state('idle'); el.focus({ preventScroll: true }); },
+    show(clip) { n = clip.n; a = clip.a; b = clip.b; own = !!clip.own; title.textContent = own ? `Your ride, ${clip.place}` : clip.who ? `${clip.who}, ${clip.place}` : clip.place || ''; el.classList.toggle('own', own); el.hidden = false; playing = null; shown = ''; layout(); openCam(false); this.state('idle'); nav.arm(); el.focus({ preventScroll: true }); },
     hide() { el.hidden = true; held = null; },
     /// The camera's choices (render/lens.js CAM).
     camera(c) {
@@ -60,7 +72,7 @@ export function createClipView({ doc = document, root = doc.body, cams = false /
       state = s; el.dataset.state = s; can1 = can; idleSaid = s === 'idle' && !(can && over()) ? said : ''; note.textContent = s === 'idle' && can && over() ? (said ? `${said}${said.endsWith('.') ? '' : '.'} ${picked()}` : picked()) : said || (s === 'idle' ? picked() : ''); main.hidden = s === 'idle' && !can; main.textContent = s === 'making' ? 'Cancel' : s === 'ready' ? (share ? 'Share video' : 'Save video') : 'Make video'; if (s === 'making') openCam(false); if (cams) camBtn.hidden = s === 'making'; extra.hidden = !(s === 'ready' && share && both); main.disabled = s === 'idle' && over(); main.classList.toggle('primary', s !== 'making');
     },
     /// Every frame.
-    frame(row, on1) { now.style.left = pc(row); const s = `${clock(row)} / ${clock(n)}`; if (s !== shown) time.textContent = shown = s; if (on1 !== playing) { playing = on1; icon.setAttribute('d', on1 ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 3.5v17L20 12z'); play.setAttribute('aria-label', on1 ? 'Pause' : 'Play'); } },
+    frame(row, on1) { pad(); now.style.left = pc(row); const s = `${clock(row)} / ${clock(n)}`; if (s !== shown) time.textContent = shown = s; if (on1 !== playing) { playing = on1; icon.setAttribute('d', on1 ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 3.5v17L20 12z'); play.setAttribute('aria-label', on1 ? 'Pause' : 'Play'); } },
     get open() { return !el.hidden; }, get held() { return held !== null; },
     destroy() { doc.defaultView.removeEventListener('keydown', key); el.remove(); },
   };

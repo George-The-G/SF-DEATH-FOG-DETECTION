@@ -22,44 +22,44 @@ export const BOARDS = [['plain', 'Cruiser', 0.3, 'Long and calm, kicks at both e
 export const JACKETS = [['orange', 'Orange', 0xff7a2f, 0], ['teal', 'Teal', 0x35c7b8, 0], ['rose', 'Rose', 0xe0527a, 0], ['violet', 'Violet', 0x8d6cf0, 5], ['lime', 'Lime', 0x9be04a, 12], ['ice', 'Ice', 0xcfefff, 25], ['gold', 'Gold', 0xffc83d, 45]];
 export const DECKS = [['maple', 'Maple', 0xefe6cf, 0], ['red', 'Red', 0xe0403a, 0], ['blue', 'Blue', 0x3a7be0, 3], ['green', 'Green', 0x37c26b, 8], ['pink', 'Hot pink', 0xff5ec8, 18], ['cyan', 'Neon', 0x5ef2ff, 35]];
 
-/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. only: with that part of the game (F). own: not while the realistic skater rides a real board, which has its own. say: a line under it. head: a heading above it */
+/* rows. kind: 'pick' (words), 'color' (patches), 'range' (0 to 1, ends: a word for each end). from: what it starts as. old: kept in `look`. when: shown only then. only: with that part of the game (F). own: not while the realistic skater rides a real board, which has its own. say: a line under it. head: a heading above it. then: 'weight', the workshop's own row for it comes after this one (bench.js) */
 export const TABS = [
   { id: 'look', name: 'Look', rows: [
     { key: 'helmet', name: 'Helmet', kind: 'pick', from: 'half', list: [['half', 'Open'], ['full', 'Full face'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['none', 'None']] },
     { key: 'hat', name: 'Helmet colour', kind: 'color', from: 'navy', list: PAINT, when: (g) => g.helmet !== 'none' },
     { key: 'hair', name: 'Hair', kind: 'color', from: 'brown', list: HAIR, when: (g) => g.helmet === 'none' },
     { key: 'glasses', name: 'Glasses', kind: 'pick', from: 'none', list: [['none', 'None'], ['shades', 'Shades']], when: (g) => g.helmet !== 'full' },
-    { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['suit', 'Race leathers']] },
+    { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
+    { key: 'top', name: 'Top', kind: 'pick', from: 'hoodie', list: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['suit', 'Race leathers']], head: 'Clothes' },
     { key: 'jacket', name: 'Top colour', kind: 'color', from: 'orange', old: true, list: JACKETS },
     { key: 'legs', name: 'Bottoms', kind: 'pick', from: 'long', list: [['long', 'Trousers'], ['shorts', 'Shorts']], when: (g) => g.top !== 'suit' },
     { key: 'pants', name: 'Bottoms colour', kind: 'color', from: 'blue', list: PAINT, when: (g) => g.top !== 'suit' },
-    { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
-    { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
     { key: 'shoes', name: 'Shoes', kind: 'color', from: 'white', list: PAINT },
-    { key: 'skin', name: 'Skin', kind: 'color', from: 's2', list: SKIN },
+    { key: 'gloves', name: 'Slide gloves', kind: 'color', from: 'black', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')], head: 'Gloves and pads' },
+    { key: 'pads', name: 'Knee pads', kind: 'color', from: 'none', list: [NONE, ...some('black', 'white', 'red', 'orange', 'yellow', 'green', 'blue')] },
   ] },
   { id: 'board', name: 'Board', rows: [
     { key: 'setup', name: 'Ready-made boards', kind: 'pick', from: 'ryan_zm1', only: 'sim2', list: [['ryan_zm1', 'Race ZM-1'], ['adrien_ap1', 'Race AP1'], ['freeride', 'Freeride'], ['cruiser', 'Cruiser'], ['own', 'Sliders']], say: (g) => (g.setup === 'own' ? '' : 'Set up like real ones') },
     { key: 'board', name: 'Board', kind: 'pick', own: true, from: 'plain', list: BOARDS.map(([id, name]) => [id, name]), say: (g) => BOARDS.find((b) => b[0] === g.board)[3] },
-    { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight, and slides sooner. Get low to steady either' },
+    { key: 'trucks', name: 'Trucks', kind: 'range', own: true, from: 0.3, ends: ['Loose', 'Tight'], say: () => 'Loose answers a small lean. Tight wants more of your weight. Get low to steady either' },
     { key: 'rebound', name: 'Bushings', kind: 'range', own: true, from: 0.5, ends: ['Dead', 'Lively'], say: () => 'Lively ones stand the board up again by themselves' },
     { key: 'wheels', name: 'Wheels', kind: 'range', own: true, old: true, ends: ['Grippy', 'Slidy'] },
-    { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS },
+    { key: 'deck', name: 'Deck colour', kind: 'color', from: 'maple', old: true, list: DECKS, head: 'Colours' },
     { key: 'wheelColor', name: 'Wheel colour', kind: 'color', from: 'white', list: PAINT },
     { key: 'truckColor', name: 'Truck colour', kind: 'color', from: 'grey', list: some('grey', 'black', 'white', 'yellow', 'red', 'blue', 'purple') },
   ] },
   { id: 'skater', name: 'Skater', rows: [
-    { key: 'stance', name: 'Stance', kind: 'pick', old: true },
+    { key: 'height', then: 'weight', name: 'Height', kind: 'range', from: 0.65, ends: ['Short', 'Tall'], say: (g) => `${feetOf(g)}. How tall you look; the ride stays the same` },
     { key: 'strength', name: 'Strength', kind: 'range', from: 0.5, ends: ['Light', 'Strong'], say: () => 'How hard you throw the board into a slide, and from one side to the other' },
+    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How practised you are' },
     { key: 'push', name: 'Top push speed', kind: 'range', from: 0.5, ends: ['10 mph', '30 mph'], only: 'sim2', say: (g) => `Pushing takes you up to ${Math.round(pushMph(g))} mph. Hills take you faster` },
-    { key: 'skill', name: 'Skill', kind: 'range', from: 0.55, ends: ['New', 'Expert'], say: () => 'How calm you look, and how soon you settle again. It does not make riding easier' },
-    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], head: 'Style' },
-    { key: 'height', name: 'Height', kind: 'range', from: 0.65, ends: ['Low', 'Tall'] },
+    { key: 'stance', name: 'Stance', kind: 'pick', old: true, head: 'Feet', say: () => 'Goofy has the right foot in front, regular the left' },
+    { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'], say: () => 'How far apart you stand on the deck' },
+    { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'], say: () => 'Which way it points: along the board or across it' },
+    { key: 'back', name: 'Back foot', kind: 'range', from: 0.5, ends: ['Angled', 'Across'], say: () => 'Which way it points: a little ahead or straight across' },
+    { key: 'arms', name: 'Arms', kind: 'range', from: 0.5, ends: ['Quiet', 'Wild'], say: () => 'How much they swing and reach out', head: 'Style' },
     { key: 'wind', name: 'In the wind', kind: 'range', from: 0.5, ends: ['Relaxed', 'Tucked'], say: () => 'How far you fold and pull your arms in at speed' },
-    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'] },
-    { key: 'width', name: 'Feet apart', kind: 'range', from: 1, ends: ['Narrow', 'Wide'] },
-    { key: 'front', name: 'Front foot', kind: 'range', from: 0.5, ends: ['Forward', 'Across'] },
-    { key: 'back', name: 'Back foot', kind: 'range', from: 0.5, ends: ['Angled', 'Across'] },
+    { key: 'kick', name: 'Slide entry', kind: 'range', from: 0.65, ends: ['Smooth', 'Hard'], say: () => 'How sharply your body moves into a slide. Only how it looks' },
   ] },
 ];
 const ROWS = TABS.flatMap((t) => t.rows), NEW = ROWS.filter((r) => !r.old), row = (key) => ROWS.find((r) => r.key === key);
@@ -71,10 +71,13 @@ export function allowed(key, v) { const r = row(key); if (r.kind === 'range') re
 export const gearOf = (o) => Object.fromEntries(NEW.map((r) => [r.key, allowed(r.key, o ? o[r.key] : undefined)]));
 
 const hex = (key, id) => row(key).list.find((q) => q[0] === id)[2];
-/** For the drawing: { pants, hat, skin, kit }. The colours are those every skater has; kit only the player's own has. */
+/* how tall he is. The figure everybody has is 5'10", at 0.65 on the slider: what was kept before this was his own height still gives that */
+const inchesOf = ({ height: h }) => (h < 0.65 ? 58 + (12 * h) / 0.65 : 70 + (8 * (h - 0.65)) / 0.35);
+const feetOf = (g) => { const n = Math.round(inchesOf(g)); return `${Math.floor(n / 12)}'${n % 12}"`; };
+/** For the drawing: { tall, pants, hat, skin, kit }. tall: his size, 1 for the usual (render/tall.js). The colours are those every skater has; kit only the player's own has. */
 export function wearOf(g) {
   const hair = hex('hair', g.hair);
-  return { pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
+  return { tall: inchesOf(g) / 70, pants: hex('pants', g.pants), hat: g.helmet === 'none' ? hair : hex('hat', g.hat), skin: hex('skin', g.skin),
     kit: { helmet: g.helmet, hair, glasses: g.glasses, top: g.top, legs: g.legs, gloves: hex('gloves', g.gloves), pads: hex('pads', g.pads), shoes: hex('shoes', g.shoes), board: g.board, wheels: hex('wheelColor', g.wheelColor), trucks: hex('truckColor', g.truckColor) } };
 }
 /** The board that is drawn for each real one. */
@@ -115,7 +118,7 @@ export function aeroForOutfit(kit) {
 }
 const mix = (a, b, v) => a + (b - a) * v;
 /** For the way he moves. Past these ends joints bend further than they do in the fastest slides of the figure everybody has (tests_js/game/gear.test.mjs). */
-export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: mix(0.8, 0.91, g.height), slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });
+export const styleOf = (g) => ({ nerve: 1.5 * 0.17 ** g.skill, loose: g.arms - Math.max(0, g.arms - 0.5) * 0.4, ride: 0.8715, slip: 2 * g.wind, bow: Math.min(36, 48 * g.wind), kick: 1.5 * g.kick, feet: mix(0.2, 0.26, g.width), front: mix(30, 60, g.front), back: mix(70, 95, g.back) });
 
 // @sec: seen by others online
 /* everything that can be seen on somebody else. Left out: what only the ride feels, which is the same for everybody online, and the stance, which every pose says already */
@@ -128,7 +131,7 @@ export function cleanLook(o) {
 /** g: every choice by its key, those in `look` too. */
 export const lookOf = cleanLook;
 const worn = new WeakMap();
-/** For the drawing of somebody else: { color, deck, pants, hat, skin, kit, style }. The same object for the same look, for it is asked for every frame. */
+/** For the drawing of somebody else: { color, deck, tall, pants, hat, skin, kit, style }. The same object for the same look, for it is asked for every frame. */
 export function wornOf(look) {
   let w = worn.get(look); if (!w) { const g = gearOf(look); worn.set(look, w = { color: hex('jacket', allowed('jacket', look.jacket)), deck: hex('deck', allowed('deck', look.deck)), ...wearOf(g), style: styleOf(g) }); }
   return w;

@@ -1,0 +1,173 @@
+{
+ "id": "cowtown-024520",
+ "name": "Cowtown",
+ "online": false,
+ "crs": "EPSG:32610",
+ "x0": 578040.0,
+ "y0": 4247280.0,
+ "cell_m": 20.0,
+ "nx": 278,
+ "ny": 167,
+ "lat": 38.38507,
+ "lon": -122.07474,
+ "min_elev_m": 111.0,
+ "max_elev_m": 859.1,
+ "view_ex": 1.0,
+ "has_ocean": false,
+ "has_buildings": true,
+ "vista": "terrain_vista.bin",
+ "dressing": {
+  "lamps": false,
+  "parked_cars": false,
+  "wires": false,
+  "trees": true,
+  "sidewalks": false,
+  "guardrails": true
+ },
+ "shaping": {
+  "max_grade": 0.24,
+  "max_bank": 0.055,
+  "pad_grade": 0.12,
+  "smooth_m": 14.0,
+  "bend_extra_r": 3.5,
+  "press_down_m": 18.0,
+  "press_up_m": 8.0,
+  "under_m": 0.15,
+  "true_bank": false,
+  "bank_smooth_m": 38.0,
+  "survey": true
+ },
+ "buildings": {
+  "boxes": 1,
+  "polygons": 0,
+  "polygon_vertices": 0,
+  "min_area_m2": 15.0,
+  "xy_q": 0.3,
+  "bytes": 56
+ },
+ "routes": [
+  {
+   "id": "cowtown-024520-run",
+   "name": "Cowtown",
+   "length": 3739.1,
+   "drop": 462.2,
+   "climb_m": 0.0,
+   "pushed_m": 0.0
+  }
+ ],
+ "seconds": 15.0,
+ "ground_albedo": {
+  "file": "ground_albedo.jpg",
+  "width": 1024,
+  "height": 616,
+  "bytes": 145623,
+  "x0": 0.0,
+  "z0": -3320.0,
+  "width_m": 5540.0,
+  "depth_m": 3320.0,
+  "source": "USGS NAIP Plus"
+ },
+ "biome": {
+  "families": {
+   "chaparral": 0.66,
+   "grassland": 0.276,
+   "urban": 0.021,
+   "coastal_scrub": 0.015,
+   "riparian": 0.008,
+   "conifer": 0.008,
+   "oak": 0.006,
+   "mixed_evergreen": 0.003,
+   "conifer_hardwood": 0.003
+  },
+  "dominant": "chaparral",
+  "under": {
+   "style": "california_dry",
+   "grass": [
+    0.34,
+    0.28,
+    0.13
+   ],
+   "scrub": [
+    0.14,
+    0.17,
+    0.09
+   ],
+   "shrub": [
+    0.16,
+    0.19,
+    0.1
+   ],
+   "bloom": [
+    0.36,
+    0.3,
+    0.12
+   ]
+  },
+  "corridor_families": {
+   "chaparral": 0.898,
+   "grassland": 0.062,
+   "riparian": 0.029,
+   "oak": 0.006,
+   "conifer": 0.003,
+   "conifer_hardwood": 0.002,
+   "mixed_evergreen": 0.001
+  },
+  "observed_species": [
+   {
+    "name": "California scrub oak",
+    "scientific": "Quercus berberidifolia",
+    "count": 26
+   },
+   {
+    "name": "California yerba santa",
+    "scientific": "Eriodictyon californicum",
+    "count": 22
+   },
+   {
+    "name": "Hummingbird Sage",
+    "scientific": "Salvia spathacea",
+    "count": 22
+   },
+   {
+    "name": "California bay",
+    "scientific": "Umbellularia californica",
+    "count": 20
+   },
+   {
+    "name": "Felt Paintbrush",
+    "scientific": "Castilleja foliolosa",
+    "count": 18
+   },
+   {
+    "name": "interior live oak",
+    "scientific": "Quercus wislizeni",
+    "count": 15
+   },
+   {
+    "name": "taw man-root",
+    "scientific": "Marah watsonii",
+    "count": 15
+   },
+   {
+    "name": "Pacific poison oak",
+    "scientific": "Toxicodendron diversilobum",
+    "count": 14
+   }
+  ]
+ },
+ "near_color": {
+  "file": "near_color.webp",
+  "tile_m": 40.0,
+  "px": 80,
+  "gutter": 8,
+  "cols": 17,
+  "rows": 16,
+  "bytes": 331406,
+  "brush": [
+   1.094,
+   1.005,
+   0.891
+  ],
+  "tiles": "57,-56 58,-56 59,-56 60,-56 57,-55 58,-55 59,-55 60,-55 61,-55 62,-55 63,-55 64,-55 65,-55 57,-54 58,-54 59,-54 60,-54 61,-54 62,-54 63,-54 64,-54 65,-54 66,-54 67,-54 68,-54 69,-54 70,-54 71,-54 89,-54 56,-53 57,-53 58,-53 59,-53 60,-53 61,-53 62,-53 63,-53 64,-53 65,-53 66,-53 67,-53 68,-53 69,-53 70,-53 71,-53 72,-53 73,-53 87,-53 88,-53 89,-53 90,-53 91,-53 92,-53 93,-53 94,-53 56,-52 57,-52 58,-52 59,-52 60,-52 61,-52 66,-52 67,-52 68,-52 69,-52 70,-52 71,-52 72,-52 73,-52 74,-52 75,-52 76,-52 77,-52 86,-52 87,-52 88,-52 89,-52 90,-52 91,-52 92,-52 93,-52 94,-52 56,-51 57,-51 58,-51 59,-51 60,-51 61,-51 71,-51 72,-51 73,-51 74,-51 75,-51 76,-51 77,-51 78,-51 79,-51 85,-51 86,-51 87,-51 88,-51 89,-51 91,-51 92,-51 93,-51 94,-51 95,-51 53,-50 54,-50 55,-50 56,-50 57,-50 58,-50 59,-50 60,-50 61,-50 72,-50 73,-50 74,-50 75,-50 76,-50 77,-50 78,-50 79,-50 80,-50 81,-50 82,-50 83,-50 84,-50 85,-50 86,-50 87,-50 93,-50 94,-50 95,-50 53,-49 54,-49 55,-49 56,-49 57,-49 58,-49 59,-49 60,-49 76,-49 78,-49 79,-49 80,-49 81,-49 82,-49 83,-49 84,-49 85,-49 86,-49 87,-49 93,-49 94,-49 95,-49 96,-49 53,-48 54,-48 55,-48 56,-48 57,-48 58,-48 59,-48 79,-48 80,-48 81,-48 82,-48 83,-48 84,-48 85,-48 86,-48 94,-48 95,-48 96,-48 50,-47 51,-47 52,-47 53,-47 54,-47 55,-47 56,-47 94,-47 95,-47 96,-47 97,-47 49,-46 50,-46 51,-46 52,-46 53,-46 54,-46 55,-46 95,-46 96,-46 97,-46 40,-45 48,-45 49,-45 50,-45 51,-45 52,-45 53,-45 96,-45 97,-45 98,-45 39,-44 40,-44 41,-44 42,-44 45,-44 46,-44 47,-44 48,-44 49,-44 50,-44 96,-44 97,-44 98,-44 39,-43 40,-43 41,-43 42,-43 43,-43 44,-43 45,-43 46,-43 47,-43 48,-43 49,-43 96,-43 97,-43 98,-43 39,-42 40,-42 41,-42 42,-42 43,-42 44,-42 45,-42 46,-42 47,-42 39,-41 40,-41 41,-41 42,-41 43,-41 44,-41 45,-41 46,-41 40,-40 41,-40 43,-40 44,-40 45,-40 46,-40"
+ }
+}

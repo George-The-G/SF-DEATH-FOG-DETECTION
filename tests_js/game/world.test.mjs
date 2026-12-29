@@ -178,3 +178,11 @@ test('nearestRoad snaps back and gives up beyond its radius', () => {
   const r = data.routes[0], [e] = r.edges[2]; world.along(e, 20, 25, P); const n = world.nearestRoad(P.x, P.z, 60); assert.ok(n && Math.sqrt((n.x - P.x) ** 2 + (n.z - P.z) ** 2) <= 25.01);
   assert.equal(world.nearestRoad(-9000, 9000, 50), null);
 });
+
+test('beside a street the sidewalk is a kerb higher, on the road and where there are no sidewalks it is not', () => {
+  let n = 0; for (let e = 5; e < g.nEdges; e += 97) {
+    if (g.edgeFlags[e] & 3 || g.edgeLen[e] < 60) continue; world.road.along(e, g.edgeLen[e] / 2, g.edgeHalfW[e] + 1, P); const u = world.surface(P.x, P.z, P.tx, P.tz, Q); if (u.onRoad) continue; n++;
+    assert.equal(u.kerb, 0.11); world.kerbs = false; assert.equal(world.surface(P.x, P.z, P.tx, P.tz, Q).kerb, 0); world.kerbs = true; world.road.along(e, g.edgeLen[e] / 2, 0, P); assert.equal(world.surface(P.x, P.z, P.tx, P.tz, Q).kerb, 0);
+  }
+  assert.ok(n > 50, `${n} places`);
+});
