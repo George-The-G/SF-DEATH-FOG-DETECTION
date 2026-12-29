@@ -141,6 +141,7 @@ CITY = {
     "POLES": "overhead",
     "SIGNS": "signs",
     "HUMPS": "humps",
+    "WALKS": "sidewalks",
     "DRIVES": "open: sidewalks and driveways on town streets",
     "STAIRS": "open: public stairways from the open map and the laser survey",
     "RAILS": "open: rails in the street from the open map",

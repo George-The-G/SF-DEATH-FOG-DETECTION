@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadWorld, createWorld } from '../../site/v3/game/world/index.js';
-import { APRON, FLARE, LIP, createWalks, parseDriveways, walkWidth } from '../../site/v3/game/world/walks.js';
+import { APRON, FLARE, LIP, USUAL, createWalks, listWidths, parseDriveways, parseWidths, walkWidth, widthsOf } from '../../site/v3/game/world/walks.js';
+import { KERB_M, MOST_W } from '../../site/v3/game/world/roads.js';
 import { createRails } from '../../site/v3/game/world/rails.js';
-import { KERB_M } from '../../site/v3/game/world/roads.js';
 import { parkedOn } from '../../site/v3/game/world/parking.js';
 import { createBody } from '../../site/v3/game/skater/player2.js';
 import { createVehicle } from '../../site/v3/game/sim/vehicle.js';
@@ -109,4 +109,26 @@ test('walls push the same way whoever looked at the street first', () => {
 
 test('a car rolls off a kerb on its springs, that is no jump', () => {
   for (const kind of ['car', 'bus']) { const v = createVehicle(world, kind); let jumps = 0; spot(walks.cutsOf(e)[0].s + 15, hw + 2); v.place(P.x, P.z, Math.atan2(P.tz, P.tx) - Q90, 3); for (let t = 0; t < 90; t++) v.step({ steer: 0, thr: 30, btn: 0 }, { emit: (k) => { if (k === 'jump') jumps++; } }, (k) => { if (k === 'jump') jumps++; }); assert.ok(world.surface(v.s.x, v.s.z, 0, 0, {}).onRoad, kind); assert.equal(jumps, 0, kind); }
+});
+
+/// A world whose sidewalks go by a list.
+const listed = (list) => { const w = createWorld(data); listWidths(w, list); createWalks(w); return w; }, line = (left, right) => { const a = { ...spot(mid - 20, 1) }, b = { ...spot(mid + 20, 1) }; return [a.x, a.z, b.x, b.z, left, right]; };
+
+test("a sidewalk is as wide as the town's list says, on each side its own, whichever way the line is drawn", () => {
+  const l = line(2, 5), back = [l[2], l[3], l[0], l[1], 5, 2]; for (const lines of [[l], [back], [line(2, null), line(null, 5)]]) { const w = listed(widthsOf({ lines })); assert.ok(Math.abs(w.walks.fullAt(e, -1) - 2) < 1e-6 && Math.abs(w.walks.fullAt(e, 1) - 5) < 1e-6); }
+  const w = listed(widthsOf({ lines: [l] })), a = under(mid, 4.8, w), b = under(mid, 5.8, w); assert.ok(a.paved && Math.abs(a.lift - KERB_M) < 1e-6); assert.ok(!b.paved);
+  const y = { ...spot(mid, hw + 4.8) }.y; assert.ok(Math.abs(a.y - KERB_M - y) < 0.05, 'and level with the street up to its edge');
+  assert.equal(listed(widthsOf({ lines: [line(40, 0.2)] })).walks.fullAt(e, -1), Math.fround(MOST_W));
+});
+
+test('where the list is silent a sidewalk is as wide as usual for its street; where it says there is none, there is none', () => {
+  assert.ok(Math.abs(listed(null).walks.fullAt(e, 1) - USUAL[g.edgeClass[e]]) < 1e-6);
+  const w = listed(widthsOf({ lines: [line(3, 0)], rest: 0 })); assert.equal(w.walks.fullAt(e, 1), 0); assert.equal(w.walks.wide(e, mid, 1), 0); const o = under(mid, 0.2, w); assert.ok(!o.paved && o.lift === 0);
+  let none = 0; for (let k = 0; k < g.nEdges; k++) if (k !== e && g.edgeStreet[k] !== g.edgeStreet[e] && w.walks.fullAt(k, 1) === 0) none++; assert.ok(none > g.nEdges / 2);
+});
+
+test('the file of widths comes back as written, and a broken one is refused', () => {
+  const v = new DataView(new ArrayBuffer(8 + 2 * 18)); v.setUint32(0, 0x57534653, true); v.setUint32(4, 2, true); [10, -20, 30, 40, 50, 60, 70, 80].forEach((q, i) => v.setInt32(8 + i * 4, q, true)); [37, 0, 255, 21].forEach((q, i) => v.setUint8(40 + i, q));
+  const l = parseWidths(v.buffer); assert.deepEqual([...l.p], [1, 3, 5, 7, -2, 4, 6, 8]); assert.deepEqual([...l.w[0], ...l.w[1]], [37, 0, 255, 21]);
+  assert.throws(() => parseWidths(v.buffer.slice(0, 40))); assert.throws(() => parseWidths(new ArrayBuffer(3)));
 });

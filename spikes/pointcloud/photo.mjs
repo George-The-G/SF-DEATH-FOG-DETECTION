@@ -17,6 +17,7 @@ if (what === 'read') {
   for (const [f, b] of parseGround(open(S.GROUND))) { mkdirSync(dirname(join(to, f)), { recursive: true }); writeFileSync(join(to, f), Buffer.from(b)); }
   parse(open(S.FILE)).squares.forEach((q, i) => { if (q.x0 + 500 < x0 || q.x0 > x1 || -q.y0 < z0 || -q.y0 - 500 > z1) return; squares.push([i, q.foot.length]); for (let k = 0; k < q.parts.length; k += COLS) parts.push([i, ...q.parts.subarray(k, k + COLS)]); });
   const T = readStand(open(S.STAND)); for (let i = 0; i < T.n; i++) if (T.x[i] > x0 && T.x[i] < x1 && T.z[i] > z0 && T.z[i] < z1) trees.push([T.x[i], T.z[i], T.r[i]]);
+  if (S.WALKS) writeFileSync(join(to, 'walks.bin'), Buffer.from(open(S.WALKS))); // how wide its sidewalks are
   writeFileSync(join(to, 'now.json'), JSON.stringify({ parts, squares, trees }));
 } else if (what === 'write') {
   const [over, from] = rest, dir = new URL('lasercity/try/', site), about = JSON.parse(readFileSync(join(from, 'about.json'))), out = { ...JSON.parse(readFileSync(new URL('lasercity/about.json', site))), ...city(over), over, squares: about.squares, patch: about.patch, photoBox: about.photoBox }; mkdirSync(dir, { recursive: true });

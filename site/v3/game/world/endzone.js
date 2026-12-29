@@ -59,7 +59,8 @@ export const inEndZone = (zones, x, z, run) => (zones || []).some((q) => (!run |
 export function offRoad(world, x, z, y) {
   const f = world.surface(x, z, 0, 0, offRoad.at, y); if (f.onRoad) return 0;
   const r = world.nearestRoad(x, z, 400); if (!r) return 400; const dx = x - r.x, dz = z - r.z;
-  return Math.max(0, Math.sqrt(dx * dx + dz * dz) - world.graph.edgeHalfW[r.edge] - SIDEWALK_M);
+  const flat = (world.walks && f.edge === r.edge && world.walks.fullAt(r.edge, f.lat < 0 ? -1 : 1)) || SIDEWALK_M;
+  return Math.max(0, Math.sqrt(dx * dx + dz * dz) - world.graph.edgeHalfW[r.edge] - flat);
 }
 offRoad.at = {};
 
