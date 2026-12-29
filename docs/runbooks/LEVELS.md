@@ -69,7 +69,7 @@ A switch of "Online play" alone changes `meta.json`, `catalog.json` and `source/
 
 One map for players and for this tool. From afar it is flat (`overworld.js`). A tap on a road flies there, then the flat map fades off that level's own ground in 3D
 (`overworld_flyover.js`, camera maths in `overworld_fly.js`), flies down the road and ends on a view of all of it. Pins, names and taps use `worldToScreen()` in both.
-Names keep clear of each other in `overworld_labels.js`. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
+Names keep clear of each other in `overworld_labels.js`; the line under a name runs on to its square, a tap on either picks it, and the chosen road sits in a pill. The line between map and list is `setSplit()`. A level needs nothing extra for this: it reads `terrain_city.bin`,
 `terrain_vista.bin`, `ground_albedo.jpg` and `routes.json`; the land around comes from the map's USGS air photos.
 
 **How sharp the ground is.** Under everything lies a coarse picture (the level's `ground_albedo.jpg`, tiles of zoom 11 around it). On top come the USGS tiles that this view can make use of, up to zoom 16 (1.9 m a pixel):
@@ -77,6 +77,16 @@ Names keep clear of each other in `overworld_labels.js`. The line between map an
 Nothing of it holds up the first picture. With data saver or a slow connection it stays coarser.
 
 **The line of the road** has three layers (`line()`): a thin faint one where a hill hides it, a dark rim, and the line itself. The stencil paints each pixel once per layer, because the pieces of a `Line2` overlap.
+
+## A place builds itself (beta)
+
+`site/v3/overworld_build.js`. While the camera flies in, the place is built from the game's own files with the game's own code: ground, streets, freeways, buildings, trees, poles and wires (`PARTS`, one list for San Francisco and every generated road).
+- The dark flat map stays laid over the hills until the scan has passed, so no terrain photo is seen before the 3D place. San Francisco loads no photos at all; on the roads the scan uncovers the photo ground, which is their real ground in the game.
+- It begins while the flat map is still flying in, `NEAR` zoom steps before its end, if the terrain is here by then. The scan needs no further file: it uncovers the land of `terrain_city.bin`, and the city's finer ground follows as a wave of its own. Of the parts the buildings come first, right behind the scan; the others are put up beside them as their files arrive.
+- A part that fails is left out; choosing the place again asks for it once more. A file from which nothing comes for 20 s counts as failed (`steady()`). On the way down a road, hills hide its line; at rest the hidden stretches show faintly.
+- Each part runs out as a wave from the spot the camera goes to, as soon as its file is here and at least `GAP` seconds after the part before it. `CROSS`: seconds to the far end.
+- Only where the files lie differs (`city()` and `road()` in `overworld_prepare.js`). That file also does the heavy work on them, in a worker beside the page, so the flight stays smooth. A new kind of part: one maker, one entry in `PARTS`, one loader in `overworld_prepare.js`.
+- With data saver nothing of this is loaded. Off: `&feat=-buildup`. Skate still opens the game's page, which builds the place again.
 
 ## Roads on the device (beta)
 

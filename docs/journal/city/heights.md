@@ -41,7 +41,7 @@ So both change. Easing over 2 m keeps more, but also starts to copy small uneven
 | Slope change where flat turns steep (9.7 in reality) | 5.7 points | 9.4 points |
 | Steepest 6 m of the 14th Ave run (17.1 % in reality) | 24.8 % | 19.1 % |
 
-**Checked.** Runs keep their streets, length, drop and width; nothing stands in the way. Two computer riders finish all six hills with about the same falls as before (6 and 6 in total). The tests for traffic, walkers, parked cars, widths and ride playback pass on it. The street weather is unchanged. No ground stands above the pavement.
+**Checked.** Runs keep their streets, length, drop and width; nothing stands in the way. Two computer riders finish all six hills with 6 falls, 5 before. The tests for traffic, walkers, parked cars, widths and ride playback pass on it. The street weather is unchanged. No ground stands above the pavement.
 
 **A wall between two levels.** On 15th Avenue two roadways lie 4 m apart in height; the old grid made it 2 m. The upper one's edge then hung in the air, because the skirt under a sidewalk was always 2.2 m deep in the city. It now goes down to the ground, by the rule the levels already had (`hem` in `game/render/roads.js`), so one special case is gone.
 

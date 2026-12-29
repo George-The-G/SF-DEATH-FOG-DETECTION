@@ -144,7 +144,8 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     renderer.getSize(size); camera.aspect = size.x / Math.max(1, size.y); camera.updateProjectionMatrix();
   };
   resize(); if (ownRenderer) on(win, 'resize', resize);
-  const groundAt = (x, z) => world.surface(x, z, 0, 0, groundAt.o).y; groundAt.o = {};
+  if (meta && meta.dressing && meta.dressing.sidewalks === false) world.kerbs = false;
+  const groundAt = (x, z, y) => world.surface(x, z, 0, 0, groundAt.o, y).y; groundAt.o = {};
   const roofAt = world.roofAt ? (x, z) => world.roofAt(x, z) * VIEW_EX : undefined;
   const sky = own(F.createSky({ THREE, scene, camera, renderer, starsUrl: new URL('stars.bin', base).href, quality, place: trackDir && meta && Number.isFinite(meta.lat) ? { lat: meta.lat, lon: meta.lon } : undefined }));
   const clearAir = !!trackDir && !(meta && meta.dressing && meta.dressing.fog === 'sf');
@@ -495,7 +496,7 @@ async function build({ renderer, canvas, render, root = document.body, scene: ho
     if (game.mode.done && phase === 'play') { if (!finishAt) finishAt = game.tick + TICK_HZ; else if (game.tick >= finishAt) finish(); }
   }
   /* another player as they set themselves up. In a bus or a car they look as those do */
-  const BARE = { color: undefined, deck: undefined, pants: undefined, hat: undefined, skin: undefined, kit: undefined };
+  const BARE = { color: undefined, deck: undefined, pants: undefined, hat: undefined, skin: undefined, kit: undefined, tall: undefined };
   function wear(p) {
     const w = p.look && p.kind === 'skater' ? wornOf(p.look) : null; if (p.figure && p.kind === 'skater' && F.dress) F.dress(p, w && w.style);
     Object.assign(p, BARE); if (w) { for (const k in BARE) p[k] = w[k]; if (!newSkater) p.kit = undefined; }
