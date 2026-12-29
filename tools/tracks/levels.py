@@ -1,13 +1,14 @@
 """What a level is made of, as files. One folder per level, site/v3/game/tracks/<id>/:
 
   <files>               what the generator made and the game loads
-  source/level.toml     where the road is, where one may drop in and where a ride may end
+  source/level.toml     where the road is, and its checkpoints
   source/sources.json   what went into it, with links, licences and dates (sources.py)
 
 Videos, photos and anything large or private stay on this computer, in data/raw/levels/<id>/.
 
-A drop-in ([[start]]) and an end ([[end]]) are places on the road that is built. Every drop-in with every end below it is a run, cut out of the
-one road in routes.json, so they can be changed without building anything. Only the standard library is needed here.
+A checkpoint ([[checkpoint]]) is a place on the road that is built, with parked cars beside it: one may drop in there, end a ride there, and drive up to it from below. The top and the
+bottom of the road are checkpoints too. Each with every one below it is a run, cut out of the one road in routes.json, so they can be changed without building anything.
+Only the standard library is needed here.
 """
 from __future__ import annotations
 
@@ -21,17 +22,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TRACKS_DIR = REPO_ROOT / "site" / "v3" / "game" / "tracks"
 
 SLACK_M = 4.0        # as in tests_js/game/beyond.test.mjs
-ON_ROAD_M = 60.0     # a drop-in or an end is this near the road, or it is refused
+ON_ROAD_M = 60.0     # a checkpoint is this near the road, or it is refused
 SAME_M = 40.0        # this near the top or the bottom of the road it is the top or the bottom
 MIN_RUN_M = 300.0    # a shorter piece of road is no run
-MOST = 8             # drop-ins, and ends, a level may have beside its top and bottom
+MOST = 6             # checkpoints a road may have beside its top and bottom
 TOP, BOTTOM = "top", "bottom"
 SPOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 KEYS = {
     "track": ("online", "id", "name", "has_ocean"),
     "route": ("id", "name", "color", "start_label", "end_label", "waypoints"),
-    "start": ("id", "name", "at", "route"),
-    "end": ("id", "name", "at", "route"),
+    "checkpoint": ("id", "name", "at", "route"),
     "run": ("id", "name", "start", "end", "route"),
 }  # all a level.toml may say, in the order it is written
 
@@ -164,16 +164,21 @@ def _label(text: str, fallback: str) -> str:
     return fallback if not text or re.fullmatch(r"[-\d.,\s]+", text) else text
 
 
+def ends_of(route: dict, total: float) -> dict[str, tuple[float, str]]:
+    """The top and the bottom of a built road: {id: (metres down it, name)}."""
+    return {TOP: (0.0, _label(route.get("start", ""), "Top")), BOTTOM: (total, _label(route.get("end", ""), "Bottom"))}
+
+
 def of_road(spec: dict, rid: str) -> dict:
-    """The spec with the drop-ins, ends and named runs of one road only. Those that name no road (`route`) are on the first."""
+    """The spec with the checkpoints and named runs of one road only. Those that name no road (`route`) are on the first."""
     first = spec["route"][0]["id"] if spec.get("route") else rid
-    return {**spec, **{k: [r for r in spec.get(k) or [] if (r.get("route") or first) == rid] for k in ("start", "end", "run")}}
+    return {**spec, **{k: [r for r in spec.get(k) or [] if (r.get("route") or first) == rid] for k in ("checkpoint", "run")}}
 
 
 def all_runs(spec: dict, routes: list[dict], to_scene) -> tuple[list[dict], list[str]]:
     """The runs of every road of a level, as make_runs gives them for one."""
     known, runs, without = {r["id"] for r in routes}, [], []
-    for k in ("start", "end", "run"):
+    for k in ("checkpoint", "run"):
         for r in spec.get(k) or []:
             if r.get("route") and r["route"] not in known:
                 raise ValueError(f"{r.get('name') or r.get('id')} is on a road that is not there")
@@ -188,46 +193,45 @@ def all_runs(spec: dict, routes: list[dict], to_scene) -> tuple[list[dict], list
 
 
 def make_runs(spec: dict, route: dict, to_scene, prefix: str = "") -> tuple[list[dict], list[str]]:
-    """The runs that the drop-ins and ends of a level give on its built road, beside the whole of it. -> (runs, why some pairs are none).
+    """The runs that the checkpoints of a level give on its built road, beside the whole of it. -> (runs, why some pairs are none).
 
-    spec: { track, start, end, run } as in level.toml; route: that road in routes.json; to_scene(lat, lon) -> (x, z).
+    spec: { track, checkpoint, run } as in level.toml; route: that road in routes.json; to_scene(lat, lon) -> (x, z).
     A run: { id, name, of: the road's id, from: {id, name}, to: {id, name}, a, b: metres down the road, length, drop, drop_m, climb_m, pushed_m }."""
     poly, far = route["poly"], distances(route["poly"])
-    total, tid = far[-1], prefix or spec["track"]["id"]
-    spots = {}
-    for kind, own, label, s in (("start", TOP, "start", 0.0), ("end", BOTTOM, "end", total)):
-        rows = spec.get(kind) or []
-        if len(rows) > MOST:
-            raise ValueError(f"A level has at most {MOST} {'drop-ins' if kind == 'start' else 'ends'} beside its own")
-        spots[kind] = [{"id": own, "name": _label(route.get(label, ""), own.capitalize()), "s": s}]
-        for r in rows:
-            rid, name = str(r.get("id", "")), str(r.get("name") or "").strip()
-            if not SPOT_ID.fullmatch(rid) or rid in (TOP, BOTTOM) or any(q["id"] == rid for q in spots[kind]):
-                raise ValueError(f"Two {kind}s share the name {rid!r}, or it cannot be used")
-            try:
-                la, lo = (float(v) for v in str(r["at"]).split(","))
-            except (KeyError, ValueError):
-                raise ValueError(f"{name or rid} has no place") from None
-            at, off = place(poly, *to_scene(la, lo), far)
-            if off > ON_ROAD_M:
-                raise ValueError(f"{name or rid} is {off:.0f} m from the road. Put it on the road.")
-            if min(at, total - at) < SAME_M:
-                raise ValueError(f"{name or rid} is the {'top' if at < SAME_M else 'bottom'} of the road itself")
-            spots[kind].append({"id": rid, "name": name or rid, "s": at})
+    total, tid, rows = far[-1], prefix or spec["track"]["id"], spec.get("checkpoint") or []
+    if len(rows) > MOST:
+        raise ValueError(f"A road has at most {MOST} checkpoints beside its top and bottom")
+    spots = [{"id": i, "name": name, "s": s} for i, (s, name) in ends_of(route, total).items()]
+    for r in rows:
+        rid, name = str(r.get("id", "")), str(r.get("name") or "").strip()
+        if not SPOT_ID.fullmatch(rid) or any(q["id"] == rid for q in spots):
+            raise ValueError(f"Two checkpoints share the id {rid!r}, or it cannot be used")
+        try:
+            la, lo = (float(v) for v in str(r["at"]).split(","))
+        except (KeyError, ValueError):
+            raise ValueError(f"{name or rid} has no place") from None
+        at, off = place(poly, *to_scene(la, lo), far)
+        if off > ON_ROAD_M:
+            raise ValueError(f"{name or rid} is {off:.0f} m from the road. Put it on the road.")
+        if min(at, total - at) < SAME_M:
+            raise ValueError(f"{name or rid} is the {'top' if at < SAME_M else 'bottom'} of the road itself")
+        spots.append({"id": rid, "name": name or rid, "s": at})
+    spots.sort(key=lambda q: q["s"])
     named = {}
     for r in spec.get("run") or []:
         key = (r.get("start", TOP), r.get("end", BOTTOM))
-        if key[0] not in {q["id"] for q in spots["start"]} or key[1] not in {q["id"] for q in spots["end"]}:
-            raise ValueError(f"The run {r.get('name') or r.get('id')} names a drop-in or an end that is not there")
+        if not {*key} <= {q["id"] for q in spots}:
+            raise ValueError(f"The run {r.get('name') or r.get('id')} names a checkpoint that is not there")
         named[key] = r
-    runs, without, ids = [], [], {route["id"]}
-    for a in sorted(spots["start"], key=lambda q: q["s"]):
-        for b in sorted(spots["end"], key=lambda q: -q["s"]):
+    runs, without, ids, at = [], [], {route["id"]}, {q["id"]: q for q in spots}
+    for (a, b), r in named.items():
+        if at[a]["s"] >= at[b]["s"]:  # its best scores wait for it under its id
+            without.append(f"{r.get('name') or 'A run kept from before'}: {at[a]['name']} is below {at[b]['name']} now")
+    for n, a in enumerate(spots):
+        for b in reversed(spots[n + 1:]):
             if a["id"] == TOP and b["id"] == BOTTOM:
                 continue  # the road itself
             own, title = named.get((a["id"], b["id"]), {}), f"{a['name']} to {b['name']}"
-            if b["s"] <= a["s"]:
-                continue  # it lies above: nobody expects a run
             if b["s"] - a["s"] < MIN_RUN_M:
                 without.append(f"{title}: only {b['s'] - a['s']:.0f} m")
                 continue
@@ -270,7 +274,7 @@ def read_spec(path: Path) -> dict:
 
 
 def save_spots(tid: str, spec: dict, tracks_dir: Path = TRACKS_DIR, to_scene=None) -> list[str]:
-    """Write a level's drop-ins and ends, and the runs they give. The road stays as it was built. -> why some pairs are no run."""
+    """Write a level's checkpoints, and the runs they give. The road stays as it was built. -> why some pairs are no run."""
     d = tracks_dir / tid
     doc = json.loads((d / "routes.json").read_text(encoding="utf-8"))
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
