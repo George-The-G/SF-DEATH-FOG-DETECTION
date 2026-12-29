@@ -19,9 +19,12 @@ node tools/gear-lab/calibrate.mjs                       where the three calibrat
 | File | What it models | From |
 |---|---|---|
 | `urethane.mjs` | Stiffness from durometer, energy lost from rebound, both at any rate of working and temperature. Read its head before using it for bushings: slow damping rests on a guess | Gent's hardness relation, rebound and loss tangent, WLF time and temperature shift |
-| `friction.mjs` | Friction of urethane sliding on a rough road at a pressure, sliding speed and tread temperature. Hysteresis from the road's texture kneading the surface, adhesion where it really touches, and the heat of sliding that takes both away | Persson's rubber friction theory, Grosch's adhesion, heat partition after Blok and Jaeger |
-| `wheel.mjs` | Where the load sits across the tread (lip shape, core size and set, side force leaning on the leading lip), then side force at any slip angle, load and speed: each bit of tread sticks until the road can't hold it and then slides | Hertz contact, the brush model of tire mechanics, radiation damping after Rice (1993) |
+| `friction.mjs` | Friction of urethane sliding on a rough road at a pressure, sliding speed and surface temperature. Hysteresis from the road's texture kneading the surface, adhesion where it really touches, and the heat of sliding that takes both away | Persson's rubber friction theory, Grosch's adhesion, heat partition after Blok and Jaeger |
+| `wheel.mjs` | Where the load sits across the running surface (lip shape, core size and set, side force leaning on the leading lip), then side force at any slip angle, load and speed: each bit of the surface sticks until the road can't hold it and then slides | Hertz contact, the brush model of tire mechanics, radiation damping after Rice (1993) |
+| `wheel3d.mjs`, `wheel3d_store.mjs`, `tables/wheels3d/` | The urethane between core and road as one piece of rubber in 3D: where the load sits across the wheel at any load and side force, lips, overhang and core set included. `wheel.mjs` reads it for every shape that was solved | Finite elements at large deformation with contact and friction (`solid.mjs`, built for the bushings), checked against Hertz's line contact |
 | `summary.mjs` | A wheel's numbers as a rider asks for them, and in the form `compileWheel` in the live game uses | |
+| `warm.mjs` | How warm the urethane is through a ride: heat from sliding, holding and rolling, soaking in, cooling to road and air. Command `warm_lab.mjs` | Carslaw & Jaeger (conduction), Hilpert (air); depth of the inner heat and the cooling are guesses |
+| `board.mjs` | The whole board in a steady turn: both trucks in 3D on their solved bushings (`truck.mjs`), four wheels each with its own load, the rider's weight where his feet put it (`mass.mjs`), and the load the turn's own drag moves to the front wheels. Radius, slip of each end, what the feet hold, which end lets go first. Command `board_lab.mjs` | Steady-state cornering of a two-axle vehicle (as in Gillespie, *Fundamentals of Vehicle Dynamics*, ch. 6), with this bench's own parts |
 | `reference.mjs` | Wheels George knows, with makers' sizes, and his reports as checks | Makers' pages, George |
 | `table.mjs` | The shared form of every result table, and its reader | |
 
@@ -44,23 +47,24 @@ Every constant in the code carries one of these.
 - **[GUESS]** our own estimates. The large ones:
   - Rebound of every wheel. No maker prints it. "Very high" is read as 0.88, SSF Pro as 0.84, "lower" as 0.6.
   - The road: texture of asphalt as in tire papers, not a San Francisco street.
-  - Three numbers for how urethane sticks to stone and how hot a touching spot gets (`SHEAR`). `calibrate.mjs` sets them so that the game's usual wheel grips as it does in the live game (limit 1.09 for 1.08, slide 0.53 for 0.53; set again after the corrections of PR 379) and so that one of George's reports holds. Most of the grip, and all of what rebound does to the limit, comes from these.
+  - Three numbers for how urethane sticks to stone and how hot a touching spot gets (`SHEAR`). `calibrate.mjs` sets them so that the game's usual wheel grips as it does in the live game (limit 1.10 for 1.08, slide 0.53 for 0.53, with the wheels solved in 3D; set on the strips' springs after the corrections of PR 379 and left there) and so that one of George's reports holds. Most of the grip, and all of what rebound does to the limit, comes from these.
   - Where hot urethane starts to smear, 80 to 200 C (`SMEAR`).
-  - How long the stress of the tread's shear wave lasts (`FADE`).
-  - How soft a lip with no core under it is (`HANG`), and how much of the tipping moment of the side force the road's pressure carries (`ARM`).
+  - How long the stress of the running surface's shear wave lasts (`FADE`).
+  - For shapes that were not solved in 3D: how soft a lip with no core under it is (`HANG`), and how much of the tipping moment of the side force the road's pressure carries (`ARM`). For solved shapes: core size, straight side walls, a level axle.
+  - How much more the mold release skin holds (`SKIN`, 1.08). That it holds more is George's.
   - How the loss of a urethane splits between a part that is the same at every rate and a part that grows with rate (`tail`). This is the handle for formulas that feel different at equal durometer and rebound.
 
 Nothing has been measured on a real wheel yet. `MEASURE.md` describes what George can measure at home and what each number would replace.
 
 ## Found with the wheel model, 2026-12-29
 
-All at 233 N on a wheel and 10 m/s, on the reference asphalt. "Limit" is the most side force over the load, "slide" the same at 40 to 60 degrees of slide.
+All at 233 N on a wheel and 10 m/s, on the reference asphalt, with the load across the wheel from the 3D solve (below). "Limit" is the most side force over the load, "slide" the same at 40 to 60 degrees of slide.
 
 `lab.mjs check` sorts George's and the maker's reports by how much a pass is worth:
 
 | Kind | Holds | Reports |
 |---|---|---|
-| predicted: comes out of shape, material and heat | 2 of 4 | Holds: 75A Snakes lose least between limit and slide (limit over slide 1.74; 82A Snakes 1.96; 82A of lower rebound 2.61). 82A Snakes are icy (slide 0.40 against 0.58). These two are nearly one statement and depend on the calibrated `spot`. Fails: round lips hold less than square ones. Fails: 82A Snakes hold more at the limit than 75A (model 0.78 against 1.01) |
+| predicted: comes out of shape, material and heat | 2 of 4 | Holds: 75A Snakes lose least between limit and slide (limit over slide 1.74; 82A Snakes 1.94; 82A of lower rebound 2.63). 82A Snakes are icy (slide 0.40 against 0.58). These two are nearly one statement and depend on the calibrated `spot`. Fails: round lips hold less than square ones. Fails: 82A Snakes hold more at the limit than 75A (model 0.77 against 1.00) |
 | fitted | 1 of 1 | An 82A wheel of lower rebound grips more than 75A Snakes |
 | calibrated: follows from the fitted number and guessed rebounds | 2 of 2 | It also grips more than 82A Snakes. SSF Pro grips a little more than SSF |
 | hardness: follows from harder being stiffer | 2 of 2 | 82A passes on more vibration, and holds a line more firmly before the limit |
@@ -69,26 +73,171 @@ So the model has passed two real tests and failed two. It is not yet shown to be
 
 What it says, with that in mind:
 
-- **Rebound** moves the limit, not the slide: 0.55 holds 1.35 and slides at 0.56, 0.9 holds 0.88 and slides at 0.49. A lively wheel therefore loses less when it lets go. How much the limit moves is the calibrated `perLoss` (see `calibrate.mjs`): Persson's hysteresis by itself gives under a tenth of the grip, and with `perLoss` 0 rebound changes nothing at the limit. So this is George's report fed back, not a finding.
-- **Hardness** moves both: 73A holds 1.24 and slides at 0.79, 88A 0.74 and 0.29. Harder lets go at a smaller angle (10 against 25 degrees) and is 1.5 times as stiff near straight.
-- **Core set:** an offset core (1) holds 1.08, centerset 1.12, inset (-1) 1.13. The offset one reaches its limit at a larger angle (25 against 18 to 21 degrees). Both are softer near straight than centerset (7.1 and 7.2 against 8.4 per radian).
-- **Slow slides grab.** Below about 6 m/s a sliding bit of tread does not slide smoothly: the road takes hold of it, drags it along and lets it snap back, several times on its way through the patch. That is why a slide holds 0.93 at 4 m/s and 0.53 at 10 m/s. Riders know slow slides as grabby; nothing was fitted to that, and nothing has measured it.
+- **Rebound** moves the limit, not the slide: 0.55 holds 1.43 and slides at 0.56, 0.9 holds 0.88 and slides at 0.49. A lively wheel therefore loses less when it lets go. How much the limit moves is the calibrated `perLoss` (see `calibrate.mjs`): Persson's hysteresis by itself gives under a tenth of the grip, and with `perLoss` 0 rebound changes nothing at the limit. So this is George's report fed back, not a finding.
+- **Hardness** moves both: 73A holds 1.29 and slides at 0.74, 88A 0.74 and 0.29. Harder lets go at a smaller angle (9 against 21 degrees) and is 1.6 times as stiff near straight.
+- **Core set**, solved in 3D for the usual wheel: on the outside wheels of a turn an offset core (set 1) holds 1.11, half offset 1.10, centerset 1.06, inset (-1) 0.97. The inset one lets go later (21 to 23 against 15 degrees) and slides at 0.55 to 0.59 against 0.52 to 0.53. On the inside wheels the road pushes the other way, so there it is the other way round: offset 0.97, inset 1.11. Across an axle the set therefore nearly cancels; what is left goes with the outside wheel, which carries more: offset a little more grip and a sharper let-go. Near straight both ends are softer than the middle (7.4 and 7.2 against 8.8 per radian). The reason in the solve: side force moves the load onto the leading lip, and a lip with no core under it spreads that load while a lip on the core takes it on a narrow band. The strips' springs had it the other way round (1.08, 1.12, 1.13). Riders say sideset wheels slide easiest; the model does not show that, and its core's width is a guess.
+- **Slow slides grab.** Below about 6 m/s a sliding bit of the surface does not slide smoothly: the road takes hold of it, drags it along and lets it snap back, several times on its way through the patch. That is why a slide holds 0.93 at 4 m/s and 0.53 at 10 m/s. Riders know slow slides as grabby; nothing was fitted to that, and nothing has measured it.
 - **Contact patch, diameter, core diameter** hardly change grip. Diameter changes rolling resistance.
-- While sliding, the tread runs at 100 to 150 C and the slide is limited by heat. That is why the slide depends on pressure (hardness, patch) and little on rebound.
+- While sliding, the surface runs at 100 to 150 C and the slide is limited by heat. That is why the slide depends on pressure (hardness, patch) and little on rebound.
+
+## The wheel in 3D
+
+`wheel.mjs` by itself cuts the running surface into strips that each stand on springs of their own. A lip then knows nothing of the urethane beside it, so lip shape could not matter. `wheel3d.mjs` solves a slice of the wheel as one body instead: urethane bonded to a rigid core, pressed on a flat road and pushed sideways while the road holds it. From that come tables of where the load sits across the wheel, for any load and side force. The sliding itself stays with `wheel.mjs`, which reads the load from the table where a shape was solved.
+
+    node tools/gear-lab/wheel3d_lab.mjs show usualRound --side 0.8     the load across the wheel, the road pushing with 0.8 of the load
+    node tools/gear-lab/wheel3d_lab.mjs solve '{"patch":0.06,"lip":"square"}'   solve a new shape: about 13 minutes on four cores
+    node tools/gear-lab/wheel3d_lab.mjs hertz                          the check against the textbook
+    node tools/gear-lab/lab.mjs wheel usual --strips                   any wheel command with the old springs, to compare
+
+One table serves every durometer and rebound of a shape, because the solve is in units of the urethane's stiffness. The seven shapes of the reference wheels are solved and stored. A shape that was not solved falls back to the strips' springs, and the commands mark it with `*`.
+
+**Checks.** A plain cylinder on a plane has Hertz's contact length within 4 % and his peak pressure within 4 % (a core 26 mm below makes it a little shorter and harder than on endless rubber). Blocks of 0.5 mm in place of 0.8 mm at the lips move the load across the wheel by under 2 %. Seven layers in place of five make the wheel 3 % softer. Reading between the solved loads and side forces is off by about 1 % against a direct solve. The bushings' results are unchanged by what was added to their solver.
+
+**What it shows**, usual wheel, 233 N:
+
+- Rolling straight, the load sits over the core. A lip that overhangs the core carries little: 4 mm out from the core's edge the surface carries half of what the middle does, 8 mm out a quarter, past 11 mm under a tenth. A core set half way to the board, 8.5 to 9 mm from the middle, moves the load's middle 6.5 to 7 mm toward the board.
+- Side force moves the load onto the lip that leads, and the other lip lifts off the road. At 0.8 of the load the leading edge carries the highest pressure of the whole wheel and the last 5 to 8 mm on the other side carry nothing.
+- **Lip radius by itself still does almost nothing.** Square (1.5 mm) and round (9 mm) lips on the same wheel hold 1.10 and 1.10 and slide at 0.52 and 0.53, and at 90 and 500 N they are as close. The strips' springs had said the same; now it is no longer for want of the urethane beside the lip. Both have their core at the same place, 9.0 mm toward the board (`set` is counted by the wheel's whole width in the slice as in `strips()`; until the review of PR 427 the slice counted it from where the solved outline ends, which put the square wheel's core at 6.1 mm). What the radius changes is how much of the load rides on the lip's rounding: 1, 2 and 0 % for square lips rolling straight, at the limit and sliding, against 5, 9 and 4 % for round ones.
+- That share is what **mold release skin** on the lips can act on (George: skin holds a bit more than broken-in urethane, and a stone ground wheel with skinned round lips slides differently until the lips are broken in). `"skin": "lips"` or `"all"` on a wheel gives the skinned strips `SKIN` (1.08, the size is a guess) times the grip. With under a tenth of the load on the lips that is under 1 % of the wheel's grip; skin all over gives 7 % more at the limit and 8 % more in the slide. So either skin holds much more than a bit, or a real wheel rides its lips more than this one does. See "Open".
+- Against the strips' springs the limit comes at a smaller angle (15 against 21 degrees), the wheel is stiffer near straight (8.5 against 8.0 per radian) and about a third as stiff straight down (453 against 1274 N/mm): the old springs knew the contact, not the urethane behind it. In the solve the load grows with the sink to the power 1.3, between a flat punch's 1 and a ball's 1.5, and the spring is that curve's slope at the load.
+
+**Guesses in it.** Side walls are straight from the lip to the core's edge. The core is `wheelOf`'s 40 by 30 mm unless given: how far a lip overhangs it decides more than the lip's radius, and no maker prints it. The axle is rigid and level, so the wheel never tips. The road in the solve holds with a friction of 1.5, and the core is pushed up to 3 to 4.5 mm. That reaches a side force of 1.1 to 1.2 times the load on a lightly pressed wheel, 0.9 at about 400 N on the usual wheel and 0.7 at 800 N. Past that the load stays where it was at the last solved push, so for heavy loads and soft wheels near their limit the lean on the leading lip is cut short. Loads beyond the solved ones (about 160 to 830 N on the usual wheel) are scaled from the nearest.
+
+## Warmth carried from slide to slide
+
+`warm.mjs` follows how warm a wheel's urethane is, from the surface inward, sector by sector round the wheel, through any ride. `wheel.mjs` takes the temperature the surface comes into the contact with as given; this works it out, so a slide is felt in the rest of that slide and in the next one. Asked for by George, 2026-12-29: a ridden wheel "heats up and slides easier due to being hotter", and rebound and durometer probably decide how fast.
+
+    node tools/gear-lab/warm_lab.mjs slide [name] [--speed 10] [--deg 45] [--secs 1.5]   one slide, second by second, beside the live game's wheel heat
+    node tools/gear-lab/warm_lab.mjs slide usual --deg 16 --secs 3                       held at the limit instead
+    node tools/gear-lab/warm_lab.mjs again [name] [--rest 3] [--times 4]                 the same slide again and again
+    node tools/gear-lab/warm_lab.mjs roll [name] [--speed 15] [--mins 5]                 minutes of rolling straight
+    node tools/gear-lab/warm_lab.mjs wheels [--deg 16 --secs 3]                          the reference wheels side by side
+    node tools/gear-lab/warm_lab.mjs loop [name ...] [--deg 50] [--secs 1]               into a slide and out again: breaking loose, sliding, hooking up
+
+**Where the heat comes from.** A wheel at a slip angle takes side force times speed times the sine of the angle from the ride, and all of it becomes heat; that much is mechanics. `sideForce` now says where: `work` is friction between urethane and road, of which the wheel keeps `warm` (24 %, the rest goes into the road, which is always new under it), and `inside` is the rest, which left the surface as shear waves each time the road took hold of it and each time it snapped back, and is lost in the urethane. Rolling adds the rolling resistance times the speed, also inside.
+
+**Where it goes.** Into the urethane by conduction, which is slow: a second reaches 0.3 mm, a minute 2 mm. To the road, each time a sector touches it, over the few percent of the patch that really touch. To the air.
+
+**Checks.** A steady flow of heat warms the surface as Carslaw and Jaeger's half space does (29.8 C for 30.1 after 1 s, 51.8 for 52.1 after 3 s); the heat held equals the heat put in to four digits. Step sizes: a slide's end temperature moves by under 0.5 C with a quarter of the time step, twice the sectors, or an outermost layer of 4 instead of 10 micrometres. Nothing is compared with a real wheel: nobody has pointed a thermometer at one yet (MEASURE.md, number 14).
+
+**Found** (usual wheel, 233 N, 10 m/s, air and road at 20 C; all untested):
+
+- *A slide eases while it lasts.* At 45 degrees it starts at 0.55 of the load and is at 0.47 after 1.5 s, 14 % less, with the surface coming round 25 C warmer. At 18 m/s 18 % less, at 5 m/s 14 %. This rests on the wheel's 24 % share of the friction heat: with half that share it is 7 %, with 1.5 times 19 %, and with half of the heat going to the wheel 26 % (review of PR 433).
+- *The next slide starts easier.* Three seconds of rolling later the surface is still 7 C warm and the next slide starts at 0.52; the fourth in a row at 0.50. With ten seconds between: 0.53, then 0.52. The surface cools fast at first, because the heat soaks inward, then slowly: 9 C left after 2 s, 6 C after 5 s.
+- *Holding near the limit warms a wheel about as much as sliding, perhaps up to twice as much, above about 8 m/s, and from inside.* At 16 degrees the wheel takes 707 W from the ride; 263 W is friction on the road (64 W of it into the wheel) and 444 W leaves the surface as waves. A slide at 45 degrees takes 899 W, nearly all friction, 215 W into the wheel. So 508 against 215 W, if every wave is lost in the urethane. Two limits on that (review of PR 433). At 5 m/s it is the other way round: 259 W held, 460 W sliding at 45 degrees, where the surface still grabs and snaps. And a layer that returned every wave would lose only a third of the power inside at its limit, and holding would then heat as much as sliding (146 against 150 W). The truth lies between; the lost share stays at 49 to 63 % for `FADE` from 0.25 to 4. The surface, which grip reads, warms more slowly held than sliding: 13 C after 1.5 s against 25 C, and grip is 11 against 14 % less. Three seconds at the limit: grip falls from 1.10 to 0.93 and the urethane 1 mm down is at 29 C, where a slide leaves it at 20.5. That fade does not rest on the heat lost inside: with none of it lost inside and all of it friction heat, it is 19 % in place of 16.
+- *Rebound decides the heat from holding and rolling; hardness and grip the heat from sliding.* At the limit, with every wave lost, the 82A wheel of lower rebound loses 553 W inside, the usual wheel 444 W, the 75A Snakes 351 W. Rolling at 15 m/s: 30, 22 and 14 W. Sliding at 45 degrees it is the other way round: the 75A Snakes put 191 W into the wheel through the surface and end at 51 C, the 82A Snakes 142 W and 43 C, because the softer wheel slides with more resistance.
+- *A wheel warms up on a long roll.* Five minutes at 15 m/s: the usual wheel's surface is at 29 C and 36 C 4 mm down, the low-rebound 82A at 34 and 46 C, the 75A Snakes at 26 and 32 C, all still rising. The model then gives the usual wheel 1.00 at the limit for 1.08 cold.
+- *Weather.* The same slide on a 5 C day starts at 0.59, on a 35 C day at 0.50.
+- *A wheel hooks up with less than it took to break it loose* (`loop`: up to 50 degrees in 0.3 s, held 1 s, back in 0.5 s). It comes back warm, so the most it holds on the way out is 11 to 21 % under what it held on the way in:
+
+  | | breaks loose | slides, start to end | hooks up | break / slide | hook / slide |
+  |---|---|---|---|---|---|
+  | Snakes 75A | 1.00 | 0.53 to 0.47 | 0.87 | 2.13 | 1.86 |
+  | Snakes 82A | 0.77 | 0.38 to 0.35 | 0.68 | 2.23 | 1.96 |
+  | 82A of lower rebound | 1.16 | 0.42 to 0.38 | 0.92 | 3.04 | 2.42 |
+  | Reimer purple | 1.01 | 0.54 to 0.49 | 0.90 | 2.06 | 1.83 |
+  | usual wheel | 1.10 | 0.50 to 0.45 | 0.92 | 2.41 | 2.02 |
+
+  "Break / slide" is how much is lost on letting go (George's icy), "hook / slide" how hard the wheel takes hold again when the board straightens (what throws a rider). The 75A wheels are lowest in both, the 82A of low rebound far highest: George's forgiving Snakes and his notably grippy 82A. This is the same ordering as limit over slide above, so it is not a new test; what is new is the size of the hookup, which no number of the bench gave before. Square and round lips come out alike (2.44 and 2.03 against 2.39 and 2.02). The table is at a constant 10 m/s. A slide that also slows the board hooks up nearer to what it broke loose with, because slow slides hold more: slowing from 10 to 5 m/s during the hold, the usual wheel hooks up 10 % under breaking loose and the Snakes 75A 6 %, and hook / slide falls from 2.02 to 1.62 (found in the review of PR 435, run again here).
+
+**Beside the live game** (`board_sim.js`: a 0.6 mm skin over a core; its numbers are marked assumed there). `gameWarmth` runs the game's own formula through the same ride.
+
+| | bench | live game |
+|---|---|---|
+| Share of the friction heat that stays in the wheel | 24 % | 20 % (`SKIN_SHARE`) |
+| Surface after a 1.5 s slide at 45 degrees | 24.9 C warmer | 10.0 C |
+| 2 s and 5 s after it | 8.9 and 5.7 C | 2.4 and 0.5 C |
+| After 3 s held at the limit | 21 C | 10 C |
+| What 10 C of warmth costs a slide | 6 % | 4 % |
+| What 10 C costs at the limit | 8 % | 2 % |
+| The slide above, start to end | 14 % less | 4 % less |
+| Heat from rolling | 22 W at 15 m/s | none |
+
+The share agrees, though both rest on the same textbook idea. The bench's surface gets hotter because 1.5 s of heat reaches 0.3 mm, not the game's 0.6 mm, and it stays warm far longer because the game cools its skin within a few seconds while the bench's heat is still inside the wheel. Each degree also costs more grip in the bench, most of all at the limit, where the game has the smaller effect. None of this is a reason to change the game yet: the bench's numbers are as untested as the game's. They say what to measure.
+
+**Guesses in it.** How deep the heat made inside sits (`REACH`: it falls off over one contact half length; over half that, three seconds at the limit end at 0.89 instead of 0.93, over three times that at 0.97). How much of it there is rests on `FADE` and on how a held bit of surface snaps back in `wheel.mjs`. Cooling to road and air (`LOSE`): with none the same three seconds end at 0.90, with three times as much at 0.97; over a few seconds cooling matters little, over minutes it decides. The rolling resistance, three times the live game's, sets the warmth of a long roll. Urethane's conductivity and heat capacity are textbook numbers for polyurethane, not a wheel maker's.
+
+**Not in it.** Warm urethane being softer (only friction reads the temperature). A wheel that stops turning: square to its path it is taken to turn at 2 % of its speed, so a flat spot cannot form. Heat into the core and bearings, and out of the side walls. The road warmed by the wheel in front.
+
+## The whole board in a turn
+
+```
+node tools/gear-lab/board_lab.mjs turn none --lean 2 --speed 8      one turn: radius, slip of each end, load on each wheel, what the feet hold
+node tools/gear-lab/board_lab.mjs show [none single double]         each start board's handling in a few numbers per speed
+node tools/gear-lab/board_lab.mjs what none --speed 8               one setting changed at a time
+```
+
+`board.mjs` is where the parts meet. It takes a build as the tuning page keeps it and a rider (weight, share over the front foot), and for a lean of the deck and a speed finds the steady turn: each end gives the side force that goes with the weight standing over it; its two wheels give that at some slip angle, each wheel read at its own load; each truck steers by its lean, its load and that side force; where the two ends then point is the turn. The acceleration is searched until it agrees with itself. Nothing here was tested on a real board.
+
+**How the load gets to the four wheels.**
+- *Between the wheels of one truck.* The bushings press the inner wheel down as the deck leans (`roll` of `truck.mjs`), and the side force, which acts at the road, a wheel's radius under the axle, presses the outer one down.
+- *Between the axles.* Steered wheels' side forces point partly backwards, and wheels roll with some loss. The rider's weight is high over a short wheelbase (`high`, 0.9 m, a guess, on 0.54 m for the race board), so that drag moves load from the rear axle to the front: 23 N on the race board at 8 m/s and 0.65 g (2 degrees of lean), which leaves the front truck 132 N on its inner wheel and 396 N on its outer one, the rear 168 and 234. The side force each end must give stays with where the weight stands, so the rear has to hold more per load than the front. Which of the two stays put is the rider's doing: here his body stays and his feet press further forward; if he kept the press of his feet he would have moved back, and the rear would again give more side force per load. Certain is only that the two come apart by drag times height over weight. `--high 0` leaves this out.
+
+**Checks.** At a crawl the radius is what the two axles point to, within 0.4 %. The wheel is read from a grid of 28 angles by 10 loads per speed (`sideForce` is too slow to ask thousands of times): off the grid it is within 1.1 % of the wheel model, and half the grid changes a turn's g by under 0.5 %. The four wheels carry the whole weight; what each end's wheels give at the slip found is the turn's pull on the weight over it; what the feet hold equals the moments of the four wheels' forces about the line under the soles (within 2 %; the review of PR 436 found the same from its own sum). The same truck at both ends under even weight, with `high` 0: both ends steer, slip and load alike. A board ridden in time (`board_time.mjs`, not in the repository yet) settles on the same turn within 0.5 % (0.3163 against 0.3165 g, 0.644 against 0.648) and spins where this model says no steady turn exists. 11 tests, `tests_js/game/gear_lab_board.test.mjs`.
+
+**Found, the three start boards** (`show`; 200 lb, 60 % over the front foot). All of it is what the models say together, untested. The race board has ball pivots and ball guides on its kingpins; the two kick boards have cast trucks with cup pivots.
+
+| | m/s | g per degree of lean | lean for 0.4 g | radius over the trucks' own | most it turns | what ends it |
+|---|---|---|---|---|---|---|
+| race board | 4 | 0.085 | 4.6 | 1.00 | 0.73 g at 7.1 degrees | rear lets go, it spins |
+| | 8 | 0.317 | 1.3 | 1.10 | 0.80 g at 2.3 | rear, spins |
+| | 14 | 0.746 | 0.5 | 1.34 | 0.85 g at 1.1 | rear, spins |
+| single kick | 4 | 0.049 | 9.2 | 1.34 | 0.82 g at 12.9 | rear, spins |
+| | 8 | 0.115 | 4.8 | 2.70 | 0.86 g at 7.0 | rear, spins |
+| | 14 | 0.168 | 3.3 | 5.52 | 0.80 g at 5.5 | rear, spins |
+| double kick | 4 | 0.048 | 9.0 | 1.23 | 0.88 g at 13.1 | rear, spins |
+| | 8 | 0.118 | 4.5 | 2.22 | 0.94 g at 7.0 | rear, spins |
+| | 14 | 0.180 | 3.0 | 4.78 | 0.89 g at 5.5 | rear, spins |
+
+- *At speed a turn takes very little lean.* 0.4 g at 14 m/s is a radius of 50 m: the two axles together need 0.6 degrees of steer for it, which the race board gives at 0.4 degrees of lean without slip and 0.5 with.
+- *Slip widens the race board's turn more the faster it goes*, by nothing at 4 m/s and a third at 14: the front slips a few tenths of a degree more than the rear, and at speed that is a large part of all the steer there is. Why the front: it carries 54 % of the weight, and in the wheel model a wheel's side force near straight grows far slower than its load (at 2 degrees of slip, 0.57 of the load at 50 N, 0.32 at 200 N, 0.23 at 420 N). This rests on that one property of the wheel model, which nothing has tested.
+- **The rear lets go first, and before its wheels are at their limit.** As the turn tightens, its drag takes load off the rear, the rear slips more, and that tightens the turn further. Past some lean no steady turn is left: at that held lean the board turns ever tighter until it is sideways (`spins`). On the race board at 8 m/s that is at 2.3 degrees of lean and 0.80 g, where the wheels alone would hold 0.94 (`--high 0`: the front then gives first, at 7 degrees). A rider can steer against a spin; a held lean cannot. This is the steady model's version of a hard carve turning into a drift, and it hangs on how high his weight is and on him not moving it: 0.3 m lower gives 0.82 g at 2.7 degrees.
+- **On cast trucks the turn's own side force steers both axles out of the turn, and at speed that takes most of the steer away.** `truck.mjs` already says so for one truck (TRUCK.md, "Cornering force steers cast trucks further out of the turn"): the single kick's front truck, level, turns 1.9 degrees out under 200 N sideways, its rear 1.4; the race board's trucks turn 0.00. The review of PR 436 found the same with a second truck model (-1.92 against -1.86 degrees). Put together as a board: the single kick needs 4.8 degrees of lean for 0.4 g at 8 m/s where its trucks' geometry says 1.8, and its turn per degree of lean grows only from 0.12 to 0.17 g between 8 and 14 m/s where the race board's more than doubles.
+- **That rests on the truck model's least certain number**, how firmly seat and bushings hold the hanger sideways on the kingpin (about 130 to 160 N per mm, unmeasured). With 125 N per mm more (`--firm 125`) the single kick needs 3.3 degrees for 0.4 g at 8 m/s, with 1,000 more 1.8. So whether a board on cast trucks needs twice or four times the lean its geometry says at speed is not known; MEASURE.md number 5 (slop of a truck) would say, and so would number 6 ridden: lean against radius at a known speed.
+- *What the feet hold* (`hold`, and `toRail`: how far from the middle of the deck toward the rail the rider's weight has to press) is mostly the turn's side force on the lever from the road to his soles, less the bushings.
+
+**One setting at a time** (`what none --speed 8`, race board):
+
+| | g per degree | lean for 0.4 g | radius over the trucks' own | feet hold, Nm | most it turns, g | at a lean of |
+|---|---|---|---|---|---|---|
+| as it is | 0.317 | 1.3 | 1.10 | 21.4 | 0.80 | 2.3 |
+| front truck 5 degrees steeper | 0.375 | 1.1 | 1.09 | 20.3 | 0.80 | 1.9 |
+| rear truck 5 degrees steeper | 0.333 | 1.2 | 1.11 | 21.3 | 0.81 | 2.3 |
+| hangers 20 mm wider | 0.318 | 1.3 | 1.09 | 21.4 | 0.81 | 2.2 |
+| axles 2 in further apart | 0.288 | 1.4 | 1.10 | 21.8 | 0.81 | 2.6 |
+| 1/4 in risers | 0.317 | 1.3 | 1.10 | 23.7 | 0.80 | 2.3 |
+| rider 50 lb heavier | 0.308 | 1.3 | 1.12 | 25.5 | 0.77 | 2.3 |
+| weight 10 % further back | 0.390 | 1.0 | 0.90 | 21.2 | 0.79 | 1.9 |
+| his weight 0.3 m lower (a tuck) | 0.313 | 1.3 | 1.11 | 21.5 | 0.82 | 2.7 |
+| 3 lb under the deck behind the front truck | 0.313 | 1.3 | 1.11 | 21.7 | 0.81 | 2.4 |
+| rear bushings 5A harder (beside the fast form's 21.3) | 0.316 | 1.3 | 1.10 | 25.9 | 0.81 | 2.4 |
+| rear bushings 5A softer | 0.316 | 1.3 | 1.09 | 19.1 | 0.79 | 2.2 |
+| wheels 4A harder (beside the unsolved wheel's 0.79) | 0.317 | 1.3 | 1.09 | 21.4 | 0.70 | 2.0 |
+| wheels of 15 points less rebound | 0.323 | 1.2 | 1.08 | 21.3 | 0.89 | 2.3 |
+| contact patch 10 mm narrower | 0.313 | 1.3 | 1.10 | 21.5 | 0.77 | 2.2 |
+| mold skin all over | 0.313 | 1.3 | 1.10 | 21.5 | 0.83 | 2.3 |
+
+The most it turns is the last steady turn before the spin and is good to about 0.01 g: just before a spin the turn grows steeply with the lean. What a steady turn can show: truck angles, wheelbase and where the weight stands change how hard the board turns for a lean and at what lean it lets go; bushings and risers change what the feet hold; the wheel's urethane and the rider's weight change the most it can turn. Weight moved 10 % toward the back foot is the largest single change: 23 % more turn per degree, and the rear now slips more than the front from the start, so the turn tightens instead of widening. Hanger width, wheel size, core set and a 3 lb plate change next to nothing here. That is not a finding that they do not matter: what riders say of them is about how a board lets go, hooks up and shakes, which a steady turn does not hold. `what` on a board with cast trucks is slow: the truck model takes about a second per answer where hard bushings meet a large side force, a quarter of an hour and more for the table.
+
+**Taken for granted, each a guess.** The rider's body stays where it is over the board as the turn builds, 0.9 m up, and he does not twist the board with his feet. The deck does not twist, so both trucks lean alike. Both wheels of a truck slip at the same angle, on a level axle. The wheels' own trail does not twist the axle: the review of PR 436 puts that at 0.15 to 0.23 degrees out of the turn per Nm on cast trucks at 5 degrees of lean and 0.02 on the race board, and it is not in here. No slope, no air, no braking beyond the turn's own drag. Wheels at the air's temperature. When a wheel's load comes down to nothing the model ends (`lifts`), it does not tip the hanger.
 
 ## Open
 
-- **Lips.** The edge radius changes nothing at an equal contact patch. George and every rider say lips matter. Missing, most likely: the wheel tipping onto its edge when axle and bushings give, and how a sharp edge meets the road's texture.
+- **Lips.** Solved in 3D, the lip's radius still changes grip by about 1 % at equal width and core. George and every rider say lips matter, and that round lips can let go unexpectedly. **The cause is the friction law, not the wheel** (review of PR 427, repeated here). Handed made-up footprints in place of a solved one, `wheel.mjs` gives the usual wheel at 233 N a limit of 1.13 with the load spread evenly over all 52 mm of its width, 1.07 over 26 mm, 1.02 over 13 mm and 0.94 over 6 mm. Halving the width in use costs 5 %, and a lip moves a few percent of the load, so no lip can change grip by more than about a percent here, however exactly the wheel is solved. The other candidates fail the same way in this model: tipped 2.5 degrees either way, round and square lips stay within 0.01 of each other (the review's solve), and skin on the lips adds at most 0.004. An axle that bends, a crowned road and skinned lips can only matter together with a friction law that cares about pressure peaks or edges: a sharp edge catching the road's texture, urethane that tears or smears where the pressure peaks. A more exact solve of the same shape will not do it. Apart from that, makers pair lip shapes with widths, cores and urethanes, so part of what riders feel is those. A wheel sawn in half, to see the core and the side walls, would settle the largest guess in the shape. What is known from elsewhere, 2026-12-29: (1) Fortunato, Ciaravola, Furno, Scaraggi, Lorenz and Persson, "On the dependency of rubber friction on the normal force or load: theory and experiment" (arXiv:1512.01359), go through five reasons why rubber friction on roads falls with pressure and find that in most cases it is mainly frictional heating, which also makes friction depend on the slide's history. That is the pressure dependence this bench has, and since `warm.mjs` the history too. The paper is about friction against the nominal pressure, so it speaks against a further law for even pressure; it says nothing on an edge digging in or urethane tearing, and those stay open. (2) A shop's guide says lips change grip itself, through flex, and so backs George's report: "a sharp lip will flex and dig into the pavement when turning, providing more grip", rounded lips "generally offer less traction", and with square lips "the thickness of the lips will determine how much they grip"; a lip with more urethane behind it "allows for smoother slides as the lips aren't digging into the pavement as hard" and makes "the kickout of the slide easier with less hookup" ([Motion Boardshop](https://motionboardshop.com/pages/how-lip-shape-and-profile-effects-wheels); a shop's account, not a measurement). The bench's slice has straight side walls, so it knows no thin or thick lip. Since a thin lip flexing is a claim about shape, that shape (a `lipThick`) is tried first, with the limit and the loop of a slide (`warm_lab.mjs loop`) as the measures; a law for edges that dig in or tear is the other candidate and stays open. Whether the shape alone will show anything is open too, for the reason above: this friction law gives little for moving load across the width. Two wheels that differ only in their lips, through MEASURE.md number 1, would say whether there is an effect to explain.
+- **The lips scrub.** In the solve an overhanging lip slides outward on the road each time it is pressed, at the full friction of the road. That costs grip and wears the lip, and it is not handed to `wheel.mjs` yet.
 - **82A against 75A Snakes at the limit.** George felt a bit more edge grip on the 82A, and the maker calls the 82A "a totally new SSF formula", "grippier than the 75a SSF". The model gives it less, with the same guessed rebound (0.88) for both. A lower rebound for the 82A would lift its limit but also make it less icy than the 75A. A ball drop on both wheels would settle the rebound.
-- **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.42 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
-- **Limit angle.** The limit comes at 14 to 25 degrees of slip, the live game has it near 9. Near straight the bench is softer than the live game (8.0 against 10.4 per radian).
-- **Rolling resistance** is 0.7 % for the usual wheel, the live game has 0.25 %.
-- The steps along the patch, usual wheel, 18, 36 and 144 steps: at 10 m/s the limit is 1.09, 1.09, 1.09 and the slide 0.53, 0.53, 0.53; at 4 m/s 1.18, 1.17, 1.16 and 0.95, 0.93, 0.92. Other wheels stay within 4 % between 36 and 288 steps.
+- **Fade with speed.** Sliding grip falls from about 0.93 at 4 m/s to 0.41 at 18 m/s, faster than in the live game (`lab.mjs live usual`: half speed 7 against 32 m/s). Recorded runs through `tools/physics-bench` should decide.
+- **Limit angle.** The limit comes at 9 to 21 degrees of slip, 15 for the usual wheel; the live game has it near 9. Near straight the bench is softer than the live game (8.5 against 10.4 per radian). The 3D solve brought both closer (they were 21 degrees and 8.0).
+- **Rolling resistance** is 0.8 % for the usual wheel, the live game has 0.25 %. It also sets how warm a wheel runs.
+- **Who gets the friction heat.** Wheel and road share it as two bodies that meet cold (24 % to the wheel). But the spots that touch are the road's high points: each stays under the wheel for the whole pass while new urethane streams over it, which argues for nearer half to the wheel. That would change the friction calibration too, so it is left for a review.
+- **Does a slide ease while it lasts? Untested.** The model says 14 to 18 % over 1.5 s, about 9 to 13 % per second. The recorded runs neither show it nor rule it out (skating simulation thread, 2026-12-29: 26 slides of 1.2 s or more from two riders give 0 % per second, with a 90 % range of -10 to +9; the two riders disagree, and the speed falls by half meanwhile, which by itself would raise the grip). The bench sits at the edge of that range. Half of the friction heat going to the wheel would mean about -17 % per second, outside it. Several slides of 3 s at a held angle on one even slope would tell, or the thermometer of MEASURE.md number 14.
+- The steps along the patch, usual wheel, 18, 36 and 144 steps: at 10 m/s the limit is 1.11, 1.11, 1.10 and the slide at 50 degrees 0.52, 0.52, 0.52; at 4 m/s 1.15, 1.14, 1.13 and 0.93, 0.96, 0.96; at 18 m/s 1.04, 1.03, 1.05 and 0.41, 0.41, 0.41. The 75A Snakes move as little. (On the strips' springs other wheels stayed within 4 % between 36 and 288 steps.)
 - **How long the wave's stress lasts** (`FADE` in wheel.mjs) is a guess: half the time its echo takes to return from the core. With half that the limit falls by about 7 %; the calibration would take that up, the shape of the curve would not.
 
 ## What is not in it yet
 
-- Wear, break-in and the skin of a new wheel. Tread that stays warm from one slide to the next (the table takes a tread temperature, nothing computes it).
+- Wear and break-in: the surface a slid wheel gets depends on the pavement's grit (George), and skin wears off; here skin is either on or off (`skin`). The warmth of a wheel is worked out by `warm.mjs` but `summary.mjs` and the live tables still take a wheel at the air's temperature.
+- Any shape a player builds: a new shape takes 13 minutes to solve in 3D. The tuning page needs a fast form fitted to solved shapes, as the bushings have.
 - Wet roads.
-- Hook-up after a slide as a process in time. The curves are steady states.
+- Hook-up after a slide as a process in time. The curves are steady states. `board.mjs` is steady too: letting go, hooking up and wobble of the whole board in time are next.
 - The live game reads nothing from here yet.
