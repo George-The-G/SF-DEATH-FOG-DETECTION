@@ -168,7 +168,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
       const [along, across] = wheels[w], x = p.x + c * along - sn * across, z = p.z + sn * along + c * across, i = w * 3;
       // the road under this wheel, not under the body's middle. groundAt has no height hint, so an answer far from the
       // body's own height is another deck of a split street or bridge
-      const g = groundAt ? groundAt(x, z) : p.y, y = drawY(Math.abs(g - p.y) < 2.5 ? g : p.y) + 0.06;
+      const g = groundAt ? groundAt(x, z) : p.y, kerb = (groundAt && groundAt.o && groundAt.o.kerb) || 0, y = drawY(Math.abs(g - p.y) < 2.5 ? g + kerb : p.y) + 0.06;
       const gap = fresh ? 0 : Math.hypot(x - t.at[i], z - t.at[i + 2]);
       if (!fresh && gap < 0.25) continue;                       // wait until there is something to draw
       if (!fresh && gap < 4) quad(t.at[i], t.at[i + 1], t.at[i + 2], x, y, z, half, hex);
@@ -188,7 +188,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   function drift(p, tail, width, smoke) {
     const amount = Math.abs(p.slide || 0) * (p.speed || 0), level = p.chargeLvl || 0, burst = p.burst > 0;
     if ((amount < 1.5 && !level && !burst) || (p.air || 0) > 0.05) return;
-    const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y, 0) + 0.12;
+    const yaw = p.yaw ?? p.h, c = Math.cos(yaw), sn = Math.sin(yaw), y = drawY(p.y + (memory.get(p.id)?.kerb || 0), 0) + 0.12;
     const at = (side, hex, spark, life, up) => {
       const x = p.x - c * tail - sn * side, z = p.z - sn * tail + c * side;
       emit(x, y, z, jitter() * 1.6 - c * (spark ? 2 : 0.3), up * (0.6 + jitter()), jitter() * 1.6 - sn * (spark ? 2 : 0.3), life, spark, hex, spark ? 1 : smoke.size);
@@ -245,7 +245,8 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
   /* The same with the kerb: the sidewalk is drawn higher than the street it belongs to, which the physics leaves out. groundAt.o, where there is one, is what world.surface said of the last point. */
   const footing = (p) => { const road = roadAt(p); return (x, z) => { const y = road(x, z), o = groundAt && groundAt.o; return o && o.kerb ? y + drawY(o.kerb) : y; }; };
   /** How much higher than p.y a rider's board is drawn (m): on a sidewalk, not on a bridge over it. */
-  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z); return Math.abs(g - p.y) < 2.5 ? groundAt.o.kerb || 0 : 0; };
+  const kerbUnder = (p) => { if (!groundAt || !groundAt.o) return 0; const g = groundAt(p.x, p.z, p.y); return Math.abs(g - p.y) < 2.5 ? groundAt.o.kerb || 0 : 0; };
+  const fallOn = (p, kerb) => { const road = roadAt(p); return (x, z) => road(x, z) + drawY(kerb); }; // a fall lays one plane under the whole body, so the kerb must not be a step in it
   const jointAt = (out, w, i) => out.set(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]);
 
   /* where the board is drawn against the body: [turn of the whole figure, pitch, yaw, roll, forward, height, right] */
@@ -334,7 +335,7 @@ export function createEntities({ THREE, scene, groundAt = null, maxSkaters = 96,
     }
     if (mem.fall) {
       const f = mem.fall; sim.x = p.x; sim.z = p.z; sim.vx = p.vx || 0; sim.vz = p.vz || 0;
-      if (bailing) stepFall(f, sim, world, footing(p), dtLast); else f.left += dtLast;
+      if (bailing) stepFall(f, sim, world, fallOn(p, mem.kerb), dtLast); else f.left += dtLast;
       const mix = bailing ? ease01(1 - left / FALL.up) : ease01((f.done || 0) + f.left / 0.4); if (bailing) f.done = Math.max(0, Math.min(1, 1 - left / FALL.up));
       if (mix > 0) { for (let i = 0; i < world.length; i++) world[i] = f.at[i] + (world[i] - f.at[i]) * mix; if (mix < 1) tieBones(world, f.len, K, 3); } else world.set(f.at);
       if (mix < 1) tameLimbs(world, stanceOf(p)); // whatever the tumble did, the drawn joints bend like a person's

@@ -63,6 +63,13 @@ test('on a sidewalk the board stands on the pavement, a kerb above the street, a
   assert.ok(Math.abs(at(5.5, 8) - street - drawY(6)) < 0.005, 'not on a bridge over it');
 });
 
+test('someone who falls beside a kerb lies flat', { skip }, () => {
+  const groundAt = (x, z) => { groundAt.o.kerb = z > 0.2 ? 0.11 : 0; return 0; }; groundAt.o = {}; const ents = createEntities({ THREE, scene: new THREE.Scene(), groundAt }), mx = new THREE.Matrix4(); let top = -9, low = 9;
+  for (let k = 0; k <= 50; k++) { ents.begin(); ents.skater(body({ id: 1, x: k * 0.05 * (1 - k / 60), vx: 3, speed: 3, state: k > 5 ? STATE.BAIL : STATE.RIDE })); ents.end(1 / 60); }
+  for (const m of ents.group.children) if (m.isInstancedMesh && !m.material.transparent) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, mx); top = Math.max(top, mx.elements[13]); low = Math.min(low, mx.elements[13]); }
+  assert.ok(top < 0.25 && low > 0, `${low.toFixed(2)} to ${top.toFixed(2)}`);
+});
+
 test('camera sits behind the direction of travel, above ground, and out of buildings', { skip }, () => {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 1000);
   const open = createChaseCamera({ THREE, camera, groundAt: () => 0 });
